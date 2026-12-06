@@ -33,6 +33,8 @@ FAKE_AIMOST = textwrap.dedent('''\
         log("queries", " ".join(args) + "\\n")
         name = conf.get("names", {}).get(args[2] if len(args) > 2 else "")
         if name is None:
+            if conf.get("noisy"):  # a failure that still says something: its text is not a name
+                print("error: no such session")
             sys.exit(1)
         print(name); sys.exit(0)
     if args[:2] == ["inbox", "alive"]:

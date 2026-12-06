@@ -138,9 +138,9 @@
   "why": "an expired ask answers the condition with no"
  },
  {
-  "file": "src/aipb/plan.py",
-  "old": "timeout=timeout, wait=timeout + 60)",
-  "new": "timeout=timeout, wait=60)",
+  "file": "src/aipb/bridge.py",
+  "old": "([\"--timeout\", \"%d\" % timeout] if timeout else [])",
+  "new": "([\"--timeout\", \"60\"] if timeout else [])",
   "why": "the person's wait is capped at a minute"
  },
  {

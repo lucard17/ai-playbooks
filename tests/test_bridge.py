@@ -154,6 +154,11 @@ class Identity(PlanWorld):
         os.environ["AIPB_AIMOST"] = "-"
         self.assertEqual(cli_plan.caller()[0], "builder")
 
+    def test_a_failed_name_query_is_not_a_name(self):
+        self.aimost(names={}, noisy=True)  # exit 1 with a line of text
+        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["builder"]
+        self.assertEqual(cli_plan.caller()[0], "builder")  # the transcript's title, not "error: no such session"
+
     def test_no_session_no_name(self):
         self.assertEqual(cli_plan.caller(), ("", "", ""))
 
