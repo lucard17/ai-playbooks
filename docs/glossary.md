@@ -39,3 +39,7 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 ### proof
 What an actor gives when it marks a step done: a link, a number, an output; the tool refuses a mark without one.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
+### standing agreement
+The person's one agreement to a concept as "may run without me", inside the bounds its `autorun:` block names; a run created by a listed bot within them is agreed by it, and any edit of the concept or of the files beside it withdraws it.
+Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
