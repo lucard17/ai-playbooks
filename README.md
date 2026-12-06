@@ -28,9 +28,17 @@ What is asked of ai-most:
 | the person's button | `aimost confirm --spec -` |
 | the inbox mode of an actor | `aimost inbox mode <role> <mode>` |
 | the caller's name | `aimost inbox name <session id>` |
-| can this actor be woken when closed | `aimost inbox known <role>… --json` |
+| does this actor exist, can it be woken when closed | `aimost inbox known <role>… --json` — an entry per role, carrying `role` (or `name`), `inbox`, `in_registry`, `relaunch`, `wakes_closed`; an array, an object keyed by role or one object per line |
+| is a session alive (optional, not in ai-most yet) | `aimost inbox alive <name>` — exit 0 alive, 1 not |
 
-If this ai-most has no `inbox known`, one warning line says that it cannot tell whether actors can be woken, and the check never fails on that.
+An actor ai-most does not know (no inbox, not in its registry) fails the check, whatever a role file or the configuration says; people (`playbook.people`) are not ai-most sessions and are not asked about.
+An actor that exists but would not be woken when closed passes with a warning line per actor, shown to the person before they agree.
+If this ai-most has no `inbox known`, or does not answer for a role, one warning line says that it cannot tell whether actors can be woken, and the check never fails on that.
+Without `inbox alive` a step that lists several performers goes to the first listed one only (the others can still `take` it), and a stop notice is not sent to a previous holder; the curator is told either way.
+
+The posts of the timer and the prompt hook come from an ai-most role, `ai-playbooks` by default (`playbook.bot`).
+That role must exist in ai-most, with a bot of its own — create it with the `ai-most:new-bot` skill (`/ai-most:new-bot ai-playbooks`; the request goes to the admins and the token comes back by itself).
+Without it `aimost post` refuses (exit code 3, "no bot") and those posts do not arrive.
 
 ## Install
 
@@ -75,7 +83,7 @@ The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary 
 | user configuration | `$XDG_CONFIG_HOME/ai-playbooks/config.json` (default `~/.config/ai-playbooks`) |
 | project configuration | `<project>/.claude/ai-playbooks.json` |
 
-Keys live under `playbook`: `people` (logins of the people who agree), `actors` (names that are known without asking ai-most), `agent_dirs` (folders of role files), `step_within` (the default time limit of a step), `bridge` (`false` keeps playbooks off the chat), `bot` (the ai-most role that posts when no session speaks), `check_words`.
+Keys live under `playbook`: `people` (logins of the people who agree), `step_within` (the default time limit of a step), `bridge` (`false` keeps playbooks off the chat), `bot` (the ai-most role that posts when no session speaks), `check_words`.
 
 ### Coming from ai-most-agents
 

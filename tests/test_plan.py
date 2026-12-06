@@ -196,7 +196,7 @@ class Store(Isolated):
         self.assertTrue(ps.valid("builder-delivery"))
 
 
-def aia(*argv):
+def pb(*argv):
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err):
         rc = cli.main(list(argv))
@@ -234,21 +234,22 @@ class PlanWorld(Isolated):
 
 class Cli(PlanWorld):
     def test_new_and_check(self):
-        rc, _, _ = aia("new", "fresh")
+        rc, _, _ = pb("new", "fresh")
         self.assertEqual(rc, 0)
-        self.assertEqual(aia("new", "fresh")[0], 1)
+        self.assertEqual(pb("new", "fresh")[0], 1)
         self.aimost(known={})  # ai-most knows no role at all: the template's actors are nobody
-        rc, _, err = aia("check", "fresh")
+        rc, _, err = pb("check", "fresh")
         self.assertEqual(rc, 1)
         self.assertIn("unknown actor", err)
-        rc, out, _ = aia("check", "delivery")
+        self.aimost(known={n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops")})
+        rc, out, _ = pb("check", "delivery")
         self.assertEqual(rc, 0)
         self.assertIn("/playbook agree delivery", out)
-        self.assertEqual(aia("new", "../evil")[0], 2)
+        self.assertEqual(pb("new", "../evil")[0], 2)
 
     def test_start_refused_until_agreed(self):
         self.as_("builder")
-        rc, _, err = aia("start", "delivery", "1")
+        rc, _, err = pb("start", "delivery", "1")
         self.assertEqual(rc, 1)
         self.assertIn("not agreed (draft)", err)
 
@@ -256,89 +257,89 @@ class Cli(PlanWorld):
         self.agree()
         ps.write("delivery", EXAMPLE.replace("fix 2 |", "fix 9 |", 1))
         self.as_("builder")
-        rc, _, err = aia("start", "delivery", "1")
+        rc, _, err = pb("start", "delivery", "1")
         self.assertEqual(rc, 1)
         self.assertIn("changed after the agreement", err)
 
     def test_only_the_actor(self):
         self.agree()
         self.as_("ai-most")
-        rc, _, err = aia("start", "delivery", "1")
+        rc, _, err = pb("start", "delivery", "1")
         self.assertEqual(rc, 1)
         self.assertIn("step 1 is builder's", err)
 
     def test_role_counts_as_the_actor(self):
         self.agree()
-        self.as_("builder"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
-        self.as_("ai-most"); aia("start", "delivery", "2"); aia("done", "delivery", "2", "--proof", "ci/2")
+        self.as_("builder"); pb("start", "delivery", "1"); pb("done", "delivery", "1", "--proof", "ci/1")
+        self.as_("ai-most"); pb("start", "delivery", "2"); pb("done", "delivery", "2", "--proof", "ci/2")
         self.as_("worker-7")
-        rc, out, err = aia("start", "delivery", "3")
+        rc, out, err = pb("start", "delivery", "3")
         self.assertEqual(rc, 0, err)
         self.assertIn("without asking", out)
 
     def test_predecessors_first(self):
         self.agree()
-        self.as_("builder"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
+        self.as_("builder"); pb("start", "delivery", "1"); pb("done", "delivery", "1", "--proof", "ci/1")
         self.as_("worker-7")
-        rc, _, err = aia("start", "delivery", "3")
+        rc, _, err = pb("start", "delivery", "3")
         self.assertEqual(rc, 1)
         self.assertIn("waits for step 2", err)
 
     def test_done_needs_proof_and_a_running_step(self):
         self.agree()
         self.as_("builder")
-        self.assertEqual(aia("done", "delivery", "1", "--proof", "x")[0], 1)  # not started
-        aia("start", "delivery", "1")
-        self.assertEqual(aia("done", "delivery", "1")[0], 2)
-        self.assertEqual(aia("done", "delivery", "1", "--proof", "  ")[0], 2)
-        self.assertEqual(aia("done", "delivery", "1", "--proof", "https://ci/1")[0], 0)
+        self.assertEqual(pb("done", "delivery", "1", "--proof", "x")[0], 1)  # not started
+        pb("start", "delivery", "1")
+        self.assertEqual(pb("done", "delivery", "1")[0], 2)
+        self.assertEqual(pb("done", "delivery", "1", "--proof", "  ")[0], 2)
+        self.assertEqual(pb("done", "delivery", "1", "--proof", "https://ci/1")[0], 0)
         self.assertEqual(self.marks()[1], "done")
-        self.assertEqual(aia("start", "delivery", "1")[0], 1)  # done is done
+        self.assertEqual(pb("start", "delivery", "1")[0], 1)  # done is done
 
     def test_fail_with_fix_rounds(self):
         self.agree()
         self.as_("builder")
         for _ in range(2):
-            aia("start", "delivery", "1")
-            rc, out, _ = aia("fail", "delivery", "1", "--why", "red")
+            pb("start", "delivery", "1")
+            rc, out, _ = pb("fail", "delivery", "1", "--why", "red")
             self.assertIn("fix it and start it again", out)
-        aia("start", "delivery", "1")
-        rc, out, _ = aia("fail", "delivery", "1", "--why", "red")
+        pb("start", "delivery", "1")
+        rc, out, _ = pb("fail", "delivery", "1", "--why", "red")
         self.assertIn("stopped", out)
         self.assertEqual(self.marks()[1], "stop")
-        self.assertEqual(aia("fail", "delivery", "1")[0], 2)
+        self.assertEqual(pb("fail", "delivery", "1")[0], 2)
 
     def test_rollback_needs_confirmation(self):
         self.agree()
         for who, n in (("builder", "1"), ("ai-most", "2")):
-            self.as_(who); aia("start", "delivery", n); aia("done", "delivery", n, "--proof", "ok")
+            self.as_(who); pb("start", "delivery", n); pb("done", "delivery", n, "--proof", "ok")
         self.as_("worker-7")
-        aia("start", "delivery", "3")
-        rc, out, _ = aia("fail", "delivery", "3", "--why", "500 on healthz")
+        pb("start", "delivery", "3")
+        rc, out, _ = pb("fail", "delivery", "3", "--why", "500 on healthz")
         self.assertIn("roll it back now", out)
         self.assertEqual(self.marks()[3], "rollback")
-        self.assertEqual(aia("fail", "delivery", "3", "--why", "undone", "--rolled-back")[0], 0)
+        self.assertEqual(pb("fail", "delivery", "3", "--why", "undone", "--rolled-back")[0], 0)
         self.assertEqual(self.marks()[3], "stop")
 
     def test_stop(self):
         self.agree()
         self.as_("builder")
-        self.assertEqual(aia("stop", "delivery", "1", "--why", "the repo is archived")[0], 0)
-        _, out, _ = aia("show", "delivery")
+        self.assertEqual(pb("stop", "delivery", "1", "--why", "the repo is archived")[0], 0)
+        _, out, _ = pb("show", "delivery")
         self.assertIn("stopped at step 1 (builder): the repo is archived", out)
 
     def test_person_step_is_not_a_sessions(self):
         self.agree()
         self.as_("builder")
-        rc, _, err = aia("start", "delivery", "4")
+        rc, _, err = pb("start", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("a person's step", err)
 
     def test_show(self):
         self.agree()
-        self.as_("builder"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
-        self.as_("ai-most"); aia("start", "delivery", "2")
-        rc, out, _ = aia("show", "delivery")
+        self.as_("builder"); pb("start", "delivery", "1"); pb("done", "delivery", "1", "--proof", "ci/1")
+        self.as_("ai-most"); pb("start", "delivery", "2")
+        rc, out, _ = pb("show", "delivery")
         self.assertEqual(rc, 0)
         self.assertIn("agreed by alice · terminal", out)
         self.assertIn("✅  1  builder", out)
@@ -348,13 +349,13 @@ class Cli(PlanWorld):
         self.assertIn("ci/1", out)
 
     def test_ls(self):
-        rc, out, _ = aia("ls")
+        rc, out, _ = pb("ls")
         self.assertIn("delivery", out)
         self.assertIn("draft", out)
 
     def test_no_command_writes_an_agreement(self):
         for argv in (["approve", "delivery"], ["agree", "delivery"]):
-            self.assertEqual(aia(*argv)[0], 2)
+            self.assertEqual(pb(*argv)[0], 2)
         self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "approve"], [])
 
 
@@ -398,10 +399,10 @@ class Person(PlanWorld):
     def test_person_step_ok(self):
         self.agree()
         for who, n in (("builder", "1"), ("ai-most", "2")):
-            self.as_(who); aia("start", "delivery", n); aia("done", "delivery", n, "--proof", "ok")
+            self.as_(who); pb("start", "delivery", n); pb("done", "delivery", n, "--proof", "ok")
         self.assertIn("waits for step 3", self.prompt("/playbook agree delivery 4"))
         self.as_("worker-7")
-        aia("start", "delivery", "3"); aia("done", "delivery", "3", "--proof", "200")
+        pb("start", "delivery", "3"); pb("done", "delivery", "3", "--proof", "200")
         out = self.prompt("/playbook agree delivery 4")
         self.assertIn("step 4 of delivery done (ok from alice)", out)
         self.assertEqual(cli.load("delivery")[3]["status"], "done")
@@ -413,7 +414,7 @@ class Person(PlanWorld):
     def test_agree_in_the_chat(self):
         log = self.bridge(0)
         self.as_("builder")
-        rc, out, err = aia("ask", "delivery")
+        rc, out, err = pb("ask", "delivery")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.approvals()[0]["via"], "chat")
         sent = self.read(log)
@@ -423,11 +424,11 @@ class Person(PlanWorld):
 
     def test_declined_in_the_chat(self):
         self.bridge(1)
-        self.assertEqual(aia("ask", "delivery")[0], 1)
+        self.assertEqual(pb("ask", "delivery")[0], 1)
         self.assertEqual(self.approvals(), [])
 
     def test_no_bridge(self):
-        rc, _, err = aia("ask", "delivery")
+        rc, _, err = pb("ask", "delivery")
         self.assertEqual(rc, 1)
         self.assertIn("/playbook agree delivery", err)
 
@@ -436,9 +437,9 @@ class Person(PlanWorld):
 
     def reach_step_4(self):
         for who, n in (("builder", "1"), ("ai-most", "2")):
-            self.as_(who); aia("start", "delivery", n); aia("done", "delivery", n, "--proof", "ok")
+            self.as_(who); pb("start", "delivery", n); pb("done", "delivery", n, "--proof", "ok")
         self.as_("worker-7")
-        aia("start", "delivery", "3"); aia("done", "delivery", "3", "--proof", "200")
+        pb("start", "delivery", "3"); pb("done", "delivery", "3", "--proof", "200")
 
     def oks(self):
         return [r for r in ps.journal("delivery") if r.get("ev") == "done" and r.get("step") == 4]
@@ -447,7 +448,7 @@ class Person(PlanWorld):
         log = self.bridge(0)
         self.agree()
         self.reach_step_4()
-        rc, out, err = aia("ask", "delivery", "4")
+        rc, out, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 0, err)
         rec = self.oks()
         self.assertEqual((len(rec), rec[0]["by"], rec[0]["via"], rec[0]["step"]), (1, "alice", "chat", 4))
@@ -457,19 +458,34 @@ class Person(PlanWorld):
         self.assertIn("confirm --spec - --timeout 3600", sent)
         self.assertIn('"do": "the ok of step 4 of playbook delivery', sent)
 
+    def test_the_timeout_of_the_config_is_passed_to_every_ask(self):
+        self.config({"playbook": {"ask_timeout": 120}}, user=True)
+        self.bridge(0)
+        self.as_("builder")
+        self.assertEqual(pb("ask", "delivery")[0], 0)
+        self.assertIn("confirm --spec - --timeout 120", self.sent())
+
     def test_a_declined_ok_marks_nothing(self):
         self.bridge(1)
         self.agree()
-        rc, _, err = aia("ask", "delivery", "4")
+        rc, _, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("declined", err)
         self.assertEqual(self.oks(), [])
         self.assertEqual(cli.load("delivery")[3]["marks"][4], "wait")
 
+    def test_a_refused_call_is_not_taken_for_a_silent_person(self):
+        self.aimost(2, stderr="aimost confirm: no owner for this role")
+        self.agree()
+        rc, _, err = pb("ask", "delivery", "4")
+        self.assertEqual(rc, 1)
+        self.assertIn("cannot ask: aimost confirm: no owner for this role", err)
+        self.assertNotIn("no answer in time", err)
+
     def test_an_expired_ask_marks_nothing(self):
         self.bridge(2)
         self.agree()
-        rc, _, err = aia("ask", "delivery", "4")
+        rc, _, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("no answer in time", err)
         self.assertEqual(self.oks(), [])
@@ -477,14 +493,14 @@ class Person(PlanWorld):
     def test_ask_of_a_sessions_step_is_refused_without_a_question(self):
         log = self.bridge(0)
         self.agree()
-        rc, _, err = aia("ask", "delivery", "1")
+        rc, _, err = pb("ask", "delivery", "1")
         self.assertEqual(rc, 1)
         self.assertIn("step 1 is builder's", err)
         self.assertFalse(os.path.exists(log))
 
     def test_ask_a_step_without_a_bridge(self):
         self.agree()
-        rc, _, err = aia("ask", "delivery", "4")
+        rc, _, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("/playbook agree delivery 4", err)
 
@@ -497,7 +513,7 @@ class Person(PlanWorld):
         os.chmod(path, 0o755)
         os.environ["AIPB_AIMOST"] = path
         self.agree()
-        rc, _, err = aia("ask", "delivery", "4")
+        rc, _, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("changed after the agreement", err)
         self.assertEqual(self.oks(), [])
@@ -535,7 +551,7 @@ class PersonCondition(PlanWorld):
         ps.write("ifs", PERSON_IF)
         ps.append("ifs", {"ev": "approve", "by": "alice", "via": "terminal", "sha": pf.sha(PERSON_IF)})
         self.as_("builder")
-        aia("start", "ifs", "pre"); aia("done", "ifs", "pre", "--proof", "ls 0")
+        pb("start", "ifs", "pre"); pb("done", "ifs", "pre", "--proof", "ls 0")
 
     def bridge(self, rc):
         return self.aimost(rc)
@@ -545,7 +561,7 @@ class PersonCondition(PlanWorld):
 
     def test_a_persons_condition_answered_yes_in_the_chat(self):
         log = self.bridge(0)
-        rc, out, err = aia("ask", "ifs", "carried")
+        rc, out, err = pb("ask", "ifs", "carried")
         self.assertEqual(rc, 0, err)
         rec = self.decided()
         self.assertEqual((len(rec), rec[0]["value"], rec[0]["by"], rec[0]["via"]), (1, "yes", "alice", "chat"))
@@ -557,7 +573,7 @@ class PersonCondition(PlanWorld):
 
     def test_a_persons_condition_answered_no_in_the_chat(self):
         self.bridge(1)
-        rc, out, err = aia("ask", "ifs", "carried")
+        rc, out, err = pb("ask", "ifs", "carried")
         self.assertEqual(rc, 0, err)  # a press of "no" is an answer too — the condition is decided
         rec = self.decided()
         self.assertEqual((len(rec), rec[0]["value"]), (1, "no"))
@@ -566,7 +582,7 @@ class PersonCondition(PlanWorld):
 
     def test_an_expired_condition_stays_open(self):
         self.bridge(2)
-        rc, _, err = aia("ask", "ifs", "carried")
+        rc, _, err = pb("ask", "ifs", "carried")
         self.assertEqual(rc, 1)
         self.assertIn("no answer in time", err)
         self.assertEqual(self.decided(), [])

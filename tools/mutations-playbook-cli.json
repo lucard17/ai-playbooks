@@ -196,5 +196,17 @@
   "old": "            and _matched(cfg, s) != h.get(\"as\"):\n        raise ValueError(\"step %s is now %s's\"",
   "new": "            and False:\n        raise ValueError(\"step %s is now %s's\"",
   "why": "the previous holder still marks"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return float((cfg.get(\"playbook\") or {}).get(\"ask_timeout\") or 3600)",
+  "new": "    return 3600.0",
+  "why": "the configured ask timeout is not passed on"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if press == \"\" and (p.stderr or \"\").strip():",
+  "new": "    if False:",
+  "why": "a refused ask is reported as no answer"
  }
 ]

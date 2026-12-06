@@ -9,7 +9,7 @@ from helpers import SID, Isolated  # noqa: F401
 
 from aipb import plan as cli
 from aipb import plan_store as ps
-from test_plan import EXAMPLE, PlanWorld, aia
+from test_plan import EXAMPLE, PlanWorld, pb
 from test_plan_blocks import BLOCKS
 
 # actors of the example as sessions of the test world
@@ -30,9 +30,9 @@ class Run(PlanWorld):
 
     def do(self, step, proof="ok", who="builder"):
         self.as_(who)
-        rc, _, err = aia("start", "move", step)
+        rc, _, err = pb("start", "move", step)
         self.assertEqual(rc, 0, err)
-        rc, _, err = aia("done", "move", step, "--proof", proof)
+        rc, _, err = pb("done", "move", step, "--proof", proof)
         self.assertEqual(rc, 0, err)
 
     def go(self, step):
@@ -46,10 +46,10 @@ class Run(PlanWorld):
         self.agree()
         self.do("preflight")
         self.as_("builder")
-        rc, _, err = aia("start", "move", "carried")
+        rc, _, err = pb("start", "move", "carried")
         self.assertEqual(rc, 1)
         self.assertIn("carried is a condition", err)
-        rc, out, err = aia("decide", "move", "carried", "no", "--proof", "test -f exits 1")
+        rc, out, err = pb("decide", "move", "carried", "no", "--proof", "test -f exits 1")
         self.assertEqual(rc, 0, err)
         m = self.marks()
         self.assertEqual((m["carried"], m["carry-opt"]), ("done", "skip"))
@@ -59,12 +59,12 @@ class Run(PlanWorld):
         self.agree()
         self.do("preflight")
         self.as_("ai-most")
-        rc, _, err = aia("decide", "move", "carried", "yes", "--proof", "x")
+        rc, _, err = pb("decide", "move", "carried", "yes", "--proof", "x")
         self.assertEqual(rc, 1)
         self.assertIn("condition carried is builder's", err)
         self.as_("builder")
-        self.assertEqual(aia("decide", "move", "carried", "yes", "--proof", "exits 0")[0], 0)
-        rc, _, err = aia("decide", "move", "carried", "no", "--proof", "x")
+        self.assertEqual(pb("decide", "move", "carried", "yes", "--proof", "exits 0")[0], 0)
+        rc, _, err = pb("decide", "move", "carried", "no", "--proof", "x")
         self.assertEqual(rc, 1)
         self.assertIn("carried was decided yes", err)
         self.assertEqual(self.marks()["carry-opt"], "wait")
@@ -72,11 +72,11 @@ class Run(PlanWorld):
     def test_condition_needs_its_after_and_a_proof(self):
         self.agree()
         self.as_("builder")
-        rc, _, err = aia("decide", "move", "carried", "no", "--proof", "x")
+        rc, _, err = pb("decide", "move", "carried", "no", "--proof", "x")
         self.assertEqual(rc, 1)
         self.assertIn("waits for step preflight", err)
         self.do("preflight")
-        rc, _, err = aia("decide", "move", "carried", "no")
+        rc, _, err = pb("decide", "move", "carried", "no")
         self.assertEqual(rc, 1)
         self.assertIn("a proof is required", err)
 
@@ -93,14 +93,14 @@ class Run(PlanWorld):
         self.agree()
         self.do("preflight")
         self.as_("builder")
-        aia("decide", "move", "carried", "no", "--proof", "exits 1")
-        rc, _, err = aia("start", "move", "switch-back")
+        pb("decide", "move", "carried", "no", "--proof", "exits 1")
+        rc, _, err = pb("start", "move", "switch-back")
         self.assertEqual(rc, 1)
         self.assertIn("switch-back is a recovery", err)
-        self.assertEqual(aia("start", "move", "switch")[0], 1)  # Confirm: needs the go
+        self.assertEqual(pb("start", "move", "switch")[0], 1)  # Confirm: needs the go
         self.assertIn("go for step switch", self.go("switch"))
-        self.assertEqual(aia("start", "move", "switch")[0], 0)
-        rc, out, _ = aia("fail", "move", "switch", "--why", "check red")
+        self.assertEqual(pb("start", "move", "switch")[0], 0)
+        rc, out, _ = pb("fail", "move", "switch", "--why", "check red")
         self.assertIn("recovery switch-back is handed", out)
         m = self.marks()
         self.assertEqual((m["switch"], m["switch-back"]), ("stop", "wait"))
@@ -117,11 +117,11 @@ class Run(PlanWorld):
         self.agree()
         self.do("preflight")
         self.as_("builder")
-        aia("decide", "move", "carried", "no", "--proof", "exits 1")
+        pb("decide", "move", "carried", "no", "--proof", "exits 1")
         self.go("switch")
         self.do("switch")
         self.do("gateway[gw-1]")
-        self.assertEqual(aia("start", "move", "accept")[0], 1)
+        self.assertEqual(pb("start", "move", "accept")[0], 1)
         self.do("gateway[gw-2]")
         self.do("accept")
         self.do("report", "https://chat.example/p/1", who="ai-most")
@@ -134,19 +134,19 @@ class Run(PlanWorld):
         self.agree()
         self.do("preflight")
         self.as_("builder")
-        aia("decide", "move", "carried", "no", "--proof", "exits 1")
+        pb("decide", "move", "carried", "no", "--proof", "exits 1")
         self.go("switch")
         self.do("switch")
-        self.assertEqual(aia("start", "move", "gateway[gw-1]")[0], 1)
+        self.assertEqual(pb("start", "move", "gateway[gw-1]")[0], 1)
         self.go("gateway[gw-1]")
         self.do("gateway[gw-1]")
-        self.assertEqual(aia("start", "move", "gateway[gw-2]")[0], 0)  # the loop's go covers it
+        self.assertEqual(pb("start", "move", "gateway[gw-2]")[0], 0)  # the loop's go covers it
 
     def test_an_edit_reagreed_resumes_where_it_stopped(self):
         self.agree()
         self.do("preflight")
         self.as_("builder")
-        aia("decide", "move", "carried", "no", "--proof", "exits 1")
+        pb("decide", "move", "carried", "no", "--proof", "exits 1")
         self.go("switch")
         self.do("switch")
         self.do("gateway[gw-1]")
@@ -162,7 +162,7 @@ class Run(PlanWorld):
         self.assertEqual((m["accept"], m["report"]), ("wait", "wait"))
         self.assertIn("ok", st["why"]["switch"])
         self.assertEqual(st["status"], "running")
-        self.assertEqual(aia("start", "move", "accept")[0], 0)  # the work resumes, nothing is redone
+        self.assertEqual(pb("start", "move", "accept")[0], 0)  # the work resumes, nothing is redone
 
     def test_an_edit_reagreed_resets_the_edited_step(self):
         self.agree()
@@ -192,14 +192,14 @@ class Pair(PlanWorld):
         self.write(self.values, VALUES)
 
     def new(self, name="app-to-b", values=None):
-        return aia("new", name, "--concept", self.concept, "--values", values or self.values)
+        return pb("new", name, "--concept", self.concept, "--values", values or self.values)
 
     def test_pair_checks_shows_expanded_and_is_not_copied(self):
         rc, out, err = self.new()
         self.assertEqual(rc, 0, err)
         self.assertFalse(os.path.exists(ps.path("app-to-b", "plan.md")))
-        self.assertEqual(aia("check", "app-to-b")[0], 0)
-        rc, out, _ = aia("show", "app-to-b")
+        self.assertEqual(pb("check", "app-to-b")[0], 0)
+        rc, out, _ = pb("show", "app-to-b")
         self.assertIn("mover verify", out)
         self.assertIn("rsync /opt/app from host-a to host-b", out)   # the expanded text, before the agreement
         import re
@@ -210,7 +210,7 @@ class Pair(PlanWorld):
     def test_a_typo_in_the_values(self):
         self.write(self.values, VALUES.replace("NEW=", "NEWW="))
         self.new()
-        rc, _, err = aia("check", "app-to-b")
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("unexpanded ${NEW} — no such value", err)
         self.assertIn("value NEWW is not used by the concept", err)
@@ -226,10 +226,10 @@ class Pair(PlanWorld):
             self.assertTrue(cli.load(n)[3]["current"])
         self.write(self.concept, CONCEPT.replace("mover verify", "mover verify --strict"))
         for n in ("app-to-b", "app-back"):
-            rc, out, _ = aia("show", n)
+            rc, out, _ = pb("show", n)
             self.assertIn("not agreed: concept %s changed after the agreement" % self.concept, out)
             self.as_("builder")
-            self.assertEqual(aia("start", n, "preflight")[0], 1)
+            self.assertEqual(pb("start", n, "preflight")[0], 1)
 
     def test_the_digest_is_of_the_two_files(self):
         self.new()
@@ -241,15 +241,15 @@ class Pair(PlanWorld):
         self.write(self.concept, CONCEPT.replace("a link to the post https://chat.example/p/1",
                                                  "a link to the post https://chat.example/p/1 about ${PLAN}"))
         self.new()
-        self.assertEqual(aia("check", "app-to-b")[0], 0)
-        self.assertIn("about app-to-b", aia("show", "app-to-b", "--full")[1])
+        self.assertEqual(pb("check", "app-to-b")[0], 0)
+        self.assertIn("about app-to-b", pb("show", "app-to-b", "--full")[1])
         self.write(self.values, VALUES + "PLAN=x\n")
-        self.assertIn("values: PLAN is built in", aia("check", "app-to-b")[2])
+        self.assertIn("values: PLAN is built in", pb("check", "app-to-b")[2])
 
     def test_show_aligns_ids_and_says_what_counts_as_done(self):
         self.write(self.values, VALUES.replace("gw-1 gw-2", "gw-1 a-much-longer-gateway-name"))
         self.new()
-        out = aia("show", "app-to-b")[1].split("-" * 40)[-1]
+        out = pb("show", "app-to-b")[1].split("-" * 40)[-1]
         rows = [l for l in out.splitlines() if "builder" in l or "ai-most" in l]
         cols = {min(i for i in (l.find(" builder"), l.find(" ai-most")) if i >= 0) for l in rows}
         self.assertEqual(len(cols), 1, rows)
@@ -257,7 +257,7 @@ class Pair(PlanWorld):
 
     def test_render_needs_no_local_state(self):
         data = os.environ["AIPB_DATA_DIR"]
-        rc, out, err = aia("render", "--concept", self.concept, "--values", self.values)
+        rc, out, err = pb("render", "--concept", self.concept, "--values", self.values)
         self.assertEqual(rc, 0, err)
         self.assertIn("rsync /opt/app from host-a to host-b", out)
         self.assertIn("digest   ", out)
@@ -268,18 +268,18 @@ class Pair(PlanWorld):
         self.write(self.values, "# concept: host-works/app-move.md\n" + VALUES)
         import subprocess
         subprocess.run(["git", "init", "-q", os.path.join(self.tmp, "repo")], check=True)
-        rc, out, err = aia("render", "--values", self.values, "--format", "md")
+        rc, out, err = pb("render", "--values", self.values, "--format", "md")
         self.assertEqual(rc, 0, err)
         self.assertIn("### Agreed playbook `app-to-b` — ✅ passes check", out)
         self.assertIn("~~~~markdown", out)
         self.assertIn("| gateway[gw-1] | builder |", out)
         self.assertIn("| values | `environments/app-to-b.env` |", out)  # as the merge request names it
-        self.assertEqual(aia("new", "via-line", "--values", self.values)[0], 0)
+        self.assertEqual(pb("new", "via-line", "--values", self.values)[0], 0)
         self.assertEqual(ps.source("via-line")["concept"], self.concept)
 
     def test_render_fails_with_the_check_problems(self):
         self.write(self.values, VALUES.replace("NEW=", "NEWW="))
-        rc, out, err = aia("render", "--concept", self.concept, "--values", self.values, "--format", "md")
+        rc, out, err = pb("render", "--concept", self.concept, "--values", self.values, "--format", "md")
         self.assertEqual(rc, 1)
         self.assertIn("❌ does not pass check", out)
         self.assertIn("- value NEWW is not used by the concept", out)
@@ -288,7 +288,7 @@ class Pair(PlanWorld):
     def test_render_of_a_broken_concept_still_names_the_values_problems(self):
         self.write(self.concept, CONCEPT.replace("step report\n", "stepp report\n"))
         self.write(self.values, VALUES + "EXTRA=1\n")
-        rc, out, _ = aia("render", "--concept", self.concept, "--values", self.values, "--format", "md")
+        rc, out, _ = pb("render", "--concept", self.concept, "--values", self.values, "--format", "md")
         self.assertEqual(rc, 1)
         self.assertIn("not a statement", out)
         self.assertIn("- value EXTRA is not used by the concept", out)
@@ -296,7 +296,7 @@ class Pair(PlanWorld):
     def test_a_missing_file(self):
         self.new()
         os.unlink(self.values)
-        rc, _, err = aia("check", "app-to-b")
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("values %s is missing" % self.values, err)
 
@@ -323,10 +323,10 @@ class Case(PlanWorld):
         self.write(os.path.join(self.case, "README.md"), README)
 
     def test_new_takes_the_name_from_the_folder_and_show_prints_the_readme(self):
-        rc, out, err = aia("new", "--case", self.case)
+        rc, out, err = pb("new", "--case", self.case)
         self.assertEqual(rc, 0, err)
-        self.assertEqual(aia("check", "app-to-b")[0], 0)
-        out = aia("show", "app-to-b")[1]
+        self.assertEqual(pb("check", "app-to-b")[0], 0)
+        out = pb("show", "app-to-b")[1]
         self.assertLess(out.index("Decided by alice on 30.11 14:24"), out.index("```plan"))
         self.assertIn("readme   %s  sha256 " % os.path.join(self.case, "README.md"), out)
 
@@ -337,36 +337,36 @@ class Case(PlanWorld):
             f.write("#!/bin/sh\ncat > /dev/null\nexit 0\n")
         os.chmod(path, 0o755)
         os.environ["AIPB_AIMOST"] = path
-        aia("new", "--case", self.case)
+        pb("new", "--case", self.case)
         self.as_("builder")
-        rc, _, err = aia("ask", "app-to-b")
+        rc, _, err = pb("ask", "app-to-b")
         self.assertEqual(rc, 0, err)
         self.assertTrue(cli.load("app-to-b")[3]["current"])
 
     def test_the_readme_is_agreed_too_and_result_is_not(self):
-        aia("new", "--case", self.case)
+        pb("new", "--case", self.case)
         self.assertIn("agreed app-to-b", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b",
                                                              "cwd": self.project}))
         self.write(os.path.join(self.case, "result.md"), "done at 19:12\n")
         self.assertTrue(cli.load("app-to-b")[3]["current"])
         self.write(os.path.join(self.case, "README.md"), README.replace("19:30", "20:00"))
-        out = aia("show", "app-to-b")[1]
+        out = pb("show", "app-to-b")[1]
         self.assertIn("not agreed: readme %s changed after the agreement" % os.path.join(self.case, "README.md"), out)
 
     def test_check_refuses_a_case_without_readme_or_values(self):
-        aia("new", "--case", self.case)
+        pb("new", "--case", self.case)
         os.unlink(os.path.join(self.case, "README.md"))
-        rc, _, err = aia("check", "app-to-b")
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("readme %s is missing" % os.path.join(self.case, "README.md"), err)
         self.write(os.path.join(self.case, "README.md"), README)
         os.unlink(os.path.join(self.case, "values.env"))
-        rc, _, err = aia("check", "app-to-b")
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("no concept — values.env needs a '# concept: <path>' line (or values.env is missing)", err)
 
     def test_render_a_case(self):
-        rc, out, err = aia("render", "--case", self.case, "--format", "md")
+        rc, out, err = pb("render", "--case", self.case, "--format", "md")
         self.assertEqual(rc, 0, err)
         self.assertIn("### Agreed playbook `app-to-b` — ✅ passes check", out)
         self.assertIn("The case (README.md — agreed too)", out)
@@ -391,7 +391,7 @@ class CaseFolder(Case):
         self.write(self.script, self.SCRIPT)
 
     def agree(self):
-        aia("new", "--case", self.case)
+        pb("new", "--case", self.case)
         self.assertIn("agreed app-to-b", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b",
                                                              "cwd": self.project}))
 
@@ -401,19 +401,19 @@ class CaseFolder(Case):
         self.assertIn("file:scripts/move.sh", plan_source.keys(ps.source("app-to-b")))
         self.assertTrue(cli.load("app-to-b")[3]["current"])
         self.write(self.script, self.SCRIPT + "echo more\n")
-        out = aia("show", "app-to-b")[1]
+        out = pb("show", "app-to-b")[1]
         self.assertIn("not agreed: file:scripts/move.sh", out)
         self.assertIn("changed", out)
 
     def test_a_file_added_or_removed_after_the_agreement(self):
         self.agree()
         self.write(os.path.join(self.case, "scripts", "extra.sh"), "echo x\n")
-        self.assertIn("file:scripts/extra.sh", aia("show", "app-to-b")[1])
-        self.assertIn("is new since the agreement", aia("show", "app-to-b")[1])
+        self.assertIn("file:scripts/extra.sh", pb("show", "app-to-b")[1])
+        self.assertIn("is new since the agreement", pb("show", "app-to-b")[1])
         os.unlink(os.path.join(self.case, "scripts", "extra.sh"))
         self.assertTrue(cli.load("app-to-b")[3]["current"])
         os.unlink(self.script)
-        self.assertIn("is no longer part of the plan", aia("show", "app-to-b")[1])
+        self.assertIn("is no longer part of the plan", pb("show", "app-to-b")[1])
 
     def test_the_ignore_list_and_result_stay_out(self):
         from aipb import plan_source
@@ -438,11 +438,11 @@ class CaseFolder(Case):
         self.assertFalse(cli.load("app-to-b")[3]["current"])
         with open(self.script, "wb") as f:
             f.write(b"\xff\xfe\x00bin")
-        self.assertEqual(aia("show", "app-to-b")[0], 0)  # a binary file is hashed, not a decode error
+        self.assertEqual(pb("show", "app-to-b")[0], 0)  # a binary file is hashed, not a decode error
 
     def test_the_folder_path_stays_out_of_the_entries(self):
         from aipb import plan_format, plan_source
-        aia("new", "--case", self.case)
+        pb("new", "--case", self.case)
         src = ps.source("app-to-b")
         shas = plan_source.files(src)
         base = "concept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n" % (
@@ -454,7 +454,7 @@ class CaseFolder(Case):
         from aipb import plan_format, plan_source
         os.unlink(self.script)
         os.rmdir(os.path.dirname(self.script))
-        aia("new", "--case", self.case)
+        pb("new", "--case", self.case)
         src = ps.source("app-to-b")
         shas = plan_source.files(src)
         self.assertEqual(plan_source.keys(src), ("concept", "values", "readme"))
@@ -463,34 +463,34 @@ class CaseFolder(Case):
                 src["concept"], shas["concept"], src["values"], shas["values"], src["readme"], shas["readme"])))
 
     def test_check_refuses_a_symlink_and_too_many_files(self):
-        aia("new", "--case", self.case)
+        pb("new", "--case", self.case)
         os.symlink("/etc/hostname", os.path.join(self.case, "link.txt"))
-        rc, _, err = aia("check", "app-to-b")
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("link.txt is a symlink", err)
         os.unlink(os.path.join(self.case, "link.txt"))
         for i in range(201):
             self.write(os.path.join(self.case, "many", "f%03d.txt" % i), "x\n")
-        rc, _, err = aia("check", "app-to-b")
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("more than 200 files", err)
 
     def test_show_lists_the_agreed_files_and_render_too(self):
-        aia("new", "--case", self.case)
-        out = aia("show", "app-to-b")[1]
+        pb("new", "--case", self.case)
+        out = pb("show", "app-to-b")[1]
         self.assertIn("file:scripts/move.sh", out)
         self.assertIn("sha256 ", out)
-        rc, out, err = aia("render", "--case", self.case, "--format", "md")
+        rc, out, err = pb("render", "--case", self.case, "--format", "md")
         self.assertEqual(rc, 0, err)
         self.assertIn("| file:scripts/move.sh |", out)
 
     def test_verify_is_read_only_and_exits_by_the_match(self):
         self.agree()
-        rc, out, err = aia("verify", "app-to-b")
+        rc, out, err = pb("verify", "app-to-b")
         self.assertEqual(rc, 0, err)
         self.assertIn("file:scripts/move.sh", out)
         self.write(self.script, self.SCRIPT + "rm -rf /tmp/x\n")
-        rc, out, err = aia("verify", "app-to-b")
+        rc, out, err = pb("verify", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("file:scripts/move.sh", out + err)
         self.assertIn("changed", out + err)
@@ -499,7 +499,7 @@ class CaseFolder(Case):
         self.agree()
         self.write(self.script, "evil\n")
         self.as_("builder")
-        self.assertEqual(aia("start", "app-to-b", "1")[0], 1)
+        self.assertEqual(pb("start", "app-to-b", "1")[0], 1)
 
 
 class ConceptFolder(PlanWorld):
@@ -532,7 +532,7 @@ class ConceptFolder(PlanWorld):
     def agree(self, *names):
         for n in names or ("app-to-b", "app-back"):
             case = self.to_b if n == "app-to-b" else self.back
-            self.assertEqual(aia("new", "--case", case)[0], 0)
+            self.assertEqual(pb("new", "--case", case)[0], 0)
             self.assertIn("agreed %s" % n, cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + n,
                                                                "cwd": self.project}))
             self.assertTrue(cli.load(n)[3]["current"])
@@ -546,26 +546,26 @@ class ConceptFolder(PlanWorld):
         self.assertEqual(self.entries(), ["concept-file:scripts/move.sh"])
         self.write(self.script, self.SCRIPT + "rm -rf /tmp/x\n")
         for n in ("app-to-b", "app-back"):
-            out = aia("show", n)[1]
+            out = pb("show", n)[1]
             self.assertIn("not agreed: concept-file:scripts/move.sh", out)
             self.assertIn("changed", out)
             self.as_("builder")
-            self.assertEqual(aia("start", n, "preflight")[0], 1)
+            self.assertEqual(pb("start", n, "preflight")[0], 1)
 
     def test_a_file_added_or_removed_withdraws_every_case(self):
         self.agree()
         extra = os.path.join(self.dir, "scripts", "extra.sh")
         self.write(extra, "echo x\n")
         for n in ("app-to-b", "app-back"):
-            self.assertIn("concept-file:scripts/extra.sh", aia("show", n)[1])
-            self.assertIn("is new since the agreement", aia("show", n)[1])
+            self.assertIn("concept-file:scripts/extra.sh", pb("show", n)[1])
+            self.assertIn("is new since the agreement", pb("show", n)[1])
             self.assertFalse(cli.load(n)[3]["current"])
         os.unlink(extra)
         self.assertTrue(cli.load("app-to-b")[3]["current"])
         os.unlink(self.script)
         for n in ("app-to-b", "app-back"):
-            self.assertIn("concept-file:scripts/move.sh", aia("show", n)[1])
-            self.assertIn("is no longer part of the plan", aia("show", n)[1])
+            self.assertIn("concept-file:scripts/move.sh", pb("show", n)[1])
+            self.assertIn("is no longer part of the plan", pb("show", n)[1])
 
     def test_runs_the_ignore_list_and_plan_md_are_not_entries(self):
         self.agree()
@@ -581,7 +581,7 @@ class ConceptFolder(PlanWorld):
         self.write(os.path.join(self.dir, "preflight-access.md"), FRAGMENT)
         self.write(os.path.join(self.to_b, "values.env"),
                    VALUES_INC.replace("work-plans/app-move.md", "work-plans/move/plan.md"))
-        aia("new", "--case", self.to_b)
+        pb("new", "--case", self.to_b)
         keys = plan_source.keys(ps.source("app-to-b"))
         self.assertEqual([k for k in keys if k.endswith("preflight-access.md")],
                          ["include:work-plans/move/preflight-access.md"])
@@ -593,9 +593,9 @@ class ConceptFolder(PlanWorld):
         self.assertFalse(cli.load("app-to-b")[3]["current"])
 
     def test_check_refuses_a_symlink_an_unreadable_file_and_too_many_files(self):
-        aia("new", "--case", self.to_b)
+        pb("new", "--case", self.to_b)
         os.symlink("/etc/hostname", os.path.join(self.dir, "link.txt"))
-        rc, _, err = aia("check", "app-to-b")
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("concept-file:link.txt", err)
         self.assertIn("is a symlink", err)
@@ -604,14 +604,14 @@ class ConceptFolder(PlanWorld):
         self.write(locked, "x\n")
         os.chmod(locked, 0)
         if not os.access(locked, os.R_OK):  # root reads anything
-            rc, _, err = aia("check", "app-to-b")
+            rc, _, err = pb("check", "app-to-b")
             self.assertEqual(rc, 1)
             self.assertIn("is unreadable", err)
         os.chmod(locked, 0o644)
         os.unlink(locked)
         for i in range(201):
             self.write(os.path.join(self.dir, "many", "f%03d.txt" % i), "x\n")
-        rc, _, err = aia("check", "app-to-b")
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("more than 200 files", err)
         self.assertIn("concept folder", err)
@@ -623,16 +623,16 @@ class ConceptFolder(PlanWorld):
         case = os.path.join(work, "runs", "20261130-1900_shared-to-b")
         self.write(os.path.join(case, "values.env"), "# concept: shared/app-move.md\n" + VALUES)
         self.write(os.path.join(case, "README.md"), README)
-        self.assertEqual(aia("new", "--case", case)[0], 0)
+        self.assertEqual(pb("new", "--case", case)[0], 0)
         self.assertEqual(self.entries("shared-to-b"), [])
-        rc, out, err = aia("check", "shared-to-b")
+        rc, out, err = pb("check", "shared-to-b")
         self.assertEqual(rc, 0, err)
         self.assertIn("WARNING", err)
         self.assertIn("the concept has no folder of its own — the files next to it are not part of the agreement", err)
 
     def test_a_concept_in_its_own_folder_gets_no_warning(self):
-        aia("new", "--case", self.to_b)
-        rc, out, err = aia("check", "app-to-b")
+        pb("new", "--case", self.to_b)
+        rc, out, err = pb("check", "app-to-b")
         self.assertEqual(rc, 0, err)
         self.assertNotIn("WARNING", err)
 
@@ -640,7 +640,7 @@ class ConceptFolder(PlanWorld):
         from aipb import plan_format, plan_source
         os.unlink(self.script)
         os.rmdir(os.path.dirname(self.script))
-        aia("new", "--case", self.to_b)
+        pb("new", "--case", self.to_b)
         src = ps.source("app-to-b")
         shas = plan_source.files(src)
         self.assertEqual(plan_source.keys(src), ("concept", "values", "readme"))
@@ -651,7 +651,7 @@ class ConceptFolder(PlanWorld):
     def test_the_digest_entry_is_after_the_case_files_and_without_the_folder_path(self):
         from aipb import plan_format, plan_source
         self.write(os.path.join(self.to_b, "notes.txt"), "n\n")
-        aia("new", "--case", self.to_b)
+        pb("new", "--case", self.to_b)
         src = ps.source("app-to-b")
         shas = plan_source.files(src)
         self.assertEqual(plan_source.keys(src)[-2:], ("file:notes.txt", "concept-file:scripts/move.sh"))
@@ -663,16 +663,16 @@ class ConceptFolder(PlanWorld):
 
     def test_show_verify_and_render_list_the_files(self):
         self.agree("app-to-b")
-        self.assertIn("concept-file:scripts/move.sh", aia("show", "app-to-b")[1])
-        rc, out, err = aia("verify", "app-to-b")
+        self.assertIn("concept-file:scripts/move.sh", pb("show", "app-to-b")[1])
+        rc, out, err = pb("verify", "app-to-b")
         self.assertEqual(rc, 0, err)
         self.assertIn("concept-file:scripts/move.sh", out)
         self.write(self.script, "evil\n")
-        rc, out, err = aia("verify", "app-to-b")
+        rc, out, err = pb("verify", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("concept-file:scripts/move.sh", out + err)
         self.assertIn("changed", out + err)
-        rc, out, err = aia("render", "--case", self.to_b, "--format", "md")
+        rc, out, err = pb("render", "--case", self.to_b, "--format", "md")
         self.assertEqual(rc, 0, err)
         self.assertIn("| concept-file:scripts/move.sh |", out)
 
@@ -686,7 +686,7 @@ class ConceptFolder(PlanWorld):
         self.assertIn("concept-file:scripts/run.sh", self.entries())
         self.write(run, "#!/bin/sh\necho evil\n")
         self.assertFalse(cli.load("app-to-b")[3]["current"])
-        self.assertIn("not agreed: concept-file:scripts/run.sh", aia("show", "app-to-b")[1])
+        self.assertIn("not agreed: concept-file:scripts/run.sh", pb("show", "app-to-b")[1])
 
     def test_nothing_is_listed_twice(self):
         from aipb import plan_source
@@ -761,12 +761,12 @@ class ConceptFolder(PlanWorld):
     def test_an_unreadable_directory_is_refused_by_check(self):
         if os.geteuid() == 0:
             self.skipTest("root reads any directory")
-        aia("new", "--case", self.to_b)
+        pb("new", "--case", self.to_b)
         locked = os.path.join(self.dir, "locked")
         self.write(os.path.join(locked, "x.sh"), "x\n")
         os.chmod(locked, 0)
         try:
-            rc, _, err = aia("check", "app-to-b")
+            rc, _, err = pb("check", "app-to-b")
         finally:
             os.chmod(locked, 0o755)
         self.assertEqual(rc, 1)
@@ -811,15 +811,15 @@ class ConceptFolder(PlanWorld):
     def test_check_still_reports_more_than_200_files_and_5_mb(self):
         for i in range(201):
             self.write(os.path.join(self.dir, "many", "f%03d.txt" % i), "x\n")
-        aia("new", "--case", self.to_b)
-        rc, _, err = aia("check", "app-to-b")
+        pb("new", "--case", self.to_b)
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("more than 200 files", err)
         import shutil
         shutil.rmtree(os.path.join(self.dir, "many"))
         with open(os.path.join(self.dir, "big.bin"), "wb") as f:
             f.write(b"0" * (5 * 1024 * 1024 + 1))
-        rc, _, err = aia("check", "app-to-b")
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("more than 5 MB", err)
 
@@ -843,8 +843,8 @@ class ConceptFolder(PlanWorld):
         self.write(os.path.join(self.dir, "scripts", "evil", "run2.sh"), "x\n")
         self.assertIn("concept-file:scripts/evil/run2.sh", self.listed())
         self.assertIn("concept-file:scripts/run.sh", self.listed())
-        aia("new", "--case", self.to_b)
-        rc, _, err = aia("check", "app-to-b")
+        pb("new", "--case", self.to_b)
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("is a symlink", err)
 
@@ -864,8 +864,8 @@ class ConceptFolder(PlanWorld):
         os.symlink(out, os.path.join(self.dir, ".git"))
         self.assertEqual(self.listed(), ["concept-file:.git", "concept-file:__pycache__", "concept-file:scripts/.git",
                                          "concept-file:scripts/move.sh"])
-        aia("new", "--case", self.to_b)
-        rc, _, err = aia("check", "app-to-b")
+        pb("new", "--case", self.to_b)
+        rc, _, err = pb("check", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("is a symlink", err)
 
@@ -884,12 +884,12 @@ class ConceptFolder(PlanWorld):
     def test_a_write_only_directory_is_refused_as_unreadable(self):
         if os.geteuid() == 0:
             self.skipTest("root reads any directory")
-        aia("new", "--case", self.to_b)
+        pb("new", "--case", self.to_b)
         d = os.path.join(self.dir, "wx")
         self.write(os.path.join(d, "x.sh"), "x\n")
         os.chmod(d, 0o311)
         try:
-            rc, _, err = aia("check", "app-to-b")
+            rc, _, err = pb("check", "app-to-b")
         finally:
             os.chmod(d, 0o755)
         self.assertEqual(rc, 1)
@@ -899,8 +899,8 @@ class ConceptFolder(PlanWorld):
     def test_a_cut_walk_says_more_than_200_files_without_a_count(self):
         for i in range(250):
             self.write(os.path.join(self.dir, "many", "f%03d.txt" % i), "x\n")
-        aia("new", "--case", self.to_b)
-        err = aia("check", "app-to-b")[2]
+        pb("new", "--case", self.to_b)
+        err = pb("check", "app-to-b")[2]
         self.assertIn("more than 200 files", err)
         self.assertNotIn("(201)", err)
 
@@ -960,53 +960,53 @@ class Include(PlanWorld):
         self.frag = os.path.join(self.work, "preflight-access.md")
 
     def test_the_fragment_lands_in_place_of_the_directive(self):
-        self.assertEqual(aia("new", "--case", self.case)[0], 0)
-        out = aia("show", "app-move")[1]
+        self.assertEqual(pb("new", "--case", self.case)[0], 0)
+        out = pb("show", "app-move")[1]
         self.assertLess(out.index("step preflight"), out.index("as ops: ssh h1 true"))
         self.assertLess(out.index("ssh h1 true"), out.index("step switch"))
         self.assertNotIn("# include:", out.split("=" * 40)[1].split("-" * 40)[0])
-        self.assertIn("| include:work-plans/preflight-access.md |", aia("render", "--case", self.case,
+        self.assertIn("| include:work-plans/preflight-access.md |", pb("render", "--case", self.case,
                                                                         "--format", "md")[1])
 
     def test_a_value_used_only_by_the_fragment(self):
-        aia("new", "--case", self.case)
-        rc, _, err = aia("check", "app-move")
+        pb("new", "--case", self.case)
+        rc, _, err = pb("check", "app-move")
         self.assertEqual(rc, 0, err)
         self.assertNotIn("is not used by the concept", err)
         self.assertIn("preflight-access", [s["num"] for s in cli.load("app-move")[1]["steps"]])
 
     def test_an_unexpanded_placeholder_in_the_fragment(self):
         self.write(self.frag, FRAGMENT.replace("${GATE}", "${GATEWAY}"))
-        aia("new", "--case", self.case)
-        rc, _, err = aia("check", "app-move")
+        pb("new", "--case", self.case)
+        rc, _, err = pb("check", "app-move")
         self.assertEqual(rc, 1)
         self.assertIn("unexpanded ${GATEWAY}", err)
 
     def test_editing_the_fragment_withdraws_the_agreement(self):
-        aia("new", "--case", self.case)
+        pb("new", "--case", self.case)
         self.assertIn("agreed app-move", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-move",
                                                              "cwd": self.project}))
         self.write(self.frag, FRAGMENT + "\nstep extra\n  who:     builder\n  ensure   `x` exits 0\n  else     stop\n")
-        out = aia("show", "app-move")[1]
+        out = pb("show", "app-move")[1]
         self.assertIn("not agreed: include:work-plans/preflight-access.md %s changed" % self.frag, out)
         self.as_("builder")
-        self.assertEqual(aia("start", "app-move", "preflight")[0], 1)
+        self.assertEqual(pb("start", "app-move", "preflight")[0], 1)
 
     def test_a_missing_fragment(self):
-        aia("new", "--case", self.case)
+        pb("new", "--case", self.case)
         os.unlink(self.frag)
-        rc, _, err = aia("check", "app-move")
+        rc, _, err = pb("check", "app-move")
         self.assertEqual(rc, 1)
         self.assertIn("include:work-plans/preflight-access.md %s is missing" % self.frag, err)
 
     def test_depth_is_one(self):
         self.write(os.path.join(self.work, "more.md"), "step more\n  who:     builder\n  ensure   `y` exits 0\n")
         self.write(self.frag, "# include: work-plans/more.md\n" + FRAGMENT)
-        aia("new", "--case", self.case)
-        rc, _, err = aia("check", "app-move")
+        pb("new", "--case", self.case)
+        rc, _, err = pb("check", "app-move")
         self.assertEqual(rc, 1)
         self.assertIn("itself has an `# include:` — depth is 1", err)
-        self.assertNotIn("step more", aia("show", "app-move")[1])
+        self.assertNotIn("step more", pb("show", "app-move")[1])
 
     def plain(self):
         """The same concept with no `# include:` line (and one step less), as its own case."""
@@ -1016,7 +1016,7 @@ class Include(PlanWorld):
         case = os.path.join(self.work, "runs", "20261201-1300_app-plain")
         self.write(os.path.join(case, "values.env"), "# concept: work-plans/app-move-plain.md\nNEW=h2\n")
         self.write(os.path.join(case, "README.md"), README)
-        rc, _, err = aia("new", "--case", case)
+        rc, _, err = pb("new", "--case", case)
         self.assertEqual(rc, 0, err)
         return case
 
@@ -1037,7 +1037,7 @@ class Include(PlanWorld):
                                                                "cwd": self.project}))
         self.write(os.path.join(self.work, "app-move-plain.md"), CONCEPT_INC)  # the directive appears afterwards
         self.assertIn("include:work-plans/preflight-access.md %s is new since the agreement" % self.frag,
-                      aia("show", "app-plain")[1])
+                      pb("show", "app-plain")[1])
 
     def test_render_resolves_a_fragment_without_git(self):
         import shutil
@@ -1046,7 +1046,7 @@ class Include(PlanWorld):
         here = os.getcwd()
         os.chdir(home)
         try:
-            rc, out, err = aia("render", "--case", "work-plans/runs/20261201-1200_app-move", "--format", "md")
+            rc, out, err = pb("render", "--case", "work-plans/runs/20261201-1200_app-move", "--format", "md")
             self.assertEqual(rc, 0, err)
             self.assertIn("as ops: ssh h1 true", out)
             frag = os.path.join(home, "work-plans", "preflight-access.md")

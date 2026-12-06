@@ -62,9 +62,9 @@ class Blocks(Prompt):
                                      "  who:     builder", "if carried: is the window now?\n  who:     alice"))
         self.prompt("/playbook agree move")
         self.as_("builder")
-        from test_plan import aia
-        aia("start", "move", "preflight")
-        aia("done", "move", "preflight", "--proof", "left")
+        from test_plan import pb
+        pb("start", "move", "preflight")
+        pb("done", "move", "preflight", "--proof", "left")
         out = self.prompt("/playbook agree move carried no")
         self.assertIn("carried decided no", out)
         self.assertEqual(self.marks()["carry-opt"], "skip")

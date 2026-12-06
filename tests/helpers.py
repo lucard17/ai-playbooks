@@ -49,13 +49,22 @@ FAKE_AIMOST = textwrap.dedent('''\
             print("aimost inbox: error: invalid choice: 'known'", file=sys.stderr); sys.exit(2)
         if known == "error":
             print(json.dumps({"error": "boom"})); sys.exit(2)
-        roles = [a for a in args[2:] if not a.startswith("--")]
+        roles = [a for a in args[2:] if not a.startswith("--") and a not in conf.get("omit", [])]
         out = {}
         for r in roles:
             e = known.get(r, {"inbox": False, "in_registry": False, "relaunch": "off", "wakes_closed": False})
             out[r] = e
-        print(json.dumps({"roles": out}) if conf.get("shape") != "list" else json.dumps(
-            [dict(v, role=k) for k, v in out.items()]))
+        shape = conf.get("shape", "roles")
+        rows = [dict(v, role=k) if not conf.get("no_role_field") else dict(v) for k, v in out.items()]
+        if shape == "list":
+            print(json.dumps(rows))
+        elif shape == "lines":
+            for r in rows:
+                print(json.dumps(r))
+        elif shape == "keyed":
+            print(json.dumps(out))
+        else:
+            print(json.dumps({"roles": out}))
         sys.exit(0 if all(v.get("wakes_closed") for v in out.values()) else 1)
     log("bridge.log", " ".join(args) + "\\n")
     if args[:1] == ["confirm"]:
@@ -63,6 +72,8 @@ FAKE_AIMOST = textwrap.dedent('''\
     if args[:2] == ["post", "--new-thread"]:
         print("posted abcdefghijklmnopqrstuvwxyz")
     log("envs", json.dumps({"AIMOST_ROLE": os.environ.get("AIMOST_ROLE")}) + "\\n")
+    if conf.get("stderr"):
+        print(conf["stderr"], file=sys.stderr)
     sys.exit(conf.get("rc", 0))
 ''')
 
@@ -99,8 +110,6 @@ class Isolated(unittest.TestCase):
             "CLAUDE_PROJECT_DIR": self.project,
             "AIPB_AIMOST": "-",  # no bridge unless a test installs the fake with `self.aimost()`
         })
-        # never the machine's own ~/.claude/agents: a role file there would make an actor known
-        self.config({"playbook": {"agent_dirs": ["{project}/.claude/agents"]}}, user=True)
         self.aimost_path = os.path.join(self.tmp, "aimost")
         with open(self.aimost_path, "w") as f:
             f.write(FAKE_AIMOST)
@@ -125,7 +134,7 @@ class Isolated(unittest.TestCase):
 
     def aimost(self, rc: int = 0, **conf) -> str:
         """Install the fake `aimost` (exit code `rc` for what it is asked to do); conf: names {sid: name}, alive [names] or
-        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape "list"."""
+        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape roles|list|keyed|lines, omit [roles left out of the answer], no_role_field, noisy, stderr."""
         self.aimost_conf = dict(conf, rc=rc)
         self._save_aimost()
         os.environ["AIPB_AIMOST"] = self.aimost_path

@@ -19,8 +19,6 @@ import subprocess
 DEFAULTS = {
     "playbook": {
         "people": [],
-        "actors": [],
-        "agent_dirs": ["~/.claude/agents", "{project}/.claude/agents"],  # role files: <name>.md names a known actor
         "step_within": "4h",
         "bridge": True,
         "bot": "ai-playbooks",  # the ai-most role that posts when no session speaks (the timer, the prompt hook)

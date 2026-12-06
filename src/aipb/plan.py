@@ -66,20 +66,14 @@ ACTOR_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]*$")
 
 
 class Known:
-    """The names a step may name: `playbook.actors`, the role files (`playbook.agent_dirs`), and what ai-most says
-    (`aimost inbox known`): a role with an inbox or in its registry exists, one with neither does not (the check fails).
-    Where ai-most cannot tell (no `aimost`, no such subcommand), a name is taken as known and `bridge.NOTES` says so once —
-    a warning, not a failure. `warnings` lists, per actor, what ai-most says about waking it when it is closed."""
+    """The actors of a playbook, as ai-most knows them (`aimost inbox known`): a role with an inbox or a registry entry
+    exists, one with neither does not, and the check fails on it — whatever `playbook.people` or a role file says. A person
+    (`playbook.people`) is not an ai-most session and is never asked about. Where ai-most cannot tell (no `aimost`, no such
+    subcommand, an error, a role missing from the answer) a plausible name is taken as known and `bridge.NOTES` says so
+    once — a warning, not a failure. `warnings` lists, per actor, what ai-most says about waking it when it is closed."""
 
     def __init__(self, cfg: dict):
         self.cfg = cfg
-        self.names = set((cfg.get("playbook") or {}).get("actors") or [])
-        for d in (cfg.get("playbook") or {}).get("agent_dirs") or []:
-            d = config.expand(d, cfg["_root"])
-            try:
-                self.names |= {f[:-3] for f in os.listdir(d) if f.endswith(".md")}
-            except OSError:
-                pass
         self.seen: dict = {}  # name -> bridge.Role, or None when ai-most did not say
 
     def _ask(self, names) -> None:
@@ -90,7 +84,7 @@ class Known:
                 self.seen[n] = (got or {}).get(n)
 
     def __contains__(self, name) -> bool:
-        if name in self.names or name in people(self.cfg):  # a person is nobody to ask ai-most about
+        if name in people(self.cfg):  # a person is nobody to ask ai-most about
             return True
         if not ACTOR_NAME.match(name or ""):  # a template's `<session or role>` is nobody, whatever ai-most can tell
             return False
@@ -108,9 +102,7 @@ class Known:
             r = self.seen.get(a)
             if r is None:
                 continue
-            if not r.exists:
-                out.append("%s has no inbox and is not in the ai-most registry: nothing can deliver to it" % a)
-            elif not r.wakes_closed:
+            if r.exists and not r.wakes_closed:
                 out.append(r.text)
         return out
 
@@ -126,7 +118,7 @@ def caller() -> Tuple[str, str, str]:
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if not sid:
         return "", "", ""
-    name = bridge.own_name(sid) or session.title(sid)
+    name = bridge.own_name(sid, config.load()) or session.title(sid)
     role = ""
     pid = procs.claude_ancestor()
     args = procs.cmdline(pid) if pid else []
@@ -444,12 +436,17 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
             "rollback": {"fix": "fixed again by its actor, at most %d rounds" % s["if_not"]["n"],
                          "rollback": "the actor rolls this step back", "stop": "the plan stops",
                          "run": "recovery %s takes over" % s["if_not"].get("run")}.get(s["if_not"]["kind"], "stop")}
-    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), wait=float((cfg.get("playbook") or {}).get("ask_timeout")
-                                                                             or 3600))
+    t = ask_timeout(cfg)
+    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None or p.returncode != 0:
         return False
     plan_store.append(name, {"ev": "go", "step": s["num"], "by": _person(cfg), "via": "chat", "sha": sha})
     return True
+
+
+def ask_timeout(cfg: dict) -> float:
+    """How long the person is given to press a button (`playbook.ask_timeout`, seconds), passed on as `--timeout`."""
+    return float((cfg.get("playbook") or {}).get("ask_timeout") or 3600)
 
 
 def _set_mode(cfg: dict, plan: dict, s: dict) -> None:
@@ -925,8 +922,8 @@ def ask(cfg: dict, name: str) -> int:
                       for s in plan["steps"]],
             "keeps": "anything not in the plan still asks; any edit of the plan withdraws the agreement",
             "rollback": "aipb playbook stop %s <step> --why \"…\" stops it at any step" % name}
-    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), wait=float((cfg.get("playbook") or {}).get("ask_timeout")
-                                                                             or 3600))
+    t = ask_timeout(cfg)
+    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None:
         return _fail("the bridge did not answer")
     if p.returncode != 0:
@@ -967,13 +964,14 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
                       [s["what"], "done when: " + s["done"]]),
             "keeps": "every other step of the plan stays as agreed",
             "rollback": "aipb playbook stop %s %s --why \"…\" stops the plan at any step" % (name, s["num"])}
-    timeout = float((cfg.get("playbook") or {}).get("ask_timeout") or 3600)
-    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=timeout, wait=timeout + 60)
+    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=ask_timeout(cfg), wait=ask_timeout(cfg) + 60)
     if p is None:
         return _fail("the bridge did not answer")
     press = {0: "yes", 1: "no", 2: ""}.get(p.returncode)
     if press is None:
         return _fail((p.stdout or p.stderr).strip() or "the bridge refused (code %d)" % p.returncode)
+    if press == "" and (p.stderr or "").strip():  # code 2 with a complaint is a refused call, not a silent person
+        return _fail("cannot ask: %s" % (p.stderr or "").strip().splitlines()[0])
     if press == "":
         return _fail("no answer in time — nothing is marked; ask again when %s is ready" % s["who"])
     if press == "no" and not cond:

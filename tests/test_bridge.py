@@ -4,14 +4,14 @@ import io
 import json
 import os
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 
 from helpers import Isolated
 
 from aipb import bridge, cli, hooks
 from aipb import plan as cli_plan
 from aipb import plan_store as ps
-from test_plan import EXAMPLE, PlanWorld, SIDS, aia
+from test_plan import EXAMPLE, PlanWorld, SIDS, pb
 
 ACTORS = ("builder", "ai-most", "devops")
 
@@ -32,7 +32,7 @@ class Known(PlanWorld):
         return {a: role() for a in ACTORS}
 
     def check(self):
-        return aia("check", "delivery")
+        return pb("check", "delivery")
 
     def test_exit_0_every_actor_wakes_closed_no_warning(self):
         self.aimost(known=self.all_wake())
@@ -93,8 +93,8 @@ class Known(PlanWorld):
     def test_a_placeholder_is_never_an_actor_even_when_ai_most_cannot_tell(self):
         for conf in ({"known": None}, {"known": "error"}):
             self.aimost(**conf)
-            aia("new", "tmpl")
-            rc, _, err = aia("check", "tmpl")
+            pb("new", "tmpl")
+            rc, _, err = pb("check", "tmpl")
             self.assertEqual(rc, 1, err)
             self.assertIn("unknown actor '<session or role>'", err)
             os.remove(ps.path("tmpl", "plan.md"))
@@ -104,34 +104,60 @@ class Known(PlanWorld):
         rc, _, err = self.check()
         self.assertEqual((rc, err), (0, ""))
 
-    def test_the_answer_may_be_a_list(self):
-        known = self.all_wake()
-        known["devops"] = role(wakes=False, relaunch="warn")
-        self.aimost(known=known, shape="list")
-        rc, _, err = self.check()
-        self.assertEqual(rc, 0, err)
-        self.assertIn("devops will not be woken", err)
-
     def test_the_warning_reaches_the_person_before_they_agree(self):
         known = self.all_wake()
         known["devops"] = role(wakes=False, relaunch="warn")
         self.aimost(known=known)
-        _, _, err = aia("show", "delivery")  # what the session shows the person
+        _, _, err = pb("show", "delivery")  # what the session shows the person
         self.assertIn("devops will not be woken when closed", err)
-        self.assertEqual(aia("ask", "delivery")[0], 0)  # the chat button carries it in the question
+        self.assertEqual(pb("ask", "delivery")[0], 0)  # the chat button carries it in the question
         self.assertIn("Heads-up: devops will not be woken when closed", self.sent())
         ps.write("delivery", EXAMPLE + "\n")  # a new text: not agreed any more
         out = cli_plan.handle_prompt({"session_id": "h", "prompt": "/playbook agree delivery", "cwd": self.project})
         self.assertIn("Heads-up: devops will not be woken when closed", out)
 
-    def test_a_configured_actor_that_ai_most_does_not_know_is_known_but_warned_about(self):
-        self.config({"playbook": {"actors": list(ACTORS)}}, user=True)
+    def test_an_actor_ai_most_does_not_know_fails_even_when_configured_or_a_role_file(self):
+        self.config({"playbook": {"actors": list(ACTORS)}}, user=True)  # keys of an older version are not consulted
+        self.write(os.path.join(self.project, ".claude", "agents", "builder.md"), "---\nname: builder\n---\n")
         known = self.all_wake()
         known["builder"] = {"inbox": False, "in_registry": False, "wakes_closed": False}
         self.aimost(known=known)
         rc, _, err = self.check()
+        self.assertEqual(rc, 1)
+        self.assertIn("unknown actor 'builder'", err)
+
+    def test_a_person_is_not_asked_about(self):
+        self.aimost(known=self.all_wake())
+        self.check()
+        self.assertNotIn("alice", self.queries())
+
+    def test_a_role_missing_from_the_answer_is_cannot_tell_never_known(self):
+        known = self.all_wake()
+        del known["devops"]  # the fake answers for it with "no such role"; drop it from the answer itself instead
+        self.aimost(known=known, omit=["devops"])
+        rc, _, err = self.check()
         self.assertEqual(rc, 0, err)
-        self.assertIn("builder has no inbox and is not in the ai-most registry", err)
+        self.assertEqual(err.count("ai-most cannot tell whether actors can be woken"), 1, err)
+        self.assertIsNone(known_of(self, "devops"))
+
+    def test_the_answer_may_be_an_array_an_object_keyed_by_role_or_lines(self):
+        known = self.all_wake()
+        known["devops"] = role(wakes=False, relaunch="warn")
+        for shape in ("list", "keyed", "roles", "lines"):
+            self.aimost(known=known, shape=shape)
+            bridge.reset_notes()
+            rc, _, err = self.check()
+            self.assertEqual(rc, 0, (shape, err))
+            self.assertIn("devops will not be woken", err, shape)
+            self.assertNotIn("cannot tell", err, shape)
+
+    def test_an_entry_without_a_role_field_is_not_an_answer(self):
+        for shape in ("list", "lines"):
+            self.aimost(known=self.all_wake(), shape=shape, no_role_field=True)
+            bridge.reset_notes()
+            rc, _, err = self.check()
+            self.assertEqual(rc, 0, err)
+            self.assertIn("cannot tell", err, shape)
 
     def test_roles_returns_what_the_json_says(self):
         self.aimost(known={"a": role(wakes=False, relaunch="warn"), "b": role()})
@@ -140,12 +166,24 @@ class Known(PlanWorld):
         self.assertFalse(got["c"].exists)
 
 
+def known_of(world, name):
+    got = bridge.roles({}, [name])
+    return (got or {}).get(name)
+
+
 class Identity(PlanWorld):
     def test_own_name_comes_from_aimost_first(self):
         self.aimost(names={SIDS["builder"]: "from-aimost"})
         os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["builder"]  # its transcript title says builder
         self.assertEqual(cli_plan.caller()[0], "from-aimost")
         self.assertIn("inbox name %s" % SIDS["builder"], self.queries())
+
+    def test_bridge_off_asks_aimost_nothing(self):
+        self.aimost(names={SIDS["builder"]: "from-aimost"})
+        self.config({"playbook": {"bridge": False}}, user=True)
+        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["builder"]
+        self.assertEqual(cli_plan.caller()[0], "builder")
+        self.assertEqual(self.queries(), "")
 
     def test_the_transcript_title_is_the_fallback(self):
         self.aimost(names={})  # aimost does not know the session
@@ -234,11 +272,11 @@ class Surface(Isolated):
 
     def test_cli_entry(self):
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        with redirect_stdout(buf), redirect_stderr(io.StringIO()):  # the usage text is not test output
             self.assertEqual(cli.main(["--version"]), 0)
-        self.assertTrue(buf.getvalue().startswith("aipb "))
-        self.assertEqual(cli.main(["nonsense"]), 2)
-        self.assertEqual(cli.main([]), 2)
+            self.assertTrue(buf.getvalue().startswith("aipb "))
+            self.assertEqual(cli.main(["nonsense"]), 2)
+            self.assertEqual(cli.main([]), 2)
 
 
 if __name__ == "__main__":

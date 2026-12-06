@@ -8,7 +8,7 @@ from helpers import Isolated  # noqa: F401
 from aipb import plan as cli
 from aipb import plan_format as pf
 from aipb import plan_store as ps
-from test_plan import EXAMPLE, KNOWN, PEOPLE, WORDS, PlanWorld, aia
+from test_plan import EXAMPLE, KNOWN, PEOPLE, WORDS, PlanWorld, pb
 
 GROUP = EXAMPLE.replace("| 1 | Mattermost plugin for builder: code and regression | builder |",
                         "| 1 | Mattermost plugin for builder: code and regression | builder, ai-most |")
@@ -53,7 +53,7 @@ class Group(PlanWorld):
 
     def start(self, who, n="1"):
         self.as_(who)
-        return aia("start", "delivery", n)
+        return pb("start", "delivery", n)
 
     def test_either_listed_performer_starts_and_the_second_start_is_refused(self):
         rc, _, err = self.start("ai-most")
@@ -65,16 +65,16 @@ class Group(PlanWorld):
 
     def test_a_non_listed_actor_is_refused(self):
         self.as_("worker-7")
-        self.assertEqual(aia("start", "delivery", "1")[0], 1)
+        self.assertEqual(pb("start", "delivery", "1")[0], 1)
 
     def test_only_the_holder_marks_done(self):
         self.start("ai-most")
         self.as_("builder")
-        rc, _, err = aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
+        rc, _, err = pb("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
         self.assertEqual(rc, 1)
         self.assertIn("ai-most", err)
         self.as_("ai-most")
-        self.assertEqual(aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")[0], 0)
+        self.assertEqual(pb("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")[0], 0)
 
     def test_two_starts_in_the_journal_first_wins(self):
         # the lock did not exist (or another tool wrote): the fold keeps the first start as the holder
@@ -90,38 +90,38 @@ class Group(PlanWorld):
     def test_take_hands_a_started_step_over(self):
         self.start("ai-most")
         self.as_("builder")
-        rc, _, err = aia("take", "delivery", "1", "--why", "session died")
+        rc, _, err = pb("take", "delivery", "1", "--why", "session died")
         self.assertEqual(rc, 0, err)
         rec = [r for r in ps.journal("delivery") if r.get("ev") == "take"][0]
         self.assertEqual((rec["from"], rec["as"], rec["why"]), ("ai-most", "builder", "session died"))
         self.assertTrue(rec["sha"] and rec["sfp"])
         self.as_("ai-most")
-        rc, _, err = aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
+        rc, _, err = pb("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
         self.assertEqual(rc, 1)
         self.assertIn("builder", err)
         self.as_("builder")
-        self.assertEqual(aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")[0], 0)
+        self.assertEqual(pb("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")[0], 0)
         self.assertTrue(cli.load("delivery")[3]["current"])  # the agreement is untouched
 
     def test_take_is_refused_where_it_makes_no_sense(self):
         self.as_("builder")
-        self.assertEqual(aia("take", "delivery", "1", "--why", "x")[0], 1)  # waiting: just start it
+        self.assertEqual(pb("take", "delivery", "1", "--why", "x")[0], 1)  # waiting: just start it
         self.start("ai-most")
         self.as_("ai-most")
-        rc, _, err = aia("take", "delivery", "1", "--why", "x")  # the holder itself
+        rc, _, err = pb("take", "delivery", "1", "--why", "x")  # the holder itself
         self.assertEqual(rc, 1)
         self.as_("worker-7")
-        self.assertEqual(aia("take", "delivery", "1", "--why", "x")[0], 1)  # not listed
+        self.assertEqual(pb("take", "delivery", "1", "--why", "x")[0], 1)  # not listed
         self.as_("builder")
-        self.assertEqual(aia("take", "delivery", "1")[0], 2)  # no reason
+        self.assertEqual(pb("take", "delivery", "1")[0], 2)  # no reason
         self.as_("ai-most")
-        aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
+        pb("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
         self.as_("builder")
-        self.assertEqual(aia("take", "delivery", "1", "--why", "x")[0], 1)  # done
+        self.assertEqual(pb("take", "delivery", "1", "--why", "x")[0], 1)  # done
 
     def test_take_on_a_one_name_step_is_refused(self):
         self.assertEqual(self.start("ai-most", "2")[0], 0)
-        rc, _, err = aia("take", "delivery", "2", "--why", "x")  # its own actor, a step with one performer
+        rc, _, err = pb("take", "delivery", "2", "--why", "x")  # its own actor, a step with one performer
         self.assertEqual(rc, 1)
         self.assertIn("one performer", err)
 
@@ -129,7 +129,7 @@ class Group(PlanWorld):
         self.start("ai-most")
         text, plan, sha, st = cli.load("delivery")
         self.as_("ai-most")
-        aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
+        pb("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
         ps.append("delivery", {"ev": "take", "step": 1, "by": "builder", "as": "builder", "from": "ai-most", "sha": sha,
                                "sfp": ps.step_fp(plan["steps"][0])})
         self.assertEqual(cli.load("delivery")[3]["holder"][1]["as"], "ai-most")
@@ -140,7 +140,7 @@ class Group(PlanWorld):
         self.as_("ai-most")
         done = []
         with ps.locked("delivery"):
-            t = threading.Thread(target=lambda: done.append(aia("start", "delivery", "1")[0]))
+            t = threading.Thread(target=lambda: done.append(pb("start", "delivery", "1")[0]))
             t.start()
             time.sleep(0.4)
             self.assertEqual(done, [])  # the start is waiting for the writer that holds the lock
@@ -150,7 +150,7 @@ class Group(PlanWorld):
     def test_take_after_a_reagreement_still_counts(self):
         self.start("ai-most")
         self.as_("builder")
-        aia("take", "delivery", "1", "--why", "x")
+        pb("take", "delivery", "1", "--why", "x")
         ps.write("delivery", GROUP.replace("look at the page", "look at the new page"))  # an edit of another step
         self.agree()
         st = cli.load("delivery")[3]
@@ -158,8 +158,8 @@ class Group(PlanWorld):
 
     def test_a_one_name_step_is_marked_by_any_session_of_the_role(self):
         self.as_("ai-most")
-        self.assertEqual(aia("start", "delivery", "2")[0], 0)
-        self.assertEqual(aia("done", "delivery", "2", "--proof", "CI green on the PR, PR merged")[0], 0)
+        self.assertEqual(pb("start", "delivery", "2")[0], 0)
+        self.assertEqual(pb("done", "delivery", "2", "--proof", "CI green on the PR, PR merged")[0], 0)
 
 
 if __name__ == "__main__":

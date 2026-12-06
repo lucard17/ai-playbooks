@@ -113,7 +113,7 @@ def to_person(cfg: dict, text: str, agreed: dict, root: str = "") -> str:
         if p is not None and p.returncode == 0:
             return "aimost"
         sid = (agreed or {}).get("sid") or ""
-        name = bridge.own_name(sid) if sid else ""
+        name = bridge.own_name(sid, cfg) if sid else ""
         if name and bridge.put(cfg, name, text):
             return "aimost"
     _log("handover person: nowhere to say: " + text)

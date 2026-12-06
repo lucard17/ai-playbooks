@@ -6,7 +6,7 @@ import unittest
 from helpers import SID  # noqa: F401
 
 from aipb import plan_store as ps
-from test_plan import EXAMPLE, PlanWorld, aia
+from test_plan import EXAMPLE, PlanWorld, pb
 
 
 class Handover(PlanWorld):
@@ -20,8 +20,8 @@ class Handover(PlanWorld):
 
     def step(self, who, n, proof="ok"):
         self.as_(who)
-        aia("start", "delivery", n)
-        return aia("done", "delivery", n, "--proof", proof)
+        pb("start", "delivery", n)
+        return pb("done", "delivery", n, "--proof", proof)
 
     def notices(self):
         return [(r["what"], r["step"]) for r in ps.journal("delivery") if r.get("ev") == "notified"]
@@ -40,7 +40,7 @@ class Handover(PlanWorld):
         self.step("ai-most", "2")
         self.assertEqual(self.sent().count("inbox put devops playbook delivery, step 3"), 1)
         self.as_("ai-most")
-        aia("show", "delivery")
+        pb("show", "delivery")
         from aipb import plan_handover
         plan_handover.notify(__import__("aipb.config", fromlist=["load"]).load(), "delivery")
         self.assertEqual(self.sent().count("step 3"), 1)
@@ -90,11 +90,11 @@ class Handover(PlanWorld):
     def test_a_stop_asks_the_person_once(self):
         self.agree_now()
         self.as_("builder")
-        aia("stop", "delivery", "1", "--why", "the repo is archived")
+        pb("stop", "delivery", "1", "--why", "the repo is archived")
         self.assertEqual(self.sent().count("stopped at step 1"), 1)
         self.as_("ai-most")
-        aia("start", "delivery", "2")
-        aia("done", "delivery", "2", "--proof", "ok")
+        pb("start", "delivery", "2")
+        pb("done", "delivery", "2", "--proof", "ok")
         self.assertEqual(self.sent().count("stopped at step 1"), 1)
 
     def test_no_aimost_the_step_waits_and_the_log_says_why(self):
@@ -164,7 +164,7 @@ class Curated(Handover):
         self.step("builder", "1", "ci/7")
         self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 done by builder: ci/7", self.sent())
         self.as_("ai-most")
-        aia("stop", "delivery", "2", "--why", "bridge repo locked")
+        pb("stop", "delivery", "2", "--why", "bridge repo locked")
         self.assertIn("inbox put plan-cur [curator] playbook delivery stopped at step 2", self.sent())
         self.assertNotIn("post --thread abcdefghijklmnopqrstuvwxyz playbook delivery stopped", self.sent())
 
@@ -174,7 +174,7 @@ class Curated(Handover):
         self.step("ai-most", "2")
         os.environ["AIPB_AIMOST"] = "-"
         self.as_("worker-7")
-        rc, _, err = aia("start", "delivery", "3")
+        rc, _, err = pb("start", "delivery", "3")
         self.assertEqual(rc, 1)
         self.assertIn("needs the person's go", err)
         from aipb import plan as cli
@@ -184,9 +184,9 @@ class Curated(Handover):
         # nobody to tell (no bridge, the actor is not live): not recorded as notified, so a later round tries again
         self.assertEqual([r["what"] for r in ps.journal("delivery") if r.get("ev") == "notified"].count("go"), 0)
         self.assertIn(" go: not delivered", self.read(os.path.join(self.tmp, "state", "playbook.log")))
-        self.assertEqual(aia("start", "delivery", "3")[0], 0)
-        aia("fail", "delivery", "3", "--why", "500")
-        aia("fail", "delivery", "3", "--why", "undone", "--rolled-back")
+        self.assertEqual(pb("start", "delivery", "3")[0], 0)
+        pb("fail", "delivery", "3", "--why", "500")
+        pb("fail", "delivery", "3", "--why", "undone", "--rolled-back")
 
     def test_go_is_for_one_run(self):
         from aipb import plan as cli
@@ -204,10 +204,18 @@ class Curated(Handover):
         self.step("builder", "1")
         self.step("ai-most", "2")
         self.as_("worker-7")
-        rc, _, err = aia("start", "delivery", "3")
+        rc, _, err = pb("start", "delivery", "3")
         self.assertEqual(rc, 0, err)
         self.assertIn("confirm --spec -", self.sent())
         self.assertIn('"do": "step 3 of playbook delivery', self.sent())
+
+    def test_the_go_question_carries_the_timeout(self):
+        self.agree_now()
+        self.step("builder", "1")
+        self.step("ai-most", "2")
+        self.as_("worker-7")
+        self.assertEqual(pb("start", "delivery", "3")[0], 0)
+        self.assertIn("confirm --spec - --timeout 3600", self.sent())
 
     def test_the_go_wakes_the_actor(self):
         from aipb import plan as cli
@@ -223,7 +231,7 @@ class Curated(Handover):
         self.step("ai-most", "2")
         self.aimost(1)
         self.as_("worker-7")
-        rc, _, err = aia("start", "delivery", "3")
+        rc, _, err = pb("start", "delivery", "3")
         self.assertEqual(rc, 1)
         self.assertIn("needs the person's go", err)
         self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "go"], [])
@@ -233,7 +241,7 @@ class Curated(Handover):
         os.environ["AIPB_NOW"] = "1000000"
         self.agree_now()
         self.as_("builder")
-        aia("start", "delivery", "1")
+        pb("start", "delivery", "1")
         from aipb import plan_handover
         overdue = lambda: [g for g in plan_handover.watch(config.load()) if g[1] == "overdue"]
         self.assertEqual(overdue(), [])
@@ -262,7 +270,7 @@ class Curated(Handover):
         os.environ["AIPB_NOW"] = "1000000"
         self.agree_now()
         self.as_("builder")
-        aia("start", "delivery", "1")
+        pb("start", "delivery", "1")
         real = os.environ["AIPB_AIMOST"]
         os.environ["AIPB_AIMOST"] = "-"
         os.environ["AIPB_NOW"] = str(1000000 + 3601)
@@ -287,7 +295,7 @@ class Curated(Handover):
         os.environ["AIPB_NOW"] = "1000000"
         self.agree_now()
         self.as_("ai-most")
-        aia("start", "delivery", "2")
+        pb("start", "delivery", "2")
         overdue = lambda: [g for g in plan_handover.watch(config.load()) if g[1] == "overdue"]
         os.environ["AIPB_NOW"] = str(1000000 + 3 * 3600)
         self.assertEqual(overdue(), [])

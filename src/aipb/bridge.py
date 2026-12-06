@@ -107,19 +107,47 @@ class Role:
 
 
 def _entries(data) -> Dict[str, dict]:
+    """{role: entry} from one of the answer's shapes: an array of entries, an object keyed by role (or holding such an
+    object under `roles`), or a single entry. An entry of an array (or a single one) must carry `role` or `name` — one
+    without is dropped, so its role is "missing from the answer", never "known"."""
     if isinstance(data, dict) and isinstance(data.get("roles"), (list, dict)):
         data = data["roles"]
     if isinstance(data, dict):
-        return {k: v for k, v in data.items() if isinstance(v, dict)}
+        if isinstance(data.get("role") or data.get("name"), str):
+            data = [data]
+        else:
+            return {k: v for k, v in data.items() if isinstance(v, dict)}
+    out: Dict[str, dict] = {}
     if isinstance(data, list):
-        return {e.get("role") or e.get("name"): e for e in data if isinstance(e, dict) and (e.get("role") or e.get("name"))}
-    return {}
+        for e in data:
+            key = e.get("role") or e.get("name") if isinstance(e, dict) else None
+            if isinstance(key, str) and key:
+                out[key] = e
+    return out
+
+
+def _parse(text: str) -> Optional[Dict[str, dict]]:
+    """The entries of the answer: one JSON document, or one JSON object per line; None — not JSON at all."""
+    try:
+        return _entries(json.loads(text or ""))
+    except ValueError:
+        pass
+    out: Dict[str, dict] = {}
+    for line in (text or "").splitlines():
+        if not line.strip():
+            continue
+        try:
+            out.update(_entries(json.loads(line)))
+        except ValueError:
+            return None
+    return out or None
 
 
 def roles(cfg: dict, names: List[str]) -> Optional[Dict[str, Role]]:
-    """`aimost inbox known <names> --json` as {name: Role}; None — ai-most cannot tell (and `NOTES` says so once)."""
-    unknown = ("ai-most cannot tell whether actors can be woken (no `aimost inbox known`): actor names outside "
-               "playbook.actors and the role files are taken as known")
+    """`aimost inbox known <names> --json` as {name: Role}; None — ai-most cannot tell (and `NOTES` says so once). A role
+    missing from an answer that did come is "cannot tell" for that role (the same line), never "known"."""
+    unknown = ("ai-most cannot tell whether actors can be woken (no usable answer of `aimost inbox known`): the actors it "
+               "does not answer for are taken as known")
     exe = path(cfg)
     if not exe or not names:
         return None  # no aimost at all: nothing can deliver anyway, and delivery says so where it fails
@@ -127,11 +155,12 @@ def roles(cfg: dict, names: List[str]) -> Optional[Dict[str, Role]]:
     if p is None or p.returncode not in (0, 1):
         _note("known", unknown)
         return None
-    try:
-        got = _entries(json.loads(p.stdout or ""))
-    except ValueError:
+    got = _parse(p.stdout)
+    if got is None:
         _note("known", unknown)
         return None
+    if any(n not in got for n in names):
+        _note("known", unknown)
     return {n: Role(n, got[n]) for n in names if n in got}
 
 
@@ -146,8 +175,11 @@ def alive(cfg: dict, name: str) -> bool:
     return p.returncode == 0
 
 
-def own_name(sid: str) -> str:
-    """The calling session's name for ai-most (its role); "" — unknown (the caller falls back to the transcript)."""
+def own_name(sid: str, cfg: Optional[dict] = None) -> str:
+    """The calling session's name for ai-most (its role); "" — unknown (the caller falls back to the transcript).
+    With `playbook.bridge: false` ai-most is not asked at all."""
+    if cfg is not None and not path(cfg):
+        return ""
     p = run(["inbox", "name", sid]) if sid else None
     return (p.stdout or "").strip() if p is not None and p.returncode == 0 else ""
 
@@ -158,7 +190,7 @@ def post_env(cfg: dict) -> dict:
     if env.get("AIMOST_ROLE"):
         return env
     sid = env.get("CLAUDE_CODE_SESSION_ID", "")
-    if sid and own_name(sid):
+    if sid and own_name(sid, cfg):
         return env
     bot = (cfg.get("playbook") or {}).get("bot") or "ai-playbooks"
     env["AIMOST_ROLE"] = bot

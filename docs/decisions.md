@@ -26,8 +26,8 @@ It rules out starting a session that has never run: ai-most does not start one f
 
 ## S4. Actors are checked against ai-most, and what it cannot tell is a warning — 2026-12-06
 
-The check asks `aimost inbox known <role>… --json`: an actor with no inbox and no registry entry does not exist and the check fails; one that exists but would not be woken when closed passes with a warning line naming ai-most's own text, shown to the person before they agree (the check, `show`, the chat button, the terminal answer).
-Where ai-most has no such subcommand, or answers with an error, one line says it cannot tell and the check never fails on that.
+The check asks `aimost inbox known <role>… --json`: an actor with no inbox and no registry entry does not exist and the check fails, even if a role file or the configuration names it (the maintainer's rule: ai-most is the only authority on who exists; people are not sessions and are not asked about); one that exists but would not be woken when closed passes with a warning line naming ai-most's own text, shown to the person before they agree (the check, `show`, the chat button, the terminal answer).
+Where ai-most has no such subcommand, answers with an error, or leaves a role out of its answer, one line says it cannot tell and the check never fails on that.
 The playbook asks ai-most for facts and starts nothing temporary: no wake is added from here.
 A step with several performers goes to the live ones; liveness is a second assumed command (`aimost inbox alive`), and without it the first listed performer is told.
 
@@ -83,10 +83,10 @@ Change: `openspec/changes/plan-includes`.
 
 "Goal" is already a term of the maintainer's planning tool; the agreed plan is, in plain words, a playbook for an llm — a worked procedure an actor follows without re-asking.
 The maintainer ruled (02.12): rename the whole surface to **playbook** — the person's `/playbook agree …` (a subcommand because `/plan` is Claude Code's own), the CLI `aipb playbook …`, one skill `playbook` carrying the working mode (no step-boundary asks inside an agreed playbook; off-plan — stop and ask; `/playbook free` ends the mode for the conversation; no mode state is stored), the store `{data}/playbooks/`, config `playbook.*`.
-For one release the old spellings work and print a notice: `/agree …` (so `skills/agree` stays as a thin relay stub — without the skill the person's `/agree` would never reach the hook), `aia plan …`, `plan.*` keys (a `playbook.*` key set by the user wins).
+In ai-most-agents the old spellings worked for one release (`/agree`, `aia plan`, the `plan.*` keys); they are not carried into this repository (S7).
 What does NOT change: inside a case the file names and grammar (`plan.md`, the
-```plan fence, `values.env`, `journal.jsonl`) — old agreements stay digest-valid; the store root is renamed once on
-first touch, journals untouched; the capability `openspec/specs/plan/` is renamed to `specs/playbook/` at archive
+```plan fence, `values.env`, `journal.jsonl`) — old agreements stay digest-valid; the store root was renamed once, on
+first touch, in ai-most-agents, journals untouched (here: S5); the capability `openspec/specs/plan/` is renamed to `specs/playbook/` at archive
 time. The noun "plan" survives in prose for the content itself (a playbook holds steps of a plan of work).
 
 ## D20. The agreement covers every file of the case folder — 2026-12-04

@@ -96,15 +96,21 @@ Test: `tests/test_plan_store.py` (LegacyConfig)
 
 ### Requirement: Actors are checked against ai-most
 The check SHALL ask `aimost inbox known <role>… --json` once for all the actors of a playbook and its curator.
-An actor with no inbox and no registry entry, and not named in `playbook.actors` or a role file, SHALL fail the check as an unknown actor.
+An actor with no inbox and no registry entry SHALL fail the check as an unknown actor, whatever a role file or the configuration says; a person of `playbook.people` is not an ai-most session and is not asked about.
 An actor that exists but is not woken when closed SHALL pass with one warning line per actor, carrying ai-most's own text (else `<role> will not be woken when closed: relaunch=<x> — aimost wake add <role> --relaunch on`), shown to the person before the agreement by `check`, `show`, the chat button and the terminal answer.
-Where ai-most has no such subcommand or answers with an error, one warning line SHALL say that ai-most cannot tell whether actors can be woken, and the check SHALL NOT fail on that.
+Where ai-most has no such subcommand, answers with an error, or leaves a role out of its answer, one warning line SHALL say that ai-most cannot tell whether actors can be woken, and the check SHALL NOT fail on that.
 
 #### Scenario: a role never started
 - **WHEN** an actor has no inbox and is not in the registry
 - **THEN** `check` fails with "unknown actor"
 
 Test: `tests/test_bridge.py` (test_an_actor_with_no_inbox_and_not_in_the_registry_fails_the_check)
+
+#### Scenario: a configured or role-file actor ai-most does not know
+- **WHEN** an actor has a role file and no inbox and no registry entry
+- **THEN** `check` fails with "unknown actor"
+
+Test: `tests/test_bridge.py` (test_an_actor_ai_most_does_not_know_fails_even_when_configured_or_a_role_file)
 
 #### Scenario: a role that is not woken when closed
 - **WHEN** ai-most says one actor does not wake closed
@@ -128,7 +134,7 @@ A chat post SHALL be made by the session that calls (left to ai-most to name), b
 Test: `tests/test_bridge.py` (Identity)
 
 ### Requirement: A plan is checked before it can be agreed
-`aipb playbook check <name>` SHALL refuse (code 1, every problem listed) a plan where: the title, the goal or the table is missing; a step number repeats; a step has no actor, or the actor is neither a known session/role name (a role or inbox ai-most knows, a role file in `playbook.agent_dirs`, `playbook.actors`) nor a person in `playbook.people`; `After` names a step that does not exist or makes a cycle; `If not` is not one of the three forms; **"Done when" cannot be checked** — it has none of: a number, a link, an inline `command`, or a state word from `playbook.check_words` (default: green, merged, deployed, enabled, passes, returns, exists, "ok" from).
+`aipb playbook check <name>` SHALL refuse (code 1, every problem listed) a plan where: the title, the goal or the table is missing; a step number repeats; a step has no actor, or the actor is neither a known session/role name (a role or inbox ai-most knows) nor a person in `playbook.people`; `After` names a step that does not exist or makes a cycle; `If not` is not one of the three forms; **"Done when" cannot be checked** — it has none of: a number, a link, an inline `command`, or a state word from `playbook.check_words` (default: green, merged, deployed, enabled, passes, returns, exists, "ok" from).
 Agreement is possible only for a plan that passes `check`.
 
 #### Scenario: a vague step
