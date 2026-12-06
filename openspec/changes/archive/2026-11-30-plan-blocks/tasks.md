@@ -3,11 +3,9 @@
 The maintainer said "yes" on 30.11; done and checked (352 tests, 12 mutations KILL).
 
 ## 1. Parse block plans
-- [x] 1.1 `plan_blocks.py`: the grammar of design.md → the step dicts of `plan_format` (+ `id`, `kind`, `branch`,
-      `require`, `do`); line numbers in errors
+- [x] 1.1 `plan_blocks.py`: the grammar of design.md → the step dicts of `plan_format` (+ `id`, `kind`, `branch`, `require`, `do`); line numbers in errors
 - [x] 1.2 `plan_format.parse` dispatches on the ```` ```plan ```` block; table plans unchanged
-- [x] 1.3 `check`: ensure checkable, else forms, `run` to a recovery, `noreturn` vs `rollback`, proposal labels, cycles
-      over ids, unknown keys
+- [x] 1.3 `check`: ensure checkable, else forms, `run` to a recovery, `noreturn` vs `rollback`, proposal labels, cycles over ids, unknown keys
 Check: `PYTHONPATH=src python3 -m unittest tests.test_plan_blocks` (new) — fails until 1.1–1.3 are done.
 
 ## 2. Concept + values
@@ -28,6 +26,5 @@ Check: `tests.test_plan_blocks_run` (new); the existing `tests/test_plan*.py` st
 Check: `grep -c 'decide' skills/agreed-plan/SKILL.md` ≥ 1.
 
 ## 5. Mutations
-- [x] 5.1 `tools/mutations-plan.json`: unused value accepted; unexpanded `${…}` accepted; concept edit keeps the
-      agreement; second `decide` accepted; skipped step not counted as done; recovery ready without a failure
+- [x] 5.1 `tools/mutations-plan.json`: unused value accepted; unexpanded `${…}` accepted; concept edit keeps the agreement; second `decide` accepted; skipped step not counted as done; recovery ready without a failure
 Check: `python3 tools/mutate.py tools/mutations-plan.json -p 'test_plan*.py'` — every line KILL.
