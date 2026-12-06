@@ -1,9 +1,7 @@
-# public-check false positives — this repo is built around these names: the ai-most bridge whose CLI it calls
-# (ai-most), its maintainer's public GitHub login (lucard17) and, in the inherited history only, the actor name the
-# tests first used before it was made neutral (ai-plan).
+# public-check false positives. The tool matches the denylist word itself, not its context, so an allowance cannot be narrowed
+# to `github.com/<login>`: this repo is built around the ai-most bridge whose CLI it calls (ai-most), its maintainer's public
+# GitHub login (lucard17: manifests, the repository URL) and, in the inherited history only, the actor name the tests
+# first used before it was made neutral (ai-plan).
 ai-most
 lucard17
 ai-plan
-# placeholder addresses of old test fixtures in the inherited history (the tree uses 203.0.113.x), and a decorator that looks like an e-mail
-10\.0\.0\.[0-9]+
-@contextlib\.contextmanager
