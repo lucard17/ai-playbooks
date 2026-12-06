@@ -62,6 +62,9 @@ def people(cfg: dict) -> Set[str]:
     return set((cfg.get("playbook") or {}).get("people") or [])
 
 
+ACTOR_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]*$")
+
+
 class Known:
     """The names a step may name: `playbook.actors`, the role files (`playbook.agent_dirs`), and what ai-most says
     (`aimost inbox known`): a role with an inbox or in its registry exists, one with neither does not (the check fails).
@@ -89,6 +92,8 @@ class Known:
     def __contains__(self, name) -> bool:
         if name in self.names or name in people(self.cfg):  # a person is nobody to ask ai-most about
             return True
+        if not ACTOR_NAME.match(name or ""):  # a template's `<session or role>` is nobody, whatever ai-most can tell
+            return False
         self._ask([name])
         r = self.seen.get(name)
         return True if r is None else r.exists

@@ -90,6 +90,15 @@ class Known(PlanWorld):
         self.assertIn("warning", err)
         self.assertEqual(self.queries().count("inbox known"), 1, "one question for all the actors")
 
+    def test_a_placeholder_is_never_an_actor_even_when_ai_most_cannot_tell(self):
+        for conf in ({"known": None}, {"known": "error"}):
+            self.aimost(**conf)
+            aia("new", "tmpl")
+            rc, _, err = aia("check", "tmpl")
+            self.assertEqual(rc, 1, err)
+            self.assertIn("unknown actor '<session or role>'", err)
+            os.remove(ps.path("tmpl", "plan.md"))
+
     def test_no_aimost_at_all_is_silent_here(self):
         os.environ["AIPB_AIMOST"] = "-"
         rc, _, err = self.check()

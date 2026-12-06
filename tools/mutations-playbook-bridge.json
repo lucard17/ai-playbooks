@@ -100,5 +100,11 @@
   "old": "            elif not r.wakes_closed:\n                out.append(r.text)",
   "new": "            elif False:\n                out.append(r.text)",
   "why": "a role that is not woken when closed is not warned about"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if not ACTOR_NAME.match(name or \"\"):  # a template's `<session or role>` is nobody, whatever ai-most can tell\n            return False\n",
+  "new": "",
+  "why": "a template placeholder passes as an actor when ai-most cannot tell"
  }
 ]
