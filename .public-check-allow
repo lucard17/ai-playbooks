@@ -4,3 +4,6 @@
 ai-most
 lucard17
 ai-plan
+# placeholder addresses of old test fixtures in the inherited history (the tree uses 203.0.113.x), and a decorator that looks like an e-mail
+10\.0\.0\.[0-9]+
+@contextlib\.contextmanager
