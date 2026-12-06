@@ -121,39 +121,45 @@ def known_actors(cfg: dict) -> Known:
 def caller() -> Tuple[str, str, str]:
     """(session name, its role, session id) of the calling session. The name is its ai-most role (`aimost inbox name`),
     else the custom title of its transcript; the role of a copy (`claude --agent <role> -n <name>`) is the `--agent` of
-    the claude process above this one."""
+    the claude process above this one — never a name it was resumed or titled by (`resumed_role` only refuses)."""
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if not sid:
         return "", "", ""
     name = bridge.own_name(sid, config.load()) or session.title(sid)
     pid = procs.claude_ancestor()
     args = procs.cmdline(pid) if pid else []
-    role = procs.flags(args)["agent"]
-    if not role:
-        role = resumed_role(args, sid)[0]
-    return name, role, sid
+    return name, procs.flags(args)["agent"], sid
 
 
-def resumed_role(args: List[str], sid: str = "") -> Tuple[str, bool]:
-    """(role, cannot_tell) of a claude process resumed without `--agent` (`claude --resume <sid or name>`, `-r`, `--continue`,
-    `-c`): a role session restarted that way has no `--agent` above it. ai-most cannot say which role owns a session id —
-    `inbox name <sid>` answers with the session's title — so the names this session may go by (the name resumed, `-n`,
-    that title) are asked of `inbox known`: one that is a role of ai-most is the role. ("", False) — not resumed or none of the
-    names is a role. cannot_tell — ai-most is installed but gave no answer; the callers that grant refuse on it."""
+def resumed_names(args: List[str], sid: str = "") -> List[str]:
+    """The names a claude process resumed without `--agent` goes by (the name resumed, `-n`, the session's own name and
+    title); [] — it was not resumed or it goes by none."""
     f = procs.flags(args)
     if f["resume"] is None and not f["cont"]:
-        return "", False
+        return []
     cfg = config.load()
     names: List[str] = []
     for n in (f["resume"], f["name"], bridge.own_name(sid, cfg) if sid else "", session.title(sid) if sid else ""):
         if n and n not in names:
             names.append(n)
+    return names
+
+
+def resumed_role(args: List[str], sid: str = "") -> Tuple[str, bool]:
+    """(role, cannot_tell) of a claude process resumed without `--agent` (`claude --resume <sid or name>`, `-r`, `--continue`,
+    `-c`): a role session restarted that way has no `--agent` above it. ai-most cannot say which role owns a session id —
+    `inbox name <sid>` answers with the session's title — so the names it goes by (`resumed_names`) are asked of `inbox
+    known`. This only REFUSES a verb; it never credits a role (`caller` takes the role from `--agent` alone — a title is
+    not a role). ("", False) — not resumed, or no name is a role. cannot_tell — ai-most is installed but gave no answer
+    for ANY of the names (none, or one missing from the answer): the callers that grant refuse on it."""
+    names = resumed_names(args, sid)
+    cfg = config.load()
     if not names or not bridge.path(cfg):
         return "", False
     got = bridge.roles(cfg, names)
-    if got is None:
+    if got is None or any(n not in got for n in names):
         return "", True
-    return next((n for n in names if n in got and got[n].exists), ""), False
+    return next((n for n in names if got[n].exists), ""), False
 
 
 def heads_up(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:

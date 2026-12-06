@@ -14,6 +14,8 @@ Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -p test_p
 - [x] 2.4 `plan_handover`: the notice of a start and the once-per-period notice of drafts.
 Verify: the tests of 1.1 and 1.2 green; the existing playbook tests stay green.
 
+- [x] 2.9 Resumed sessions: a name or title never credits a role (`--agent` alone does); any name ai-most cannot tell refuses the verb; a nested claude resumed with no name refuses it. Test: `tests/test_plan_autorun.py` (`test_a_name_or_title_of_a_role_never_credits_the_role`, `test_a_resumed_session_is_refused_when_one_of_its_names_is_missing_from_the_answer`, `test_a_claude_nested_in_a_resumed_claude_with_no_name_is_refused`).
+
 ## 3. Mutations, skill, docs
 - [x] 3.1 Mutations (`tools/mutations-playbook-autorun.json`), registered in `tools/mutation-tests.json` and in the nightly matrix.
 - [x] 3.2 Skill `playbook`, `docs/decisions.md` D24.

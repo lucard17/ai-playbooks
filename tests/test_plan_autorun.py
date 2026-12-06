@@ -795,6 +795,7 @@ class Review(Autorun):
         self.assertIn("may not start", res["reason"])
         self.as_(BOT)  # the real copy of the role: `claude --agent devops -n worker-7`
         self.assertEqual(cli.caller()[1], "devops")
+        self.assertTrue(plan_autorun.eligible(config.load(), self.concept))
 
     def test_the_verb_is_refused_from_a_role_session(self):
         sid = "a0000000-0000-0000-0000-0000000000f8"
@@ -874,8 +875,54 @@ class Review(Autorun):
             out = cli.handle_prompt({"session_id": sid, "prompt": "/playbook autorun %s off" % NAME, "cwd": self.project})
             self.assertIn("refused", out, argv)
             self.assertIn("devops", out)
-            self.assertEqual(cli.caller()[1], "devops", argv)  # and it is that role for the autorun path
+            self.assertEqual(cli.caller()[1], "", argv)  # a name is never a role for crediting: only --agent is
         self.assertTrue(plan_autorun.read_standing(self.concept)["active"])
+
+    def test_a_name_or_title_of_a_role_never_credits_the_role(self):
+        sid = "a0000000-0000-0000-0000-0000000000f8"
+        self.aimost(known={n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops")},
+                    names={sid: "devops"})
+        self.named(sid, "devops")
+        os.environ["CLAUDE_CODE_SESSION_ID"] = sid
+        for argv in (["claude", "-n", "devops", "-c"], ["claude", "--resume", "devops"],
+                     ["claude", "-p", "-n", "devops", "--resume", "devops", "aipb playbook new --case x"],
+                     ["claude", "-n", "devops"]):
+            self.claude_above(argv)
+            self.assertEqual(cli.caller()[1], "", argv)
+            self.assertFalse(plan_autorun.eligible(config.load(), self.concept), argv)
+        self.claude_above(["claude", "--agent", "devops", "-n", "devops"])
+        self.assertEqual(cli.caller()[1], "devops")
+        self.assertTrue(plan_autorun.eligible(config.load(), self.concept))
+
+    def test_a_resumed_session_is_refused_when_one_of_its_names_is_missing_from_the_answer(self):
+        sid = "a0000000-0000-0000-0000-0000000000f7"
+        self.aimost(known={n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops")},
+                    names={sid: "my-work"}, omit=["my-work"])
+        self.named(sid, "my-work")
+        self.claude_above(["claude", "-n", "other", "--resume", "my-work"])
+        out = cli.handle_prompt({"session_id": sid, "prompt": "/playbook autorun %s off" % NAME, "cwd": self.project})
+        self.assertIn("refused", out)
+        self.assertIn("could not say", out)
+        self.assertTrue(plan_autorun.read_standing(self.concept)["active"])
+
+    def test_a_claude_nested_in_a_resumed_claude_with_no_name_is_refused(self):
+        sid = "a0000000-0000-0000-0000-0000000000f6"
+        self.aimost(known={n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops")},
+                    names={sid: "my-work"})
+        self.named(sid, "my-work")
+        for outer in (["claude", "--continue"], ["claude", "-c"], ["claude", "--resume"]):
+            self.proc(os.getpid(), 5000, ["python3"])
+            self.proc(5000, 5001, ["claude"])
+            self.proc(5001, 1, outer)
+            out = cli.handle_prompt({"session_id": sid, "prompt": "/playbook autorun %s off" % NAME, "cwd": self.project})
+            self.assertIn("refused", out, outer)
+            self.assertIn("nested", out)
+        self.assertTrue(plan_autorun.read_standing(self.concept)["active"])
+        # the nearest claude of a person's session, resumed with no name, is the documented residual gap: accepted
+        self.claude_above(["claude", "--continue"])
+        self.assertIn("autorun is off", cli.handle_prompt(
+            {"session_id": "a0000000-0000-0000-0000-0000000000f5", "prompt": "/playbook autorun %s off" % NAME,
+             "cwd": self.project}))
 
     def test_a_persons_resumed_session_with_an_ordinary_name_is_not_refused(self):
         sid = "a0000000-0000-0000-0000-0000000000fa"

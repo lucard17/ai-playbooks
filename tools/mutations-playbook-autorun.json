@@ -343,21 +343,21 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    role = procs.flags(args)[\"agent\"]\n",
-  "new": "    role = procs.flags(args)[\"agent\"] or name\n",
+  "old": "    return name, procs.flags(args)[\"agent\"], sid",
+  "new": "    return name, procs.flags(args)[\"agent\"] or name, sid",
   "why": "caller: the title of a session counts as its role (the --agent read is not the only source)"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    role = procs.flags(args)[\"agent\"]\n",
-  "new": "    role = \"\"\n",
+  "old": "    return name, procs.flags(args)[\"agent\"], sid",
+  "new": "    return name, \"\", sid",
   "why": "caller: the --agent of the claude process is not read, a copy of a role has no role"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if not role:\n        role = resumed_role(args, sid)[0]",
-  "new": "    if False:\n        role = resumed_role(args, sid)[0]",
-  "why": "caller: a role session resumed without --agent is nobody"
+  "old": "    return name, procs.flags(args)[\"agent\"], sid",
+  "new": "    return name, procs.flags(args)[\"agent\"] or resumed_role(args, sid)[0], sid",
+  "why": "caller: a name a session was resumed or titled by is credited as its role"
  },
  {
   "file": "src/aipb/plan.py",
@@ -367,13 +367,13 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        return \"\", True\n",
-  "new": "        return \"\", False\n",
-  "why": "resumed role: an ai-most that cannot tell is taken as no role"
+  "old": "    if got is None or any(n not in got for n in names):",
+  "new": "    if got is None:",
+  "why": "resumed role: a name missing from the answer (cannot tell) is taken as no role"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if n in got and got[n].exists), \"\"), False",
+  "old": "if got[n].exists), \"\"), False",
   "new": "if n in got), \"\"), False",
   "why": "resumed role: any resumed name is a role, an ordinary person session is refused"
  },
@@ -436,5 +436,17 @@
   "old": "        if a == \"--\":\n            break",
   "new": "        if a == \"--\":\n            pass",
   "why": "flags: what follows `--` is read as flags"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "if not nearest and (f[\"resume\"] is not None or f[\"cont\"]) and not plan_cli.resumed_names(args):",
+  "new": "if False:",
+  "why": "verb: a claude nested in another claude, resumed with no name, may grant"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if got is None or any(n not in got for n in names):\n        return \"\", True",
+  "new": "    if got is None:\n        return \"\", True",
+  "why": "resumed role: one name the answer does not cover is taken as no role"
  }
 ]

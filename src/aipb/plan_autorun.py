@@ -601,6 +601,10 @@ def not_a_person_session(sid: str = "") -> str:
             role = " (the role %s)" % f["agent"] if f["agent"] else ""
             return ("a Claude process above this one runs with %s%s (a role, a background or a print session) — only a "
                     "person's own interactive session may give or withdraw a standing agreement" % (flag, role))
+        if not nearest and (f["resume"] is not None or f["cont"]) and not plan_cli.resumed_names(args):
+            return ("a Claude process above this one was resumed (--resume or --continue) with no name to judge it by — a "
+                    "claude nested in another claude is not a person typing; only a person's own interactive session may "
+                    "give or withdraw a standing agreement")
         role, cannot = plan_cli.resumed_role(args, sid if nearest else "")
         if role or cannot:
             return ("a Claude process above this one was resumed (--resume, -r, --continue or -c) %s — only a person's own "

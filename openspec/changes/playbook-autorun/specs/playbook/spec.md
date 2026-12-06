@@ -38,7 +38,8 @@ The digest SHALL be of the concept, its includes and the files beside it, not of
 It SHALL be valid only for the digest of the latest agreed version (agree v1, agree v2, revert to v1 is not valid), and an edit of the concept, an include or a file beside it SHALL withdraw it.
 `off` SHALL be sticky for that digest, SHALL withdraw every active record of that name, and SHALL stop no run already started.
 The verb SHALL be refused when any claude process above the caller runs with `--agent`, `--bg`, `--bg-spare`, `-p` or `--print` (read in both forms, `--flag=value` and `--flag value`, and inside combined short flags such as `-cp`), or the session runs in the background; a relative path is resolved against the session's directory.
-The verb SHALL also be refused when a claude process above the caller was resumed (`--resume`, `-r`, `--continue`, `-c`) and a name the session goes by (the name resumed, `-n`, its title) is a role ai-most knows, or ai-most is installed but cannot say; such a session SHALL also be that role for the autorun path.
+The verb SHALL also be refused when a claude process above the caller was resumed (`--resume`, `-r`, `--continue`, `-c`) and a name the session goes by (the name resumed, `-n`, its title) is a role ai-most knows, or ai-most is installed but cannot say for any one of the names, or it is not the nearest claude and goes by no name at all.
+A name SHALL never credit a role: the role for `by:` and `new --case` is the `--agent` of the claude process alone.
 
 #### Scenario: a bot tries to agree
 - **WHEN** a session started with `claude --agent devops` sends `/playbook autorun restart-service`
@@ -52,8 +53,13 @@ Test: `tests/test_plan_autorun.py`
 
 #### Scenario: a role session restarted with `--resume`
 - **WHEN** a session of the role `devops` restarted as `claude --resume devops` (no `--agent`) sends the verb
-- **THEN** the hook refuses, naming the role, and the session's role for `new --case` is `devops`
-Test: `tests/test_plan_autorun.py`
+- **THEN** the hook refuses, naming the role, and the session's role for `new --case` is empty (a draft)
+Test: `tests/test_plan_autorun.py` (`test_a_role_session_resumed_without_agent_is_refused`)
+
+#### Scenario: a name or title is not a role
+- **WHEN** a session is titled or resumed as `devops` (`-n devops -c`, `--resume devops`), or a bot spawns `claude -p -n devops --resume devops "aipb playbook new --case …"`
+- **THEN** its role for `by:` is empty and `new --case` leaves a draft; only `--agent devops` credits the role
+Test: `tests/test_plan_autorun.py` (`test_a_name_or_title_of_a_role_never_credits_the_role`)
 
 #### Scenario: a person's resumed session with an ordinary name
 - **WHEN** a session started as `claude -n my-work --resume my-work`, a name that is not a role of ai-most, sends the verb
@@ -64,6 +70,16 @@ Test: `tests/test_plan_autorun.py`
 - **WHEN** a resumed session sends the verb and `aimost inbox known` gives no usable answer
 - **THEN** the hook refuses, saying ai-most could not tell
 Test: `tests/test_plan_autorun.py`
+
+#### Scenario: one of the names is missing from the answer
+- **WHEN** a resumed session goes by two names and the answer of `aimost inbox known` leaves one out
+- **THEN** the hook refuses, saying ai-most could not tell
+Test: `tests/test_plan_autorun.py` (`test_a_resumed_session_is_refused_when_one_of_its_names_is_missing_from_the_answer`)
+
+#### Scenario: a nested claude resumed with no name
+- **WHEN** a claude above the caller's nearest claude was started as `--continue`, `-c` or a bare `--resume`
+- **THEN** the hook refuses; the nearest claude resumed with no name stays accepted (residual gap)
+Test: `tests/test_plan_autorun.py` (`test_a_claude_nested_in_a_resumed_claude_with_no_name_is_refused`)
 
 ### Requirement: A run within the bounds is agreed by the standing agreement
 A run created by `aipb playbook new --case <dir>` SHALL be agreed with `via: autorun` and SHALL start without the person when all of these hold: the caller is a named session whose role (the `--agent` of its claude process, never a title) is in `by:`; the standing agreement is current for the concept, its includes and its `concept-file:` hashes; the run's folder holds only `values.env`, read once, without control characters or line separators, duplicates or parse errors; every value is inside its bound; the parsed run has the same skeleton (step ids, kinds, who, after, within, confirm, else, number of steps, curator) as the concept parsed with its placeholders in place; the limit window of the concept is not full.

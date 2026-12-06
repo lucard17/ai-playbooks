@@ -108,8 +108,10 @@ Within the checks, the role is read from the `--agent` of the caller's own claud
 
 A role session restarted as `claude --resume <sid or name>` (`-r`, `--continue`, `-c`) has no `--agent`.
 ai-most cannot say which role owns a session id: `aimost inbox name <sid>` answers with the session's title, and `inbox known` says only whether a role of that name exists.
-So a process that was resumed is judged by the names it goes by (the name resumed, `-n`, its title): one that `inbox known` says is a role makes the session that role (the verb is refused, `new --case` goes the autorun path as the role); when ai-most is installed but gives no answer, the verb is refused (fail closed); a resumed session with an ordinary name is a person's.
-Residual gap: a role session resumed by a **session id** with no name known to ai-most and no title (no `-n`, no title in the transcript), or whose title is not the role name, is taken as a person's.
+So a process that was resumed is judged by the names it goes by (the name resumed, `-n`, its title), and only to REFUSE the verb: one that `inbox known` says is a role refuses it; when ai-most is installed but gives no answer for any one of the names (no answer at all, or a name missing from it), the verb is refused too (fail closed); a resumed session whose names are all ordinary is a person's.
+A name never credits a role: the role for `by:` and `new --case` is the `--agent` of the claude process, so a session merely named or titled like a role, or a bot that spawns `claude -p -n devops --resume devops "aipb playbook new --case …"`, gets a draft, not the autorun path.
+A claude that is not the nearest one up the chain, was resumed (`--continue`, bare `--resume`) and goes by no name at all is refused too: a claude nested in another claude is never a person typing.
+Residual gap: the nearest claude of a session resumed by a **session id** or `--continue` that goes by no name known to ai-most and has no title (no `-n`, no title in the transcript), or whose title is not the role name, is taken as a person's.
 The source version closed this with a restart recipe keyed by session id, which this tool does not have; ai-most would have to answer "which role owns this session id".
 
 ## Differences from the version in ai-most-agents
