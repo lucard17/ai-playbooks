@@ -8,6 +8,7 @@ question is not asked again. Copy first into a sibling directory and rename, so 
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import shutil
@@ -19,13 +20,15 @@ MARKER = ".migrated-from-ai-most-agents"
 
 
 def legacy_playbooks() -> str:
-    """Where the old tool kept them; $AIPB_LEGACY_DATA replaces the old data directory (tests, "-" = none)."""
+    """Where the old tool kept them; $AIPB_LEGACY_DATA replaces the old data directory (tests, "-" = none). Before its
+    own rename to playbooks the old tool called the directory `plans`: that one is taken when `playbooks` is absent."""
     v = os.environ.get("AIPB_LEGACY_DATA")
     if v == "-":
         return ""
     base = v or os.environ.get("AIA_DATA_DIR") or os.path.join(
         os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "ai-most-agents")
-    return os.path.join(base, "playbooks")
+    new, old = os.path.join(base, "playbooks"), os.path.join(base, "plans")
+    return old if not os.path.isdir(new) and os.path.isdir(old) else new
 
 
 def _empty(path: str) -> bool:
@@ -33,6 +36,18 @@ def _empty(path: str) -> bool:
         return not os.listdir(path)
     except OSError:
         return True
+
+
+def _drop_stale(new: str) -> None:
+    """A half-made copy left by a process that died: its directory is removed (a live one is left alone)."""
+    for d in glob.glob(new + ".migrating-*"):
+        try:
+            pid = int(d.rsplit("-", 1)[1])
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            shutil.rmtree(d, ignore_errors=True)
+        except (ValueError, OSError):
+            pass
 
 
 def once() -> str:
@@ -47,6 +62,7 @@ def once() -> str:
         if not _empty(new):
             result = "skipped"  # ours has playbooks: the old ones are not merged in
         else:
+            _drop_stale(new)
             tmp = "%s.migrating-%d" % (new, os.getpid())
             try:
                 shutil.copytree(old, tmp, symlinks=True)
@@ -57,6 +73,9 @@ def once() -> str:
                 result = "copied"
             except OSError as e:
                 shutil.rmtree(tmp, ignore_errors=True)
+                if not _empty(new):  # another process finished first: its copy stands, and it writes the marker
+                    state.log("playbook", "migration from %s: already migrated by another process" % old)
+                    return ""
                 state.log("playbook", "migration from %s failed: %r — will try again" % (old, e))
                 return "failed"
     try:

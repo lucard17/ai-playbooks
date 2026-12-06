@@ -9,7 +9,7 @@ from helpers import Isolated
 
 from aipb import migrate
 from aipb import plan_store as ps
-from test_plan import EXAMPLE, aia
+from test_plan import EXAMPLE, pb
 
 DATA = lambda t: os.path.join(t.tmp, "data")  # AIPB_DATA_DIR of the isolated world
 LEGACY = lambda t: os.path.join(t.tmp, "legacy-data", "playbooks")  # where ai-most-agents kept them
@@ -78,15 +78,15 @@ class Migration(Isolated):
 
     def test_the_old_default_location_follows_the_old_tools_variables(self):
         del os.environ["AIPB_LEGACY_DATA"]
-        os.environ["AIA_DATA_DIR"] = os.path.join(self.tmp, "aia-data")
-        self.assertEqual(migrate.legacy_playbooks(), os.path.join(self.tmp, "aia-data", "playbooks"))
+        os.environ["AIA_DATA_DIR"] = os.path.join(self.tmp, "pb-data")
+        self.assertEqual(migrate.legacy_playbooks(), os.path.join(self.tmp, "pb-data", "playbooks"))
         del os.environ["AIA_DATA_DIR"]
         os.environ["XDG_STATE_HOME"] = os.path.join(self.tmp, "xdg")
         self.assertEqual(migrate.legacy_playbooks(), os.path.join(self.tmp, "xdg", "ai-most-agents", "playbooks"))
 
     def test_a_tool_call_triggers_it(self):
         old_playbook(self)
-        rc, out, err = aia("show", "delivery")
+        rc, out, err = pb("show", "delivery")
         self.assertEqual(rc, 0, err)
         self.assertIn("delivery —", out)
 
@@ -101,10 +101,48 @@ class Migration(Isolated):
         self.assertTrue(os.path.islink(ps.path("delivery", "link")))
 
     def test_the_cli_command(self):
+        import io
+        from contextlib import redirect_stdout
         from aipb import cli
         old_playbook(self)
-        self.assertEqual(cli.main(["migrate"]), 0)
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["migrate"]), 0)
+        self.assertIn("copied", out.getvalue())
         self.assertTrue(os.path.exists(self.marker()))
+
+    def test_the_pre_rename_plans_directory_is_copied_when_playbooks_is_absent(self):
+        d = os.path.join(self.tmp, "legacy-data", "plans", "delivery")
+        os.makedirs(d)
+        self.write(os.path.join(d, "plan.md"), EXAMPLE)
+        self.assertEqual(ps.names(), ["delivery"])
+        self.assertTrue(os.path.isdir(d))
+        # with both, the newer name wins
+        self.assertEqual(migrate.legacy_playbooks(), os.path.join(self.tmp, "legacy-data", "plans"))
+        os.makedirs(LEGACY(self))
+        self.assertEqual(migrate.legacy_playbooks(), LEGACY(self))
+
+    def test_a_copy_left_by_a_dead_process_is_cleaned_and_a_live_one_is_left(self):
+        old_playbook(self)
+        base = os.path.join(DATA(self), "playbooks")
+        dead, live = base + ".migrating-2999999", base + ".migrating-%d" % os.getppid()
+        for d in (dead, live):
+            os.makedirs(d)
+        ps.names()
+        self.assertFalse(os.path.exists(dead))
+        self.assertTrue(os.path.exists(live))
+
+    def test_the_loser_of_a_race_says_already_migrated_not_failed(self):
+        from unittest import mock
+        old_playbook(self)
+        real = os.rename
+
+        def lost(src, dst):  # the other process renames its copy first
+            os.makedirs(os.path.join(dst, "delivery"))
+            return real(src, dst)
+        with mock.patch("aipb.migrate.os.rename", lost):
+            self.assertEqual(migrate.once(), "")
+        self.assertIn("already migrated by another process", self.log())
+        self.assertNotIn("failed", self.log())
 
 
 class LegacyConfig(Isolated):
