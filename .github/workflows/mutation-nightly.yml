@@ -1,0 +1,31 @@
+# Every mutation list in full, one job per list — the round a pull request cannot afford.
+# What breaks a guard outside the lists a pull request selected surfaces here first, by the list's own name.
+# GitHub pauses schedules after 60 days without repository activity — bump the repo or dispatch by hand.
+name: mutation-nightly
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  list:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {list: tools/mutations-ci.json, pattern: test_mutation_select.py}
+          - {list: tools/mutations-playbook-bridge.json, pattern: "test_bridge.py,test_plan_store.py,test_plan_handover.py"}
+          - {list: tools/mutations-playbook-cli.json, pattern: "test_plan_group.py,test_plan.py,test_plan_blocks_run.py,test_plan_handover.py"}
+          - {list: tools/mutations-playbook-handover.json, pattern: test_plan_handover.py}
+          - {list: tools/mutations-playbook-model.json, pattern: "test_plan_blocks.py,test_plan_group.py,test_plan.py,test_plan_blocks_run.py"}
+          - {list: tools/mutations-playbook-source.json, pattern: test_plan_blocks_run.py}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: every mutation of the list against its feature tests
+        run: python tools/mutate.py "${{ matrix.list }}" -p "${{ matrix.pattern }}"

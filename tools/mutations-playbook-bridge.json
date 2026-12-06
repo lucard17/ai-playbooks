@@ -1,0 +1,104 @@
+[
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if (cfg.get(\"playbook\") or {}).get(\"bridge\", True) is False:\n        return \"\"",
+  "new": "    if False:\n        return \"\"",
+  "why": "playbook.bridge false still uses the chat"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "[\"--thread\", thread] if thread else",
+  "new": "[\"--thread\", \"x\"] if thread else",
+  "why": "a thread post ignores its thread"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "[\"--new-thread\"] if new_thread else",
+  "new": "[\"--thread\", thread] if new_thread else",
+  "why": "a new thread is not created"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "\"--from\", \"ai-playbooks\", \"--kind\", \"message\"]",
+  "new": "\"--via\", \"mattermost\", \"--from\", \"ai-playbooks\", \"--kind\", \"message\"]",
+  "why": "the delivery names a connection (--via)"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if p is None or p.returncode not in (0, 1):\n        _note(\"known\", unknown)",
+  "new": "if p is None or p.returncode not in (0,):\n        _note(\"known\", unknown)",
+  "why": "an exit 1 of `inbox known` (not all wake) is taken as a failure to answer"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "self.exists = bool(data.get(\"inbox\")) or bool(data.get(\"in_registry\"))",
+  "new": "self.exists = bool(data.get(\"inbox\")) and bool(data.get(\"in_registry\"))",
+  "why": "a role with only an inbox or only a registry entry does not exist"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "self.wakes_closed = bool(data.get(\"wakes_closed\"))",
+  "new": "self.wakes_closed = True",
+  "why": "every role is taken as waking when closed"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if env.get(\"AIMOST_ROLE\"):\n        return env",
+  "new": "    if False:\n        return env",
+  "why": "an explicit role is overwritten by the bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    env[\"AIMOST_ROLE\"] = bot\n",
+  "new": "    pass\n",
+  "why": "a post from no session has no role"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return (p.stdout or \"\").strip() if p is not None and p.returncode == 0 else \"\"",
+  "new": "return (p.stdout or \"\").strip() if p is not None else \"\"",
+  "why": "a failed name query is taken as a name"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    return p.returncode == 0\n\n\ndef own_name",
+  "new": "    return True\n\n\ndef own_name",
+  "why": "a session is alive whatever aimost says"
+ },
+ {
+  "file": "src/aipb/migrate.py",
+  "old": "        if not _empty(new):\n            result = \"skipped\"",
+  "new": "        if False:\n            result = \"skipped\"",
+  "why": "an existing store is overwritten by the old one"
+ },
+ {
+  "file": "src/aipb/migrate.py",
+  "old": "    if os.path.exists(marker):\n        return \"\"",
+  "new": "    if False:\n        return \"\"",
+  "why": "the migration runs at every touch"
+ },
+ {
+  "file": "src/aipb/migrate.py",
+  "old": "shutil.copytree(old, tmp, symlinks=True)",
+  "new": "os.rename(old, tmp)",
+  "why": "the old directory is moved, not copied"
+ },
+ {
+  "file": "src/aipb/config.py",
+  "old": "if k != \"bridge\"}",
+  "new": "if True}",
+  "why": "the old `bridge: false` is carried over"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        return True if r is None else r.exists",
+  "new": "        return True",
+  "why": "an actor unknown to ai-most passes the check"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            elif not r.wakes_closed:\n                out.append(r.text)",
+  "new": "            elif False:\n                out.append(r.text)",
+  "why": "a role that is not woken when closed is not warned about"
+ }
+]
