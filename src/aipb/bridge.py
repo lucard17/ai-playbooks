@@ -114,7 +114,7 @@ class Role:
         if data.get("has_resume_session") is False:
             why.append("no session to resume")
         self.text = text.strip() or "%s will not be woken when closed: %s — `aimost wake add %s --relaunch on`" % (
-            name, ", ".join(why) or "relaunch=%s" % self.relaunch, name)
+            name, ", ".join(why) or "ai-most says so", name)
 
 
 def _entries(data) -> Dict[str, dict]:
