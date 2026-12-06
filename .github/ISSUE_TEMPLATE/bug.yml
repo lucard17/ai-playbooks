@@ -1,0 +1,16 @@
+name: Bug
+description: Something in the playbooks does not work as the spec says
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: The command or the prompt, what you expected, what you got. Remove tokens and hostnames.
+    validations: {required: true}
+  - type: textarea
+    attributes:
+      label: How to reproduce
+  - type: input
+    attributes:
+      label: Versions
+      description: "`aipb --version`, Python, `aimost --version`, Claude Code"

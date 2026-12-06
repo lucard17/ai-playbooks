@@ -1,0 +1,9 @@
+# Backlog — deferred ideas
+
+One dated line per idea.
+An idea becomes a change only through its own proposal; rejected ideas are not kept here (git and the openspec archives remember them).
+
+- 2026-12-06 — a shared store: the agreement and the journal of one playbook visible to sessions on several machines; today the journal is local to the machine, and the person's mark is made where it lives.
+- 2026-12-06 — `aimost inbox alive <name>` in ai-most (assumed by the bridge today): without it a step of several performers goes to the first listed one only.
+- 2026-12-06 — a machine-readable id from `aimost post --new-thread`: the thread's root is read from the output with a pattern.
+- 2026-12-06 — the copy of a role (`worker-7` for `devops`) has no counterpart in ai-most: a step names inbox names only, and the role is read from the process of the caller.

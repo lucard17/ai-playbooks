@@ -1,0 +1,13 @@
+name: Feature idea
+description: New behaviour of the playbooks
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: Problem
+      description: What you cannot do today, in your team's words.
+    validations: {required: true}
+  - type: textarea
+    attributes:
+      label: Proposal
+      description: What a person or an agent would see differently; which part of a playbook it touches.

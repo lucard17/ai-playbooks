@@ -1,0 +1,131 @@
+# Decisions
+
+Each entry: what, why, what it rules out.
+Entries marked D carry the decisions of the playbook feature from `ai-most-agents`, where it began, under their original numbers; there the CLI was `aia`, here it is `aipb`.
+Entries marked S are the decisions of the split.
+
+## S1. A separate repository, MIT, local first — 2026-12-06
+
+The playbook was a tenth of a session-layer plugin and shared nothing with it but a few helpers.
+It now lives apart, with its history (the commits that touched its files, authorship kept), its own releases and its own state.
+License MIT, like ai-most and ai-most-agents.
+No remote until the maintainer says so.
+
+## S2. ai-most is the only door — 2026-12-06
+
+The playbook calls one external program, the CLI of ai-most (`aimost`), and nothing of the session layer: no import, no `aia`.
+Every call is one function of `src/aipb/bridge.py`.
+`aimost` is optional at runtime: absent, a step is not delivered, the log says so once, the step waits, and the next pass of the watch timer tries again.
+
+## S3. Delivery is the inbox; waking is ai-most's — 2026-12-06
+
+A step is handed over with `aimost inbox put <actor> <text> --from ai-playbooks --kind message`, without `--via`.
+What happens next is ai-most's dispatch: a live idle session is nudged, a closed one is resumed if its registry entry says so, otherwise the owner is told that nobody can be woken.
+The playbook no longer types into panes, resumes background sessions or starts roles itself.
+It rules out starting a session that has never run: ai-most does not start one from nothing either.
+
+## S4. Actors are checked against ai-most, and what it cannot tell is a warning — 2026-12-06
+
+The check asks `aimost inbox known <role>… --json`: an actor with no inbox and no registry entry does not exist and the check fails; one that exists but would not be woken when closed passes with a warning line naming ai-most's own text, shown to the person before they agree (the check, `show`, the chat button, the terminal answer).
+Where ai-most has no such subcommand, or answers with an error, one line says it cannot tell and the check never fails on that.
+The playbook asks ai-most for facts and starts nothing temporary: no wake is added from here.
+A step with several performers goes to the live ones; liveness is a second assumed command (`aimost inbox alive`), and without it the first listed performer is told.
+
+## S5. State and configuration under the tool's own names; the old store is copied once — 2026-12-06
+
+`~/.local/state/ai-playbooks`, `~/.config/ai-playbooks`, `$XDG_RUNTIME_DIR/ai-playbooks`.
+On the first use the playbooks of `ai-most-agents` are copied (never moved, never deleted) when the new store has none, and a marker is written; the `playbook` section of the old configuration file is read as defaults, without `bridge`, whose old meaning (use panes instead of the chat) does not exist here.
+The agreement digests do not depend on where the store is, so agreements survive the copy.
+
+## S6. A post needs an identity — 2026-12-06
+
+`aimost post` speaks as the bot of a role.
+A session posts as itself; the timer and the prompt hook run in no session and post as the role named by `playbook.bot` (default `ai-playbooks`), unless `AIMOST_ROLE` is set.
+
+## S7. What did not move — 2026-12-06
+
+The one-release aliases (`/agree`, `aia plan`, the `plan.*` keys, the `plans/` directory rename) were deprecated in `ai-most-agents` and are not carried.
+The role of a copy of a session (a session named `worker-7` started as `claude --agent devops`) is read from the `--agent` of the claude process above the caller; the return recipes of the session layer are not read.
+
+## D13. Agreed plans: one agreement, no questions between steps — 2026-11-28
+
+The maintainer's idea: for important, easily checked work across several sessions (a delivery of one project into another, infrastructure work) the person agrees to the plan once — steps, who does each, how each step's success is checked, what happens when it fails — and agents then do every step written in it without asking, a merge, a rollout or a production write included when the step names it; anything not in the plan stops and asks.
+Decided with the maintainer: the plan is a Markdown file with a strict table (what is read is what is agreed — the agreement is the sha256 of the file, any edit withdraws it); the person agrees in the terminal (a command applied by the prompt hook) or with the bridge's owner button; the tool refuses a step outside the agreed plan, of another actor, before its predecessors, or without a checkable "done when", and marks done only with a proof; the tool wakes the next actor itself.
+Not in v1: conditions on metrics, ai-plan integration, several machines.
+Spec: `openspec/specs/playbook` (the surface was renamed to `/playbook` — D19).
+
+## D14. Plan blocks: an agreed plan as pseudocode, a concept plus the values of a case — 2026-11-30
+
+The first customer of agreed plans (host work: an application and a database moved between hosts) could not fit a step into a table row — preconditions, actions on several hosts, the result and the way back ran together — and plans are now reviewed in a merge request before the agreement.
+Decided with the maintainer (30.11) and reviewed by that customer: a plan may be a fenced ```plan block of step blocks (who, after, within, confirm, require, do, ensure, else) with `if` (a checkable condition answered once by its actor with a proof, or by the person), `for` (unrolled before the agreement, one step per item), `recovery` steps reached by `else run` and a `noreturn` marker, under a required proposal header.
+A reusable concept with `${NAME}` plus the values of one case are read in place, not copied: the agreement is the digest of both files with their paths, so what the merge request reviewed is literally what is agreed, and an edit of a concept withdraws every case built on it; `check` refuses an unexpanded placeholder and an unused value; `show` prints the expanded plan the person agrees to.
+`fix <N>` keeps its D13 meaning (rounds of the same step), a failed `require` stops the step.
+Table plans are unchanged.
+Change: `openspec/changes/archive/2026-11-30-plan-blocks`.
+
+## D15. Re-agreeing an edited plan keeps the marks of the steps the edit did not touch — 2026-12-01
+
+An edit of an agreed plan always asks a new `/agree` (D13 stands); what the new agreement forgot until now was every mark, even on steps the edit never touched — a reworded late step reset a running plan to paper-zero, and in a live plan people worked around it by re-approving with the same proof, duplicating journal entries.
+Decided with the maintainer (01.12): every mark record carries the sha256 of its step's parsed content (`sfp`); after the fresh agreement `fold` counts a record under the agreement's sha or by that fingerprint, so an unchanged step keeps ✅ with its proof and only the edited, added or renumbered steps fall back to ⏳.
+A go for a Confirm step stays bound to the exact digest — after a re-agreement the person gives it again.
+Change: `openspec/changes/plan-carry-marks`.
+
+## D16. A concept may include shared fragments, and they are agreed with the case — 2026-12-01
+
+Two host-move cases repeated the same access-and-rights check, and D14 left no place for shared text: a concept is one file, and copying a fragment between concepts means an edit fixes one plan and silently leaves the others.
+Decided with the maintainer (01.12) for the first customer of plan blocks: a concept may carry `# include: <path>` directives; the file's text is spliced in at the directive before the values are substituted, so a fragment is parameterized by the case and is part of what the person agrees to — its sha256 joins the digest entry after concept, values and README, in the order the directives appear.
+An edit of a fragment therefore withdraws the agreement of every case built on it, the same way an edit of the concept does (D13, D14).
+Depth is 1 (a fragment may not include), a missing fragment makes `check` refuse, and because the directive starts with `#`, a plugin version without includes ignores it as a comment — an agreed plan stays valid, only without the fragment.
+A concept without directives digests byte for byte as before, so no open plan had to be re-agreed.
+Change: `openspec/changes/plan-includes`.
+
+## D19. The surface is `/playbook`: the agreed plan is a playbook, one command for the person — 2026-12-02
+
+"Goal" is taken in ai-plan for goal-setting; the agreed plan is, in plain words, a playbook for an llm — a worked procedure an actor follows without re-asking.
+The maintainer ruled (02.12): rename the whole surface to **playbook** — the person's `/playbook agree …` (a subcommand because `/plan` is Claude Code's own), the CLI `aipb playbook …`, one skill `playbook` carrying the working mode (no step-boundary asks inside an agreed playbook; off-plan — stop and ask; `/playbook free` ends the mode for the conversation; no mode state is stored), the store `{data}/playbooks/`, config `playbook.*`.
+For one release the old spellings work and print a notice: `/agree …` (so `skills/agree` stays as a thin relay stub — without the skill the person's `/agree` would never reach the hook), `aia plan …`, `plan.*` keys (a `playbook.*` key set by the user wins).
+What does NOT change: inside a case the file names and grammar (`plan.md`, the
+```plan fence, `values.env`, `journal.jsonl`) — old agreements stay digest-valid; the store root is renamed once on
+first touch, journals untouched; the capability `openspec/specs/plan/` is renamed to `specs/playbook/` at archive
+time. The noun "plan" survives in prose for the content itself (a playbook holds steps of a plan of work).
+
+## D20. The agreement covers every file of the case folder — 2026-12-04
+
+A case folder could hold scripts that a step runs, yet only `values.env` and `README.md` were agreed: a script next to the
+README changed or appeared without withdrawing anything, and one case worked around the gap by pinning each script's
+sha256 in its README and checking it by hand. Decided with the maintainer (01.12, go to code 04.12): every regular file
+under the folder joins the digest as a `file:<path>` entry (POSIX path relative to the folder, sorted bytewise, raw bytes
+hashed, the executable bit as a `\tx` suffix), except a fixed ignore list (`result.md`, `__pycache__/`, `.git/`,
+`*.pyc`, `*.pyo`, `*.log`, `*.swp`, `*~`, `.DS_Store`) — a run's own output must not withdraw its agreement. The folder's
+own absolute path stays out of the entries, so a checkout elsewhere digests the same. `check` refuses a symlink, an
+unreadable file, more than 200 files or 5 MB. A folder without extra files digests byte for byte as before; a folder
+with scripts is "not agreed" until re-agreed (no grandfathering — it would stay unchecked exactly where the gap is).
+`aipb playbook verify <name>` is the read-only re-check a step that runs a script calls first: `start` checks the digest
+when a step begins, `verify` at the moment the script runs. Change: `openspec/changes/agree-case-folder`.
+
+## D22. A step may name several performers, and a started step can be taken over — 2026-12-04
+
+A playbook runs on its own after the person's one agreement, but a step had one named actor: when that session died or hung,
+the only way on was an edit of the playbook, which withdraws the agreement. Decided with the maintainer (04.12): `who: a, b`
+lets any listed performer do the step; the journal append and its check became one locked step (`flock`), the first `start`
+holds the step, and the fold ignores the marks of a non-holder and takes the first decision of a condition. `aipb playbook take
+<name> <n> --why "…"` hands a started or rolling-back step to another listed performer (journal: from → to, with the step's
+`sha` / `sfp`, so it survives a re-agreement); a Confirm step needs the person's go again. A ready step is announced to the
+live performers only — a dead session is never started for a notice. `who` stays the text as written and the list is read from
+it (`plan_format.performers`), so a step with one name has the same fingerprint and behaves exactly as before. Where marks are
+kept for several machines is a separate question (`playbook-mattermost`). Change: `openspec/changes/playbook-group-actor`.
+
+## D23. The agreement covers the files beside the concept — 2026-12-05
+
+D20 agreed the case folder, but shared scripts live once beside the concept (`work-plans/<plan>/scripts/`) and the cases
+(`runs/<case>/`) hold only values and a README: such a script could be edited after `/playbook agree` and the run went by
+code nobody agreed to. Decided with the maintainer (04.12): for a concept named `plan.md` in its own folder, every regular
+file of that folder joins the digest of each of its cases as `concept-file:<path from the folder>` (after the `file:`
+entries, same hashing, executable bit and refusals as D20; the same 200 files / 5 MB limit), except `plan.md`, the D20
+ignore list, the `runs/` directory, at the top level `.work/`, `.hg/` and a file `.git` (a `.git` directory at any depth),
+non-regular files (FIFO, socket, device) and any path already in the agreement (values, readme, include, `file:`; compared by
+real path — listed once). `check` also refuses an unreadable directory; the walk stops after 201 entries and files are hashed
+in chunks (same digest). An edit, an addition or a removal withdraws the agreement of every case of that concept. A concept
+that is not `plan.md` in its own folder gets nothing from its neighbours, and `check` warns (exit 0, a refusal would break
+every existing case): the layout "scripts beside it" must not be had unnoticed without the protection. No extra files: the
+digest is as before. Change: `openspec/changes/agree-concept-folder`.

@@ -1,0 +1,100 @@
+# ai-playbooks
+
+Status: 0.1.0 — split out of `ai-most-agents`; local, not published yet.
+
+Agreed [playbooks](docs/glossary.md#playbook) for agent sessions: a plan of work whose every step can be checked, which the person [agrees](docs/glossary.md#agreement) once and whose [actors](docs/glossary.md#actor) then carry out without asking.
+Each step names who does it, what it waits for, what proves it done and what happens if it fails.
+The tool refuses a step that is not in the agreed plan, belongs to another actor or starts before its predecessors, and marks a step done only with a [proof](docs/glossary.md#proof).
+After each mark it [hands the work over](docs/glossary.md#handover) to the next actor itself.
+
+It is a Claude Code plugin with a small CLI, `aipb`.
+Python 3.8 or later, standard library only.
+
+## Requires ai-most
+
+Delivery to an actor, chat posts and the person's buttons all go through the CLI of [ai-most](https://github.com/lucard17/ai-most), `aimost`.
+Nothing else is called: this repository does not import `ai-most-agents` or any other session tooling.
+
+`aimost` is optional at runtime.
+Without it a playbook can be drafted, checked, agreed in the terminal and marked by hand; nothing is delivered, and the log (`playbook.log`) says so once per actor.
+A step that could not be delivered is not recorded as told, so the next pass of `aipb playbook watch` tries again.
+
+What is asked of ai-most:
+
+| Need | Command |
+|---|---|
+| tell an actor | `aimost inbox put <actor> <text> --from ai-playbooks --kind message` — ai-most wakes the actor |
+| the playbook's thread | `aimost post --new-thread`, `aimost post --thread <id>`, `aimost inbox follow` |
+| the person's button | `aimost confirm --spec -` |
+| the inbox mode of an actor | `aimost inbox mode <role> <mode>` |
+| the caller's name | `aimost inbox name <session id>` |
+| can this actor be woken when closed | `aimost inbox known <role>… --json` |
+
+If this ai-most has no `inbox known`, one warning line says that it cannot tell whether actors can be woken, and the check never fails on that.
+
+## Install
+
+As a Claude Code plugin, from a checkout:
+
+```bash
+claude plugin marketplace add /path/to/ai-playbooks
+claude plugin install ai-playbooks
+```
+
+The plugin brings the `/playbook` skill and the prompt hook that applies the person's `/playbook agree …`.
+The CLI runs from the checkout; link it onto the `PATH`:
+
+```bash
+ln -s /path/to/ai-playbooks/bin/aipb ~/.local/bin/aipb
+```
+
+## Use
+
+```bash
+aipb playbook new <name>            # a template to fill in (or --case <dir>, or --concept <f> --values <f>)
+aipb playbook check <name>          # what keeps it from being agreed
+aipb playbook show <name>           # the plan, the marks, the agreement
+aipb playbook start <name> <n>      # an actor starts its step — only inside the agreed playbook
+aipb playbook done <name> <n> --proof "<link, number, output>"
+aipb playbook ask <name>            # ask the person for the agreement with a chat button
+```
+
+A plan is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [case](docs/glossary.md#case), read in place and agreed together.
+The person agrees in the terminal by typing `/playbook agree <name>` — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
+`aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`).
+Before the agreement the check, `show`, the chat button and the terminal answer each name, per actor, what ai-most says about waking it when it is closed.
+
+The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary in `docs/glossary.md`.
+
+## State and configuration
+
+| What | Where |
+|---|---|
+| playbooks and their journals | `$XDG_STATE_HOME/ai-playbooks/playbooks/<name>/` (default `~/.local/state/ai-playbooks`) |
+| log, undelivered marks | `$XDG_RUNTIME_DIR/ai-playbooks/` |
+| user configuration | `$XDG_CONFIG_HOME/ai-playbooks/config.json` (default `~/.config/ai-playbooks`) |
+| project configuration | `<project>/.claude/ai-playbooks.json` |
+
+Keys live under `playbook`: `people` (logins of the people who agree), `actors` (names that are known without asking ai-most), `agent_dirs` (folders of role files), `step_within` (the default time limit of a step), `bridge` (`false` keeps playbooks off the chat), `bot` (the ai-most role that posts when no session speaks), `check_words`.
+
+### Coming from ai-most-agents
+
+On the first use, if `~/.local/state/ai-most-agents/playbooks/` exists and the new state has no playbooks, it is copied — never moved or deleted — and a marker is written (`aipb migrate` does it by hand).
+The `playbook` section of `~/.config/ai-most-agents/config.json` is read as defaults for keys the new files lack, except `bridge`.
+
+## The watch timer
+
+`contrib/systemd/aipb-playbook-watch.{service,timer}` run `aipb playbook watch` every ten minutes: a step running longer than its limit is told to the [curator](docs/glossary.md#curator) (else the person), and a notice that could not be delivered is tried again.
+The timer runs in no session, so its posts come from the ai-most role named by `playbook.bot`.
+
+## Tests
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -t tests
+```
+
+See `CONTRIBUTING.md` for the change flow and the mutation lists.
+
+## License
+
+MIT.
