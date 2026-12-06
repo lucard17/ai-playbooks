@@ -14,9 +14,14 @@ Test: NEW
 ### Requirement: A changed file is shown with the difference
 When a later `share` carries different content, the plugin SHALL keep it as a new version, SHALL keep the earlier versions readable, and SHALL show for each changed file the earlier and the new content with the line difference between them.
 
+#### Scenario: a script changed between two versions
+- **WHEN** `scripts/move.sh` is edited and shared again
+- **THEN** the page shows the earlier `move.sh`, marks the new one as different with the line diff, and the earlier version stays readable
+Test: NEW
+
 #### Scenario: a script changed after the agreement
 - **WHEN** `scripts/move.sh` of an agreed shared playbook is edited and shared again
-- **THEN** the page shows the agreed `move.sh`, marks the new one as different with the line diff, and the playbook is not agreed until the person agrees again
+- **THEN** the old agreement stops counting and the playbook is not agreed until the person agrees again on the page
 Test: NEW
 
 ### Requirement: The page follows the person's Mattermost theme
@@ -29,8 +34,9 @@ The variable names and the mix of colours SHALL be those of the visual style of 
 Test: NEW
 
 ### Requirement: The agreement is the person's, to what she read in Mattermost
-The plugin SHALL accept an agreement only from an account that is not a bot, in a web or mobile session and not through an access token, or from the button of its own post whose playbook, version and digest it reads from its database.
-The digest of the agreement SHALL be the digest of the stored copies.
+The plugin SHALL accept an agreement only on its page route, from an account that is not a bot, in a browser session with that session's CSRF header; it SHALL NOT accept it from an access token of any account, nor from a press of a post action.
+A post the plugin makes SHALL link to the page and SHALL NOT carry an Agree button.
+The digest of the agreement SHALL be the digest of the stored copies, read from the database and not from the request.
 A `share` of changed content for an agreed playbook SHALL end the agreement of the earlier version and carry the marks of the steps it did not touch, as the local carry-over does.
 
 #### Scenario: a bot agrees
@@ -38,19 +44,39 @@ A `share` of changed content for an agreed playbook SHALL end the agreement of t
 - **THEN** the plugin refuses it and the playbook stays not agreed
 Test: NEW
 
+#### Scenario: a person's token
+- **WHEN** a request to the agreement route carries a personal access token of a person
+- **THEN** the plugin refuses it and the playbook stays not agreed
+Test: NEW
+
+#### Scenario: a press through the API
+- **WHEN** a person's token fires a post action of a post the plugin made, through `POST /api/v4/posts/{id}/actions/{action}`
+- **THEN** no agreement is recorded, because the post has no Agree action and the route accepts only the page
+Test: NEW
+
 #### Scenario: a forged button
 - **WHEN** a bot posts a message with a button whose context names an unagreed playbook and a person presses it
-- **THEN** the plugin refuses, because the post is not its own
+- **THEN** the plugin records nothing, because its agreement route does not accept a post action
+Test: NEW
+
+#### Scenario: a phone
+- **WHEN** a person on a phone opens the post of a playbook
+- **THEN** the post links to the page and has no Agree button, and the agreement is given only after she opens the page in a browser
 Test: NEW
 
 ### Requirement: Actors are Mattermost accounts
-The actor of a step SHALL be the username of a Mattermost account, a person or a bot; a step that lists several performers SHALL accept any listed account.
+The actor of an agent's step SHALL be its role name, which the plugin maps to the login of the role's bot, and the actor of a person's step SHALL be her Mattermost login; a step that lists several performers SHALL accept any listed account.
 A person MAY mark the steps of the bots she owns; a bot SHALL NOT mark a person's step nor the step of another person's bot.
-Before the Agree button is offered the plugin SHALL refuse a plan that names an actor that is not an account.
+Before the agreement is offered the plugin SHALL refuse a plan that names an actor that is not an account, and SHALL check a person against Mattermost only.
 
 #### Scenario: a person marks her bot's step
 - **WHEN** step 2 names `alice-builder`, a bot owned by `alice`, and `alice` marks it done with a proof
 - **THEN** the plugin accepts the mark and records `alice` as the one who marked
+Test: NEW
+
+#### Scenario: a late mark is refused
+- **WHEN** a started step is reported `done` after another performer took it or after the agreement ended
+- **THEN** the plugin refuses the mark with the reason, and the journal is unchanged
 Test: NEW
 
 #### Scenario: a bot marks another's step

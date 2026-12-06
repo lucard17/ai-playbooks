@@ -4,30 +4,31 @@ Code starts only after the maintainer's «yes» on this proposal and design and 
 Each stage is its own pull request series and is usable without the next.
 
 ## 0. Prerequisites
-- [ ] 0.1 Digest v2 in `plan_source` (paths from the repository root; the executable bit and line ends as git reads them); a test that the same files under two paths digest the same; re-pin the reference digests.
-- [ ] 0.2 `playbook-group-actor` is merged (the marks stage builds on it).
-- [ ] 0.3 The one new call in ai-most (`aimost api`, open question 1) exists and is released; `bridge.py` gets its one function and the "no such call" refusal.
-Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k digest` fails before 0.1 and passes after it.
+- [ ] 0.1 The one new call in ai-most (`aimost api`, open question 1) exists and is released, or the attachment fallback is chosen; `bridge.py` gets its one function and the "no such call" refusal.
+Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k bridge`, red before 0.1 and green after it.
 
 ## 1. Stage 1 — read the plan in Mattermost
-- [ ] 1.1 Spike: the plugin may use the server's database handle on the maintainer's Mattermost; a plugin handler learns whether a request came from a browser session or from an access token; record both answers in `design.md`.
+- [ ] 1.1 Spike: the plugin may use the server's database handle on the maintainer's Mattermost; record the answer in `design.md`.
 - [ ] 1.2 `mattermost-plugin/` skeleton: `plugin.json`, the Go server module, `webapp/main.js` in plain JavaScript, the tables and migrations, the storage interface.
 - [ ] 1.3 The Docker build: a pinned Go image runs the tests and builds `linux-amd64` and `linux-arm64`, then the tarball with an entry for every directory; no Go on the host.
 - [ ] 1.4 The publish route and `aipb playbook share`: expanded text, structure, files by content; versions; the shared marker in the playbook folder.
 - [ ] 1.5 The page and the right-hand panel: README, steps, files in full, versions, the line diff; the Mattermost theme with the variable names of ai-plan; the personal dark-theme preference.
-- [ ] 1.6 Tests: the vectors for the digest and the expanded text (`tests/vectors/`, run by Python and Go), the storage of copies once per content, the page against a local Mattermost.
+- [ ] 1.6 Tests: the vectors for the expanded text (the digest vectors come with stage 2) (`tests/vectors/`, run by Python and Go), the storage of copies once per content, the page against a local Mattermost.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...`
 and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared` — red before the group, green after.
 
 ## 2. Stage 2 — agree in Mattermost
+- [ ] 2.0 Digest v2 in `plan_source` (paths from the repository root; the executable bit and line ends as git reads them), as its own pull request; a test that the same files under two paths digest the same; re-pin the reference digests (open question 6).
+- [ ] 2.0a Spike: a plugin handler learns whether a request came from a browser session (cookie and CSRF header) or from an access token, and whether an admin token can defeat it (open question 2); record the answers in `design.md`.
 - [ ] 2.1 The server's own parse of the plan text (a port of `plan_format` and `plan_blocks`) with vectors for the parser and the step fingerprint; the page shows the steps from it.
-- [ ] 2.2 The agreement route and button: person only, session only, the post's content read from the database; the `check` against the plugin's accounts before the button is offered.
+- [ ] 2.2 The agreement route and the page button: person only, browser session with CSRF only, no post button, the content read from the database; the `check` against the plugin's accounts before the button is offered.
 - [ ] 2.3 A changed `share` of an agreed playbook: a new version, the old agreement ended, marks carried by the server-computed fingerprint.
 - [ ] 2.4 `aipb playbook verify` and the local digest check of every shared `start` against the server's agreement entries; the terminal paths of agreement refused for a shared playbook.
-- [ ] 2.5 Tests against a live local Mattermost: a bot agrees, a token agrees, a forged button context, a changed file after the agreement.
+- [ ] 2.5 Tests against a live local Mattermost: a bot agrees, a person's token agrees, a press through `POST /api/v4/posts/{id}/actions/{action}`, a changed file after the agreement.
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared` and the plugin tests listed in 1.6 — red before the group, green after.
 
 ## 3. Stage 3 — the marks
+- [ ] 3.0 `playbook-group-actor` is merged (the marks stage builds on it).
 - [ ] 3.1 The journal route and the fold in Go under the shared vectors for the fold and the guards; append-only; one transaction for the first `start` of a step with several performers.
 - [ ] 3.2 The write rules: the account that is the actor, a person for her own bots, never the reverse; the person's acts closed to bots and tokens; digests computed by the server.
 - [ ] 3.3 `aipb` side: shared `start`, `done`, `fail`, `stop`, `take`, `decide` through the server; the offline rule and the late report of a started step; delivery to the next actor stays `aimost inbox put` (the cross-machine answer of open question 4).

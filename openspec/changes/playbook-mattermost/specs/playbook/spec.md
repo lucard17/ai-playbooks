@@ -37,8 +37,29 @@ Every `start` and `decide` of a shared playbook SHALL recompute the digest from 
 - **THEN** `start` is refused and the message names `scripts/move.sh`
 Test: NEW
 
+### Requirement: The terminal agreement is closed for a shared playbook
+`/playbook agree` and the button of `aipb playbook ask` SHALL refuse a shared playbook and point to the page of the plugin; a local playbook agrees as before.
+
+#### Scenario: agreeing a shared playbook in the terminal
+- **WHEN** `/playbook agree delivery` is run for a shared playbook
+- **THEN** it is refused with one line naming the page, and the playbook stays not agreed
+Test: NEW
+
+### Requirement: `verify` of a shared playbook
+`aipb playbook verify <name>` of a shared playbook SHALL compare the local files with the server's agreement entries and name each file that differs; with the server unreachable it SHALL exit 1.
+
+#### Scenario: a file differs from the agreement
+- **WHEN** `scripts/move.sh` on the checkout differs from the entry of the server's agreement
+- **THEN** `verify` exits 1 and names `scripts/move.sh`
+Test: NEW
+
+#### Scenario: verify with the server down
+- **WHEN** `verify` is run for a shared playbook and the server does not answer
+- **THEN** it exits 1 saying the server is unreachable
+Test: NEW
+
 ### Requirement: The shared mode reaches the server only through ai-most
-Every request of the shared mode to the plugin SHALL be one call of the `aimost` CLI made from `src/aipb/bridge.py`; the tool SHALL NOT read ai-most's configuration or tokens and SHALL NOT open a connection to Mattermost itself.
+Every request of the shared mode to the plugin SHALL be one call of the `aimost` CLI made from `src/aipb/bridge.py`, and that call SHALL reach only the routes of the allowed plugin id; the tool SHALL NOT read ai-most's configuration or tokens and SHALL NOT open a connection to Mattermost itself.
 When the installed ai-most lacks the call, `check` SHALL say so in one line, and every local feature SHALL work as before.
 
 #### Scenario: an ai-most without the call
