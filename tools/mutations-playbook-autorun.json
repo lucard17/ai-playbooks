@@ -325,8 +325,8 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "    for p in procs.ancestors(os.getpid()):\n        if procs.is_claude(p):",
-  "new": "    for p in [next((q for q in procs.ancestors(os.getpid()) if procs.is_claude(q)), 0)]:\n        if procs.is_claude(p):",
+  "old": "    for p in procs.ancestors(os.getpid()):\n        if not procs.is_claude(p):",
+  "new": "    for p in [next((q for q in procs.ancestors(os.getpid()) if procs.is_claude(q)), 0)]:\n        if not procs.is_claude(p):",
   "why": "verb: only the nearest claude is looked at, a nested -p session under a role session passes"
  },
  {
@@ -340,5 +340,101 @@
   "old": "                if r.get(\"active\") and not os.path.isfile(r[\"path\"])]",
   "new": "                if False]",
   "why": "off: the answer for a moved concept does not list the orphaned agreements"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    role = procs.flags(args)[\"agent\"]\n",
+  "new": "    role = procs.flags(args)[\"agent\"] or name\n",
+  "why": "caller: the title of a session counts as its role (the --agent read is not the only source)"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    role = procs.flags(args)[\"agent\"]\n",
+  "new": "    role = \"\"\n",
+  "why": "caller: the --agent of the claude process is not read, a copy of a role has no role"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not role:\n        role = resumed_role(args, sid)[0]",
+  "new": "    if False:\n        role = resumed_role(args, sid)[0]",
+  "why": "caller: a role session resumed without --agent is nobody"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if f[\"resume\"] is None and not f[\"cont\"]:",
+  "new": "    if f[\"resume\"] is None:",
+  "why": "resumed role: --continue / -c is not a resume"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        return \"\", True\n",
+  "new": "        return \"\", False\n",
+  "why": "resumed role: an ai-most that cannot tell is taken as no role"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if n in got and got[n].exists), \"\"), False",
+  "new": "if n in got), \"\"), False",
+  "why": "resumed role: any resumed name is a role, an ordinary person session is refused"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "role, cannot = plan_cli.resumed_role(args, sid if nearest else \"\")",
+  "new": "role, cannot = plan_cli.resumed_role(args, \"\")",
+  "why": "verb: the session id is not asked, --continue of a role passes"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "        if role or cannot:\n",
+  "new": "        if role:\n",
+  "why": "verb: a resumed session that ai-most cannot judge may grant"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "\"--print\" if f[\"print\"] else",
+  "new": "\"--print\" if False else",
+  "why": "verb: a print session may grant"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "if f[\"agent\"] else \"--print\"",
+  "new": "if False else \"--print\"",
+  "why": "verb: a session with --agent may grant"
+ },
+ {
+  "file": "src/aipb/procs.py",
+  "old": "key, eq, val = a.partition(\"=\")",
+  "new": "key, eq, val = a, \"\", \"\"",
+  "why": "flags: --agent=X, --print=X, --bg=X are not read"
+ },
+ {
+  "file": "src/aipb/procs.py",
+  "old": "elif key == \"--print\":",
+  "new": "elif a == \"--print\":",
+  "why": "flags: --print=text is not a print session"
+ },
+ {
+  "file": "src/aipb/procs.py",
+  "old": "elif key in (\"--bg\", \"--bg-spare\"):",
+  "new": "elif a == \"--bg\":",
+  "why": "flags: --bg=1 and --bg-spare are not background"
+ },
+ {
+  "file": "src/aipb/procs.py",
+  "old": "elif a.startswith(\"-\") and len(a) > 1 and a[1:].isalpha():",
+  "new": "elif a in (\"-p\", \"-c\", \"-r\", \"-n\"):",
+  "why": "flags: combined short flags (-cp) are not read"
+ },
+ {
+  "file": "src/aipb/procs.py",
+  "old": "                if ch == \"p\":",
+  "new": "                if ch == \"p\" and len(a) == 2:",
+  "why": "flags: -p inside a cluster is not a print session"
+ },
+ {
+  "file": "src/aipb/procs.py",
+  "old": "        if a == \"--\":\n            break",
+  "new": "        if a == \"--\":\n            pass",
+  "why": "flags: what follows `--` is read as flags"
  }
 ]

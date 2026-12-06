@@ -13,7 +13,7 @@ import threading
 import time
 import unittest
 
-from aipb import config, plan_autorun, plan_source
+from aipb import config, plan_autorun, plan_source, procs
 from aipb import plan as cli
 from aipb import plan_store as ps
 from test_plan import SIDS, PlanWorld, pb
@@ -842,6 +842,61 @@ class Review(Autorun):
             self.assertIn("refused", self.person("/playbook autorun %s off" % NAME, chain=False), flag)
         self.proc(1, 0, ["claude"])  # a plain interactive chain is the person's
         self.assertIn("autorun is off", self.person("/playbook autorun %s off" % NAME, chain=False))
+
+    def test_every_spelling_of_a_role_print_or_background_flag_is_refused(self):
+        for argv in (["claude", "--agent=devops"], ["claude", "--agent", "devops"], ["claude", "--print=hi"],
+                     ["claude", "--print"], ["claude", "-cp"], ["claude", "-pc", "hi"], ["claude", "--bg=1"],
+                     ["claude", "--model", "x", "-p"], ["claude", "--bg-spare"]):
+            self.claude_above(argv)
+            self.assertIn("refused", self.person(chain=False), argv)
+        for argv in (["claude", "-c"], ["claude", "--model", "-p-looking-value-not"], ["claude", "-n", "agent"]):
+            self.claude_above(argv)  # not a flag of ours (a bare -c without a role name is a person's)
+            self.assertNotIn("refused", self.person(chain=False), argv)
+
+    def test_flags_are_read_in_both_forms(self):
+        f = procs.flags(["claude", "--agent=devops", "-n", "x", "--resume=y"])
+        self.assertEqual((f["agent"], f["name"], f["resume"], f["print"]), ("devops", "x", "y", False))
+        f = procs.flags(["claude", "-cpr", "z"])
+        self.assertEqual((f["cont"], f["print"], f["resume"]), (True, True, "z"))
+        f = procs.flags(["claude", "-n", "-p", "--agent", "-c"])  # values taken by a flag are not flags
+        self.assertEqual((f["name"], f["print"], f["cont"], f["agent"]), ("-p", False, False, "-c"))
+        self.assertEqual(procs.flags(["claude", "--", "-p"])["print"], False)
+
+    def test_a_role_session_resumed_without_agent_is_refused(self):
+        sid = "a0000000-0000-0000-0000-0000000000f9"
+        self.aimost(known={n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops")},
+                    names={sid: "devops"})
+        self.named(sid, "devops")
+        os.environ["CLAUDE_CODE_SESSION_ID"] = sid
+        for argv in (["claude", "--resume", "devops"], ["claude", "-r", sid], ["claude", "--resume=" + sid],
+                     ["claude", "--continue"], ["claude", "-c"], ["claude", "-n", "devops", "--resume", sid]):
+            self.claude_above(argv)
+            out = cli.handle_prompt({"session_id": sid, "prompt": "/playbook autorun %s off" % NAME, "cwd": self.project})
+            self.assertIn("refused", out, argv)
+            self.assertIn("devops", out)
+            self.assertEqual(cli.caller()[1], "devops", argv)  # and it is that role for the autorun path
+        self.assertTrue(plan_autorun.read_standing(self.concept)["active"])
+
+    def test_a_persons_resumed_session_with_an_ordinary_name_is_not_refused(self):
+        sid = "a0000000-0000-0000-0000-0000000000fa"
+        self.aimost(known={n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops")},
+                    names={sid: "my-work"})
+        self.named(sid, "my-work")
+        os.environ["CLAUDE_CODE_SESSION_ID"] = sid
+        self.claude_above(["claude", "-n", "my-work", "--resume", "my-work"])
+        self.assertEqual(cli.caller()[1], "")
+        out = cli.handle_prompt({"session_id": sid, "prompt": "/playbook autorun %s off" % NAME, "cwd": self.project})
+        self.assertIn("autorun is off", out)
+
+    def test_a_resumed_session_is_refused_when_ai_most_cannot_tell_whether_its_name_is_a_role(self):
+        sid = "a0000000-0000-0000-0000-0000000000fb"
+        self.aimost(known="error", names={sid: "my-work"})
+        self.named(sid, "my-work")
+        self.claude_above(["claude", "--resume", "my-work"])
+        out = cli.handle_prompt({"session_id": sid, "prompt": "/playbook autorun %s off" % NAME, "cwd": self.project})
+        self.assertIn("refused", out)
+        self.assertIn("could not say", out)
+        self.assertTrue(plan_autorun.read_standing(self.concept)["active"])
 
     def test_off_by_a_relative_path_resolves_against_the_session_cwd(self):
         elsewhere = os.path.join(self.tmp, "elsewhere-cwd")

@@ -37,11 +37,32 @@ The person SHALL give the standing agreement of a concept with their own prompt 
 The digest SHALL be of the concept, its includes and the files beside it, not of any case.
 It SHALL be valid only for the digest of the latest agreed version (agree v1, agree v2, revert to v1 is not valid), and an edit of the concept, an include or a file beside it SHALL withdraw it.
 `off` SHALL be sticky for that digest, SHALL withdraw every active record of that name, and SHALL stop no run already started.
-The verb SHALL be refused when any claude process above the caller runs with `--agent`, `--bg`, `--bg-spare`, `-p` or `--print`, or the session runs in the background; a relative path is resolved against the session's directory.
+The verb SHALL be refused when any claude process above the caller runs with `--agent`, `--bg`, `--bg-spare`, `-p` or `--print` (read in both forms, `--flag=value` and `--flag value`, and inside combined short flags such as `-cp`), or the session runs in the background; a relative path is resolved against the session's directory.
+The verb SHALL also be refused when a claude process above the caller was resumed (`--resume`, `-r`, `--continue`, `-c`) and a name the session goes by (the name resumed, `-n`, its title) is a role ai-most knows, or ai-most is installed but cannot say; such a session SHALL also be that role for the autorun path.
 
 #### Scenario: a bot tries to agree
 - **WHEN** a session started with `claude --agent devops` sends `/playbook autorun restart-service`
 - **THEN** the hook refuses, naming the process flag, and no record is written
+Test: `tests/test_plan_autorun.py`
+
+#### Scenario: a bot spells the flag another way
+- **WHEN** a claude process above the caller runs with `--agent=devops`, `--print=text`, `--bg=1` or `-cp`
+- **THEN** the hook refuses and no record is written
+Test: `tests/test_plan_autorun.py`
+
+#### Scenario: a role session restarted with `--resume`
+- **WHEN** a session of the role `devops` restarted as `claude --resume devops` (no `--agent`) sends the verb
+- **THEN** the hook refuses, naming the role, and the session's role for `new --case` is `devops`
+Test: `tests/test_plan_autorun.py`
+
+#### Scenario: a person's resumed session with an ordinary name
+- **WHEN** a session started as `claude -n my-work --resume my-work`, a name that is not a role of ai-most, sends the verb
+- **THEN** the verb is accepted
+Test: `tests/test_plan_autorun.py`
+
+#### Scenario: ai-most cannot say
+- **WHEN** a resumed session sends the verb and `aimost inbox known` gives no usable answer
+- **THEN** the hook refuses, saying ai-most could not tell
 Test: `tests/test_plan_autorun.py`
 
 ### Requirement: A run within the bounds is agreed by the standing agreement

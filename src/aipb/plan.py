@@ -126,12 +126,34 @@ def caller() -> Tuple[str, str, str]:
     if not sid:
         return "", "", ""
     name = bridge.own_name(sid, config.load()) or session.title(sid)
-    role = ""
     pid = procs.claude_ancestor()
     args = procs.cmdline(pid) if pid else []
-    if "--agent" in args[:-1]:
-        role = args[args.index("--agent") + 1]
+    role = procs.flags(args)["agent"]
+    if not role:
+        role = resumed_role(args, sid)[0]
     return name, role, sid
+
+
+def resumed_role(args: List[str], sid: str = "") -> Tuple[str, bool]:
+    """(role, cannot_tell) of a claude process resumed without `--agent` (`claude --resume <sid or name>`, `-r`, `--continue`,
+    `-c`): a role session restarted that way has no `--agent` above it. ai-most cannot say which role owns a session id —
+    `inbox name <sid>` answers with the session's title — so the names this session may go by (the name resumed, `-n`,
+    that title) are asked of `inbox known`: one that is a role of ai-most is the role. ("", False) — not resumed or none of the
+    names is a role. cannot_tell — ai-most is installed but gave no answer; the callers that grant refuse on it."""
+    f = procs.flags(args)
+    if f["resume"] is None and not f["cont"]:
+        return "", False
+    cfg = config.load()
+    names: List[str] = []
+    for n in (f["resume"], f["name"], bridge.own_name(sid, cfg) if sid else "", session.title(sid) if sid else ""):
+        if n and n not in names:
+            names.append(n)
+    if not names or not bridge.path(cfg):
+        return "", False
+    got = bridge.roles(cfg, names)
+    if got is None:
+        return "", True
+    return next((n for n in names if n in got and got[n].exists), ""), False
 
 
 def heads_up(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
@@ -965,7 +987,7 @@ def handle_prompt(data: dict) -> Optional[str]:
         if not a.group("plug") and session.bare_name_taken(cfg["_root"], "playbook"):
             return None
         from . import plan_autorun
-        why = plan_autorun.not_a_person_session()
+        why = plan_autorun.not_a_person_session(data.get("session_id") or "")
         if why:
             return PREFIX_AUTORUN + "refused — " + why + RELAY
         ok, text = plan_autorun.person_verb(cfg, a.group(2), bool(a.group(3)), data.get("session_id") or "", _person(cfg),

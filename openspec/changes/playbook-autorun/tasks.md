@@ -1,10 +1,10 @@
 # Tasks — playbook-autorun
 
-Code starts only after the maintainer's «да» on this proposal and design.
+Code starts only after the maintainer's approval on this proposal and design.
 
 ## 1. A red run first
 - [x] 1.1 Tests that fail on the current code: the `autorun:` block parses; `check` refuses an unbounded value, a bad limit, an unknown or a person's `by:`; `/playbook autorun <name>` writes the standing agreement and no command does; an edit of the concept, an include or a script beside it withdraws it; a run by a listed bot within bounds is agreed with `via: autorun` and starts; a value out of bounds, a non-listed caller, the limit reached or no standing agreement leaves a draft with the reason; two runs at once cannot both pass a limit of one; a person's step inside an autorun run still waits; the notice; the `show` and `ls` wording.
-- [x] 1.2 Tests for the review's attacks: a value in who, for, else, after or a table cell; shell metacharacters and line separators in a value; a README or a `file:` entry in the run folder; two runs with different names at a limit of one; a deleted run folder; `values.env` swapped between the check and the record; `off`; two concepts of one name; a concept through a symlink; an ABA revert; `approve.by` is the bot; exit codes 0, 3 and 1; the verb refused from any claude process up the chain with `--agent`, `--bg` or `-p`; a decoy concept of an existing run; a relative path of the verb; `off` after a move.
+- [x] 1.2 Tests for the review's attacks: a value in who, for, else, after or a table cell; shell metacharacters and line separators in a value; a README or a `file:` entry in the run folder; two runs with different names at a limit of one; a deleted run folder; `values.env` swapped between the check and the record; `off`; two concepts of one name; a concept through a symlink; an ABA revert; `approve.by` is the bot; exit codes 0, 3 and 1; the verb refused from any claude process up the chain with `--agent`, `--bg` or `-p`, in every spelling (`--agent=X`, `--print=X`, `-cp`), and from a role session restarted with `--resume`/`-c` (and when ai-most cannot say), not from a person's resumed session with an ordinary name; a decoy concept of an existing run; a relative path of the verb; `off` after a move.
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -p test_plan_autorun.py`.
 
 ## 2. The block, the digest, the agreement, the door

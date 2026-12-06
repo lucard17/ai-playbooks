@@ -585,18 +585,29 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
                       block["limit"][2], name, "".join(" " + w for w in concept_warnings(cfg, path))))
 
 
-def not_a_person_session() -> str:
+def not_a_person_session(sid: str = "") -> str:
     """"" when the prompting session may give or withdraw a standing agreement (an interactive session without a role);
-    else why not: a bot could type the verb into its own prompt."""
+    else why not: a bot could type the verb into its own prompt. `sid` is the prompting session's id (the nearest claude)."""
+    from . import plan as plan_cli
     # the WHOLE chain: a bot in `claude --agent devops` can run `claude -p "/playbook autorun X"` — the nearest claude is plain
+    nearest = True
     for p in procs.ancestors(os.getpid()):
-        if procs.is_claude(p):
-            args = procs.cmdline(p)[1:]
-            flags = [a for a in args if a in ("--agent", "--bg", "--bg-spare", "-p", "--print")]
-            if flags:
-                role = " (the role %s)" % args[args.index("--agent") + 1] if "--agent" in args[:-1] else ""
-                return ("a Claude process above this one runs with %s%s (a role, a background or a print session) — only a "
-                        "person's own interactive session may give or withdraw a standing agreement" % (flags[0], role))
+        if not procs.is_claude(p):
+            continue
+        args = procs.cmdline(p)
+        f = procs.flags(args)
+        flag = "--agent" if f["agent"] else "--print" if f["print"] else "--bg" if f["bg"] else ""
+        if flag:
+            role = " (the role %s)" % f["agent"] if f["agent"] else ""
+            return ("a Claude process above this one runs with %s%s (a role, a background or a print session) — only a "
+                    "person's own interactive session may give or withdraw a standing agreement" % (flag, role))
+        role, cannot = plan_cli.resumed_role(args, sid if nearest else "")
+        if role or cannot:
+            return ("a Claude process above this one was resumed (--resume, -r, --continue or -c) %s — only a person's own "
+                    "interactive session may give or withdraw a standing agreement" % (
+                        "as the role %s, which has no --agent flag now" % role if role else
+                        "and ai-most could not say whether it is a role"))
+        nearest = False
     if procs.in_background():
         return "this is a background session — only a person's own interactive session may give or withdraw a standing agreement"
     return ""
