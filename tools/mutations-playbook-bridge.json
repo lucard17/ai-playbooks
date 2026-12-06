@@ -115,7 +115,7 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "    if any(n not in got for n in names):\n        _note(\"known\", unknown)\n",
+  "old": "    if any(n not in got for n in left):\n        _note(\"known\", unknown)\n",
   "new": "    if False:\n        _note(\"known\", unknown)\n",
   "why": "a role missing from the answer is silent"
  },
@@ -148,5 +148,23 @@
   "old": "                if not _empty(new):  # another process finished first",
   "new": "                if False:  # another process finished first",
   "why": "the loser of a race reports a failure"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        if bad and bad.group(1) in left:",
+  "new": "        if False:",
+  "why": "a role name ai-most refuses is taken as cannot tell"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        elif self.relaunch != \"on\":\n            why.append(\"relaunch=%s\" % self.relaunch)",
+  "new": "        elif False:\n            why.append(\"relaunch=%s\" % self.relaunch)",
+  "why": "the warning does not say which relaunch value"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        if data.get(\"has_resume_session\") is False:",
+  "new": "        if not data.get(\"has_resume_session\"):",
+  "why": "an unknown resume session is reported as none"
  }
 ]

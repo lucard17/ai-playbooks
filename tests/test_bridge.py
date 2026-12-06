@@ -159,6 +159,42 @@ class Known(PlanWorld):
             self.assertEqual(rc, 0, err)
             self.assertIn("cannot tell", err, shape)
 
+    def test_the_exact_answer_of_ai_most_is_understood(self):
+        # `aimost inbox known tesla-x ghost-x --json` of ai-most main: one array, an object per role in argument order
+        answer = ('[{"role": "tesla-x", "inbox": true, "in_registry": true, "relaunch": "on", "adapter": "claude", '
+                  '"has_resume_session": true, "wakes_closed": true}, {"role": "ghost-x", "inbox": false, '
+                  '"in_registry": false, "relaunch": null, "adapter": "claude", "has_resume_session": false, '
+                  '"wakes_closed": false}, {"role": "sleepy", "inbox": true, "in_registry": true, "relaunch": "warn", '
+                  '"adapter": "claude", "has_resume_session": null, "wakes_closed": false}]')
+        got = {r["role"]: r for r in bridge._parse(answer).values()}
+        self.assertEqual(list(got), ["tesla-x", "ghost-x", "sleepy"])
+        r = {n: bridge.Role(n, d) for n, d in bridge._parse(answer).items()}
+        self.assertEqual((r["tesla-x"].exists, r["tesla-x"].wakes_closed), (True, True))
+        self.assertEqual((r["ghost-x"].exists, r["ghost-x"].wakes_closed), (False, False))
+        self.assertIn("relaunch=warn", r["sleepy"].text)
+        self.assertNotIn("no session", r["sleepy"].text)  # null is "could not say", not "none"
+
+    def test_the_text_names_why_and_the_command(self):
+        self.assertEqual(bridge.Role("a", {"inbox": True, "in_registry": True, "relaunch": "warn", "has_resume_session": True}).text,
+                         "a will not be woken when closed: relaunch=warn — `aimost wake add a --relaunch on`")
+        self.assertIn("no session to resume", bridge.Role("a", {"inbox": True, "in_registry": True, "relaunch": "on",
+                                                                  "has_resume_session": False}).text)
+        self.assertIn("not in the registry", bridge.Role("a", {"inbox": True, "in_registry": False, "relaunch": None}).text)
+
+    def test_a_name_ai_most_refuses_as_a_role_fails_that_actor_not_cannot_tell(self):
+        self.aimost(known=self.all_wake(), invalid=["devops"])
+        rc, _, err = self.check()
+        self.assertEqual(rc, 1)
+        self.assertIn("unknown actor 'devops'", err)
+        self.assertNotIn("cannot tell", err)
+        self.assertEqual(self.queries().count("inbox known"), 2, "asked again without the refused name")
+
+    def test_a_refusal_is_not_a_missing_subcommand(self):
+        self.aimost(known=None)  # `invalid choice` is exit 2 as well, but it names no role
+        rc, _, err = self.check()
+        self.assertEqual(rc, 0, err)
+        self.assertIn("cannot tell", err)
+
     def test_roles_returns_what_the_json_says(self):
         self.aimost(known={"a": role(wakes=False, relaunch="warn"), "b": role()})
         got = bridge.roles({}, ["a", "b", "c"])

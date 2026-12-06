@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from typing import Dict, List, Optional
@@ -94,16 +95,26 @@ def _unsupported(p: Optional[subprocess.CompletedProcess]) -> bool:
 
 
 class Role:
-    """What ai-most says about one actor."""
+    """What ai-most says about one actor. The answer's shape (ai-most `inbox known --json`, one array, an object per role in
+    argument order): role, inbox, in_registry, relaunch (null when not in the registry), adapter, has_resume_session (null
+    when the adapter could not say), wakes_closed."""
 
     def __init__(self, name: str, data: dict):
         self.name = name
         self.exists = bool(data.get("inbox")) or bool(data.get("in_registry"))
         self.wakes_closed = bool(data.get("wakes_closed"))
-        self.relaunch = str(data.get("relaunch") if data.get("relaunch") is not None else "?")
+        relaunch = data.get("relaunch")
+        self.relaunch = "?" if relaunch is None else str(relaunch)
         text = next((data[k] for k in ("text", "message", "hint", "reason") if isinstance(data.get(k), str) and data[k]), "")
-        self.text = text.strip() or "%s will not be woken when closed: relaunch=%s — `aimost wake add %s --relaunch on`" % (
-            name, self.relaunch, name)
+        why = []
+        if not data.get("in_registry"):
+            why.append("not in the registry")
+        elif self.relaunch != "on":
+            why.append("relaunch=%s" % self.relaunch)
+        if data.get("has_resume_session") is False:
+            why.append("no session to resume")
+        self.text = text.strip() or "%s will not be woken when closed: %s — `aimost wake add %s --relaunch on`" % (
+            name, ", ".join(why) or "relaunch=%s" % self.relaunch, name)
 
 
 def _entries(data) -> Dict[str, dict]:
@@ -143,25 +154,43 @@ def _parse(text: str) -> Optional[Dict[str, dict]]:
     return out or None
 
 
+BAD_NAME = re.compile(r"bad role name '([^']*)'")
+
+
 def roles(cfg: dict, names: List[str]) -> Optional[Dict[str, Role]]:
     """`aimost inbox known <names> --json` as {name: Role}; None — ai-most cannot tell (and `NOTES` says so once). A role
-    missing from an answer that did come is "cannot tell" for that role (the same line), never "known"."""
+    missing from an answer that did come is "cannot tell" for that role (the same line), never "known". A name ai-most
+    refuses as a role name (exit 2, "bad role name '<x>'") cannot be an inbox: it is answered as a role that does not
+    exist — the check fails on that actor — and the others are asked again without it."""
     unknown = ("ai-most cannot tell whether actors can be woken (no usable answer of `aimost inbox known`): the actors it "
                "does not answer for are taken as known")
     exe = path(cfg)
     if not exe or not names:
         return None  # no aimost at all: nothing can deliver anyway, and delivery says so where it fails
-    p = run(["inbox", "known"] + list(names) + ["--json"], exe=exe)
+    refused: Dict[str, Role] = {}
+    left = list(names)
+    while left:
+        p = run(["inbox", "known"] + left + ["--json"], exe=exe)
+        bad = BAD_NAME.search((p.stderr or "") + (p.stdout or "")) if p is not None and p.returncode == 2 else None
+        if bad and bad.group(1) in left:
+            refused[bad.group(1)] = Role(bad.group(1), {})
+            left.remove(bad.group(1))
+            continue
+        break
+    if not left:
+        return refused
     if p is None or p.returncode not in (0, 1):
         _note("known", unknown)
-        return None
+        return refused or None
     got = _parse(p.stdout)
     if got is None:
         _note("known", unknown)
-        return None
-    if any(n not in got for n in names):
+        return refused or None
+    if any(n not in got for n in left):
         _note("known", unknown)
-    return {n: Role(n, got[n]) for n in names if n in got}
+    out = {n: Role(n, got[n]) for n in left if n in got}
+    out.update(refused)
+    return out
 
 
 def alive(cfg: dict, name: str) -> bool:

@@ -96,7 +96,7 @@ Test: `tests/test_plan_store.py` (LegacyConfig)
 
 ### Requirement: Actors are checked against ai-most
 The check SHALL ask `aimost inbox known <role>… --json` once for all the actors of a playbook and its curator.
-An actor with no inbox and no registry entry SHALL fail the check as an unknown actor, whatever a role file or the configuration says; a person of `playbook.people` is not an ai-most session and is not asked about.
+An actor with no inbox and no registry entry SHALL fail the check as an unknown actor, as SHALL a name ai-most refuses as a role name, whatever a role file or the configuration says; a person of `playbook.people` is not an ai-most session and is not asked about.
 An actor that exists but is not woken when closed SHALL pass with one warning line per actor, carrying ai-most's own text (else `<role> will not be woken when closed: relaunch=<x> — aimost wake add <role> --relaunch on`), shown to the person before the agreement by `check`, `show`, the chat button and the terminal answer.
 Where ai-most has no such subcommand, answers with an error, or leaves a role out of its answer, one warning line SHALL say that ai-most cannot tell whether actors can be woken, and the check SHALL NOT fail on that.
 

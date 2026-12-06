@@ -26,7 +26,7 @@ It rules out starting a session that has never run: ai-most does not start one f
 
 ## S4. Actors are checked against ai-most, and what it cannot tell is a warning — 2026-12-06
 
-The check asks `aimost inbox known <role>… --json`: an actor with no inbox and no registry entry does not exist and the check fails, even if a role file or the configuration names it (the maintainer's rule: ai-most is the only authority on who exists; people are not sessions and are not asked about); one that exists but would not be woken when closed passes with a warning line naming ai-most's own text, shown to the person before they agree (the check, `show`, the chat button, the terminal answer).
+The check asks `aimost inbox known <role>… --json`: an actor with no inbox and no registry entry — or a name ai-most refuses as a role name — does not exist and the check fails, even if a role file or the configuration names it (the maintainer's rule: ai-most is the only authority on who exists; people are not sessions and are not asked about); one that exists but would not be woken when closed passes with a warning line naming ai-most's own text, shown to the person before they agree (the check, `show`, the chat button, the terminal answer).
 Where ai-most has no such subcommand, answers with an error, or leaves a role out of its answer, one line says it cannot tell and the check never fails on that.
 The playbook asks ai-most for facts and starts nothing temporary: no wake is added from here.
 A step with several performers goes to the live ones; liveness is a second assumed command (`aimost inbox alive`), and without it the first listed performer is told.

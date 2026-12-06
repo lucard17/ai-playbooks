@@ -28,10 +28,10 @@ What is asked of ai-most:
 | the person's button | `aimost confirm --spec -` |
 | the inbox mode of an actor | `aimost inbox mode <role> <mode>` |
 | the caller's name | `aimost inbox name <session id>` |
-| does this actor exist, can it be woken when closed | `aimost inbox known <role>… --json` — an entry per role, carrying `role` (or `name`), `inbox`, `in_registry`, `relaunch`, `wakes_closed`; an array, an object keyed by role or one object per line |
+| does this actor exist, can it be woken when closed | `aimost inbox known <role>… --json` — one array, an object per role in argument order: `role`, `inbox`, `in_registry`, `relaunch`, `adapter`, `has_resume_session`, `wakes_closed` (parsing also accepts an object keyed by role or one object per line) |
 | is a session alive (optional, not in ai-most yet) | `aimost inbox alive <name>` — exit 0 alive, 1 not |
 
-An actor ai-most does not know (no inbox, not in its registry) fails the check, whatever a role file or the configuration says; people (`playbook.people`) are not ai-most sessions and are not asked about.
+An actor ai-most does not know (no inbox, not in its registry), or whose name it refuses as a role name (exit 2, "bad role name"), fails the check, whatever a role file or the configuration says; people (`playbook.people`) are not ai-most sessions and are not asked about.
 An actor that exists but would not be woken when closed passes with a warning line per actor, shown to the person before they agree.
 If this ai-most has no `inbox known`, or does not answer for a role, one warning line says that it cannot tell whether actors can be woken, and the check never fails on that.
 Without `inbox alive` a step that lists several performers goes to the first listed one only (the others can still `take` it), and a stop notice is not sent to a previous holder; the curator is told either way.

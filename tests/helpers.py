@@ -49,13 +49,16 @@ FAKE_AIMOST = textwrap.dedent('''\
             print("aimost inbox: error: invalid choice: 'known'", file=sys.stderr); sys.exit(2)
         if known == "error":
             print(json.dumps({"error": "boom"})); sys.exit(2)
+        for a in args[2:]:
+            if a in conf.get("invalid", []):  # what ai-most says of a name that cannot be a role
+                print("aimost inbox: bad role name '%s'" % a, file=sys.stderr); sys.exit(2)
         roles = [a for a in args[2:] if not a.startswith("--") and a not in conf.get("omit", [])]
         out = {}
         for r in roles:
-            e = known.get(r, {"inbox": False, "in_registry": False, "relaunch": "off", "wakes_closed": False})
+            e = known.get(r, {"inbox": False, "in_registry": False, "relaunch": None, "adapter": "claude", "has_resume_session": False, "wakes_closed": False})
             out[r] = e
-        shape = conf.get("shape", "roles")
-        rows = [dict(v, role=k) if not conf.get("no_role_field") else dict(v) for k, v in out.items()]
+        shape = conf.get("shape", "list")  # the one ai-most prints: an array, `role` first, in argument order
+        rows = [dict(role=k, **v) if not conf.get("no_role_field") else dict(v) for k, v in out.items()]
         if shape == "list":
             print(json.dumps(rows))
         elif shape == "lines":
