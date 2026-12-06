@@ -51,7 +51,7 @@ The role of a copy of a session (a session named `worker-7` started as `claude -
 
 The maintainer's idea: for important, easily checked work across several sessions (a delivery of one project into another, infrastructure work) the person agrees to the plan once — steps, who does each, how each step's success is checked, what happens when it fails — and agents then do every step written in it without asking, a merge, a rollout or a production write included when the step names it; anything not in the plan stops and asks.
 Decided with the maintainer: the plan is a Markdown file with a strict table (what is read is what is agreed — the agreement is the sha256 of the file, any edit withdraws it); the person agrees in the terminal (a command applied by the prompt hook) or with the bridge's owner button; the tool refuses a step outside the agreed plan, of another actor, before its predecessors, or without a checkable "done when", and marks done only with a proof; the tool wakes the next actor itself.
-Not in v1: conditions on metrics, ai-plan integration, several machines.
+Not in v1: conditions on metrics, integration with a planning tool, several machines.
 Spec: `openspec/specs/playbook` (the surface was renamed to `/playbook` — D19).
 
 ## D14. Plan blocks: an agreed plan as pseudocode, a concept plus the values of a case — 2026-11-30
@@ -81,7 +81,7 @@ Change: `openspec/changes/plan-includes`.
 
 ## D19. The surface is `/playbook`: the agreed plan is a playbook, one command for the person — 2026-12-02
 
-"Goal" is taken in ai-plan for goal-setting; the agreed plan is, in plain words, a playbook for an llm — a worked procedure an actor follows without re-asking.
+"Goal" is already a term of the maintainer's planning tool; the agreed plan is, in plain words, a playbook for an llm — a worked procedure an actor follows without re-asking.
 The maintainer ruled (02.12): rename the whole surface to **playbook** — the person's `/playbook agree …` (a subcommand because `/plan` is Claude Code's own), the CLI `aipb playbook …`, one skill `playbook` carrying the working mode (no step-boundary asks inside an agreed playbook; off-plan — stop and ask; `/playbook free` ends the mode for the conversation; no mode state is stored), the store `{data}/playbooks/`, config `playbook.*`.
 For one release the old spellings work and print a notice: `/agree …` (so `skills/agree` stays as a thin relay stub — without the skill the person's `/agree` would never reach the hook), `aia plan …`, `plan.*` keys (a `playbook.*` key set by the user wins).
 What does NOT change: inside a case the file names and grammar (`plan.md`, the

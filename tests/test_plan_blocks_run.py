@@ -13,7 +13,7 @@ from test_plan import EXAMPLE, PlanWorld, aia
 from test_plan_blocks import BLOCKS
 
 # actors of the example as sessions of the test world
-RUN = BLOCKS.replace("ops-curator", "ai-most").replace("who:     ops", "who:     ai-plan")
+RUN = BLOCKS.replace("ops-curator", "ai-most").replace("who:     ops", "who:     builder")
 
 
 class Run(PlanWorld):
@@ -28,7 +28,7 @@ class Run(PlanWorld):
     def marks(self, name="move"):
         return cli.load(name)[3]["marks"]
 
-    def do(self, step, proof="ok", who="ai-plan"):
+    def do(self, step, proof="ok", who="builder"):
         self.as_(who)
         rc, _, err = aia("start", "move", step)
         self.assertEqual(rc, 0, err)
@@ -45,7 +45,7 @@ class Run(PlanWorld):
     def test_condition_no_skips_its_branch(self):
         self.agree()
         self.do("preflight")
-        self.as_("ai-plan")
+        self.as_("builder")
         rc, _, err = aia("start", "move", "carried")
         self.assertEqual(rc, 1)
         self.assertIn("carried is a condition", err)
@@ -61,8 +61,8 @@ class Run(PlanWorld):
         self.as_("ai-most")
         rc, _, err = aia("decide", "move", "carried", "yes", "--proof", "x")
         self.assertEqual(rc, 1)
-        self.assertIn("condition carried is ai-plan's", err)
-        self.as_("ai-plan")
+        self.assertIn("condition carried is builder's", err)
+        self.as_("builder")
         self.assertEqual(aia("decide", "move", "carried", "yes", "--proof", "exits 0")[0], 0)
         rc, _, err = aia("decide", "move", "carried", "no", "--proof", "x")
         self.assertEqual(rc, 1)
@@ -71,7 +71,7 @@ class Run(PlanWorld):
 
     def test_condition_needs_its_after_and_a_proof(self):
         self.agree()
-        self.as_("ai-plan")
+        self.as_("builder")
         rc, _, err = aia("decide", "move", "carried", "no", "--proof", "x")
         self.assertEqual(rc, 1)
         self.assertIn("waits for step preflight", err)
@@ -82,7 +82,7 @@ class Run(PlanWorld):
 
     def test_person_decides_a_persons_condition(self):
         ps.write("move", RUN.replace("if carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n"
-                                     "  who:     ai-plan", "if carried: is the window now?\n  who:     alice"))
+                                     "  who:     builder", "if carried: is the window now?\n  who:     alice"))
         self.agree()
         self.do("preflight")
         out = cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree move carried no", "cwd": self.project})
@@ -92,7 +92,7 @@ class Run(PlanWorld):
     def test_confirm_step_then_failure_runs_the_recovery(self):
         self.agree()
         self.do("preflight")
-        self.as_("ai-plan")
+        self.as_("builder")
         aia("decide", "move", "carried", "no", "--proof", "exits 1")
         rc, _, err = aia("start", "move", "switch-back")
         self.assertEqual(rc, 1)
@@ -116,7 +116,7 @@ class Run(PlanWorld):
     def test_loop_steps_each_and_after_waits_for_all(self):
         self.agree()
         self.do("preflight")
-        self.as_("ai-plan")
+        self.as_("builder")
         aia("decide", "move", "carried", "no", "--proof", "exits 1")
         self.go("switch")
         self.do("switch")
@@ -133,7 +133,7 @@ class Run(PlanWorld):
         ps.write("move", RUN.replace("for gw in gw-1, gw-2:", "for gw in gw-1, gw-2 confirm:"))
         self.agree()
         self.do("preflight")
-        self.as_("ai-plan")
+        self.as_("builder")
         aia("decide", "move", "carried", "no", "--proof", "exits 1")
         self.go("switch")
         self.do("switch")
@@ -145,7 +145,7 @@ class Run(PlanWorld):
     def test_an_edit_reagreed_resumes_where_it_stopped(self):
         self.agree()
         self.do("preflight")
-        self.as_("ai-plan")
+        self.as_("builder")
         aia("decide", "move", "carried", "no", "--proof", "exits 1")
         self.go("switch")
         self.do("switch")
@@ -228,7 +228,7 @@ class Pair(PlanWorld):
         for n in ("app-to-b", "app-back"):
             rc, out, _ = aia("show", n)
             self.assertIn("not agreed: concept %s changed after the agreement" % self.concept, out)
-            self.as_("ai-plan")
+            self.as_("builder")
             self.assertEqual(aia("start", n, "preflight")[0], 1)
 
     def test_the_digest_is_of_the_two_files(self):
@@ -250,8 +250,8 @@ class Pair(PlanWorld):
         self.write(self.values, VALUES.replace("gw-1 gw-2", "gw-1 a-much-longer-gateway-name"))
         self.new()
         out = aia("show", "app-to-b")[1].split("-" * 40)[-1]
-        rows = [l for l in out.splitlines() if "ai-plan" in l or "ai-most" in l]
-        cols = {l.index(" ai-") for l in rows}
+        rows = [l for l in out.splitlines() if "builder" in l or "ai-most" in l]
+        cols = {min(i for i in (l.find(" builder"), l.find(" ai-most")) if i >= 0) for l in rows}
         self.assertEqual(len(cols), 1, rows)
         self.assertIn("preflight — ensure: `mover verify` exits 0", out)
 
@@ -272,7 +272,7 @@ class Pair(PlanWorld):
         self.assertEqual(rc, 0, err)
         self.assertIn("### Agreed playbook `app-to-b` — ✅ passes check", out)
         self.assertIn("~~~~markdown", out)
-        self.assertIn("| gateway[gw-1] | ai-plan |", out)
+        self.assertIn("| gateway[gw-1] | builder |", out)
         self.assertIn("| values | `environments/app-to-b.env` |", out)  # as the merge request names it
         self.assertEqual(aia("new", "via-line", "--values", self.values)[0], 0)
         self.assertEqual(ps.source("via-line")["concept"], self.concept)
@@ -338,7 +338,7 @@ class Case(PlanWorld):
         os.chmod(path, 0o755)
         os.environ["AIPB_AIMOST"] = path
         aia("new", "--case", self.case)
-        self.as_("ai-plan")
+        self.as_("builder")
         rc, _, err = aia("ask", "app-to-b")
         self.assertEqual(rc, 0, err)
         self.assertTrue(cli.load("app-to-b")[3]["current"])
@@ -498,7 +498,7 @@ class CaseFolder(Case):
     def test_start_refuses_after_a_script_edit(self):
         self.agree()
         self.write(self.script, "evil\n")
-        self.as_("ai-plan")
+        self.as_("builder")
         self.assertEqual(aia("start", "app-to-b", "1")[0], 1)
 
 
@@ -549,7 +549,7 @@ class ConceptFolder(PlanWorld):
             out = aia("show", n)[1]
             self.assertIn("not agreed: concept-file:scripts/move.sh", out)
             self.assertIn("changed", out)
-            self.as_("ai-plan")
+            self.as_("builder")
             self.assertEqual(aia("start", n, "preflight")[0], 1)
 
     def test_a_file_added_or_removed_withdraws_every_case(self):
@@ -906,7 +906,7 @@ class ConceptFolder(PlanWorld):
 
 
 FRAGMENT = """step preflight-access
-  who:     ai-plan
+  who:     builder
   do       as ${WHO}: ssh ${OLD} true; ssh ${NEW} true
   ensure   both answer ssh as ${WHO}; ${GATE} answers from ${OLD}
   else     stop
@@ -925,14 +925,14 @@ Curator: ai-most
 
 ```plan
 step preflight
-  who:     ai-plan
+  who:     builder
   ensure   `mover verify` exits 0
   else     stop
 
 # include: work-plans/preflight-access.md
 
 step switch
-  who:     ai-plan
+  who:     builder
   after:   preflight-access
   ensure   `mover check` exits 0
   else     stop
@@ -986,10 +986,10 @@ class Include(PlanWorld):
         aia("new", "--case", self.case)
         self.assertIn("agreed app-move", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-move",
                                                              "cwd": self.project}))
-        self.write(self.frag, FRAGMENT + "\nstep extra\n  who:     ai-plan\n  ensure   `x` exits 0\n  else     stop\n")
+        self.write(self.frag, FRAGMENT + "\nstep extra\n  who:     builder\n  ensure   `x` exits 0\n  else     stop\n")
         out = aia("show", "app-move")[1]
         self.assertIn("not agreed: include:work-plans/preflight-access.md %s changed" % self.frag, out)
-        self.as_("ai-plan")
+        self.as_("builder")
         self.assertEqual(aia("start", "app-move", "preflight")[0], 1)
 
     def test_a_missing_fragment(self):
@@ -1000,7 +1000,7 @@ class Include(PlanWorld):
         self.assertIn("include:work-plans/preflight-access.md %s is missing" % self.frag, err)
 
     def test_depth_is_one(self):
-        self.write(os.path.join(self.work, "more.md"), "step more\n  who:     ai-plan\n  ensure   `y` exits 0\n")
+        self.write(os.path.join(self.work, "more.md"), "step more\n  who:     builder\n  ensure   `y` exits 0\n")
         self.write(self.frag, "# include: work-plans/more.md\n" + FRAGMENT)
         aia("new", "--case", self.case)
         rc, _, err = aia("check", "app-move")

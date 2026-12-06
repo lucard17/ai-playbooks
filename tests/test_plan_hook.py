@@ -10,7 +10,7 @@ from aipb import plan_store as ps
 from test_plan import PlanWorld
 from test_plan_blocks import BLOCKS
 
-RUN = BLOCKS.replace("ops-curator", "ai-most").replace("who:     ops", "who:     ai-plan")
+RUN = BLOCKS.replace("ops-curator", "ai-most").replace("who:     ops", "who:     builder")
 
 
 class Prompt(PlanWorld):
@@ -59,9 +59,9 @@ class Blocks(Prompt):
 
     def test_a_persons_condition(self):
         ps.write("move", RUN.replace("if carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n"
-                                     "  who:     ai-plan", "if carried: is the window now?\n  who:     alice"))
+                                     "  who:     builder", "if carried: is the window now?\n  who:     alice"))
         self.prompt("/playbook agree move")
-        self.as_("ai-plan")
+        self.as_("builder")
         from test_plan import aia
         aia("start", "move", "preflight")
         aia("done", "move", "preflight", "--proof", "left")

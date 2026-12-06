@@ -18,7 +18,7 @@ Goal: <one sentence: what is true when the plan is done>
 
 | # | Step | Who | After | Done when | If not |
 |---|------|-----|-------|-----------|--------|
-| 1 | Mattermost plugin for ai-plan: code and regression | ai-plan | | CI green on the PR, PR merged | fix 2 |
+| 1 | Mattermost plugin for builder: code and regression | builder | | CI green on the PR, PR merged | fix 2 |
 | 2 | /plan command in the bridge | ai-most | | CI green on the PR, PR merged | fix 2 |
 | 3 | roll the service and the plugin out to the personal server | devops | 1, 2 | `curl -s .../healthz` returns 200, plugin enabled | rollback |
 | 4 | look at the page | alice | 3 | "ok" from alice | stop |
@@ -73,8 +73,8 @@ Without `aimost` (not installed, or `playbook.bridge: false`) nothing is deliver
 Test: `tests/test_plan_handover.py` (test_no_aimost_the_step_waits_and_the_log_says_why)
 
 #### Scenario: delivery
-- **WHEN** step 1 may start and its actor is `ai-plan`
-- **THEN** `aimost inbox put ai-plan <text> --from ai-playbooks --kind message` is called once, without `--via`
+- **WHEN** step 1 may start and its actor is `builder`
+- **THEN** `aimost inbox put builder <text> --from ai-playbooks --kind message` is called once, without `--via`
 
 Test: `tests/test_plan_handover.py` (test_the_put_has_no_via_and_names_the_tool_as_the_sender)
 
@@ -247,7 +247,7 @@ The curator neither agrees, nor starts or marks steps.
 
 #### Scenario: the curator is told
 - **WHEN** a curated plan's step 1 is done with proof `ci/7`
-- **THEN** the curator gets "plan delivery: step 1 done by ai-plan: ci/7"
+- **THEN** the curator gets "plan delivery: step 1 done by builder: ci/7"
 NEW
 
 ### Requirement: A step that runs too long is noticed

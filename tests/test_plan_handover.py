@@ -28,14 +28,14 @@ class Handover(PlanWorld):
 
     def test_agreement_announces_the_first_steps(self):
         self.agree_now()
-        self.assertIn("inbox put ai-plan playbook delivery, step 1", self.sent())
+        self.assertIn("inbox put builder playbook delivery, step 1", self.sent())
         self.assertIn("inbox put ai-most playbook delivery, step 2", self.sent())
         self.assertNotIn("step 3", self.sent())
         self.assertEqual(sorted(self.notices()), [("actor", 1), ("actor", 2)])
 
     def test_parallel_steps_meet_once(self):
         self.agree_now()
-        self.step("ai-plan", "1")
+        self.step("builder", "1")
         self.assertNotIn("step 3", self.sent())
         self.step("ai-most", "2")
         self.assertEqual(self.sent().count("inbox put devops playbook delivery, step 3"), 1)
@@ -53,31 +53,31 @@ class Handover(PlanWorld):
 
     def test_several_performers_go_to_the_live_ones(self):
         self.aimost(0, alive=["ai-most", "devops"])
-        self.assertEqual(self.announce("ai-plan, ai-most, devops"), [("actor:ai-most", "aimost"), ("actor:devops", "aimost")])
+        self.assertEqual(self.announce("builder, ai-most, devops"), [("actor:ai-most", "aimost"), ("actor:devops", "aimost")])
         self.assertIn("inbox put ai-most TEXT", self.sent())
         self.assertIn("inbox put devops TEXT", self.sent())
-        self.assertNotIn("inbox put ai-plan", self.sent())
+        self.assertNotIn("inbox put builder", self.sent())
 
     def test_several_performers_none_alive_the_first_listed(self):
         self.aimost(0, alive=[])
-        self.assertEqual(self.announce("ai-plan, ai-most"), [("actor:ai-plan", "aimost")])
+        self.assertEqual(self.announce("builder, ai-most"), [("actor:builder", "aimost")])
 
     def test_several_performers_without_a_liveness_answer_the_first_listed_and_a_note(self):
         self.aimost(0, alive=None)  # a build of aimost without `inbox alive`
-        self.assertEqual(self.announce("ai-most, ai-plan"), [("actor:ai-most", "aimost")])
+        self.assertEqual(self.announce("ai-most, builder"), [("actor:ai-most", "aimost")])
         from aipb import bridge
         self.assertIn("cannot say whether a session is alive", bridge.note("alive"))
         self.assertIn("cannot say whether a session is alive", self.log())
 
     def test_the_put_has_no_via_and_names_the_tool_as_the_sender(self):
         self.agree_now()
-        line = [l for l in self.sent().splitlines() if l.startswith("inbox put ai-plan")][0]
+        line = [l for l in self.sent().splitlines() if l.startswith("inbox put builder")][0]
         self.assertTrue(line.endswith("--from ai-playbooks --kind message"), line)
         self.assertNotIn("--via", line)
 
     def test_person_step_stop_and_end_go_to_the_person(self):
         self.agree_now()
-        self.step("ai-plan", "1")
+        self.step("builder", "1")
         self.step("ai-most", "2")
         self.step("worker-7", "3", "200")
         self.assertIn("post --thread abcdefghijklmnopqrstuvwxyz playbook delivery, step 4", self.sent())
@@ -89,7 +89,7 @@ class Handover(PlanWorld):
 
     def test_a_stop_asks_the_person_once(self):
         self.agree_now()
-        self.as_("ai-plan")
+        self.as_("builder")
         aia("stop", "delivery", "1", "--why", "the repo is archived")
         self.assertEqual(self.sent().count("stopped at step 1"), 1)
         self.as_("ai-most")
@@ -125,7 +125,7 @@ class Handover(PlanWorld):
         self.assertEqual(self.sent(), before)
 
 
-CURATED = EXAMPLE.replace("Notes are free text.", "Curator: plan-cur\nActors: devops=chat, ai-plan=cli\n\nNotes.").replace(
+CURATED = EXAMPLE.replace("Notes are free text.", "Curator: plan-cur\nActors: devops=chat, builder=cli\n\nNotes.").replace(
     "| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|",
     "| # | Step | Who | After | Done when | If not | Within | Confirm |\n|---|---|---|---|---|---|---|---|").replace(
     "| fix 2 |\n| 2 |", "| fix 2 | 1h | |\n| 2 |").replace(
@@ -136,7 +136,7 @@ CURATED = EXAMPLE.replace("Notes are free text.", "Curator: plan-cur\nActors: de
 class Curated(Handover):
     def setUp(self):
         super().setUp()
-        self.config({"playbook": {"actors": ["ai-plan", "ai-most", "devops", "plan-cur"]}}, user=True)
+        self.config({"playbook": {"actors": ["builder", "ai-most", "devops", "plan-cur"]}}, user=True)
         ps.write("delivery", CURATED)
 
     def test_curated_plan_parses_and_checks(self):
@@ -150,19 +150,19 @@ class Curated(Handover):
         self.agree_now()
         sent = self.sent()
         self.assertIn("post --new-thread playbook delivery", sent)
-        for who in ("ai-plan", "ai-most", "devops", "plan-cur"):
+        for who in ("builder", "ai-most", "devops", "plan-cur"):
             self.assertIn("inbox follow %s abcdefghijklmnopqrstuvwxyz" % who, sent)
         self.assertNotIn("inbox follow alice", sent)
 
     def test_mode_of_the_actor_is_set_at_start(self):
         self.agree_now()
-        self.step("ai-plan", "1")
-        self.assertIn("inbox mode ai-plan cli", self.sent())
+        self.step("builder", "1")
+        self.assertIn("inbox mode builder cli", self.sent())
 
     def test_curator_gets_the_marks_and_the_stop(self):
         self.agree_now()
-        self.step("ai-plan", "1", "ci/7")
-        self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 done by ai-plan: ci/7", self.sent())
+        self.step("builder", "1", "ci/7")
+        self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 done by builder: ci/7", self.sent())
         self.as_("ai-most")
         aia("stop", "delivery", "2", "--why", "bridge repo locked")
         self.assertIn("inbox put plan-cur [curator] playbook delivery stopped at step 2", self.sent())
@@ -170,7 +170,7 @@ class Curated(Handover):
 
     def test_confirm_step_needs_the_go(self):
         self.agree_now()
-        self.step("ai-plan", "1")
+        self.step("builder", "1")
         self.step("ai-most", "2")
         os.environ["AIPB_AIMOST"] = "-"
         self.as_("worker-7")
@@ -201,7 +201,7 @@ class Curated(Handover):
 
     def test_confirm_step_asks_through_the_bridge(self):
         self.agree_now()
-        self.step("ai-plan", "1")
+        self.step("builder", "1")
         self.step("ai-most", "2")
         self.as_("worker-7")
         rc, _, err = aia("start", "delivery", "3")
@@ -212,14 +212,14 @@ class Curated(Handover):
     def test_the_go_wakes_the_actor(self):
         from aipb import plan as cli
         self.agree_now()
-        self.step("ai-plan", "1")
+        self.step("builder", "1")
         self.step("ai-most", "2")
         cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree delivery 3", "cwd": self.project})
         self.assertEqual(self.sent().count("the person gave the go — aipb playbook start delivery 3"), 1)
 
     def test_a_declined_go_stops_the_start(self):
         self.agree_now()
-        self.step("ai-plan", "1")
+        self.step("builder", "1")
         self.step("ai-most", "2")
         self.aimost(1)
         self.as_("worker-7")
@@ -232,7 +232,7 @@ class Curated(Handover):
         from aipb import plan as cli, config
         os.environ["AIPB_NOW"] = "1000000"
         self.agree_now()
-        self.as_("ai-plan")
+        self.as_("builder")
         aia("start", "delivery", "1")
         from aipb import plan_handover
         overdue = lambda: [g for g in plan_handover.watch(config.load()) if g[1] == "overdue"]
@@ -251,7 +251,7 @@ class Curated(Handover):
         self.assertEqual(self.notices(), [])  # nowhere to say it: not recorded
         os.environ["AIPB_AIMOST"] = real  # the bridge is back; no mark will ever come from the undelivered actor
         plan_handover.watch(config.load())
-        self.assertIn("inbox put ai-plan playbook delivery, step 1", self.sent())
+        self.assertIn("inbox put builder playbook delivery, step 1", self.sent())
         self.assertEqual(sorted(w for w in self.notices() if w[0] == "actor"), [("actor", 1), ("actor", 2)])
         before = self.sent()
         plan_handover.watch(config.load())
@@ -261,7 +261,7 @@ class Curated(Handover):
         from aipb import config, plan_handover
         os.environ["AIPB_NOW"] = "1000000"
         self.agree_now()
-        self.as_("ai-plan")
+        self.as_("builder")
         aia("start", "delivery", "1")
         real = os.environ["AIPB_AIMOST"]
         os.environ["AIPB_AIMOST"] = "-"

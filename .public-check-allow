@@ -1,0 +1,6 @@
+# public-check false positives — this repo is built around these names: the ai-most bridge whose CLI it calls
+# (ai-most), its maintainer's public GitHub login (lucard17) and, in the inherited history only, the actor name the
+# tests first used before it was made neutral (ai-plan).
+ai-most
+lucard17
+ai-plan

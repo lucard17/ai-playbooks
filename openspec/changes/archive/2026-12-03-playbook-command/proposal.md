@@ -2,8 +2,8 @@
 
 ## Why
 
-The word "goal" is taken: in ai-plan (the maintainer's work tracker) a **goal** means goal-setting, a different thing (l17, 02.12).
-The agreed plan is, in the maintainer's words, "a playbook for the llm" — and its surface today is scattered: the person's hook command `/agree`, the agent CLI `aia plan …`, the skills `agree` and `agreed-plan`, and a half-designed pair of mode skills that would have collided with ai-plan's "goal".
+The word "goal" is taken: in builder (the maintainer's work tracker) a **goal** means goal-setting, a different thing (l17, 02.12).
+The agreed plan is, in the maintainer's words, "a playbook for the llm" — and its surface today is scattered: the person's hook command `/agree`, the agent CLI `aia plan …`, the skills `agree` and `agreed-plan`, and a half-designed pair of mode skills that would have collided with builder's "goal".
 One command, one word.
 
 ## What changes

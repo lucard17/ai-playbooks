@@ -14,11 +14,11 @@ Requested by the maintainer's bridge-maintainer session on the maintainer's word
 - Pressed no marks nothing for a step (it stays ⏳ until the person is ready); a no answer to a condition decides `no`; an expired ask marks nothing in both cases.
 - If the plan was edited while the person was asked, the mark is not written (the freshness rule `aia plan ask <name>` already has).
 - The bridge changes nothing and no answer sink is touched.
-  On the maintainer's decision of 01.12 this stays the route for **local** plans (the role's home); work shared between machines will live on the ai-plan **server** as server plans (a separate change, with `ai-plan` and the bridge) — shared window plans will not live on one machine and will be confirmed through the server, so the async `ref`-addressing once considered for a "second wave" is not pursued.
+  On the maintainer's decision of 01.12 this stays the route for **local** plans (the role's home); work shared between machines will live on the builder **server** as server plans (a separate change, with `builder` and the bridge) — shared window plans will not live on one machine and will be confirmed through the server, so the async `ref`-addressing once considered for a "second wave" is not pursued.
 
 ## Out of scope
 
-- Server plans (the shared-space direction of 01.12 — a separate change across `aia`, `ai-plan` and the bridge).
+- Server plans (the shared-space direction of 01.12 — a separate change across `aia`, `builder` and the bridge).
 - The bridge's own plan answer sink (the `ai-most` side) — not this repository.
 - The agreement of the plan (`aia plan ask <name>`), Confirm steps' go — as they are.
 

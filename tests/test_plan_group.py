@@ -10,8 +10,8 @@ from aipb import plan_format as pf
 from aipb import plan_store as ps
 from test_plan import EXAMPLE, KNOWN, PEOPLE, WORDS, PlanWorld, aia
 
-GROUP = EXAMPLE.replace("| 1 | Mattermost plugin for ai-plan: code and regression | ai-plan |",
-                        "| 1 | Mattermost plugin for ai-plan: code and regression | ai-plan, ai-most |")
+GROUP = EXAMPLE.replace("| 1 | Mattermost plugin for builder: code and regression | builder |",
+                        "| 1 | Mattermost plugin for builder: code and regression | builder, ai-most |")
 
 
 class Parse(unittest.TestCase):
@@ -22,17 +22,17 @@ class Parse(unittest.TestCase):
     def test_a_list_keeps_the_text_and_has_performers(self):
         plan, errors = pf.parse(GROUP)
         self.assertEqual(errors, [])
-        self.assertEqual(plan["steps"][0]["who"], "ai-plan, ai-most")
-        self.assertEqual(pf.performers(plan["steps"][0]["who"]), ["ai-plan", "ai-most"])
+        self.assertEqual(plan["steps"][0]["who"], "builder, ai-most")
+        self.assertEqual(pf.performers(plan["steps"][0]["who"]), ["builder", "ai-most"])
         self.assertEqual(pf.performers("devops"), ["devops"])
         self.assertEqual(self.check(GROUP), [])
 
     def test_check_refuses_a_bad_list(self):
-        self.assertTrue(any("unknown actor" in p for p in self.check(GROUP.replace("ai-plan, ai-most", "ai-plan, nobody"))))
-        self.assertTrue(any("twice" in p for p in self.check(GROUP.replace("ai-plan, ai-most", "ai-plan, ai-plan"))))
-        self.assertTrue(any("empty" in p for p in self.check(GROUP.replace("ai-plan, ai-most", "ai-plan,"))))
-        self.assertTrue(any("person" in p for p in self.check(GROUP.replace("ai-plan, ai-most", "alice, ai-most"))))
-        self.assertTrue(any("person" in p for p in self.check(GROUP.replace("ai-plan, ai-most", "alice, alice2"))))
+        self.assertTrue(any("unknown actor" in p for p in self.check(GROUP.replace("builder, ai-most", "builder, nobody"))))
+        self.assertTrue(any("twice" in p for p in self.check(GROUP.replace("builder, ai-most", "builder, builder"))))
+        self.assertTrue(any("empty" in p for p in self.check(GROUP.replace("builder, ai-most", "builder,"))))
+        self.assertTrue(any("person" in p for p in self.check(GROUP.replace("builder, ai-most", "alice, ai-most"))))
+        self.assertTrue(any("person" in p for p in self.check(GROUP.replace("builder, ai-most", "alice, alice2"))))
 
     def test_actors_line_accepts_a_listed_performer(self):
         text = GROUP.replace("Goal:", "Actors: ai-most=cli\nGoal:", 1)
@@ -58,7 +58,7 @@ class Group(PlanWorld):
     def test_either_listed_performer_starts_and_the_second_start_is_refused(self):
         rc, _, err = self.start("ai-most")
         self.assertEqual(rc, 0, err)
-        rc, _, err = self.start("ai-plan")
+        rc, _, err = self.start("builder")
         self.assertEqual(rc, 1)
         self.assertIn("ai-most", err)  # names the holder
         self.assertEqual(cli.load("delivery")[3]["holder"][1]["as"], "ai-most")
@@ -69,7 +69,7 @@ class Group(PlanWorld):
 
     def test_only_the_holder_marks_done(self):
         self.start("ai-most")
-        self.as_("ai-plan")
+        self.as_("builder")
         rc, _, err = aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
         self.assertEqual(rc, 1)
         self.assertIn("ai-most", err)
@@ -79,9 +79,9 @@ class Group(PlanWorld):
     def test_two_starts_in_the_journal_first_wins(self):
         # the lock did not exist (or another tool wrote): the fold keeps the first start as the holder
         text, plan, sha, st = cli.load("delivery")
-        for who in ("ai-most", "ai-plan"):
+        for who in ("ai-most", "builder"):
             ps.append("delivery", {"ev": "start", "step": 1, "by": who, "as": who, "sha": sha, "sfp": ps.step_fp(plan["steps"][0])})
-        ps.append("delivery", {"ev": "done", "step": 1, "by": "ai-plan", "as": "ai-plan", "sha": sha,
+        ps.append("delivery", {"ev": "done", "step": 1, "by": "builder", "as": "builder", "sha": sha,
                                "sfp": ps.step_fp(plan["steps"][0]), "proof": "x"})
         st = cli.load("delivery")[3]
         self.assertEqual(st["holder"][1]["as"], "ai-most")
@@ -89,22 +89,22 @@ class Group(PlanWorld):
 
     def test_take_hands_a_started_step_over(self):
         self.start("ai-most")
-        self.as_("ai-plan")
+        self.as_("builder")
         rc, _, err = aia("take", "delivery", "1", "--why", "session died")
         self.assertEqual(rc, 0, err)
         rec = [r for r in ps.journal("delivery") if r.get("ev") == "take"][0]
-        self.assertEqual((rec["from"], rec["as"], rec["why"]), ("ai-most", "ai-plan", "session died"))
+        self.assertEqual((rec["from"], rec["as"], rec["why"]), ("ai-most", "builder", "session died"))
         self.assertTrue(rec["sha"] and rec["sfp"])
         self.as_("ai-most")
         rc, _, err = aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
         self.assertEqual(rc, 1)
-        self.assertIn("ai-plan", err)
-        self.as_("ai-plan")
+        self.assertIn("builder", err)
+        self.as_("builder")
         self.assertEqual(aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")[0], 0)
         self.assertTrue(cli.load("delivery")[3]["current"])  # the agreement is untouched
 
     def test_take_is_refused_where_it_makes_no_sense(self):
-        self.as_("ai-plan")
+        self.as_("builder")
         self.assertEqual(aia("take", "delivery", "1", "--why", "x")[0], 1)  # waiting: just start it
         self.start("ai-most")
         self.as_("ai-most")
@@ -112,11 +112,11 @@ class Group(PlanWorld):
         self.assertEqual(rc, 1)
         self.as_("worker-7")
         self.assertEqual(aia("take", "delivery", "1", "--why", "x")[0], 1)  # not listed
-        self.as_("ai-plan")
+        self.as_("builder")
         self.assertEqual(aia("take", "delivery", "1")[0], 2)  # no reason
         self.as_("ai-most")
         aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
-        self.as_("ai-plan")
+        self.as_("builder")
         self.assertEqual(aia("take", "delivery", "1", "--why", "x")[0], 1)  # done
 
     def test_take_on_a_one_name_step_is_refused(self):
@@ -130,7 +130,7 @@ class Group(PlanWorld):
         text, plan, sha, st = cli.load("delivery")
         self.as_("ai-most")
         aia("done", "delivery", "1", "--proof", "CI green on the PR, PR merged")
-        ps.append("delivery", {"ev": "take", "step": 1, "by": "ai-plan", "as": "ai-plan", "from": "ai-most", "sha": sha,
+        ps.append("delivery", {"ev": "take", "step": 1, "by": "builder", "as": "builder", "from": "ai-most", "sha": sha,
                                "sfp": ps.step_fp(plan["steps"][0])})
         self.assertEqual(cli.load("delivery")[3]["holder"][1]["as"], "ai-most")
 
@@ -149,12 +149,12 @@ class Group(PlanWorld):
 
     def test_take_after_a_reagreement_still_counts(self):
         self.start("ai-most")
-        self.as_("ai-plan")
+        self.as_("builder")
         aia("take", "delivery", "1", "--why", "x")
         ps.write("delivery", GROUP.replace("look at the page", "look at the new page"))  # an edit of another step
         self.agree()
         st = cli.load("delivery")[3]
-        self.assertEqual((st["marks"][1], st["holder"][1]["as"]), ("run", "ai-plan"))
+        self.assertEqual((st["marks"][1], st["holder"][1]["as"]), ("run", "builder"))
 
     def test_a_one_name_step_is_marked_by_any_session_of_the_role(self):
         self.as_("ai-most")

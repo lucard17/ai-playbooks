@@ -13,7 +13,7 @@ from aipb import plan as cli_plan
 from aipb import plan_store as ps
 from test_plan import EXAMPLE, PlanWorld, SIDS, aia
 
-ACTORS = ("ai-plan", "ai-most", "devops")
+ACTORS = ("builder", "ai-most", "devops")
 
 
 def role(wakes=True, relaunch="on", **kw):
@@ -62,15 +62,15 @@ class Known(PlanWorld):
 
     def test_an_actor_with_no_inbox_and_not_in_the_registry_fails_the_check(self):
         known = self.all_wake()
-        known["ai-plan"] = {"inbox": False, "in_registry": False, "relaunch": "off", "wakes_closed": False}
+        known["builder"] = {"inbox": False, "in_registry": False, "relaunch": "off", "wakes_closed": False}
         self.aimost(known=known)
         rc, _, err = self.check()
         self.assertEqual(rc, 1)
-        self.assertIn("unknown actor 'ai-plan'", err)
+        self.assertIn("unknown actor 'builder'", err)
 
     def test_an_inbox_alone_or_the_registry_alone_is_enough_to_exist(self):
         known = self.all_wake()
-        known["ai-plan"] = dict(role(wakes=False), in_registry=False)
+        known["builder"] = dict(role(wakes=False), in_registry=False)
         known["ai-most"] = dict(role(wakes=False), inbox=False)
         self.aimost(known=known)
         rc, _, err = self.check()
@@ -118,11 +118,11 @@ class Known(PlanWorld):
     def test_a_configured_actor_that_ai_most_does_not_know_is_known_but_warned_about(self):
         self.config({"playbook": {"actors": list(ACTORS)}}, user=True)
         known = self.all_wake()
-        known["ai-plan"] = {"inbox": False, "in_registry": False, "wakes_closed": False}
+        known["builder"] = {"inbox": False, "in_registry": False, "wakes_closed": False}
         self.aimost(known=known)
         rc, _, err = self.check()
         self.assertEqual(rc, 0, err)
-        self.assertIn("ai-plan has no inbox and is not in the ai-most registry", err)
+        self.assertIn("builder has no inbox and is not in the ai-most registry", err)
 
     def test_roles_returns_what_the_json_says(self):
         self.aimost(known={"a": role(wakes=False, relaunch="warn"), "b": role()})
@@ -133,17 +133,17 @@ class Known(PlanWorld):
 
 class Identity(PlanWorld):
     def test_own_name_comes_from_aimost_first(self):
-        self.aimost(names={SIDS["ai-plan"]: "from-aimost"})
-        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["ai-plan"]  # its transcript title says ai-plan
+        self.aimost(names={SIDS["builder"]: "from-aimost"})
+        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["builder"]  # its transcript title says builder
         self.assertEqual(cli_plan.caller()[0], "from-aimost")
-        self.assertIn("inbox name %s" % SIDS["ai-plan"], self.queries())
+        self.assertIn("inbox name %s" % SIDS["builder"], self.queries())
 
     def test_the_transcript_title_is_the_fallback(self):
         self.aimost(names={})  # aimost does not know the session
-        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["ai-plan"]
-        self.assertEqual(cli_plan.caller()[0], "ai-plan")
+        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["builder"]
+        self.assertEqual(cli_plan.caller()[0], "builder")
         os.environ["AIPB_AIMOST"] = "-"
-        self.assertEqual(cli_plan.caller()[0], "ai-plan")
+        self.assertEqual(cli_plan.caller()[0], "builder")
 
     def test_no_session_no_name(self):
         self.assertEqual(cli_plan.caller(), ("", "", ""))
@@ -151,7 +151,7 @@ class Identity(PlanWorld):
     def test_the_role_of_a_copy_is_the_agent_of_the_claude_above(self):
         self.as_("worker-7")
         self.assertEqual(cli_plan.caller(), ("worker-7", "devops", SIDS["worker-7"]))
-        self.as_("ai-plan")
+        self.as_("builder")
         self.assertEqual(cli_plan.caller()[1], "")
 
     def roles_of_posts(self):
@@ -167,8 +167,8 @@ class Identity(PlanWorld):
         self.assertEqual(self.roles_of_posts()[-1], "pb-bot")
 
     def test_a_post_from_a_session_is_its_own(self):
-        self.aimost(0, names={SIDS["ai-plan"]: "ai-plan"})
-        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["ai-plan"]
+        self.aimost(0, names={SIDS["builder"]: "builder"})
+        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["builder"]
         bridge.post({}, "text", thread="t1")
         self.assertEqual(self.roles_of_posts(), [None])  # left to aimost: it names the role itself
 

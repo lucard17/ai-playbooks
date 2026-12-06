@@ -14,19 +14,19 @@ from aipb import plan as cli
 from aipb import plan_format as pf
 from aipb import plan_store as ps
 
-EXAMPLE = """# Plan: ai-plan inside ai-most
-Goal: the ai-plan page opens in the personal chat, the CLI writes to the shared service.
+EXAMPLE = """# Plan: builder inside ai-most
+Goal: the builder page opens in the personal chat, the CLI writes to the shared service.
 
 Notes are free text.
 
 | # | Step | Who | After | Done when | If not |
 |---|------|-----|-------|-----------|--------|
-| 1 | Mattermost plugin for ai-plan: code and regression | ai-plan | | CI green on the PR, PR merged | fix 2 |
+| 1 | Mattermost plugin for builder: code and regression | builder | | CI green on the PR, PR merged | fix 2 |
 | 2 | /plan command in the bridge | ai-most | | CI green on the PR, PR merged | fix 2: then ask |
 | 3 | roll out to the personal server | devops | 1, 2 | `curl -s https://x/healthz` returns 200 | rollback |
 | 4 | look at the page | alice | 3 | "ok" from alice | stop |
 """
-KNOWN = {"ai-plan", "ai-most", "devops"}
+KNOWN = {"builder", "ai-most", "devops"}
 PEOPLE = {"alice"}
 WORDS = ["green", "merged", "deployed", "enabled", "passes", "returns", "exists", '"ok" from']
 
@@ -40,8 +40,8 @@ class Parse(unittest.TestCase):
     def test_example(self):
         plan, errors = pf.parse(EXAMPLE)
         self.assertEqual(errors, [])
-        self.assertEqual(plan["title"], "ai-plan inside ai-most")
-        self.assertTrue(plan["goal"].startswith("the ai-plan page"))
+        self.assertEqual(plan["title"], "builder inside ai-most")
+        self.assertTrue(plan["goal"].startswith("the builder page"))
         self.assertEqual([s["num"] for s in plan["steps"]], [1, 2, 3, 4])
         s3 = plan["steps"][2]
         self.assertEqual((s3["who"], s3["after"], s3["if_not"]["kind"]), ("devops", [1, 2], "rollback"))
@@ -55,7 +55,7 @@ class Parse(unittest.TestCase):
         self.assertEqual(plan["steps"][3]["what"], "look at a | b")
 
     def test_missing_parts(self):
-        self.assertTrue(any("title" in p for p in problems(EXAMPLE.replace("# Plan: ai-plan inside ai-most\n", ""))))
+        self.assertTrue(any("title" in p for p in problems(EXAMPLE.replace("# Plan: builder inside ai-most\n", ""))))
         self.assertTrue(any("Goal" in p for p in problems(EXAMPLE.replace("Goal:", "Aim:"))))
         no_table = EXAMPLE.split("| # |")[0]
         self.assertTrue(any("table" in p for p in problems(no_table)))
@@ -193,7 +193,7 @@ class Store(Isolated):
     def test_names_are_not_paths(self):
         self.assertFalse(ps.valid("../x"))
         self.assertFalse(ps.valid("Big"))
-        self.assertTrue(ps.valid("ai-plan-delivery"))
+        self.assertTrue(ps.valid("builder-delivery"))
 
 
 def aia(*argv):
@@ -203,7 +203,7 @@ def aia(*argv):
     return rc, out.getvalue(), err.getvalue()
 
 
-SIDS = {"ai-plan": "a0000000-0000-0000-0000-000000000001", "ai-most": "a0000000-0000-0000-0000-000000000002",
+SIDS = {"builder": "a0000000-0000-0000-0000-000000000001", "ai-most": "a0000000-0000-0000-0000-000000000002",
         "worker-7": "a0000000-0000-0000-0000-000000000003"}
 
 
@@ -213,7 +213,7 @@ ROLES = {"worker-7": "devops"}  # a session that is a copy of a role
 class PlanWorld(Isolated):
     def setUp(self):
         super().setUp()
-        self.config({"playbook": {"people": ["alice"], "actors": ["ai-plan", "ai-most", "devops"]}}, user=True)
+        self.config({"playbook": {"people": ["alice"], "actors": ["builder", "ai-most", "devops"]}}, user=True)
         for name, sid in SIDS.items():
             self.named(sid, name)
         ps.write("delivery", EXAMPLE)
@@ -247,7 +247,7 @@ class Cli(PlanWorld):
         self.assertEqual(aia("new", "../evil")[0], 2)
 
     def test_start_refused_until_agreed(self):
-        self.as_("ai-plan")
+        self.as_("builder")
         rc, _, err = aia("start", "delivery", "1")
         self.assertEqual(rc, 1)
         self.assertIn("not agreed (draft)", err)
@@ -255,7 +255,7 @@ class Cli(PlanWorld):
     def test_edit_after_agreement_withdraws_it(self):
         self.agree()
         ps.write("delivery", EXAMPLE.replace("fix 2 |", "fix 9 |", 1))
-        self.as_("ai-plan")
+        self.as_("builder")
         rc, _, err = aia("start", "delivery", "1")
         self.assertEqual(rc, 1)
         self.assertIn("changed after the agreement", err)
@@ -265,11 +265,11 @@ class Cli(PlanWorld):
         self.as_("ai-most")
         rc, _, err = aia("start", "delivery", "1")
         self.assertEqual(rc, 1)
-        self.assertIn("step 1 is ai-plan's", err)
+        self.assertIn("step 1 is builder's", err)
 
     def test_role_counts_as_the_actor(self):
         self.agree()
-        self.as_("ai-plan"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
+        self.as_("builder"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
         self.as_("ai-most"); aia("start", "delivery", "2"); aia("done", "delivery", "2", "--proof", "ci/2")
         self.as_("worker-7")
         rc, out, err = aia("start", "delivery", "3")
@@ -278,7 +278,7 @@ class Cli(PlanWorld):
 
     def test_predecessors_first(self):
         self.agree()
-        self.as_("ai-plan"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
+        self.as_("builder"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
         self.as_("worker-7")
         rc, _, err = aia("start", "delivery", "3")
         self.assertEqual(rc, 1)
@@ -286,7 +286,7 @@ class Cli(PlanWorld):
 
     def test_done_needs_proof_and_a_running_step(self):
         self.agree()
-        self.as_("ai-plan")
+        self.as_("builder")
         self.assertEqual(aia("done", "delivery", "1", "--proof", "x")[0], 1)  # not started
         aia("start", "delivery", "1")
         self.assertEqual(aia("done", "delivery", "1")[0], 2)
@@ -297,7 +297,7 @@ class Cli(PlanWorld):
 
     def test_fail_with_fix_rounds(self):
         self.agree()
-        self.as_("ai-plan")
+        self.as_("builder")
         for _ in range(2):
             aia("start", "delivery", "1")
             rc, out, _ = aia("fail", "delivery", "1", "--why", "red")
@@ -310,7 +310,7 @@ class Cli(PlanWorld):
 
     def test_rollback_needs_confirmation(self):
         self.agree()
-        for who, n in (("ai-plan", "1"), ("ai-most", "2")):
+        for who, n in (("builder", "1"), ("ai-most", "2")):
             self.as_(who); aia("start", "delivery", n); aia("done", "delivery", n, "--proof", "ok")
         self.as_("worker-7")
         aia("start", "delivery", "3")
@@ -322,26 +322,26 @@ class Cli(PlanWorld):
 
     def test_stop(self):
         self.agree()
-        self.as_("ai-plan")
+        self.as_("builder")
         self.assertEqual(aia("stop", "delivery", "1", "--why", "the repo is archived")[0], 0)
         _, out, _ = aia("show", "delivery")
-        self.assertIn("stopped at step 1 (ai-plan): the repo is archived", out)
+        self.assertIn("stopped at step 1 (builder): the repo is archived", out)
 
     def test_person_step_is_not_a_sessions(self):
         self.agree()
-        self.as_("ai-plan")
+        self.as_("builder")
         rc, _, err = aia("start", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("a person's step", err)
 
     def test_show(self):
         self.agree()
-        self.as_("ai-plan"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
+        self.as_("builder"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
         self.as_("ai-most"); aia("start", "delivery", "2")
         rc, out, _ = aia("show", "delivery")
         self.assertEqual(rc, 0)
         self.assertIn("agreed by alice · terminal", out)
-        self.assertIn("✅  1  ai-plan", out)
+        self.assertIn("✅  1  builder", out)
         self.assertIn("▶  2  ai-most", out)
         self.assertIn("⏳  3  devops", out)
         self.assertIn("running: step 2 (ai-most)", out)
@@ -379,7 +379,7 @@ class Person(PlanWorld):
         self.assertEqual(len(self.approvals()), 1)
 
     def test_a_plan_that_fails_check_is_not_agreed(self):
-        ps.write("delivery", EXAMPLE.replace("| ai-plan |", "| ghost |", 1))
+        ps.write("delivery", EXAMPLE.replace("| builder |", "| ghost |", 1))
         self.aimost(known={})
         out = self.prompt("/playbook agree delivery")
         self.assertIn("not agreed", out)
@@ -397,7 +397,7 @@ class Person(PlanWorld):
 
     def test_person_step_ok(self):
         self.agree()
-        for who, n in (("ai-plan", "1"), ("ai-most", "2")):
+        for who, n in (("builder", "1"), ("ai-most", "2")):
             self.as_(who); aia("start", "delivery", n); aia("done", "delivery", n, "--proof", "ok")
         self.assertIn("waits for step 3", self.prompt("/playbook agree delivery 4"))
         self.as_("worker-7")
@@ -412,7 +412,7 @@ class Person(PlanWorld):
 
     def test_agree_in_the_chat(self):
         log = self.bridge(0)
-        self.as_("ai-plan")
+        self.as_("builder")
         rc, out, err = aia("ask", "delivery")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.approvals()[0]["via"], "chat")
@@ -435,7 +435,7 @@ class Person(PlanWorld):
 
 
     def reach_step_4(self):
-        for who, n in (("ai-plan", "1"), ("ai-most", "2")):
+        for who, n in (("builder", "1"), ("ai-most", "2")):
             self.as_(who); aia("start", "delivery", n); aia("done", "delivery", n, "--proof", "ok")
         self.as_("worker-7")
         aia("start", "delivery", "3"); aia("done", "delivery", "3", "--proof", "200")
@@ -479,7 +479,7 @@ class Person(PlanWorld):
         self.agree()
         rc, _, err = aia("ask", "delivery", "1")
         self.assertEqual(rc, 1)
-        self.assertIn("step 1 is ai-plan's", err)
+        self.assertIn("step 1 is builder's", err)
         self.assertFalse(os.path.exists(log))
 
     def test_ask_a_step_without_a_bridge(self):
@@ -508,7 +508,7 @@ Goal: the old directory is carried to the new host or removed.
 
 ```plan
 step pre
-  who:     ai-plan
+  who:     builder
   ensure   `ls` exits 0
   else     stop
 
@@ -517,12 +517,12 @@ if carried: `test -f /old` exits 0
   after:   pre
   then
     step carry
-      who:     ai-plan
+      who:     builder
       ensure   `test -d /opt/app` exits 0
       else     stop
   otherwise
     step drop
-      who:     ai-plan
+      who:     builder
       ensure   `test ! -e /old` exits 0
       else     stop
 ```
@@ -534,7 +534,7 @@ class PersonCondition(PlanWorld):
         super().setUp()
         ps.write("ifs", PERSON_IF)
         ps.append("ifs", {"ev": "approve", "by": "alice", "via": "terminal", "sha": pf.sha(PERSON_IF)})
-        self.as_("ai-plan")
+        self.as_("builder")
         aia("start", "ifs", "pre"); aia("done", "ifs", "pre", "--proof", "ls 0")
 
     def bridge(self, rc):

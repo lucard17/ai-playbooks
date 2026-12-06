@@ -10,7 +10,7 @@ Decisions — `docs/decisions.md`, deferred ideas — `docs/backlog.md`.
 - English only (code, docs, commits); dialogue with the maintainer in Russian.
 - Commits and PR titles follow Conventional Commits — `<type>(<scope>)!?: subject`, imperative, Latin (see CONTRIBUTING); the maintainer's harness enforces it.
 - No company names, internal hostnames, channel names, people's logins, workspace paths or company-specific logic.
-  Use neutral names in tests and examples (`alice`, `ai-plan`, `devops`, `host-a`).
+  Use neutral names in tests and examples (`alice`, `builder`, `devops`, `host-a`).
 - Nothing from the maintainer's other paid work.
 - Before every push: `aiw public-check` (and `--history` before rewriting anything), chained with `&&`, never `;`.
 
