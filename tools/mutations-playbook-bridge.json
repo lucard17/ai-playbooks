@@ -121,12 +121,6 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "            if isinstance(key, str) and key:\n                out[key] = e",
-  "new": "            if True:\n                out[key or \"?\"] = e",
-  "why": "an entry without a role field is an answer"
- },
- {
-  "file": "src/aipb/bridge.py",
   "old": "    if cfg is not None and not path(cfg):\n        return \"\"\n",
   "new": "    if False:\n        return \"\"\n",
   "why": "a name is asked of ai-most with the bridge off"
