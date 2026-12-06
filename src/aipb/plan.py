@@ -2,7 +2,12 @@
 
   aipb playbook new <name> [--from <file>]        a new playbook (a template, or the file's content)
   aipb playbook new <name> --concept <f> --values <f>   a playbook of a concept and the values of one case — read in place
-  aipb playbook new [<name>] --case <dir>         a case folder: values.env (+ its concept) and README.md, read in place
+  aipb playbook new [<name>] --case <dir>         a case folder: values.env (+ its concept) and README.md, read in place;
+                                             a concept with an `autorun:` block: a bot of its `by:` role inside the bounds
+                                             gets the run agreed by the standing agreement [--json] — exit 0 agreed, 3 a
+                                             draft (the reason), 1 refused
+  aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
+  aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
   aipb playbook render (--case <dir> | [--concept <f>] --values <f>) [--name <n>] [--format md]   no local state (CI)
   aipb playbook decide <name> <if> yes|no --proof "<…>"   answer a condition (its actor; a person's: /playbook agree …)
   aipb playbook check <name>                      what keeps the playbook from being agreed (code 1) — or nothing (code 0)
@@ -21,8 +26,10 @@
 
 The person agrees in the terminal by typing `/playbook agree <name>` and gives the "ok" of a person's step by
 `/playbook agree <name> <n>` (applied by the plugin's prompt hook from the person's own prompt). No command here writes
-an agreement. Inside a case the file names (`plan.md`, the ```plan fence) are the format's own and do not change.
-Exit codes: 0 done; 1 refused (the reason); 2 usage.
+an agreement — the one exception is `new --case` inside a standing agreement (`/playbook autorun <concept> [off]`, the
+person's own verb, never a command). Inside a case the file names (`plan.md`, the ```plan fence) are the format's own and
+do not change.
+Exit codes: 0 done; 1 refused (the reason); 2 usage; 3 (`new`) created as a draft.
 """
 
 from __future__ import annotations
@@ -196,7 +203,12 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     words = (cfg.get("playbook") or {}).get("check_words") or []
     known = known or known_actors(cfg)
     known._ask(session_actors(cfg, plan))  # one question to ai-most for all of them
-    return plan_format.check(plan, known, people(cfg), words)
+    out = plan_format.check(plan, known, people(cfg), words)
+    src = plan_store.source(name)
+    if src and src.get("concept"):
+        from . import plan_autorun
+        out += plan_autorun.run_problems(cfg, src)
+    return out
 
 
 def _step(plan: dict, n: str) -> Optional[dict]:
@@ -216,7 +228,24 @@ def _agreement_line(st: dict) -> str:
         what = st.get("changed_files") or []
         return "not agreed: %s after the agreement of %s — the person agrees again" % (
             ", ".join(what) if what else "changed", a.get("t"))
+    if a.get("via") == "autorun":
+        return "agreed by autorun (standing agreement of %s @%s), started by %s · %s · @%s" % (
+            a.get("standing_by"), (a.get("standing") or "")[:8], a.get("by"), a.get("t"), (a.get("sha") or "")[:8])
     return "agreed by %s · %s · %s · @%s" % (a.get("by"), a.get("via"), a.get("t"), (a.get("sha") or "")[:8])
+
+
+def origin(st: dict) -> str:
+    """" (agreed by autorun: …)" for a run agreed by a standing agreement, else "" — added to what the person is told."""
+    a = (st or {}).get("agreed") or {}
+    if a.get("via") != "autorun":
+        return ""
+    return " (agreed by autorun: standing agreement of %s @%s, run by %s)" % (a.get("standing_by"),
+                                                                            (a.get("standing") or "")[:8], a.get("by"))
+
+
+def _autorun_draft(name: str) -> Optional[dict]:
+    """The record of a run that autorun created as a draft (the last one), else None."""
+    return next((r for r in reversed(plan_store.journal(name)) if r.get("ev") == "autorun-draft"), None)
 
 
 def show(name: str, full: bool = False) -> int:
@@ -241,6 +270,9 @@ def show(name: str, full: bool = False) -> int:
     print("playbook %s — %s" % (name, plan["title"]))
     print("Goal: " + plan["goal"])
     print(_agreement_line(st))
+    d = _autorun_draft(name)
+    if d and not st["current"]:
+        print("autorun: created by %s as a draft — %s" % (d.get("by"), d.get("reason")))
     if st["status"] in ("draft", "changed"):
         for note in heads_up(config.load(), name):
             print("aipb playbook: warning: " + note, file=sys.stderr)
@@ -287,7 +319,10 @@ def ls() -> int:
     for n in plan_store.names():
         try:
             _, plan, _, st = load(n)
-            print("%-28s %-8s %s" % (n, st["status"], plan["title"]))
+            d = _autorun_draft(n)
+            tag = ("  [autorun by %s]" % st["agreed"].get("by")) if (st["agreed"] or {}).get("via") == "autorun" else (
+                ("  [autorun draft by %s]" % d.get("by")) if d and not st["agreed"] else "")
+            print("%-28s %-8s %s%s" % (n, st["status"], plan["title"], tag))
         except ValueError as e:
             print("%-28s %-8s %s" % (n, "broken", e))
     return 0
@@ -623,6 +658,8 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             cfg = config.load()
             actors = {x for s in plan["steps"] for x in plan_format.performers(s["who"])} | ({plan["curator"]} if plan.get("curator") else set())
             problems = plan_format.check(plan, actors, people(cfg), (cfg.get("playbook") or {}).get("check_words") or [])
+            from . import plan_autorun
+            problems += plan_autorun.run_problems(cfg, src)
     else:
         problems = hard
     shas = plan_source.files(src)
@@ -674,9 +711,28 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
     return 1 if problems else 0
 
 
-def new(name: str, src: str, concept: str = "", values: str = "", case: str = "") -> int:
+def _new_autorun(name: str, case: str, as_json: bool) -> int:
+    """`new --case` of a concept with an `autorun:` block: exit 0 agreed by the standing agreement, 3 a draft, 1 refused."""
+    import json
+    from . import plan_autorun
+    res = plan_autorun.create(config.load(), name, case)
+    code = {"agreed": 0, "draft": 3}.get(res["outcome"], 1)
+    if as_json:
+        print(json.dumps(res, ensure_ascii=False, sort_keys=True))
+    elif res["outcome"] == "agreed":
+        print("aipb playbook: %s agreed by autorun (standing agreement of %s @%s), started by %s — its first steps are "
+              "announced to their actors" % (name, res["standing_by"], res["standing"], res["caller"]))
+    elif res["outcome"] == "draft":
+        print("aipb playbook: %s created as a draft — %s\naipb playbook: the person agrees it as any run: /playbook agree %s"
+              % (name, res["reason"], name), file=sys.stderr)
+    else:
+        print("aipb playbook: refused — %s" % res["reason"], file=sys.stderr)
+    return code
+
+
+def new(name: str, src: str, concept: str = "", values: str = "", case: str = "", as_json: bool = False) -> int:
     if case:
-        from . import plan_source
+        from . import plan_autorun, plan_source
         csrc, err = plan_source.case_source(case)
         if not csrc:
             return _fail(err, 2)
@@ -684,7 +740,13 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         if not plan_store.valid(name):
             return _fail("bad playbook name %r — [a-z0-9][a-z0-9-]*; give a name: aipb playbook new <name> --case <dir>" % name, 2)
         if plan_store.read(name)[0] is not None or plan_store.source(name):
+            if as_json:
+                import json
+                print(json.dumps({"outcome": "refused", "name": name, "reason": "playbook %r exists" % name}))
+                return 1
             return _fail("playbook %r exists" % name)
+        if csrc.get("concept") and plan_autorun.eligible(config.load(), csrc["concept"]):
+            return _new_autorun(name, case, as_json)
         plan_source.write_source(plan_store.path(name), {"case": csrc["case"]}, "")
         print("aipb playbook: %s = case %s (values.env, README.md and the concept it names — read in place) — then: "
               "aipb playbook check %s; aipb playbook show %s" % (name, csrc["case"], name, name))
@@ -737,8 +799,10 @@ def main(argv: list) -> int:
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")
         case, rest = _opt(rest, "--case")
+        as_json = "--json" in rest
+        rest = [a for a in rest if a != "--json"]
         if len(rest) == 1 or (case and not rest):
-            return new(rest[0] if rest else "", src, concept, values, case)
+            return new(rest[0] if rest else "", src, concept, values, case, as_json)
     if cmd == "check" and len(rest) == 1:
         known = known_actors(cfg)
         out = problems(cfg, rest[0], known)
@@ -748,6 +812,11 @@ def main(argv: list) -> int:
             from . import plan_source
             for w in plan_source.warnings(plan_store.source(rest[0])):
                 print("aipb playbook: " + w, file=sys.stderr)
+            csrc = plan_store.source(rest[0])
+            if csrc and csrc.get("concept"):
+                from . import plan_autorun
+                for w in plan_autorun.concept_warnings(cfg, csrc["concept"]):
+                    print("aipb playbook: " + w, file=sys.stderr)
         for note in heads_up(cfg, rest[0], known):
             print("aipb playbook: warning: " + note, file=sys.stderr)
         if not out:
@@ -756,6 +825,12 @@ def main(argv: list) -> int:
         return 1 if out else 0
     if cmd == "verify" and len(rest) == 1:
         return verify(rest[0])
+    if cmd == "concepts" and not rest:
+        from . import plan_autorun
+        return plan_autorun.listing(cfg)
+    if cmd == "show" and len(rest) == 2 and rest[0] == "concept":
+        from . import plan_autorun
+        return plan_autorun.show_concept(cfg, rest[1])
     if cmd == "show" and len([a for a in rest if a != "--full"]) == 1:
         return show([a for a in rest if a != "--full"][0], "--full" in rest)
     if cmd == "render":
@@ -813,6 +888,8 @@ def main(argv: list) -> int:
 
 PROMPT = re.compile(r"^\s*/(?:(?P<plug>ai-playbooks:)?(?P<cmd>playbook\s+agree)\s+"
                     r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
+AUTORUN = re.compile(r"^\s*/(?P<plug>ai-playbooks:)?playbook\s+autorun\s+([^\s]+)(?:\s+(off))?\s*$")
+PREFIX_AUTORUN = "⚙️ /playbook autorun: "
 PREFIX = "⚙️ /playbook agree: "
 RELAY = "\n(Relay this to the person in one or two lines and do nothing else.)"
 
@@ -882,6 +959,18 @@ def person_ok(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, st
 def handle_prompt(data: dict) -> Optional[str]:
     """UserPromptSubmit: `/playbook agree <name> …` typed by the person;
     None — not this command. `/playbook free` and any other sub-word are not the hook's: they reach the skill."""
+    a = AUTORUN.match(data.get("prompt") or "")
+    if a:
+        cfg = config.load(data.get("cwd") or None)
+        if not a.group("plug") and session.bare_name_taken(cfg["_root"], "playbook"):
+            return None
+        from . import plan_autorun
+        why = plan_autorun.not_a_person_session()
+        if why:
+            return PREFIX_AUTORUN + "refused — " + why + RELAY
+        ok, text = plan_autorun.person_verb(cfg, a.group(2), bool(a.group(3)), data.get("session_id") or "", _person(cfg),
+                                            data.get("cwd") or "")
+        return PREFIX_AUTORUN + text + RELAY
     m = PROMPT.match(data.get("prompt") or "")
     if not m:
         return None

@@ -29,7 +29,7 @@ A bounded value SHALL be of the alphabet `[A-Za-z0-9._:/@,=+-]`; a space is allo
 #### Scenario: an unbounded value
 - **WHEN** a concept with `autorun:` uses `${REASON}` and its `values:` line does not name `REASON`
 - **THEN** `check` refuses it: "value ${REASON} is not bounded"
-Test: NEW
+Test: `tests/test_plan_autorun.py`
 
 ### Requirement: Only the person gives the standing agreement
 The person SHALL give the standing agreement of a concept with their own prompt `/playbook autorun <concept> [off]` (or `/ai-playbooks:playbook autorun …`), applied by the prompt hook; no command and no message of a session writes it.
@@ -42,7 +42,7 @@ The verb SHALL be refused when any claude process above the caller runs with `--
 #### Scenario: a bot tries to agree
 - **WHEN** a session started with `claude --agent devops` sends `/playbook autorun restart-service`
 - **THEN** the hook refuses, naming the process flag, and no record is written
-Test: NEW
+Test: `tests/test_plan_autorun.py`
 
 ### Requirement: A run within the bounds is agreed by the standing agreement
 A run created by `aipb playbook new --case <dir>` SHALL be agreed with `via: autorun` and SHALL start without the person when all of these hold: the caller is a named session whose role (the `--agent` of its claude process, never a title) is in `by:`; the standing agreement is current for the concept, its includes and its `concept-file:` hashes; the run's folder holds only `values.env`, read once, without control characters or line separators, duplicates or parse errors; every value is inside its bound; the parsed run has the same skeleton (step ids, kinds, who, after, within, confirm, else, number of steps, curator) as the concept parsed with its placeholders in place; the limit window of the concept is not full.
@@ -60,7 +60,7 @@ A person's step or a Confirm go inside such a run SHALL still wait for the perso
 #### Scenario: outside the bounds
 - **WHEN** the same session creates a run with `SERVICE=db`
 - **THEN** the run is a draft, `new` exits 3 with "out of bounds: SERVICE=db is not in (api, worker)"
-Test: NEW
+Test: `tests/test_plan_autorun.py`
 
 ### Requirement: The person is told which runs started on their own
 `show` and `ls` SHALL mark a run agreed by autorun and name the bot and the person of the standing agreement; the [handover](../../../../../docs/glossary.md#handover) SHALL tell the person of every start in one line after the fact.
@@ -69,4 +69,4 @@ Test: NEW
 #### Scenario: show of an autorun run
 - **WHEN** a run was agreed by autorun
 - **THEN** `show` prints "agreed by autorun (standing agreement of <person> @<digest8>), started by <bot>"
-Test: NEW
+Test: `tests/test_plan_autorun.py`

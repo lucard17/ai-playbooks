@@ -1,4 +1,5 @@
-"""The few /proc readings the playbook needs: which `claude` process runs this one, and with which `--agent`.
+"""The few /proc readings the playbook needs: which `claude` process runs this one, with which `--agent`, and whether it
+runs in the background.
 
 Adapted from ai-most-agents' `procs.py` (MIT, same author), cut to what playbooks use. `$AIPB_PROC` replaces /proc
 (tests). Where /proc is absent every helper returns "unknown" (None / empty).
@@ -67,3 +68,12 @@ def claude_ancestor(pid: Optional[int] = None) -> Optional[int]:
         if is_claude(p):
             return p
     return None
+
+
+def in_background(pid: Optional[int] = None) -> bool:
+    """The calling Claude session runs in the background (claude --bg / its spare process)."""
+    for p in ancestors(pid or os.getpid(), 10):
+        args = cmdline(p)
+        if any(a in ("--bg", "bg-spare", "--bg-spare") for a in args[1:]):
+            return True
+    return False
