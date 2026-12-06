@@ -16,7 +16,7 @@ Requested by a user of the plugin, approved by the maintainer on 01.12.
   An agreement already given on such a folder stays valid; a folder that already holds scripts becomes "not agreed" until the person agrees again (the scripts were never agreed to — that is the gap being closed).
 - `show` / `render` list the agreed files with their sha256; `changed()` names a file that changed, appeared or was removed after the agreement (`file:scripts/move.sh … changed`).
   The person sees the list of files at `/agree` time.
-- The check "is the folder still the one agreed" is the one that already guards every `start` of a step; a read-only `aia plan verify <name>` lets a step re-check right before it runs a script (design: "Where the check sits").
+- The check "is the folder still the one agreed" is the one that already guards every `start` of a step; a read-only `aipb playbook verify <name>` lets a step re-check right before it runs a script (design: "Where the check sits").
 - The temporary sha256 pin in the case README stops being needed and is removed by the user.
 
 ## Out of scope
@@ -27,7 +27,7 @@ Requested by a user of the plugin, approved by the maintainer on 01.12.
 
 ## Impact
 
-- Affected: `src/aia/plan_source.py` (the folder walk, the keys, `files`/`digest`/`changed`), `src/aia/plan.py` (`show`, `render`, `check`, the new `verify`), the `plan` spec, `skills/playbook`.
+- Affected: `src/aipb/plan_source.py` (the folder walk, the keys, `files`/`digest`/`changed`), `src/aipb/plan.py` (`show`, `render`, `check`, the new `verify`), the `plan` spec, `skills/playbook`.
 - Depends on `plan-includes` (D16): both extend the digest keys; this change is written against the spec with it.
 - Consequence: a case that already holds scripts (open cases of the applicant) becomes "not agreed" and needs a new `/agree` once this ships — the scripts were never agreed to.
 - Decisions: D17 in `docs/decisions.md` (written with the code, after the maintainer's approval).

@@ -20,12 +20,14 @@ spec.loader.exec_module(ms)
 def lists():
     out = {}
     for p in sorted(glob.glob(os.path.join(repo, "tools", "mutations-*.json"))):
-        out[os.path.basename(p)] = json.load(open(p, encoding="utf-8"))
+        with open(p, encoding="utf-8") as f:
+            out[os.path.basename(p)] = json.load(f)
     return out
 
 
 def patterns():
-    return json.load(open(os.path.join(repo, "tools", "mutation-tests.json"), encoding="utf-8"))
+    with open(os.path.join(repo, "tools", "mutation-tests.json"), encoding="utf-8") as f:
+        return json.load(f)
 
 
 def sel(changed):

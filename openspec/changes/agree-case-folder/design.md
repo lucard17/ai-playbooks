@@ -39,7 +39,7 @@ Anything unreadable: hard error, like a missing file.
   Records of old agreements simply lack them, which `changed()` already reads as "new since the agreement".
 
 ### What the person sees
-- At `/agree` time (`aia plan show <name>` before the agreement, the line that prints the digest): the list of agreed files — count, then one line per file with its sha256 prefix and size — so "I agree to these 3 scripts" is visible, not "to a digest".
+- At `/agree` time (`aipb playbook show <name>` before the agreement, the line that prints the digest): the list of agreed files — count, then one line per file with its sha256 prefix and size — so "I agree to these 3 scripts" is visible, not "to a digest".
 - After an edit: `changed()` lines, one per file: `file:scripts/move.sh … changed`, `… is new since the agreement`, `… is no longer part of the plan` (removed).
   The tool keeps digests, not contents, so it cannot show a diff; the person looks at the folder with git.
   (Out of scope: storing copies.)
@@ -48,13 +48,13 @@ Anything unreadable: hard error, like a missing file.
 - The gate stays where it is: the digest is recomputed at every `start`; a changed folder refuses the step.
   That covers "edited between agreement and the start of a step".
 - It does not cover "edited between `start` of the step and the moment the script runs" (a step may run minutes).
-  A read-only `aia plan verify <name>` — recomputes, prints the per-file match, exit 0 / 1 — which a plan's `preflight` step (and any step that runs a script) calls as its first command.
+  A read-only `aipb playbook verify <name>` — recomputes, prints the per-file match, exit 0 / 1 — which a plan's `preflight` step (and any step that runs a script) calls as its first command.
   No new write path, no agreement logic: only a check a step can ask for.
 - `render` (CI, no local state) prints the file list with the sha256 as a section of the rendered plan.
 
 ### Removing the pin from the README
 A user keeps the sha256 of each script in the README of the case, checked by hand by `preflight`.
-After this ships and the cases are re-agreed, that pin and its manual check are redundant and are removed by the applicant (the plan step becomes `aia plan verify`).
+After this ships and the cases are re-agreed, that pin and its manual check are redundant and are removed by the applicant (the plan step becomes `aipb playbook verify`).
 This repository changes none of it.
 
 ### Limits
@@ -67,7 +67,7 @@ Answers of the maintainer, 01.12, to the eight open questions of the first draft
 1. **What is in:** the whole content of the folder except the fixed ignore list; unknown result files are part of the agreement (so no extra exception for result outputs).
 2. **Symlinks:** refused by `check`.
 3. **Executable bit:** part of the entry.
-4. **`aia plan verify`:** yes.
+4. **`aipb playbook verify`:** yes.
 5. **Limits:** 200 files / 5 MB.
 6. **Order against `plan-includes`:** `plan-includes` (D16) is already merged; this change is written against the spec *with* it.
    Entry order: concept, values, readme, `include:…`, `file:…`; a file that is both in the folder and an include is listed once, as the include.

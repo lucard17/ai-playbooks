@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A case folder is agreed with its README
-`aia plan new [<name>] --case <dir>` and `aia plan render --case <dir>` SHALL read a case folder: `<dir>/values.env` (with the `# concept: <path>` line naming its concept) and `<dir>/README.md` (why, the person's decisions, the window, links).
+`aipb playbook new [<name>] --case <dir>` and `aipb playbook render --case <dir>` SHALL read a case folder: `<dir>/values.env` (with the `# concept: <path>` line naming its concept) and `<dir>/README.md` (why, the person's decisions, the window, links).
 The plan's name defaults to the folder's name without a `YYYYMMDD-HHMM_` prefix.
 The agreement is the digest of the three files in the order concept, values, readme, with their paths, plus the include entries after them, followed by one `file:<path>` entry for every other file of the folder (see "The files of a case folder are agreed too"); a file that is both in the folder and an include is listed once, as the include; a folder with no other file and no include digests as before.
 An edit of the README withdraws the agreement and `show` names it; `result.md`, written after the work, is not part of it.
@@ -46,10 +46,10 @@ Test: NEW
 Test: NEW
 
 ### Requirement: A step may re-check the agreed files before it runs them
-`aia plan verify <name>` SHALL recompute the digest of the plan's agreed files and print, per file, whether it matches the agreement; the exit code is 0 only when every file matches and the plan is agreed.
+`aipb playbook verify <name>` SHALL recompute the digest of the plan's agreed files and print, per file, whether it matches the agreement; the exit code is 0 only when every file matches and the plan is agreed.
 It SHALL write nothing (no journal record, no mark) — a step calls it as its first command, right before the script of the case runs.
 
 #### Scenario: edited between the start of a step and the script
-- **WHEN** a step is started, `scripts/move.sh` is then edited, and the step runs `aia plan verify <name>`
+- **WHEN** a step is started, `scripts/move.sh` is then edited, and the step runs `aipb playbook verify <name>`
 - **THEN** it prints "file:scripts/move.sh … changed" and exits 1
 Test: NEW

@@ -1,4 +1,4 @@
-"""One version: the plugin manifest, the Python package and `aipb --version` say the same (a release bumps all three)."""
+"""One version: the plugin manifest, the Python package and `aipb --version` say the same (a release bumps all four)."""
 
 import json
 import os
@@ -15,7 +15,9 @@ class Version(unittest.TestCase):
             plugin = json.load(f)["version"]
         with open(os.path.join(ROOT, "pyproject.toml")) as f:
             py = re.search(r'^version = "([^"]+)"', f.read(), re.M).group(1)
-        self.assertEqual((plugin, py), (__version__, __version__))
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            readme = re.search(r"^Status: (\d+\.\d+\.\d+)", f.read(), re.M).group(1)
+        self.assertEqual((plugin, py, readme), (__version__, __version__, __version__))
 
 
 if __name__ == "__main__":

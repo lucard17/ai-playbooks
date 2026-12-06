@@ -28,5 +28,5 @@ Terminology: backticks mark only things that exist in code — commands, CLI, AP
 Domain words stay plain prose with their definite article; the domain vocabulary and its single owning definition per term live in `docs/glossary.md`, and a document links a term at its first occurrence (plain words after that; tasks files and code comments are exempt).
 `tests/test_glossary.py` keeps links and targets honest.
 
-Tests: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests` (unset `TESLA_CTX TESLA_SLOT CLAUDE_CODE_MAX_CONTEXT_TOKENS ANTHROPIC_MODEL` first when they are set).
+Tests: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests` (unset any environment that changes context windows or the model first).
 Mutation lists — `tools/mutations-*.json`, run by `tools/mutate.py <list> -p <pattern>`, heavy runs under a memory limit.
