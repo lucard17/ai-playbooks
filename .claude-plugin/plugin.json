@@ -1,0 +1,10 @@
+{
+  "name": "ai-playbooks",
+  "version": "0.1.0",
+  "description": "Agreed playbooks for agent sessions: a plan of steps (who, done when, if not) that the person agrees once, then its actors run without asking, each step with a proof; the tool hands the work over from step to step. Delivery and the person's buttons go through ai-most.",
+  "author": {"name": "lucard17"},
+  "homepage": "https://github.com/lucard17/ai-playbooks",
+  "repository": "https://github.com/lucard17/ai-playbooks",
+  "license": "MIT",
+  "keywords": ["agents", "playbook", "plan", "agreement", "handover", "hooks"]
+}

@@ -1,0 +1,15 @@
+# Example user unit: one pass over the playbooks — a step running longer than its Within is told to the curator
+# (else the person), and a notice that could not be delivered earlier is tried again. Not installed by anything.
+# Install: copy both aipb-playbook-watch.* files to ~/.config/systemd/user/, then
+#   systemctl --user daemon-reload && systemctl --user enable --now aipb-playbook-watch.timer
+# User units do not see your shell's PATH: point ExecStart at aipb (a symlink to <clone>/bin/aipb) and give PATH the
+# directory of the ai-most CLI `aimost`. The pass runs in no session, so its chat posts come from the ai-most role named
+# by `playbook.bot` in ~/.config/ai-playbooks/config.json (default `ai-playbooks`); AIMOST_ROLE below overrides it.
+[Unit]
+Description=aipb playbook watch: tell the curator about steps of playbooks that run too long
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+#Environment=AIMOST_ROLE=ai-playbooks
+ExecStart=/usr/bin/env aipb playbook watch

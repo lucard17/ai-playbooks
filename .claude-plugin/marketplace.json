@@ -1,0 +1,11 @@
+{
+  "name": "ai-playbooks",
+  "owner": {"name": "lucard17"},
+  "plugins": [
+    {
+      "name": "ai-playbooks",
+      "source": "./",
+      "description": "Agreed playbooks for agent sessions: one agreement by the person, then the steps run without questions, each with a proof; hand-over and buttons through ai-most."
+    }
+  ]
+}

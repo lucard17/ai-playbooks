@@ -1,0 +1,16 @@
+{
+  "description": "ai-playbooks: the person's `/playbook agree …` is applied from their own prompt (a session cannot agree for them). Silent for every other prompt.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/aipb-hook prompt",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
