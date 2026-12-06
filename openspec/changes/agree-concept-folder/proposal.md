@@ -11,7 +11,7 @@ Requested by that user and approved by the maintainer on 04.12.
 
 - For a concept named `plan.md` in **its own folder**, the agreement of a case adds one entry `concept-file:<path from the concept's folder>` for every file of that folder (recursively), except the fixed ignore list of D20, the `runs/` subfolder, and the files that are already an `include:` entry (listed once, as the include).
 - An edit, an addition or a removal of such a file withdraws the agreement of **every case** of that concept, as an edit of the concept does.
-  `show`, `render` and `aia playbook verify` list and compare them.
+  `show`, `render` and `aipb playbook verify` list and compare them.
 - `check` refuses a symlink, an unreadable file, more than 200 files or 5 MB in that folder (as for a case folder).
 - A concept that is **not** `plan.md` in its own folder (`work-plans/app-move.md` among other concepts) gets nothing from its neighbours — and `check` **warns** (not refuses): "the concept has no folder of its own — the files next to it are not part of the agreement".
   Otherwise the layout "scripts beside it" could be had unnoticed, without the protection.
@@ -21,3 +21,9 @@ Requested by that user and approved by the maintainer on 04.12.
 
 - Table plans, the case folder's own files (D20), where marks are kept for several machines (`playbook-mattermost`).
 - Storing copies of the files.
+
+## Impact
+
+- Specs: `playbook` (ADDED: the files beside a concept are agreed with its cases; a concept without a folder of its own is warned about).
+- Code: `src/aipb/plan_source.py` (the walk and the `concept-file:` keys), `src/aipb/plan.py` (`check`, `show`, `render`, `verify`).
+- Tests: `tests/test_plan_blocks_run.py` (ConceptFolder); mutations in `tools/mutations-playbook-source.json`.

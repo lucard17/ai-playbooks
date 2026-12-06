@@ -14,7 +14,7 @@ Where the agreement and the journal are kept (a shared store for several machine
   One name behaves exactly as today (a playbook without a list digests byte for byte as before, no agreement is withdrawn).
 - Any listed performer may `start` the step once it may start; the journal records who did.
   The step is then that performer's until it is done, failed or stopped.
-- A started step can change hands: `aia playbook take <name> <n> --why "<…>"` by another listed performer, on a started or rolling-back step (a Confirm step needs the person's go again) — the journal records `from → to`, the previous owner and the curator are told, and the previous owner's later marks are refused.
+- A started step can change hands: `aipb playbook take <name> <n> --why "<…>"` by another listed performer, on a started or rolling-back step (a Confirm step needs the person's go again) — the journal records `from → to`, the previous owner and the curator are told, and the previous owner's later marks are refused.
 - A ready step is announced to the live sessions among the listed performers; the first to `start` wins (the journal append becomes a locked step), the others are told it is taken.
 - `check` knows the group: every listed name must be a known actor; `show` / `render` print the list.
 
@@ -25,3 +25,9 @@ Where the agreement and the journal are kept (a shared store for several machine
 - A condition "not the author of the merge request" — a different rule on top of this one.
 - A person inside a group (the person's own ok stays a step of that person, as today).
 - Anything that makes a step need a person where it does not today.
+
+## Impact
+
+- Specs: `playbook` (ADDED: a step may name several performers; a started step can be taken over).
+- Code: `src/aipb/plan_blocks.py`, `plan_format.py`, `plan_store.py` (the holder, the lock), `plan.py` (`take`, the guards), `plan_handover.py` (the notices).
+- Tests: `tests/test_plan_group.py`, `tests/test_plan_blocks_run.py` (Group); mutations in `tools/mutations-playbook-*.json`.

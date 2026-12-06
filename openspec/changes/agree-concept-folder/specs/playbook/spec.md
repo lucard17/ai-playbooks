@@ -14,3 +14,5 @@ Test: `tests/test_plan_blocks_run.py` (ConceptFolder)
 
 ### Requirement: A concept without a folder of its own is warned about
 A concept that is not `plan.md` in its own folder SHALL get no entries from its neighbours, and `check` SHALL warn (not refuse): "the concept has no folder of its own — the files next to it are not part of the agreement".
+
+Test: `tests/test_plan_blocks_run.py` (ConceptFolder)

@@ -1,0 +1,28 @@
+schema: change
+
+context: |
+  OpenSpec of ai-playbooks, agreed playbooks for agent sessions (Claude Code plugin; delivery and buttons through the ai-most CLI).
+  specs/<area>/spec.md is the canon of behaviour: requirements with scenarios and the tests that hold them.
+  Write in English. Keep technical names, commands, config keys and OpenSpec markers as they are.
+  A behaviour change is a change in changes/<name> (proposal.md, design.md with the reasoning, spec delta, tasks.md);
+  code follows after the maintainer's approval; after implementation `openspec archive` moves the delta into specs.
+  Small fixes that do not change specified behaviour need only a test and the code (see CONTRIBUTING).
+
+  Test references:
+    "Test:"   — test in this repository (tests/...).
+    "NEW"     — behaviour with no test yet; needs a new test.
+
+rules:
+  proposal:
+    - 'proposal.md is titled, then ## Why, ## What changes, ## Impact (affected specs, code, tests). The title says
+      the change, not the feature area.'
+    - '"Out of scope" is optional and names only what a reader would otherwise mistake for a hole; no reasoning,
+      no history, no rejected alternatives (deferred ideas — docs/backlog.md).'
+  tasks:
+    - 'One tasks.md group = one unit of work; each group names a check command that fails on unfinished work.'
+    - 'A task line is done work or a named next step; nothing lives in tasks.md that does not appear in the spec
+      delta or the Impact list.'
+  delta:
+    - 'Every ### Requirement in a delta or in the canon carries a Test: (or NEW for behaviour with no test yet —
+      closed at close-out) line naming the tests that keep it. tests/test_openspec_shape.py enforces the shape on
+      active changes and holds the canon at its current list.'

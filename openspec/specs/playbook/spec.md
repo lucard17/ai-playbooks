@@ -6,7 +6,9 @@ The person agrees to a plan once — its steps, who does each, how each step's s
 Anything not in the plan stops the work and asks.
 The plan is for work where the success of every step can be checked (a green CI, a merged merge request, a `200`, a number); work whose steps cannot be checked this way is not put into an agreed plan.
 
-Terms: **playbook** — `{data}/playbooks/<name>/plan.md` (`{data}` — the plugin's durable per-user dir, see `home`), one per piece of work, seen by every session of the machine; **actor** — who does a step: a session name, a role, or a person listed in `playbook.people`; **agreement** — the person's approval of the exact content of `plan.md` (its sha256); **journal** — `{data}/playbooks/<name>/journal.jsonl`, append-only marks of the steps.
+Terms: [playbook](../../../docs/glossary.md#playbook) — `{data}/playbooks/<name>/plan.md` (`{data}` — the tool's durable per-user dir, `~/.local/state/ai-playbooks`), one per piece of work, seen by every session of the machine; [actor](../../../docs/glossary.md#actor) — who does a step: a session name, a role, or a person listed in `playbook.people`; [agreement](../../../docs/glossary.md#agreement) — the person's approval of the exact content of `plan.md` (its sha256); [journal](../../../docs/glossary.md#journal) — `{data}/playbooks/<name>/journal.jsonl`, append-only marks of the steps.
+
+Delivery to an actor, chat posts and the person's buttons go through the CLI of ai-most (`aimost`) and through nothing else; `aimost` is optional at runtime (see "The tool talks to ai-most and to nothing else").
 
 ## Format
 
@@ -36,34 +38,97 @@ A plan may also be written as **blocks** (pseudocode with conditions, loops and 
 ## Requirements
 
 ### Requirement: The surface is the playbook command
-The feature SHALL be named **playbook** end to end: the person's command is `/playbook agree …` (applied by the `UserPromptSubmit` hook from the person's own prompt), the agent CLI is `aia playbook <sub>` with subcommands `new | render | check | show | ls | start | done | fail | stop | decide | ask | watch`, the skill is `playbook` (renamed from `agreed-plan`, absorbing the `agree` relay), the store root is `{data}/playbooks/<name>/`, the config keys are `playbook.*`.
-For one release the old spellings keep working and print a deprecation notice on use: the person's `/agree …` (identical behavior, the hook accepts both), `aia plan <sub>`, and `plan.*` config keys (read as a fallback when the `playbook.*` key is absent); a store with `{data}/plans/` and no `{data}/playbooks/` is moved to the new root once, on first touch, keeping journals intact.
-Inside a case the file names do not change: `plan.md`, `values.env`, `README.md`, `journal.jsonl`, the ```` ```plan ```` fence and its grammar tokens stay as agreed content of existing playbooks.
+The feature SHALL be named **playbook** end to end: the person's command is `/playbook agree …` (applied by the `UserPromptSubmit` hook from the person's own prompt, also as `/ai-playbooks:playbook agree …`), the agent CLI is `aipb playbook <sub>` with subcommands `new | render | check | show | verify | ls | start | done | fail | take | stop | decide | ask | watch | thread`, the skill is `playbook`, the store root is `{data}/playbooks/<name>/`, the config keys are `playbook.*`.
+Inside a case the file names are the format's own: `plan.md`, `values.env`, `README.md`, `journal.jsonl`, the ```` ```plan ```` fence and its grammar tokens.
 The skill also carries the working mode: while it is in force an agent runs its playbook steps without asking for confirmations between steps, and stops and asks (a button through the bridge, else its person's session) at anything the playbook does not say; `/playbook free` ends the mode for this conversation, returning to ordinary confirmations.
 The mode is a property of the conversation the skill was invoked into — the tool stores no mode state.
 
-#### Scenario: the person's agreement under the new name
+#### Scenario: the person's agreement
 - **WHEN** the person types `/playbook agree delivery` and the plan passes the checks
-- **THEN** the agreement is journaled exactly as `/agree delivery` journaled it, and the relay line names the command as `/playbook agree`
-NEW. Test: `tests/test_plan_hook.py`
+- **THEN** the agreement is journaled and the relay line names the command as `/playbook agree`
 
-#### Scenario: old spellings work once more
-- **WHEN** in this release someone runs `aia plan show delivery`, types `/agree delivery`, or the config has `plan.step_within` and no `playbook.step_within`
-- **THEN** each behaves as before, with a deprecation notice naming the new spelling
-NEW. Test: `tests/test_plan_blocks_run.py` (Alias)
+Test: `tests/test_plan_hook.py`
 
-#### Scenario: the store moves once
-- **WHEN** a tool of the playbook surface runs with `{data}/plans/delivery/journal.jsonl` present and no `{data}/playbooks/` yet
-- **THEN** the directory is moved to `{data}/playbooks/` before the command reads it, and `show` finds the plan and its marks
-NEW. Test: `tests/test_plan_store.py`
+#### Scenario: a project's own bare command wins
+- **WHEN** the project has its own `playbook` command or skill and the person types `/playbook agree delivery`
+- **THEN** the hook does not apply it; the prefixed `/ai-playbooks:playbook agree delivery` is still the plugin's
+
+Test: `tests/test_plan_hook.py`
 
 #### Scenario: the mode is the skill's, free ends it
 - **WHEN** an agent invoked `/playbook` and later `/playbook free`
 - **THEN** between the two it ran its steps without step-boundary questions and stopped at an off-plan change; after `/playbook free` it asks as before, and nothing on disk changed
+
 NEW
 
+### Requirement: The tool talks to ai-most and to nothing else
+Every delivery, post, button and name lookup SHALL be one call of the `aimost` CLI, made from one module (`src/aipb/bridge.py`); the tool SHALL NOT import or call any session tooling.
+A step is handed over with `aimost inbox put <actor> <text> --from ai-playbooks --kind message` and no `--via`; waking the actor is ai-most's dispatch.
+Without `aimost` (not installed, or `playbook.bridge: false`) nothing is delivered, one line in the log says so for each actor, the step is not recorded as told, and the next pass of `watch` tries again.
+
+#### Scenario: no aimost
+- **WHEN** a playbook is agreed and `aimost` is not installed
+- **THEN** no notice is recorded, the log names the actor and says nothing was delivered, and the plan is otherwise usable
+
+Test: `tests/test_plan_handover.py` (test_no_aimost_the_step_waits_and_the_log_says_why)
+
+#### Scenario: delivery
+- **WHEN** step 1 may start and its actor is `ai-plan`
+- **THEN** `aimost inbox put ai-plan <text> --from ai-playbooks --kind message` is called once, without `--via`
+
+Test: `tests/test_plan_handover.py` (test_the_put_has_no_via_and_names_the_tool_as_the_sender)
+
+### Requirement: The old store and configuration are carried over once
+On the first touch of the store, if `~/.local/state/ai-most-agents/playbooks/` exists and the store has no playbooks, the tool SHALL copy it (journals, source files and locks byte for byte), never move or delete the original, and write a marker so the copy happens once.
+The `playbook` section of `~/.config/ai-most-agents/config.json` SHALL be read as defaults for keys the tool's own files lack, without its `bridge` key, and never written.
+
+#### Scenario: first use after the split
+- **WHEN** the old directory holds a playbook with a journal and the new store is empty
+- **THEN** the playbook is there with the same journal, the old directory is untouched, and a second use copies nothing
+
+Test: `tests/test_plan_store.py` (Migration)
+
+#### Scenario: the old configuration as defaults
+- **WHEN** only the old file names `playbook.people`
+- **THEN** those people are used; a key in the new file wins
+
+Test: `tests/test_plan_store.py` (LegacyConfig)
+
+### Requirement: Actors are checked against ai-most
+The check SHALL ask `aimost inbox known <role>… --json` once for all the actors of a playbook and its curator.
+An actor with no inbox and no registry entry, and not named in `playbook.actors` or a role file, SHALL fail the check as an unknown actor.
+An actor that exists but is not woken when closed SHALL pass with one warning line per actor, carrying ai-most's own text (else `<role> will not be woken when closed: relaunch=<x> — aimost wake add <role> --relaunch on`), shown to the person before the agreement by `check`, `show`, the chat button and the terminal answer.
+Where ai-most has no such subcommand or answers with an error, one warning line SHALL say that ai-most cannot tell whether actors can be woken, and the check SHALL NOT fail on that.
+
+#### Scenario: a role never started
+- **WHEN** an actor has no inbox and is not in the registry
+- **THEN** `check` fails with "unknown actor"
+
+Test: `tests/test_bridge.py` (test_an_actor_with_no_inbox_and_not_in_the_registry_fails_the_check)
+
+#### Scenario: a role that is not woken when closed
+- **WHEN** ai-most says one actor does not wake closed
+- **THEN** `check` passes and prints one warning for that actor
+
+Test: `tests/test_bridge.py` (test_exit_1_one_actor_does_not_wake_closed_passes_with_a_warning_for_it)
+
+#### Scenario: ai-most cannot tell
+- **WHEN** `inbox known` is missing or ends with an error
+- **THEN** `check` passes with the single line "ai-most cannot tell whether actors can be woken"
+
+Test: `tests/test_bridge.py` (test_a_missing_subcommand_is_one_warning_never_a_failure)
+
+### Requirement: A post has an identity
+A chat post SHALL be made by the session that calls (left to ai-most to name), by the role in `AIMOST_ROLE` when set, and otherwise — the timer and the prompt hook run in no session — by the role named by `playbook.bot` (default `ai-playbooks`).
+
+#### Scenario: the timer posts
+- **WHEN** `watch` posts to the person with no session and no `AIMOST_ROLE`
+- **THEN** the post is made as `playbook.bot`
+
+Test: `tests/test_bridge.py` (Identity)
+
 ### Requirement: A plan is checked before it can be agreed
-`aia playbook check <name>` SHALL refuse (code 1, every problem listed) a plan where: the title, the goal or the table is missing; a step number repeats; a step has no actor, or the actor is neither a known session/role name (`claude agents`, a role file in `tab.agent_dirs`, `playbook.actors`) nor a person in `playbook.people` (known names: live sessions, return recipes, role files, `playbook.actors`); `After` names a step that does not exist or makes a cycle; `If not` is not one of the three forms; **"Done when" cannot be checked** — it has none of: a number, a link, an inline `command`, or a state word from `playbook.check_words` (default: green, merged, deployed, enabled, passes, returns, exists, "ok" from).
+`aipb playbook check <name>` SHALL refuse (code 1, every problem listed) a plan where: the title, the goal or the table is missing; a step number repeats; a step has no actor, or the actor is neither a known session/role name (a role or inbox ai-most knows, a role file in `playbook.agent_dirs`, `playbook.actors`) nor a person in `playbook.people`; `After` names a step that does not exist or makes a cycle; `If not` is not one of the three forms; **"Done when" cannot be checked** — it has none of: a number, a link, an inline `command`, or a state word from `playbook.check_words` (default: green, merged, deployed, enabled, passes, returns, exists, "ok" from).
 Agreement is possible only for a plan that passes `check`.
 
 #### Scenario: a vague step
@@ -72,13 +137,13 @@ Agreement is possible only for a plan that passes `check`.
 NEW
 
 ### Requirement: Only the person agrees, to exact content
-A plan SHALL become agreed only by the person: in the terminal by typing `/playbook agree <name>` (`/agree <name>` until the alias is removed) applied by the `UserPromptSubmit` hook from the person's own prompt — a prompt that starts with the command; a message of another session is never a command; or in the chat by the bridge's owner confirmation (`aia playbook ask <name>` → `aimost confirm`, when the bridge is installed).
+A plan SHALL become agreed only by the person: in the terminal by typing `/playbook agree <name>` applied by the `UserPromptSubmit` hook from the person's own prompt — a prompt that starts with the command; a message of another session is never a command; or in the chat by the bridge's owner confirmation (`aipb playbook ask <name>` → `aimost confirm`, when the bridge is installed).
 `/plan` is Claude Code's own command, which is why the person's command is a subcommand of `/playbook`.
 The agreement records the **digest of the content**, who, how (`terminal` | `chat`) and when, into the journal.
 The digest is the sha256 of `plan.md`; for a concept + values pair it is the sha256 of `concept\t<path>\t<sha256>\nvalues\t<path>\t<sha256>\n` (fixed order, with the paths), plus one `include\t<path>\t<sha256>\n` entry for each file the concept includes, after those, in the order the directives appear — a concept without includes digests exactly as it did before includes existed.
 The record keeps the digest of every one of those files.
-A plan whose current digest differs from the agreed one is **not agreed** — any edit of any of those files withdraws the agreement until the person agrees again; `aia playbook show` says so and names the file that changed (one concept edited withdraws the agreement of every case built on it, and so does one edited fragment).
-A session can neither write an agreement itself (`aia playbook` has no such command) nor make an edited plan count as agreed.
+A plan whose current digest differs from the agreed one is **not agreed** — any edit of any of those files withdraws the agreement until the person agrees again; `aipb playbook show` says so and names the file that changed (one concept edited withdraws the agreement of every case built on it, and so does one edited fragment).
+A session can neither write an agreement itself (`aipb playbook` has no such command) nor make an edited plan count as agreed.
 
 #### Scenario: an edit after the agreement
 - **WHEN** a plan is agreed, and then a step is added to `plan.md`
@@ -101,18 +166,18 @@ NEW
 NEW. Test: `tests/test_plan_hook.py`
 
 ### Requirement: A step runs only inside the agreed plan
-`aia playbook start <name> <step>` SHALL be refused (code 1, the reason) unless: the plan is agreed and unchanged; every step in `After` is ✅; the step is ⏳ (or ⛔ after a `fix` round left); the caller is the step's actor (its session name, or a session of its role).
-Started, the step is ▶ in the journal with the plan's sha256. Inside a started step the actor does what the step says without asking the person — including a merge, a rollout or a production write the step names — and anything the plan does not say is not done: the actor stops (`aia playbook stop`) and asks.
+`aipb playbook start <name> <step>` SHALL be refused (code 1, the reason) unless: the plan is agreed and unchanged; every step in `After` is ✅; the step is ⏳ (or ⛔ after a `fix` round left); the caller is the step's actor (its session name, or a session of its role).
+Started, the step is ▶ in the journal with the plan's sha256. Inside a started step the actor does what the step says without asking the person — including a merge, a rollout or a production write the step names — and anything the plan does not say is not done: the actor stops (`aipb playbook stop`) and asks.
 
 #### Scenario: someone else's step
-- **WHEN** session `ai-most` runs `aia playbook start delivery 3` (actor `devops`)
+- **WHEN** session `ai-most` runs `aipb playbook start delivery 3` (actor `devops`)
 - **THEN** code 1, "step 3 is devops's"
 NEW
 
 ### Requirement: Done needs a proof, failure follows the plan
-`aia playbook done <name> <step> --proof "<link, number, output>"` SHALL mark ✅ only with a non-empty proof, only for a ▶ step of the caller.
-`aia playbook fail <name> <step> --why "…"` follows the step's `If not`: `fix N` — back to ⏳ while rounds are left, then ⛔; `rollback` — ⛔ with "rolled back: <why>" once the actor confirms the rollback is done (`--rolled-back`); `stop` — ⛔.
-`aia playbook stop <name> <step> --why` marks ⛔ at once.
+`aipb playbook done <name> <step> --proof "<link, number, output>"` SHALL mark ✅ only with a non-empty proof, only for a ▶ step of the caller.
+`aipb playbook fail <name> <step> --why "…"` follows the step's `If not`: `fix N` — back to ⏳ while rounds are left, then ⛔; `rollback` — ⛔ with "rolled back: <why>" once the actor confirms the rollback is done (`--rolled-back`); `stop` — ⛔.
+`aipb playbook stop <name> <step> --why` marks ⛔ at once.
 A ⛔ step stops the plan: no step after it starts, and the person is told (see handover).
 
 #### Scenario: fix rounds run out
@@ -121,9 +186,9 @@ A ⛔ step stops the plan: no step after it starts, and the person is told (see 
 NEW
 
 ### Requirement: The tool hands the work over
-When a step becomes ✅, the tool SHALL wake every actor whose step now has all its `After` done, with "playbook <name>, step <n> «<step>» is yours — `aia playbook start <name> <n>`": through the bridge inbox when installed, else into the session's pane or by resuming the background session (as `idle` and `restart` deliver); an actor that is not running is started by its return recipe, or for a role by `aia tab bg <role>`.
-A person's step and every ⛔ go to the person: a question with buttons through the bridge, else a line in the plan owner's session.
-A person's step is marked by the person, the same way as an agreement — in the terminal (`/playbook agree <name> <step>` typed there, with the person's words as the proof) or in the chat (`aia playbook ask <name> <step>` raised by the waiting session → `aimost confirm`; the proof is `chat: ok from <person>`).
+When a step becomes ✅, the tool SHALL wake every actor whose step now has all its `After` done, with "playbook <name>, step <n> «<step>» is yours — `aipb playbook start <name> <n>`": into the actor's ai-most inbox, which wakes it (a step of several performers goes to the live ones, else the first listed).
+A person's step and every ⛔ go to the person: the playbook's thread, else a direct message, else the inbox of the session where the plan was agreed.
+A person's step is marked by the person, the same way as an agreement — in the terminal (`/playbook agree <name> <step>` typed there, with the person's words as the proof) or in the chat (`aipb playbook ask <name> <step>` raised by the waiting session → `aimost confirm`; the proof is `chat: ok from <person>`).
 The waiting call writes the mark into the journal the plan has, so a plan running on a machine where the person has no session is marked on the machine its journal lives on; the bridge itself writes into no plan store.
 A press of no marks nothing (the step stays ⏳ until the person is ready), and so does an answer that did not come before the timeout; if the plan was edited while the person was asked, nothing is written.
 A session cannot mark a person's step on its own.
@@ -135,19 +200,19 @@ When the last step is ✅ the plan is done and the person is told once.
 MODIFIED
 
 #### Scenario: the person's ok reaches a plan running on another machine
-- **WHEN** a plan's journal lives on the executor's machine, the person has no session there, and the waiting session runs `aia playbook ask app-back 6`; the person presses ✅ in the chat
+- **WHEN** a plan's journal lives on the executor's machine, the person has no session there, and the waiting session runs `aipb playbook ask app-back 6`; the person presses ✅ in the chat
 - **THEN** `journal.jsonl` on the executor's machine gains `done` with the person as author and `via: "chat"`, and `show` there prints step 6 ✅
 NEW
 
 #### Scenario: declined or expired
-- **WHEN** on an open `aia playbook ask app-back 6` the person presses ❌, or the timeout passes
+- **WHEN** on an open `aipb playbook ask app-back 6` the person presses ❌, or the timeout passes
 - **THEN** nothing is marked, step 6 stays ⏳, and the waiting `ask` exits 1
 NEW
 
 ### Requirement: The journal is the record
 Every mark SHALL be appended to `journal.jsonl` (never rewritten) with time, step, mark, actor session and its id, plan sha256, a **fingerprint of the step's content** (`sfp` — the sha256 of the step's parsed content as canonical JSON), proof or reason.
 A mark counts under the agreement whose sha it carries; after the plan is edited and the person agrees again, a mark of a step whose content the edit did not change counts under the new agreement too — by its fingerprint — while a mark of a step whose text was edited (or of a step that no longer exists under the same content) does not.
-`aia playbook show <name>` prints the table with the current mark of each step, the agreement state, and what waits for whom; `aia playbook ls` lists plans with their state (draft, agreed, running, stopped, done).
+`aipb playbook show <name>` prints the table with the current mark of each step, the agreement state, and what waits for whom; `aipb playbook ls` lists plans with their state (draft, agreed, running, stopped, done).
 
 #### Scenario: show
 - **WHEN** steps 1, 2 are ✅, 3 is ▶
@@ -170,7 +235,7 @@ One go — one run: after a `fail` round the next start needs a new go.
 A go belongs to the exact digest it was given for: after an edit and a fresh agreement a Confirm step needs a new go, even when its own text did not change.
 
 #### Scenario: a rollout step
-- **WHEN** devops runs `aia playbook start delivery 3` (Confirm yes) and the person has not given the go
+- **WHEN** devops runs `aipb playbook start delivery 3` (Confirm yes) and the person has not given the go
 - **THEN** code 1 "step 3 needs the person's go at its start — the person: /playbook agree delivery 3", or with the bridge the button is posted and the step starts on ✅
 NEW
 
@@ -186,7 +251,7 @@ The curator neither agrees, nor starts or marks steps.
 NEW
 
 ### Requirement: A step that runs too long is noticed
-`aia playbook watch` (one pass, for a timer) SHALL tell, once per run of a step, the curator — else the person — about every ▶ step running longer than its `Within` (else `playbook.step_within`).
+`aipb playbook watch` (one pass, for a timer) SHALL tell, once per run of a step, the curator — else the person — about every ▶ step running longer than its `Within` (else `playbook.step_within`).
 
 #### Scenario: overdue
 - **WHEN** step 1 (`Within` 1h) was started 61 minutes ago
@@ -229,7 +294,7 @@ NEW
 NEW
 
 ### Requirement: A condition is decided once by its actor, with a proof
-`aia playbook decide <plan> <if id> yes|no --proof "<…>"` (or, when the `if`'s actor is a person, `/playbook agree <plan> <if id> yes|no` from their own prompt, or in the chat — the waiting session raises `aia playbook ask <plan> <if id>` and the two buttons of the confirmation are the answer: a pressed ❌ decides `no`, no answer before the timeout decides nothing) SHALL be accepted only from the `if`'s actor, only when its `after` are done, once per agreement; the decision is journaled.
+`aipb playbook decide <plan> <if id> yes|no --proof "<…>"` (or, when the `if`'s actor is a person, `/playbook agree <plan> <if id> yes|no` from their own prompt, or in the chat — the waiting session raises `aipb playbook ask <plan> <if id>` and the two buttons of the confirmation are the answer: a pressed ❌ decides `no`, no answer before the timeout decides nothing) SHALL be accepted only from the `if`'s actor, only when its `after` are done, once per agreement; the decision is journaled.
 The steps of the branch not taken are marked skipped and count as done for `after` and for the end of the plan; the steps of the branch taken become ready as usual.
 An `if` whose condition is not checkable is a `check` error.
 
@@ -244,7 +309,7 @@ NEW
 NEW
 
 #### Scenario: a person's condition answered in the chat
-- **WHEN** the waiting session raises `aia playbook ask ship-now carried` and the person presses ❌
+- **WHEN** the waiting session raises `aipb playbook ask ship-now carried` and the person presses ❌
 - **THEN** `carried` is journaled `decide` `no` with `via: "chat"`, the then-branch is skipped, the otherwise-branch becomes ready, and the ask exits 0 (a press of no is an answer)
 NEW
 
@@ -263,7 +328,7 @@ When a recovery step is done the plan is stopped (rolled back) and the curator, 
 NEW
 
 ### Requirement: A concept and the values of a case
-`aia playbook new <name> --concept <path> --values <path>` SHALL record the two paths (not copies).
+`aipb playbook new <name> --concept <path> --values <path>` SHALL record the two paths (not copies).
 The plan is the concept with `${NAME}` replaced by the values (`NAME=value` lines, `#` comments); `$${…}` is a literal.
 `check` SHALL refuse an unexpanded `${…}`, a value the concept does not use, a malformed values line and a missing file.
 `show` SHALL print the expanded plan — the real names and addresses — while the plan is not agreed (and always with `--full`), then each source path with its sha256; a running plan shows the marks.
@@ -274,7 +339,7 @@ The plan is the concept with `${NAME}` replaced by the values (`NAME=value` line
 NEW
 
 ### Requirement: A case folder is agreed with its README
-`aia playbook new [<name>] --case <dir>` and `aia playbook render --case <dir>` SHALL read a case folder: `<dir>/values.env` (with the `# concept: <path>` line naming its concept) and `<dir>/README.md` (why, the person's decisions, the window, links).
+`aipb playbook new [<name>] --case <dir>` and `aipb playbook render --case <dir>` SHALL read a case folder: `<dir>/values.env` (with the `# concept: <path>` line naming its concept) and `<dir>/README.md` (why, the person's decisions, the window, links).
 The plan's name defaults to the folder's name without a `YYYYMMDD-HHMM_` prefix.
 The agreement is the digest of the three files in the order concept, values, readme, with their paths, plus the include entries after them (a pair without a README and without includes digests as before); an edit of the README withdraws the agreement and `show` names it; `result.md`, written after the work, is not part of it.
 `show` and `render` print the README above the expanded plan and the paths of all agreed files with their sha256 below.

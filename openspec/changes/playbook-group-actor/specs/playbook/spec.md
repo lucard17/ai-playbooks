@@ -9,12 +9,12 @@ A step with one name SHALL behave, and a playbook without a list SHALL digest, e
 A step with a list SHALL have one holder — the performer whose `start` the journal records first — and only the holder SHALL mark it.
 
 #### Scenario: either of two performers starts
-- **WHEN** step 2 has `who: ai-most, devops` and `devops` runs `aia playbook start <name> 2`
+- **WHEN** step 2 has `who: ai-most, devops` and `devops` runs `aipb playbook start <name> 2`
 - **THEN** the step starts, the journal names `devops`, and a later `start` by `ai-most` is refused naming `devops`
 Test: `tests/test_plan_blocks_run.py` (Group)
 
 ### Requirement: A started step can be taken over
-`aia playbook take <name> <n> --why "<…>"` SHALL let another listed performer take a started or rolling-back step (a Confirm step then needs the person's go again; a waiting, done, stopped or skipped step is refused): the journal records `from`, `by` and `why`, the previous owner's later marks are refused, and the previous owner and the curator are told.
+`aipb playbook take <name> <n> --why "<…>"` SHALL let another listed performer take a started or rolling-back step (a Confirm step then needs the person's go again; a waiting, done, stopped or skipped step is refused): the journal records `from`, `by` and `why`, the previous owner's later marks are refused, and the previous owner and the curator are told.
 The agreement is untouched.
 
 #### Scenario: the owner is gone

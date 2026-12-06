@@ -36,7 +36,7 @@ The journal append and the check become one step under a lock (`flock` on the pl
 The same lock covers `take` against the holder's `done`.
 
 ### Handing over
-`aia playbook take <name> <n> --why "<…>"` by another listed performer, on a step that is **started or in rollback** (decided 04.12 — a holder that died in the middle of a dangerous action is exactly the case).
+`aipb playbook take <name> <n> --why "<…>"` by another listed performer, on a step that is **started or in rollback** (decided 04.12 — a holder that died in the middle of a dangerous action is exactly the case).
 Journal: `{ev: take, step, from, by, why, sha, sfp}` (it carries the step digest like every mark, so it survives a re-agreement).
 After it the previous holder's marks are refused ("step n is now <by>'s"); the new holder repeats nothing blindly: the notice to the previous holder says to stop at once, and the new holder first checks what was already done (a step's `require` / `ensure` are the way).
 The watch timer restarts at the take.
