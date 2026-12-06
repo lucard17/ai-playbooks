@@ -7,8 +7,8 @@ from contextlib import redirect_stderr, redirect_stdout
 
 from helpers import SID, Isolated  # noqa: F401
 
-from aia import plan as cli
-from aia import plan_store as ps
+from aipb import plan as cli
+from aipb import plan_store as ps
 from test_plan import EXAMPLE, PlanWorld, aia
 from test_plan_blocks import BLOCKS
 
@@ -19,11 +19,11 @@ RUN = BLOCKS.replace("ops-curator", "ai-most").replace("who:     ops", "who:    
 class Run(PlanWorld):
     def setUp(self):
         super().setUp()
-        os.environ["AIA_AIMOST"] = "-"
+        os.environ["AIPB_AIMOST"] = "-"
         ps.write("move", RUN)
 
     def agree(self, name="move"):
-        return cli.handle_prompt({"session_id": "human", "prompt": "/agree %s" % name, "cwd": self.project})
+        return cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
 
     def marks(self, name="move"):
         return cli.load(name)[3]["marks"]
@@ -36,10 +36,10 @@ class Run(PlanWorld):
         self.assertEqual(rc, 0, err)
 
     def go(self, step):
-        return cli.handle_prompt({"session_id": "human", "prompt": "/agree move %s" % step, "cwd": self.project})
+        return cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree move %s" % step, "cwd": self.project})
 
     def test_check_and_agree(self):
-        self.assertEqual(cli.problems(__import__("aia.config", fromlist=["x"]).load(), "move"), [])
+        self.assertEqual(cli.problems(__import__("aipb.config", fromlist=["x"]).load(), "move"), [])
         self.assertIn("agreed move", self.agree())
 
     def test_condition_no_skips_its_branch(self):
@@ -85,7 +85,7 @@ class Run(PlanWorld):
                                      "  who:     ai-plan", "if carried: is the window now?\n  who:     alice"))
         self.agree()
         self.do("preflight")
-        out = cli.handle_prompt({"session_id": "human", "prompt": "/agree move carried no", "cwd": self.project})
+        out = cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree move carried no", "cwd": self.project})
         self.assertIn("carried decided no", out)
         self.assertEqual(self.marks()["carry-opt"], "skip")
 
@@ -111,7 +111,7 @@ class Run(PlanWorld):
         # no bridge and no live actor: nowhere to say it — not recorded as notified (the next round retries), but logged
         notes = [(r["what"], r["step"]) for r in ps.journal("move") if r.get("ev") == "notified"]
         self.assertNotIn(("recovered", "switch-back"), notes)
-        self.assertIn("move step switch-back recovered: not delivered", self.read(os.path.join(self.tmp, "state", "plan.log")))
+        self.assertIn("move step switch-back recovered: not delivered", self.read(os.path.join(self.tmp, "state", "playbook.log")))
 
     def test_loop_steps_each_and_after_waits_for_all(self):
         self.agree()
@@ -185,7 +185,7 @@ GATEWAYS=gw-1 gw-2
 class Pair(PlanWorld):
     def setUp(self):
         super().setUp()
-        os.environ["AIA_AIMOST"] = "-"
+        os.environ["AIPB_AIMOST"] = "-"
         self.concept = os.path.join(self.tmp, "repo", "host-works", "app-move.md")
         self.values = os.path.join(self.tmp, "repo", "environments", "app-to-b.env")
         self.write(self.concept, CONCEPT)
@@ -221,7 +221,7 @@ class Pair(PlanWorld):
         self.new()
         self.new("app-back", back)
         for n in ("app-to-b", "app-back"):
-            self.assertIn("agreed %s" % n, cli.handle_prompt({"session_id": "h", "prompt": "/agree " + n,
+            self.assertIn("agreed %s" % n, cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + n,
                                                                "cwd": self.project}))
             self.assertTrue(cli.load(n)[3]["current"])
         self.write(self.concept, CONCEPT.replace("mover verify", "mover verify --strict"))
@@ -256,7 +256,7 @@ class Pair(PlanWorld):
         self.assertIn("preflight — ensure: `mover verify` exits 0", out)
 
     def test_render_needs_no_local_state(self):
-        data = os.environ["AIA_DATA_DIR"]
+        data = os.environ["AIPB_DATA_DIR"]
         rc, out, err = aia("render", "--concept", self.concept, "--values", self.values)
         self.assertEqual(rc, 0, err)
         self.assertIn("rsync /opt/app from host-a to host-b", out)
@@ -312,7 +312,7 @@ class Case(PlanWorld):
 
     def setUp(self):
         super().setUp()
-        os.environ["AIA_AIMOST"] = "-"
+        os.environ["AIPB_AIMOST"] = "-"
         self.repo = os.path.join(self.tmp, "repo")
         import subprocess
         subprocess.run(["git", "init", "-q", self.repo], check=True)
@@ -336,7 +336,7 @@ class Case(PlanWorld):
         with open(path, "w") as f:
             f.write("#!/bin/sh\ncat > /dev/null\nexit 0\n")
         os.chmod(path, 0o755)
-        os.environ["AIA_AIMOST"] = path
+        os.environ["AIPB_AIMOST"] = path
         aia("new", "--case", self.case)
         self.as_("ai-plan")
         rc, _, err = aia("ask", "app-to-b")
@@ -345,7 +345,7 @@ class Case(PlanWorld):
 
     def test_the_readme_is_agreed_too_and_result_is_not(self):
         aia("new", "--case", self.case)
-        self.assertIn("agreed app-to-b", cli.handle_prompt({"session_id": "h", "prompt": "/agree app-to-b",
+        self.assertIn("agreed app-to-b", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b",
                                                              "cwd": self.project}))
         self.write(os.path.join(self.case, "result.md"), "done at 19:12\n")
         self.assertTrue(cli.load("app-to-b")[3]["current"])
@@ -373,10 +373,10 @@ class Case(PlanWorld):
         self.assertIn("| readme | `work-plans/runs/20261130-1900_app-to-b/README.md` |", out)
 
     def test_a_pair_without_readme_digests_as_before(self):
-        from aia import plan_source
+        from aipb import plan_source
         src = {"concept": "/c", "values": "/v"}
         shas = {"concept": "a", "values": "b"}
-        from aia import plan_format
+        from aipb import plan_format
         self.assertEqual(plan_source.digest(src, shas), plan_format.sha("concept\t/c\ta\nvalues\t/v\tb\n"))
 
 
@@ -392,11 +392,11 @@ class CaseFolder(Case):
 
     def agree(self):
         aia("new", "--case", self.case)
-        self.assertIn("agreed app-to-b", cli.handle_prompt({"session_id": "h", "prompt": "/agree app-to-b",
+        self.assertIn("agreed app-to-b", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b",
                                                              "cwd": self.project}))
 
     def test_a_folder_file_is_a_key_and_an_edit_withdraws_the_agreement(self):
-        from aia import plan_source
+        from aipb import plan_source
         self.agree()
         self.assertIn("file:scripts/move.sh", plan_source.keys(ps.source("app-to-b")))
         self.assertTrue(cli.load("app-to-b")[3]["current"])
@@ -416,7 +416,7 @@ class CaseFolder(Case):
         self.assertIn("is no longer part of the plan", aia("show", "app-to-b")[1])
 
     def test_the_ignore_list_and_result_stay_out(self):
-        from aia import plan_source
+        from aipb import plan_source
         self.agree()
         for rel in ("result.md", "run.log", "scripts/.move.sh.swp", "scripts/move.sh~", ".DS_Store",
                     "__pycache__/x.pyc", ".git/HEAD", "scripts/m.pyc"):
@@ -441,7 +441,7 @@ class CaseFolder(Case):
         self.assertEqual(aia("show", "app-to-b")[0], 0)  # a binary file is hashed, not a decode error
 
     def test_the_folder_path_stays_out_of_the_entries(self):
-        from aia import plan_format, plan_source
+        from aipb import plan_format, plan_source
         aia("new", "--case", self.case)
         src = ps.source("app-to-b")
         shas = plan_source.files(src)
@@ -451,7 +451,7 @@ class CaseFolder(Case):
         self.assertEqual(plan_source.digest(src, shas), want)
 
     def test_a_folder_without_extra_files_keeps_the_old_digest(self):
-        from aia import plan_format, plan_source
+        from aipb import plan_format, plan_source
         os.unlink(self.script)
         os.rmdir(os.path.dirname(self.script))
         aia("new", "--case", self.case)
@@ -510,7 +510,7 @@ class ConceptFolder(PlanWorld):
 
     def setUp(self):
         super().setUp()
-        os.environ["AIA_AIMOST"] = "-"
+        os.environ["AIPB_AIMOST"] = "-"
         import subprocess
         self.repo = os.path.join(self.tmp, "repo")
         subprocess.run(["git", "init", "-q", self.repo], check=True)
@@ -533,12 +533,12 @@ class ConceptFolder(PlanWorld):
         for n in names or ("app-to-b", "app-back"):
             case = self.to_b if n == "app-to-b" else self.back
             self.assertEqual(aia("new", "--case", case)[0], 0)
-            self.assertIn("agreed %s" % n, cli.handle_prompt({"session_id": "h", "prompt": "/agree " + n,
+            self.assertIn("agreed %s" % n, cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + n,
                                                                "cwd": self.project}))
             self.assertTrue(cli.load(n)[3]["current"])
 
     def entries(self, name="app-to-b"):
-        from aia import plan_source
+        from aipb import plan_source
         return [k for k in plan_source.keys(ps.source(name)) if k.startswith("concept-file:")]
 
     def test_a_script_edit_withdraws_every_case(self):
@@ -576,7 +576,7 @@ class ConceptFolder(PlanWorld):
         self.assertTrue(cli.load("app-to-b")[3]["current"])
 
     def test_an_include_is_listed_once_as_the_include(self):
-        from aia import plan_source
+        from aipb import plan_source
         self.write(self.concept, CONCEPT_INC.replace("work-plans/preflight", "work-plans/move/preflight"))
         self.write(os.path.join(self.dir, "preflight-access.md"), FRAGMENT)
         self.write(os.path.join(self.to_b, "values.env"),
@@ -637,7 +637,7 @@ class ConceptFolder(PlanWorld):
         self.assertNotIn("WARNING", err)
 
     def test_a_folder_with_only_plan_md_and_runs_keeps_the_old_digest(self):
-        from aia import plan_format, plan_source
+        from aipb import plan_format, plan_source
         os.unlink(self.script)
         os.rmdir(os.path.dirname(self.script))
         aia("new", "--case", self.to_b)
@@ -649,7 +649,7 @@ class ConceptFolder(PlanWorld):
                 src["concept"], shas["concept"], src["values"], shas["values"], src["readme"], shas["readme"])))
 
     def test_the_digest_entry_is_after_the_case_files_and_without_the_folder_path(self):
-        from aia import plan_format, plan_source
+        from aipb import plan_format, plan_source
         self.write(os.path.join(self.to_b, "notes.txt"), "n\n")
         aia("new", "--case", self.to_b)
         src = ps.source("app-to-b")
@@ -689,7 +689,7 @@ class ConceptFolder(PlanWorld):
         self.assertIn("not agreed: concept-file:scripts/run.sh", aia("show", "app-to-b")[1])
 
     def test_nothing_is_listed_twice(self):
-        from aia import plan_source
+        from aipb import plan_source
         # a pair: values and concept in the concept folder
         values = os.path.join(self.dir, "values.env")
         self.write(values, VALUES)
@@ -714,7 +714,7 @@ class ConceptFolder(PlanWorld):
         self.assertEqual([k for k in src if k.startswith("concept-file:")], ["concept-file:scripts/move.sh"])
 
     def listed(self):
-        from aia import plan_source
+        from aipb import plan_source
         src = plan_source.with_concept_folder({"concept": self.concept, "values": os.path.join(self.dir, "v.env")})
         return [k for k in src if k.startswith("concept-file:")]
 
@@ -745,7 +745,7 @@ class ConceptFolder(PlanWorld):
 
     def test_a_fifo_does_not_hang_or_enter_the_agreement(self):
         import threading
-        from aia import plan_source
+        from aipb import plan_source
         os.mkfifo(os.path.join(self.dir, "scripts", "pipe"))
         self.write(os.path.join(self.dir, "v.env"), VALUES)
         res = []
@@ -776,7 +776,7 @@ class ConceptFolder(PlanWorld):
     def test_the_walk_is_bounded_and_the_hash_reads_in_chunks(self):
         import hashlib
         from unittest import mock
-        from aia import plan_source
+        from aipb import plan_source
         for i in range(500):
             self.write(os.path.join(self.dir, "many", "f%03d.txt" % i), "x\n")
         seen = []
@@ -784,7 +784,7 @@ class ConceptFolder(PlanWorld):
         def counting(p, *a, **k):
             seen.append(p)
             return real(p, *a, **k)
-        with mock.patch("aia.plan_source.os.lstat", counting):
+        with mock.patch("aipb.plan_source.os.lstat", counting):
             got = plan_source.folder_files(self.dir, plan_source.CONCEPT_BASE_FILES, ("runs",), concept=self.concept)
         self.assertEqual(len(got), plan_source.MAX_FILES + 1)
         self.assertLess(len(seen), 2 * plan_source.MAX_FILES)
@@ -802,7 +802,7 @@ class ConceptFolder(PlanWorld):
         def fake_open(p, mode="r", *a, **k):
             f = real_open(p, mode, *a, **k)
             return Spy(f) if p == big else f
-        with mock.patch("aia.plan_source.open", fake_open, create=True):
+        with mock.patch("aipb.plan_source.open", fake_open, create=True):
             out = plan_source.files({"file:big": big})["file:big"]
         self.assertEqual(out.split("\t")[0], hashlib.sha256(data).hexdigest())
         self.assertNotIn(-1, sizes)
@@ -947,7 +947,7 @@ class Include(PlanWorld):
 
     def setUp(self):
         super().setUp()
-        os.environ["AIA_AIMOST"] = "-"
+        os.environ["AIPB_AIMOST"] = "-"
         self.repo = os.path.join(self.tmp, "repo")
         import subprocess
         subprocess.run(["git", "init", "-q", self.repo], check=True)
@@ -984,7 +984,7 @@ class Include(PlanWorld):
 
     def test_editing_the_fragment_withdraws_the_agreement(self):
         aia("new", "--case", self.case)
-        self.assertIn("agreed app-move", cli.handle_prompt({"session_id": "h", "prompt": "/agree app-move",
+        self.assertIn("agreed app-move", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-move",
                                                              "cwd": self.project}))
         self.write(self.frag, FRAGMENT + "\nstep extra\n  who:     ai-plan\n  ensure   `x` exits 0\n  else     stop\n")
         out = aia("show", "app-move")[1]
@@ -1021,7 +1021,7 @@ class Include(PlanWorld):
         return case
 
     def test_a_plan_without_includes_digests_exactly_as_before(self):
-        from aia import plan_format, plan_source
+        from aipb import plan_format, plan_source
         self.plain()
         src = ps.source("app-plain")
         self.assertEqual(plan_source.keys(src), ("concept", "values", "readme"))  # no directive — no include keys
@@ -1033,7 +1033,7 @@ class Include(PlanWorld):
 
     def test_a_fragment_named_after_the_agreement_is_new(self):
         self.plain()
-        self.assertIn("agreed app-plain", cli.handle_prompt({"session_id": "h", "prompt": "/agree app-plain",
+        self.assertIn("agreed app-plain", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-plain",
                                                                "cwd": self.project}))
         self.write(os.path.join(self.work, "app-move-plain.md"), CONCEPT_INC)  # the directive appears afterwards
         self.assertIn("include:work-plans/preflight-access.md %s is new since the agreement" % self.frag,
@@ -1053,47 +1053,6 @@ class Include(PlanWorld):
             self.assertIn("| include:%s | `%s` |" % (frag, frag), out)
         finally:
             os.chdir(here)
-
-
-class Alias(Isolated):
-    """For one release the old spellings work and print a notice naming the new one (change playbook-command)."""
-
-    def top(self, *argv):
-        from aia import cli as top
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            rc = top.main(list(argv))
-        return rc, out.getvalue(), err.getvalue()
-
-    def test_aia_plan_and_aia_playbook_agree(self):
-        rc1, out1, err1 = self.top("plan", "show", "ghost")
-        rc2, out2, err2 = self.top("playbook", "show", "ghost")
-        self.assertEqual((rc1, out1), (rc2, out2))
-        self.assertEqual(rc1, 1)
-        self.assertIn("aia playbook", err2)  # the tool's own text names the primary spelling
-        self.assertIn("deprecated", err1)
-        self.assertIn("aia playbook", err1)
-        self.assertNotIn("deprecated", err2)
-
-    def test_help_names_the_primary_spelling(self):
-        _, out, _ = self.top()
-        self.assertIn("aia playbook", out)
-
-    def test_plan_config_keys_are_a_fallback(self):
-        self.config({"plan": {"people": ["alice"], "actors": ["ai-plan", "ai-most", "devops"]}}, user=True)
-        ps.write("delivery", EXAMPLE)
-        rc, out, err = aia("check", "delivery")
-        self.assertEqual(rc, 0, err)
-        self.assertIn("plan.people", err)  # the notice names the new key
-        self.assertIn("playbook.people", err)
-
-    def test_playbook_wins_over_plan(self):
-        self.config({"plan": {"people": ["alice"], "actors": ["ai-plan", "ai-most", "devops"]},
-                     "playbook": {"people": ["bob"], "actors": ["ai-plan", "ai-most", "devops"]}}, user=True)
-        ps.write("delivery", EXAMPLE)
-        rc, _, err = aia("check", "delivery")
-        self.assertEqual(rc, 1)
-        self.assertIn("alice", err)  # bob is the person, so alice names an unknown actor
 
 
 if __name__ == "__main__":

@@ -1,0 +1,205 @@
+"""The only door to the outside: the ai-most CLI (`aimost`). No other tool, no other package of the session layer.
+
+Every function is one `aimost` call. `aimost` is optional at runtime: absent (or `playbook.bridge: false`) — each call
+says "no" (`put` is False, `post` is None), the caller logs a clear line and the step waits (a notice not delivered is
+not recorded, so the next pass of `aipb playbook watch` tries again).
+
+What ai-most has today:
+
+  aimost inbox put <actor> <text> --from ai-playbooks --kind message   deliver to an actor; ai-most wakes it (no --via)
+  aimost inbox follow <role> <thread> · aimost inbox mode <role> <mode> · aimost inbox name [<sid>]
+  aimost post [--thread <id> | --new-thread | --channel dm] <text>      chat posts, as the bot of AIMOST_ROLE
+  aimost confirm --spec - [--timeout N]                                  the person's button; exit 0 yes, 1 no, 2 no answer
+
+What it says about roles (decided with ai-most, spec PR 159) — read-only, no temporary wakes from here:
+
+  aimost inbox known <role>... --json   per role: inbox, in_registry, relaunch (with the install default), adapter,
+                                        has_resume_session (null if unknown), wakes_closed (in the registry + relaunch=on +
+                                        a session to resume). Exit 0 — all wakes_closed, 1 — not all, 2 — call error.
+  `roles()` turns it into {name: Role}. Where ai-most cannot tell (no `aimost`, no such subcommand — exit 2 without a
+  JSON answer) it returns None and ONE line, "ai-most cannot tell whether actors can be woken", goes to `NOTES`:
+  a warning, never a failure. A role with no inbox and not in the registry does not exist (the check fails); one that
+  exists but is not `wakes_closed` passes with a warning naming ai-most's own text.
+
+Two more gaps, assumed contracts, same rule (a missing subcommand is "unknown", never a failure):
+
+  alive(name)   — `aimost inbox alive <name>`: exit 0 — a live session answers to it, 1 — none. Unknown counts as "not
+                  alive": a step of several performers goes to the first listed one, a stop notice is not sent to a
+                  previous holder (the curator is told anyway).
+  post identity — a post needs a role; the timer and the prompt hook run in no session, so they post as the
+                  `playbook.bot` role (`AIMOST_ROLE`), unless a session or `AIMOST_ROLE` already speaks.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from typing import Dict, List, Optional
+
+from . import state
+
+NOTES: List[str] = []  # one-line remarks (once per process each); the CLI prints the ones that matter to the person
+_noted: Dict[str, str] = {}
+
+
+def _note(key: str, line: str) -> None:
+    if key not in _noted:
+        _noted[key] = line
+        NOTES.append(line)
+        state.log("playbook", line)
+
+
+def reset_notes() -> None:
+    """Forget the remarks made so far (a long-lived process, and tests)."""
+    NOTES.clear()
+    _noted.clear()
+
+
+def note(key: str) -> str:
+    """The remark of `key` ("known", "alive") if it was made in this process, else ""."""
+    return _noted.get(key, "")
+
+
+def aimost() -> str:
+    """Path of the ai-most CLI, or "" — `AIPB_AIMOST=-` means "no bridge" (tests, or to opt out)."""
+    v = os.environ.get("AIPB_AIMOST")
+    if v == "-":
+        return ""
+    return v or shutil.which("aimost") or ""
+
+
+def path(cfg: dict) -> str:
+    """`aimost`, or "" — `playbook.bridge: false` keeps playbooks off the chat altogether."""
+    if (cfg.get("playbook") or {}).get("bridge", True) is False:
+        return ""
+    return aimost()
+
+
+def run(args: List[str], timeout: float = 20, text: Optional[str] = None, env: Optional[dict] = None,
+        exe: str = "") -> Optional[subprocess.CompletedProcess]:
+    exe = exe or aimost()
+    if not exe:
+        return None
+    try:
+        return subprocess.run([exe] + args, input=text, stdin=None if text is not None else subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=timeout, env=env)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _unsupported(p: Optional[subprocess.CompletedProcess]) -> bool:
+    return p is None or p.returncode not in (0, 1)
+
+
+class Role:
+    """What ai-most says about one actor."""
+
+    def __init__(self, name: str, data: dict):
+        self.name = name
+        self.exists = bool(data.get("inbox")) or bool(data.get("in_registry"))
+        self.wakes_closed = bool(data.get("wakes_closed"))
+        self.relaunch = str(data.get("relaunch") if data.get("relaunch") is not None else "?")
+        text = next((data[k] for k in ("text", "message", "hint", "reason") if isinstance(data.get(k), str) and data[k]), "")
+        self.text = text.strip() or "%s will not be woken when closed: relaunch=%s — `aimost wake add %s --relaunch on`" % (
+            name, self.relaunch, name)
+
+
+def _entries(data) -> Dict[str, dict]:
+    if isinstance(data, dict) and isinstance(data.get("roles"), (list, dict)):
+        data = data["roles"]
+    if isinstance(data, dict):
+        return {k: v for k, v in data.items() if isinstance(v, dict)}
+    if isinstance(data, list):
+        return {e.get("role") or e.get("name"): e for e in data if isinstance(e, dict) and (e.get("role") or e.get("name"))}
+    return {}
+
+
+def roles(cfg: dict, names: List[str]) -> Optional[Dict[str, Role]]:
+    """`aimost inbox known <names> --json` as {name: Role}; None — ai-most cannot tell (and `NOTES` says so once)."""
+    unknown = ("ai-most cannot tell whether actors can be woken (no `aimost inbox known`): actor names outside "
+               "playbook.actors and the role files are taken as known")
+    exe = path(cfg)
+    if not exe or not names:
+        return None  # no aimost at all: nothing can deliver anyway, and delivery says so where it fails
+    p = run(["inbox", "known"] + list(names) + ["--json"], exe=exe)
+    if p is None or p.returncode not in (0, 1):
+        _note("known", unknown)
+        return None
+    try:
+        got = _entries(json.loads(p.stdout or ""))
+    except ValueError:
+        _note("known", unknown)
+        return None
+    return {n: Role(n, got[n]) for n in names if n in got}
+
+
+def alive(cfg: dict, name: str) -> bool:
+    """Does a live session answer to this name? Unknown (no `inbox alive`) is False — see the module doc."""
+    exe = path(cfg)
+    p = run(["inbox", "alive", name], exe=exe) if exe else None
+    if _unsupported(p):
+        _note("alive", "aimost cannot say whether a session is alive (no `inbox alive`): a step of several performers "
+                       "goes to the first listed one")
+        return False
+    return p.returncode == 0
+
+
+def own_name(sid: str) -> str:
+    """The calling session's name for ai-most (its role); "" — unknown (the caller falls back to the transcript)."""
+    p = run(["inbox", "name", sid]) if sid else None
+    return (p.stdout or "").strip() if p is not None and p.returncode == 0 else ""
+
+
+def post_env(cfg: dict) -> dict:
+    """The environment of a post: a session posts as itself; the timer and the hook (no session) as `playbook.bot`."""
+    env: Dict[str, str] = dict(os.environ)
+    if env.get("AIMOST_ROLE"):
+        return env
+    sid = env.get("CLAUDE_CODE_SESSION_ID", "")
+    if sid and own_name(sid):
+        return env
+    bot = (cfg.get("playbook") or {}).get("bot") or "ai-playbooks"
+    env["AIMOST_ROLE"] = bot
+    return env
+
+
+def put(cfg: dict, actor: str, text: str) -> bool:
+    """Deliver `text` to the actor's inbox; ai-most wakes the actor (a live idle session is nudged, a closed one is
+    resumed only if its registry entry says so — otherwise the owner is told "nobody to wake"). No `--via`."""
+    exe = path(cfg)
+    p = run(["inbox", "put", actor, text, "--from", "ai-playbooks", "--kind", "message"], exe=exe) if exe else None
+    return p is not None and p.returncode == 0
+
+
+def follow(cfg: dict, role: str, thread: str) -> None:
+    exe = path(cfg)
+    if exe:
+        run(["inbox", "follow", role, thread], exe=exe)
+
+
+def set_mode(cfg: dict, role: str, mode: str) -> None:
+    exe = path(cfg)
+    if exe:
+        run(["inbox", "mode", role, mode], exe=exe)
+
+
+def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30
+         ) -> Optional[subprocess.CompletedProcess]:
+    """A chat post: into a thread, as a new thread, or as a direct message to the person."""
+    exe = path(cfg)
+    if not exe:
+        return None
+    where = ["--new-thread"] if new_thread else ["--thread", thread] if thread else ["--channel", "dm"]
+    return run(["post"] + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
+
+
+def confirm(cfg: dict, spec_json: str, timeout: Optional[float] = None, wait: float = 3600
+            ) -> Optional[subprocess.CompletedProcess]:
+    """The person's button. Exit code: 0 yes, 1 no, 2 no answer in time. `timeout` is passed on as `--timeout`."""
+    exe = path(cfg)
+    if not exe:
+        return None
+    args = ["confirm", "--spec", "-"] + (["--timeout", "%d" % timeout] if timeout else [])
+    return run(args, timeout=wait, text=spec_json, env=post_env(cfg), exe=exe)

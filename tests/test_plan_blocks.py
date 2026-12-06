@@ -2,7 +2,7 @@
 
 import unittest
 
-from aia import plan_blocks, plan_format
+from aipb import plan_blocks, plan_format
 
 BLOCKS = """# Plan: move the app from host-a to host-b
 Goal: the app runs on host-b; nothing points to 203.0.113.1

@@ -1,14 +1,13 @@
 """playbook surface (change playbook-command) — the person's command in the UserPromptSubmit hook.
 
-`/playbook agree …` is the primary spelling and must apply identically to `/agree …`; the alias keeps working for one
-release and its answer names the new spelling. The hook never claims `/playbook free` — it is the skill's word."""
+`/playbook agree …` is the person's command; the hook never claims `/playbook free` — it is the skill's word."""
 
 import os
 import unittest
 
-from aia import plan as cli
-from aia import plan_store as ps
-from test_plan import EXAMPLE, PlanWorld
+from aipb import plan as cli
+from aipb import plan_store as ps
+from test_plan import PlanWorld
 from test_plan_blocks import BLOCKS
 
 RUN = BLOCKS.replace("ops-curator", "ai-most").replace("who:     ops", "who:     ai-plan")
@@ -27,29 +26,13 @@ class Prompt(PlanWorld):
         self.assertTrue(out.startswith("⚙️ /playbook agree: agreed delivery @"), out)
         self.assertEqual(self.agree_records(), [("approve", "alice", "terminal", cli.load("delivery")[2])])
 
-    def test_the_alias_journals_identically(self):
-        out = self.prompt("/agree delivery")
-        self.assertTrue(out.startswith("⚙️ /agree: agreed delivery @"), out)
-        old = self.agree_records()
-        ps.write("delivery2", EXAMPLE)
-        self.prompt("/playbook agree delivery2")
-        new = self.agree_records("delivery2")
-        self.assertEqual([(e, b, v) for e, b, v, _ in new], [(e, b, v) for e, b, v, _ in old])
-        self.assertEqual(new[0][3], cli.load("delivery2")[2])
-
-    def test_the_alias_names_the_new_spelling(self):
-        out = self.prompt("/agree delivery")
-        self.assertIn("/agree is deprecated", out)  # the notice names the primary command…
-        self.assertIn("/playbook agree", out)
-        self.assertNotIn("deprecated", self.prompt("/playbook agree delivery"))
-
     def test_the_prefixed_form(self):
-        self.assertTrue(self.prompt("/ai-most-agents:playbook agree delivery").startswith("⚙️ /playbook agree:"))
+        self.assertTrue(self.prompt("/ai-playbooks:playbook agree delivery").startswith("⚙️ /playbook agree:"))
 
     def test_a_bare_playbook_owned_by_the_project_is_not_ours(self):
         self.write(os.path.join(self.project, ".claude", "commands", "playbook.md"), "ours\n")
         self.assertIsNone(self.prompt("/playbook agree delivery"))
-        self.assertTrue(self.prompt("/ai-most-agents:playbook agree delivery").startswith("⚙️ /playbook agree:"))
+        self.assertTrue(self.prompt("/ai-playbooks:playbook agree delivery").startswith("⚙️ /playbook agree:"))
 
     def test_free_is_not_the_hook(self):
         self.assertIsNone(self.prompt("/playbook free"))
@@ -63,7 +46,7 @@ class Blocks(Prompt):
 
     def setUp(self):
         super().setUp()
-        os.environ["AIA_AIMOST"] = "-"
+        os.environ["AIPB_AIMOST"] = "-"
         ps.write("move", RUN)
 
     def marks(self):

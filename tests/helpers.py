@@ -1,0 +1,196 @@
+"""Test isolation and a fake `aimost`: every test gets its own state, config, transcripts and /proc.
+
+The fake ai-most CLI is a script driven by <tmp>/aimost.json (see `Isolated.aimost`): every call that does something is
+appended to <tmp>/bridge.log as the line the tool sent (`inbox put devops <text> …`, `confirm --spec -` followed by the
+spec); the read-only questions (`inbox name|known|alive`) go to <tmp>/queries instead.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import textwrap
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "src")
+if SRC not in sys.path:
+    sys.path.insert(0, SRC)
+
+FAKE_AIMOST = textwrap.dedent('''\
+    #!/usr/bin/env python3
+    import json, os, sys
+    T = os.environ["AIPB_TEST_DIR"]
+    args = sys.argv[1:]
+    conf = json.load(open(os.path.join(T, "aimost.json")))
+    def log(name, text):
+        with open(os.path.join(T, name), "a") as f:
+            f.write(text)
+    if args[:2] == ["inbox", "name"]:
+        log("queries", " ".join(args) + "\\n")
+        name = conf.get("names", {}).get(args[2] if len(args) > 2 else "")
+        if name is None:
+            sys.exit(1)
+        print(name); sys.exit(0)
+    if args[:2] == ["inbox", "alive"]:
+        log("queries", " ".join(args) + "\\n")
+        if conf.get("alive") is None:
+            print("aimost inbox: error: invalid choice: 'alive'", file=sys.stderr); sys.exit(2)
+        sys.exit(0 if args[2] in conf["alive"] else 1)
+    if args[:2] == ["inbox", "known"]:
+        log("queries", " ".join(args) + "\\n")
+        known = conf.get("known")  # None — a build without the subcommand
+        if known is None:
+            print("aimost inbox: error: invalid choice: 'known'", file=sys.stderr); sys.exit(2)
+        if known == "error":
+            print(json.dumps({"error": "boom"})); sys.exit(2)
+        roles = [a for a in args[2:] if not a.startswith("--")]
+        out = {}
+        for r in roles:
+            e = known.get(r, {"inbox": False, "in_registry": False, "relaunch": "off", "wakes_closed": False})
+            out[r] = e
+        print(json.dumps({"roles": out}) if conf.get("shape") != "list" else json.dumps(
+            [dict(v, role=k) for k, v in out.items()]))
+        sys.exit(0 if all(v.get("wakes_closed") for v in out.values()) else 1)
+    log("bridge.log", " ".join(args) + "\\n")
+    if args[:1] == ["confirm"]:
+        log("bridge.log", sys.stdin.read() + "\\n")
+    if args[:2] == ["post", "--new-thread"]:
+        print("posted abcdefghijklmnopqrstuvwxyz")
+    log("envs", json.dumps({"AIMOST_ROLE": os.environ.get("AIMOST_ROLE")}) + "\\n")
+    sys.exit(conf.get("rc", 0))
+''')
+
+SID = "11111111-2222-3333-4444-555555555555"
+
+
+class Isolated(unittest.TestCase):
+    """Temp dir with state, config, projects and /proc; a fake `aimost`; helpers."""
+
+    ENV_KEYS = ("AIPB_STATE_DIR", "AIPB_DATA_DIR", "AIPB_CONFIG_HOME", "AIPB_PROJECTS", "AIPB_PROC", "AIPB_TEST_DIR",
+                "AIPB_AIMOST", "AIPB_NOW", "AIPB_LEGACY_DATA", "AIPB_LEGACY_CONFIG", "AIMOST_ROLE", "CLAUDE_PROJECT_DIR",
+                "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME",
+                "AIA_DATA_DIR", "AIA_CONFIG_HOME")
+
+    def setUp(self):
+        # on macOS the temp dir sits under /var, a symlink to /private/var: build every expectation from the resolved one
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="aipb-test-"))
+        self._env = {k: os.environ.get(k) for k in self.ENV_KEYS}
+        for k in self.ENV_KEYS:
+            os.environ.pop(k, None)
+        self.project = os.path.join(self.tmp, "project")
+        os.makedirs(self.project)
+        for d in ("state", "config", "projects/p", "proc"):
+            os.makedirs(os.path.join(self.tmp, d), exist_ok=True)
+        os.environ.update({
+            "AIPB_TEST_DIR": self.tmp,
+            "AIPB_STATE_DIR": os.path.join(self.tmp, "state"),
+            "AIPB_DATA_DIR": os.path.join(self.tmp, "data"),
+            "AIPB_CONFIG_HOME": os.path.join(self.tmp, "config"),
+            "AIPB_PROJECTS": os.path.join(self.tmp, "projects"),
+            "AIPB_PROC": os.path.join(self.tmp, "proc"),
+            "AIPB_LEGACY_DATA": os.path.join(self.tmp, "legacy-data"),      # never the machine's own old state
+            "AIPB_LEGACY_CONFIG": os.path.join(self.tmp, "legacy-config.json"),
+            "CLAUDE_PROJECT_DIR": self.project,
+            "AIPB_AIMOST": "-",  # no bridge unless a test installs the fake with `self.aimost()`
+        })
+        # never the machine's own ~/.claude/agents: a role file there would make an actor known
+        self.config({"playbook": {"agent_dirs": ["{project}/.claude/agents"]}}, user=True)
+        self.aimost_path = os.path.join(self.tmp, "aimost")
+        with open(self.aimost_path, "w") as f:
+            f.write(FAKE_AIMOST)
+        os.chmod(self.aimost_path, 0o755)
+        self.aimost_conf = {}
+        self._save_aimost()
+        from aipb import bridge
+        bridge.reset_notes()
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    # the fake aimost
+    def _save_aimost(self):
+        with open(os.path.join(self.tmp, "aimost.json"), "w") as f:
+            json.dump(self.aimost_conf, f)
+
+    def aimost(self, rc: int = 0, **conf) -> str:
+        """Install the fake `aimost` (exit code `rc` for what it is asked to do); conf: names {sid: name}, alive [names] or
+        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape "list"."""
+        self.aimost_conf = dict(conf, rc=rc)
+        self._save_aimost()
+        os.environ["AIPB_AIMOST"] = self.aimost_path
+        return os.path.join(self.tmp, "bridge.log")
+
+    def sent(self) -> str:
+        path = os.path.join(self.tmp, "bridge.log")
+        return self.read(path) if os.path.exists(path) else ""
+
+    def queries(self) -> str:
+        path = os.path.join(self.tmp, "queries")
+        return self.read(path) if os.path.exists(path) else ""
+
+    def config(self, data: dict, user: bool = False):
+        path = os.path.join(self.tmp, "config", "config.json") if user else os.path.join(
+            self.project, ".claude", "ai-playbooks.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        old = {}
+        if os.path.exists(path):
+            with open(path) as f:
+                old = json.load(f)
+        with open(path, "w") as f:
+            json.dump(_deep(old, data), f)
+
+    @staticmethod
+    def read(path: str) -> str:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    @staticmethod
+    def write(path: str, text: str) -> None:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def log(self, component: str = "playbook") -> str:
+        path = os.path.join(self.tmp, "state", component + ".log")
+        return self.read(path) if os.path.exists(path) else ""
+
+    # transcripts
+    def transcript(self, sid: str, records: list) -> str:
+        path = os.path.join(self.tmp, "projects", "p", sid + ".jsonl")
+        with open(path, "a") as f:
+            for r in records:
+                f.write(json.dumps(r) + "\n")
+        return path
+
+    def named(self, sid: str, name: str) -> str:
+        return self.transcript(sid, [{"type": "custom-title", "customTitle": name}])
+
+    # /proc
+    def proc(self, pid: int, ppid: int, argv: list):
+        d = os.path.join(self.tmp, "proc", str(pid))
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "status"), "w") as f:
+            f.write("Name:\t%s\nPPid:\t%d\n" % (os.path.basename(argv[0]), ppid))
+        with open(os.path.join(d, "cmdline"), "wb") as f:
+            f.write(b"".join(a.encode() + b"\0" for a in argv))
+
+    def claude_above(self, argv: list):
+        """This test process runs under a `claude` process started with `argv` (the role of a copy is its `--agent`)."""
+        self.proc(os.getpid(), 5000, ["python3"])
+        self.proc(5000, 1, argv)
+
+
+def _deep(a: dict, b: dict) -> dict:
+    out = dict(a)
+    for k, v in b.items():
+        out[k] = _deep(out.get(k) or {}, v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out

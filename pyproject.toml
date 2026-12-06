@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-playbooks"
+version = "0.1.0"
+description = "Agreed playbooks for agent sessions: one agreement by the person, then the steps run without questions, each with a proof. Hand-over and buttons through the ai-most CLI."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.8"
+dependencies = []
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+]
+
+[project.scripts]
+aipb = "aipb.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

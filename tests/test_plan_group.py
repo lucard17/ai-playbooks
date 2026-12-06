@@ -5,9 +5,9 @@ import unittest
 
 from helpers import Isolated  # noqa: F401
 
-from aia import plan as cli
-from aia import plan_format as pf
-from aia import plan_store as ps
+from aipb import plan as cli
+from aipb import plan_format as pf
+from aipb import plan_store as ps
 from test_plan import EXAMPLE, KNOWN, PEOPLE, WORDS, PlanWorld, aia
 
 GROUP = EXAMPLE.replace("| 1 | Mattermost plugin for ai-plan: code and regression | ai-plan |",

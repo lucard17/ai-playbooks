@@ -10,9 +10,9 @@ import os
 import io
 from contextlib import redirect_stderr, redirect_stdout
 
-from aia import plan as cli
-from aia import plan_format as pf
-from aia import plan_store as ps
+from aipb import plan as cli
+from aipb import plan_format as pf
+from aipb import plan_store as ps
 
 EXAMPLE = """# Plan: ai-plan inside ai-most
 Goal: the ai-plan page opens in the personal chat, the CLI writes to the shared service.
@@ -207,6 +207,9 @@ SIDS = {"ai-plan": "a0000000-0000-0000-0000-000000000001", "ai-most": "a0000000-
         "worker-7": "a0000000-0000-0000-0000-000000000003"}
 
 
+ROLES = {"worker-7": "devops"}  # a session that is a copy of a role
+
+
 class PlanWorld(Isolated):
     def setUp(self):
         super().setUp()
@@ -217,6 +220,8 @@ class PlanWorld(Isolated):
 
     def as_(self, name):
         os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS[name]
+        # a copy of a role runs as `claude --agent <role> -n <name>`: the role is the `--agent` above the process
+        self.claude_above(["claude", "--agent", ROLES[name], "-n", name] if name in ROLES else ["claude", "-n", name])
 
     def agree(self):
         text = ps.read("delivery")[0]
@@ -232,6 +237,7 @@ class Cli(PlanWorld):
         rc, _, _ = aia("new", "fresh")
         self.assertEqual(rc, 0)
         self.assertEqual(aia("new", "fresh")[0], 1)
+        self.aimost(known={})  # ai-most knows no role at all: the template's actors are nobody
         rc, _, err = aia("check", "fresh")
         self.assertEqual(rc, 1)
         self.assertIn("unknown actor", err)
@@ -263,9 +269,6 @@ class Cli(PlanWorld):
 
     def test_role_counts_as_the_actor(self):
         self.agree()
-        from aia import recipe
-        recipe._write({"name": "worker-7", "session_id": SIDS["worker-7"], "cwd": self.project, "agent": "devops",
-                       "kind": "interactive", "args": [], "user_set": []})
         self.as_("ai-plan"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
         self.as_("ai-most"); aia("start", "delivery", "2"); aia("done", "delivery", "2", "--proof", "ci/2")
         self.as_("worker-7")
@@ -275,9 +278,6 @@ class Cli(PlanWorld):
 
     def test_predecessors_first(self):
         self.agree()
-        from aia import recipe
-        recipe._write({"name": "worker-7", "session_id": SIDS["worker-7"], "cwd": self.project, "agent": "devops",
-                       "kind": "interactive", "args": [], "user_set": []})
         self.as_("ai-plan"); aia("start", "delivery", "1"); aia("done", "delivery", "1", "--proof", "ci/1")
         self.as_("worker-7")
         rc, _, err = aia("start", "delivery", "3")
@@ -310,9 +310,6 @@ class Cli(PlanWorld):
 
     def test_rollback_needs_confirmation(self):
         self.agree()
-        from aia import recipe
-        recipe._write({"name": "worker-7", "session_id": SIDS["worker-7"], "cwd": self.project, "agent": "devops",
-                       "kind": "interactive", "args": [], "user_set": []})
         for who, n in (("ai-plan", "1"), ("ai-most", "2")):
             self.as_(who); aia("start", "delivery", n); aia("done", "delivery", n, "--proof", "ok")
         self.as_("worker-7")
@@ -361,42 +358,30 @@ class Cli(PlanWorld):
         self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "approve"], [])
 
 
-FAKE_BRIDGE = """#!/bin/sh
-echo "$@" >> "%(log)s"
-[ "$1" = confirm ] && { cat >> "%(log)s"; echo >> "%(log)s"; }
-[ "$1 $2" = "post --new-thread" ] && echo "posted abcdefghijklmnopqrstuvwxyz"
-exit %(rc)d
-"""
-
-
 class Person(PlanWorld):
     def prompt(self, text, sid="human-sid"):
         return cli.handle_prompt({"session_id": sid, "prompt": text, "cwd": self.project})
 
     def bridge(self, rc):
-        log, path = os.path.join(self.tmp, "bridge.log"), os.path.join(self.tmp, "aimost")
-        with open(path, "w") as f:
-            f.write(FAKE_BRIDGE % {"log": log, "rc": rc})
-        os.chmod(path, 0o755)
-        os.environ["AIA_AIMOST"] = path
-        return log
+        return self.aimost(rc)
 
     def approvals(self):
         return [r for r in ps.journal("delivery") if r.get("ev") == "approve"]
 
     def test_agree_in_the_terminal(self):
-        out = self.prompt("/agree delivery")
-        self.assertTrue(out.startswith("⚙️ /agree: agreed delivery @"), out)
+        out = self.prompt("/playbook agree delivery")
+        self.assertTrue(out.startswith("⚙️ /playbook agree: agreed delivery @"), out)
         a = self.approvals()
         self.assertEqual((len(a), a[0]["via"], a[0]["by"], a[0]["sha"]),
                          (1, "terminal", "alice", pf.sha(ps.read("delivery")[0])))
         self.assertIn("do nothing else", out)
-        self.assertIn("already agreed", self.prompt("/agree delivery"))
+        self.assertIn("already agreed", self.prompt("/playbook agree delivery"))
         self.assertEqual(len(self.approvals()), 1)
 
     def test_a_plan_that_fails_check_is_not_agreed(self):
         ps.write("delivery", EXAMPLE.replace("| ai-plan |", "| ghost |", 1))
-        out = self.prompt("/agree delivery")
+        self.aimost(known={})
+        out = self.prompt("/playbook agree delivery")
         self.assertIn("not agreed", out)
         self.assertIn("ghost", out)
         self.assertEqual(self.approvals(), [])
@@ -408,25 +393,22 @@ class Person(PlanWorld):
         self.assertEqual(self.approvals(), [])
 
     def test_prefixed_name_works(self):
-        self.assertIn("agreed delivery", self.prompt("/ai-most-agents:agree delivery"))
+        self.assertIn("agreed delivery", self.prompt("/ai-playbooks:playbook agree delivery"))
 
     def test_person_step_ok(self):
         self.agree()
         for who, n in (("ai-plan", "1"), ("ai-most", "2")):
             self.as_(who); aia("start", "delivery", n); aia("done", "delivery", n, "--proof", "ok")
-        self.assertIn("waits for step 3", self.prompt("/agree delivery 4"))
-        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["worker-7"]
-        from aia import recipe
-        recipe._write({"name": "worker-7", "session_id": SIDS["worker-7"], "cwd": self.project, "agent": "devops",
-                       "kind": "interactive", "args": [], "user_set": []})
+        self.assertIn("waits for step 3", self.prompt("/playbook agree delivery 4"))
+        self.as_("worker-7")
         aia("start", "delivery", "3"); aia("done", "delivery", "3", "--proof", "200")
-        out = self.prompt("/agree delivery 4")
+        out = self.prompt("/playbook agree delivery 4")
         self.assertIn("step 4 of delivery done (ok from alice)", out)
         self.assertEqual(cli.load("delivery")[3]["status"], "done")
 
     def test_a_sessions_step_cannot_get_the_persons_ok(self):
         self.agree()
-        self.assertIn("not a person's", self.prompt("/agree delivery 1"))
+        self.assertIn("not a person's", self.prompt("/playbook agree delivery 1"))
 
     def test_agree_in_the_chat(self):
         log = self.bridge(0)
@@ -455,10 +437,7 @@ class Person(PlanWorld):
     def reach_step_4(self):
         for who, n in (("ai-plan", "1"), ("ai-most", "2")):
             self.as_(who); aia("start", "delivery", n); aia("done", "delivery", n, "--proof", "ok")
-        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["worker-7"]
-        from aia import recipe
-        recipe._write({"name": "worker-7", "session_id": SIDS["worker-7"], "cwd": self.project, "agent": "devops",
-                       "kind": "interactive", "args": [], "user_set": []})
+        self.as_("worker-7")
         aia("start", "delivery", "3"); aia("done", "delivery", "3", "--proof", "200")
 
     def oks(self):
@@ -513,10 +492,10 @@ class Person(PlanWorld):
         # the person presses yes, but the plan was edited while the ask was open: nothing is marked
         path, plan_file = os.path.join(self.tmp, "aimost-edit"), ps.path("delivery", "plan.md")
         with open(path, "w") as f:
-            f.write('#!/bin/sh\ncat > /dev/null\nprintf "\\nEdited while the person was asked.\\n" >> "%s"\nexit 0\n'
+            f.write('#!/bin/sh\n[ "$1" = confirm ] || exit 2\ncat > /dev/null\nprintf "\\nEdited while the person was asked.\\n" >> "%s"\nexit 0\n'
                     % plan_file)
         os.chmod(path, 0o755)
-        os.environ["AIA_AIMOST"] = path
+        os.environ["AIPB_AIMOST"] = path
         self.agree()
         rc, _, err = aia("ask", "delivery", "4")
         self.assertEqual(rc, 1)
@@ -559,12 +538,7 @@ class PersonCondition(PlanWorld):
         aia("start", "ifs", "pre"); aia("done", "ifs", "pre", "--proof", "ls 0")
 
     def bridge(self, rc):
-        path = os.path.join(self.tmp, "aimost")
-        with open(path, "w") as f:
-            f.write(FAKE_BRIDGE % {"log": os.path.join(self.tmp, "bridge.log"), "rc": rc})
-        os.chmod(path, 0o755)
-        os.environ["AIA_AIMOST"] = path
-        return os.path.join(self.tmp, "bridge.log")
+        return self.aimost(rc)
 
     def decided(self):
         return [r for r in ps.journal("ifs") if r.get("ev") == "decide"]

@@ -1,28 +1,27 @@
 """Playbooks — agreed plans (playbook spec): one agreement by the person, then the steps run without questions.
 
-  aia playbook new <name> [--from <file>]        a new playbook (a template, or the file's content)
-  aia playbook new <name> --concept <f> --values <f>   a playbook of a concept and the values of one case — read in place
-  aia playbook new [<name>] --case <dir>         a case folder: values.env (+ its concept) and README.md, read in place
-  aia playbook render (--case <dir> | [--concept <f>] --values <f>) [--name <n>] [--format md]   no local state (CI)
-  aia playbook decide <name> <if> yes|no --proof "<…>"   answer a condition (its actor; a person's: /playbook agree …)
-  aia playbook check <name>                      what keeps the playbook from being agreed (code 1) — or nothing (code 0)
-  aia playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
-  aia playbook show <name> [--full] | ls                  the table with the marks and the agreement / all playbooks
-  aia playbook start <name> <n>                  start step n — only inside the agreed playbook, only its actor, only
+  aipb playbook new <name> [--from <file>]        a new playbook (a template, or the file's content)
+  aipb playbook new <name> --concept <f> --values <f>   a playbook of a concept and the values of one case — read in place
+  aipb playbook new [<name>] --case <dir>         a case folder: values.env (+ its concept) and README.md, read in place
+  aipb playbook render (--case <dir> | [--concept <f>] --values <f>) [--name <n>] [--format md]   no local state (CI)
+  aipb playbook decide <name> <if> yes|no --proof "<…>"   answer a condition (its actor; a person's: /playbook agree …)
+  aipb playbook check <name>                      what keeps the playbook from being agreed (code 1) — or nothing (code 0)
+  aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
+  aipb playbook show <name> [--full] | ls                  the table with the marks and the agreement / all playbooks
+  aipb playbook start <name> <n>                  start step n — only inside the agreed playbook, only its actor, only
                                              after the steps it waits for
-  aia playbook done <name> <n> --proof "<…>"     the step is done — a proof is required (a link, a number, an output)
-  aia playbook fail <name> <n> --why "<…>" [--rolled-back]   the step failed: follows its "If not"
-  aia playbook take <name> <n> --why "<…>"       take a started step of several performers over from its holder
-  aia playbook stop <name> <n> --why "<…>"       stop the playbook at this step and ask the person
-  aia playbook ask <name> [n]                    ask the person in the chat (the ai-most bridge): the agreement; with
+  aipb playbook done <name> <n> --proof "<…>"     the step is done — a proof is required (a link, a number, an output)
+  aipb playbook fail <name> <n> --why "<…>" [--rolled-back]   the step failed: follows its "If not"
+  aipb playbook take <name> <n> --why "<…>"       take a started step of several performers over from its holder
+  aipb playbook stop <name> <n> --why "<…>"       stop the playbook at this step and ask the person
+  aipb playbook ask <name> [n]                    ask the person in the chat (the ai-most bridge): the agreement; with
                                              n — the ok of a person's step, or the yes/no of a person's condition
-  aia playbook watch                             one pass: steps running longer than their Within → the curator
-  aia playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
+  aipb playbook watch                             one pass: steps running longer than their Within → the curator
+  aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
 
 The person agrees in the terminal by typing `/playbook agree <name>` and gives the "ok" of a person's step by
 `/playbook agree <name> <n>` (applied by the plugin's prompt hook from the person's own prompt). No command here writes
-an agreement. For one release `aia plan` and `/agree` still work and print a deprecation notice; inside a case the file
-names (`plan.md`, the ```plan fence) do not change.
+an agreement. Inside a case the file names (`plan.md`, the ```plan fence) are the format's own and do not change.
 Exit codes: 0 done; 1 refused (the reason); 2 usage.
 """
 
@@ -33,7 +32,7 @@ import re
 import sys
 from typing import List, Optional, Set, Tuple
 
-from . import claude, config, plan_format, plan_store, procs, recipe, state
+from . import bridge, config, plan_format, plan_store, procs, session, state
 
 TEMPLATE = """# Plan: <title>
 Goal: <one sentence: what is true when the plan is done>
@@ -46,59 +45,99 @@ Goal: <one sentence: what is true when the plan is done>
 
 
 def _fail(msg: str, code: int = 1) -> int:
-    print("aia playbook: " + msg, file=sys.stderr)
+    print("aipb playbook: " + msg, file=sys.stderr)
     return code
 
 
 def _log(msg: str) -> None:
-    state.log("plan", msg)
+    state.log("playbook", msg)
 
 
 def chat_bridge(cfg: dict) -> str:
-    """The ai-most CLI for plans, or "" — `plan.bridge: false` keeps plans off the chat (everything goes to panes)."""
-    from . import deliver
-    if (cfg.get("playbook") or {}).get("bridge", True) is False:
-        return ""
-    return deliver.aimost()
+    """The ai-most CLI, or "" — `playbook.bridge: false` keeps playbooks off the chat; no `aimost`: nothing is sent."""
+    return bridge.path(cfg)
 
 
 def people(cfg: dict) -> Set[str]:
     return set((cfg.get("playbook") or {}).get("people") or [])
 
 
-def known_actors(cfg: dict) -> Set[str]:
-    """Session and role names a step may name: live sessions, return recipes, role files, plan.actors."""
-    out = set((cfg.get("playbook") or {}).get("actors") or [])
-    out |= {r.get("name") for r in claude.agents() if r.get("name")}
-    try:
-        out |= {f[:-5] for f in os.listdir(state.data_dir("recipes")) if f.endswith(".json")}
-    except OSError:
-        pass
-    for d in cfg["tab"].get("agent_dirs") or []:
-        d = config.expand(d, cfg["_root"])
-        try:
-            out |= {f[:-3] for f in os.listdir(d) if f.endswith(".md")}
-        except OSError:
-            pass
-    return out
+class Known:
+    """The names a step may name: `playbook.actors`, the role files (`playbook.agent_dirs`), and what ai-most says
+    (`aimost inbox known`): a role with an inbox or in its registry exists, one with neither does not (the check fails).
+    Where ai-most cannot tell (no `aimost`, no such subcommand), a name is taken as known and `bridge.NOTES` says so once —
+    a warning, not a failure. `warnings` lists, per actor, what ai-most says about waking it when it is closed."""
+
+    def __init__(self, cfg: dict):
+        self.cfg = cfg
+        self.names = set((cfg.get("playbook") or {}).get("actors") or [])
+        for d in (cfg.get("playbook") or {}).get("agent_dirs") or []:
+            d = config.expand(d, cfg["_root"])
+            try:
+                self.names |= {f[:-3] for f in os.listdir(d) if f.endswith(".md")}
+            except OSError:
+                pass
+        self.seen: dict = {}  # name -> bridge.Role, or None when ai-most did not say
+
+    def _ask(self, names) -> None:
+        todo = [n for n in names if n and n not in self.seen]
+        if todo:
+            got = bridge.roles(self.cfg, todo)
+            for n in todo:
+                self.seen[n] = (got or {}).get(n)
+
+    def __contains__(self, name) -> bool:
+        if name in self.names or name in people(self.cfg):  # a person is nobody to ask ai-most about
+            return True
+        self._ask([name])
+        r = self.seen.get(name)
+        return True if r is None else r.exists
+
+    def __iter__(self):
+        return iter(self.names)
+
+    def warnings(self, actors) -> List[str]:
+        self._ask(actors)
+        out = []
+        for a in sorted(actors):
+            r = self.seen.get(a)
+            if r is None:
+                continue
+            if not r.exists:
+                out.append("%s has no inbox and is not in the ai-most registry: nothing can deliver to it" % a)
+            elif not r.wakes_closed:
+                out.append(r.text)
+        return out
+
+
+def known_actors(cfg: dict) -> Known:
+    return Known(cfg)
 
 
 def caller() -> Tuple[str, str, str]:
-    """(session name, its role, session id) of the calling session."""
+    """(session name, its role, session id) of the calling session. The name is its ai-most role (`aimost inbox name`),
+    else the custom title of its transcript; the role of a copy (`claude --agent <role> -n <name>`) is the `--agent` of
+    the claude process above this one."""
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if not sid:
         return "", "", ""
-    name = claude.session_title(sid) or ((claude.by_sid(sid) or {}).get("name") or "")
+    name = bridge.own_name(sid) or session.title(sid)
     role = ""
-    rec = recipe.read(name) if name else None
-    if rec and rec.get("agent"):
-        role = rec["agent"]
-    else:
-        pid = procs.claude_ancestor()
-        args = procs.cmdline(pid) if pid else []
-        if "--agent" in args[:-1]:
-            role = args[args.index("--agent") + 1]
+    pid = procs.claude_ancestor()
+    args = procs.cmdline(pid) if pid else []
+    if "--agent" in args[:-1]:
+        role = args[args.index("--agent") + 1]
     return name, role, sid
+
+
+def heads_up(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
+    """Lines the person should see before agreeing (also printed by `check`, `show` and the chat ask): what ai-most says
+    about waking each session actor when it is closed, and — once — that it cannot tell, if it cannot."""
+    text, plan, errors = plan_store.read(name)
+    if plan is None:
+        return []
+    out = (known or known_actors(cfg)).warnings(session_actors(cfg, plan))
+    return out + ([bridge.note("known")] if bridge.note("known") else [])
 
 
 def load(name: str):
@@ -107,7 +146,7 @@ def load(name: str):
         raise ValueError("bad playbook name %r — [a-z0-9][a-z0-9-]*" % name)
     text, plan, errors = plan_store.read(name)
     if text is None:
-        raise ValueError("no playbook %r (aia playbook new %s)%s" % (name, name, (": " + "; ".join(errors)) if errors else ""))
+        raise ValueError("no playbook %r (aipb playbook new %s)%s" % (name, name, (": " + "; ".join(errors)) if errors else ""))
     if errors:
         raise ValueError("playbook %r does not parse: %s" % (name, "; ".join(errors)))
     sha = plan_store.digest(name, text)
@@ -127,7 +166,7 @@ def verify(name: str) -> int:
     except ValueError as e:
         return _fail(str(e))
     if not st["agreed"]:
-        print("aia playbook: %s is not agreed" % name, file=sys.stderr)
+        print("aipb playbook: %s is not agreed" % name, file=sys.stderr)
         return 1
     src = plan_store.source(name)
     if src:
@@ -143,14 +182,24 @@ def verify(name: str) -> int:
     return 1
 
 
-def problems(cfg: dict, name: str) -> List[str]:
+def session_actors(cfg: dict, plan: dict) -> set:
+    """The sessions a playbook hands work to: every performer that is not a person, and the curator."""
+    out = {x for s in plan["steps"] for x in plan_format.performers(s["who"]) if x and x not in people(cfg)}
+    if plan.get("curator"):
+        out.add(plan["curator"])
+    return out
+
+
+def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     text, plan, errors = plan_store.read(name)
     if text is None:
         return errors or ["no playbook %r" % name]
     if errors:
         return errors
     words = (cfg.get("playbook") or {}).get("check_words") or []
-    return plan_format.check(plan, known_actors(cfg), people(cfg), words)
+    known = known or known_actors(cfg)
+    known._ask(session_actors(cfg, plan))  # one question to ai-most for all of them
+    return plan_format.check(plan, known, people(cfg), words)
 
 
 def _step(plan: dict, n: str) -> Optional[dict]:
@@ -165,7 +214,7 @@ def _waits_for(st: dict, s: dict) -> List:
 def _agreement_line(st: dict) -> str:
     a = st["agreed"]
     if not a:
-        return "not agreed (draft) — the person agrees with /playbook agree <name> or aia playbook ask <name>"
+        return "not agreed (draft) — the person agrees with /playbook agree <name> or aipb playbook ask <name>"
     if not st["current"]:
         what = st.get("changed_files") or []
         return "not agreed: %s after the agreement of %s — the person agrees again" % (
@@ -195,6 +244,9 @@ def show(name: str, full: bool = False) -> int:
     print("playbook %s — %s" % (name, plan["title"]))
     print("Goal: " + plan["goal"])
     print(_agreement_line(st))
+    if st["status"] in ("draft", "changed"):
+        for note in heads_up(config.load(), name):
+            print("aipb playbook: warning: " + note, file=sys.stderr)
     width = max([len(str(s["num"])) for s in plan["steps"]] + [2])
     for s in plan["steps"]:
         n = s["num"]
@@ -326,7 +378,7 @@ def _start(cfg: dict, name: str, n: str) -> int:
     except ValueError as e:
         return _fail(str(e))
     if s.get("kind") == "if":
-        return _fail("%s is a condition, not a step — decide it: aia playbook decide %s %s yes|no --proof \"…\""
+        return _fail("%s is a condition, not a step — decide it: aipb playbook decide %s %s yes|no --proof \"…\""
                      % (s["num"], name, s["num"]))
     missing = _waits_for(st, s)
     if missing:
@@ -338,11 +390,11 @@ def _start(cfg: dict, name: str, n: str) -> int:
     _set_mode(cfg, plan, s)
     _record(name, "start", s, sha)
     if s.get("require"):
-        print("aia playbook: first check (require): %s — not met: aia playbook stop %s %s --why \"require: …\" (nothing is "
+        print("aipb playbook: first check (require): %s — not met: aipb playbook stop %s %s --why \"require: …\" (nothing is "
               "done, nothing to undo)." % (s["require"].replace("\n", "; "), name, s["num"]))
     if s.get("do"):
         print("do:\n  " + s["do"].replace("\n", "\n  "))
-    print("aia playbook: step %s «%s» started. Do exactly this step, without asking; done when: %s. Then: aia playbook done "
+    print("aipb playbook: step %s «%s» started. Do exactly this step, without asking; done when: %s. Then: aipb playbook done "
           "%s %s --proof \"…\"" % (s["num"], s["what"], s["done"], name, s["num"]))
     return 0
 
@@ -378,10 +430,7 @@ def go_given(name: str, n: int, sha: str) -> bool:
 def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
     """Ask the person for the go of a Confirm step through the bridge's owner confirmation; True — given."""
     import json
-    import subprocess
-    from . import deliver
-    bridge = chat_bridge(cfg)
-    if not bridge:
+    if not chat_bridge(cfg):
         return False
     spec = {"do": "step %s of playbook %s: %s" % (s["num"], name, s["what"]),
             "why": "the plan is agreed (@%s); this step is marked Confirm — it needs your go now" % sha[:8],
@@ -390,13 +439,9 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
             "rollback": {"fix": "fixed again by its actor, at most %d rounds" % s["if_not"]["n"],
                          "rollback": "the actor rolls this step back", "stop": "the plan stops",
                          "run": "recovery %s takes over" % s["if_not"].get("run")}.get(s["if_not"]["kind"], "stop")}
-    try:
-        p = subprocess.run([bridge, "confirm", "--spec", "-"], input=json.dumps(spec, ensure_ascii=False),
-                           capture_output=True, text=True,
-                           timeout=float((cfg.get("playbook") or {}).get("ask_timeout") or 3600))
-    except (OSError, subprocess.SubprocessError):
-        return False
-    if p.returncode != 0:
+    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), wait=float((cfg.get("playbook") or {}).get("ask_timeout")
+                                                                             or 3600))
+    if p is None or p.returncode != 0:
         return False
     plan_store.append(name, {"ev": "go", "step": s["num"], "by": _person(cfg), "via": "chat", "sha": sha})
     return True
@@ -404,16 +449,10 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
 
 def _set_mode(cfg: dict, plan: dict, s: dict) -> None:
     """The actor's inbox mode while its step runs (plan header `Actors: <name>=cli|chat|auto`)."""
-    from . import deliver
     mode = (plan.get("modes") or {}).get(_matched(cfg, s) or s["who"])
-    bridge = chat_bridge(cfg)
     me, _, _ = caller()
-    if mode and bridge and me:
-        import subprocess
-        try:
-            subprocess.run([bridge, "inbox", "mode", me, mode], stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
-        except (OSError, subprocess.SubprocessError):
-            pass
+    if mode and me:
+        bridge.set_mode(cfg, me, mode)
 
 
 def done(cfg: dict, name: str, n: str, proof: str) -> int:
@@ -424,7 +463,7 @@ def done(cfg: dict, name: str, n: str, proof: str) -> int:
     except ValueError as e:
         return _fail(str(e))
     _record(name, "done", s, sha, proof=proof.strip())
-    print("aia playbook: step %s done." % s["num"])
+    print("aipb playbook: step %s done." % s["num"])
     _after_mark(cfg, name)
     return 0
 
@@ -438,23 +477,23 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
         return _fail(str(e))
     if rolled_back:
         _record(name, "rolled-back", s, sha, why=why.strip())
-        print("aia playbook: step %s rolled back — the plan stops here, the person is told." % s["num"])
+        print("aipb playbook: step %s rolled back — the plan stops here, the person is told." % s["num"])
     else:
         _record(name, "fail", s, sha, why=why.strip())
         kind, limit = s["if_not"]["kind"], s["if_not"]["n"]
         st2 = load(name)[3]
         mark = st2["marks"][s["num"]]
         if mark == "wait":
-            print("aia playbook: step %s failed (round %d of %d) — fix it and start it again." % (
+            print("aipb playbook: step %s failed (round %d of %d) — fix it and start it again." % (
                 s["num"], st2["rounds"][s["num"]], limit))
         elif kind == "run":
-            print("aia playbook: step %s failed — recovery %s is handed to its actor; the plan stops after it." % (
+            print("aipb playbook: step %s failed — recovery %s is handed to its actor; the plan stops after it." % (
                 s["num"], s["if_not"]["run"]))
         elif mark == "rollback":
-            print("aia playbook: step %s failed — roll it back now, then: aia playbook fail %s %s --why \"…\" --rolled-back"
+            print("aipb playbook: step %s failed — roll it back now, then: aipb playbook fail %s %s --why \"…\" --rolled-back"
                   % (s["num"], name, s["num"]))
         else:
-            print("aia playbook: step %s stopped (%s) — the person is told." % (s["num"], kind))
+            print("aipb playbook: step %s stopped (%s) — the person is told." % (s["num"], kind))
     _after_mark(cfg, name)
     return 0
 
@@ -479,7 +518,7 @@ def take(cfg: dict, name: str, n: str, why: str) -> int:
             return _fail("step %s is a Confirm step: the person's go is needed again for the new holder — the person: "
                          "/playbook agree %s %s (or the chat button)" % (s["num"], name, s["num"]))
         _record(name, "take", s, sha, why=why.strip(), **{"from": h.get("as") or h.get("by") or ""})
-    print("aia playbook: step %s is now yours (from %s). The previous holder must stop at once; check what was already done "
+    print("aipb playbook: step %s is now yours (from %s). The previous holder must stop at once; check what was already done "
           "(require / ensure) before you repeat anything." % (s["num"], h.get("as") or "?"))
     try:
         from . import plan_handover
@@ -497,7 +536,7 @@ def stop(cfg: dict, name: str, n: str, why: str) -> int:
     except ValueError as e:
         return _fail(str(e))
     _record(name, "stop", s, sha, why=why.strip())
-    print("aia playbook: plan %s stopped at step %s — the person is told." % (name, s["num"]))
+    print("aipb playbook: plan %s stopped at step %s — the person is told." % (name, s["num"]))
     _after_mark(cfg, name)
     return 0
 
@@ -508,7 +547,7 @@ def decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = "
 
 
 def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = "cli", by: str = "") -> Tuple[bool, str]:
-    """The answer to a condition (`if <id>`): by its actor (`aia playbook decide`) or, for a person's `if`, by the person
+    """The answer to a condition (`if <id>`): by its actor (`aipb playbook decide`) or, for a person's `if`, by the person
     (`/playbook agree <plan> <id> yes|no`). Once per agreement."""
     if value not in ("yes", "no"):
         return False, "the answer is yes or no"
@@ -553,7 +592,7 @@ def _readme(src: Optional[dict]) -> str:
 
 
 def render(concept: str, values: str, name: str = "", fmt: str = "text", case: str = "") -> int:
-    """`aia playbook render`: the expanded plan of a concept + values pair, with no local state — for CI (a note in the
+    """`aipb playbook render`: the expanded plan of a concept + values pair, with no local state — for CI (a note in the
     merge request). Prints what `show` prints before the agreement; code 1 with the check's problems. Actors are not
     checked: there are no sessions to know them by."""
     from . import plan_source
@@ -568,7 +607,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             if not concept:
                 return _fail("no concept: give --concept <file> or a '# concept: <path>' line in %s" % values, 2)
         if not (concept and values):
-            return _fail("usage: aia playbook render (--case <dir> | [--concept <file>] --values <file>) [--name <case>] "
+            return _fail("usage: aipb playbook render (--case <dir> | [--concept <file>] --values <file>) [--name <case>] "
                          "[--format md]", 2)
         src = plan_source.with_includes({"concept": os.path.abspath(concept), "values": os.path.abspath(values)})
         name = name or re.sub(r"\.[^.]*$", "", os.path.basename(values))
@@ -605,7 +644,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
         print("| | file | sha256 |\n|---|---|---|")
         for k in plan_source.keys(src):
             print("| %s | `%s` | `%s` |" % (k, plan_source.repo_path(src[k]), shas.get(k) or "MISSING"))
-        print("\nThe agreement will be of digest `%s` — `aia playbook show %s` prints the same." % (digest[:16], name))
+        print("\nThe agreement will be of digest `%s` — `aipb playbook show %s` prints the same." % (digest[:16], name))
         if rows:
             print("\n| step | who | ensure |\n|---|---|---|")
             for sid, who, ens, kind in rows:
@@ -629,7 +668,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
         for sid, who, ens, kind in rows:
             print((" %%-%ds  %%-14s %%s" % width) % (sid, who, " ".join(ens.split())[:100]))
     for p in problems + plan_source.warnings(src):
-        print("aia playbook: " + p, file=sys.stderr)
+        print("aipb playbook: " + p, file=sys.stderr)
     return 1 if problems else 0
 
 
@@ -641,12 +680,12 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
             return _fail(err, 2)
         name = name or plan_source.case_name(case)
         if not plan_store.valid(name):
-            return _fail("bad playbook name %r — [a-z0-9][a-z0-9-]*; give a name: aia playbook new <name> --case <dir>" % name, 2)
+            return _fail("bad playbook name %r — [a-z0-9][a-z0-9-]*; give a name: aipb playbook new <name> --case <dir>" % name, 2)
         if plan_store.read(name)[0] is not None or plan_store.source(name):
             return _fail("playbook %r exists" % name)
         plan_source.write_source(plan_store.path(name), {"case": csrc["case"]}, "")
-        print("aia playbook: %s = case %s (values.env, README.md and the concept it names — read in place) — then: "
-              "aia playbook check %s; aia playbook show %s" % (name, csrc["case"], name, name))
+        print("aipb playbook: %s = case %s (values.env, README.md and the concept it names — read in place) — then: "
+              "aipb playbook check %s; aipb playbook show %s" % (name, csrc["case"], name, name))
         return 0
     if not plan_store.valid(name):
         return _fail("bad playbook name %r — [a-z0-9][a-z0-9-]*" % name, 2)
@@ -663,7 +702,7 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
                 return _fail("no file %s" % f, 2)
         from . import plan_source
         plan_source.write_source(plan_store.path(name), concept, values)
-        print("aia playbook: %s = %s + %s (read in place, not copied) — then: aia playbook check %s; aia playbook show %s"
+        print("aipb playbook: %s = %s + %s (read in place, not copied) — then: aipb playbook check %s; aipb playbook show %s"
               % (name, os.path.abspath(concept), os.path.abspath(values), name, name))
         return 0
     text = TEMPLATE
@@ -673,7 +712,7 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
                 text = f.read()
         except OSError as e:
             return _fail("cannot read %s: %s" % (src, e), 2)
-    print("aia playbook: %s — fill it in, then: aia playbook check %s" % (plan_store.write(name, text), name))
+    print("aipb playbook: %s — fill it in, then: aipb playbook check %s" % (plan_store.write(name, text), name))
     return 0
 
 
@@ -699,15 +738,18 @@ def main(argv: list) -> int:
         if len(rest) == 1 or (case and not rest):
             return new(rest[0] if rest else "", src, concept, values, case)
     if cmd == "check" and len(rest) == 1:
-        out = problems(cfg, rest[0])
+        known = known_actors(cfg)
+        out = problems(cfg, rest[0], known)
         for p in out:
-            print("aia playbook: " + p, file=sys.stderr)
+            print("aipb playbook: " + p, file=sys.stderr)
         if plan_store.valid(rest[0]):
             from . import plan_source
             for w in plan_source.warnings(plan_store.source(rest[0])):
-                print("aia playbook: " + w, file=sys.stderr)
+                print("aipb playbook: " + w, file=sys.stderr)
+        for note in heads_up(cfg, rest[0], known):
+            print("aipb playbook: warning: " + note, file=sys.stderr)
         if not out:
-            print("aia playbook: %s can be agreed — the person: /playbook agree %s (or aia playbook ask %s)"
+            print("aipb playbook: %s can be agreed — the person: /playbook agree %s (or aipb playbook ask %s)"
                   % (rest[0], rest[0], rest[0]))
         return 1 if out else 0
     if cmd == "verify" and len(rest) == 1:
@@ -726,7 +768,7 @@ def main(argv: list) -> int:
         proof, rest = _opt(rest, "--proof")
         if len(rest) == 3:
             ok, text = decide(cfg, rest[0], rest[1], rest[2], proof)
-            print("aia playbook: " + text, file=sys.stdout if ok else sys.stderr)
+            print("aipb playbook: " + text, file=sys.stdout if ok else sys.stderr)
             return 0 if ok else 1
     if cmd == "start" and len(rest) == 2:
         return start(cfg, rest[0], rest[1])
@@ -752,14 +794,14 @@ def main(argv: list) -> int:
     if cmd == "watch" and not rest:
         from . import plan_handover
         for name, what, step, how in plan_handover.watch(cfg):
-            print("aia playbook: %s %s step %s → %s" % (name, what, step, how or "nowhere"))
+            print("aipb playbook: %s %s step %s → %s" % (name, what, step, how or "nowhere"))
         return 0
     if cmd == "thread" and len(rest) == 1:
         from . import plan_handover
         root = plan_handover.ensure_thread(cfg, rest[0])
         if not root:
             return _fail("no thread: the ai-most bridge is not installed or did not answer")
-        print("aia playbook: thread %s" % root)
+        print("aipb playbook: thread %s" % root)
         return 0
     print(__doc__, file=sys.stderr if cmd else sys.stdout)
     return 2
@@ -767,12 +809,9 @@ def main(argv: list) -> int:
 
 # the person ---------------------------------------------------------------------------------------------------------
 
-PROMPT = re.compile(r"^\s*/(?:(?P<plug>ai-most-agents:)?(?P<cmd>playbook\s+agree|agree)\s+"
+PROMPT = re.compile(r"^\s*/(?:(?P<plug>ai-playbooks:)?(?P<cmd>playbook\s+agree)\s+"
                     r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
 PREFIX = "⚙️ /playbook agree: "
-PREFIX_OLD = "⚙️ /agree: "
-DEPRECATED = ("\n(Note: /agree is deprecated — the command is /playbook agree now; the alias goes away in the next "
-              "release.)")
 RELAY = "\n(Relay this to the person in one or two lines and do nothing else.)"
 
 
@@ -805,7 +844,7 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
     _after_mark(cfg, name)
     return True, ("agreed %s @%s by %s. From now on its steps run without questions — including the merges and "
                   "rollouts they name; anything not in it still asks. Any edit of the plan withdraws this agreement."
-                  % (name, sha[:8], by))
+                  % (name, sha[:8], by)) + "".join("\nHeads-up: " + w for w in heads_up(cfg, name))
 
 
 def person_ok(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, str]:
@@ -839,15 +878,13 @@ def person_ok(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, st
 
 
 def handle_prompt(data: dict) -> Optional[str]:
-    """UserPromptSubmit: `/playbook agree <name> …` (or, for one release, `/agree <name> …`) typed by the person;
+    """UserPromptSubmit: `/playbook agree <name> …` typed by the person;
     None — not this command. `/playbook free` and any other sub-word are not the hook's: they reach the skill."""
     m = PROMPT.match(data.get("prompt") or "")
     if not m:
         return None
     cfg = config.load(data.get("cwd") or None)
-    from . import session_config
-    new = m.group("cmd").startswith("playbook")
-    if not m.group("plug") and session_config.bare_name_taken(cfg["_root"], "playbook" if new else "agree"):
+    if not m.group("plug") and session.bare_name_taken(cfg["_root"], "playbook"):
         return None
     name, n = m.group(3), m.group(4)
     by = _person(cfg)
@@ -860,44 +897,39 @@ def handle_prompt(data: dict) -> Optional[str]:
             ok, text = approve(cfg, name, "terminal", data.get("session_id") or "", by)
     except ValueError as e:
         text = str(e)
-    return (PREFIX + text + RELAY) if new else (PREFIX_OLD + text + DEPRECATED + RELAY)
+    return PREFIX + text + RELAY
 
 
 def ask(cfg: dict, name: str) -> int:
     """Ask the person to agree through the bridge's owner confirmation."""
     import json
-    import subprocess
-    from . import deliver
-    bridge = chat_bridge(cfg)
-    if not bridge:
+    if not chat_bridge(cfg):
         return _fail("no bridge: the person agrees in the terminal — /playbook agree %s" % name)
     out = problems(cfg, name)
     if out:
         return _fail("cannot be agreed yet:\n- " + "\n- ".join(out))
     text, plan, sha, st = load(name)
     if st["current"]:
-        print("aia playbook: %s is already agreed (@%s)" % (name, sha[:8]))
+        print("aipb playbook: %s is already agreed (@%s)" % (name, sha[:8]))
         return 0
     spec = {"do": "agree to playbook %s @%s: %s" % (name, sha[:8], plan["title"]),
-            "why": plan["goal"],
+            "why": plan["goal"] + "".join(" Heads-up: " + w for w in heads_up(cfg, name)),
             "steps": ["%s. %s — %s; done when: %s; if not: %s" % (s["num"], s["what"], s["who"], s["done"],
                                                                s["if_not"]["kind"] + (" %d" % s["if_not"]["n"]
                                                                                       if s["if_not"]["n"] else ""))
                       for s in plan["steps"]],
             "keeps": "anything not in the plan still asks; any edit of the plan withdraws the agreement",
-            "rollback": "aia playbook stop %s <step> --why \"…\" stops it at any step" % name}
-    try:
-        p = subprocess.run([bridge, "confirm", "--spec", "-"], input=json.dumps(spec, ensure_ascii=False),
-                           capture_output=True, text=True, timeout=float((cfg.get("playbook") or {}).get("ask_timeout")
-                                                                         or 3600))
-    except (OSError, subprocess.SubprocessError) as e:
-        return _fail("the bridge did not answer: %s" % e)
+            "rollback": "aipb playbook stop %s <step> --why \"…\" stops it at any step" % name}
+    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), wait=float((cfg.get("playbook") or {}).get("ask_timeout")
+                                                                             or 3600))
+    if p is None:
+        return _fail("the bridge did not answer")
     if p.returncode != 0:
         return _fail("not agreed (%s)" % ((p.stdout or p.stderr).strip() or "declined"))
     if plan_store.digest(name, plan_store.read(name)[0] or "") != sha:  # the agreement's own digest (a case: its files)
         return _fail("the plan changed while the person was asked — not agreed; ask again")
     ok, msg = approve(cfg, name, "chat", os.environ.get("CLAUDE_CODE_SESSION_ID", ""), _person(cfg))
-    print("aia playbook: " + msg)
+    print("aipb playbook: " + msg)
     return 0 if ok else 1
 
 
@@ -908,9 +940,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     bridge never writes to a plan store and the answer needs no addressing. The exit code of `aimost confirm` is the
     press itself: 0 — yes, 1 — no, 2 — no answer in time (nothing is then marked)."""
     import json
-    import subprocess
-    bridge = chat_bridge(cfg)
-    if not bridge:
+    if not chat_bridge(cfg):
         return _fail("no bridge: the person answers in the terminal — /playbook agree %s %s" % (name, n))
     try:
         text, plan, sha, st = load(name)
@@ -931,14 +961,11 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
             "steps": (["yes — the then-branch runs; no — the otherwise branch"] if cond else
                       [s["what"], "done when: " + s["done"]]),
             "keeps": "every other step of the plan stays as agreed",
-            "rollback": "aia playbook stop %s %s --why \"…\" stops the plan at any step" % (name, s["num"])}
+            "rollback": "aipb playbook stop %s %s --why \"…\" stops the plan at any step" % (name, s["num"])}
     timeout = float((cfg.get("playbook") or {}).get("ask_timeout") or 3600)
-    try:
-        p = subprocess.run([bridge, "confirm", "--spec", "-", "--timeout", "%d" % timeout],
-                           input=json.dumps(spec, ensure_ascii=False), capture_output=True, text=True,
-                           timeout=timeout + 60)
-    except (OSError, subprocess.SubprocessError) as e:
-        return _fail("the bridge did not answer: %s" % e)
+    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=timeout, wait=timeout + 60)
+    if p is None:
+        return _fail("the bridge did not answer")
     press = {0: "yes", 1: "no", 2: ""}.get(p.returncode)
     if press is None:
         return _fail((p.stdout or p.stderr).strip() or "the bridge refused (code %d)" % p.returncode)
@@ -950,5 +977,5 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
         ok, msg = decide(cfg, name, str(s["num"]), "yes" if press == "yes" else "no", "", "chat", _person(cfg))
     else:
         ok, msg = person_ok(cfg, name, str(s["num"]), "chat", _person(cfg))
-    print("aia playbook: " + msg, file=sys.stdout if ok else sys.stderr)
+    print("aipb playbook: " + msg, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1

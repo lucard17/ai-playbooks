@@ -166,7 +166,9 @@ def performers(who: str) -> List[str]:
 
 def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterable[str]) -> List[str]:
     """Problems that keep the plan from being agreed (plan spec: "A plan is checked before it can be agreed")."""
-    known, people, words = set(known), set(people), list(words)
+    if isinstance(known, (list, tuple)) or not hasattr(known, "__contains__"):
+        known = set(known)  # anything with `in` (the CLI's lazy `Known`) is used as it is
+    people, words = set(people), list(words)
     out: List[str] = []
     nums = [s["num"] for s in plan["steps"]]
     for n in sorted(set(x for x in nums if nums.count(x) > 1)):

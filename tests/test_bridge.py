@@ -1,0 +1,231 @@
+"""The one door to ai-most: what `aimost inbox known` says before the agreement, the identity of posts, own name."""
+
+import io
+import json
+import os
+import unittest
+from contextlib import redirect_stdout
+
+from helpers import Isolated
+
+from aipb import bridge, cli, hooks
+from aipb import plan as cli_plan
+from aipb import plan_store as ps
+from test_plan import EXAMPLE, PlanWorld, SIDS, aia
+
+ACTORS = ("ai-plan", "ai-most", "devops")
+
+
+def role(wakes=True, relaunch="on", **kw):
+    return dict({"inbox": True, "in_registry": True, "relaunch": relaunch, "adapter": "claude", "has_resume_session": True,
+                 "wakes_closed": wakes}, **kw)
+
+
+class Known(PlanWorld):
+    """`aimost inbox known <role>... --json`: exit 0 all wake when closed, 1 not all, 2 call error; or no such command."""
+
+    def setUp(self):
+        super().setUp()
+        self.config({"playbook": {"actors": []}}, user=True)  # nothing is known but what ai-most says
+
+    def all_wake(self):
+        return {a: role() for a in ACTORS}
+
+    def check(self):
+        return aia("check", "delivery")
+
+    def test_exit_0_every_actor_wakes_closed_no_warning(self):
+        self.aimost(known=self.all_wake())
+        rc, out, err = self.check()
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("warning", err)
+        self.assertIn("inbox known", self.queries())
+
+    def test_exit_1_one_actor_does_not_wake_closed_passes_with_a_warning_for_it(self):
+        known = self.all_wake()
+        known["devops"] = role(wakes=False, relaunch="warn")
+        self.aimost(known=known)
+        rc, out, err = self.check()
+        self.assertEqual(rc, 0, err)  # the plan can still be agreed
+        warns = [l for l in err.splitlines() if "warning" in l]
+        self.assertEqual(len(warns), 1, err)
+        self.assertIn("devops will not be woken when closed: relaunch=warn", warns[0])
+        self.assertIn("`aimost wake add devops --relaunch on`", warns[0])
+
+    def test_the_text_of_ai_most_is_copied_when_it_gives_one(self):
+        known = self.all_wake()
+        known["ai-most"] = role(wakes=False, text="ai-most has no session to resume — start it once")
+        self.aimost(known=known)
+        _, _, err = self.check()
+        self.assertIn("ai-most has no session to resume — start it once", err)
+        self.assertNotIn("will not be woken when closed", err)
+
+    def test_an_actor_with_no_inbox_and_not_in_the_registry_fails_the_check(self):
+        known = self.all_wake()
+        known["ai-plan"] = {"inbox": False, "in_registry": False, "relaunch": "off", "wakes_closed": False}
+        self.aimost(known=known)
+        rc, _, err = self.check()
+        self.assertEqual(rc, 1)
+        self.assertIn("unknown actor 'ai-plan'", err)
+
+    def test_an_inbox_alone_or_the_registry_alone_is_enough_to_exist(self):
+        known = self.all_wake()
+        known["ai-plan"] = dict(role(wakes=False), in_registry=False)
+        known["ai-most"] = dict(role(wakes=False), inbox=False)
+        self.aimost(known=known)
+        rc, _, err = self.check()
+        self.assertEqual(rc, 0, err)
+
+    def test_exit_2_a_call_error_is_one_warning_never_a_failure(self):
+        self.aimost(known="error")
+        rc, out, err = self.check()
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(err.count("ai-most cannot tell whether actors can be woken"), 1, err)
+
+    def test_a_missing_subcommand_is_one_warning_never_a_failure(self):
+        self.aimost(known=None)
+        rc, out, err = self.check()
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(err.count("ai-most cannot tell whether actors can be woken"), 1, err)
+        self.assertIn("warning", err)
+        self.assertEqual(self.queries().count("inbox known"), 1, "one question for all the actors")
+
+    def test_no_aimost_at_all_is_silent_here(self):
+        os.environ["AIPB_AIMOST"] = "-"
+        rc, _, err = self.check()
+        self.assertEqual((rc, err), (0, ""))
+
+    def test_the_answer_may_be_a_list(self):
+        known = self.all_wake()
+        known["devops"] = role(wakes=False, relaunch="warn")
+        self.aimost(known=known, shape="list")
+        rc, _, err = self.check()
+        self.assertEqual(rc, 0, err)
+        self.assertIn("devops will not be woken", err)
+
+    def test_the_warning_reaches_the_person_before_they_agree(self):
+        known = self.all_wake()
+        known["devops"] = role(wakes=False, relaunch="warn")
+        self.aimost(known=known)
+        _, _, err = aia("show", "delivery")  # what the session shows the person
+        self.assertIn("devops will not be woken when closed", err)
+        self.assertEqual(aia("ask", "delivery")[0], 0)  # the chat button carries it in the question
+        self.assertIn("Heads-up: devops will not be woken when closed", self.sent())
+        ps.write("delivery", EXAMPLE + "\n")  # a new text: not agreed any more
+        out = cli_plan.handle_prompt({"session_id": "h", "prompt": "/playbook agree delivery", "cwd": self.project})
+        self.assertIn("Heads-up: devops will not be woken when closed", out)
+
+    def test_a_configured_actor_that_ai_most_does_not_know_is_known_but_warned_about(self):
+        self.config({"playbook": {"actors": list(ACTORS)}}, user=True)
+        known = self.all_wake()
+        known["ai-plan"] = {"inbox": False, "in_registry": False, "wakes_closed": False}
+        self.aimost(known=known)
+        rc, _, err = self.check()
+        self.assertEqual(rc, 0, err)
+        self.assertIn("ai-plan has no inbox and is not in the ai-most registry", err)
+
+    def test_roles_returns_what_the_json_says(self):
+        self.aimost(known={"a": role(wakes=False, relaunch="warn"), "b": role()})
+        got = bridge.roles({}, ["a", "b", "c"])
+        self.assertEqual((got["a"].wakes_closed, got["a"].relaunch, got["b"].wakes_closed), (False, "warn", True))
+        self.assertFalse(got["c"].exists)
+
+
+class Identity(PlanWorld):
+    def test_own_name_comes_from_aimost_first(self):
+        self.aimost(names={SIDS["ai-plan"]: "from-aimost"})
+        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["ai-plan"]  # its transcript title says ai-plan
+        self.assertEqual(cli_plan.caller()[0], "from-aimost")
+        self.assertIn("inbox name %s" % SIDS["ai-plan"], self.queries())
+
+    def test_the_transcript_title_is_the_fallback(self):
+        self.aimost(names={})  # aimost does not know the session
+        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["ai-plan"]
+        self.assertEqual(cli_plan.caller()[0], "ai-plan")
+        os.environ["AIPB_AIMOST"] = "-"
+        self.assertEqual(cli_plan.caller()[0], "ai-plan")
+
+    def test_no_session_no_name(self):
+        self.assertEqual(cli_plan.caller(), ("", "", ""))
+
+    def test_the_role_of_a_copy_is_the_agent_of_the_claude_above(self):
+        self.as_("worker-7")
+        self.assertEqual(cli_plan.caller(), ("worker-7", "devops", SIDS["worker-7"]))
+        self.as_("ai-plan")
+        self.assertEqual(cli_plan.caller()[1], "")
+
+    def roles_of_posts(self):
+        return [json.loads(l)["AIMOST_ROLE"] for l in self.read(os.path.join(self.tmp, "envs")).splitlines()]
+
+    def test_a_post_from_no_session_is_made_as_the_service_role(self):
+        self.aimost(0)
+        bridge.post({}, "text", thread="t1")
+        self.assertEqual(self.roles_of_posts(), ["ai-playbooks"])
+        self.config({"playbook": {"bot": "pb-bot"}}, user=True)
+        from aipb import config
+        bridge.post(config.load(), "text", thread="t1")
+        self.assertEqual(self.roles_of_posts()[-1], "pb-bot")
+
+    def test_a_post_from_a_session_is_its_own(self):
+        self.aimost(0, names={SIDS["ai-plan"]: "ai-plan"})
+        os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["ai-plan"]
+        bridge.post({}, "text", thread="t1")
+        self.assertEqual(self.roles_of_posts(), [None])  # left to aimost: it names the role itself
+
+    def test_an_explicit_role_is_kept(self):
+        self.aimost(0)
+        os.environ["AIMOST_ROLE"] = "mine"
+        bridge.post({}, "text", thread="t1")
+        self.assertEqual(self.roles_of_posts(), ["mine"])
+
+    def test_the_post_forms(self):
+        self.aimost(0)
+        bridge.post({}, "a", thread="t1")
+        bridge.post({}, "b")
+        bridge.post({}, "c", new_thread=True)
+        self.assertEqual(self.sent().splitlines(), ["post --thread t1 a", "post --channel dm b", "post --new-thread c"])
+
+
+class Surface(Isolated):
+    def test_the_hook_answers_the_persons_command_only(self):
+        import sys
+        self.config({"playbook": {"people": ["alice"], "actors": list(ACTORS)}}, user=True)
+        ps.write("delivery", EXAMPLE)
+        run = lambda prompt: self.hook({"session_id": "h", "prompt": prompt, "cwd": self.project})
+        out = run("/playbook agree delivery")
+        ctx = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(ctx["hookEventName"], "UserPromptSubmit")
+        self.assertIn("⚙️ /playbook agree: agreed delivery", ctx["additionalContext"])
+        self.assertEqual(run("hello"), "")
+        self.assertEqual(run("/playbook free"), "")
+
+    def hook(self, data):
+        import sys
+        old, sys.stdin = sys.stdin, io.StringIO(json.dumps(data))
+        buf = io.StringIO()
+        try:
+            with redirect_stdout(buf):
+                self.assertEqual(hooks.main(["prompt"]), 0)
+        finally:
+            sys.stdin = old
+        return buf.getvalue().strip()
+
+    def test_the_hook_never_fails_on_garbage(self):
+        import sys
+        old, sys.stdin = sys.stdin, io.StringIO("not json")
+        try:
+            self.assertEqual(hooks.main(["prompt"]), 0)
+        finally:
+            sys.stdin = old
+
+    def test_cli_entry(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(cli.main(["--version"]), 0)
+        self.assertTrue(buf.getvalue().startswith("aipb "))
+        self.assertEqual(cli.main(["nonsense"]), 2)
+        self.assertEqual(cli.main([]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

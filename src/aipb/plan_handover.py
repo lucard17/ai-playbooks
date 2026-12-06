@@ -9,19 +9,17 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
-from typing import Optional
 
-from . import claude, deliver, plan, plan_format, plan_store, recipe, state
+from . import bridge, plan, plan_format, plan_store, state
 
 
 def _log(msg: str) -> None:
-    state.log("plan", msg)
+    state.log("playbook", msg)
 
 
 def _told_once(msg: str, key: str) -> None:
     """Log a notice that could not be delivered once, not at every retry (the timer comes every few minutes)."""
-    path = os.path.join(state.state_dir("plan"), "undelivered.json")
+    path = os.path.join(state.state_dir("playbook"), "undelivered.json")
     try:
         with open(path, encoding="utf-8") as f:
             seen = json.load(f)
@@ -41,28 +39,14 @@ def _notified(recs: list, sha: str) -> set:
     return {(r.get("what"), r.get("step")) for r in recs if r.get("ev") == "notified" and r.get("sha") == sha}
 
 
-def _row_of(actor: str) -> Optional[dict]:
-    """A live session that is the actor: by name, else one whose role (recipe) is the actor."""
-    rows = claude.by_name(actor)
-    if rows:
-        return rows[0]
-    for r in claude.agents():
-        if not r.get("status") or not r.get("name"):
-            continue
-        rec = recipe.read(r["name"])
-        if rec and rec.get("agent") == actor:
-            return r
-    return None
-
-
 def announce(cfg: dict, once, what: str, step, who: str, text: str) -> None:
     """A ready step goes to its actor; with several performers — to each of the live ones once (a dead session is not
-    started for a notice); none live — to the first listed, who is started for it as for a one-name step."""
+    woken for a notice); none live (or ai-most cannot say) — to the first listed, as for a one-name step."""
     names = plan_format.performers(who)
     if len(names) == 1:
         once(what, step, lambda: to_actor(cfg, who, text))
         return
-    for x in [n for n in names if _row_of(n)] or names[:1]:
+    for x in [n for n in names if bridge.alive(cfg, n)] or names[:1]:
         once("%s:%s" % (what, x), step, lambda x=x: to_actor(cfg, x, text))
 
 
@@ -70,7 +54,7 @@ def taken(cfg: dict, name: str, plan_: dict, s: dict, previous: str, now: str, w
     """After a take: the previous holder (only if its session is alive — never start a dead one) and the curator."""
     msg = "playbook %s: step %s «%s» was taken over by %s (%s). Stop at once — it is not yours any more." % (
         name, s["num"], s["what"], now, why)
-    if previous and _row_of(previous):
+    if previous and bridge.alive(cfg, previous):
         to_actor(cfg, previous, msg)
     cur = plan_.get("curator")
     if cur:
@@ -78,32 +62,16 @@ def taken(cfg: dict, name: str, plan_: dict, s: dict, previous: str, now: str, w
 
 
 def to_actor(cfg: dict, actor: str, text: str) -> str:
-    """How the text reached the actor: aimost | pane | resume | started | ""."""
-    log = lambda m: _log("handover %s: %s" % (actor, m))
-    row = _row_of(actor)
-    if row:
-        return deliver.deliver(cfg, row, text, log, sender="aia-plan", use_bridge=bool(plan.chat_bridge(cfg)))
-    bridge = plan.chat_bridge(cfg)
-    if bridge:
-        try:
-            if subprocess.run([bridge, "inbox", "put", actor, text, "--from", "aia-plan", "--kind", "message"],
-                              stdin=subprocess.DEVNULL, capture_output=True, timeout=20).returncode == 0:
-                # the inbox wakes a known role itself; a session that is not running gets it on start
-                return "aimost"
-        except (OSError, subprocess.SubprocessError):
-            pass
-    import io
-    from contextlib import redirect_stderr, redirect_stdout
-    from . import tab
-    buf = io.StringIO()
-    try:
-        with redirect_stdout(buf), redirect_stderr(buf):
-            rc = tab.main(["bg", actor, text])
-        log("tab bg: " + " | ".join(l for l in buf.getvalue().splitlines() if l))
-        if rc == 0:
-            return "started"
-    except Exception as e:  # a role that cannot be started is logged, the mark stays
-        log("cannot start: %r" % e)
+    """How the text reached the actor: "aimost", or "" (nowhere). The delivery is `aimost inbox put`; waking the actor
+    is ai-most's own dispatch (a live idle session is nudged, a closed one resumed if its registry says so, otherwise the
+    owner is told "nobody to wake") — nothing is typed into a pane here. No `aimost`: the step waits."""
+    if not plan.chat_bridge(cfg):
+        _told_once("handover %s: no aimost (not installed or playbook.bridge is off) — nothing delivered, the step waits"
+                   % actor, "nobridge|%s" % actor)
+        return ""
+    if bridge.put(cfg, actor, text):
+        return "aimost"
+    _log("handover %s: `aimost inbox put` did not succeed" % actor)
     return ""
 
 
@@ -118,15 +86,13 @@ def thread_of(name: str) -> str:
 def ensure_thread(cfg: dict, name: str) -> str:
     """The plan's chat thread: created once (the bridge), the curator and every actor follow it. "" — no bridge."""
     root = thread_of(name)
-    bridge = plan.chat_bridge(cfg)
-    if root or not bridge:
+    if root or not plan.chat_bridge(cfg):
         return root
     text, p, sha, st = plan.load(name)
     head = "playbook %s — %s\nGoal: %s\n%s" % (name, p["title"], p["goal"], "\n".join(
         "%s. %s — %s" % (s["num"], s["what"], s["who"]) for s in p["steps"]))
-    try:
-        out = subprocess.run([bridge, "post", "--new-thread", head], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.SubprocessError):
+    out = bridge.post(cfg, head, new_thread=True)
+    if out is None:
         return ""
     ids = re.findall(r"\b[a-z0-9]{26}\b", out.stdout or "")
     if out.returncode != 0 or not ids:
@@ -136,28 +102,20 @@ def ensure_thread(cfg: dict, name: str) -> str:
     plan_store.append(name, {"ev": "thread", "root": root, "sha": sha})
     for who in sorted({x for s in p["steps"] for x in plan_format.performers(s["who"])} - plan.people(cfg) | ({p["curator"]} if p.get("curator")
                                                                            else set())):
-        try:
-            subprocess.run([bridge, "inbox", "follow", who, root], stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
-        except (OSError, subprocess.SubprocessError):
-            pass
+        bridge.follow(cfg, who, root)
     return root
 
 
 def to_person(cfg: dict, text: str, agreed: dict, root: str = "") -> str:
-    """The person: the plan's thread, else the bridge's DM, else a line in the session where the plan was agreed."""
-    bridge = plan.chat_bridge(cfg)
-    if bridge:
-        try:
-            where = ["--thread", root] if root else ["--channel", "dm"]
-            if subprocess.run([bridge, "post"] + where + [text], stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode == 0:
-                return "aimost"
-        except (OSError, subprocess.SubprocessError):
-            pass
-    sid = (agreed or {}).get("sid") or ""
-    row = claude.by_sid(sid) if sid else None
-    if row:
-        return deliver.deliver(cfg, row, text, lambda m: _log("handover person: " + m), sender="aia-plan",
-                               use_bridge=bool(plan.chat_bridge(cfg)))
+    """The person: the playbook's thread, else the bridge's DM, else the inbox of the session where it was agreed."""
+    if plan.chat_bridge(cfg):
+        p = bridge.post(cfg, text, thread=root)
+        if p is not None and p.returncode == 0:
+            return "aimost"
+        sid = (agreed or {}).get("sid") or ""
+        name = bridge.own_name(sid) if sid else ""
+        if name and bridge.put(cfg, name, text):
+            return "aimost"
     _log("handover person: nowhere to say: " + text)
     return ""
 
@@ -193,7 +151,7 @@ def notify(cfg: dict, name: str) -> list:
                        % (name, n, s["done"], name, n, name, n))
                 once("person", n, person(msg))
             else:
-                msg = ("playbook %s, condition %s is yours: %s. Check it and answer once — aia playbook decide %s %s yes|no "
+                msg = ("playbook %s, condition %s is yours: %s. Check it and answer once — aipb playbook decide %s %s yes|no "
                        "--proof \"<what the answer rests on>\"." % (name, n, s["done"], name, n))
                 announce(cfg, once, "actor", n, s["who"], msg)
             continue
@@ -202,16 +160,16 @@ def notify(cfg: dict, name: str) -> list:
                    % (name, n, s["what"], s["done"], name, n))
             once("person", n, person(msg))
         else:
-            msg = ("playbook %s, step %s «%s» is yours — aia playbook start %s %s. Done when: %s. The plan is agreed: do it "
-                   "without asking; anything not in it — aia playbook stop and ask." % (name, n, s["what"], name, n,
+            msg = ("playbook %s, step %s «%s» is yours — aipb playbook start %s %s. Done when: %s. The plan is agreed: do it "
+                   "without asking; anything not in it — aipb playbook stop and ask." % (name, n, s["what"], name, n,
                                                                                  s["done"]))
             if s.get("confirm") == "yes":
-                msg += " This step is marked Confirm: `aia playbook start` asks the person for the go first."
+                msg += " This step is marked Confirm: `aipb playbook start` asks the person for the go first."
             announce(cfg, once, "actor", n, s["who"], msg)
             go = [r for r in recs if r.get("ev") == "go" and r.get("step") == n and r.get("sha") == sha]
             if s.get("confirm") == "yes" and go and plan.go_given(name, n, sha):
                 key = "%s:%s" % (n, go[-1].get("ts") or go[-1].get("t"))
-                gmsg = ("playbook %s, step %s «%s»: the person gave the go — aia playbook start %s %s now, and do it without "
+                gmsg = ("playbook %s, step %s «%s»: the person gave the go — aipb playbook start %s %s now, and do it without "
                         "asking." % (name, n, s["what"], name, n))
                 announce(cfg, once, "go", key, s["who"], gmsg)
     for s in p["steps"]:
@@ -238,7 +196,7 @@ def notify(cfg: dict, name: str) -> list:
                    "stopped." % (name, n, s["what"], s["who"], st["why"][n], name))
             if curator:  # the curator looks into it and brings the person the options
                 once("stop", n, lambda: to_actor(cfg, curator, "[curator] " + msg + " Find the cause in the journal "
-                                                 "(aia playbook show %s) and bring the person the options with buttons."
+                                                 "(aipb playbook show %s) and bring the person the options with buttons."
                                                  % name))
             else:
                 once("stop", n, person(msg))

@@ -1,19 +1,29 @@
-"""playbook surface (change playbook-command) — the store root is {data}/playbooks/, moved once from {data}/plans/."""
+"""playbook surface (change playbook-command) — the store root is {data}/playbooks/; the playbooks of ai-most-agents are
+copied in once (spec: the old store and configuration are carried over once)."""
 
+import json
 import os
 import unittest
 
 from helpers import Isolated
 
-from aia import plan_store as ps
+from aipb import migrate
+from aipb import plan_store as ps
 from test_plan import EXAMPLE, aia
 
-DATA = lambda t: os.path.join(t.tmp, "data")  # AIA_DATA_DIR of the isolated world
+DATA = lambda t: os.path.join(t.tmp, "data")  # AIPB_DATA_DIR of the isolated world
+LEGACY = lambda t: os.path.join(t.tmp, "legacy-data", "playbooks")  # where ai-most-agents kept them
 
 
-def old_dir(t, name="delivery"):
-    d = os.path.join(DATA(t), "plans", name)
+def old_playbook(t, name="delivery", journal='{"ev": "approve", "by": "alice", "via": "terminal", "sha": "deadbeef"}\n'):
+    d = os.path.join(LEGACY(t), name)
     os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "plan.md"), "w", encoding="utf-8") as f:
+        f.write(EXAMPLE)
+    with open(os.path.join(d, "journal.jsonl"), "w", encoding="utf-8") as f:
+        f.write(journal)
+    with open(os.path.join(d, ".lock"), "w", encoding="utf-8"):
+        pass
     return d
 
 
@@ -21,33 +31,113 @@ class Store(Isolated):
     def test_writes_go_to_playbooks(self):
         path = ps.write("delivery", EXAMPLE)
         self.assertEqual(path, os.path.join(DATA(self), "playbooks", "delivery", "plan.md"))
-        self.assertFalse(os.path.exists(os.path.join(DATA(self), "plans")))
 
-    def test_an_old_store_moves_once_on_first_touch(self):
-        d = old_dir(self)
-        with open(os.path.join(d, "plan.md"), "w", encoding="utf-8") as f:
-            f.write(EXAMPLE)
-        with open(os.path.join(d, "journal.jsonl"), "w", encoding="utf-8") as f:
-            f.write('{"ev": "approve", "by": "alice", "via": "terminal", "sha": "deadbeef"}\n')
+    def test_the_state_home_is_the_tools_own(self):
+        del os.environ["AIPB_DATA_DIR"]
+        os.environ["XDG_STATE_HOME"] = os.path.join(self.tmp, "xdg")
+        self.assertEqual(ps.path("x"), os.path.join(self.tmp, "xdg", "ai-playbooks", "playbooks", "x"))
+
+
+class Migration(Isolated):
+    def marker(self):
+        return os.path.join(DATA(self), migrate.MARKER)
+
+    def test_old_playbooks_are_copied_once_on_first_touch(self):
+        d = old_playbook(self)
         self.assertEqual(ps.names(), ["delivery"])
-        self.assertFalse(os.path.exists(os.path.join(DATA(self), "plans")))  # moved, not copied
-        self.assertEqual(ps.path("delivery"), os.path.join(DATA(self), "playbooks", "delivery"))
-        self.assertEqual(ps.journal("delivery")[0]["by"], "alice")  # the journal survived
+        self.assertTrue(os.path.isdir(d), "the old directory is never moved")
+        self.assertEqual(ps.journal("delivery")[0]["by"], "alice")  # the journal survived byte for byte
+        self.assertEqual(self.read(ps.path("delivery", "journal.jsonl")), self.read(os.path.join(d, "journal.jsonl")))
+        self.assertTrue(os.path.exists(ps.path("delivery", ".lock")))
+        marker = json.loads(self.read(self.marker()))
+        self.assertEqual((marker["result"], marker["playbooks"], marker["from"]), ("copied", 1, LEGACY(self)))
+        self.assertIn("migration from", self.log())
 
-    def test_the_move_happens_under_a_tool_call(self):
-        d = old_dir(self)
-        with open(os.path.join(d, "plan.md"), "w", encoding="utf-8") as f:
-            f.write(EXAMPLE)
+    def test_the_old_directory_is_not_touched_afterwards(self):
+        d = old_playbook(self)
+        ps.names()
+        ps.append("delivery", {"ev": "start", "step": 1})
+        self.assertEqual(len(self.read(os.path.join(d, "journal.jsonl")).splitlines()), 1)  # only the new one grew
+
+    def test_once_only(self):
+        old_playbook(self)
+        ps.names()
+        old_playbook(self, "second")  # a playbook appearing in the old place later is not copied: the marker is written
+        self.assertEqual(ps.names(), ["delivery"])
+        self.assertEqual(migrate.once(), "")
+
+    def test_our_playbooks_win_nothing_is_merged(self):
+        old_playbook(self)
+        self.write(os.path.join(DATA(self), "playbooks", "mine", "plan.md"), EXAMPLE)  # before the first touch
+        self.assertEqual(ps.names(), ["mine"])
+        self.assertEqual(json.loads(self.read(self.marker()))["result"], "skipped")
+
+    def test_nothing_to_copy(self):
+        self.assertEqual(ps.names(), [])
+        self.assertEqual(json.loads(self.read(self.marker()))["result"], "none")
+
+    def test_the_old_default_location_follows_the_old_tools_variables(self):
+        del os.environ["AIPB_LEGACY_DATA"]
+        os.environ["AIA_DATA_DIR"] = os.path.join(self.tmp, "aia-data")
+        self.assertEqual(migrate.legacy_playbooks(), os.path.join(self.tmp, "aia-data", "playbooks"))
+        del os.environ["AIA_DATA_DIR"]
+        os.environ["XDG_STATE_HOME"] = os.path.join(self.tmp, "xdg")
+        self.assertEqual(migrate.legacy_playbooks(), os.path.join(self.tmp, "xdg", "ai-most-agents", "playbooks"))
+
+    def test_a_tool_call_triggers_it(self):
+        old_playbook(self)
         rc, out, err = aia("show", "delivery")
         self.assertEqual(rc, 0, err)
         self.assertIn("delivery —", out)
-        self.assertFalse(os.path.exists(os.path.join(DATA(self), "plans")))
 
-    def test_playbooks_wins_when_both_exist(self):
-        os.makedirs(os.path.join(DATA(self), "playbooks", "fresh"), exist_ok=True)
-        old_dir(self)  # a left-over old dir is not touched and not read
-        self.assertEqual(ps.names(), [])  # `fresh` has no plan.md — nothing is a playbook
-        self.assertTrue(os.path.isdir(os.path.join(DATA(self), "plans")))
+    def test_symlinks_and_nested_files_survive(self):
+        d = old_playbook(self)
+        os.makedirs(os.path.join(d, "sub"))
+        with open(os.path.join(d, "sub", "x"), "w") as f:
+            f.write("x")
+        os.symlink("plan.md", os.path.join(d, "link"))
+        ps.names()
+        self.assertEqual(self.read(ps.path("delivery", "sub", "x")), "x")
+        self.assertTrue(os.path.islink(ps.path("delivery", "link")))
+
+    def test_the_cli_command(self):
+        from aipb import cli
+        old_playbook(self)
+        self.assertEqual(cli.main(["migrate"]), 0)
+        self.assertTrue(os.path.exists(self.marker()))
+
+
+class LegacyConfig(Isolated):
+    def old(self, data):
+        self.write(os.path.join(self.tmp, "legacy-config.json"), json.dumps(data))
+
+    def test_old_playbook_keys_are_defaults(self):
+        from aipb import config
+        self.old({"playbook": {"people": ["alice"], "step_within": "2h", "bridge": False}, "tab": {"x": 1}})
+        cfg = config.load()
+        self.assertEqual((cfg["playbook"]["people"], cfg["playbook"]["step_within"]), (["alice"], "2h"))
+        self.assertIs(cfg["playbook"]["bridge"], True)  # `bridge: false` meant panes instead of the chat: not carried over
+        self.assertNotIn("tab", cfg)
+
+    def test_the_new_files_win(self):
+        from aipb import config
+        self.old({"playbook": {"people": ["alice"], "actors": ["a"]}})
+        self.config({"playbook": {"people": ["bob"]}}, user=True)
+        cfg = config.load()
+        self.assertEqual((cfg["playbook"]["people"], cfg["playbook"]["actors"]), (["bob"], ["a"]))
+        self.config({"playbook": {"people": ["carol"]}})  # the project file beats both
+        self.assertEqual(config.load()["playbook"]["people"], ["carol"])
+
+    def test_no_old_file_no_change(self):
+        from aipb import config
+        self.assertEqual(config.load()["playbook"]["people"], [])
+
+    def test_the_old_file_is_never_written(self):
+        from aipb import config
+        self.old({"playbook": {"people": ["alice"]}})
+        before = self.read(os.path.join(self.tmp, "legacy-config.json"))
+        config.load()
+        self.assertEqual(self.read(os.path.join(self.tmp, "legacy-config.json")), before)
 
 
 if __name__ == "__main__":
