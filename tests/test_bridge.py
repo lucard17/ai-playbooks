@@ -361,10 +361,14 @@ class Api(Isolated):
             self.assertEqual(self.call("GET", "/api/v1/x").kind, kind, rc)
 
     def test_an_ai_most_without_the_call_is_old_and_says_so_in_one_line(self):
-        self.aimost()  # no `api` in the fake: argparse's "invalid choice: 'api'", exit 2
+        self.aimost()  # no `api` in the fake: what the real `aimost nosuchcmd` prints, exit 2
         r = self.call("GET", "/api/v1/x")
         self.assertEqual(r.kind, "old")
         self.assertEqual(r.reason(), "the shared mode needs a newer ai-most (this one has no `aimost api`)")
+
+    def test_the_earlier_argparse_message_is_old_too(self):
+        self.aimost(old_style="argparse")
+        self.assertEqual(self.call("GET", "/api/v1/x").kind, "old")
 
     def test_a_5xx_is_not_mistaken_for_an_old_ai_most(self):
         self.aimost(api={"rc": 2, "stderr": "HTTP 502"})

@@ -72,7 +72,10 @@ FAKE_AIMOST = textwrap.dedent('''\
     if args[:1] == ["api"]:
         reply = conf.get("api")  # None: an ai-most build without the call
         if reply is None:
-            print("aimost: error: argument command: invalid choice: 'api' (choose from 'inbox', 'post', 'confirm')", file=sys.stderr)
+            if conf.get("old_style") == "argparse":  # the earlier builds
+                print("aimost: error: argument command: invalid choice: 'api' (choose from 'inbox', 'post', 'confirm')", file=sys.stderr)
+            else:  # what `aimost nosuchcmd` prints today
+                print("aimost: unknown command 'api' (commands: activity, admin, agents, bot, channel, commands, confirm, inbox, post)", file=sys.stderr)
             sys.exit(2)
         body = sys.stdin.read() if "--data" in args else ""
         log("api.log", json.dumps({"args": args, "body": body, "role": os.environ.get("AIMOST_ROLE")}) + "\\n")

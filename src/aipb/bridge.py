@@ -16,7 +16,7 @@ The shared mode (playbook-mattermost) reaches the Mattermost plugin through one 
   aimost api <GET|POST|PUT|PATCH|DELETE> /plugins/ai-playbooks/<path> [--data -] [--timeout N]
       as the bot of the calling role; the token never leaves ai-most. Exit 0 — 2xx, 1 — 4xx, 2 — 5xx / no answer / network,
       3 — refused before the network (the plugin id is not a line of ai-most's `<config>/api-plugins`, no role), 64 — usage.
-  `api()` turns it into an `ApiResult`; an ai-most without the subcommand answers "invalid choice: 'api'" (kind "old").
+  `api()` turns it into an `ApiResult`; an ai-most without the subcommand answers "unknown command 'api'" (kind "old").
 
 What it says about roles (decided with ai-most, spec PR 159) — read-only, no temporary wakes from here:
 
@@ -275,6 +275,9 @@ def confirm(cfg: dict, spec_json: str, timeout: Optional[float] = None, wait: fl
 
 PLUGIN_ID = "ai-playbooks"
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+# what an ai-most without the subcommand says: `aimost: unknown command 'api' (commands: …)` today, an argparse
+# "invalid choice: 'api'" in earlier builds — a 5xx or a network failure says neither
+OLD_AIMOST = re.compile(r"unknown command 'api'|invalid choice: 'api'")
 NO_API = "the shared mode needs a newer ai-most (this one has no `aimost api`)"
 
 
@@ -337,6 +340,6 @@ def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout:
         return ApiResult("refused", p.stdout or "", err)
     if p.returncode == 64:
         return ApiResult("usage", p.stdout or "", err)
-    if p.returncode == 2 and "invalid choice" in err and "'api'" in err:
+    if p.returncode == 2 and OLD_AIMOST.search(err):
         return ApiResult("old", err=err)
     return ApiResult("server", p.stdout or "", err)

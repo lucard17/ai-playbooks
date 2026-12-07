@@ -220,5 +220,17 @@
   "old": "if method not in METHODS or",
   "new": "if",
   "why": "any method is sent"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "r\"unknown command 'api'|invalid choice: 'api'\"",
+  "new": "r\"invalid choice: 'api'\"",
+  "why": "the real message of an ai-most without the call is not recognised"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "r\"unknown command 'api'|invalid choice: 'api'\"",
+  "new": "r\"unknown command 'api'\"",
+  "why": "the argparse message of an earlier ai-most is not recognised"
  }
 ]
