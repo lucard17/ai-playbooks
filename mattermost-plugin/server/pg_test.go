@@ -52,6 +52,12 @@ func TestSQLStoreOnPostgres(t *testing.T) {
 	if b, err := s.Blob(hexsha([]byte("one"))); err != nil || string(b) != "one" {
 		t.Fatalf("blob %q %v", b, err)
 	}
+	if n, err := s.BlobSize(hexsha([]byte("one"))); err != nil || n != 3 {
+		t.Fatalf("blob size %d %v", n, err)
+	}
+	if _, err := s.BlobSize("nocopy"); err != ErrNotFound {
+		t.Fatalf("size of a missing copy: %v", err)
+	}
 	f := FileRef{Key: "concept", Path: "c.md", SHA256: hexsha([]byte("one"))}
 	v := Version{Playbook: "pb", Text: "t", TextSHA: "x", Structure: "{}", SharedBy: "u", SharedAt: 5, Files: []FileRef{f}}
 	n1, c1, err := s.AddVersion(v, anyone)

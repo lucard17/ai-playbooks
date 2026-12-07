@@ -94,5 +94,41 @@
   "old": "key: i, style: S.box},\n                h(\"div\", {}, h(\"strong\", {}, \"Step \" + s.num)",
   "new": "key: s.what, style: S.box},\n                h(\"div\", {}, h(\"strong\", {}, \"Step \" + s.num)",
   "why": "server text becomes a React key"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return h(PageFor, {key: name || \"none\", name});",
+  "new": "return h(PageFor, {name});",
+  "why": "the page state carries over to another playbook"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const tooBig = (f) => Number(f.size) > TEXT_LIMIT;",
+  "new": "const tooBig = (f) => false;",
+  "why": "a large copy is downloaded to find out it is large"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "others: list.filter((f) => f.key !== \"readme\")",
+  "new": "others: list",
+  "why": "the README is listed again among the files"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "!!d.exec_from !== !!d.exec_to ?",
+  "new": "false ?",
+  "why": "a change of the executable bit alone is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "headers: {\"X-Requested-With\": \"XMLHttpRequest\"}}",
+  "new": "headers: {\"X-Requested-With\": \"XMLHttpRequest\", \"Authorization\": \"Bearer x\"}}",
+  "why": "the read helper sends a token header"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "credentials: \"same-origin\"",
+  "new": "credentials: \"include\"",
+  "why": "the session cookie is sent to other origins"
  }
 ]

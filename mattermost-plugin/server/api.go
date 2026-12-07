@@ -229,9 +229,16 @@ func (p *Plugin) version(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	if v.Files == nil {
-		v.Files = []FileRef{}
+	files := make([]FileRef, len(v.Files)) // a copy: the store's own slice is not changed
+	for i, f := range v.Files {
+		f.Size, err = p.store.BlobSize(f.SHA256)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		files[i] = f
 	}
+	v.Files = files
 	writeJSON(w, http.StatusOK, v)
 }
 

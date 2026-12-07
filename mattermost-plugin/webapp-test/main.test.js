@@ -124,17 +124,96 @@ test("inside Mattermost the plugin registers the page route of the share link, t
     assert.strictEqual(got.id, "ai-playbooks");
     const seen = {routes: [], rhs: 0, header: 0, settings: null, subscribed: 0};
     const registry = {
-        registerCustomRoute: (route, component) => { assert.strictEqual(typeof component, "function"); seen.routes.push(route); },
+        registerCustomRoute: (route, component) => { assert.strictEqual(typeof component, "function"); seen.routes.push(route); seen.page = component; },
         registerRightHandSidebarComponent: () => { seen.rhs++; return {toggleRHSPlugin: {}}; },
         registerChannelHeaderButtonAction: () => { seen.header++; },
         registerUserSettings: (s) => { seen.settings = s; },
     };
     got.plugin.initialize(registry, {subscribe: () => { seen.subscribed++; }, dispatch: () => {}, getState: () => ({})});
     assert.deepStrictEqual(seen.routes, ["/:name", "/"]);   // the page lives at /plug/ai-playbooks/<name>
+    // the page is keyed by the playbook name: another name is another component, so a version picked on one is not carried over
+    globalThis.location = {pathname: "/plug/ai-playbooks/alpha"};
+    try {
+        const first = seen.page();
+        globalThis.location = {pathname: "/plug/ai-playbooks/beta"};
+        const second = seen.page();
+        globalThis.location = {pathname: "/plug/ai-playbooks/Bad_Name"};
+        const third = seen.page();
+        assert.strictEqual(first.type, second.type);
+        assert.deepStrictEqual([first.props.key, second.props.key, third.props.key], ["alpha", "beta", "none"]);
+        assert.strictEqual(first.props.name, "alpha");
+    } finally { delete globalThis.location; }
     assert.strictEqual(seen.rhs, 1);
     assert.strictEqual(seen.header, 1);
     assert.strictEqual(seen.subscribed, 1);
     const radio = seen.settings.sections[0].settings[0];
     assert.strictEqual(radio.name, "theme");
     assert.deepStrictEqual(radio.options.map((o) => o.value), ["mattermost", "playbooks"]);
+});
+
+test("the README comes first and is not listed again among the files", () => {
+    const files = [{key: "concept", path: "c.md"}, {key: "readme", path: "README.md"}, {key: "file:a", path: "a"}];
+    const r = lib.splitReadme(files);
+    assert.strictEqual(r.readme.path, "README.md");
+    assert.deepStrictEqual(r.others.map((f) => f.key), ["concept", "file:a"]);
+    assert.strictEqual(lib.splitReadme([{key: "concept"}]).readme, null);
+    assert.deepStrictEqual(lib.splitReadme(undefined), {readme: null, others: []});
+});
+
+test("a copy above the limit is known from its size alone", () => {
+    assert.strictEqual(lib.tooBig({size: lib.TEXT_LIMIT + 1}), true);
+    assert.strictEqual(lib.tooBig({size: lib.TEXT_LIMIT}), false);
+    assert.strictEqual(lib.tooBig({}), false);
+});
+
+test("a change of the executable bit alone is shown", () => {
+    const tree = lib.DiffView(h, {from: 1, to: 2, text: {changed: false}, files: [
+        {path: "run.sh", status: "changed", exec_to: true}, {path: "stay.sh", status: "changed", exec_from: true, exec_to: true}]});
+    const all = texts(tree);
+    assert.ok(all.includes("executable bit: no to yes"));
+    assert.strictEqual(all.filter((t) => t.startsWith("executable bit")).length, 1);
+});
+
+test("the read helper sends the session and the marker header, and no Authorization", async () => {
+    const calls = [];
+    const fake = (url, init) => { calls.push([url, init]); return Promise.resolve({ok: true, status: 200, json: () => Promise.resolve({x: 1}), arrayBuffer: () => Promise.resolve(new Uint8Array([1, 2]).buffer)}); };
+    const get = lib.makeGet(fake, "/plugins/ai-playbooks/api/v1");
+    assert.deepStrictEqual(await get("/playbooks"), {x: 1});
+    assert.deepStrictEqual(Array.from(await get("/f", "bytes")), [1, 2]);
+    for (const [url, init] of calls) {
+        assert.ok(url.startsWith("/plugins/ai-playbooks/api/v1/"));
+        assert.strictEqual(init.credentials, "same-origin");
+        assert.deepStrictEqual(Object.keys(init.headers), ["X-Requested-With"]);
+        assert.ok(!("method" in init) && !("body" in init));
+    }
+    const bad = lib.makeGet(() => Promise.resolve({ok: false, status: 403, json: () => Promise.resolve({error: "nope"})}), "");
+    await assert.rejects(bad("/x"), /nope/);
+    const noBody = lib.makeGet(() => Promise.resolve({ok: false, status: 502, json: () => Promise.reject(new Error("x"))}), "");
+    await assert.rejects(noBody("/x"), /HTTP 502/);
+});
+
+test("the source gives no server text to href, src, style or an HTML sink", () => {
+    const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../webapp/main.js"), "utf8");
+    const code = src.replace(/^\s*\/\/.*$/gm, "");
+    for (const sink of [/\bhref\s*:/, /\bsrc\s*:/, /setAttribute/, /outerHTML/, /insertAdjacentHTML/, /\.innerText\s*=/, /\.src\s*=/, /\.href\s*=/]) {
+        assert.ok(!sink.test(code), "forbidden: " + sink);
+    }
+    // every style value is a shared constant, a merge of constants with the theme, or a literal of constants
+    const body = code;
+    let at = 0, count = 0;
+    while ((at = body.indexOf("style:", at)) !== -1) {
+        let i = at + 6, depth = 0, end = i;
+        for (; end < body.length; end++) {
+            const c = body[end];
+            if (c === "{" || c === "(" || c === "[") depth++;
+            else if (c === "}" || c === ")" || c === "]") { if (depth === 0) break; depth--; }
+            else if (c === "," && depth === 0) break;
+        }
+        const value = body.slice(i, end).replace(/"[^"]*"/g, '""');   // what is outside the quoted constants
+        assert.ok(!/[`]|\$\{/.test(value), "template in style: " + value);
+        assert.ok(!/\+\s*[A-Za-z_(]|[A-Za-z_)]\s*\+/.test(value), "concatenation in style: " + value);
+        count++;
+        at = end;
+    }
+    assert.ok(count > 10, "the scan found the style props: " + count);
 });

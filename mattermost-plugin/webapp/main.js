@@ -63,6 +63,22 @@
         try { return {kind: "text", text: new TextDecoder("utf-8", {fatal: true}).decode(bytes), size, sha}; } catch (e) { return {kind: "binary", size, sha}; }
     }
 
+    // The README comes first and is not listed again among the files.
+    function splitReadme(files) {
+        const list = Array.isArray(files) ? files : [];
+        return {readme: list.find((f) => f.key === "readme") || null, others: list.filter((f) => f.key !== "readme")};
+    }
+
+    // A copy above the display limit is never downloaded: the version answer already says how large it is.
+    const tooBig = (f) => Number(f.size) > TEXT_LIMIT;
+
+    // GET of a read route of the plugin with the person's session cookie; no token and no credentials header.
+    function makeGet(fetchFn, base) {
+        return (path, as) => fetchFn(base + path, {credentials: "same-origin", headers: {"X-Requested-With": "XMLHttpRequest"}})
+            .then((r) => (r.ok ? (as === "bytes" ? r.arrayBuffer().then((b) => new Uint8Array(b)) : r.json())
+                : r.json().catch(() => ({})).then((b) => { throw new Error(b.error || `HTTP ${r.status}`); })));
+    }
+
     const when = (ts) => (Number(ts) > 0 ? new Date(Number(ts) * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
 
     // ── views: pure functions of (h, data); h is React.createElement. Server text only ever goes in as a child string. ──
@@ -93,6 +109,7 @@
         const rows = (lines) => lines.map((l, i) => h("div", {key: i, style: {fontFamily: "monospace", fontSize: 12, whiteSpace: "pre-wrap", wordBreak: "break-word",
             background: l.op === "+" ? "rgba(46,160,67,0.18)" : l.op === "-" ? "rgba(248,81,73,0.18)" : "none"}}, (l.op === " " ? "  " : l.op + " ") + l.text));
         const one = (title, d, i) => h("div", {key: i, style: S.box}, h("strong", {}, title), " ",
+            !!d.exec_from !== !!d.exec_to ? h("div", {style: S.muted}, "executable bit: " + (d.exec_from ? "yes" : "no") + " to " + (d.exec_to ? "yes" : "no")) : null,
             d.too_large ? Note(h, "too large to compare line by line") : d.binary ? Note(h, "binary content changed") : d.diff && d.diff.length ? rows(d.diff) : null);
         const text = diff.text || {};
         const files = (diff.files || []).filter((f) => f.status !== "same");
@@ -114,7 +131,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {themeOf, pickTheme, OWN_DARK, nameOf, stepRows, humanSize, fileView, when, StepsView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, stepRows, humanSize, fileView, when, StepsView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -124,8 +141,8 @@
     const h = React.createElement;
     const root = () => (window.basename || "").replace(/\/$/, "");
     const API = () => `${root()}/plugins/${ID}/api/v1`;
-    const get = (path, as) => fetch(API() + path, {credentials: "same-origin", headers: {"X-Requested-With": "XMLHttpRequest"}})
-        .then((r) => (r.ok ? (as === "bytes" ? r.arrayBuffer().then((b) => new Uint8Array(b)) : r.json()) : r.json().catch(() => ({})).then((b) => { throw new Error(b.error || `HTTP ${r.status}`); })));
+    const get = makeGet((url, init) => fetch(url, init), "");
+    const api = (path, as) => get(API() + path, as);
 
     let mmStore = null;
     const pref = (name, d) => { const p = mmStore && mmStore.getState().entities.preferences.myPreferences[`pp_${ID}--${name}`]; return (p && p.value) || d; };
@@ -147,26 +164,33 @@
             let live = true;
             setSt({loading: true});
             if (!path) return undefined;
-            get(path, as).then((data) => live && setSt({data}), (error) => live && setSt({error: error.message || "failed"}));
+            api(path, as).then((data) => live && setSt({data}), (error) => live && setSt({error: error.message || "failed"}));
             return () => { live = false; };
         }, [path]);
         return st;
     }
     const account = (id) => { const u = mmStore && mmStore.getState().entities.users.profiles[id]; return (u && u.username) || id; };
 
-    function FileBox({name, n, f}) {
-        const [open, setOpen] = React.useState(false);
-        const q = open ? `/playbooks/${encodeURIComponent(name)}/versions/${n}/file?key=${encodeURIComponent(f.key)}` : "";
+    function FileBox({name, n, f, open0}) {
+        const [open, setOpen] = React.useState(!!open0);
+        const big = tooBig(f);
+        const q = open && !big ? `/playbooks/${encodeURIComponent(name)}/versions/${n}/file?key=${encodeURIComponent(f.key)}` : "";
         const st = useGet(q, "bytes");
-        const view = st.data ? fileView(st.data, f.sha256) : null;
-        return h("details", {style: S.box, onToggle: (e) => setOpen(e.target.open)},
-            h("summary", {}, f.path, h("span", {style: S.muted}, ` · ${f.key}${f.exec ? " · executable" : ""} · sha256 ${f.sha256.slice(0, 12)}`)),
+        const sha = str(f.sha256);
+        const view = big ? {kind: "big", size: f.size, sha} : st.data ? fileView(st.data, sha) : null;
+        return h("details", {style: S.box, open: open || undefined, onToggle: (e) => setOpen(e.target.open)},
+            h("summary", {}, f.path, h("span", {style: S.muted}, ` · ${f.key}${f.exec ? " · executable" : ""} · sha256 ${sha.slice(0, 12)}`)),
             open ? (st.error ? Note(h, st.error, true) : FileBody(h, view)) : null);
     }
 
+    // The page of one playbook is keyed by its name: another name starts with fresh state (version picks do not carry over).
     function Page() {
-        const theme = useTheme();
         const name = nameOf(location.pathname);
+        return h(PageFor, {key: name || "none", name});
+    }
+
+    function PageFor({name}) {
+        const theme = useTheme();
         const vs = useGet(name ? `/playbooks/${encodeURIComponent(name)}/versions` : "");
         const [pick, setPick] = React.useState(0);
         const [from, setFrom] = React.useState(0);
@@ -181,19 +205,19 @@
         if (vs.error) return box(Note(h, vs.error === "not found" ? "No playbook named " + name + " has been shared." : "Could not load: " + vs.error, true));
         if (!vs.data.length) return box(Note(h, "Nothing has been shared under this name yet."));
         const v = one.data;
-        const readme = v && v.files.find((f) => f.key === "readme");
+        const {readme, others} = splitReadme(v && v.files);
         return box([
             h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, name),
             h("div", {key: "m", style: S.muted}, v ? `Version ${v.n} · shared by ${account(v.shared_by)} · ${when(v.shared_at)}` : ""),
             one.error ? Note(h, one.error, true) : null,
             v ? [
-                readme ? h("div", {key: "r"}, h("h2", {style: S.h2}, "README"), h(FileBox, {name, n: v.n, f: readme, key: "rb"})) : null,
+                readme ? h("div", {key: "r"}, h("h2", {style: S.h2}, "README"), h(FileBox, {name, n: v.n, f: readme, open0: true, key: v.n + "readme"})) : null,
                 h("h2", {key: "sh", style: S.h2}, "Steps"),
                 StepsView(h, stepRows(v.structure), account(v.shared_by)),
                 h("h2", {key: "th", style: S.h2}, "Plan text"),
                 h("pre", {key: "tx", style: S.pre}, v.text),
                 h("h2", {key: "fh", style: S.h2}, "Files"),
-                v.files.length ? v.files.map((f) => h(FileBox, {key: v.n + f.key, name, n: v.n, f})) : Note(h, "This version has no files."),
+                others.length ? others.map((f, i) => h(FileBox, {key: v.n + ":" + i, name, n: v.n, f})) : Note(h, "This version has no other files."),
                 h("h2", {key: "dh", style: S.h2}, "Changes"),
                 vs.data.length > 1 ? h("div", {key: "dp", style: S.muted}, "Compare version ", h("select", {value: cmp, onChange: (e) => setFrom(Number(e.target.value))},
                     vs.data.filter((x) => x.n !== n).map((x) => h("option", {key: x.n, value: x.n}, String(x.n)))), ` with version ${n}`) : Note(h, "Only one version so far."),

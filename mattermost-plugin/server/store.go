@@ -18,6 +18,8 @@ type FileRef struct {
 	Path   string `json:"path"`
 	Exec   bool   `json:"exec"`
 	SHA256 string `json:"sha256"`
+	// Size is the length of the copy in bytes; the version route fills it in, a store does not keep it in the reference.
+	Size int `json:"size"`
 }
 
 // Version is one share of a playbook: the expanded text and the files it consists of.
@@ -40,6 +42,8 @@ type Store interface {
 	// PutBlob stores content under its sha256; storing it again changes nothing.
 	PutBlob(sha string, data []byte) error
 	Blob(sha string) ([]byte, error)
+	// BlobSize is the length of a stored copy, without reading it.
+	BlobSize(sha string) (int, error)
 	// Owner is the owner of a playbook name, or ErrNotFound when nobody has published it.
 	Owner(playbook string) (string, error)
 	// AddVersion stores v as the next version of its playbook, unless its text and files equal the latest version: then
@@ -113,6 +117,16 @@ func (m *MemoryStore) Owner(playbook string) (string, error) {
 		return o, nil
 	}
 	return "", ErrNotFound
+}
+
+func (m *MemoryStore) BlobSize(sha string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b, ok := m.blobs[sha]
+	if !ok {
+		return 0, ErrNotFound
+	}
+	return len(b), nil
 }
 
 func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, bool, error) {

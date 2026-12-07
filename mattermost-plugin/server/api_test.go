@@ -120,8 +120,20 @@ func TestPublishStoresVersionsAndFilesOnce(t *testing.T) {
 		t.Fatalf("v2 file: %q", w.Body.String())
 	}
 	w = e.do("GET", "/api/v1/playbooks/delivery/versions/2", "u1", nil)
-	if v := decode(t, w); v["shared_by"] != "u1" {
-		t.Fatalf("shared_by comes from the header: %v", v)
+	v2 := decode(t, w)
+	if v2["shared_by"] != "u1" {
+		t.Fatalf("shared_by comes from the header: %v", v2)
+	}
+	sizes := map[string]float64{}
+	for _, f := range v2["files"].([]any) {
+		m := f.(map[string]any)
+		sizes[m["key"].(string)] = m["size"].(float64)
+	}
+	if sizes["concept"] != 1 || sizes["file:move.sh"] != 6 {
+		t.Fatalf("sizes in the version answer: %v", sizes)
+	}
+	if got, _ := e.p.store.Version("delivery", 2); got.Files[0].Size != 0 {
+		t.Fatalf("the version answer changed the store's own copy")
 	}
 }
 

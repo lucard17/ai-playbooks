@@ -12,7 +12,8 @@ Do it on a server where agents are not trusted with admin rights, or accept the 
 4. In a repository, with a playbook made by `aipb playbook new <name> --case <dir>` (or a plain one), run `aipb playbook share <name>` as a session whose ai-most role has a bot.
    Expect: "shared as version 1 (new)" and the page address `/plug/ai-playbooks/<name>`.
 5. Open `<server>/plug/ai-playbooks/<name>` while logged in.
-   Expect: the name, the README, the steps, the plan text, every file in full (open each one), the version list.
+   Expect: the name, then the README already open and shown once, the steps, the plan text, the other files (open each one), the version list.
+   Then open another playbook that has one version after looking at a later version of the first: it shows its own version, not "not found".
 6. Share again with no change: expect "no change since the last share" and still one version.
    Edit a script and share again: expect version 2, and under Changes the line difference of that script.
 7. Put `<script>alert(1)</script>` and `<img src=x onerror=alert(2)>` into a script and the README and share again.

@@ -29,6 +29,15 @@ func (s *SQLStore) Blob(sha string) ([]byte, error) {
 	return b, err
 }
 
+func (s *SQLStore) BlobSize(sha string) (int, error) {
+	var n int
+	err := s.db.QueryRow("SELECT octet_length(bytes) FROM aipb_blob WHERE sha256 = $1", sha).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return n, err
+}
+
 type queryer interface {
 	Query(query string, args ...any) (*sql.Rows, error)
 	QueryRow(query string, args ...any) *sql.Row
