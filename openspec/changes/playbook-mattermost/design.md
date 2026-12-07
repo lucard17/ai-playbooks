@@ -182,6 +182,14 @@ It needs its own pull request, before stage 2.
   The actor of a person's step is her Mattermost login, checked only in Mattermost and not in ai-most; a person's step is delivered by a post from the plugin to her, not by `inbox put`.
   The local check skips ai-most for a login that is a person on the server and keeps it for a role name.
   A session that has no name known to ai-most does not take part in plan execution; the existing check failure stays.
+- **The standing agreement for autorun (owner said yes, 07.12).** It is its own item of stage 2, next to the run agreement and with the same rules.
+  On the plugin page of a concept that has an `autorun:` block (`playbook-autorun`) the page shows: the concept's full expanded text, its includes and the files beside it, the bounds (who may start, `by:`; the allowed `values:` with the bound of each placeholder; `limit:`), the result of `check`, and the standing agreement's status: active, withdrawn by an edit, or none.
+  Two buttons: **Agree** and **Withdraw**.
+  They are accepted only on the page route (browser session and its CSRF header), never from a token, a bot or a post button; a post only links to the page.
+  The state is the one the CLI verb `/playbook autorun <concept> [off]` writes: `aipb` stays the source of truth, and the plugin gives and withdraws through `aimost api` and the records, with no second store of its own that could disagree.
+  The verb stays refused from agent, background and print sessions (`playbook-autorun`, Decision 5); the page does not open another way for them.
+  The plan page shows "agreed by autorun" on such runs and the start notices.
+  The same precondition holds: the page-route rule protects against tokens and API presses, not against a session with server admin, and stage 2 is gated on the outcome of ai-most#124 (Decision 3).
 - **Order of actors:** `check` runs on the server before the Agree link is offered, with the plugin's list of accounts, in addition to the local check against ai-most for the agents.
 
 ## Stage 3 — the marks

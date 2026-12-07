@@ -25,6 +25,7 @@ and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared` �
 - [ ] 2.3 A changed `share` of an agreed playbook: a new version, the old agreement ended, marks carried by the server-computed fingerprint.
 - [ ] 2.4 `aipb playbook verify` and the local digest check of every shared `start` against the server's agreement entries; the terminal paths of agreement refused for a shared playbook.
 - [ ] 2.5 Tests against a live local Mattermost: a bot agrees, a person's token agrees, a press through `POST /api/v4/posts/{id}/actions/{action}`, a changed file after the agreement.
+- [ ] 2.6 The standing agreement of autorun on the concept's page (after `playbook-autorun`, gated on #124 like the rest of stage 2): the expanded text, includes and files, the bounds, the `check` result and the status; Agree and Withdraw on the page route only (browser session and CSRF; no token, bot or post button); the state written as the CLI verb writes it, through `aimost api` and the records; the verb stays refused from agent, background and print sessions; "agreed by autorun" on runs and start notices in the plan page.
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared` and the plugin tests listed in 1.6 — red before the group, green after.
 
 ## 3. Stage 3 — the marks

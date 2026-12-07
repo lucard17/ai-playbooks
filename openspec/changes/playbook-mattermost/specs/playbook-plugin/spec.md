@@ -65,6 +65,48 @@ Test: NEW
 - **THEN** the post links to the page and has no Agree button, and the agreement is given only after she opens the page in a browser
 Test: NEW
 
+### Requirement: The standing agreement for autorun is given on the concept's page
+For a concept with an `autorun:` block the plugin SHALL show on its page the full expanded text, the includes and the files beside it, the bounds (`by:`, the allowed `values:` with the bound of each placeholder, `limit:`), the result of `check` and the status of the standing agreement (active, withdrawn by an edit, none), with the buttons Agree and Withdraw.
+The plugin SHALL accept Agree and Withdraw only on the page route, from an account that is not a bot, in a browser session with that session's CSRF header, and SHALL NOT accept them from an access token or a post action; a post SHALL only link to the page.
+The state SHALL be the one the CLI verb writes, through `aimost api` and the records, and the verb SHALL stay refused from agent, background and print sessions.
+The plan page SHALL show "agreed by autorun" on a run started by it and on its start notices.
+The same precondition as for the run agreement holds (ai-most#124).
+
+#### Scenario: the page of a concept
+- **WHEN** a person opens the page of a concept whose `autorun:` block is agreed
+- **THEN** it shows the expanded text, includes, files, bounds, the check result and the status "active", with Agree and Withdraw
+Test: NEW
+
+#### Scenario: an edit withdraws it
+- **WHEN** a file of the concept changes after the standing agreement
+- **THEN** the page shows "withdrawn by an edit" and the new text, and Agree is offered again
+Test: NEW
+
+#### Scenario: a bot or a token agrees for autorun
+- **WHEN** a bot account, or a request with an access token of a person, calls Agree or Withdraw of the standing agreement
+- **THEN** the plugin refuses it and the status is unchanged
+Test: NEW
+
+#### Scenario: a post button
+- **WHEN** a post action of a post the plugin made, fired through `POST /api/v4/posts/{id}/actions/{action}`, names a concept
+- **THEN** nothing is given or withdrawn, because the route accepts only the page
+Test: NEW
+
+#### Scenario: the same state as the verb
+- **WHEN** the person agrees on the page
+- **THEN** `aipb playbook concepts` lists the concept as active with the same digest as the CLI verb would record, and `/playbook autorun <concept> off` withdraws what the page gave
+Test: NEW
+
+#### Scenario: the verb from an agent session
+- **WHEN** an agent, background or print session sends the autorun verb while the page exists
+- **THEN** it is refused as before, and the page offers it no way around
+Test: NEW
+
+#### Scenario: a run shows its origin
+- **WHEN** a run was started by autorun
+- **THEN** its page and its start notice say "agreed by autorun" with the person and the digest
+Test: NEW
+
 ### Requirement: Actors are Mattermost accounts
 The actor of an agent's step SHALL be its role name, which the plugin maps to the login of the role's bot, and the actor of a person's step SHALL be her Mattermost login; a step that lists several performers SHALL accept any listed account.
 A person MAY mark the steps of the bots she owns; a bot SHALL NOT mark a person's step nor the step of another person's bot.
