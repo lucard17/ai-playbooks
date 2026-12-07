@@ -160,5 +160,65 @@
   "old": "        if data.get(\"has_resume_session\") is False:",
   "new": "        if not data.get(\"has_resume_session\"):",
   "why": "an unknown resume session is reported as none"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "or \"..\" in route or",
+  "new": "or",
+  "why": "a route may climb out of the plugin with .."
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "[\"--data\", \"-\"] if body is not None else []",
+  "new": "[]",
+  "why": "the body is not sent"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "\"/plugins/%s%s\" % (PLUGIN_ID, route)",
+  "new": "\"/plugins/%s%s\" % (\"other\", route)",
+  "why": "the call reaches another plugin"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if p.returncode == 1:\n        return ApiResult(\"client\"",
+  "new": "if p.returncode == 9:\n        return ApiResult(\"client\"",
+  "why": "a 4xx is taken as a server failure"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if p.returncode == 3:\n        return ApiResult(\"refused\"",
+  "new": "if p.returncode == 9:\n        return ApiResult(\"refused\"",
+  "why": "a refusal before the network is taken as a server failure"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if p.returncode == 2 and \"invalid choice\" in err and \"'api'\" in err:",
+  "new": "if p.returncode == 2:",
+  "why": "every exit 2 reads as an ai-most without the call"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if p.returncode == 0:\n        return ApiResult(\"ok\"",
+  "new": "if p.returncode in (0, 1):\n        return ApiResult(\"ok\"",
+  "why": "a 4xx counts as success"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if not exe:\n        return ApiResult(\"none\")",
+  "new": "if False:\n        return ApiResult(\"none\")",
+  "why": "no ai-most is taken as a server failure"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "text=body, env=post_env(cfg), exe=exe)\n    if p is None:\n        return ApiResult(\"server\"",
+  "new": "text=body, env=None, exe=exe)\n    if p is None:\n        return ApiResult(\"server\"",
+  "why": "the call does not speak as the playbook bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if method not in METHODS or",
+  "new": "if",
+  "why": "any method is sent"
  }
 ]

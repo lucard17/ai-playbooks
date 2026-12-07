@@ -317,3 +317,72 @@ class Surface(Isolated):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Api(Isolated):
+    """`aimost api <METHOD> /plugins/ai-playbooks/<path> [--data -] [--timeout N]`: exit 0 2xx, 1 4xx, 2 5xx / no answer /
+    network, 3 refused before the network, 64 usage; an ai-most without the subcommand is "old"."""
+
+    def call(self, *a, **kw):
+        bridge.reset_notes()
+        return bridge.api({}, *a, **kw)
+
+    def test_the_route_is_under_the_plugin_id_and_the_body_goes_on_standard_input(self):
+        self.aimost(api={"rc": 0, "stdout": '{"ok": 1}'})
+        r = self.call("POST", "/api/v1/x", '{"a": 1}', timeout=7)
+        self.assertTrue(r.ok)
+        self.assertEqual(r.json(), {"ok": 1})
+        (c,) = self.api_calls()
+        self.assertEqual(c["args"], ["api", "POST", "/plugins/ai-playbooks/api/v1/x", "--data", "-", "--timeout", "7"])
+        self.assertEqual(c["body"], '{"a": 1}')
+
+    def test_no_body_means_no_data_flag(self):
+        self.aimost(api={"rc": 0})
+        self.call("GET", "/api/v1/playbooks")
+        self.assertNotIn("--data", self.api_calls()[0]["args"])
+
+    def test_the_call_is_made_as_the_playbook_bot_unless_a_session_speaks(self):
+        self.aimost(api={"rc": 0})
+        self.call("GET", "/api/v1/playbooks")
+        self.assertEqual(self.api_calls()[0]["role"], "ai-playbooks")
+
+    def test_a_route_outside_the_plugin_is_never_sent(self):
+        self.aimost(api={"rc": 0})
+        for route in ("/../users/me", "api/v1/x", "//evil", "/api/v1/a b", "/api/../x"):
+            with self.assertRaises(ValueError, msg=route):
+                self.call("GET", route)
+        with self.assertRaises(ValueError):
+            self.call("TRACE", "/api/v1/x")
+        self.assertEqual(self.api_calls(), [])
+
+    def test_the_exit_code_tells_the_kind(self):
+        for rc, kind in ((0, "ok"), (1, "client"), (2, "server"), (3, "refused"), (64, "usage"), (9, "server")):
+            self.aimost(api={"rc": rc, "stderr": "HTTP trouble"})
+            self.assertEqual(self.call("GET", "/api/v1/x").kind, kind, rc)
+
+    def test_an_ai_most_without_the_call_is_old_and_says_so_in_one_line(self):
+        self.aimost()  # no `api` in the fake: argparse's "invalid choice: 'api'", exit 2
+        r = self.call("GET", "/api/v1/x")
+        self.assertEqual(r.kind, "old")
+        self.assertEqual(r.reason(), "the shared mode needs a newer ai-most (this one has no `aimost api`)")
+
+    def test_a_5xx_is_not_mistaken_for_an_old_ai_most(self):
+        self.aimost(api={"rc": 2, "stderr": "HTTP 502"})
+        self.assertEqual(self.call("GET", "/api/v1/x").kind, "server")
+
+    def test_a_refused_plugin_names_the_api_plugins_file(self):
+        self.aimost(api={"rc": 3, "stderr": "plugin ai-playbooks is not allowed"})
+        why = self.call("GET", "/api/v1/x").reason()
+        self.assertIn("api-plugins", why)
+        self.assertIn("plugin ai-playbooks is not allowed", why)
+
+    def test_the_reason_of_a_4xx_is_the_servers_own_word(self):
+        self.aimost(api={"rc": 1, "stdout": '{"error": "unknown account"}', "stderr": "HTTP 403"})
+        self.assertEqual(self.call("POST", "/api/v1/x", "{}").reason(), "the server refused: unknown account")
+
+    def test_no_aimost_and_a_switched_off_bridge_are_none(self):
+        os.environ["AIPB_AIMOST"] = "-"
+        self.assertEqual(self.call("GET", "/api/v1/x").kind, "none")
+        self.aimost(api={"rc": 0})
+        self.assertEqual(bridge.api({"playbook": {"bridge": False}}, "GET", "/api/v1/x").kind, "none")
+        self.assertEqual(self.api_calls(), [])
