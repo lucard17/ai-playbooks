@@ -1,6 +1,6 @@
 # ai-playbooks
 
-Status: 0.1.0 — split out of `ai-most-agents`; local, not published yet.
+Status: 0.1.0 — split out of `ai-most-agents`; published at github.com/lucard17/ai-playbooks.
 
 Agreed [playbooks](docs/glossary.md#playbook) for agent sessions: a plan of work whose every step can be checked, which the person [agrees](docs/glossary.md#agreement) once and whose [actors](docs/glossary.md#actor) then carry out without asking.
 Each step names who does it, what it waits for, what proves it done and what happens if it fails.
