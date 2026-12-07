@@ -33,10 +33,10 @@ Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared
 - [ ] 3.0 `playbook-group-actor` is merged (the marks stage builds on it).
 - [ ] 3.1 The journal route and the fold in Go under the shared vectors for the fold and the guards; append-only; one transaction for the first `start` of a step with several performers.
 - [ ] 3.2 The write rules: the account that is the actor, a person for her own bots, never the reverse; the person's acts closed to bots and tokens; digests computed by the server.
-- [ ] 3.3 `aipb` side: shared `start`, `done`, `fail`, `stop`, `take`, `decide` through the server; the offline rule and the late report of a started step; delivery to the next actor stays `aimost inbox put` (the cross-machine answer of open question 1).
+- [ ] 3.3 `aipb` side: shared `start`, `done`, `fail`, `stop`, `take`, `decide` through the server; the offline rule and the late report of a started step; delivery to the next actor stays `aimost inbox put` (the cross-machine wake is Decision 6: a mention by the plugin's bot).
 - [ ] 3.4 Mutation lists for the plugin guards and the shared client; a D-entry in `docs/decisions.md`; the README and the skill.
 Verify: `python3 tools/mutate.py tools/mutations-playbook-shared.json -p "test_plan_shared.py"` — every line KILL.
 
 ## 4. The work Mattermost
-- [ ] 4.1 After the answer to open question 2 and by the maintainer's word only: the plugin on the work server.
+- [ ] 4.1 After the answer to open question 1 and by the maintainer's word only: the plugin on the work server.
 Verify: the rule that limits the agreeing accounts has its own test, red before it exists.

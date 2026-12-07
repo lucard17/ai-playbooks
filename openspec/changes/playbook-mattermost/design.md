@@ -173,7 +173,7 @@ It needs its own pull request, before stage 2.
   The design claims no more: the page-route rule protects against bot tokens, personal tokens and API presses by ordinary tokens, not against a session with server admin, and not against bypassing the guard.
   Gate: decided 07.12, no longer pending; the first task of stage 2 still checks the cookie-and-CSRF question (task 2.0a).
 - **Who may agree on which server:** any account of the personal server (decided 04.12, confirmed 08.12: Decision 5).
-  The work server does not get the plugin before a rule that limits the agreeing accounts (open question 2).
+  The work server does not get the plugin before a rule that limits the agreeing accounts (open question 1).
 - **Local check stays.** A step runs on the actor's checkout, so every shared `start` still recomputes the digest from the checkout and refuses, naming the file, when it differs from the server's agreement entries.
   A client that has been modified is outside this guarantee, because the server cannot see what a machine runs; the plugin says so on the page.
 - The terminal paths of agreement (`/playbook agree`, `aipb playbook ask` through the bridge's button) are refused for a shared playbook and point to the page.
@@ -204,11 +204,11 @@ It needs its own pull request, before stage 2.
 - The fold (marks per step) is computed by the plugin from the events and the current agreement under the rules of the local code; a change of a rule is a change of the shared vectors first.
 - **Vectors.** The rules live as JSON vectors (`tests/vectors/`), run by the Python tests and by the plugin's Go tests, and cover the fold, the parser, the step fingerprint (Python's `json.dumps(sort_keys=True, ensure_ascii=False)` has other separators and escaping than Go's `encoding/json`, so the exact bytes have their own vectors), the digest and the guards.
 - **Delivery stays `aimost inbox put`.** When a mark makes the next step ready, the machine that wrote the mark tells that step's actor with `aimost inbox put`, as today.
-  The cross-machine case — the actor's session is on another machine — is open question 1.
+  The cross-machine case — the actor's session is on another machine — is Decision 6.
 - **Offline.** A step of a shared playbook does not start while the server is unreachable (decided 04.12, confirmed 08.12: Decision 5).
   A step that already started and cannot report sends its `done`, `fail` or `stop` when the server is back; if another performer took the step meanwhile, or the agreement ended, the late mark is refused with the reason and the work is reported to the curator.
   `verify` with the server unreachable exits 1.
-- **Watching.** The `within:` watch of a shared playbook is run by one side only; which one is open question 1.
+- **Watching.** The `within:` watch of a shared playbook is run by the plugin only (Decision 6).
 
 ## How people and bots use it
 
@@ -268,19 +268,19 @@ The owner's answers of 07.12.
 5. **The decisions of 04.12 stand (confirmed 08.12), with one exception.** Digest v2 for every playbook, with one re-agreement of the playbooks agreed under v1; a shared step does not start while the server is unreachable, and a started one reports when it is back; any account of the personal server may agree.
    The exception: a playbook that repeats on events — a concept with an `autorun:` block (`playbook-autorun`) — is agreed once by its standing agreement, and the values of each new case inside the bounds do not ask for a new agreement.
    An edit of the concept, its includes or its files still withdraws the standing agreement; v2 asks for the standing agreement once more, like any v1 agreement.
+6. **The chat server wakes an actor on another machine and watches `within:` (decided 08.12).** When a mark makes a step ready, the plugin posts into the plan's thread a mention of the step's actor from its own bot; ai-most on the actor's machine turns the mention into an inbox event and wakes the session.
+   The `within:` watch of a shared playbook runs in the plugin: the server is always on, a laptop may sleep.
+   Before the code of stage 3: ask ai-most whether a mention by a plugin's bot turns into an inbox event like any other.
 
 ## Open questions
 
 These are the owner's to decide; the design does not assume an answer.
 They are ordered by how much they block; each says which stage waits.
 
-1. **Who wakes an actor on another machine, and from whose bot.** Delivery stays `aimost inbox put`, which reaches the sessions of one machine; when a mark made on machine A makes ready a step whose actor lives on machine B, who tells the actor — a post of the plugin's own bot, or of the `ai-playbooks` role of ai-most, that ai-most on B turns into an inbox event — and from which bot do the buttons and notices come?
-   And who runs the `within:` watch of a shared playbook?
-   Blocks: stage 3.
-2. **The work server.** Which accounts may agree there (the playbook names them, the plugin settings name them, or the Mattermost team)?
+1. **The work server.** Which accounts may agree there (the playbook names them, the plugin settings name them, or the Mattermost team)?
    Blocks: phase "work server" only.
-3. **Languages.** ai-plan's panel has English and Russian.
+2. **Languages.** ai-plan's panel has English and Russian.
    This repository is English only; is the interface English only too, or does it follow the person's Mattermost language?
    Blocks: nothing before the page is polished (stage 1, late).
-4. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
+3. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
    Blocks: nothing before the first long-lived shared playbook.
