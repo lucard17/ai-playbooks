@@ -1,0 +1,993 @@
+[
+ {
+  "name": "table",
+  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "errors": [],
+  "plan": {
+   "title": "move the app",
+   "goal": "the app runs on host-b",
+   "curator": "ops-curator",
+   "modes": {
+    "builder": "chat",
+    "ops": "auto"
+   },
+   "steps": [
+    {
+     "num": 1,
+     "what": "drain host-a",
+     "who": "builder",
+     "after": [],
+     "done": "0 requests in 5m",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    },
+    {
+     "num": 2,
+     "what": "copy `a|b`",
+     "who": "ops",
+     "after": [
+      1
+     ],
+     "done": "`diff -r` is empty",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "retry"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    },
+    {
+     "num": 3,
+     "what": "switch",
+     "who": "ops, builder",
+     "after": [
+      1,
+      2
+     ],
+     "done": "https://example.test/ok",
+     "if_not": {
+      "kind": "rollback",
+      "n": 0,
+      "text": "put it back"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "ca81e08a16fbf1818470f7390d7dd515e892ae305d906428e571504210620735",
+   "2": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
+   "3": "5600d423064edead5556d992883641a53fb0be1cef2ab6d063605fd765abbd4e"
+  }
+ },
+ {
+  "name": "table-optional-columns",
+  "text": "# Plan: with options\nGoal: g\n| # | Step | Who | After | Done when | If not | Confirm | Within |\n|---|------|-----|-------|-----------|--------|---------|--------|\n| 1 | a | alice | | 1 | stop | YES | 2h |\n| 2 | b | bot | 1 | 2 | Rollback | | |\n",
+  "errors": [],
+  "plan": {
+   "title": "with options",
+   "goal": "g",
+   "curator": "",
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "2h",
+     "confirm": "yes",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    },
+    {
+     "num": 2,
+     "what": "b",
+     "who": "bot",
+     "after": [
+      1
+     ],
+     "done": "2",
+     "if_not": {
+      "kind": "rollback",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "31630ea53c67a1f086dd49e8eeecddcd5ff605aa1fcc18d90389e64f3d2866d6",
+   "2": "03d1deb964b959b611054f4955106c0e8a143a6bafce69db47d8d0102b48dcde"
+  }
+ },
+ {
+  "name": "table-crlf",
+  "text": "# Plan: move the app\r\nGoal: the app runs on host-b\r\nCurator: ops-curator\r\nActors: builder=chat, ops=auto\r\n\r\n| # | Step | Who | After | Done when | If not |\r\n|---|------|-----|-------|-----------|--------|\r\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\r\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\r\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\r\n",
+  "errors": [],
+  "plan": {
+   "title": "move the app",
+   "goal": "the app runs on host-b",
+   "curator": "ops-curator",
+   "modes": {
+    "builder": "chat",
+    "ops": "auto"
+   },
+   "steps": [
+    {
+     "num": 1,
+     "what": "drain host-a",
+     "who": "builder",
+     "after": [],
+     "done": "0 requests in 5m",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    },
+    {
+     "num": 2,
+     "what": "copy `a|b`",
+     "who": "ops",
+     "after": [
+      1
+     ],
+     "done": "`diff -r` is empty",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "retry"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    },
+    {
+     "num": 3,
+     "what": "switch",
+     "who": "ops, builder",
+     "after": [
+      1,
+      2
+     ],
+     "done": "https://example.test/ok",
+     "if_not": {
+      "kind": "rollback",
+      "n": 0,
+      "text": "put it back"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "ca81e08a16fbf1818470f7390d7dd515e892ae305d906428e571504210620735",
+   "2": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
+   "3": "5600d423064edead5556d992883641a53fb0be1cef2ab6d063605fd765abbd4e"
+  }
+ },
+ {
+  "name": "table-unicode",
+  "text": "# Plan: move the app\nGoal: the app runs on хост-б ✓\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "errors": [],
+  "plan": {
+   "title": "move the app",
+   "goal": "the app runs on хост-б ✓",
+   "curator": "ops-curator",
+   "modes": {
+    "builder": "chat",
+    "ops": "auto"
+   },
+   "steps": [
+    {
+     "num": 1,
+     "what": "drain host-a",
+     "who": "builder",
+     "after": [],
+     "done": "0 requests in 5m",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    },
+    {
+     "num": 2,
+     "what": "copy `a|b`",
+     "who": "ops",
+     "after": [
+      1
+     ],
+     "done": "`diff -r` is empty",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "retry"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    },
+    {
+     "num": 3,
+     "what": "switch",
+     "who": "ops, builder",
+     "after": [
+      1,
+      2
+     ],
+     "done": "https://example.test/ok",
+     "if_not": {
+      "kind": "rollback",
+      "n": 0,
+      "text": "put it back"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "ca81e08a16fbf1818470f7390d7dd515e892ae305d906428e571504210620735",
+   "2": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
+   "3": "5600d423064edead5556d992883641a53fb0be1cef2ab6d063605fd765abbd4e"
+  }
+ },
+ {
+  "name": "table-errors",
+  "text": "# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|--|--|--|--|--|\n| x | a | w | | 1 | stop |\n| 2 | a | w | z, 1 | 1 | stop |\n| 3 | a | w |\n",
+  "errors": [
+   "step number is not a number: 'x'",
+   "step 2: After 'z' is not a step number",
+   "a row with 3 cells instead of 6: | 3 | a | w |",
+   "the step table has no steps"
+  ],
+  "plan": null
+ },
+ {
+  "name": "table-empty",
+  "text": "# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|--|--|--|--|--|\n",
+  "errors": [
+   "the step table has no steps"
+  ],
+  "plan": null
+ },
+ {
+  "name": "no-title-no-goal-no-table",
+  "text": "just words\n",
+  "errors": [
+   "no title: the first heading must be '# Plan: <title>'",
+   "no Goal: line",
+   "no step table with the columns: # | Step | Who | After | Done when | If not"
+  ],
+  "plan": null
+ },
+ {
+  "name": "no-table",
+  "text": "# Plan: t\nGoal: g\n",
+  "errors": [
+   "no step table with the columns: # | Step | Who | After | Done when | If not"
+  ],
+  "plan": null
+ },
+ {
+  "name": "blocks",
+  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "move the app from host-a to host-b",
+   "goal": "the app runs on host-b; nothing points to 203.0.113.1",
+   "curator": "ops-curator",
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "preflight",
+     "who": "ops",
+     "within": "10m",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "what": "preflight: mover verify",
+     "done": "`mover verify` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "host-b is up; the app's containers there are stopped",
+     "do": "mover verify\nhost-verify before",
+     "after": []
+    },
+    {
+     "num": "carried",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 22,
+     "group": "",
+     "what": "if carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "done": "`ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "kind": "if",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "preflight"
+     ]
+    },
+    {
+     "num": "carry-opt",
+     "who": "ops",
+     "within": "",
+     "branch": [
+      "carried",
+      "then"
+     ],
+     "line": 26,
+     "group": "",
+     "what": "carry-opt: rsync /opt/app from host-a to host-b",
+     "done": "`diff -r` of the two trees is empty",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "rsync /opt/app from host-a to host-b",
+     "after": [
+      "carried"
+     ]
+    },
+    {
+     "num": "switch",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 32,
+     "group": "",
+     "what": "switch: mover go",
+     "done": "`mover check` exits 0; 203.0.113.1 in the proxy config — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "switch-back"
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "mover go",
+     "after": [
+      "preflight",
+      "carry-opt"
+     ]
+    },
+    {
+     "num": "gateway[gw-1]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "gateway[gw-1]: on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-1 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "switch"
+     ]
+    },
+    {
+     "num": "gateway[gw-2]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "gateway[gw-2]: on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-2 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "switch"
+     ]
+    },
+    {
+     "num": "accept",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 48,
+     "group": "",
+     "what": "accept",
+     "done": "`verify after` shows 0 red lines",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "move-back"
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "gateway[gw-1]",
+      "gateway[gw-2]"
+     ]
+    },
+    {
+     "num": "report",
+     "who": "ops-curator",
+     "within": "",
+     "branch": null,
+     "line": 54,
+     "group": "",
+     "what": "report",
+     "done": "a link to the post https://chat.example/p/1",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "accept"
+     ]
+    },
+    {
+     "num": "switch-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 60,
+     "group": "",
+     "what": "switch-back: mover rollback",
+     "done": "the app answers 200 on host-a",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "mover rollback",
+     "after": []
+    },
+    {
+     "num": "move-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 66,
+     "group": "",
+     "what": "move-back: the same move from host-b to host-a",
+     "done": "`verify` on host-a exits 0",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "the same move from host-b to host-a",
+     "after": []
+    }
+   ],
+   "noreturn": [
+    "accept"
+   ],
+   "proposal": []
+  },
+  "fingerprints": {
+   "preflight": "e2eae59cb17ca5dc9f7567a3bbece3cae66c014f378a9314cfd4e01e310543ee",
+   "carried": "afef9d2f3cf37e28fd37b4725d8b2a7877a255c806c48f96fcaa5b3c7794de17",
+   "carry-opt": "5a0f28dee96668b4a7b74ca1d24f4eabc60ea7c673c3e9d97521888b58e8f674",
+   "switch": "cfaa4414782fdac814b69343d1ff5e35bb1b9c5a416fa271582ffcaf37394a8a",
+   "gateway[gw-1]": "447682da90872dab9bece2cf634b90cef04f87127521c80264dc70d29368cab5",
+   "gateway[gw-2]": "f42b8158bbc7a9fa4bc52065391205b5697e2adf6653f14fb9b0e87324b720b4",
+   "accept": "c0fc4c9f5987a9df49c495e2f93666bb796a544d62b9cdc60ab1180e4510bd88",
+   "report": "4e41a527268a2e0f5f91692560e96fc8c9228f49913c54125523c11d3444b61c",
+   "switch-back": "c03f4cb7b4e50851f76172ca522eb56ded8ad47f2230b4fe20f7d1ed9606e9f4",
+   "move-back": "f703ceca0cf8aee3a5e810b07f79679223c3cb059fed88be53cec9cc258cb176"
+  }
+ },
+ {
+  "name": "blocks-no-proposal",
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep a\n  who: x\n  ensure `a` exits 0\n  else stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "a",
+     "who": "x",
+     "within": "",
+     "branch": null,
+     "line": 5,
+     "group": "",
+     "what": "a",
+     "done": "`a` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [
+    "no '## Proposal' section (Why, What changes, What does not change, Risks, Rollback)"
+   ]
+  },
+  "fingerprints": {
+   "a": "2cca681f7ae7926f2923ce672632ebcc34703fb5e8ce91e0bb173344e70594cb"
+  }
+ },
+ {
+  "name": "blocks-loop-confirm",
+  "text": "# Plan: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nfor h in 1,2,3 confirm:\n  step restart\n    who: ops\n    do restart ${h}\n    ensure `check ${h}` exits 0\n    else stop\n  step verify\n    who: ops\n    after: restart\n    ensure 5 hosts\n    else fix 1\n\nstep done\n  who: ops\n  after: verify\n  ensure 1\n  else rollback (undo it)\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "restart[1]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 13,
+     "group": "for:12",
+     "what": "restart[1]: restart 1",
+     "done": "`check 1` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "restart 1",
+     "after": []
+    },
+    {
+     "num": "verify[1]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 18,
+     "group": "for:12",
+     "what": "verify[1]",
+     "done": "5 hosts",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "",
+     "after": [
+      "restart[1]"
+     ]
+    },
+    {
+     "num": "restart[2]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 13,
+     "group": "for:12",
+     "what": "restart[2]: restart 2",
+     "done": "`check 2` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "restart 2",
+     "after": []
+    },
+    {
+     "num": "verify[2]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 18,
+     "group": "for:12",
+     "what": "verify[2]",
+     "done": "5 hosts",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "",
+     "after": [
+      "restart[2]"
+     ]
+    },
+    {
+     "num": "restart[3]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 13,
+     "group": "for:12",
+     "what": "restart[3]: restart 3",
+     "done": "`check 3` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "restart 3",
+     "after": []
+    },
+    {
+     "num": "verify[3]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 18,
+     "group": "for:12",
+     "what": "verify[3]",
+     "done": "5 hosts",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "",
+     "after": [
+      "restart[3]"
+     ]
+    },
+    {
+     "num": "done",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 24,
+     "group": "",
+     "what": "done",
+     "done": "1",
+     "kind": "step",
+     "if_not": {
+      "kind": "rollback",
+      "n": 0,
+      "text": "undo it",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "verify[1]",
+      "verify[2]",
+      "verify[3]"
+     ]
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "restart[1]": "7f3a14081fe5350de59035a25f9a2db60fb7a6ad9843695afe0be9f27a12de61",
+   "verify[1]": "8ad396732e5064c3848249d1a5958d2b3e030614999259aeb11424f80fd2de51",
+   "restart[2]": "be3ab6cb2e999eb483bb9b6412b8eaaf82b8051d6cbe945d021008c21cd16752",
+   "verify[2]": "7f0634ff8750c89cc9349a92445600f0d5b33ef7b8fda63242e8569c8f4f1354",
+   "restart[3]": "db01069d2ec4568e2fc48441573291e722e0bb33210a3391d815a9469cf89cda",
+   "verify[3]": "089ba8fc0ec0f8f8469d3e7ff8cca31df1271bce20970210abac574b735678c1",
+   "done": "6bdba20247d90d2b41c96b2b4078861e1e0e31432f2b9c56238382e509c6ea8a"
+  }
+ },
+ {
+  "name": "blocks-errors",
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep a\n  who: x\n  who: y\n  frob: 1\n\tstep b\nstep a\n  who: x\nfor v in 1:\nnoreturn zz\nwhat is this\nif c: yes\n  then\n```",
+  "errors": [
+   "line 9: a tab in the indent — use spaces",
+   "line 8: unknown field: frob: 1",
+   "line 12: for without a body",
+   "line 14: not a statement (step, recovery, if, for, noreturn): what is this",
+   "line 16: then without a body",
+   "a: the id repeats",
+   "step a: no else (fix <N> | rollback (…) | stop | run <recovery>)",
+   "step a: no ensure",
+   "step b: no else (fix <N> | rollback (…) | stop | run <recovery>)",
+   "step b: no ensure",
+   "step a: no else (fix <N> | rollback (…) | stop | run <recovery>)",
+   "step a: no ensure"
+  ],
+  "plan": null
+ },
+ {
+  "name": "blocks-unclosed",
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep a\n  who: x\n  ensure 1\n  else stop\n",
+  "errors": [
+   "the ```plan block is not closed"
+  ],
+  "plan": null
+ },
+ {
+  "name": "blocks-unicode-and-crlf",
+  "text": "# Plan: t\r\nGoal: g\r\n\r\n```plan\r\nstep a\r\n  who: ops\r\n  do сделать ✓\r\n       и ещё\r\n  ensure `x` exits 0\r\n  else stop\r\n```\r\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "a",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 5,
+     "group": "",
+     "what": "a: сделать ✓",
+     "done": "`x` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "сделать ✓\nи ещё",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [
+    "no '## Proposal' section (Why, What changes, What does not change, Risks, Rollback)"
+   ]
+  },
+  "fingerprints": {
+   "a": "10e9f39f07d76fce91a4dbee5ae0af8017951473e5657881fcc9d65ca55b57c2"
+  }
+ },
+ {
+  "name": "blocks-if-else-branches",
+  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "ok",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 5,
+     "group": "",
+     "what": "if ok: `t` exits 0",
+     "done": "`t` exits 0",
+     "kind": "if",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    },
+    {
+     "num": "y",
+     "who": "ops",
+     "within": "",
+     "branch": [
+      "ok",
+      "then"
+     ],
+     "line": 8,
+     "group": "",
+     "what": "y",
+     "done": "1",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "ok"
+     ]
+    },
+    {
+     "num": "n",
+     "who": "ops",
+     "within": "",
+     "branch": [
+      "ok",
+      "otherwise"
+     ],
+     "line": 13,
+     "group": "",
+     "what": "n",
+     "done": "2",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "rec"
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "ok"
+     ]
+    },
+    {
+     "num": "rec",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 17,
+     "group": "",
+     "what": "rec",
+     "done": "3",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [
+    "no '## Proposal' section (Why, What changes, What does not change, Risks, Rollback)"
+   ]
+  },
+  "fingerprints": {
+   "ok": "104d1af459e4e3e73f5a0069f350c52b2b71d317a8e167de4c9a837b87439077",
+   "y": "e36176c8386ed93181a2c721f5618574397619e75be14bef4e239ce225573aff",
+   "n": "c6f7e62d8fa97f56d76147df20c38ffbe933a5b54cf9e22669380460742f7dc3",
+   "rec": "530464a290cbec3d33143535a07794c23c649082d9fa93649eec3b99efd42034"
+  }
+ }
+]

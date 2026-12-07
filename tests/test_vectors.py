@@ -21,5 +21,25 @@ class ExpandedText(unittest.TestCase):
             self.assertEqual(plan_format.sha(text), v["sha256"], v["name"])
 
 
+class PlanParse(unittest.TestCase):
+    """tests/vectors/plan-parse.json: the plan the tool reads from a text, and the fingerprint of each step — the plugin's Go
+    parser must give the same (mattermost-plugin/server/plan_parse_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_store
+        with open(os.path.join(ROOT, "tests", "vectors", "plan-parse.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 12)
+        self.assertTrue(any(v["plan"] is None for v in vectors) and any(v["plan"] for v in vectors))
+        for v in vectors:
+            plan, errors = plan_format.parse(v["text"])
+            self.assertEqual(errors, v["errors"], v["name"])
+            if v["plan"] is None:
+                self.assertIsNone(plan, v["name"])
+                continue
+            self.assertEqual(json.loads(json.dumps(plan)), v["plan"], v["name"])
+            self.assertEqual({str(s["num"]): plan_store.step_fp(s) for s in plan["steps"]}, v["fingerprints"], v["name"])
+
+
 if __name__ == "__main__":
     unittest.main()

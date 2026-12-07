@@ -46,15 +46,15 @@ test("nameOf reads a valid playbook name from the page address and nothing else"
     }
 });
 
-test("stepRows takes only strings and numbers from the structure", () => {
-    const rows = lib.stepRows(JSON.stringify({title: "t", goal: "g", steps: [
+test("stepRows takes only strings and numbers from the plan the plugin parsed", () => {
+    const rows = lib.stepRows({title: "t", goal: "g", steps: [
         {num: 1, who: "builder", what: "do it", after: [2, "x"], done: "CI green", if_not: {kind: "fix", n: 2, text: "then ask"}},
-        {num: "preflight", who: {evil: 1}, what: ["a", "b"]}, null, "junk"]}));
+        {num: "preflight", who: {evil: 1}, what: ["a", "b"]}, null, "junk"]});
     assert.strictEqual(rows.steps.length, 2);
     assert.strictEqual(rows.steps[0].after, "2, x");
     assert.strictEqual(rows.steps[0].ifNot, "fix 2 then ask");
     assert.strictEqual(typeof rows.steps[1].who, "string");
-    for (const bad of ["", "not json", "[]", "null", '{"steps": 5}', '{"title": "no steps"}']) assert.strictEqual(lib.stepRows(bad), null, bad);
+    for (const bad of ["", "not json", [], null, undefined, {steps: 5}, {title: "no steps"}]) assert.strictEqual(lib.stepRows(bad), null, String(bad));
 });
 
 test("fileView: text in full, binary and large as size and sha", () => {
@@ -77,10 +77,10 @@ test("humanSize and when", () => {
 });
 
 test("the views put server text in as children, never as markup", () => {
-    const rows = lib.stepRows(JSON.stringify({steps: [{num: PAYLOAD, who: PAYLOAD, what: PAYLOAD, done: PAYLOAD, if_not: {kind: PAYLOAD}}]}));
+    const rows = lib.stepRows({steps: [{num: PAYLOAD, who: PAYLOAD, what: PAYLOAD, done: PAYLOAD, if_not: {kind: PAYLOAD}}]});
     const diff = {from: 1, to: 2, text: {changed: true, diff: [{op: "+", text: PAYLOAD}]},
         files: [{path: PAYLOAD, status: "changed", diff: [{op: "-", text: PAYLOAD}, {op: " ", text: PAYLOAD}]}, {path: "same", status: "same"}]};
-    const tree = h("div", {}, lib.StepsView(h, rows, PAYLOAD), lib.DiffView(h, diff),
+    const tree = h("div", {}, lib.StepsView(h, rows, [PAYLOAD]), lib.DiffView(h, diff),
         lib.VersionsView(h, [{n: 1, files: 1, shared_by: PAYLOAD, shared_at: 1}], 1, () => {}),
         lib.FileBody(h, {kind: "text", text: PAYLOAD}), lib.FileBody(h, {kind: "binary", size: 3, sha: PAYLOAD}));
     const all = texts(tree).join("\n");
@@ -105,8 +105,11 @@ test("the diff view marks the added and the removed lines and skips unchanged fi
 });
 
 test("empty and failure states say something", () => {
-    assert.ok(texts(lib.StepsView(h, {steps: []}, "u")).some((t) => t.includes("no steps")));
-    assert.ok(texts(lib.StepsView(h, null, "u")).some((t) => t.includes("could not be laid out")));
+    assert.ok(texts(lib.StepsView(h, {steps: []}, [])).some((t) => t.includes("no steps")));
+    assert.ok(texts(lib.StepsView(h, null, [])).some((t) => t.includes("could not be read")));
+    // a plan the plugin cannot read says why, in the plugin's own words, and still shows nothing the publisher claimed
+    const refused = texts(lib.StepsView(h, null, ["no Goal: line"]));
+    assert.ok(refused.some((t) => t.includes("could not be read")) && refused.includes("no Goal: line"));
     assert.ok(texts(lib.FileBody(h, null)).includes("loading…"));
 });
 

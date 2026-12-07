@@ -412,3 +412,37 @@ func TestPublishBotsOfOnePersonShareNames(t *testing.T) {
 		t.Fatalf("her second bot: %d", c)
 	}
 }
+
+const tablePlan = "# Plan: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n"
+
+func TestVersionShowsTheStepsTheServerParsed(t *testing.T) {
+	e := newEnv(t)
+	// the structure the publisher sends claims a step that is not in the text: it is not what the page shows
+	lie := `{"steps":[{"num":99,"who":"nobody","what":"never"}]}`
+	w := e.do("POST", "/api/v1/playbooks/delivery/versions", "alice", map[string]any{"text": tablePlan, "structure": lie, "files": []map[string]any{
+		file("concept", "plans/p.md", "C"), file("values", "plans/v.env", "V")}})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	m := decode(t, e.do("GET", "/api/v1/playbooks/delivery/versions/1", "bob", nil))
+	steps := m["plan"].(map[string]any)["steps"].([]any)
+	if len(steps) != 1 || steps[0].(map[string]any)["who"] != "builder" {
+		t.Fatalf("plan steps: %v", steps)
+	}
+	if fp := m["fingerprints"].(map[string]any); len(fp) != 1 || fp["1"] == "" {
+		t.Fatalf("fingerprints: %v", fp)
+	}
+	if ap := m["approvers"].([]any); len(ap) != 1 || ap[0] != "alice" {
+		t.Fatalf("approvers: %v", ap)
+	}
+	want := DigestOf([]FileRef{{Key: "concept", Path: "plans/p.md", SHA256: hexsha([]byte("C"))}, {Key: "values", Path: "plans/v.env", SHA256: hexsha([]byte("V"))}}, "C")
+	if m["digest"] != want {
+		t.Fatalf("digest %v, want %s", m["digest"], want)
+	}
+	// a text that does not parse: no plan, and the plugin's own reasons
+	e.do("POST", "/api/v1/playbooks/broken/versions", "alice", map[string]any{"text": "just words", "structure": lie, "files": []map[string]any{}})
+	m = decode(t, e.do("GET", "/api/v1/playbooks/broken/versions/1", "alice", nil))
+	if m["plan"] != nil || len(m["plan_errors"].([]any)) == 0 {
+		t.Fatalf("unreadable text: plan %v errors %v", m["plan"], m["plan_errors"])
+	}
+}
