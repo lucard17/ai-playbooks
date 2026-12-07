@@ -362,6 +362,42 @@ func TestOnlyTheLatestVersionIsAgreed(t *testing.T) {
 	_ = oldLine
 }
 
+func TestAChangedShareEndsTheAgreementAndNamesTheStepsItCarried(t *testing.T) {
+	a := newAgreeEnv(t)
+	two := "# Plan: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n| 2 | b | builder | 1 | 2 | stop |\n"
+	a.share(two)
+	if w := a.agree("bot-alice", a.press(a.card(cardOpts{}), pressOpts{}).Id, 2); w.Code != 201 {
+		t.Fatalf("agree v2: %d %s", w.Code, w.Body.String())
+	}
+	line2 := a.line
+	// the same content shared again changes nothing
+	a.share(two)
+	if !a.agreed() {
+		t.Fatal("an unchanged share ended the agreement")
+	}
+	// step 2 changes; step 1 does not
+	three := strings.Replace(two, "| 2 | b | builder | 1 | 2 | stop |", "| 2 | b | builder | 1 | 3 | stop |", 1)
+	a.share(three)
+	v := decode(t, a.do("GET", "/api/v1/playbooks/retire/agreement", "alice", nil))
+	if v["agreed"] != false || v["latest"] != float64(3) {
+		t.Fatalf("after a new version: %v", v)
+	}
+	if ended := v["ended"].(map[string]any); ended["version"] != float64(2) || !strings.Contains(ended["ended_why"].(string), "version 3") {
+		t.Fatalf("ended: %v", ended)
+	}
+	if c := v["carried"].([]any); len(c) != 1 || c[0] != "1" {
+		t.Fatalf("carried: %v", c)
+	}
+	if c := v["changed"].([]any); len(c) != 1 || c[0] != "2" {
+		t.Fatalf("changed: %v", c)
+	}
+	// the old record does not agree the new version
+	old := a.press(a.card(cardOpts{block: line2}), pressOpts{block: []any{line2}})
+	if w := a.agree("bot-alice", old.Id, 3); w.Code != 403 {
+		t.Fatalf("a record of version 2's line for version 3: %d", w.Code)
+	}
+}
+
 func TestThePageStatesNoButtonAndTheLimits(t *testing.T) {
 	// the route list holds no way for a person to agree: a browser session is refused like any account that is not a bot
 	a := newAgreeEnv(t)

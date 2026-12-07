@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/lib/pq"
@@ -126,6 +127,11 @@ func (s *SQLStore) AddVersion(v Version, may func(owner string) bool) (int, bool
 			v.Playbook, n, f.Key, f.Path, f.SHA256, f.Exec); err != nil {
 			return 0, false, err
 		}
+	}
+	// a new version ends the agreement of the earlier one
+	if _, err := tx.Exec("UPDATE aipb_agreement SET ended_at = $1, ended_why = $2 WHERE playbook = $3 AND ended_at = 0",
+		v.SharedAt, "version "+strconv.Itoa(n)+" was shared", v.Playbook); err != nil {
+		return 0, false, err
 	}
 	return n, true, tx.Commit()
 }

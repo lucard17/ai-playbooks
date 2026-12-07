@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -202,6 +203,14 @@ func TestSQLStoreAgreements(t *testing.T) {
 	got, err := s.Agreements("one")
 	if err != nil || len(got) != 1 || got[0].Record != "r1" || len(got[0].Entries) != 1 || got[0].Entries[0] != f || got[0].EndedAt != 0 {
 		t.Fatalf("%+v %v", got, err)
+	}
+	// a changed share ends it
+	if _, _, err := s.AddVersion(Version{Playbook: "one", Text: "t2", SharedBy: "u", SharedAt: 9, Files: []FileRef{f}}, anyone); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.Agreements("one")
+	if got[0].EndedAt != 9 || !strings.Contains(got[0].EndedWhy, "version 2") {
+		t.Fatalf("not ended: %+v", got[0])
 	}
 }
 

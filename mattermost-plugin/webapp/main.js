@@ -153,6 +153,9 @@
                     h("div", {}, "To agree, a person on the approvers list presses ✅ on the playbook's agreement card in its thread in Mattermost, on any device. This page has no button: the plugin checks that press on the server itself."),
                     h("div", {style: S.muted}, "The card must name exactly this line:"),
                     h("pre", {style: S.pre}, str(a.line))),
+            a.ended ? h("div", {key: "e", style: S.muted}, `The agreement of version ${str(a.ended.version)} ended: ${str(a.ended.ended_why)}.`) : null,
+            a.carried && a.carried.length ? h("div", {key: "c", style: S.muted}, "Unchanged steps: " + a.carried.map(str).join(", ")) : null,
+            a.changed && a.changed.length ? h("div", {key: "x", style: S.muted}, "Changed or new steps: " + a.changed.map(str).join(", ")) : null,
             h("div", {key: "p", style: S.muted}, "May agree: " + (list || "nobody listed")),
             a.edge_set ? null : h("div", {key: "w", style: S.warn}, "The plugin setting EdgeAccount is not set: no person's act is taken until it names ai-most's edge account."),
             h("div", {key: "l", style: S.muted}, "What this does not protect against: a press made through the Mattermost API with a person's token, and a session that holds Mattermost server admin. " +

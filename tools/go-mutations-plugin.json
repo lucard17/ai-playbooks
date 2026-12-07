@@ -312,6 +312,12 @@
   "why": "the edge is not looked up again when its setting changes"
  },
  {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if fp, ok := was[num]; ok && fp == Fingerprint(s) {",
+  "new": "if _, ok := was[num]; ok {",
+  "why": "a changed step is carried"
+ },
+ {
   "file": "mattermost-plugin/server/store.go",
   "old": "if len(m.versions[a.Playbook]) != a.Version {",
   "new": "if false {",
@@ -328,6 +334,12 @@
   "old": "if x.Version == a.Version {",
   "new": "if x.Version == -1 {",
   "why": "a version is agreed twice"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 {",
+  "new": "a := &m.agreed[v.Playbook][i]; a.EndedAt == -1 {",
+  "why": "a new version does not end the agreement of the earlier one"
  },
  {
   "file": "mattermost-plugin/server/digest.go",

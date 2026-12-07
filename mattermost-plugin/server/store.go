@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"sort"
+	"strconv"
 	"sync"
 )
 
@@ -183,6 +184,11 @@ func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, b
 	v.N = len(vs) + 1
 	m.versions[v.Playbook] = append(vs, v)
 	m.owners[v.Playbook] = owner
+	for i := range m.agreed[v.Playbook] { // a new version ends the agreement of the earlier one
+		if a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 {
+			a.EndedAt, a.EndedWhy = v.SharedAt, "version "+strconv.Itoa(v.N)+" was shared"
+		}
+	}
 	return v.N, true, nil
 }
 

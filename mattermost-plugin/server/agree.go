@@ -137,6 +137,29 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
 
 func sortStrings(s []string) { sort.Strings(s) }
 
+// carried compares the steps of the version whose agreement ended with the latest version by the fingerprint the plugin computes
+// itself: a step with the same fingerprint is carried (the marks of stage 3 stay with it), the others are changed or new.
+func (p *Plugin) carried(vs []Version, from, to int) (carried, changed []string) {
+	if from < 1 || to > len(vs) || from >= to {
+		return nil, nil
+	}
+	old, _ := ParsePlan(vs[from-1].Text)
+	cur, _ := ParsePlan(vs[to-1].Text)
+	if old == nil || cur == nil {
+		return nil, nil
+	}
+	was := Fingerprints(old.Steps)
+	for _, s := range cur.Steps {
+		num := StepNum(s)
+		if fp, ok := was[num]; ok && fp == Fingerprint(s) {
+			carried = append(carried, num)
+		} else {
+			changed = append(changed, num)
+		}
+	}
+	return carried, changed
+}
+
 // agree takes the agreement of one version from a bot, on the proof of an edge press record.
 func (p *Plugin) agree(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
@@ -267,7 +290,7 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 }
 
 // agreementView is what the page, `aipb playbook verify` and a shared `start` read: whether the playbook is agreed now, by whom,
-// to what.
+// to what, and — after a new version ended an agreement — which steps the new version left as they were.
 type agreementView struct {
 	Playbook  string     `json:"playbook"`
 	Latest    int        `json:"latest"`
@@ -275,6 +298,9 @@ type agreementView struct {
 	Line      string     `json:"line"`   // the command block of the card that agrees to it
 	Agreed    bool       `json:"agreed"`
 	Agreement *Agreement `json:"agreement,omitempty"`
+	Ended     *Agreement `json:"ended,omitempty"`
+	Carried   []string   `json:"carried,omitempty"`
+	Changed   []string   `json:"changed,omitempty"`
 	Approvers []string   `json:"approvers"`
 	EdgeSet   bool       `json:"edge_set"`
 }
@@ -308,9 +334,16 @@ func (p *Plugin) agreement(w http.ResponseWriter, r *http.Request) {
 	}
 	sortStrings(out.Approvers)
 	for i := range ags {
-		if a := ags[i]; a.EndedAt == 0 && a.Version == latest.N && a.Digest == digest {
+		a := ags[i]
+		switch {
+		case a.EndedAt == 0 && a.Version == latest.N && a.Digest == digest:
 			out.Agreed, out.Agreement = true, &a
+		case a.EndedAt != 0:
+			out.Ended = &a
 		}
+	}
+	if !out.Agreed && out.Ended != nil && out.Ended.Version < latest.N {
+		out.Carried, out.Changed = p.carried(vs, out.Ended.Version, latest.N)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

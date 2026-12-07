@@ -269,8 +269,11 @@ test("the agreement view says who agreed, to what, and has no button that decide
     assert.ok(t.includes("token") && t.includes("server admin"), "the limits are stated on the page");
 });
 
-test("the agreement view explains an unset edge account", () => {
-    const t = texts(lib.AgreementView(h, {agreed: false, latest: 3, digest: "c".repeat(64), approvers: [], edge_set: false, line: "l"})).join("\n");
+test("the agreement view explains an ended agreement and an unset edge account", () => {
+    const t = texts(lib.AgreementView(h, {agreed: false, latest: 3, digest: "c".repeat(64), approvers: [], edge_set: false, line: "l",
+        ended: {version: 2, ended_why: "version 3 was shared", agreed_by_name: "alice"}, carried: ["1"], changed: ["2", "3"]})).join("\n");
+    assert.ok(t.includes("agreement of version 2 ended") && t.includes("version 3 was shared"), t);
+    assert.ok(t.includes("Unchanged steps: 1") && t.includes("Changed or new steps: 2, 3"), t);
     assert.ok(t.includes("EdgeAccount") && t.includes("no person's act is taken"), t);
     assert.ok(texts(lib.AgreementView(h, null)).includes("loading…"));
     const bad = texts(lib.AgreementView(h, {agreed: false, approvers: [PAYLOAD], line: PAYLOAD, edge_set: true})).join("\n");

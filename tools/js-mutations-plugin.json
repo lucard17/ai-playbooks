@@ -193,6 +193,24 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
+  "old": "a.ended ? h(\"div\", {key: \"e\"",
+  "new": "false ? h(\"div\", {key: \"e\"",
+  "why": "the page does not say an agreement ended"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "a.carried && a.carried.length ? h(",
+  "new": "false ? h(",
+  "why": "the page does not name the carried steps"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "a.changed && a.changed.length ? h(",
+  "new": "false ? h(",
+  "why": "the page does not name the changed steps"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
   "old": "a press made through the Mattermost API with a person's token, and a session that holds Mattermost server admin. ",
   "new": "nothing. ",
   "why": "the page does not state the limits"
