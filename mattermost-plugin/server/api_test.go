@@ -95,7 +95,7 @@ func TestPublishStoresVersionsAndFilesOnce(t *testing.T) {
 		t.Fatalf("first share: %d %v", w.Code, m)
 	}
 	// the same content again: no new version
-	w = e.publish("delivery", "u2", "plan v1", file("concept", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo"))
+	w = e.publish("delivery", "u1", "plan v1", file("concept", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo"))
 	m = decode(t, w)
 	if w.Code != http.StatusOK || m["version"] != float64(1) || m["created"] != false {
 		t.Fatalf("same content: %d %v", w.Code, m)
@@ -240,5 +240,88 @@ func TestLineDiff(t *testing.T) {
 	big := strings.Repeat("l\n", 3000)
 	if _, ok := lineDiff(big, big+"x\n"); ok {
 		t.Fatal("a huge diff should be refused")
+	}
+}
+
+func TestPublishNameOwnership(t *testing.T) {
+	e := newEnv(t)
+	code := func(user string) int { return e.publish("delivery", user, "plan "+user, file("k", "a", user)).Code }
+	if c := code("alice"); c != http.StatusCreated {
+		t.Fatalf("the first account publishes: %d", c)
+	}
+	if c := code("bob"); c != http.StatusForbidden {
+		t.Fatalf("a second account to an owned name: %d", c)
+	}
+	if c := code("bot-bob"); c != http.StatusForbidden {
+		t.Fatalf("another person's bot: %d", c)
+	}
+	if c := code("bot-alice"); c != http.StatusCreated {
+		t.Fatalf("the owner's bot: %d", c)
+	}
+	if c := code("alice"); c != http.StatusCreated {
+		t.Fatalf("the owner again: %d", c)
+	}
+	w := e.publish("delivery", "bob", "x")
+	if !strings.Contains(w.Body.String(), "belongs to another account") {
+		t.Fatalf("the refusal says why: %s", w.Body.String())
+	}
+	vs, _ := e.p.store.Versions("delivery")
+	if len(vs) != 3 {
+		t.Fatalf("refused publishes stored versions: %d", len(vs))
+	}
+}
+
+func TestPublishPersonForTheirOwnBotName(t *testing.T) {
+	e := newEnv(t)
+	if c := e.publish("botplan", "bot-alice", "p").Code; c != http.StatusCreated {
+		t.Fatalf("a bot claims a name: %d", c)
+	}
+	if c := e.publish("botplan", "alice", "p2").Code; c != http.StatusCreated {
+		t.Fatalf("the person that owns the bot: %d", c)
+	}
+	if c := e.publish("botplan", "bob", "p3").Code; c != http.StatusForbidden {
+		t.Fatalf("another person: %d", c)
+	}
+	if c := e.publish("botplan", "bot-bob", "p4").Code; c != http.StatusForbidden {
+		t.Fatalf("another person's bot: %d", c)
+	}
+}
+
+func TestPublishFirstClaimIsKeptWhenTheInputIsBad(t *testing.T) {
+	e := newEnv(t)
+	if c := e.publish("delivery", "bob", "  ").Code; c != http.StatusBadRequest {
+		t.Fatalf("%d", c)
+	}
+	// a refused input claims nothing: alice can still be the first
+	if c := e.publish("delivery", "alice", "plan").Code; c != http.StatusCreated {
+		t.Fatalf("%d", c)
+	}
+}
+
+func TestPublishBodyAndTextLimits(t *testing.T) {
+	e := newEnv(t)
+	huge := `{"text":"plan","structure":"` + strings.Repeat("x", maxBody+10) + `"}` // only the body limit stops this one
+	r := httptest.NewRequest("POST", "/api/v1/playbooks/d/versions", strings.NewReader(huge))
+	r.Header.Set("Mattermost-User-Id", "alice")
+	w := httptest.NewRecorder()
+	e.p.ServeHTTP(nil, w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("a body over the limit: %d", w.Code)
+	}
+	if w := e.publish("d", "alice", strings.Repeat("x", maxTextSize+1)); w.Code != http.StatusBadRequest {
+		t.Fatalf("a text over the limit: %d", w.Code)
+	}
+}
+
+func TestBadPaths(t *testing.T) {
+	for _, bad := range []string{"", "/abs", "../x", "a/../b", "a/./b", "..", `a\b`, "a//b"} {
+		if !badPath(bad) {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	for _, good := range []string{"a", "scripts/move.sh", "work-plans/x/plan.md"} {
+		if badPath(good) {
+			t.Errorf("%q refused", good)
+		}
 	}
 }

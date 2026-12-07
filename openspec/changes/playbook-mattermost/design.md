@@ -237,6 +237,10 @@ A shared playbook is opt-in: `share` marks it as shared in its folder, and only 
 
 The owner's answers of 07.12.
 
+**Premise (07.12, the owner's words): the plugin is built on the assumption that Mattermost holds only trusted people, whose accounts the owner created.** It does not defend against a hostile Mattermost account.
+What it prevents is accident and collision between trusted people and bots; the rules below say so where it matters.
+Like Decision 3, none of them protects against a session that holds Mattermost server admin.
+
 1. **Transport: yes.** ai-most gets a narrow command, `aimost api <METHOD> /plugins/<id>/…`: a call of a plugin route as the calling role's bot, the token never leaving the bridge, `aipb` never seeing it.
    ai-most took it: short spec first, the owner reads it, then the code; the pull request number is to follow.
    Stage 1 publication depends on it (`tasks.md` 0.1).
@@ -277,6 +281,14 @@ The owner's answers of 07.12.
      Not verified: the handle against a running 12.1.0 server; task 1.4 runs it first against a local server before relying on it.
      The plugin is PostgreSQL-only (the schema uses `BYTEA`); MySQL is out of scope, and `OnActivate` refuses to start with a clear error when `DriverName()` is not `postgres`.
 
+6. **Who owns a playbook name (decided 07.12).** The first account that publishes a name owns it (table `aipb_playbook`, `created_by`).
+   A new version of that name comes only from the owner, from a bot the owner owns (the bot's `OwnerId` in Mattermost), or, when a bot owns the name, from the person who owns that bot.
+   Another account, and another person's bot, is refused with 403 and a message that names the reason.
+   The claim and the check are one step in the store, so two accounts publishing a new name at the same moment get one owner.
+   The rule prevents accidents and name collisions between trusted accounts; it is not protection against an attack (see the premise).
+7. **Who may read (decided 07.12).** Any account the server authenticated may read every shared playbook, including the copy of a `values.env`; the plugin adds no check of guests or of deactivated accounts, by the premise.
+   A file is served as `application/octet-stream` with `nosniff`, so a shared script is never rendered by the browser.
+
 ## Open questions
 
 These are the owner's to decide; the design does not assume an answer.
@@ -293,4 +305,5 @@ They are ordered by how much they block; each says which stage waits.
    This repository is English only; is the interface English only too, or does it follow the person's Mattermost language?
    Blocks: nothing before the page is polished (stage 1, late).
 5. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
+   Also here: a blob is stored before its version, so a share that fails in between leaves a copy no version names, and nothing limits how often a trusted account may share; cleaning orphan copies and limiting the rate belong to this question.
    Blocks: nothing before the first long-lived shared playbook.

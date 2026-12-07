@@ -37,6 +37,9 @@ type Store interface {
 	// PutBlob stores content under its sha256; storing it again changes nothing.
 	PutBlob(sha string, data []byte) error
 	Blob(sha string) ([]byte, error)
+	// Claim makes `by` the owner of the playbook name if it has none, and returns the owner either way; two accounts
+	// publishing a new name at the same moment get the same answer.
+	Claim(playbook, by string) (owner string, err error)
 	// AddVersion stores v as the next version of its playbook, unless its text and files equal the latest version: then
 	// nothing is stored and the latest number comes back with created false. v.N is ignored; the check and the write are
 	// one step.
@@ -72,11 +75,12 @@ type MemoryStore struct {
 	mu       sync.Mutex
 	blobs    map[string][]byte
 	versions map[string][]Version
+	owners   map[string]string
 }
 
 // NewMemoryStore returns an empty MemoryStore.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{blobs: map[string][]byte{}, versions: map[string][]Version{}}
+	return &MemoryStore{blobs: map[string][]byte{}, versions: map[string][]Version{}, owners: map[string]string{}}
 }
 
 func (m *MemoryStore) PutBlob(sha string, data []byte) error {
@@ -96,6 +100,16 @@ func (m *MemoryStore) Blob(sha string) ([]byte, error) {
 		return nil, ErrNotFound
 	}
 	return append([]byte(nil), b...), nil
+}
+
+func (m *MemoryStore) Claim(playbook, by string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if o, ok := m.owners[playbook]; ok {
+		return o, nil
+	}
+	m.owners[playbook] = by
+	return by, nil
 }
 
 func (m *MemoryStore) AddVersion(v Version) (int, bool, error) {

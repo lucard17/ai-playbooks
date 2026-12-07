@@ -16,6 +16,16 @@ type fakeAPI struct {
 	driver *string
 }
 
+// botOwners: the bots of the fake server and their owners.
+var botOwners = map[string]string{"bot-alice": "alice", "bot-bob": "bob"}
+
+func (f fakeAPI) GetBot(id string, _ bool) (*model.Bot, *model.AppError) {
+	if o, ok := botOwners[id]; ok {
+		return &model.Bot{UserId: id, OwnerId: o}, nil
+	}
+	return nil, model.NewAppError("GetBot", "app.bot.missing", nil, "", http.StatusNotFound)
+}
+
 func (f fakeAPI) GetUser(id string) (*model.User, *model.AppError) {
 	if id == "ghost" {
 		return nil, model.NewAppError("GetUser", "app.user.missing", nil, "", http.StatusNotFound)

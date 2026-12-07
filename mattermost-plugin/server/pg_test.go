@@ -20,7 +20,7 @@ func openPG(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, tb := range []string{"aipb_version_file", "aipb_version", "aipb_blob", "aipb_migration"} {
+	for _, tb := range []string{"aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
 		if _, err := db.Exec("DROP TABLE IF EXISTS " + tb + " CASCADE"); err != nil {
 			t.Fatal(err)
 		}
@@ -105,5 +105,37 @@ func TestSQLStoreConcurrentSameShare(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("%d versions created for one content, want 1", count)
+	}
+}
+
+func TestSQLStoreClaimIsAtomic(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	var wg sync.WaitGroup
+	owners := make(chan string, 8)
+	for _, who := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		wg.Add(1)
+		go func(who string) {
+			defer wg.Done()
+			o, err := s.Claim("race", who)
+			if err != nil {
+				t.Error(err)
+			}
+			owners <- o
+		}(who)
+	}
+	wg.Wait()
+	close(owners)
+	first := ""
+	for o := range owners {
+		if first == "" {
+			first = o
+		}
+		if o != first {
+			t.Fatalf("two owners: %q and %q", first, o)
+		}
 	}
 }

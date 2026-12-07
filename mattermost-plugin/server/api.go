@@ -119,6 +119,17 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		blobs[sha] = data
 		refs = append(refs, FileRef{Key: f.Key, Path: f.Path, Exec: f.Exec, SHA256: sha})
 	}
+	// The first account that publishes a name owns it; new versions come from the owner and the owner's bots only. This stops
+	// accidents and name collisions between trusted accounts; it is not a defence against a hostile account.
+	owner, err := p.store.Claim(name, uid)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if !p.mayPublish(uid, owner) {
+		fail(w, http.StatusForbidden, "the playbook name "+name+" belongs to another account: only its owner and the owner's bots can publish a new version")
+		return
+	}
 	for sha, data := range blobs {
 		if err := p.store.PutBlob(sha, data); err != nil {
 			storeErr(w, err)
@@ -144,6 +155,21 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 func (p *Plugin) knownAccount(uid string) bool {
 	u, appErr := p.API.GetUser(uid)
 	return appErr == nil && u != nil
+}
+
+// mayPublish: the owner, a bot the owner owns, or (when a bot owns the name) the person that owns the bot. Another person's
+// bot, and a person for a bot of someone else, may not.
+func (p *Plugin) mayPublish(uid, owner string) bool {
+	return uid == owner || p.botOwner(uid) == owner || p.botOwner(owner) == uid
+}
+
+// botOwner is the owner of a Mattermost bot account, or "" when the account is not a bot.
+func (p *Plugin) botOwner(id string) string {
+	b, appErr := p.API.GetBot(id, false)
+	if appErr != nil || b == nil {
+		return ""
+	}
+	return b.OwnerId
 }
 
 func badPath(s string) bool {

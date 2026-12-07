@@ -11,6 +11,38 @@ A copy SHALL be stored once per content, however many versions and cases use it.
 - **THEN** the page shows the step, and `scripts/move.sh` in full, without git or a terminal
 Test: NEW
 
+### Requirement: A playbook name has an owner
+The first account that publishes a playbook name SHALL own it; the plugin SHALL accept a new version of that name only from the owner, from a bot the owner owns, and, when a bot owns the name, from the person who owns that bot, and SHALL refuse every other account with a message that says why.
+The plugin SHALL take the account only from the header that Mattermost sets, and SHALL NOT claim protection against a hostile account or against a session that holds server admin.
+
+#### Scenario: a second account publishes to an owned name
+- **WHEN** `alice` has published `delivery` and `bob` publishes a new version of `delivery`
+- **THEN** the plugin answers 403 and stores nothing
+Test: mattermost-plugin/server/api_test.go TestPublishNameOwnership
+
+#### Scenario: the owner's bot publishes
+- **WHEN** `bot-alice`, a bot owned by `alice`, publishes a new version of `delivery`
+- **THEN** the plugin stores it as the next version
+Test: mattermost-plugin/server/api_test.go TestPublishNameOwnership
+
+#### Scenario: another person's bot publishes
+- **WHEN** `bot-bob`, a bot owned by `bob`, publishes to `delivery`
+- **THEN** the plugin answers 403
+Test: mattermost-plugin/server/api_test.go TestPublishNameOwnership
+
+#### Scenario: a person publishes to the name of her bot
+- **WHEN** a bot has published `botplan` and the person who owns the bot publishes a new version
+- **THEN** the plugin stores it, and a person who does not own the bot is refused
+Test: mattermost-plugin/server/api_test.go TestPublishPersonForTheirOwnBotName
+
+### Requirement: Any account the server knows may read
+The plugin SHALL serve the shared playbooks, their files and their differences to any account that Mattermost authenticated, and SHALL serve a file as bytes that the browser does not render.
+
+#### Scenario: no account
+- **WHEN** a read arrives without the header that Mattermost sets
+- **THEN** the plugin answers 401
+Test: mattermost-plugin/server/api_test.go TestReadsNeedAnAccountAndFindThings
+
 ### Requirement: A changed file is shown with the difference
 When a later `share` carries different content, the plugin SHALL keep it as a new version, SHALL keep the earlier versions readable, and SHALL show for each changed file the earlier and the new content with the line difference between them.
 

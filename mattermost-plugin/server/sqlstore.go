@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"time"
 )
 
 // SQLStore is the Store on the server's database (PostgreSQL) through the plugin API's database handle; its tables are
@@ -56,6 +57,16 @@ func loadVersion(q queryer, playbook string, n int) (Version, error) {
 		v.Files = append(v.Files, f)
 	}
 	return v, rows.Err()
+}
+
+func (s *SQLStore) Claim(playbook, by string) (string, error) {
+	if _, err := s.db.Exec("INSERT INTO aipb_playbook (name, created_by, created_at) VALUES ($1, $2, $3) ON CONFLICT (name) DO NOTHING",
+		playbook, by, time.Now().Unix()); err != nil {
+		return "", err
+	}
+	var owner string
+	err := s.db.QueryRow("SELECT created_by FROM aipb_playbook WHERE name = $1", playbook).Scan(&owner)
+	return owner, err
 }
 
 func (s *SQLStore) AddVersion(v Version) (int, bool, error) {

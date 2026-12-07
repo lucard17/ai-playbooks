@@ -39,6 +39,12 @@ CREATE TABLE IF NOT EXISTS aipb_version_file (
 	exec     BOOLEAN NOT NULL,
 	PRIMARY KEY (playbook, n, key)
 );`},
+	{Version: 2, SQL: `
+CREATE TABLE IF NOT EXISTS aipb_playbook (
+	name       TEXT   PRIMARY KEY,
+	created_by TEXT   NOT NULL,
+	created_at BIGINT NOT NULL
+);`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records
