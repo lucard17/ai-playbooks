@@ -8,7 +8,7 @@ The owner's press would forge another person's ok.
 
 ## What changes
 
-- The button of a person's step or condition is addressed to that person: `aimost confirm --to <who>` (the chat login equals the name in `who:`); a refusal of `--to` is a clear failure, nothing is marked.
+- The button of a person's step or condition is posted into the plan's chat thread (`--thread`) and addressed to that person: `aimost confirm --to <who>` (the chat login equals the name in `who:`); a refusal of `--to`, or no thread to post into, is a clear failure, nothing is marked.
 - The press is attributed to whoever pressed: `aimost confirm --json` says it (`by`); the journal records `by=<presser>` and `via: chat`.
 - A known presser must be the step's `who` (logins compare without case); any other press marks nothing, and the failure names both.
 - An ai-most that does not say who pressed (before 0.2.1) is accepted only when the step's person is the only one in `playbook.people`; with two or more, the ask is refused with "update ai-most".
@@ -24,3 +24,4 @@ The owner's press would forge another person's ok.
 ## Out of scope
 
 The agreement of a plan by several persons, and a step that lists several persons as `who`.
+The owner's terminal command `/playbook agree <plan> <n>` can still mark a person's step, as before.
