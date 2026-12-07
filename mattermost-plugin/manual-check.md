@@ -23,4 +23,4 @@ Do it on a server where agents are not trusted with admin rights, or accept the 
 9. Open the channel header button: the right-hand panel lists the shared playbooks; the link opens the page.
 10. Share the same name from another account or another person's bot: expect a refusal that says the name belongs to another account.
 11. Open a name that was never shared: expect "No playbook named ... has been shared".
-12. Check the browser's network tab: the page calls only `/plugins/ai-playbooks/api/v1/...` with the session cookie, and no token appears.
+12. Check the browser's network tab: the page calls only `/plugins/ai-playbooks/api/v1/...` and, for a name not yet loaded, `/api/v4/users/<id>`, with the session cookie, and no token appears.
