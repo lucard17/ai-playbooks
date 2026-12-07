@@ -450,3 +450,30 @@ func TestTheStoreGuardsWhatTheRouteChecksBeforeIt(t *testing.T) {
 		t.Fatalf("the record twice: %v", err)
 	}
 }
+
+func TestAnEdgeAccountMadeAgainUnderTheSameLoginIsFound(t *testing.T) {
+	a := newAgreeEnv(t)
+	first := a.press(a.card(cardOpts{}), pressOpts{})
+	if w := a.agree("bot-alice", first.Id, 1); w.Code != 201 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	// the account is deleted and made again: a new id under the login the setting names
+	delete(a.srv.users, "edge")
+	a.srv.users["edge2"] = "edge-bot"
+	a.share("# Plan: t\nGoal: g3\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
+	old := a.press(a.card(cardOpts{}), pressOpts{})
+	a.mustRefuse(a.agree("bot-alice", old.Id, 2), 403, "not a press record of the edge")
+	for _, p := range a.srv.posts {
+		if p.UserId == "edge" {
+			p.UserId = "edge2"
+		}
+	}
+	for _, p := range a.srv.posts {
+		if pr := mapProp(p, "aimost_press"); pr != nil {
+			pr["author"] = "edge2"
+		}
+	}
+	if w := a.agree("bot-alice", old.Id, 2); w.Code != 201 {
+		t.Fatalf("the edge made again: %d %s", w.Code, w.Body.String())
+	}
+}

@@ -406,5 +406,11 @@
   "old": "if r < 0x20 {",
   "new": "if false {",
   "why": "a control character is written raw in the fingerprinted text"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "u != nil && strings.EqualFold(u.Username, login) {\n\t\t\treturn p.edgeUID",
+  "new": "u != nil && strings.EqualFold(u.Username, u.Username) {\n\t\t\treturn p.edgeUID",
+  "why": "a remembered edge id is trusted after its account was made again"
  }
 ]

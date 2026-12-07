@@ -52,7 +52,8 @@ func (p *Plugin) settings() settings {
 }
 
 // edgeID is the id of the edge account named in the settings, "" while none is set or the server does not know it. The login is
-// resolved once and kept; the id is what every check compares, never a login.
+// resolved to an id and the id is kept; what every check compares is the id, never a login. A kept id is asked about again
+// each time (as ai-most does): an account deleted and made again under the same login has another id.
 func (p *Plugin) edgeID() string {
 	login := p.settings().EdgeAccount
 	if login == "" {
@@ -61,7 +62,10 @@ func (p *Plugin) edgeID() string {
 	p.edgeMu.Lock()
 	defer p.edgeMu.Unlock()
 	if p.edgeLogin == login && p.edgeUID != "" {
-		return p.edgeUID
+		// the remembered id is only a hint: it counts while the server says that id still belongs to that login
+		if u, appErr := p.API.GetUser(p.edgeUID); appErr == nil && u != nil && strings.EqualFold(u.Username, login) {
+			return p.edgeUID
+		}
 	}
 	u, appErr := p.API.GetUserByUsername(login)
 	if appErr != nil || u == nil || !strings.EqualFold(u.Username, login) {
