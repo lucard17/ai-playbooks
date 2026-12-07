@@ -39,7 +39,7 @@ def go_test() -> str:
     script = "go test -count=1 -run '^$' ./... >/dev/null 2>&1 || exit %d; go test -count=1 ./..." % NO_COMPILE
     try:
         p = subprocess.run(
-            ["docker", "run", "--rm", "--user", "%d:%d" % (os.getuid(), os.getgid()), "-v", root + ":/repo",
+            ["docker", "run", "--rm", "--user", "%d:%d" % (os.getuid(), os.getgid()), "-v", root + "/mattermost-plugin:/repo/mattermost-plugin", "-v", root + "/tests/vectors:/repo/tests/vectors:ro",
              "-v", cache + ":/cache", "-w", "/repo/mattermost-plugin/server", "-e", "HOME=/tmp", "-e", "GOCACHE=/cache/go-build",
              "-e", "GOMODCACHE=/cache/go-mod", "-e", "CGO_ENABLED=0", image, "sh", "-c", script],
             capture_output=True, text=True, timeout=TIMEOUT)

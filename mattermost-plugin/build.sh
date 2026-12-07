@@ -11,7 +11,7 @@ DOCKER=${DOCKER:-docker}
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/ai-playbooks-plugin
 mkdir -p "$CACHE/go-build" "$CACHE/go-mod" server/dist
 run() {
-  "$DOCKER" run --rm --user "$(id -u):$(id -g)" -v "$PWD/..:/repo" -v "$CACHE:/cache" -w /repo/mattermost-plugin/server \
+  "$DOCKER" run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo/mattermost-plugin" -v "$PWD/../tests/vectors:/repo/tests/vectors:ro" -v "$CACHE:/cache" -w /repo/mattermost-plugin/server \
     -e HOME=/tmp -e GOCACHE=/cache/go-build -e GOMODCACHE=/cache/go-mod -e CGO_ENABLED=0 "$@"
 }
 test -z "$(run "$IMAGE" gofmt -l .)" || { echo "gofmt: run gofmt -w on server/" >&2; exit 1; }
