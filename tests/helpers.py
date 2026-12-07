@@ -76,7 +76,10 @@ FAKE_AIMOST = textwrap.dedent('''\
     if args[:1] == ["confirm"]:
         log("bridge.log", sys.stdin.read() + "\\n")
         if "--json" in args and conf.get("confirm_json") is not None:
-            print(conf["confirm_json"] if isinstance(conf["confirm_json"], str) else json.dumps(conf["confirm_json"]))
+            out = conf["confirm_json"]  # ai-most: one object for both outcomes, "answer" says yes (exit 0) or no (exit 1)
+            if isinstance(out, dict):
+                out = dict(out, answer="yes" if conf.get("rc", 0) == 0 else "no")
+            print(out if isinstance(out, str) else json.dumps(out))
         elif "--json" not in args and conf.get("confirm_id"):
             print(conf["confirm_id"])
     if args[:2] == ["post", "--new-thread"]:

@@ -1095,7 +1095,11 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
                       [s["what"], "done when: " + s["done"]]),
             "keeps": "every other step of the plan stays as agreed",
             "rollback": "aipb playbook stop %s %s --why \"…\" stops the plan at any step" % (name, s["num"])}
-    p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s["who"], timeout=ask_timeout(cfg),
+    from . import plan_handover
+    root = plan_handover.ensure_thread(cfg, name)
+    if not root:
+        return _fail("cannot ask: no chat thread for the playbook")
+    p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s["who"], root, timeout=ask_timeout(cfg),
                                   wait=ask_timeout(cfg) + 60)
     if p is None:
         return _fail("the bridge did not answer")
@@ -1106,9 +1110,10 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
         return _fail("cannot ask: %s" % (p.stderr or "").strip().splitlines()[0])
     if press == "":
         return _fail("no answer in time — nothing is marked; ask again when %s is ready" % s["who"])
-    by, err = presser(cfg, s["who"], by)
-    if err:
-        return _fail(err)
+    if not (press == "no" and not cond and not by):  # a "no" of a step marks nothing, whoever it was
+        by, err = presser(cfg, s["who"], by)
+        if err:
+            return _fail(err)
     if press == "no" and not cond:
         return _fail("step %s declined by %s — it stays ⏳ until %s is ready" % (s["num"], s["who"], s["who"]))
     if cond:
