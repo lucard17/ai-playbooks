@@ -90,12 +90,13 @@ The requirement is that `aipb` depends only on the `aimost` CLI.
 The plugin lives inside Mattermost and answers HTTP under `/plugins/ai-playbooks/api/…`; Mattermost authenticates the caller by the caller's access token and tells the plugin who it is.
 The tokens of the bots are held by ai-most (`aimost bot add` writes them into its own configuration); `aipb` must not read ai-most's files.
 
-**Proposal: one new call in ai-most, `aimost api <METHOD> <path> [--data -]`** — an authenticated request as the bot of the calling role (the role is found as `aimost post` finds it), the body on standard input, the answer on standard output, the HTTP status as the exit code class.
+**Decided 07.12 (Decision 1): one new call in ai-most, `aimost api <METHOD> /plugins/<id>/… [--data -]`** — an authenticated request as the bot of the calling role (the role is found as `aimost post` finds it), the body on standard input, the answer on standard output, the HTTP status as the exit code class.
 The call is narrowed to `/plugins/<id>/…` of an allowed plugin id (a setting of ai-most, here `ai-playbooks`); any other path is refused, so the call is not a general Mattermost client for an agent.
 The call can only be made as the bot, never as a person, and it carries no way to press a post action (see Stage 2).
 In `bridge.py` it is one function — the same way as every other call and as every gap ai-most has not closed yet.
 The token never reaches `aipb`, and the canon requirement stays true.
-Without this call (an older ai-most), the shared mode is unavailable, `check` says so in one line, and every local feature works as before.
+ai-most took it: a short spec first, the owner reads it, then the code (its pull request number is to follow).
+Stage 1 publication depends on this call; see the dependency in `tasks.md` 0.1. Without this call (an older ai-most), the shared mode is unavailable, `check` says so in one line, and every local feature works as before.
 
 What is sent:
 
@@ -106,10 +107,7 @@ The person reaches the same routes from the web part with her own session; the b
 
 **The alternative that needs nothing new in ai-most: a post with an attachment.** `aimost post --file <path> --attach` already puts a file into a post; the plugin reads it in `MessageHasBeenPosted` and answers in the thread (a refusal is a reply that `aimost thread` reads).
 It works for `share`, but it is asynchronous (the caller polls the thread for the answer), clumsy for the many small marks of stage 3 (one post and one wait per mark), and a refusal has no exit code.
-It is a fallback for stage 1 if open question 1 is answered "no"; stage 3 on it is possible but poor.
-
-This needs a change in the ai-most repository (a small command and its spec).
-It is the owner's decision whether ai-most may grow it (open question 1); the design does not assume the answer.
+It stays only as a fallback for an ai-most without the call; stage 3 on it is possible but poor.
 
 ## Stage 1 — read the plan in Mattermost
 
@@ -150,7 +148,7 @@ Tables (sketch):
 Today the digest line of the concept, the values, the README and each include holds the absolute path of the file, so the same files on another machine digest differently.
 The shared mode needs a digest that does not depend on the machine: **v2** — the key is the path from the repository root, no absolute path enters the line, and the executable bit and the line ends are read as git reads them.
 A file outside any repository is refused for a shared playbook; a local playbook keeps working.
-v2 replaces v1 for every playbook (decided 04.12 for the earlier design, carried here; open question 6): an agreement of v1 reads as "not agreed", and the person agrees once more, on the first start after the change.
+v2 replaces v1 for every playbook (decided 04.12 for the earlier design, carried here; open question 3): an agreement of v1 reads as "not agreed", and the person agrees once more, on the first start after the change.
 Stage 1 does not need it: it shows copies and agrees nothing.
 It needs its own pull request, before stage 2.
 
@@ -167,21 +165,28 @@ It needs its own pull request, before stage 2.
 - **Who may agree:** only a **person** — an account that is not a bot — in a web or mobile session.
   A personal access token, a bot token and any agent's credential are refused: the plugin looks at the session of the request (the plugin context carries the session id; whether it distinguishes a token session from a browser session is verified in task 2.0a, and stage 2 does not start before the answer is yes).
 - The page is not trusted for content: the playbook, the version and the digest are read from the database, never from the request body.
-- **The admin token.** ai-most keeps an admin token (`AIMOST_ADMIN_TOKEN` or `<config>/admin/<connection>`, `botadmin.py`) on the machine where agents run; an admin can create access tokens and sessions for other accounts, so a reachable admin token may defeat the rule even though the route refuses plain tokens; whether it can is to be verified in task 2.0a.
-  Whether the agreement is safe against an agent that can read it is open question 2.
-- **Who may agree on which server:** any account of the personal server (decided 04.12 for the earlier design, carried; open question 6).
-  The work server does not get the plugin before a rule that limits the agreeing accounts (open question 7).
+- **Precondition: the agreement is only as safe as the isolation of agent sessions (Decision 3).** On the maintainer's machine ai-most has no admin token of its own, but the chat and its edge are local docker containers and the OS user of all agent sessions is in the docker group.
+  Any session can read the edge tokens (`docker inspect`) or run `mmctl --local` (full server admin, able to create a session or token of any user), and all role bots' tokens sit in the same user's configuration files (mode 0600, the same uid).
+  So on this machine the plugin cannot tell the person's agreement from an agent's action by anything an agent can do through the server: `Mattermost-User-Id` is visible, but an agent with admin access can mint a session or token of the person.
+  The page-route-only rule protects against bot tokens, personal tokens and API presses by ordinary tokens; it does not protect against a session with server admin, and the design claims no more.
+  The only protection is the isolation of agent sessions: a separate OS user without docker and without read access to the connection files (project ai-sandbox).
+  That is tracked in the ai-most issue #124 (owner-word-forgery); the owner's decision on it is being taken there.
+  **Stage 2 is gated on the outcome of #124.** The first task of stage 2 checks the admin-token path (task 2.0a).
+- **Who may agree on which server:** any account of the personal server (decided 04.12 for the earlier design, carried; open question 3).
+  The work server does not get the plugin before a rule that limits the agreeing accounts (open question 4).
 - **Local check stays.** A step runs on the actor's checkout, so every shared `start` still recomputes the digest from the checkout and refuses, naming the file, when it differs from the server's agreement entries.
   A client that has been modified is outside this guarantee, because the server cannot see what a machine runs; the plugin says so on the page.
 - The terminal paths of agreement (`/playbook agree`, `aipb playbook ask` through the bridge's button) are refused for a shared playbook and point to the page.
-- **Naming of actors (a proposal, open question 3).** Delivery is `aimost inbox put <actor>` and `inbox known <role>`, which take a **role name**, not a Mattermost login (`src/aipb/bridge.py`); and ai-most does not know people as actors, so the local check would fail every step of a person.
-  The proposal: the actor of an agent step is its **role name**, the plugin maps it to the login of the role's bot (the bot of a role is named after it in ai-most; the plugin checks the account exists); the actor of a person's step is her **Mattermost login**, checked against Mattermost only and not against ai-most; a person's step is delivered by a post from the plugin to her, not by `inbox put`.
+- **Naming of actors (decided 07.12, Decision 2).** Delivery is `aimost inbox put <actor>` and `inbox known <role>`, which take a name known to ai-most, not a Mattermost login (`src/aipb/bridge.py`).
+  The actor of an agent step is its ai-most login, the role name; it is the bot in ai-most, and the plugin maps it to the login of the role's bot and checks the account exists.
+  The actor of a person's step is her Mattermost login, checked only in Mattermost and not in ai-most; a person's step is delivered by a post from the plugin to her, not by `inbox put`.
   The local check skips ai-most for a login that is a person on the server and keeps it for a role name.
+  A session that has no name known to ai-most does not take part in plan execution; the existing check failure stays.
 - **Order of actors:** `check` runs on the server before the Agree link is offered, with the plugin's list of accounts, in addition to the local check against ai-most for the agents.
 
 ## Stage 3 — the marks
 
-- The actor of a step is, as proposed in Stage 2 and open question 3, a role name for an agent and a Mattermost login for a person; the plugin keeps the map from role name to the login of its bot.
+- The actor of a step is, as decided in Stage 2 (Decision 2), a role name for an agent and a Mattermost login for a person; the plugin keeps the map from role name to the login of its bot.
   The account that is the step's actor marks it; **a person may also mark the steps of the bots she owns** (a Mattermost bot has an owner); a bot never marks a person's step and never another person's bot's step.
   A step that lists several performers (`playbook-group-actor`) accepts any listed account, the first `start` holds the step, in one database transaction instead of a file lock.
 - **A person's acts** — the agreement, a Confirm step's `go`, a person's step `done`, a person's `decide` — are accepted only from a non-bot account in a browser session on the page (the same rule as the agreement), never from a bot, a token or a post button.
@@ -191,11 +196,11 @@ It needs its own pull request, before stage 2.
 - The fold (marks per step) is computed by the plugin from the events and the current agreement under the rules of the local code; a change of a rule is a change of the shared vectors first.
 - **Vectors.** The rules live as JSON vectors (`tests/vectors/`), run by the Python tests and by the plugin's Go tests, and cover the fold, the parser, the step fingerprint (Python's `json.dumps(sort_keys=True, ensure_ascii=False)` has other separators and escaping than Go's `encoding/json`, so the exact bytes have their own vectors), the digest and the guards.
 - **Delivery stays `aimost inbox put`.** When a mark makes the next step ready, the machine that wrote the mark tells that step's actor with `aimost inbox put`, as today.
-  The cross-machine case — the actor's session is on another machine — is open question 4.
-- **Offline.** A step of a shared playbook does not start while the server is unreachable (decided 04.12, carried; open question 6).
+  The cross-machine case — the actor's session is on another machine — is open question 1.
+- **Offline.** A step of a shared playbook does not start while the server is unreachable (decided 04.12, carried; open question 3).
   A step that already started and cannot report sends its `done`, `fail` or `stop` when the server is back; if another performer took the step meanwhile, or the agreement ended, the late mark is refused with the reason and the work is reported to the curator.
   `verify` with the server unreachable exits 1.
-- **Watching.** The `within:` watch of a shared playbook is run by one side only; which one is open question 4.
+- **Watching.** The `within:` watch of a shared playbook is run by one side only; which one is open question 1.
 
 ## How people and bots use it
 
@@ -220,29 +225,40 @@ A bot:
 A local playbook never talks to the server and works exactly as today.
 A shared playbook is opt-in: `share` marks it as shared in its folder, and only then does anything go to the server.
 
+## Decisions
+
+The owner's answers of 07.12.
+
+1. **Transport: yes.** ai-most gets a narrow command, `aimost api <METHOD> /plugins/<id>/…`: a call of a plugin route as the calling role's bot, the token never leaving the bridge, `aipb` never seeing it.
+   ai-most took it: short spec first, the owner reads it, then the code; the pull request number is to follow.
+   Stage 1 publication depends on it (`tasks.md` 0.1).
+2. **Naming of actors.** An agent actor is its ai-most login, the role name (the bot in ai-most).
+   A human actor is a Mattermost login, checked only in Mattermost, not in ai-most.
+   A session that has no name known to ai-most does not take part in plan execution, and the existing check failure stays.
+   The owner asked to think whether sessions without logins should execute a plan at all; decided: they do not.
+3. **The admin token, and what the agreement can promise.** The owner's answer: pass it to ai-most, and the first task of stage 2 checks it.
+   The finding of the ai-most session, verified 07.12 by reading, is in Stage 2 ("Precondition").
+   In short: on this machine any agent session can obtain server admin (docker group, `mmctl --local`, bot tokens under the same uid), so the plugin cannot tell the person's agreement from an agent's by anything an agent can do through the server.
+   The agreement-on-page rule stays, and the design says it protects against tokens and API presses, not against a session with server admin.
+   The real protection is isolation of agent sessions (ai-sandbox), tracked in the ai-most issue #124; stage 2 is gated on its outcome.
+   Stage 1 (read) and stage 3 (marks) are not blocked by it.
+
 ## Open questions
 
 These are the owner's to decide; the design does not assume an answer.
 They are ordered by how much they block; each says which stage waits.
 
-1. **Transport.** May ai-most get one new command, `aimost api <METHOD> <path>` (an authenticated call to `/plugins/<allowed id>/…` as the calling role's bot, the token staying in ai-most)?
-   Without it the copies travel as attachments of a post, answered by a thread reply: it works for `share`, but is asynchronous and clumsy for the marks.
-   Blocks: stage 1 (the publish route) and stage 3 (the marks).
-2. **The admin token reachable by agents.** ai-most keeps an admin token on the machine where agents run, so an agent that can read it acts as a person with admin rights; does the rule "only a person agrees" hold against it, and what is to be done (move the token off the agents' machine, a separate user, a short life)?
-   Blocks: stage 2 (the agreement).
-3. **Naming of actors.** Role name for an agent and Mattermost login for a person, as proposed in Stage 2, with a person checked against Mattermost and not against ai-most — or another scheme?
-   Blocks: stage 2 (`check` before agreement) and stage 3 (delivery and marks).
-4. **Who wakes an actor on another machine, and from whose bot.** Delivery stays `aimost inbox put`, which reaches the sessions of one machine; when a mark made on machine A makes ready a step whose actor lives on machine B, who tells the actor — a post of the plugin's own bot, or of the `ai-playbooks` role of ai-most, that ai-most on B turns into an inbox event — and from which bot do the buttons and notices come?
+1. **Who wakes an actor on another machine, and from whose bot.** Delivery stays `aimost inbox put`, which reaches the sessions of one machine; when a mark made on machine A makes ready a step whose actor lives on machine B, who tells the actor — a post of the plugin's own bot, or of the `ai-playbooks` role of ai-most, that ai-most on B turns into an inbox event — and from which bot do the buttons and notices come?
    And who runs the `within:` watch of a shared playbook?
    Blocks: stage 3.
-5. **One plugin or two.** The design proposes a separate plugin next to ai-plan, sharing no code; confirm, or say what should be shared and how.
+2. **One plugin or two.** The design proposes a separate plugin next to ai-plan, sharing no code; confirm, or say what should be shared and how.
    Blocks: stage 1 (the skeleton).
-6. **Carried decisions of 04.12 (earlier design).** Do they stand for this design: digest v2 for every playbook, with one re-agreement of the playbooks agreed under v1; a shared step does not start while the server is unreachable; any account of the personal server may agree?
+3. **Carried decisions of 04.12 (earlier design).** Do they stand for this design: digest v2 for every playbook, with one re-agreement of the playbooks agreed under v1; a shared step does not start while the server is unreachable; any account of the personal server may agree?
    Blocks: stage 2 (digest v2, who agrees); stage 3 (offline).
-7. **The work server.** Which accounts may agree there (the playbook names them, the plugin settings name them, or the Mattermost team)?
+4. **The work server.** Which accounts may agree there (the playbook names them, the plugin settings name them, or the Mattermost team)?
    Blocks: phase "work server" only.
-8. **Languages.** ai-plan's panel has English and Russian.
+5. **Languages.** ai-plan's panel has English and Russian.
    This repository is English only; is the interface English only too, or does it follow the person's Mattermost language?
    Blocks: nothing before the page is polished (stage 1, late).
-9. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
+6. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
    Blocks: nothing before the first long-lived shared playbook.

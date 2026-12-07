@@ -37,6 +37,7 @@ Test: NEW
 The plugin SHALL accept an agreement only on its page route, from an account that is not a bot, in a browser session with that session's CSRF header; it SHALL NOT accept it from an access token of any account, nor from a press of a post action.
 A post the plugin makes SHALL link to the page and SHALL NOT carry an Agree button.
 The digest of the agreement SHALL be the digest of the stored copies, read from the database and not from the request.
+The plugin SHALL NOT claim protection against a session that holds Mattermost server admin; the rule is protection against tokens and API presses, and its documentation SHALL say so.
 A `share` of changed content for an agreed playbook SHALL end the agreement of the earlier version and carry the marks of the steps it did not touch, as the local carry-over does.
 
 #### Scenario: a bot agrees
@@ -68,6 +69,7 @@ Test: NEW
 The actor of an agent's step SHALL be its role name, which the plugin maps to the login of the role's bot, and the actor of a person's step SHALL be her Mattermost login; a step that lists several performers SHALL accept any listed account.
 A person MAY mark the steps of the bots she owns; a bot SHALL NOT mark a person's step nor the step of another person's bot.
 Before the agreement is offered the plugin SHALL refuse a plan that names an actor that is not an account, and SHALL check a person against Mattermost only.
+A session that has no name known to ai-most SHALL NOT take part in plan execution, and the check SHALL keep failing for it.
 
 #### Scenario: a person marks her bot's step
 - **WHEN** step 2 names `alice-builder`, a bot owned by `alice`, and `alice` marks it done with a proof

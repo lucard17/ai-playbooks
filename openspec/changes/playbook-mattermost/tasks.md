@@ -1,10 +1,10 @@
 # Tasks — playbook-mattermost
 
 Code starts only after the maintainer's «yes» on this proposal and design and the answers to the open questions in `design.md`.
-Each stage is its own pull request series and is usable without the next.
+Stage 2 is gated on the outcome of the ai-most issue #124 (isolation of agent sessions), see Decision 3. Each stage is its own pull request series and is usable without the next.
 
 ## 0. Prerequisites
-- [ ] 0.1 The one new call in ai-most (`aimost api`, open question 1) exists and is released, or the attachment fallback is chosen; `bridge.py` gets its one function and the "no such call" refusal.
+- [ ] 0.1 Dependency of stage 1 publication: the one new call in ai-most (`aimost api`, Decision 1; ai-most took it, spec first, the owner reads it, then code; pull request number to follow) exists and is released; `bridge.py` gets its one function and the "no such call" refusal.
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k bridge`, red before 0.1 and green after it.
 
 ## 1. Stage 1 — read the plan in Mattermost
@@ -18,8 +18,8 @@ Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:
 and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared` — red before the group, green after.
 
 ## 2. Stage 2 — agree in Mattermost
-- [ ] 2.0 Digest v2 in `plan_source` (paths from the repository root; the executable bit and line ends as git reads them), as its own pull request; a test that the same files under two paths digest the same; re-pin the reference digests (open question 6).
-- [ ] 2.0a Spike: a plugin handler learns whether a request came from a browser session (cookie and CSRF header) or from an access token, and whether an admin token can defeat it (open question 2); record the answers in `design.md`.
+- [ ] 2.0 Digest v2 in `plan_source` (paths from the repository root; the executable bit and line ends as git reads them), as its own pull request; a test that the same files under two paths digest the same; re-pin the reference digests (open question 3).
+- [ ] 2.0a First task of stage 2, after the outcome of #124: check the admin-token path (Decision 3), and whether a plugin handler learns that a request came from a browser session (cookie and CSRF header) and not from an access token; record the answers in `design.md`, and state in the page and the README that the rule does not protect against a session with server admin.
 - [ ] 2.1 The server's own parse of the plan text (a port of `plan_format` and `plan_blocks`) with vectors for the parser and the step fingerprint; the page shows the steps from it.
 - [ ] 2.2 The agreement route and the page button: person only, browser session with CSRF only, no post button, the content read from the database; the `check` against the plugin's accounts before the button is offered.
 - [ ] 2.3 A changed `share` of an agreed playbook: a new version, the old agreement ended, marks carried by the server-computed fingerprint.
@@ -31,10 +31,10 @@ Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared
 - [ ] 3.0 `playbook-group-actor` is merged (the marks stage builds on it).
 - [ ] 3.1 The journal route and the fold in Go under the shared vectors for the fold and the guards; append-only; one transaction for the first `start` of a step with several performers.
 - [ ] 3.2 The write rules: the account that is the actor, a person for her own bots, never the reverse; the person's acts closed to bots and tokens; digests computed by the server.
-- [ ] 3.3 `aipb` side: shared `start`, `done`, `fail`, `stop`, `take`, `decide` through the server; the offline rule and the late report of a started step; delivery to the next actor stays `aimost inbox put` (the cross-machine answer of open question 4).
+- [ ] 3.3 `aipb` side: shared `start`, `done`, `fail`, `stop`, `take`, `decide` through the server; the offline rule and the late report of a started step; delivery to the next actor stays `aimost inbox put` (the cross-machine answer of open question 1).
 - [ ] 3.4 Mutation lists for the plugin guards and the shared client; a D-entry in `docs/decisions.md`; the README and the skill.
 Verify: `python3 tools/mutate.py tools/mutations-playbook-shared.json -p "test_plan_shared.py"` — every line KILL.
 
 ## 4. The work Mattermost
-- [ ] 4.1 After the answer to open question 7 and by the maintainer's word only: the plugin on the work server.
+- [ ] 4.1 After the answer to open question 4 and by the maintainer's word only: the plugin on the work server.
 Verify: the rule that limits the agreeing accounts has its own test, red before it exists.

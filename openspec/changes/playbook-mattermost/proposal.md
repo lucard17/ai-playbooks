@@ -26,7 +26,9 @@ Three stages, each usable on its own.
    A step is marked by its [actor](../../../docs/glossary.md#actor) — a Mattermost account, a person or one of their bots — and a person may also mark the steps of the bots she owns.
    The server computes the digests and checks every transition; delivery of a ready step to its actor stays `aimost inbox put`.
 
-Actors are Mattermost accounts; a name that ai-most does not know still fails `check`.
+Actors are Mattermost accounts: an agent is its ai-most login (role name), a person is her Mattermost login; a name that ai-most does not know still fails `check`, and such a session does not take part in plan execution.
+The transport is the narrow `aimost api` call that ai-most took (stage 1 depends on it).
+Stage 2 is gated on the isolation of agent sessions (ai-most issue #124): on a machine where an agent can get server admin, the page-route rule protects against tokens and API presses, not against that session.
 The plugin is a separate plugin of its own (`mattermost-plugin/`, Go server part, plain-JS web part, built in Docker); it shares no code with the ai-plan plugin.
 The first target is the maintainer's personal Mattermost; the work Mattermost comes later, by a separate decision.
 
