@@ -88,6 +88,8 @@ FAKE_AIMOST = textwrap.dedent('''\
     log("bridge.log", " ".join(args) + "\\n")
     if args[:1] == ["confirm"]:
         log("bridge.log", sys.stdin.read() + "\\n")
+        if conf.get("confirm_stdout"):
+            print(conf["confirm_stdout"])
     if args[:2] == ["post", "--new-thread"]:
         print("posted abcdefghijklmnopqrstuvwxyz")
     log("envs", json.dumps({"AIMOST_ROLE": os.environ.get("AIMOST_ROLE")}) + "\\n")

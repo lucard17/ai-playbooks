@@ -14,12 +14,15 @@ import json
 import os
 import sys
 import subprocess
+import time
 from typing import List, Optional, Tuple
 
 from . import bridge, plan_source, plan_store, state
 
 MARKER = "shared.json"
 ROUTE = "/api/v1/playbooks/%s/versions"
+AGREEMENT = "/api/v1/playbooks/%s/agreement"
+AGREE = "/api/v1/playbooks/%s/versions/%d/agreement"
 
 
 def _fail(msg: str, code: int = 1) -> int:
@@ -135,3 +138,114 @@ def share(cfg: dict, name: str) -> int:
     if page:
         print("aipb playbook: page: %s (on your Mattermost server)" % page)
     return 0
+
+
+# ── stage 2: the agreement of a shared playbook is the server's ───────────────────────────────────────────────────────────
+
+def is_shared(name: str) -> bool:
+    return marker(name) is not None
+
+
+def server_state(cfg: dict, name: str) -> Tuple[Optional[dict], str]:
+    """(what the server says of the playbook's agreement, "") or (None, why not): the latest version, the digest of its copies,
+    the line an agreement card must name, and the agreement now (None while there is none)."""
+    res = bridge.api(cfg, "GET", AGREEMENT % name)
+    if not res.ok:
+        return None, "the server could not be asked about %s: %s" % (name, res.reason())
+    data = res.json()
+    if not isinstance(data, dict) or "agreed" not in data or not isinstance(data.get("digest"), str):
+        return None, "the server's answer about %s is not understood: %.200s" % (name, res.out.strip())
+    return data, ""
+
+
+def _stamp(at) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(at if isinstance(at, (int, float)) else 0))
+
+
+def overlay(cfg: dict, name: str, recs: List[dict]) -> Tuple[List[dict], dict]:
+    """The journal of a shared playbook as the fold should read it: the agreement is the server's, so the local `approve`
+    records are left out and, when the server holds an agreement, one record stands in for it, with the files it is of (the
+    server's entries) so that `changed` names the file that differs. (records, {"note": why not agreed, "ended", "carried",
+    "changed"}). A server that cannot be asked agrees nothing."""
+    recs = [r for r in recs if r.get("ev") != "approve"]
+    data, why = server_state(cfg, name)
+    if data is None:
+        return recs, {"note": why}
+    extra = {"ended": data.get("ended"), "carried": data.get("carried") or [], "changed": data.get("changed") or [],
+             "latest": data.get("latest")}
+    ag = data.get("agreement")
+    if not data.get("agreed") or not isinstance(ag, dict):
+        return recs, extra
+    files = {}
+    for e in ag.get("entries") or []:
+        key = e.get("key") or ""
+        byte = key.startswith(plan_source.BYTE_KEYS)
+        files[key] = {"path": e.get("path") or "", "sha": (e.get("sha256") or "") + ("\tx" if byte and e.get("exec") else "")}
+    recs.insert(0, {"ev": "approve", "by": ag.get("agreed_by_name") or "", "via": ag.get("via") or "edge-card", "sha": ag.get("digest"),
+                    "t": _stamp(ag.get("agreed_at")), "ts": ag.get("agreed_at"), "files": files, "record": ag.get("record")})
+    return recs, extra
+
+
+CARD_STEPS = ["Read the plan on its page: the README, every step with who does it, and every script in full.",
+              "Press ✅ if the plan and its files are what you agree to; press ❌ if not.",
+              "The plugin checks your press on the server and records the agreement to this version, nothing else."]
+
+
+def _spec(name: str, state: dict, plan_: dict, page: str) -> dict:
+    return {"do": ("agree to playbook %s, version %s" % (name, state.get("latest")))[:160],
+            "why": ("%s Read the plan first: %s" % (plan_.get("goal") or plan_.get("title") or "", page or "the plugin's page"))[:300],
+            "steps": CARD_STEPS,
+            "keeps": "anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement",
+            "rollback": "a later version of the playbook ends this agreement; the steps stop at any time with the stop verb of aipb",
+            "commands": [state["line"]]}
+
+
+def ask(cfg: dict, name: str) -> int:
+    """`aipb playbook ask <name>` of a shared playbook: the edge's card in the plan's thread, the pressed record to the plugin.
+    Nothing is written to the local journal — the agreement is the server's."""
+    from . import plan, plan_handover, plan_store as store
+    if not plan.chat_bridge(cfg):
+        return _fail("no bridge: a shared playbook is agreed on a card of ai-most's edge in its thread")
+    out = plan.problems(cfg, name)
+    if out:
+        return _fail("cannot be agreed yet:\n- " + "\n- ".join(out))
+    text, plan_, sha, st = plan.load(name)
+    state, why = server_state(cfg, name)
+    if state is None:
+        return _fail(why)
+    if state["digest"] != sha:
+        return _fail("the server holds other copies than this checkout (its digest @%s, here @%s): aipb playbook share %s first"
+                     % (state["digest"][:8], sha[:8], name))
+    if state.get("agreed"):
+        print("aipb playbook: %s is already agreed (version %s, @%s)" % (name, state.get("latest"), sha[:8]))
+        return 0
+    thread = plan_handover.ensure_thread(cfg, name)
+    if not thread:
+        return _fail("no thread for the card: the bridge did not make the plan's thread")
+    spec = _spec(name, state, plan_, (marker(name) or {}).get("page") or "")
+    t = plan.ask_timeout(cfg)
+    p = bridge.confirm_card(cfg, json.dumps(spec, ensure_ascii=False), thread, timeout=t, wait=t + 60)
+    if p is None:
+        return _fail("the bridge did not answer")
+    if p.returncode != 0:
+        return _fail("not agreed (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])
+    try:
+        pressed = json.loads(p.stdout or "")
+    except ValueError:
+        pressed = None
+    record = pressed.get("record") if isinstance(pressed, dict) else None
+    if not isinstance(record, str) or not record or pressed.get("answer") != "yes":
+        return _fail("not agreed: ai-most did not hand over the id of the edge's press record — update ai-most (`confirm --json`)")
+    res = bridge.api(cfg, "POST", AGREE % (name, state["latest"]), json.dumps({"record": record}), timeout=30)
+    if not res.ok:
+        state_log = "%s agreement refused: %s" % (name, res.kind)
+        _log(state_log)
+        return _fail("not agreed — %s" % res.reason())
+    answer = res.json() or {}
+    print("aipb playbook: %s agreed by %s (version %s, @%s) — on the server" % (name, answer.get("agreed_by") or pressed.get("by"),
+                                                                              answer.get("version") or state["latest"], sha[:8]))
+    return 0
+
+
+def _log(msg: str) -> None:
+    state.log("playbook", msg)

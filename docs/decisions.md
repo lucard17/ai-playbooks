@@ -147,3 +147,15 @@ The verb is refused when any claude process above the hook has `--agent`, `--bg`
 Honest limit: on one machine all sessions are one OS user, so "only the bot's role" is procedural protection (a bot that forges the session id or the process's command line, escapes the claude chain with `setsid` or calls the hook handler directly gets past it); a chat plugin with accounts will enforce it.
 A pair form (`--concept … --values …`) is not a door: it has no folder to hold to `values.env`.
 Change: `openspec/changes/playbook-autorun`.
+
+## D25. A shared playbook is agreed on the server, by a person's press, on a digest that does not depend on the machine — 2026-12-08
+
+The agreement digest named every file by its absolute path, so the same files on another machine digested differently, and a server could not compute what a person agreed to.
+Decided with the maintainer (04.12, confirmed 08.12): **digest v2** starts with the head `digest v2`, names a file by its path from the root of its git repository, reads line ends as git reads them (CRLF is LF; a file with a NUL byte is left as it is) and the executable bit from the file's own mode.
+A file outside any repository keeps its own path for a local playbook and is refused for a shared one; every agreement of v1 reads as not agreed, once.
+The Python tool and the Mattermost plugin compute it from the same vectors (`tests/vectors/digest-v2.json`), and parse the plan text from the same ones (`tests/vectors/plan-parse.json`, with the fingerprint of every step).
+The agreement of a shared playbook is a person's press on a card of ai-most's edge in the plan's thread (`aipb playbook ask`); the tool hands the id of the edge's press record to the plugin through `aimost api`, and the plugin checks the record, the card, the person (on the playbook's `Approvers:` line, else the owner) and the digest on the server before it stores anything; one record gives one agreement.
+Every command that reads a shared playbook reads its agreement from the server; a start checks the checkout against the server's entries and names the file that differs, and a server that cannot be asked agrees nothing.
+The terminal path (`/playbook agree`) is refused for a shared playbook.
+Honest limit: the plugin cannot tell a press through the API with a person's token, nor a session with server admin, from a hand; on a personal install with chat and agents under one OS user that is a conscious risk (stage 2 is real on a separate chat server or with sandboxed agents).
+Change: `openspec/changes/playbook-mattermost`.

@@ -184,7 +184,13 @@ def load(name: str):
     if errors:
         raise ValueError("playbook %r does not parse: %s" % (name, "; ".join(errors)))
     sha = plan_store.digest(name, text)
-    st = plan_store.fold(plan, plan_store.journal(name), sha)
+    recs, shared = plan_store.journal(name), None
+    from . import plan_share
+    if plan_share.is_shared(name):  # the agreement of a shared playbook is the server's (playbook-mattermost, stage 2)
+        recs, shared = plan_share.overlay(config.load(), name, recs)
+    st = plan_store.fold(plan, recs, sha)
+    if shared is not None:
+        st["shared"] = shared
     src = plan_store.source(name)
     if src and st["agreed"] and not st["current"]:
         from . import plan_source
@@ -252,6 +258,17 @@ def _waits_for(st: dict, s: dict) -> List:
 
 def _agreement_line(st: dict) -> str:
     a = st["agreed"]
+    sh = st.get("shared")
+    if sh is not None and (not a or not st["current"]):
+        why = sh.get("note") or ""
+        if a:
+            what = st.get("changed_files") or []
+            why = "%s after the agreement of %s on the server" % (", ".join(what) if what else "changed", a.get("t"))
+        elif sh.get("ended"):
+            why = "the agreement of version %s ended: %s%s" % (sh["ended"].get("version"), sh["ended"].get("ended_why"),
+                                                               ("; unchanged steps: " + ", ".join(sh["carried"])) if sh.get("carried") else "")
+        return "not agreed%s — a shared playbook is agreed by a person's press on the card in its thread: aipb playbook ask <name>" % (
+            (" (" + why + ")") if why else "")
     if not a:
         return "not agreed (draft) — the person agrees with /playbook agree <name> or aipb playbook ask <name>"
     if not st["current"]:
@@ -934,6 +951,10 @@ def _person(cfg: dict) -> str:
 
 def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, str]:
     """Record the person's agreement to the current content, if it passes `check`."""
+    from . import plan_share
+    if plan_share.is_shared(name):
+        return False, ("%s is shared: its agreement is a person's press on the card in its thread, checked by the plugin on the "
+                       "server — the terminal does not agree it. Ask for the card: aipb playbook ask %s" % (name, name))
     out = problems(cfg, name)
     if out:
         return False, "not agreed — %s cannot be agreed yet:\n- %s" % (name, "\n- ".join(out))
@@ -1027,6 +1048,9 @@ def handle_prompt(data: dict) -> Optional[str]:
 def ask(cfg: dict, name: str) -> int:
     """Ask the person to agree through the bridge's owner confirmation."""
     import json
+    from . import plan_share
+    if plan_share.is_shared(name):
+        return plan_share.ask(cfg, name)
     if not chat_bridge(cfg):
         return _fail("no bridge: the person agrees in the terminal — /playbook agree %s" % name)
     out = problems(cfg, name)

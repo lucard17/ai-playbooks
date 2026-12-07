@@ -1,14 +1,14 @@
 [
  {
   "file": "src/aipb/plan_share.py",
-  "old": "if os.path.isabs(where):",
-  "new": "if False:",
+  "old": "        if loose:\n            return None, (\"%s: %s is outside",
+  "new": "        if False:\n            return None, (\"%s: %s is outside",
   "why": "a file outside a repository is sent with its absolute path"
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "if not res.ok:",
-  "new": "if False:",
+  "old": "    if not res.ok:\n        state.log(\"playbook\"",
+  "new": "    if False:\n        state.log(\"playbook\"",
   "why": "a refused share is read as an answer"
  },
  {
@@ -118,5 +118,95 @@
   "old": "    if notes:  # before anything leaves the machine\n",
   "new": "    if False:\n",
   "why": "the files not tracked by git are not named before the upload"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_share.is_shared(name):\n        return False, (\"%s is shared",
+  "new": "    if False:\n        return False, (\"%s is shared",
+  "why": "the terminal agrees a shared playbook"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_share.is_shared(name):\n        return plan_share.ask(cfg, name)",
+  "new": "    if False:\n        return plan_share.ask(cfg, name)",
+  "why": "ask of a shared playbook writes a local agreement"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_share.is_shared(name):  # the agreement",
+  "new": "    if False:  # the agreement",
+  "why": "a shared playbook reads its agreement from the local journal"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "recs = [r for r in recs if r.get(\"ev\") != \"approve\"]",
+  "new": "recs = list(recs)",
+  "why": "a local approve record agrees a shared playbook"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if state[\"digest\"] != sha:",
+  "new": "    if False:",
+  "why": "a card is asked for copies the server does not hold"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if state.get(\"agreed\"):\n        print(\"aipb playbook: %s is already agreed",
+  "new": "    if False:\n        print(\"aipb playbook: %s is already agreed",
+  "why": "an agreed playbook is asked again"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": " or pressed.get(\"answer\") != \"yes\":",
+  "new": ":",
+  "why": "a press that is not a yes is sent to the plugin"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if not isinstance(record, str) or not record or",
+  "new": "if not isinstance(record, str) or",
+  "why": "an empty record id is sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "\"commands\": [state[\"line\"]]}",
+  "new": "\"commands\": []}",
+  "why": "the card does not name what is agreed"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if p.returncode != 0:\n        return _fail(\"not agreed (%s)\"",
+  "new": "    if False:\n        return _fail(\"not agreed (%s)\"",
+  "why": "a declined card is sent to the plugin"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "(\"\\tx\" if byte and e.get(\"exec\") else \"\")",
+  "new": "(\"\")",
+  "why": "the server's executable bit is not compared"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if not data.get(\"agreed\") or not isinstance(ag, dict):",
+  "new": "    if False:",
+  "why": "a playbook the server does not hold agreed reads as agreed"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if not res.ok:\n        return None, \"the server could not be asked",
+  "new": "    if False:\n        return None, \"the server could not be asked",
+  "why": "an unreachable server is read as an answer"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "[\"confirm\", \"--spec\", \"-\", \"--thread\", thread, \"--json\"]",
+  "new": "[\"confirm\", \"--spec\", \"-\", \"--json\"]",
+  "why": "the card is not asked in the plan's thread"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return [k for k in keys(src) if not k.startswith(BYTE_KEYS) and os.path.isabs(repo_path(src[k]))]",
+  "new": "    return []",
+  "why": "a file outside a repository is shared"
  }
 ]

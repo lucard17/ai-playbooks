@@ -7,7 +7,8 @@ Do it on a server where agents are not trusted with admin rights, or accept the 
 1. Build the plugin: `mattermost-plugin/build.sh` prints the path of `dist/ai-playbooks.tar.gz`.
 2. Upload it: System Console, Plugins, Plugin Management, Upload Plugin (uploads must be enabled), then Enable.
    Or `mmctl plugin add dist/ai-playbooks.tar.gz && mmctl plugin enable ai-playbooks`.
-   Expect: the plugin is "Running". If the server's database is not PostgreSQL, it refuses to start and the log says so.
+   Expect: the plugin is "Running".
+   If the server's database is not PostgreSQL, it refuses to start and the log says so.
 3. Check that `ai-playbooks` is a line of the `api-plugins` file in ai-most's configuration folder.
 4. In a repository, with a playbook made by `aipb playbook new <name> --case <dir>` (or a plain one), run `aipb playbook share <name>` as a session whose ai-most role has a bot.
    Expect: "shared as version 1 (new)" and the page address `/plug/ai-playbooks/<name>`.
@@ -22,5 +23,22 @@ Do it on a server where agents are not trusted with admin rights, or accept the 
    Settings, Plugin preferences, ai-playbooks, "the plugin's own dark theme": the page uses it.
 9. Open the channel header button: the right-hand panel lists the shared playbooks; the link opens the page.
 10. Share the same name from another account or another person's bot: expect a refusal that says the name belongs to another account.
-11. Open a name that was never shared: expect "No playbook named ... has been shared".
-12. Check the browser's network tab: the page calls only `/plugins/ai-playbooks/api/v1/...` and, for a name not yet loaded, `/api/v4/users/<id>`, with the session cookie, and no token appears.
+11. Open a name that was never shared: expect "No playbook named ...
+    has been shared".
+12. Check the browser's network tab: the page calls only `/plugins/ai-playbooks/api/v1/...`
+    and, for a name not yet loaded, `/api/v4/users/<id>`, with the session cookie, and no token appears.
+
+## Stage 2 — the agreement (only a live server shows these)
+
+Needs ai-most with an edge account (`confirm --json` gives the id of the press record).
+1. Set the plugin setting "ai-most edge account" to the edge's login.
+   Expect: with it empty, every agreement is refused with "does not know ai-most's edge account".
+2. `aipb playbook share <name>`, then `aipb playbook ask <name>` as the role that shared it.
+   Expect: a card of the edge in the plan's thread, its command block is one line, `agree playbook <name> version <n> digest <sha256>`, and the page's Agreement section shows the same line.
+3. Press ✅ on the card as a person on the playbook's `Approvers:` line, once on a laptop and once in the phone app (two playbooks).
+   Expect: "agreed by <login> … on the server" from `ask`, and the page says "Agreed to version <n> by <login>"; the page has no button that decides.
+4. Press ✅ as a person who is not on the list: expect "is not among the approvers" and the page still says "Not agreed".
+5. Edit a script, `share` again: expect a new version, the old agreement ended with the reason, the steps carried named, `aipb playbook start` refused until a new card is pressed.
+6. In the terminal type `/playbook agree <name>`: expect a refusal that points to `aipb playbook ask`.
+7. Send the same record id again through `aimost api POST …/versions/<n>/agreement`: expect a refusal "gave an agreement already".
+8. Write down what you saw that differs from the layout of the records in `server/agree.go` (the layout was read from ai-most's code, not from a running edge).
