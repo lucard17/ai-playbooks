@@ -1,7 +1,7 @@
 """aipb — agreed playbooks for agent sessions: one agreement by the person, then the steps run without questions.
 
-  aipb playbook new|check|show|verify|ls|start|done|fail|take|stop|decide|ask|watch|thread|render   (`aipb playbook` lists them)
-  aipb hook prompt                  the Claude Code UserPromptSubmit hook: the person's `/playbook agree …` (JSON on stdin)
+  aipb playbook new|check|show|verify|ls|start|done|fail|take|stop|decide|ask|watch|thread|render|concepts   (`aipb playbook` lists them)
+  aipb hook prompt                  the Claude Code UserPromptSubmit hook: the person's `/playbook agree …` and `/playbook autorun …` (JSON on stdin)
   aipb migrate                      copy the playbooks of ai-most-agents here once (also done at the first use)
   aipb --version
 

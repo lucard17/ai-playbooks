@@ -15,6 +15,7 @@ jobs:
       matrix:
         include:
           - {list: tools/mutations-ci.json, pattern: test_mutation_select.py}
+          - {list: tools/mutations-playbook-autorun.json, pattern: test_plan_autorun.py}
           - {list: tools/mutations-playbook-bridge.json, pattern: "test_bridge.py,test_plan_store.py,test_plan_handover.py"}
           - {list: tools/mutations-playbook-cli.json, pattern: "test_plan_group.py,test_plan.py,test_plan_blocks_run.py,test_plan_handover.py"}
           - {list: tools/mutations-playbook-handover.json, pattern: test_plan_handover.py}

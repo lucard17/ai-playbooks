@@ -39,17 +39,22 @@ class Selector(unittest.TestCase):
     def test_one_module_selects_its_list(self):
         # WHEN a diff names only src/aipb/plan_source.py  THEN the list naming it, with its pattern
         got = dict((os.path.basename(p), pat) for p, pat in ms.select(["src/aipb/plan_source.py"], lists(), patterns())[0])
-        self.assertEqual(got, {"mutations-playbook-source.json": "test_plan_blocks_run.py"})
+        self.assertEqual(got, {"mutations-playbook-autorun.json": "test_plan_autorun.py",
+                               "mutations-playbook-source.json": "test_plan_blocks_run.py"})
 
     def test_shared_module_selects_every_list_naming_it(self):
-        # plan.py is held by two lists; no other may run
+        # plan.py is held by three lists; no other may run
         self.assertEqual(sorted(sel(["src/aipb/plan.py"])),
-                         ["mutations-playbook-bridge.json", "mutations-playbook-cli.json"])
+                         ["mutations-playbook-autorun.json", "mutations-playbook-bridge.json", "mutations-playbook-cli.json"])
 
     def test_a_test_file_selects_the_lists_whose_pattern_it_matches(self):
         self.assertEqual(sel(["tests/test_plan_blocks.py"]), ["mutations-playbook-model.json"])
         # a pattern may be a comma list: a file named second or later in it selects the list too
         self.assertEqual(sel(["tests/test_plan_store.py"]), ["mutations-playbook-bridge.json"])
+
+    def test_the_autorun_list_is_selected_by_its_module_and_its_tests(self):
+        self.assertEqual(sel(["src/aipb/plan_autorun.py"]), ["mutations-playbook-autorun.json"])
+        self.assertIn("mutations-playbook-autorun.json", sel(["tests/test_plan_autorun.py"]))
 
     def test_the_list_file_itself_selects_its_list(self):
         self.assertEqual(sel(["tools/mutations-playbook-handover.json"]), ["mutations-playbook-handover.json"])

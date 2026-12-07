@@ -14,7 +14,7 @@ Decisions — `docs/decisions.md`, deferred ideas — `docs/backlog.md`.
 - Nothing from the maintainer's other paid work.
 - Before every push: `aiw public-check` (and `--history` before rewriting anything), chained with `&&`, never `;`.
 
-Remote: none yet (target `github.com/lucard17/ai-playbooks`); push only on the maintainer's command; tags and releases on the maintainer's word.
+Remote: the public GitHub repo `github.com/lucard17/ai-playbooks` (`origin`); push only on the maintainer's command; tags and releases on the maintainer's word.
 
 The code never imports or calls `ai-most-agents` or `aia`.
 The one door to the outside is `src/aipb/bridge.py`: one function per `aimost` call, and one per gap ai-most has not closed yet.
