@@ -193,7 +193,7 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "if p.returncode == 2 and \"invalid choice\" in err and \"'api'\" in err:",
+  "old": "if p.returncode == 2 and OLD_AIMOST.search(err):",
   "new": "if p.returncode == 2:",
   "why": "every exit 2 reads as an ai-most without the call"
  },

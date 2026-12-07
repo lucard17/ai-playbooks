@@ -1,0 +1,140 @@
+[
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if f.SHA256 != sha {",
+  "new": "if false {",
+  "why": "a file whose sha256 does not match its bytes is stored"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if !nameRe.MatchString(name) {",
+  "new": "if false {",
+  "why": "any playbook name is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "strings.HasPrefix(s, \"/\") || ",
+  "new": "",
+  "why": "an absolute file path is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "path.Clean(s) != s || ",
+  "new": "",
+  "why": "a path that is not clean (a/./b, a//b) is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "s == \"..\" || ",
+  "new": "",
+  "why": "the path .. is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "strings.HasPrefix(s, \"../\")",
+  "new": "false",
+  "why": "a path that climbs out of the folder is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "strings.Contains(s, `\\`) || ",
+  "new": "",
+  "why": "a backslash path is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if p.API == nil || !p.knownAccount(uid) {",
+  "new": "if false {",
+  "why": "an account the server does not know publishes"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "return appErr == nil && u != nil",
+  "new": "return true",
+  "why": "every account counts as known"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "http.MaxBytesReader(w, r.Body, maxBody)",
+  "new": "r.Body",
+  "why": "the request body has no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "|| len(req.Text) > maxTextSize",
+  "new": "",
+  "why": "the plan text has no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if len(req.Files) > maxFiles {",
+  "new": "if false {",
+  "why": "the number of files has no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if total > maxBytes {",
+  "new": "if false {",
+  "why": "the bytes of the files have no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "|| seen[f.Key] ",
+  "new": "",
+  "why": "two files under one key are accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if !p.mayPublish(uid, owner) {",
+  "new": "if false {",
+  "why": "anyone publishes to a name that is owned"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "return uid == owner || p.botOwner(uid) == owner || p.botOwner(owner) == uid",
+  "new": "return uid == owner",
+  "why": "the owner's bots cannot publish"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "|| p.botOwner(uid) == owner ",
+  "new": "",
+  "why": "the owner's bot is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "|| p.botOwner(owner) == uid",
+  "new": "|| p.botOwner(owner) != \"\"",
+  "why": "any person publishes to a name a bot owns"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "|| p.botOwner(uid) == owner ",
+  "new": "|| p.botOwner(uid) != \"\" ",
+  "why": "any bot publishes to an owned name"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "if userID(r) == \"\" {",
+  "new": "if false {",
+  "why": "a request without the Mattermost-User-Id header is served"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "if name != \"postgres\" {",
+  "new": "if false {",
+  "why": "a server database that is not PostgreSQL is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if fa[i] != fb[i] {",
+  "new": "if false {",
+  "why": "a changed file does not make a new version"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if a.Text != b.Text || len(a.Files) != len(b.Files) {",
+  "new": "if len(a.Files) != len(b.Files) {",
+  "why": "a changed plan text does not make a new version"
+ }
+]
