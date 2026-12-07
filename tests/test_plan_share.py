@@ -105,6 +105,7 @@ class Share(PlanWorld):
         self.assertFalse(os.path.exists(self.marker))
 
     def test_an_ai_most_without_the_call_exits_non_zero_in_one_line_and_changes_no_file(self):
+        subprocess.run(["git", "-C", self.repo, "add", "."], check=True)  # nothing untracked: no note
         before = self.folder()
         self.aimost()
         rc, out, err = pb("share", "app-to-b")
@@ -251,11 +252,18 @@ class Share(PlanWorld):
         self.assertEqual(self.api_calls(), [])
         self.assertFalse(os.path.exists(self.marker))
 
+    def test_the_untracked_files_are_named_before_the_upload(self):
+        self.aimost(api={"rc": 2, "stderr": "no answer"})  # the call fails: the note must already be out
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertLess(err.index("not tracked by git go to the server"), err.index("was not shared"))
+
     def test_a_file_not_tracked_yet_is_sent_and_named(self):
         self.aimost(api=CREATED)
         rc, _, err = pb("share", "app-to-b")
         self.assertEqual(rc, 0)
-        self.assertIn("concept-file:scripts/move.sh is not tracked by git yet", err)
+        self.assertIn("not tracked by git go to the server", err)
+        self.assertIn("concept-file:scripts/move.sh", err)
         subprocess.run(["git", "-C", self.repo, "add", "."], check=True)
         rc, _, err = pb("share", "app-to-b")
         self.assertEqual(rc, 0)

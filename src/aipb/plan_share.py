@@ -77,7 +77,7 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
             return None, ("%s: git ignores %s — a file kept out of the repository on purpose is not sent; move it out of the "
                           "folder or take it off .gitignore:\n- %s" % (name, ", ".join(ignored), "\n- ".join(src[k] for k in ignored)))
         if notes is not None:
-            notes += ["%s is not tracked by git yet, sent as it is" % k for k in plan_source.keys(src) if not _tracked(src[k])]
+            notes += [k for k in plan_source.keys(src) if not _tracked(src[k])]
         keys = plan_source.keys(src)
         if len(keys) > plan_source.MAX_FILES:
             return None, "%s has %d files, at most %d can be shared" % (name, len(keys), plan_source.MAX_FILES)
@@ -109,12 +109,13 @@ def share(cfg: dict, name: str) -> int:
     body, why = payload(name, notes)
     if body is None:
         return _fail(why)
+    if notes:  # before anything leaves the machine
+        print("aipb playbook: note: %d file(s) not tracked by git go to the server as they are: %s" % (
+            len(notes), ", ".join(notes)), file=sys.stderr)
     res = bridge.api(cfg, "POST", ROUTE % name, json.dumps(body), timeout=60)
     if not res.ok:
         state.log("playbook", "%s share failed: %s" % (name, res.kind))
         return _fail("%s was not shared — %s" % (name, res.reason()))
-    for n in notes:
-        print("aipb playbook: note: " + n, file=sys.stderr)
     answer = res.json()
     if not isinstance(answer, dict) or not isinstance(answer.get("version"), int):
         return _fail("%s was not shared — the server's answer is not understood: %.200s" % (name, res.out.strip()))
