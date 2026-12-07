@@ -265,8 +265,7 @@ The owner's answers of 07.12.
 4. **One plugin or two (decided 07.12): a separate plugin** next to ai-plan's, with no shared code (option 1 of the owner's answer).
    The reasons are in "Separate plugin or shared" above.
    The skeleton of stage 1 is no longer blocked by this question.
-5. **The decisions of 04.12 stand (confirmed 08.12), with one exception.**
-   Digest v2 for every playbook, with one re-agreement of the playbooks agreed under v1; a shared step does not start while the server is unreachable, and a started one reports when it is back; any account of the personal server may agree.
+5. **The decisions of 04.12 stand (confirmed 08.12), with one exception.** Digest v2 for every playbook, with one re-agreement of the playbooks agreed under v1; a shared step does not start while the server is unreachable, and a started one reports when it is back; any account of the personal server may agree.
    The exception: a playbook that repeats on events — a concept with an `autorun:` block (`playbook-autorun`) — is agreed once by its standing agreement, and the values of each new case inside the bounds do not ask for a new agreement.
    An edit of the concept, its includes or its files still withdraws the standing agreement; v2 asks for the standing agreement once more, like any v1 agreement.
 
