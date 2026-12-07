@@ -276,8 +276,9 @@ def confirm(cfg: dict, spec_json: str, timeout: Optional[float] = None, wait: fl
 PLUGIN_ID = "ai-playbooks"
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 # what an ai-most without the subcommand says: `aimost: unknown command 'api' (commands: …)` today, an argparse
-# "invalid choice: 'api'" in earlier builds — a 5xx or a network failure says neither
-OLD_AIMOST = re.compile(r"unknown command 'api'|invalid choice: 'api'")
+# "invalid choice: 'api'" in earlier builds. The text must start the error output: a 5xx that merely quotes it is not
+# an old ai-most
+OLD_AIMOST = re.compile(r"\A\s*aimost: (?:unknown command 'api'|error: .*invalid choice: 'api')")
 NO_API = "the shared mode needs a newer ai-most (this one has no `aimost api`)"
 
 
@@ -340,6 +341,6 @@ def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout:
         return ApiResult("refused", p.stdout or "", err)
     if p.returncode == 64:
         return ApiResult("usage", p.stdout or "", err)
-    if p.returncode == 2 and OLD_AIMOST.search(err):
+    if p.returncode == 2 and OLD_AIMOST.match(err):
         return ApiResult("old", err=err)
     return ApiResult("server", p.stdout or "", err)

@@ -370,6 +370,12 @@ class Api(Isolated):
         self.aimost(old_style="argparse")
         self.assertEqual(self.call("GET", "/api/v1/x").kind, "old")
 
+    def test_a_5xx_that_only_quotes_the_old_message_is_not_an_old_ai_most(self):
+        for err in ("HTTP 502: the upstream said: aimost: unknown command 'api' (commands: inbox)",
+                    "gateway: aimost: error: argument command: invalid choice: 'api'"):
+            self.aimost(api={"rc": 2, "stderr": err})
+            self.assertEqual(self.call("GET", "/api/v1/x").kind, "server", err)
+
     def test_a_5xx_is_not_mistaken_for_an_old_ai_most(self):
         self.aimost(api={"rc": 2, "stderr": "HTTP 502"})
         self.assertEqual(self.call("GET", "/api/v1/x").kind, "server")
