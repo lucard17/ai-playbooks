@@ -270,7 +270,13 @@ The owner's answers of 07.12.
    An edit of the concept, its includes or its files still withdraws the standing agreement; v2 asks for the standing agreement once more, like any v1 agreement.
 6. **The chat server wakes an actor on another machine and watches `within:` (decided 08.12).** When a mark makes a step ready, the plugin posts into the plan's thread a mention of the step's actor from its own bot; ai-most on the actor's machine turns the mention into an inbox event and wakes the session.
    The `within:` watch of a shared playbook runs in the plugin: the server is always on, a laptop may sleep.
-   Before the code of stage 3: ask ai-most whether a mention by a plugin's bot turns into an inbox event like any other.
+   ai-most answered 08.12 (read from its code, not tried live): a post of another bot reaches a role only when it mentions the role's bot, and then it is an inbox event with the weight `peer`, and the dispatcher wakes the session like any event.
+   What this asks of stage 3:
+   - every post of the plugin that should wake an actor mentions the actor's bot, also inside a thread the role follows; posts made by webhook or with a `type` are not delivered;
+   - the actor's bot is a member of the plan's channel;
+   - "your step N" weighs `peer`: a reason to work, not the owner's word, so a dangerous command in that turn still asks for confirmation;
+   - after six posts of agents in a row in a thread with no person, ai-most pauses the thread ("waiting for a person"); the plans' channel goes into ai-most's loop-free channels, or a person's press breaks the chain — to decide with the stage 3 code;
+   - a closed session wakes only if its role is in ai-most's wake registry with relaunch on.
 
 ## Open questions
 
