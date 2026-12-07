@@ -12,7 +12,7 @@ A copy SHALL be stored once per content, however many versions and cases use it.
 Test: NEW
 
 ### Requirement: A playbook name has an owner
-The first account that publishes a playbook name SHALL own it; the plugin SHALL accept a new version of that name only from the owner, from a bot the owner owns, and, when a bot owns the name, from the person who owns that bot, and SHALL refuse every other account with a message that says why.
+The first account that publishes a playbook name SHALL own it; the plugin SHALL accept a new version of that name only from an account that stands for the same person as the owner (a person stands for herself, a bot for the person who owns it), and SHALL refuse every other account with a message that says why.
 The plugin SHALL take the account only from the header that Mattermost sets, and SHALL NOT claim protection against a hostile account or against a session that holds server admin.
 
 #### Scenario: a second account publishes to an owned name
@@ -34,6 +34,11 @@ Test: mattermost-plugin/server/api_test.go TestPublishNameOwnership
 - **WHEN** a bot has published `botplan` and the person who owns the bot publishes a new version
 - **THEN** the plugin stores it, and a person who does not own the bot is refused
 Test: mattermost-plugin/server/api_test.go TestPublishPersonForTheirOwnBotName
+
+#### Scenario: another bot of the same person publishes
+- **WHEN** `bot-alice` has claimed `delivery` and `bot-alice2`, another bot owned by `alice`, publishes a new version
+- **THEN** the plugin stores it as the next version, and a bot of another person is refused
+Test: mattermost-plugin/server/api_test.go TestPublishBotsOfOnePersonShareNames
 
 ### Requirement: Any account the server knows may read
 The plugin SHALL serve the shared playbooks, their files and their differences to any account that Mattermost authenticated, and SHALL serve a file as bytes that the browser does not render.

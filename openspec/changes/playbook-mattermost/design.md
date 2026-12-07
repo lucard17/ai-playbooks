@@ -282,7 +282,8 @@ Like Decision 3, none of them protects against a session that holds Mattermost s
      The plugin is PostgreSQL-only (the schema uses `BYTEA`); MySQL is out of scope, and `OnActivate` refuses to start with a clear error when `DriverName()` is not `postgres`.
 
 6. **Who owns a playbook name (decided 07.12).** The first account that publishes a name owns it (table `aipb_playbook`, `created_by`).
-   A new version of that name comes only from the owner, from a bot the owner owns (the bot's `OwnerId` in Mattermost), or, when a bot owns the name, from the person who owns that bot.
+   Every account stands for one person: a person for herself, a bot for the person in its `OwnerId` in Mattermost.
+   A new version of a name comes from any account that stands for the same person as the account that owns the name: the owner, her bots, and, when a bot owns the name, the person who owns that bot and her other bots (decided 07.12: bots of one person may publish to each other's names).
    Another account, and another person's bot, is refused with 403 and a message that names the reason.
    The claim and the check are one step in the store, so two accounts publishing a new name at the same moment get one owner.
    The rule prevents accidents and name collisions between trusted accounts; it is not protection against an attack (see the premise).

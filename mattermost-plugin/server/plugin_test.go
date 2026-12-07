@@ -17,7 +17,7 @@ type fakeAPI struct {
 }
 
 // botOwners: the bots of the fake server and their owners.
-var botOwners = map[string]string{"bot-alice": "alice", "bot-bob": "bob"}
+var botOwners = map[string]string{"bot-alice": "alice", "bot-alice2": "alice", "bot-bob": "bob"}
 
 func (f fakeAPI) GetBot(id string, _ bool) (*model.Bot, *model.AppError) {
 	if o, ok := botOwners[id]; ok {

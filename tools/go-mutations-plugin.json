@@ -84,30 +84,6 @@
   "why": "two files under one key are accepted"
  },
  {
-  "file": "mattermost-plugin/server/api.go",
-  "old": "return uid == owner || p.botOwner(uid) == owner || p.botOwner(owner) == uid",
-  "new": "return uid == owner",
-  "why": "the owner's bots cannot publish"
- },
- {
-  "file": "mattermost-plugin/server/api.go",
-  "old": "|| p.botOwner(uid) == owner ",
-  "new": "",
-  "why": "the owner's bot is refused"
- },
- {
-  "file": "mattermost-plugin/server/api.go",
-  "old": "|| p.botOwner(owner) == uid",
-  "new": "|| p.botOwner(owner) != \"\"",
-  "why": "any person publishes to a name a bot owns"
- },
- {
-  "file": "mattermost-plugin/server/api.go",
-  "old": "|| p.botOwner(uid) == owner ",
-  "new": "|| p.botOwner(uid) != \"\" ",
-  "why": "any bot publishes to an owned name"
- },
- {
   "file": "mattermost-plugin/server/plugin.go",
   "old": "if userID(r) == \"\" {",
   "new": "if false {",
@@ -148,5 +124,29 @@
   "old": "\tif !may(owner) {\n\t\treturn 0, false, ErrForbidden",
   "new": "\tif false {\n\t\treturn 0, false, ErrForbidden",
   "why": "the in-memory store ignores a refusal"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "return p.principal(uid) == p.principal(owner)",
+  "new": "return uid == owner",
+  "why": "only the owner's own account may publish"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "return p.principal(uid) == p.principal(owner)",
+  "new": "return p.principal(uid) != \"\"",
+  "why": "any account may publish to an owned name"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if o := p.botOwner(id); o != \"\" {",
+  "new": "if o := p.botOwner(id); o != \"\" && false {",
+  "why": "a bot does not stand for its person, so her other bots are refused"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if o := p.botOwner(id); o != \"\" {",
+  "new": "if o := p.botOwner(id); true {",
+  "why": "every account stands for the person in its owner field, an empty one included"
  }
 ]

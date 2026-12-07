@@ -164,10 +164,17 @@ func (p *Plugin) knownAccount(uid string) bool {
 	return appErr == nil && u != nil
 }
 
-// mayPublish: the owner, a bot the owner owns, or (when a bot owns the name) the person that owns the bot. Another person's
-// bot, and a person for a bot of someone else, may not.
+// mayPublish: both accounts stand for the same person. A person stands for herself, a bot for the person who owns it, so the
+// owner, her bots, and (when a bot owns the name) she and her other bots may publish; another person's bot may not.
 func (p *Plugin) mayPublish(uid, owner string) bool {
-	return uid == owner || p.botOwner(uid) == owner || p.botOwner(owner) == uid
+	return p.principal(uid) == p.principal(owner)
+}
+
+func (p *Plugin) principal(id string) string {
+	if o := p.botOwner(id); o != "" {
+		return o
+	}
+	return id
 }
 
 // botOwner is the owner of a Mattermost bot account, or "" when the account is not a bot.

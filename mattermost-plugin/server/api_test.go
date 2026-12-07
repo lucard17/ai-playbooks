@@ -388,3 +388,27 @@ func TestExpandedTextVectors(t *testing.T) {
 		}
 	}
 }
+
+func TestPublishBotsOfOnePersonShareNames(t *testing.T) {
+	e := newEnv(t)
+	if c := e.publish("shared", "bot-alice", "p").Code; c != http.StatusCreated {
+		t.Fatalf("bot A claims: %d", c)
+	}
+	if c := e.publish("shared", "bot-alice2", "p2").Code; c != http.StatusCreated {
+		t.Fatalf("another bot of the same person: %d", c)
+	}
+	if c := e.publish("shared", "alice", "p3").Code; c != http.StatusCreated {
+		t.Fatalf("the person: %d", c)
+	}
+	if c := e.publish("shared", "bot-bob", "p4").Code; c != http.StatusForbidden {
+		t.Fatalf("a bot of another person: %d", c)
+	}
+	if c := e.publish("shared", "bob", "p5").Code; c != http.StatusForbidden {
+		t.Fatalf("another person: %d", c)
+	}
+	// and the other way: a person's name is open to her bots only
+	e.publish("mine", "alice", "p")
+	if c := e.publish("mine", "bot-alice2", "q").Code; c != http.StatusCreated {
+		t.Fatalf("her second bot: %d", c)
+	}
+}
