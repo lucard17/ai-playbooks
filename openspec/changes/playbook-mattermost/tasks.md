@@ -9,7 +9,7 @@ Each stage is its own pull request series and is usable without the next.
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k bridge`, red before 0.1 and green after it.
 
 ## 1. Stage 1 — read the plan in Mattermost
-- [ ] 1.1 Spike: the plugin may use the server's database handle on the maintainer's Mattermost; record the answer in `design.md`.
+- [x] 1.1 Spike: the plugin may use the server's database handle on the maintainer's Mattermost; record the answer in `design.md` (Decision 5: yes, `Store.GetMasterDB()`, tables prefixed `aipb_`; read from the plugin API source of v0.6.1, not run against a live 12.1.0 server).
 - [ ] 1.2 `mattermost-plugin/` skeleton: `plugin.json`, the Go server module, `webapp/main.js` in plain JavaScript, the tables and migrations, the storage interface.
 - [ ] 1.3 The Docker build: a pinned Go image runs the tests and builds `linux-amd64` and `linux-arm64`, then the tarball with an entry for every directory; no Go on the host.
 - [ ] 1.4 The publish route and `aipb playbook share`: expanded text, structure, files by content; versions; the shared marker in the playbook folder.

@@ -133,7 +133,7 @@ This is decided here: stage 1 shows the expanded text with the steps set off; th
 
 The plugin's key-value store has no queries, and ai-plan uses it only for small values.
 The proposal is the plugin's own tables in the server's database through the plugin API's database handle (`Store.GetMasterDB()` of the plugin API client), with the plugin's own migrations: SQL for "what waits for whom" and "the history of one playbook" without another host.
-Whether a plugin may use the handle on the maintainer's server is the first thing task 1.1 verifies; the storage sits behind an interface so that it can be replaced.
+A plugin may use the handle (Decision 5, task 1.1); the storage sits behind an interface so that it can be replaced.
 The personal and the work server have separate databases and share nothing.
 
 Tables (sketch):
@@ -265,6 +265,16 @@ The owner's answers of 07.12.
 4. **One plugin or two (decided 07.12): a separate plugin** next to ai-plan's, with no shared code (option 1 of the owner's answer).
    The reasons are in "Separate plugin or shared" above.
    The skeleton of stage 1 is no longer blocked by this question.
+5. **Storage: the server's database through the plugin API, behind an interface (spike 1.1, 07.12).** Checked in the source of `github.com/mattermost/mattermost/server/public` v0.6.1 (module `pluginapi`, file `store.go`) and in the version of the local server, Mattermost 12.1.0 (read from the image tag of the maintainer's container; no command was run inside it).
+   - A plugin gets the database handle without any configuration of its own: `pluginapi.Client.Store.GetMasterDB()` returns a `*sql.DB` that goes through the plugin driver, which the server serves over the plugin RPC; `DriverName()` says `postgres` or `mysql`.
+     The handle has existed since server 5.16, below the `min_server_version` of 10.0.0 that this plugin shares with ai-plan.
+   - Only the replica handle is opened by the plugin itself, from `GetUnsanitizedConfig()` (the replica DSN); the plugin never needs the master DSN or the database password, and must not read them.
+   - The handle is the server's own database, not a database of the plugin: the plugin's tables share the schema with the server's.
+     So every table of this plugin is named with the prefix `aipb_`, the migrations are the plugin's own (a table `aipb_migration` with the applied versions), and a migration never touches a table without the prefix.
+   - The plugin key-value store (`KVSet`, `KVGet`, `KVCompareAndSet`, `KVList`) always works and stays the fallback; it has no queries, so listing versions or finding what changed means reading keys by prefix.
+     Decision: the production storage is SQL on `GetMasterDB()` with `aipb_` tables; the key-value store is the second implementation of the same interface, written only if a server refuses the handle.
+     Stage 1 ships the interface, an in-memory implementation for the tests and a migrations stub; the SQL implementation comes with the publish route (task 1.4).
+     Not verified: the handle against a running 12.1.0 server; task 1.4 runs it first against a local server before relying on it.
 
 ## Open questions
 
