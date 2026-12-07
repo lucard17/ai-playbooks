@@ -42,3 +42,5 @@ jobs:
           python-version: "3.13"
       - name: every mutation of the Go guards
         run: python tools/mutate_go.py tools/go-mutations-plugin.json
+      - name: every mutation of the web part
+        run: python tools/mutate_js.py tools/js-mutations-plugin.json

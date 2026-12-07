@@ -1,24 +1,237 @@
 // Web half of the ai-playbooks plugin. Plain JavaScript, no bundler: Mattermost exposes React on window.
-// Stage 1 skeleton: a placeholder channel-header button that opens a placeholder right-hand panel.
+// Stage 1: read a shared playbook. The page (/plug/ai-playbooks/<name>) and the right-hand panel read only the plugin's
+// own read routes with the person's Mattermost session; the web part never holds a token. Nothing from the server is ever
+// put into the page as HTML: every text is a React child, so React escapes it. No Agree and no marks here (stages 2 and 3).
 (function () {
+    "use strict";
+    const ID = "ai-playbooks";
+    const NAME = /^[a-z0-9][a-z0-9-]*$/;
+    const TEXT_LIMIT = 256 * 1024;   // a file larger than this is shown as its size and sha256 only
+
+    // ── pure helpers (also run by the Node tests, see the end of the file) ──────────────────────────────────────
+    const str = (v) => (v === null || v === undefined ? "" : String(v));
+    const hex = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(str(c).trim()); if (m) return m[1]; const r = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(str(c)); return r ? r.slice(1, 4).map((x) => (+x).toString(16).padStart(2, "0")).join("") : null; };
+    const rgb = (x) => [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
+    const mix = (a, b, t) => "#" + rgb(a).map((v, i) => Math.round(v * (1 - t) + rgb(b)[i] * t).toString(16).padStart(2, "0")).join("");
+
+    // The Mattermost theme as the variables of ai-plan's page: --bg --panel --line --muted --text --hi --accent --warn.
+    // `get(name)` reads a CSS variable of the Mattermost page.
+    function themeOf(get) {
+        const v = (n, d) => hex(get(n) || "") || d;
+        const bg = v("--center-channel-bg", "ffffff"), fg = v("--center-channel-color", "3f4350");
+        const hi = v("--button-bg", "1c58d9"), warn = v("--away-indicator", "ffbc1f"), link = v("--link-color", hi);
+        const dark = rgb(bg).reduce((s, x) => s + x, 0) < 384;
+        return {dark, vars: {"--bg": "#" + bg, "--panel": mix(bg, fg, 0.05), "--line": mix(bg, fg, 0.16), "--muted": mix(bg, fg, 0.64),
+            "--text": "#" + fg, "--hi": dark ? "#" + fg : "#" + link, "--accent": "#" + link, "--warn": "#" + warn}};
+    }
+    // The plugin's own dark theme, the person's choice in Settings > Plugin preferences.
+    const OWN_DARK = {dark: true, vars: {"--bg": "#14171c", "--panel": "#1b1f26", "--line": "#2d333d", "--muted": "#8b94a3",
+        "--text": "#e3e7ee", "--hi": "#e3e7ee", "--accent": "#6ea8ff", "--warn": "#e3b341"}};
+    const pickTheme = (pref, mm) => (pref === "playbooks" ? OWN_DARK : mm);
+
+    // The playbook name of a page address: /plug/ai-playbooks/<name>; "" when there is none or it is not a valid name.
+    function nameOf(pathname) {
+        const m = /\/plug\/ai-playbooks\/([^/?#]+)\/?$/.exec(str(pathname));
+        if (!m) return "";
+        let n = "";
+        try { n = decodeURIComponent(m[1]); } catch (e) { return ""; }
+        return NAME.test(n) ? n : "";
+    }
+
+    // The structure the publisher sent (JSON text) as rows for the page; null when it is not usable. Only strings and numbers
+    // are taken, so a field of another shape cannot reach the page as an object.
+    function stepRows(structure) {
+        let p = null;
+        try { p = JSON.parse(structure); } catch (e) { return null; }
+        if (!p || typeof p !== "object" || !Array.isArray(p.steps)) return null;
+        return {title: str(p.title), goal: str(p.goal), steps: p.steps.filter((s) => s && typeof s === "object").map((s) => ({
+            num: str(s.num), who: str(s.who), what: str(s.what), after: Array.isArray(s.after) ? s.after.map(str).join(", ") : "",
+            done: str(s.done), within: str(s.within), confirm: str(s.confirm),
+            ifNot: s.if_not && typeof s.if_not === "object" ? [str(s.if_not.kind), str(s.if_not.n && s.if_not.n !== 0 ? s.if_not.n : ""), str(s.if_not.text)].filter(Boolean).join(" ") : ""}))};
+    }
+
+    function humanSize(n) {
+        n = Number(n) || 0;
+        return n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KiB" : (n / 1048576).toFixed(1) + " MiB";
+    }
+
+    // What a copy looks like on the page: its text in full, or (binary or large) its size and sha256.
+    function fileView(bytes, sha) {
+        const size = bytes.length;
+        if (size > TEXT_LIMIT) return {kind: "big", size, sha};
+        for (let i = 0; i < size; i++) if (bytes[i] === 0) return {kind: "binary", size, sha};
+        try { return {kind: "text", text: new TextDecoder("utf-8", {fatal: true}).decode(bytes), size, sha}; } catch (e) { return {kind: "binary", size, sha}; }
+    }
+
+    const when = (ts) => (Number(ts) > 0 ? new Date(Number(ts) * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
+
+    // ── views: pure functions of (h, data); h is React.createElement. Server text only ever goes in as a child string. ──
+    const S = {
+        page: {height: "100%", overflow: "auto", padding: 16, boxSizing: "border-box", background: "var(--bg)", color: "var(--text)", fontSize: 14, lineHeight: 1.5},
+        h2: {fontSize: 16, margin: "20px 0 8px", color: "var(--text)"},
+        muted: {color: "var(--muted)", fontSize: 12},
+        box: {border: "1px solid var(--line)", background: "var(--panel)", borderRadius: 6, padding: "8px 12px", margin: "6px 0"},
+        pre: {margin: 0, padding: 8, background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 4, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "monospace", fontSize: 12},
+        warn: {color: "var(--warn)"},
+        link: {color: "var(--accent)", cursor: "pointer", background: "none", border: 0, padding: 0, font: "inherit", textDecoration: "underline"},
+    };
+
+    function Note(h, text, warn) { return h("div", {style: Object.assign({padding: 12}, warn ? S.warn : S.muted)}, text); }
+
+    function StepsView(h, rows, sharedBy) {
+        if (!rows) return Note(h, "The steps could not be laid out; the plan text below is complete.");
+        return h("div", {}, h("div", {style: S.muted}, "Steps as published by " + sharedBy),
+            rows.steps.length === 0 ? Note(h, "The plan has no steps.") : rows.steps.map((s, i) => h("div", {key: i, style: S.box},
+                h("div", {}, h("strong", {}, "Step " + s.num), " — ", s.what),
+                h("div", {style: S.muted}, "who: " + s.who + (s.after ? " · after: " + s.after : "") + (s.within ? " · within: " + s.within : "") + (s.confirm ? " · confirm: " + s.confirm : "")),
+                s.done ? h("div", {}, "done when: " + s.done) : null,
+                s.ifNot ? h("div", {}, "if not: " + s.ifNot) : null)));
+    }
+
+    function DiffView(h, diff) {
+        if (!diff) return null;
+        const rows = (lines) => lines.map((l, i) => h("div", {key: i, style: {fontFamily: "monospace", fontSize: 12, whiteSpace: "pre-wrap", wordBreak: "break-word",
+            background: l.op === "+" ? "rgba(46,160,67,0.18)" : l.op === "-" ? "rgba(248,81,73,0.18)" : "none"}}, (l.op === " " ? "  " : l.op + " ") + l.text));
+        const one = (title, d, i) => h("div", {key: i, style: S.box}, h("strong", {}, title), " ",
+            d.too_large ? Note(h, "too large to compare line by line") : d.binary ? Note(h, "binary content changed") : d.diff && d.diff.length ? rows(d.diff) : null);
+        const text = diff.text || {};
+        const files = (diff.files || []).filter((f) => f.status !== "same");
+        return h("div", {}, h("div", {style: S.muted}, "Version " + diff.from + " to version " + diff.to),
+            text.changed ? one("plan text", text, "text") : h("div", {style: S.muted}, "The plan text is the same."),
+            files.length === 0 ? h("div", {style: S.muted}, "No file changed.") : files.map((f, i) => one(f.path + " — " + f.status, f, i)));
+    }
+
+    function VersionsView(h, versions, current, onPick) {
+        return h("div", {}, versions.slice().reverse().map((v) => h("div", {key: v.n, style: S.box},
+            h("button", {style: S.link, onClick: () => onPick(v.n)}, "Version " + v.n), v.n === current ? " (shown)" : "",
+            h("span", {style: S.muted}, " · " + v.files + " file(s) · shared by " + v.shared_by + " · " + when(v.shared_at)))));
+    }
+
+    function FileBody(h, view) {
+        if (!view) return Note(h, "loading…");
+        if (view.kind === "text") return h("pre", {style: S.pre}, view.text);
+        return Note(h, (view.kind === "big" ? "Too large to show: " : "Not text: ") + humanSize(view.size) + " · sha256 " + view.sha);
+    }
+
+    // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
+    const lib = {themeOf, pickTheme, OWN_DARK, nameOf, stepRows, humanSize, fileView, when, StepsView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    if (typeof window === "undefined" || !window.registerPlugin) {
+        if (typeof module !== "undefined") module.exports = lib;   // the Node tests
+        return;
+    }
+
     const React = window.React;
     const h = React.createElement;
-    const ID = "ai-playbooks";
+    const root = () => (window.basename || "").replace(/\/$/, "");
+    const API = () => `${root()}/plugins/${ID}/api/v1`;
+    const get = (path, as) => fetch(API() + path, {credentials: "same-origin", headers: {"X-Requested-With": "XMLHttpRequest"}})
+        .then((r) => (r.ok ? (as === "bytes" ? r.arrayBuffer().then((b) => new Uint8Array(b)) : r.json()) : r.json().catch(() => ({})).then((b) => { throw new Error(b.error || `HTTP ${r.status}`); })));
 
-    function Panel() {
-        return h("div", {style: {padding: 16, color: "var(--center-channel-color)", background: "var(--center-channel-bg)", height: "100%"}},
-            h("h3", {}, "Playbooks"),
-            h("p", {}, "The plan will be readable here."));
+    let mmStore = null;
+    const pref = (name, d) => { const p = mmStore && mmStore.getState().entities.preferences.myPreferences[`pp_${ID}--${name}`]; return (p && p.value) || d; };
+    const mmTheme = () => { const cs = getComputedStyle(document.documentElement); return themeOf((n) => cs.getPropertyValue(n)); };
+    const currentTheme = () => pickTheme(pref("theme", "mattermost"), mmTheme());
+    const listeners = new Set();
+    let last = "";
+    // Mattermost applies the theme's variables after the store changes: look again a little later too
+    function recheck() { const t = JSON.stringify(currentTheme()); if (t !== last) { last = t; listeners.forEach((f) => f()); } }
+    function onStore() { recheck(); setTimeout(recheck, 50); setTimeout(recheck, 400); }
+    function useTheme() {
+        const [t, setT] = React.useState(currentTheme());
+        React.useEffect(() => { const f = () => setT(currentTheme()); listeners.add(f); f(); return () => listeners.delete(f); }, []);
+        return t;
+    }
+    function useGet(path, as) {
+        const [st, setSt] = React.useState({loading: true});
+        React.useEffect(() => {
+            let live = true;
+            setSt({loading: true});
+            if (!path) return undefined;
+            get(path, as).then((data) => live && setSt({data}), (error) => live && setSt({error: error.message || "failed"}));
+            return () => { live = false; };
+        }, [path]);
+        return st;
+    }
+    const account = (id) => { const u = mmStore && mmStore.getState().entities.users.profiles[id]; return (u && u.username) || id; };
+
+    function FileBox({name, n, f}) {
+        const [open, setOpen] = React.useState(false);
+        const q = open ? `/playbooks/${encodeURIComponent(name)}/versions/${n}/file?key=${encodeURIComponent(f.key)}` : "";
+        const st = useGet(q, "bytes");
+        const view = st.data ? fileView(st.data, f.sha256) : null;
+        return h("details", {style: S.box, onToggle: (e) => setOpen(e.target.open)},
+            h("summary", {}, f.path, h("span", {style: S.muted}, ` · ${f.key}${f.exec ? " · executable" : ""} · sha256 ${f.sha256.slice(0, 12)}`)),
+            open ? (st.error ? Note(h, st.error, true) : FileBody(h, view)) : null);
     }
 
-    function Icon() {
-        return h("i", {className: "icon icon-clipboard-text-outline"});
+    function Page() {
+        const theme = useTheme();
+        const name = nameOf(location.pathname);
+        const vs = useGet(name ? `/playbooks/${encodeURIComponent(name)}/versions` : "");
+        const [pick, setPick] = React.useState(0);
+        const [from, setFrom] = React.useState(0);
+        const latest = vs.data && vs.data.length ? vs.data[vs.data.length - 1].n : 0;
+        const n = pick || latest;
+        const one = useGet(name && n ? `/playbooks/${encodeURIComponent(name)}/versions/${n}` : "");
+        const cmp = from || (n > 1 ? n - 1 : 0);
+        const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
+        const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
+        if (!name) return box(Note(h, "This address names no playbook. Open one from the list in the side panel.", true));
+        if (vs.loading) return box(Note(h, "loading…"));
+        if (vs.error) return box(Note(h, vs.error === "not found" ? "No playbook named " + name + " has been shared." : "Could not load: " + vs.error, true));
+        if (!vs.data.length) return box(Note(h, "Nothing has been shared under this name yet."));
+        const v = one.data;
+        const readme = v && v.files.find((f) => f.key === "readme");
+        return box([
+            h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, name),
+            h("div", {key: "m", style: S.muted}, v ? `Version ${v.n} · shared by ${account(v.shared_by)} · ${when(v.shared_at)}` : ""),
+            one.error ? Note(h, one.error, true) : null,
+            v ? [
+                readme ? h("div", {key: "r"}, h("h2", {style: S.h2}, "README"), h(FileBox, {name, n: v.n, f: readme, key: "rb"})) : null,
+                h("h2", {key: "sh", style: S.h2}, "Steps"),
+                StepsView(h, stepRows(v.structure), account(v.shared_by)),
+                h("h2", {key: "th", style: S.h2}, "Plan text"),
+                h("pre", {key: "tx", style: S.pre}, v.text),
+                h("h2", {key: "fh", style: S.h2}, "Files"),
+                v.files.length ? v.files.map((f) => h(FileBox, {key: v.n + f.key, name, n: v.n, f})) : Note(h, "This version has no files."),
+                h("h2", {key: "dh", style: S.h2}, "Changes"),
+                vs.data.length > 1 ? h("div", {key: "dp", style: S.muted}, "Compare version ", h("select", {value: cmp, onChange: (e) => setFrom(Number(e.target.value))},
+                    vs.data.filter((x) => x.n !== n).map((x) => h("option", {key: x.n, value: x.n}, String(x.n)))), ` with version ${n}`) : Note(h, "Only one version so far."),
+                cmp && cmp !== n ? (diff.error ? Note(h, diff.error, true) : diff.loading ? Note(h, "loading…") : DiffView(h, diff.data)) : null,
+            ] : (one.loading ? Note(h, "loading…") : null),
+            h("h2", {key: "vh", style: S.h2}, "Versions"),
+            VersionsView(h, vs.data, n, (x) => { setPick(x); setFrom(0); }),
+        ]);
     }
+
+    function Rhs() {
+        const theme = useTheme();
+        const st = useGet("/playbooks");
+        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `/plug/${ID}/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
+        return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Shared playbooks"),
+            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : !st.data.length ? Note(h, "Nothing has been shared yet. Share one with `aipb playbook share <name>`.") :
+                st.data.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => go(p.name)}, p.name),
+                    h("div", {style: S.muted}, `version ${p.version} · ${account(p.shared_by)} · ${when(p.shared_at)}`))));
+    }
+
+    const Icon = () => h("i", {className: "icon icon-clipboard-text-outline", style: {fontSize: 18}});
+
+    const settings = () => ({
+        uiName: "ai-playbooks", icon: "icon-clipboard-text-outline",
+        sections: [{title: "Theme", settings: [{name: "theme", type: "radio", default: "mattermost", options: [
+            {value: "mattermost", text: "Follow the Mattermost theme"}, {value: "playbooks", text: "The plugin's own dark theme"}]}]}],
+    });
 
     class PluginClass {
         initialize(registry, store) {
-            const rhs = registry.registerRightHandSidebarComponent({component: Panel, title: "Playbooks"});
-            registry.registerChannelHeaderButtonAction(h(Icon), () => store.dispatch(rhs.toggleRHSPlugin), "Playbooks", "Playbooks");
+            mmStore = store;
+            registry.registerCustomRoute && registry.registerCustomRoute("/:name", Page);
+            registry.registerCustomRoute && registry.registerCustomRoute("/", Page);
+            const rhs = registry.registerRightHandSidebarComponent({component: Rhs, title: "Playbooks"}) ||
+                registry.registerRightHandSidebarComponent(Rhs, "Playbooks");
+            registry.registerChannelHeaderButtonAction(h(Icon), () => store.dispatch(rhs.toggleRHSPlugin), "Playbooks", "Shared playbooks");
+            registry.registerUserSettings && registry.registerUserSettings(settings());
+            store.subscribe(onStore);
         }
     }
     window.registerPlugin(ID, new PluginClass());
