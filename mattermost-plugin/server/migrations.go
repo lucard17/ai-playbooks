@@ -41,8 +41,8 @@ CREATE TABLE IF NOT EXISTS aipb_version_file (
 );`},
 }
 
-// Migrate applies the steps not yet applied, each in its own transaction, and records them in aipb_migration. Two plugin
-// processes starting together are serialised by an advisory lock.
+// Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records
+// them in aipb_migration. Two plugin processes starting together are serialised by an advisory lock.
 func Migrate(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
