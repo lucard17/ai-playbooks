@@ -14,5 +14,25 @@
   },
   "webapp": {
     "bundle_path": "webapp/main.js"
+  },
+  "settings_schema": {
+    "header": "A person agrees to a playbook by pressing a card of ai-most's edge account; the plugin checks that press on the server. It takes no person's act until the edge account is named below. The edge record does not protect against a press made through the API with a person's token, nor against a session that holds Mattermost server admin; on a personal install where the chat and the agents run under one operating-system user that is a conscious risk.",
+    "footer": "",
+    "settings": [
+      {
+        "key": "EdgeAccount",
+        "display_name": "ai-most edge account",
+        "type": "text",
+        "default": "",
+        "help_text": "The login of the account ai-most's edge posts its cards and press records as (EDGE_ACCOUNT in ai-most). Resolved to an id once; every check compares the id."
+      },
+      {
+        "key": "PropsPrefix",
+        "display_name": "ai-most post-props prefix",
+        "type": "text",
+        "default": "aimost",
+        "help_text": "The prefix of ai-most's post props (its AIMOST_PROPS_PREFIX). Leave it as it is unless ai-most was set up with another."
+      }
+    ]
   }
 }

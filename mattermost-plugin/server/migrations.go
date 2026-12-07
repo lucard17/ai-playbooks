@@ -45,6 +45,24 @@ CREATE TABLE IF NOT EXISTS aipb_playbook (
 	created_by TEXT   NOT NULL,
 	created_at BIGINT NOT NULL
 );`},
+	{Version: 3, SQL: `
+CREATE TABLE IF NOT EXISTS aipb_agreement (
+	playbook       TEXT    NOT NULL,
+	version        INTEGER NOT NULL,
+	digest         TEXT    NOT NULL,
+	entries_json   TEXT    NOT NULL,
+	text_sha       TEXT    NOT NULL,
+	agreed_by      TEXT    NOT NULL,
+	agreed_by_name TEXT    NOT NULL,
+	agreed_at      BIGINT  NOT NULL,
+	via            TEXT    NOT NULL,
+	record         TEXT    NOT NULL UNIQUE,
+	card           TEXT    NOT NULL,
+	requester      TEXT    NOT NULL,
+	ended_at       BIGINT  NOT NULL DEFAULT 0,
+	ended_why      TEXT    NOT NULL DEFAULT '',
+	PRIMARY KEY (playbook, version)
+);`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

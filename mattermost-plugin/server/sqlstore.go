@@ -2,8 +2,11 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 // SQLStore is the Store on the server's database (PostgreSQL) through the plugin API's database handle; its tables are
@@ -125,6 +128,76 @@ func (s *SQLStore) AddVersion(v Version, may func(owner string) bool) (int, bool
 		}
 	}
 	return n, true, tx.Commit()
+}
+
+func (s *SQLStore) AddAgreement(a Agreement) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// the same lock as AddVersion: "the version is the latest" and the insert are one step
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_version:"+a.Playbook); err != nil {
+		return err
+	}
+	var latest int
+	if err := tx.QueryRow("SELECT COALESCE(MAX(n), 0) FROM aipb_version WHERE playbook = $1", a.Playbook).Scan(&latest); err != nil {
+		return err
+	}
+	if latest != a.Version {
+		return ErrStale
+	}
+	var one int
+	switch err := tx.QueryRow("SELECT 1 FROM aipb_agreement WHERE record = $1", a.Record).Scan(&one); err {
+	case nil:
+		return ErrRecordUsed
+	case sql.ErrNoRows:
+	default:
+		return err
+	}
+	switch err := tx.QueryRow("SELECT 1 FROM aipb_agreement WHERE playbook = $1 AND version = $2", a.Playbook, a.Version).Scan(&one); err {
+	case nil:
+		return ErrAlreadyAgreed
+	case sql.ErrNoRows:
+	default:
+		return err
+	}
+	entries, err := json.Marshal(sortedFiles(a.Entries))
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO aipb_agreement (playbook, version, digest, entries_json, text_sha, agreed_by, agreed_by_name, agreed_at, via, record, card, requester)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		a.Playbook, a.Version, a.Digest, string(entries), a.TextSHA, a.AgreedBy, a.AgreedByName, a.AgreedAt, a.Via, a.Record, a.Card, a.Requester); err != nil {
+		var pe *pq.Error // another playbook used the same record at the same moment: the unique index decides
+		if errors.As(err, &pe) && pe.Code == "23505" {
+			return ErrRecordUsed
+		}
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *SQLStore) Agreements(playbook string) ([]Agreement, error) {
+	rows, err := s.db.Query(`SELECT version, digest, entries_json, text_sha, agreed_by, agreed_by_name, agreed_at, via, record, card, requester, ended_at, ended_why
+		FROM aipb_agreement WHERE playbook = $1 ORDER BY version`, playbook)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Agreement
+	for rows.Next() {
+		a := Agreement{Playbook: playbook}
+		var entries string
+		if err := rows.Scan(&a.Version, &a.Digest, &entries, &a.TextSHA, &a.AgreedBy, &a.AgreedByName, &a.AgreedAt, &a.Via, &a.Record, &a.Card, &a.Requester, &a.EndedAt, &a.EndedWhy); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(entries), &a.Entries); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 func (s *SQLStore) Version(playbook string, n int) (Version, error) {

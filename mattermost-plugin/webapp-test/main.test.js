@@ -251,3 +251,28 @@ test("a person who is not in the store yet is fetched once and shown by name aft
     assert.strictEqual(acc(""), "");                   // no id: nothing to look up
     assert.deepStrictEqual(asked, ["u2", "u3"]);
 });
+
+test("the agreement view says who agreed, to what, and has no button that decides", () => {
+    const agreed = lib.AgreementView(h, {agreed: true, latest: 2, digest: "a".repeat(64), approvers: ["alice"], edge_set: true,
+        agreement: {version: 2, digest: "a".repeat(64), agreed_by_name: "alice", agreed_at: 86400}, line: "agree playbook x version 2 digest " + "a".repeat(64)});
+    const all = texts(agreed).join("\n");
+    assert.ok(all.includes("Agreed to version 2 by alice") && all.includes("1970-01-02"), all);
+    const open = lib.AgreementView(h, {agreed: false, latest: 1, digest: "b".repeat(64), approvers: ["alice", "bob"], edge_set: true,
+        line: "agree playbook x version 1 digest " + "b".repeat(64)});
+    const t = texts(open).join("\n");
+    assert.ok(t.includes("Not agreed") && t.includes("press") && t.includes("alice, bob"), t);
+    assert.ok(t.includes("agree playbook x version 1 digest"), "the card's command block is shown, so a person can compare it");
+    for (const tree of [agreed, open]) {
+        walk(tree, (n) => { if (n && typeof n === "object") assert.ok(!["button", "form", "input", "a"].includes(n.type), "element " + n.type); });
+        assert.ok(!propNames(tree).includes("onClick") && !propNames(tree).includes("href"));
+    }
+    assert.ok(t.includes("token") && t.includes("server admin"), "the limits are stated on the page");
+});
+
+test("the agreement view explains an unset edge account", () => {
+    const t = texts(lib.AgreementView(h, {agreed: false, latest: 3, digest: "c".repeat(64), approvers: [], edge_set: false, line: "l"})).join("\n");
+    assert.ok(t.includes("EdgeAccount") && t.includes("no person's act is taken"), t);
+    assert.ok(texts(lib.AgreementView(h, null)).includes("loading…"));
+    const bad = texts(lib.AgreementView(h, {agreed: false, approvers: [PAYLOAD], line: PAYLOAD, edge_set: true})).join("\n");
+    assert.ok(bad.includes(PAYLOAD), "server text shows as text");
+});

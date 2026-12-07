@@ -20,7 +20,7 @@ func openPG(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, tb := range []string{"aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
+	for _, tb := range []string{"aipb_agreement", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
 		if _, err := db.Exec("DROP TABLE IF EXISTS " + tb + " CASCADE"); err != nil {
 			t.Fatal(err)
 		}
@@ -168,5 +168,72 @@ func TestSQLStoreFailedFirstVersionLeavesTheNameFree(t *testing.T) {
 	}
 	if _, _, err := s.AddVersion(Version{Playbook: "free", Text: "t2", SharedBy: "alice"}, func(o string) bool { return o == "alice" }); err != ErrForbidden {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestSQLStoreAgreements(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	_ = s.PutBlob(hexsha([]byte("c")), []byte("c"))
+	f := FileRef{Key: "concept", Path: "c.md", SHA256: hexsha([]byte("c"))}
+	for _, pb := range []string{"one", "two"} {
+		if _, _, err := s.AddVersion(Version{Playbook: pb, Text: "t", SharedBy: "u", SharedAt: 1, Files: []FileRef{f}}, anyone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ag := func(pb string, n int, rec string) Agreement {
+		return Agreement{Playbook: pb, Version: n, Digest: "d", Entries: []FileRef{f}, TextSHA: "x", AgreedBy: "alice", AgreedByName: "alice", AgreedAt: 7, Via: "edge-card", Record: rec, Card: "card", Requester: "bot"}
+	}
+	if err := s.AddAgreement(ag("one", 2, "r0")); err != ErrStale {
+		t.Fatalf("a version that is not the latest: %v", err)
+	}
+	if err := s.AddAgreement(ag("one", 1, "r1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddAgreement(ag("one", 1, "r2")); err != ErrAlreadyAgreed {
+		t.Fatalf("the version twice: %v", err)
+	}
+	if err := s.AddAgreement(ag("two", 1, "r1")); err != ErrRecordUsed {
+		t.Fatalf("a record twice, for another playbook: %v", err)
+	}
+	got, err := s.Agreements("one")
+	if err != nil || len(got) != 1 || got[0].Record != "r1" || len(got[0].Entries) != 1 || got[0].Entries[0] != f || got[0].EndedAt != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestSQLStoreOneRecordOneAgreementWhenTwoPlaybooksUseItAtOnce(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	names := []string{"p1", "p2", "p3", "p4", "p5", "p6"}
+	for _, pb := range names {
+		if _, _, err := s.AddVersion(Version{Playbook: pb, Text: "t", SharedBy: "u"}, anyone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	ok := make(chan string, len(names))
+	for _, pb := range names {
+		wg.Add(1)
+		go func(pb string) {
+			defer wg.Done()
+			err := s.AddAgreement(Agreement{Playbook: pb, Version: 1, Digest: "d", Record: "same-record", Entries: []FileRef{}})
+			if err == nil {
+				ok <- pb
+			} else if err != ErrRecordUsed {
+				t.Error(err)
+			}
+		}(pb)
+	}
+	wg.Wait()
+	close(ok)
+	if len(ok) != 1 {
+		t.Fatalf("%d agreements on one record", len(ok))
 	}
 }

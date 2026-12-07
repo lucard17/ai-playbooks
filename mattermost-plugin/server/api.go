@@ -50,6 +50,8 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/v1/playbooks/{name}/versions/{n}", p.version)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/versions/{n}/file", p.file)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/diff", p.diff)
+	m.HandleFunc("GET /api/v1/playbooks/{name}/agreement", p.agreement)
+	m.HandleFunc("POST /api/v1/playbooks/{name}/versions/{n}/agreement", p.agree)
 	return m
 }
 
