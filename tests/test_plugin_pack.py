@@ -1,6 +1,7 @@
 """The plugin tarball (mattermost-plugin/pack.sh) has an entry for every directory: Mattermost extracts a plugin without
 creating missing parent directories, so a tarball of file entries only fails to install. Go is not needed here — the
 test packs a staged tree with placeholder binaries."""
+import hashlib
 import json
 import os
 import subprocess
@@ -23,6 +24,7 @@ class PluginPack(unittest.TestCase):
             for rel in ("webapp/main.js", "server/dist/plugin-linux-amd64", "server/dist/plugin-linux-arm64"):
                 with open(os.path.join(stage, rel), "w") as f:
                     f.write("x")
+                os.chmod(os.path.join(stage, rel), 0o755 if rel.startswith("server/") else 0o600)
             out = os.path.join(tmp, "out", "p.tar.gz")
             subprocess.run([os.path.join(PLUGIN, "pack.sh"), stage, out], check=True)
             with tarfile.open(out) as tar:
@@ -35,6 +37,9 @@ class PluginPack(unittest.TestCase):
                 self.assertTrue(members[d].isdir(), d)
             for rel in manifest["server"]["executables"].values():
                 self.assertIn(f"{pid}/{rel}", members)
+                self.assertEqual(members[f"{pid}/{rel}"].mode, 0o755, rel)
+            self.assertEqual(members[f"{pid}/plugin.json"].mode, 0o644)
+            self.assertEqual(members[pid].mode, 0o755)
             self.assertIn(f"{pid}/{manifest['webapp']['bundle_path']}", members)
             # every parent of every entry is itself an entry
             for name in members:
@@ -42,6 +47,23 @@ class PluginPack(unittest.TestCase):
                 while parent:
                     self.assertIn(parent, members, f"{name}: parent {parent} has no entry")
                     parent = os.path.dirname(parent)
+
+    def test_two_packs_are_identical(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = os.path.join(tmp, "stage")
+            os.makedirs(os.path.join(stage, "server", "dist"))
+            for rel in ("plugin.json", "server/dist/plugin-linux-amd64"):
+                with open(os.path.join(stage, rel), "w") as f:
+                    f.write("{\"id\": \"ai-playbooks\"}")
+            digests = []
+            for i in (1, 2):
+                out = os.path.join(tmp, f"o{i}.tar.gz")
+                subprocess.run([os.path.join(PLUGIN, "pack.sh"), stage, out], check=True)
+                if i == 1:
+                    os.utime(os.path.join(stage, "plugin.json"), (1, 1))
+                with open(out, "rb") as f:
+                    digests.append(hashlib.sha256(f.read()).hexdigest())
+            self.assertEqual(digests[0], digests[1])
 
 
 if __name__ == "__main__":

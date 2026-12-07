@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -15,10 +16,26 @@ type Plugin struct {
 	store Store
 }
 
-// OnActivate wires the storage. Stage 1 has no write route yet, so the in-memory store is enough; the SQL store on the
-// plugin API's database handle replaces it with the publish route (design.md, Decision 5).
+// OnActivate refuses a server whose database is not PostgreSQL (the migrations use BYTEA; MySQL is out of scope, design.md
+// Decision 5), then wires the storage. Stage 1 has no write route yet, so the in-memory store is enough; the SQL store on
+// the plugin API's database handle replaces it with the publish route.
 func (p *Plugin) OnActivate() error {
+	if err := p.checkDriver(); err != nil {
+		return err
+	}
 	p.store = NewMemoryStore()
+	return nil
+}
+
+func (p *Plugin) checkDriver() error {
+	cfg := p.API.GetConfig()
+	name := ""
+	if cfg != nil && cfg.SqlSettings.DriverName != nil {
+		name = *cfg.SqlSettings.DriverName
+	}
+	if name != "postgres" {
+		return fmt.Errorf("ai-playbooks needs a PostgreSQL server database, this server uses %q", name)
+	}
 	return nil
 }
 

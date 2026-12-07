@@ -5,11 +5,30 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/mattermost/mattermost/server/public/model"
+	"github.com/mattermost/mattermost/server/public/plugin"
 )
+
+// fakeAPI answers only GetConfig; the embedded nil interface makes any other call panic, which a test would show.
+type fakeAPI struct {
+	plugin.API
+	driver *string
+}
+
+func (f fakeAPI) GetConfig() *model.Config {
+	c := &model.Config{}
+	c.SqlSettings.DriverName = f.driver
+	return c
+}
+
+func newPlugin(driver string) *Plugin {
+	return &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: fakeAPI{driver: &driver}}}
+}
 
 func serve(t *testing.T, method, path string, hdr map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
-	p := &Plugin{}
+	p := newPlugin("postgres")
 	if err := p.OnActivate(); err != nil {
 		t.Fatal(err)
 	}
@@ -45,5 +64,17 @@ func TestUnknownRouteAndMethod(t *testing.T) {
 	}
 	if w := serve(t, http.MethodPost, "/api/v1/health", h); w.Code != http.StatusNotFound {
 		t.Fatalf("method: got %d", w.Code)
+	}
+}
+
+func TestActivateRefusesNonPostgres(t *testing.T) {
+	for _, d := range []string{"mysql", ""} {
+		err := newPlugin(d).OnActivate()
+		if err == nil || !strings.Contains(err.Error(), "PostgreSQL") {
+			t.Fatalf("driver %q: err = %v", d, err)
+		}
+	}
+	if err := newPlugin("postgres").OnActivate(); err != nil {
+		t.Fatal(err)
 	}
 }

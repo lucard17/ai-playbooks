@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -33,7 +34,7 @@ func TestMemoryStoreVersionsAndBlobs(t *testing.T) {
 	}
 }
 
-func TestMigrationsAreOrderedAndPrefixed(t *testing.T) {
+func TestMigrationsAreInOrder(t *testing.T) {
 	for i, m := range Migrations {
 		if m.Version != i+1 {
 			t.Fatalf("migration %d has version %d", i, m.Version)
@@ -41,13 +42,74 @@ func TestMigrationsAreOrderedAndPrefixed(t *testing.T) {
 	}
 }
 
-func TestMigrationTablesCarryThePrefix(t *testing.T) {
-	create := regexp.MustCompile(`(?i)CREATE TABLE IF NOT EXISTS (\w+)`)
-	for _, m := range Migrations {
-		for _, g := range create.FindAllStringSubmatch(m.SQL, -1) {
-			if len(g[1]) < 5 || g[1][:5] != "aipb_" {
-				t.Fatalf("table %q has no aipb_ prefix", g[1])
+// Every statement must be of a known form and name only tables with the aipb_ prefix: the plugin shares the server's schema.
+var statementTable = []*regexp.Regexp{
+	regexp.MustCompile(`(?is)^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\S+)`),
+	regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(\S+)`),
+	regexp.MustCompile(`(?is)^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(\S+)`),
+	regexp.MustCompile(`(?is)^INSERT\s+INTO\s+(\S+)`),
+	regexp.MustCompile(`(?is)^UPDATE\s+(\S+)`),
+	regexp.MustCompile(`(?is)^DELETE\s+FROM\s+(\S+)`),
+	regexp.MustCompile(`(?is)^CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?\S+\s+ON\s+(\S+)`),
+}
+var referencedTable = regexp.MustCompile(`(?i)\bREFERENCES\s+(\S+)`)
+
+// checkStatements returns the problems of one migration's SQL: unknown statement forms and unprefixed tables.
+func checkStatements(sql string) []string {
+	var bad []string
+	for _, st := range strings.Split(sql, ";") {
+		st = strings.TrimSpace(st)
+		if st == "" {
+			continue
+		}
+		var tables []string
+		known := false
+		for _, re := range statementTable {
+			if g := re.FindStringSubmatch(st); g != nil {
+				known = true
+				tables = append(tables, g[1])
 			}
 		}
+		if !known {
+			bad = append(bad, "unknown statement: "+st)
+		}
+		for _, g := range referencedTable.FindAllStringSubmatch(st, -1) {
+			tables = append(tables, g[1])
+		}
+		for _, tb := range tables {
+			if !strings.HasPrefix(strings.ToLower(strings.Trim(tb, `"(`)), "aipb_") {
+				bad = append(bad, "table without the aipb_ prefix: "+tb)
+			}
+		}
+	}
+	return bad
+}
+
+func TestMigrationTablesCarryThePrefix(t *testing.T) {
+	for _, m := range Migrations {
+		if bad := checkStatements(m.SQL); len(bad) > 0 {
+			t.Fatalf("migration %d: %v", m.Version, bad)
+		}
+	}
+}
+
+func TestPrefixCheckRejectsOtherTables(t *testing.T) {
+	for _, sql := range []string{
+		"CREATE TABLE users (id int)",
+		"ALTER TABLE posts ADD COLUMN x int",
+		"DROP TABLE IF EXISTS channels",
+		"INSERT INTO posts VALUES (1)",
+		"UPDATE users SET x = 1",
+		"DELETE FROM posts",
+		"CREATE INDEX i ON posts (id)",
+		"CREATE TABLE aipb_a (x int REFERENCES users(id))",
+		"TRUNCATE aipb_a",
+	} {
+		if len(checkStatements(sql)) == 0 {
+			t.Fatalf("accepted: %s", sql)
+		}
+	}
+	if bad := checkStatements("CREATE TABLE IF NOT EXISTS aipb_a (x int REFERENCES aipb_b(y)); CREATE INDEX i ON aipb_a (x);"); len(bad) > 0 {
+		t.Fatal(bad)
 	}
 }

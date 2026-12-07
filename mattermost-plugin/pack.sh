@@ -9,4 +9,8 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/$id" "$(dirname "$out")"
 cp -r "$stage/." "$work/$id/"
 rm -f "$out"
-tar -C "$work" --sort=name --owner=0 --group=0 --numeric-owner -czf "$out" "$id"
+# Reproducible: modes, owner, mtime and name order are fixed, and gzip stores no name or time.
+find "$work/$id" -type d -exec chmod 0755 {} +
+find "$work/$id" -type f -exec chmod 0644 {} +
+[ ! -d "$work/$id/server/dist" ] || chmod 0755 "$work/$id"/server/dist/*
+tar -C "$work" --sort=name --owner=0 --group=0 --numeric-owner --mtime='2000-01-01 00:00:00 UTC' -cf - "$id" | gzip -n >"$out"

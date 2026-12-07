@@ -275,6 +275,7 @@ The owner's answers of 07.12.
      Decision: the production storage is SQL on `GetMasterDB()` with `aipb_` tables; the key-value store is the second implementation of the same interface, written only if a server refuses the handle.
      Stage 1 ships the interface, an in-memory implementation for the tests and a migrations stub; the SQL implementation comes with the publish route (task 1.4).
      Not verified: the handle against a running 12.1.0 server; task 1.4 runs it first against a local server before relying on it.
+     The plugin is PostgreSQL-only (the schema uses `BYTEA`); MySQL is out of scope, and `OnActivate` refuses to start with a clear error when `DriverName()` is not `postgres`.
 
 ## Open questions
 
