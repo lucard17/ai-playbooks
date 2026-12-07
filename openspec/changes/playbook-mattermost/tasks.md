@@ -19,7 +19,7 @@ Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:
 and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared` — red before the group, green after.
 
 ## 2. Stage 2 — agree in Mattermost
-- [ ] 2.0 Digest v2 in `plan_source` (paths from the repository root; the executable bit and line ends as git reads them), as its own pull request; a test that the same files under two paths digest the same; re-pin the reference digests (open question 2).
+- [ ] 2.0 Digest v2 in `plan_source` (paths from the repository root; the executable bit and line ends as git reads them), as its own pull request; a test that the same files under two paths digest the same; re-pin the reference digests (Decision 5).
 - [ ] 2.0a First task of stage 2 (#124 decided 07.12, Decision 3): check whether a plugin handler learns that a request came from a browser session (cookie and CSRF header) and not from an access token; record the answer in `design.md`, and state in the page and the README that the rule does not protect against a session with server admin, and that on a personal install with chat and agents under one OS user stage 2 is a conscious risk.
 - [ ] 2.1 The server's own parse of the plan text (a port of `plan_format` and `plan_blocks`) with vectors for the parser and the step fingerprint; the page shows the steps from it.
 - [ ] 2.2 The agreement route and the page button: person only, browser session with CSRF only, no post button, the content read from the database; the `check` against the plugin's accounts before the button is offered.
@@ -38,5 +38,5 @@ Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared
 Verify: `python3 tools/mutate.py tools/mutations-playbook-shared.json -p "test_plan_shared.py"` — every line KILL.
 
 ## 4. The work Mattermost
-- [ ] 4.1 After the answer to open question 3 and by the maintainer's word only: the plugin on the work server.
+- [ ] 4.1 After the answer to open question 2 and by the maintainer's word only: the plugin on the work server.
 Verify: the rule that limits the agreeing accounts has its own test, red before it exists.
