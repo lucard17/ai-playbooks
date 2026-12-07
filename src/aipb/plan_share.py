@@ -72,6 +72,10 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
         bad = [k for k in plan_source.keys(src) if os.path.islink(src[k])]
         if bad:
             return None, "%s: %s is a symlink — a shared file is read as itself, never through a link; copy it" % (name, bad[0])
+        loose = plan_source.outside_repo(src)
+        if loose:
+            return None, ("%s: %s is outside any git repository: a shared playbook needs paths from a repository root\n- %s"
+                          % (name, loose[0], "\n- ".join(src[k] for k in loose)))
         ignored = [k for k in plan_source.keys(src) if _git_ignored(src[k])]
         if ignored:
             return None, ("%s: git ignores %s — a file kept out of the repository on purpose is not sent; move it out of the "
@@ -91,8 +95,6 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
                 where = k.split(":", 1)[1]  # the path inside its folder
             else:
                 where = plan_source.repo_path(src[k])
-                if os.path.isabs(where):
-                    return None, "%s %s is outside any git repository: a shared playbook needs paths from a repository root" % (k, src[k])
             total += len(data)
             files.append({"key": k, "path": where, "exec": bool(xbits.get(k)), "sha256": hashlib.sha256(data).hexdigest(),
                           "data": base64.b64encode(data).decode("ascii")})

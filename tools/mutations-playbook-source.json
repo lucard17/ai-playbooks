@@ -13,8 +13,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "        else \"%s\\t%s\\t%s\\n\" % (k, src[k], shas.get(k) or \"-\") for k in keys(src)))",
-  "new": "        else \"%s\\t%s\\t%s\\n\" % (k, src[k], \"-\" if k == \"concept\" else shas.get(k) or \"-\") for k in keys(src)))",
+  "old": "        sha, _, x = (shas.get(k) or \"\").partition(\"\\t\")",
+  "new": "        sha, _, x = (\"\" if k == \"concept\" else shas.get(k) or \"\").partition(\"\\t\")",
   "why": "the concept's content is not in the digest"
  },
  {
@@ -43,8 +43,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "        else \"%s\\t%s\\t%s\\n\" % (k, src[k], shas.get(k) or \"-\") for k in keys(src)))",
-  "new": "        else \"%s\\t%s\\t%s\\n\" % (k, src[k], \"-\" if k.startswith(INCLUDE) else shas.get(k) or \"-\") for k in keys(src)))",
+  "old": "        sha, _, x = (shas.get(k) or \"\").partition(\"\\t\")",
+  "new": "        sha, _, x = (\"\" if k.startswith(INCLUDE) else shas.get(k) or \"\").partition(\"\\t\")",
   "why": "an included fragment is not in the digest"
  },
  {
@@ -85,8 +85,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "if os.access(src[k], os.X_OK) else \"\")",
-  "new": "if False else \"\")",
+  "old": "out[k] = hashlib.sha256(b).hexdigest() + (\"\\tx\" if xbits.get(k) else \"\")",
+  "new": "out[k] = hashlib.sha256(b).hexdigest() + (\"\\tx\" if False else \"\")",
   "why": "the executable bit is not part of the entry"
  },
  {
@@ -244,5 +244,53 @@
   "old": "(concept and rel == \".git\" and stat.S_ISREG(mode))",
   "new": "(concept and rel == \".git\")",
   "why": "a symlink named .git is taken for the plain-file marker"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "out[k] = _hash_git(src[k]) + (\"\\tx\" if _xbit(src[k]) else \"\")",
+  "new": "out[k] = _hash_git(src[k]) + (\"\\tx\" if False else \"\")",
+  "why": "the executable bit is not part of the entry (the streamed hash)"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return data if b\"\\0\" in data[:8000] else data.replace(b\"\\r\\n\", b\"\\n\")",
+  "new": "    return data",
+  "why": "a CRLF checkout digests differently from an LF one"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return data if b\"\\0\" in data[:8000] else",
+  "new": "    return data if False else",
+  "why": "a binary file has its line ends changed"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "DIGEST_HEAD = \"digest v2\\n\"",
+  "new": "DIGEST_HEAD = \"\"",
+  "why": "a v1 agreement still matches the v2 digest"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return repo_path(src[k])\n\n\ndef outside_repo",
+  "new": "    return src[k]\n\n\ndef outside_repo",
+  "why": "the digest line names the machine's own path"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "os.path.isabs(repo_path(src[k]))]",
+  "new": "False]",
+  "why": "a file outside a repository can be shared"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "e[\"key\"].encode(\"utf-8\") if grp(e) >= 4 else b\"\"",
+  "new": "b\"\"",
+  "why": "the digest order of file entries is not bytewise"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "                carry = b\"\\r\" if chunk.endswith(b\"\\r\") else b\"\"",
+  "new": "                carry = b\"\"",
+  "why": "a CRLF cut by a chunk edge is hashed differently"
  }
 ]

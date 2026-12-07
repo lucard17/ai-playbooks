@@ -945,7 +945,7 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
     if src:  # which files were read: `show` names the one that changes later
         from . import plan_source
         shas = plan_source.files(src)
-        rec["files"] = {k: {"path": src[k], "sha": shas[k]} for k in plan_source.keys(src)}
+        rec["files"] = {k: {"path": plan_source.entry_path(src, k), "sha": shas[k]} for k in plan_source.keys(src)}
     plan_store.append(name, rec)
     _log("%s approve @%s by %s via %s" % (name, sha[:8], by, via))
     try:
