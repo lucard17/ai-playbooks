@@ -14,6 +14,6 @@ trap cleanup EXIT
 "$DOCKER" run -d --name "$db" -e POSTGRES_PASSWORD=test -e POSTGRES_DB=aipb "$PG" >/dev/null
 for _ in $(seq 60); do "$DOCKER" exec "$db" pg_isready -U postgres -d aipb >/dev/null 2>&1 && break; sleep 1; done
 ip=$("$DOCKER" inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$db")
-"$DOCKER" run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -v "$CACHE:/cache" -w /src/server \
+"$DOCKER" run --rm --user "$(id -u):$(id -g)" -v "$PWD/..:/repo" -v "$CACHE:/cache" -w /repo/mattermost-plugin/server \
   -e HOME=/tmp -e GOCACHE=/cache/go-build -e GOMODCACHE=/cache/go-mod -e CGO_ENABLED=0 \
   -e "AIPB_TEST_PG=postgres://postgres:test@$ip:5432/aipb?sslmode=disable" "$IMAGE" go test -count=1 -v -run 'SQLStore' ./...

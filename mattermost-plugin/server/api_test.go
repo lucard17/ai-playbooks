@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -344,5 +345,34 @@ func TestTheStoreRefusesWhatTheEarlyCheckMissed(t *testing.T) {
 	e.p.store = raceStore{e.p.store.(*MemoryStore)}
 	if c := e.publish("delivery", "bob", "other plan").Code; c != http.StatusForbidden {
 		t.Fatalf("the store let bob in: %d", c)
+	}
+}
+
+type textVector struct {
+	Name   string `json:"name"`
+	Text   string `json:"text"`
+	SHA256 string `json:"sha256"`
+}
+
+// The vectors of tests/vectors/ are run by the Python tests too: the text goes in and out byte for byte, with the same sha256.
+func TestExpandedTextVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/expanded-text.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors []textVector
+	if err := json.Unmarshal(raw, &vectors); err != nil || len(vectors) < 6 {
+		t.Fatalf("vectors: %v (%d)", err, len(vectors))
+	}
+	e := newEnv(t)
+	for _, v := range vectors {
+		name := strings.ReplaceAll(v.Name, "_", "-")
+		if w := e.publish(name, "u1", v.Text); w.Code != http.StatusCreated {
+			t.Fatalf("%s: %d %s", v.Name, w.Code, w.Body.String())
+		}
+		got, err := e.p.store.Version(name, 1)
+		if err != nil || got.Text != v.Text || got.TextSHA != v.SHA256 {
+			t.Errorf("%s: stored %q sha %s, want %q sha %s (%v)", v.Name, got.Text, got.TextSHA, v.Text, v.SHA256, err)
+		}
 	}
 }
