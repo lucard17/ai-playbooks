@@ -376,6 +376,20 @@ def files(src: dict) -> Dict[str, Optional[str]]:
     return out
 
 
+def texts(src: dict) -> Dict[str, str]:
+    """{key: text} of the readable text files of the plan now (a file of bytes, such as a script, is left out)."""
+    out = {}
+    for k in keys(src):
+        if k.startswith(BYTE_KEYS):
+            continue
+        try:
+            with open(src[k], encoding="utf-8", newline="") as f:
+                out[k] = f.read()
+        except (OSError, ValueError):
+            pass
+    return out
+
+
 def digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
     """sha256 of "<key>\t<path>\t<sha256>\n" for concept, values (and the case README) in this order; a pair without a
     README digests exactly as before."""

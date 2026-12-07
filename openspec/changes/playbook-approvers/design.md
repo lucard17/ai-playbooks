@@ -20,7 +20,7 @@ With an `Approvers:` line and no way to tell the owner, the terminal agreement i
 ### A press by a non-approver
 The safest answer is to agree nothing, say so where everyone sees it, and not to ask again by itself: a second card would invite the same press.
 The ask ends with a failure naming both logins and a note goes into the thread; the person runs `ask` again.
-An ai-most that does not say who pressed is accepted only when the approvers are one login, as for a person's step.
+An ai-most that does not say who pressed is accepted only when the one approver is also the only person of `playbook.people`, as for a person's step.
 
 ### Reminders live in the watch pass
 A card is recorded in `cards.json` of the playbook when posted: key (`agree` or `step:<n>`), digest, time asked, time of the last reminder, and its end (asked + the card timeout).

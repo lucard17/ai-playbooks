@@ -460,7 +460,7 @@ class Person(PlanWorld):
         self.assertIn("chat: ok from alice", rec[0]["proof"])
         self.assertEqual(cli.load("delivery")[3]["status"], "done")
         sent = self.read(log)
-        self.assertIn("confirm --spec - --timeout 3600", sent)
+        self.assertIn("confirm --spec - --timeout 86400", sent)
         self.assertIn('"do": "the ok of step 4 of playbook delivery', sent)
 
     def test_the_timeout_of_the_config_is_passed_to_every_ask(self):
@@ -578,7 +578,7 @@ class PersonCondition(PlanWorld):
         self.assertIn("chat: yes from alice", rec[0]["proof"])
         _, _, _, st = cli.load("ifs")
         self.assertEqual((st["marks"]["carry"], st["marks"]["drop"]), ("wait", "skip"))
-        self.assertIn("--timeout 3600", self.read(log))
+        self.assertIn("--timeout 86400", self.read(log))
         self.assertIn('"do": "the answer of condition carried of playbook ifs', self.read(log))
 
     def test_a_persons_condition_answered_no_in_the_chat(self):

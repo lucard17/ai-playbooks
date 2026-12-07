@@ -85,7 +85,7 @@ The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary 
 | user configuration | `$XDG_CONFIG_HOME/ai-playbooks/config.json` (default `~/.config/ai-playbooks`) |
 | project configuration | `<project>/.claude/ai-playbooks.json` |
 
-Keys live under `playbook`: `people` (logins of the people who agree), `step_within` (the default time limit of a step), `bridge` (`false` keeps playbooks off the chat), `concept_dirs` (where `/playbook autorun <name>` looks for concepts, default `work-plans` in the project), `bot` (the ai-most role that posts when no session speaks), `check_words`.
+Keys live under `playbook`: `people` (logins of the people who agree), `owner` (the terminal's login for `/playbook agree`; default: the one person of `people`), `remind_after` (seconds before an unanswered card is reminded in the thread, and between reminders; default 3600), `card_timeout` (the press window of the agreement card and a person's card; default `ask_timeout` if set, else a day), `step_within` (the default time limit of a step), `bridge` (`false` keeps playbooks off the chat), `concept_dirs` (where `/playbook autorun <name>` looks for concepts, default `work-plans` in the project), `bot` (the ai-most role that posts when no session speaks), `check_words`.
 
 ### Coming from ai-most-agents
 

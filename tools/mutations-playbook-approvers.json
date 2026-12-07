@@ -1,0 +1,206 @@
+[
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "if a.lower() not in {p.lower() for p in people}:",
+  "new": "if False:",
+  "why": "check does not report an approver outside the people"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "r\"^Approvers:\\s*(.+?)\\s*$\"",
+  "new": "r\"^Approverz:\\s*(.+?)\\s*$\"",
+  "why": "the Approvers line is not read"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "return list(plan.get(\"approvers\") or []) or sorted(people(cfg))",
+  "new": "return list(plan.get(\"approvers\") or [])",
+  "why": "no line: the people are not the default approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if not cand or by.lower() in {c.lower() for c in cand}:",
+  "new": "if True:",
+  "why": "a non-approver agrees"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if not cand or by.lower() in {c.lower() for c in cand}:",
+  "new": "if not cand or by in cand:",
+  "why": "approvers compare with case"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if not cand or by.lower() in {c.lower() for c in cand}:",
+  "new": "if by.lower() in {c.lower() for c in cand}:",
+  "why": "nobody named: a press is refused"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "people(cfg) <= {cand[0]}",
+  "new": "True",
+  "why": "an unknown presser is accepted beside other people"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not listed:\n        return (cand[0] if len(cand) == 1 else UNKNOWN), \"\"",
+  "new": "    if True:\n        return (cand[0] if len(cand) == 1 else UNKNOWN), \"\"",
+  "why": "the terminal agrees for a plan with an Approvers line without knowing who it is"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if owner:\n        return owner",
+  "new": "    if False:\n        return owner",
+  "why": "playbook.owner is ignored"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\",\".join(cand) if root else \"\"",
+  "new": "\"\"",
+  "why": "the card is not addressed to the approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if err:\n        if root:  # the thread is told",
+  "new": "    if err:\n        if False:  # the thread is told",
+  "why": "a non-approver press is not said in the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        plan_cards.close_card(name, \"agree\")",
+  "new": "        pass",
+  "why": "the agreement card stays open after the ask"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_cards.open_card(name, \"agree\", sha,",
+  "new": "plan_cards.open_card(name, \"agreed\", sha,",
+  "why": "the agreement card is recorded under another key"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        plan_store.keep_agreed(name, sha, kept)  # what a later edit is compared with",
+  "new": "        pass",
+  "why": "the agreed text is not kept"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if press == \"no\" and not cond and not by and people(cfg) != {s[\"who\"]}:",
+  "new": "if False:",
+  "why": "a no of an unknown presser fails a step among several persons"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_store.append(name, {\"ev\": \"fail\", \"step\": s[\"num\"], \"by\": by, \"via\": via,",
+  "new": "plan_store.append(name, {\"ev\": \"stop\", \"step\": s[\"num\"], \"by\": by, \"via\": via,",
+  "why": "Cannot does not fail the step"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if st[\"marks\"][s[\"num\"]] != \"wait\":\n        return False, \"step %s is %s (%s) — it cannot fail now\"",
+  "new": "    if False:\n        return False, \"step %s is %s (%s) — it cannot fail now\"",
+  "why": "Cannot fails a step that is done"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_cards.open_card(name, key, sha, state.now() + t + 60, [s[\"who\"]])",
+  "new": "pass",
+  "why": "a person step card is never recorded"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or DAY)",
+  "new": "return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or HOUR)",
+  "why": "the card window is an hour by default"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or DAY)",
+  "new": "return float(pb.get(\"ask_timeout\") or pb.get(\"card_timeout\") or DAY)",
+  "why": "ask_timeout wins over card_timeout"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "return float((cfg.get(\"playbook\") or {}).get(\"remind_after\") or HOUR)",
+  "new": "return float(HOUR)",
+  "why": "remind_after is ignored"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "< interval or not root:",
+  "new": "< 0 or not root:",
+  "why": "a reminder comes before the interval and at every pass"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "c[\"reminded\"] = now",
+  "new": "c[\"reminded\"] = 0",
+  "why": "a reminder is not recorded"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "            if p is not None and p.returncode == 0:  # a failed post",
+  "new": "            if True:  # a failed post",
+  "why": "a failed post is recorded as made"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        return not st[\"current\"]",
+  "new": "        return True",
+  "why": "an agreed plan is still reminded"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "or c.get(\"sha\") != sha:",
+  "new": "or False:",
+  "why": "a card of another digest is reminded"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "float(c.get(\"until\") or 0) <= state.now()",
+  "new": "False",
+  "why": "an expired card is reminded"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "and st[\"marks\"][s[\"num\"]] == \"wait\"",
+  "new": "",
+  "why": "a done step is reminded"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "removed += i2 - i1",
+  "new": "removed += 0",
+  "why": "removed lines are not counted"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    if not agreed or st[\"current\"]:",
+  "new": "    if not agreed:",
+  "why": "an agreed plan is said to have changed"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "data.get(\"sha\") == sha",
+  "new": "True",
+  "why": "a copy of an older agreement is compared"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "plan_cards.is_open(name, \"agree\", sha) or",
+  "new": "False or",
+  "why": "watch says it beside an open card"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "(\"changed\", 0) in _notified(",
+  "new": "(\"changed\", 1) in _notified(",
+  "why": "watch says it at every pass"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "            out.extend((name,) + x for x in plan_cards.remind(cfg, name, p, st, sha, root))",
+  "new": "            pass",
+  "why": "watch does not remind"
+ }
+]

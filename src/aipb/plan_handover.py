@@ -10,7 +10,7 @@ import json
 import os
 import re
 
-from . import bridge, plan, plan_format, plan_store, state
+from . import bridge, plan, plan_cards, plan_format, plan_store, state
 
 
 def _log(msg: str) -> None:
@@ -238,6 +238,24 @@ def autorun_draft_notice(cfg: dict, name: str, concept: str, caller: str, reason
     return to_person(cfg, text, {"sid": (std or {}).get("sid")}, "")
 
 
+def changed_note(cfg: dict, name: str, text: str, st: dict, sha: str, root: str) -> list:
+    """A plan changed after its agreement: one note per digest into the thread, with what changed — none while a card of
+    that digest is open (its own card says it). The card with buttons is posted by `aipb playbook ask`, which waits for
+    the press; the timer's pass must not."""
+    if not st["agreed"] or st["current"] or plan_cards.is_open(name, "agree", sha) or ("changed", 0) in _notified(
+            plan_store.journal(name), sha):
+        return []
+    what = plan_cards.changes(name, text, st) or "the files differ from the agreed ones"
+    msg = _one_line("playbook %s — plan changed: %s (agreed %s). Agree again: aipb playbook ask %s (a card with buttons) or "
+                    "/playbook agree %s; steps done and untouched keep their marks." % (name, what, st["agreed"].get("t"), name, name))
+    how = to_person(cfg, msg, st["agreed"], root)
+    if not how:
+        _told_once("%s plan changed: not delivered — will retry" % name, "%s|changed|%s" % (name, sha))
+        return []
+    plan_store.append(name, {"ev": "notified", "what": "changed", "step": 0, "sha": sha, "how": how})
+    return [("changed", 0, how)]
+
+
 def watch(cfg: dict) -> list:
     """One pass over all plans: a handover that could not be delivered earlier is tried again; a step running longer than its Within (or plan.step_within) is told once to the
     curator, else to the person. Returns [(plan, what, step, how)]."""
@@ -248,6 +266,12 @@ def watch(cfg: dict) -> list:
             text, p, sha, st = plan.load(name)
         except ValueError:
             continue
+        root = thread_of(name)
+        try:  # the open cards: a reminder is due, a changed plan is said once
+            out.extend((name,) + x for x in plan_cards.remind(cfg, name, p, st, sha, root))
+            out.extend((name,) + x for x in changed_note(cfg, name, text, st, sha, root))
+        except Exception as e:
+            _log("%s watch: cards failed: %r" % (name, e))
         if not st["current"]:
             continue
         try:  # what an earlier round could not deliver is tried again (notify is idempotent: done_before)
@@ -256,7 +280,6 @@ def watch(cfg: dict) -> list:
             _log("%s watch: handover failed: %r" % (name, e))
         recs = plan_store.journal(name)
         seen = _notified(recs, sha)
-        root = thread_of(name)
         for s in p["steps"]:
             n = s["num"]
             if st["marks"][n] != "run":

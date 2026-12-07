@@ -8,7 +8,7 @@ Without the line the approvers SHALL be the persons of `playbook.people`; with n
 `aipb playbook ask <name>` and the terminal `/playbook agree <name>` SHALL agree only for an approver (logins compare without case); the terminal's login is `playbook.owner`, else the one person of `playbook.people`, and with an `Approvers:` line and no way to tell it the terminal agreement SHALL be refused.
 `ask` SHALL post the card into the plan's chat thread with `--to <all approvers>` and `--json`; the press of any one approver agrees.
 A press by anyone else SHALL agree nothing, a note naming both logins SHALL go into the thread, and the ask SHALL fail.
-An ai-most that does not say who pressed SHALL be accepted only where the approvers are one login.
+An ai-most that does not say who pressed SHALL be accepted only where the one approver is also the only person of `playbook.people`; with an `Approvers:` line and several candidates the ask SHALL fail with "update ai-most".
 `check` SHALL report an approver who is not in `playbook.people`.
 
 #### Scenario: the approver presses

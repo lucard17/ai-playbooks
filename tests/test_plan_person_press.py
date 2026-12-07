@@ -38,7 +38,7 @@ class PersonPress(PlanWorld):
     def test_the_card_is_addressed_to_the_steps_person_and_asks_who_pressed(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         self.assertEqual(self.ask()[0], 0)
-        self.assertIn("confirm --spec - --timeout 3600 --to alice --thread %s --json" % ROOT, self.sent())
+        self.assertIn("confirm --spec - --timeout 86400 --to alice --thread %s --json" % ROOT, self.sent())
 
     def test_the_card_goes_into_the_plans_thread_even_on_a_retry(self):
         self.aimost(0, no_json_flag=True, confirm_id="c1")
@@ -144,7 +144,7 @@ class PersonPress(PlanWorld):
         self.assertEqual(self.oks(), [])
         self.assertEqual(self.sent().count("confirm --spec -"), 1)
 
-    def test_a_press_of_no_marks_nothing(self):
+    def test_a_press_of_no_does_not_mark_the_step_done(self):  # it fails the step: tests/test_plan_approvers.py (Cannot)
         self.aimost(1, confirm_json={"id": "c1", "by": "alice"})
         rc, _, err = self.ask()
         self.assertEqual(rc, 1)
