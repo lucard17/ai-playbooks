@@ -43,9 +43,9 @@ class Selector(unittest.TestCase):
                                "mutations-playbook-source.json": "test_plan_blocks_run.py"})
 
     def test_shared_module_selects_every_list_naming_it(self):
-        # plan.py is held by four lists; no other may run
+        # plan.py is held by five lists; no other may run
         self.assertEqual(sorted(sel(["src/aipb/plan.py"])),
-                         ["mutations-playbook-autorun.json", "mutations-playbook-bridge.json", "mutations-playbook-cli.json",
+                         ["mutations-playbook-approvers.json", "mutations-playbook-autorun.json", "mutations-playbook-bridge.json", "mutations-playbook-cli.json",
                           "mutations-playbook-person-press.json"])
 
     def test_a_test_file_selects_the_lists_whose_pattern_it_matches(self):
