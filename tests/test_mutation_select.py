@@ -40,6 +40,7 @@ class Selector(unittest.TestCase):
         # WHEN a diff names only src/aipb/plan_source.py  THEN the list naming it, with its pattern
         got = dict((os.path.basename(p), pat) for p, pat in ms.select(["src/aipb/plan_source.py"], lists(), patterns())[0])
         self.assertEqual(got, {"mutations-playbook-autorun.json": "test_plan_autorun.py",
+                               "mutations-playbook-shared.json": "test_plan_share.py",
                                "mutations-playbook-source.json": "test_plan_blocks_run.py"})
 
     def test_shared_module_selects_every_list_naming_it(self):

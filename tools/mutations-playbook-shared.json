@@ -82,5 +82,35 @@
   "old": "if cmd == \"share\" and len(rest) == 1:",
   "new": "if cmd == \"share\" and len(rest) >= 1:",
   "why": "share takes more than one name"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if plan.get(\"source_problems\"):",
+  "new": "if False:",
+  "why": "what check refuses (a symlink in the folder, the limits) is shared"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "bad = [k for k in plan_source.keys(src) if os.path.islink(src[k])]",
+  "new": "bad = []",
+  "why": "a symlinked concept or include is followed and sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "ignored = [k for k in plan_source.keys(src) if _git_ignored(src[k])]",
+  "new": "ignored = []",
+  "why": "a file git ignores is sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if notes is not None:",
+  "new": "if False:",
+  "why": "a file not tracked yet is sent without a word"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "real = os.path.join(os.path.realpath(here), os.path.basename(p))",
+  "new": "real = os.path.abspath(p)",
+  "why": "a path through a symlinked directory counts as outside its repository"
  }
 ]

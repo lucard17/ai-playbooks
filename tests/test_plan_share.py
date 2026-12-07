@@ -160,6 +160,7 @@ class Share(PlanWorld):
         self.assertEqual(self.api_calls(), [])
 
     def test_more_bytes_than_the_limit_are_refused_before_any_call(self):
+        os.remove(self.script)  # no folder file: the concept and the values alone are over the limit
         self.aimost(api=CREATED)
         old = plan_source.MAX_BYTES
         plan_source.MAX_BYTES = 10
@@ -217,3 +218,57 @@ class Share(PlanWorld):
         self.assertEqual(rc, 1)
         self.assertIn("missing or unreadable", err)
         self.assertEqual(self.api_calls(), [])
+
+    def test_a_symlink_to_a_file_outside_the_repository_is_never_sent(self):
+        secret = os.path.join(self.tmp, "outside-secret")
+        self.write(secret, "TOKEN=abc\n")
+        os.symlink(secret, os.path.join(self.dir, "scripts", "link.sh"))
+        self.aimost(api=CREATED)
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("symlink", err)
+        self.assertEqual(self.api_calls(), [])
+        self.assertFalse(os.path.exists(self.marker))
+
+    def test_a_symlinked_concept_is_never_followed(self):
+        real = os.path.join(self.tmp, "real-concept.md")
+        os.rename(os.path.join(self.dir, "plan.md"), real)
+        os.symlink(real, os.path.join(self.dir, "plan.md"))
+        self.aimost(api=CREATED)
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("symlink", err)
+        self.assertEqual(self.api_calls(), [])
+
+    def test_a_file_that_git_ignores_is_not_sent(self):
+        self.write(os.path.join(self.repo, ".gitignore"), "*.secret\n")
+        self.write(os.path.join(self.dir, "scripts", "db.secret"), "password\n")
+        self.aimost(api=CREATED)
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("git ignores", err)
+        self.assertIn("db.secret", err)
+        self.assertEqual(self.api_calls(), [])
+        self.assertFalse(os.path.exists(self.marker))
+
+    def test_a_file_not_tracked_yet_is_sent_and_named(self):
+        self.aimost(api=CREATED)
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 0)
+        self.assertIn("concept-file:scripts/move.sh is not tracked by git yet", err)
+        subprocess.run(["git", "-C", self.repo, "add", "."], check=True)
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("not tracked", err)
+
+    def test_a_playbook_that_check_would_refuse_is_not_shared(self):
+        self.write(os.path.join(self.case, "values.env"), "# concept: work-plans/move/plan.md\n" + VALUES.replace("OLD=host-a", ""))
+        self.aimost(api=CREATED)
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.api_calls(), [])
+
+    def test_a_path_through_a_symlinked_directory_is_still_in_its_repository(self):
+        link = os.path.join(self.tmp, "repo-link")
+        os.symlink(self.repo, link)
+        self.assertEqual(plan_source.repo_path(os.path.join(link, "work-plans", "move", "plan.md")), "work-plans/move/plan.md")
