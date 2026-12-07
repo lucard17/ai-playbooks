@@ -12,7 +12,7 @@ What ai-most has today:
   aimost confirm --spec - [--timeout N] [--to <login>] [--thread <id>] [--json]  the person's button; exit 0 yes, 1 no, 2 no answer
                   without `--thread` the card goes to the owner's DM and `--to` mentions no one; in a thread `--to` mentions
                   that person on the card; it does NOT narrow who may press (the owner's press also
-                  returns 0), so who pressed is checked from `--json` (ai-most 0.2.1: {"id","by","user_id","record"} on
+                  returns 0), so who pressed is checked from `--json` (ai-most 0.2.0: {"id","by","user_id","record"} on
                   stdout; without the flag only the id). An older ai-most refuses the flag (exit 2, "unrecognized
                   arguments", nothing posted): the call is repeated once without it and `by` is unknown.
 

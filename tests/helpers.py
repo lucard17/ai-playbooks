@@ -69,7 +69,7 @@ FAKE_AIMOST = textwrap.dedent('''\
         else:
             print(json.dumps({"roles": out}))
         sys.exit(0 if all(v.get("wakes_closed") for v in out.values()) else 1)
-    if args[:1] == ["confirm"] and "--json" in args and conf.get("no_json_flag"):  # ai-most before 0.2.1: posts nothing
+    if args[:1] == ["confirm"] and "--json" in args and conf.get("no_json_flag"):  # ai-most before 0.2.0: posts nothing
         log("rejected", " ".join(args) + "\\n")
         print("aimost confirm: error: unrecognized arguments: --json", file=sys.stderr); sys.exit(2)
     log("bridge.log", " ".join(args) + "\\n")

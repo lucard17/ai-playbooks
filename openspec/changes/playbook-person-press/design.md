@@ -2,7 +2,7 @@
 
 ## Context
 
-`aimost confirm` returns exit 0, 1 or 2. From ai-most 0.2.1 with `--json` it prints one object for both outcomes: `{"id", "by", "user_id", "record", "answer": "yes"}` on exit 0 and `{"id", "by", "user_id", "answer": "no"}` on exit 1; without the flag it prints one line with the id.
+`aimost confirm` returns exit 0, 1 or 2. From ai-most 0.2.0 with `--json` it prints one object for both outcomes: `{"id", "by", "user_id", "record", "answer": "yes"}` on exit 0 and `{"id", "by", "user_id", "answer": "no"}` on exit 1; without the flag it prints one line with the id.
 By default ai-most posts the card into the machine owner's direct messages; `--to <login>` mentions the person only in a channel or thread, and it does not narrow who may press, so the owner's press also returns 0.
 
 ### The card goes into the plan's thread
@@ -22,7 +22,7 @@ If the contract changes, only these two functions change.
 Anything that is not a JSON object with a non-empty string `by` means "unknown".
 
 ### Old ai-most
-An ai-most before 0.2.1 refuses `--json` (exit 2, "unrecognized arguments") before it posts anything, so the call is repeated once without the flag and `by` is unknown.
+An ai-most before 0.2.0 refuses `--json` (exit 2, "unrecognized arguments") before it posts anything, so the call is repeated once without the flag and `by` is unknown.
 An unknown presser is accepted only when `who` is the only person in `playbook.people`, which is today's behaviour of a one-person install; with two or more persons it is refused.
 
 ### A press of no
