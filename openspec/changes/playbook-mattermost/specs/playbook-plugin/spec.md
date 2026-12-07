@@ -21,7 +21,7 @@ Test: NEW
 
 #### Scenario: a script changed after the agreement
 - **WHEN** `scripts/move.sh` of an agreed shared playbook is edited and shared again
-- **THEN** the old agreement stops counting and the playbook is not agreed until the person agrees again on the page
+- **THEN** the old agreement stops counting and the playbook is not agreed until the person presses a new card for the new version
 Test: NEW
 
 ### Requirement: The page follows the person's Mattermost theme
@@ -33,73 +33,81 @@ The variable names and the mix of colours SHALL be those of the visual style of 
 - **THEN** the page is repainted in the dark colours without a reload
 Test: NEW
 
-### Requirement: The agreement is the person's, to what she read in Mattermost
-The plugin SHALL accept an agreement only on its page route, from an account that is not a bot, in a browser session with that session's CSRF header; it SHALL NOT accept it from an access token of any account, nor from a press of a post action.
-A post the plugin makes SHALL link to the page and SHALL NOT carry an Agree button.
-The digest of the agreement SHALL be the digest of the stored copies, read from the database and not from the request.
-The plugin SHALL NOT claim protection against a session that holds Mattermost server admin; the rule is protection against tokens and API presses, and its documentation SHALL say so.
+### Requirement: The agreement is the person's press on an edge card
+The plugin SHALL accept an agreement only from a bot that may publish the playbook, through `aimost api`, carrying the id of a press record of ai-most's edge account, and SHALL check that record on the server itself before it records anything.
+The record and the pressed card SHALL be posts of the edge account, recognised by its id from the plugin's settings, and not deleted; the record SHALL name that card, with `kind` `confirm` and `answer` `yes`, and no `no` on the same card by an allowed account SHALL come before it.
+The card's text SHALL hash to the record's `hash`, and the record's command block SHALL be exactly the line the plugin builds from its own database for this playbook, this version and the digest of its stored copies.
+The card's requester SHALL be a bot that may publish this playbook; the presser SHALL be an account that is not a bot and may agree on this server.
+A record SHALL give at most one agreement.
+The page SHALL carry no button that decides; a card SHALL link to the page.
+The plugin SHALL NOT claim protection against a press through the API with a person's token nor against a session that holds Mattermost server admin, and its documentation SHALL say so.
 A `share` of changed content for an agreed playbook SHALL end the agreement of the earlier version and carry the marks of the steps it did not touch, as the local carry-over does.
 
-#### Scenario: a bot agrees
-- **WHEN** a bot account sends an agreement for a playbook
+#### Scenario: a bot agrees without a press
+- **WHEN** a bot sends an agreement for a playbook with no record id, or with the id of a post that is not a record of the edge account
 - **THEN** the plugin refuses it and the playbook stays not agreed
 Test: NEW
 
-#### Scenario: a person's token
-- **WHEN** a request to the agreement route carries a personal access token of a person
+#### Scenario: a record of another playbook or another digest
+- **WHEN** a bot sends the id of a real edge record whose command block names another playbook, another version or another digest
 - **THEN** the plugin refuses it and the playbook stays not agreed
 Test: NEW
 
-#### Scenario: a press through the API
-- **WHEN** a person's token fires a post action of a post the plugin made, through `POST /api/v4/posts/{id}/actions/{action}`
-- **THEN** no agreement is recorded, because the post has no Agree action and the route accepts only the page
+#### Scenario: an edited card
+- **WHEN** the card's text no longer hashes to the record's `hash`
+- **THEN** the plugin refuses the record and the playbook stays not agreed
 Test: NEW
 
-#### Scenario: a forged button
-- **WHEN** a bot posts a message with a button whose context names an unagreed playbook and a person presses it
-- **THEN** the plugin records nothing, because its agreement route does not accept a post action
+#### Scenario: a bot pressed
+- **WHEN** the record's presser is a bot account
+- **THEN** the plugin refuses it and the playbook stays not agreed
+Test: NEW
+
+#### Scenario: a card a bot drew
+- **WHEN** a bot posts its own message with Agree buttons and a person presses one
+- **THEN** no edge record of a card exists for it, and the plugin records nothing
+Test: NEW
+
+#### Scenario: a record used twice
+- **WHEN** a bot sends the same record id a second time, for the same or another playbook
+- **THEN** the plugin refuses the second one
 Test: NEW
 
 #### Scenario: a phone
-- **WHEN** a person on a phone opens the post of a playbook
-- **THEN** the post links to the page and has no Agree button, and the agreement is given only after she opens the page in a browser
+- **WHEN** the person presses ✅ on the card in the Mattermost app on a phone
+- **THEN** the edge records the press and the plugin accepts the agreement like any other
 Test: NEW
 
-### Requirement: The standing agreement for autorun is given on the concept's page
-For a concept with an `autorun:` block the plugin SHALL show on its page the full expanded text, the includes and the files beside it, the bounds (`by:`, the allowed `values:` with the bound of each placeholder, `limit:`), the result of `check` and the status of the standing agreement (active, withdrawn by an edit, none), with the buttons Agree and Withdraw.
-The plugin SHALL accept Agree and Withdraw only on the page route, from an account that is not a bot, in a browser session with that session's CSRF header, and SHALL NOT accept them from an access token or a post action; a post SHALL only link to the page.
+### Requirement: The standing agreement for autorun is given on an edge card
+For a concept with an `autorun:` block the plugin SHALL show on its page the full expanded text, the includes and the files beside it, the bounds (`by:`, the allowed `values:` with the bound of each placeholder, `limit:`), the result of `check` and the status of the standing agreement (active, withdrawn by an edit, none).
+Giving and withdrawing SHALL be presses on edge cards in the concept's thread, accepted under the same checks as the run agreement, with a command block that names the concept, `on` or `off`, and the digest of the concept, its includes and its files.
 The state SHALL be the one the CLI verb writes, through `aimost api` and the records, and the verb SHALL stay refused from agent, background and print sessions.
 The plan page SHALL show "agreed by autorun" on a run started by it and on its start notices.
-The same precondition as for the run agreement holds (ai-most#124, decided 07.12): the rule is real on a separate chat server or with sandboxed agents, and a conscious risk on a personal install with chat and agents under one OS user.The same precondition as for the run agreement holds (ai-most#124).
+The same precondition as for the run agreement holds (ai-most#124, decided 07.12): it is real on a separate chat server or with sandboxed agents, and a conscious risk on a personal install with chat and agents under one OS user.
 
 #### Scenario: the page of a concept
 - **WHEN** a person opens the page of a concept whose `autorun:` block is agreed
-- **THEN** it shows the expanded text, includes, files, bounds, the check result and the status "active", with Agree and Withdraw
+- **THEN** it shows the expanded text, includes, files, bounds, the check result and the status "active", and no button that decides
 Test: NEW
 
 #### Scenario: an edit withdraws it
 - **WHEN** a file of the concept changes after the standing agreement
-- **THEN** the page shows "withdrawn by an edit" and the new text, and Agree is offered again
+- **THEN** the page shows "withdrawn by an edit" and the new text, and a new card is needed to give it again
 Test: NEW
 
-#### Scenario: a bot or a token agrees for autorun
-- **WHEN** a bot account, or a request with an access token of a person, calls Agree or Withdraw of the standing agreement
+#### Scenario: a bot gives it without a press
+- **WHEN** a bot sends "on" or "off" for a concept without a valid edge record of a person's press naming that concept, that state and that digest
 - **THEN** the plugin refuses it and the status is unchanged
 Test: NEW
 
-#### Scenario: a post button
-- **WHEN** a post action of a post the plugin made, fired through `POST /api/v4/posts/{id}/actions/{action}`, names a concept
-- **THEN** nothing is given or withdrawn, because the route accepts only the page
-Test: NEW
-
 #### Scenario: the same state as the verb
-- **WHEN** the person agrees on the page
-- **THEN** `aipb playbook concepts` lists the concept as active with the same digest as the CLI verb would record, and `/playbook autorun <concept> off` withdraws what the page gave
+- **WHEN** the person presses ✅ on the card that gives the standing agreement
+- **THEN** `aipb playbook concepts` lists the concept as active with the same digest as the CLI verb would record, and `/playbook autorun <concept> off` withdraws what the card gave
 Test: NEW
 
 #### Scenario: the verb from an agent session
-- **WHEN** an agent, background or print session sends the autorun verb while the page exists
-- **THEN** it is refused as before, and the page offers it no way around
+- **WHEN** an agent, background or print session sends the autorun verb
+- **THEN** it is refused as before, and the cards offer it no way around
 Test: NEW
 
 #### Scenario: a run shows its origin

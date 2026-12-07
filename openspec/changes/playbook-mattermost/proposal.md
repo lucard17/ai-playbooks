@@ -19,8 +19,8 @@ Three stages, each usable on its own.
 1. **Read.** `aipb playbook share <name>` publishes a copy of the expanded plan and of every agreed file to a Mattermost plugin.
    The plugin keeps the copies per version and shows the whole playbook — the case README, every step, every file in full, and a line diff when a file changed between versions — in a right-hand panel and a full page, painted in the visual style of ai-plan and in the person's Mattermost theme.
    Nothing is decided in Mattermost yet; the local agreement stays the authority.
-2. **Agree.** The person reads the copies in Mattermost and agrees there, by a button, to exactly what the server holds; the digest of those copies is the agreement.
-   Only a person in a web or mobile session can agree.
+2. **Agree.** The person reads the copies in Mattermost and agrees there by pressing a card of ai-most's edge in the plan's thread, to exactly what the server holds; the digest of those copies is the agreement.
+   The plugin accepts the agreement only with the edge's record of a person's press, which it checks on the server; no bot can write one.
    `aipb playbook verify` compares the local files with the server's agreement and names the file that differs.
 3. **Marks.** The [journal](../../../docs/glossary.md#journal) of a shared playbook lives on the server.
    A step is marked by its [actor](../../../docs/glossary.md#actor) — a Mattermost account, a person or one of their bots — and a person may also mark the steps of the bots she owns.
@@ -28,7 +28,7 @@ Three stages, each usable on its own.
 
 Actors are Mattermost accounts: an agent is its ai-most login (role name), a person is her Mattermost login; a name that ai-most does not know still fails `check`, and such a session does not take part in plan execution.
 The transport is the narrow `aimost api` call that ai-most took (stage 1 depends on it).
-Stage 2 depends on where agents run (ai-most issue #124, decided 07.12): on a separate chat server the page-route rule holds; on the personal local install, where an agent can get server admin, it protects against tokens and API presses, not against that session, and stage 2 is accepted there as a conscious risk.
+Stage 2 depends on where agents run (ai-most issue #124, decided 07.12): on a separate chat server, where agents hold no tokens of people, the edge record holds; on the personal local install, where an agent can get server admin or a person's token, it protects against a bot writing a person's act, not against that session, and stage 2 is accepted there as a conscious risk.
 The plugin is a separate plugin of its own (`mattermost-plugin/`, Go server part, plain-JS web part, built in Docker); it shares no code with the ai-plan plugin.
 The first target is the maintainer's personal Mattermost; the work Mattermost comes later, by a separate decision.
 
