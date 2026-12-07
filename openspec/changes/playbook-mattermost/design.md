@@ -148,7 +148,7 @@ Tables (sketch):
 Today the digest line of the concept, the values, the README and each include holds the absolute path of the file, so the same files on another machine digest differently.
 The shared mode needs a digest that does not depend on the machine: **v2** — the key is the path from the repository root, no absolute path enters the line, and the executable bit and the line ends are read as git reads them.
 A file outside any repository is refused for a shared playbook; a local playbook keeps working.
-v2 replaces v1 for every playbook (decided 04.12 for the earlier design, carried here; open question 3): an agreement of v1 reads as "not agreed", and the person agrees once more, on the first start after the change.
+v2 replaces v1 for every playbook (decided 04.12 for the earlier design, carried here; open question 2): an agreement of v1 reads as "not agreed", and the person agrees once more, on the first start after the change.
 Stage 1 does not need it: it shows copies and agrees nothing.
 It needs its own pull request, before stage 2.
 
@@ -172,8 +172,8 @@ It needs its own pull request, before stage 2.
   Stage 2 is therefore **accepted there as a conscious risk**, and is real only on a separate chat server or with agents sandboxed (project ai-sandbox).
   The design claims no more: the page-route rule protects against bot tokens, personal tokens and API presses by ordinary tokens, not against a session with server admin, and not against bypassing the guard.
   Gate: decided 07.12, no longer pending; the first task of stage 2 still checks the cookie-and-CSRF question (task 2.0a).
-- **Who may agree on which server:** any account of the personal server (decided 04.12 for the earlier design, carried; open question 3).
-  The work server does not get the plugin before a rule that limits the agreeing accounts (open question 4).
+- **Who may agree on which server:** any account of the personal server (decided 04.12 for the earlier design, carried; open question 2).
+  The work server does not get the plugin before a rule that limits the agreeing accounts (open question 3).
 - **Local check stays.** A step runs on the actor's checkout, so every shared `start` still recomputes the digest from the checkout and refuses, naming the file, when it differs from the server's agreement entries.
   A client that has been modified is outside this guarantee, because the server cannot see what a machine runs; the plugin says so on the page.
 - The terminal paths of agreement (`/playbook agree`, `aipb playbook ask` through the bridge's button) are refused for a shared playbook and point to the page.
@@ -205,7 +205,7 @@ It needs its own pull request, before stage 2.
 - **Vectors.** The rules live as JSON vectors (`tests/vectors/`), run by the Python tests and by the plugin's Go tests, and cover the fold, the parser, the step fingerprint (Python's `json.dumps(sort_keys=True, ensure_ascii=False)` has other separators and escaping than Go's `encoding/json`, so the exact bytes have their own vectors), the digest and the guards.
 - **Delivery stays `aimost inbox put`.** When a mark makes the next step ready, the machine that wrote the mark tells that step's actor with `aimost inbox put`, as today.
   The cross-machine case — the actor's session is on another machine — is open question 1.
-- **Offline.** A step of a shared playbook does not start while the server is unreachable (decided 04.12, carried; open question 3).
+- **Offline.** A step of a shared playbook does not start while the server is unreachable (decided 04.12, carried; open question 2).
   A step that already started and cannot report sends its `done`, `fail` or `stop` when the server is back; if another performer took the step meanwhile, or the agreement ended, the late mark is refused with the reason and the work is reported to the curator.
   `verify` with the server unreachable exits 1.
 - **Watching.** The `within:` watch of a shared playbook is run by one side only; which one is open question 1.
@@ -240,6 +240,8 @@ The owner's answers of 07.12.
 1. **Transport: yes.** ai-most gets a narrow command, `aimost api <METHOD> /plugins/<id>/…`: a call of a plugin route as the calling role's bot, the token never leaving the bridge, `aipb` never seeing it.
    ai-most took it: short spec first, the owner reads it, then the code; the pull request number is to follow.
    Stage 1 publication depends on it (`tasks.md` 0.1).
+   **Live (07.12):** `aimost api` shipped in ai-most 0.1.36, and `ai-playbooks` is in the owner's `~/.config/aimost/api-plugins` (07.12).
+   Stage 1 has no blocker left except the owner's word to start.
 2. **Naming of actors.** An agent actor is its ai-most login, the role name (the bot in ai-most).
    A human actor is a Mattermost login, checked only in Mattermost, not in ai-most.
    A session that has no name known to ai-most does not take part in plan execution, and the existing check failure stays.
@@ -260,6 +262,9 @@ The owner's answers of 07.12.
       Stage 2 is accepted there as a conscious risk, and is real only on a separate chat server or with agents sandboxed.
       The agreement-on-page rule stays; the design says it protects against tokens and API presses, not against a session with server admin.
       Stage 1 (read) and stage 3 (marks) are not blocked by it.
+4. **One plugin or two (decided 07.12): a separate plugin** next to ai-plan's, with no shared code (option 1 of the owner's answer).
+   The reasons are in "Separate plugin or shared" above.
+   The skeleton of stage 1 is no longer blocked by this question.
 
 ## Open questions
 
@@ -269,14 +274,12 @@ They are ordered by how much they block; each says which stage waits.
 1. **Who wakes an actor on another machine, and from whose bot.** Delivery stays `aimost inbox put`, which reaches the sessions of one machine; when a mark made on machine A makes ready a step whose actor lives on machine B, who tells the actor — a post of the plugin's own bot, or of the `ai-playbooks` role of ai-most, that ai-most on B turns into an inbox event — and from which bot do the buttons and notices come?
    And who runs the `within:` watch of a shared playbook?
    Blocks: stage 3.
-2. **One plugin or two.** The design proposes a separate plugin next to ai-plan, sharing no code; confirm, or say what should be shared and how.
-   Blocks: stage 1 (the skeleton).
-3. **Carried decisions of 04.12 (earlier design).** Do they stand for this design: digest v2 for every playbook, with one re-agreement of the playbooks agreed under v1; a shared step does not start while the server is unreachable; any account of the personal server may agree?
+2. **Carried decisions of 04.12 (earlier design).** Do they stand for this design: digest v2 for every playbook, with one re-agreement of the playbooks agreed under v1; a shared step does not start while the server is unreachable; any account of the personal server may agree?
    Blocks: stage 2 (digest v2, who agrees); stage 3 (offline).
-4. **The work server.** Which accounts may agree there (the playbook names them, the plugin settings name them, or the Mattermost team)?
+3. **The work server.** Which accounts may agree there (the playbook names them, the plugin settings name them, or the Mattermost team)?
    Blocks: phase "work server" only.
-5. **Languages.** ai-plan's panel has English and Russian.
+4. **Languages.** ai-plan's panel has English and Russian.
    This repository is English only; is the interface English only too, or does it follow the person's Mattermost language?
    Blocks: nothing before the page is polished (stage 1, late).
-6. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
+5. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
    Blocks: nothing before the first long-lived shared playbook.
