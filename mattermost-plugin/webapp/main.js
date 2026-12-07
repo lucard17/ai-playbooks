@@ -81,9 +81,26 @@
 
     const when = (ts) => (Number(ts) > 0 ? new Date(Number(ts) * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
 
+    // Names of accounts by id. `read(id)` is the profile Mattermost already holds; a missing one is fetched once with
+    // `fetchUser(id)` and `changed()` asks the page to draw again. A failed lookup keeps the id and is not repeated.
+    function makeAccounts(read, fetchUser, changed) {
+        const names = {}, asked = new Set();
+        return (id) => {
+            if (!id) return "";
+            const u = read(id);
+            if (u && u.username) return u.username;
+            if (names[id]) return names[id];
+            if (!asked.has(id)) {
+                asked.add(id);
+                fetchUser(id).then((p) => { if (p && p.username) { names[id] = String(p.username); changed(); } }, () => {});
+            }
+            return id;
+        };
+    }
+
     // ── views: pure functions of (h, data); h is React.createElement. Server text only ever goes in as a child string. ──
     const S = {
-        page: {height: "100%", overflow: "auto", padding: 16, boxSizing: "border-box", background: "var(--bg)", color: "var(--text)", fontSize: 14, lineHeight: 1.5},
+        page: {gridColumn: "1 / -1", width: "100%", height: "100%", overflow: "auto", padding: 16, boxSizing: "border-box", background: "var(--bg)", color: "var(--text)", fontSize: 14, lineHeight: 1.5},
         h2: {fontSize: 16, margin: "20px 0 8px", color: "var(--text)"},
         muted: {color: "var(--muted)", fontSize: 12},
         box: {border: "1px solid var(--line)", background: "var(--panel)", borderRadius: 6, padding: "8px 12px", margin: "6px 0"},
@@ -131,7 +148,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, stepRows, humanSize, fileView, when, StepsView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, stepRows, humanSize, fileView, when, StepsView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -169,7 +186,14 @@
         }, [path]);
         return st;
     }
-    const account = (id) => { const u = mmStore && mmStore.getState().entities.users.profiles[id]; return (u && u.username) || id; };
+    const accountListeners = new Set();
+    const account = makeAccounts((id) => mmStore && mmStore.getState().entities.users.profiles[id],
+        (id) => get(`${root()}/api/v4/users/${encodeURIComponent(id)}`), () => accountListeners.forEach((f) => f()));
+    // a view that shows names draws again when a missing profile has arrived
+    function useAccounts() {
+        const [, bump] = React.useState(0);
+        React.useEffect(() => { const f = () => bump((x) => x + 1); accountListeners.add(f); return () => accountListeners.delete(f); }, []);
+    }
 
     function FileBox({name, n, f, open0}) {
         const [open, setOpen] = React.useState(!!open0);
@@ -191,6 +215,7 @@
 
     function PageFor({name}) {
         const theme = useTheme();
+        useAccounts();
         const vs = useGet(name ? `/playbooks/${encodeURIComponent(name)}/versions` : "");
         const [pick, setPick] = React.useState(0);
         const [from, setFrom] = React.useState(0);
@@ -230,6 +255,7 @@
 
     function Rhs() {
         const theme = useTheme();
+        useAccounts();
         const st = useGet("/playbooks");
         const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `/plug/${ID}/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
         return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Shared playbooks"),
@@ -238,10 +264,12 @@
                     h("div", {style: S.muted}, `version ${p.version} · ${account(p.shared_by)} · ${when(p.shared_at)}`))));
     }
 
-    const Icon = () => h("i", {className: "icon icon-clipboard-text-outline", style: {fontSize: 18}});
+    // a glyph that exists in the compass-icons font of Mattermost 12.1.0 (clipboard-text-outline does not)
+    const GLYPH = "icon-book-outline";
+    const Icon = () => h("i", {className: "icon " + GLYPH, style: {fontSize: 18}});
 
     const settings = () => ({
-        uiName: "ai-playbooks", icon: "icon-clipboard-text-outline",
+        uiName: "ai-playbooks", icon: GLYPH,
         sections: [{title: "Theme", settings: [{name: "theme", type: "radio", default: "mattermost", options: [
             {value: "mattermost", text: "Follow the Mattermost theme"}, {value: "playbooks", text: "The plugin's own dark theme"}]}]}],
     });

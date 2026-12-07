@@ -126,7 +126,7 @@ test("inside Mattermost the plugin registers the page route of the share link, t
     const registry = {
         registerCustomRoute: (route, component) => { assert.strictEqual(typeof component, "function"); seen.routes.push(route); seen.page = component; },
         registerRightHandSidebarComponent: () => { seen.rhs++; return {toggleRHSPlugin: {}}; },
-        registerChannelHeaderButtonAction: () => { seen.header++; },
+        registerChannelHeaderButtonAction: (icon) => { seen.header++; seen.icon = icon; },
         registerUserSettings: (s) => { seen.settings = s; },
     };
     got.plugin.initialize(registry, {subscribe: () => { seen.subscribed++; }, dispatch: () => {}, getState: () => ({})});
@@ -149,6 +149,12 @@ test("inside Mattermost the plugin registers the page route of the share link, t
     const radio = seen.settings.sections[0].settings[0];
     assert.strictEqual(radio.name, "theme");
     assert.deepStrictEqual(radio.options.map((o) => o.value), ["mattermost", "playbooks"]);
+    // the glyphs must exist in the compass-icons font of Mattermost 12.1.0 (checked against the server's CSS); a missing one renders 0x0
+    const GLYPHS = ["icon-book-outline", "icon-book", "icon-file-text-outline", "icon-check-circle-outline"];
+    const shown = seen.icon.type().props.className.split(" ").filter((c) => c !== "icon");
+    assert.deepStrictEqual(shown.filter((c) => !GLYPHS.includes(c)), []);
+    assert.ok(shown.length === 1);
+    assert.ok(GLYPHS.includes(seen.settings.icon));
 });
 
 test("the README comes first and is not listed again among the files", () => {
@@ -216,4 +222,29 @@ test("the source gives no server text to href, src, style or an HTML sink", () =
         at = end;
     }
     assert.ok(count > 10, "the scan found the style props: " + count);
+});
+
+test("the page fills the whole main area, not one grid cell", () => {
+    assert.strictEqual(lib.S.page.gridColumn, "1 / -1");
+    assert.strictEqual(lib.S.page.width, "100%");
+});
+
+test("a person who is not in the store yet is fetched once and shown by name afterwards", async () => {
+    const profiles = {u1: {username: "alice"}};
+    const asked = [];
+    let changes = 0;
+    const acc = lib.makeAccounts((id) => profiles[id], (id) => { asked.push(id); return Promise.resolve(id === "u2" ? {username: "builder"} : Promise.reject(new Error("HTTP 404"))); }, () => { changes++; });
+    assert.strictEqual(acc("u1"), "alice");
+    assert.deepStrictEqual(asked, []);                 // known: no request
+    assert.strictEqual(acc("u2"), "u2");               // unknown: the id for now, and a request
+    assert.strictEqual(acc("u2"), "u2");
+    assert.deepStrictEqual(asked, ["u2"]);             // once, not on every draw
+    await new Promise((r) => setTimeout(r, 0));
+    assert.strictEqual(acc("u2"), "builder");
+    assert.strictEqual(changes, 1);                    // the page is asked to draw again
+    assert.strictEqual(acc("u3"), "u3");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.strictEqual(acc("u3"), "u3");               // a failed lookup keeps the id and does not retry
+    assert.strictEqual(acc(""), "");                   // no id: nothing to look up
+    assert.deepStrictEqual(asked, ["u2", "u3"]);
 });

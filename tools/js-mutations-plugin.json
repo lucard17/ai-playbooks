@@ -130,5 +130,53 @@
   "old": "credentials: \"same-origin\"",
   "new": "credentials: \"include\"",
   "why": "the session cookie is sent to other origins"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "gridColumn: \"1 / -1\", ",
+  "new": "",
+  "why": "the page sits in one grid cell of the main area"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "width: \"100%\", height",
+  "new": "height",
+  "why": "the page is not given the full width"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const GLYPH = \"icon-book-outline\";",
+  "new": "const GLYPH = \"icon-clipboard-text-outline\";",
+  "why": "the app-bar glyph is one the server's font lacks"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (u && u.username) return u.username;",
+  "new": "if (false) return u.username;",
+  "why": "a profile in the store is ignored"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "fetchUser(id).then(",
+  "new": "Promise.resolve({}).then(",
+  "why": "a missing profile is never fetched"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!asked.has(id)) {",
+  "new": "if (true) {",
+  "why": "a missing profile is fetched on every draw"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "names[id] = String(p.username); changed();",
+  "new": "names[id] = String(p.username);",
+  "why": "the page is not asked to draw again after a profile arrives"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!id) return \"\";",
+  "new": "",
+  "why": "an empty id is looked up"
  }
 ]
