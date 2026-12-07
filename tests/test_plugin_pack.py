@@ -29,7 +29,8 @@ class PluginPack(unittest.TestCase):
             subprocess.run([os.path.join(PLUGIN, "pack.sh"), stage, out], check=True)
             with tarfile.open(out) as tar:
                 members = {m.name.rstrip("/"): m for m in tar.getmembers()}
-            manifest = json.load(open(os.path.join(PLUGIN, "plugin.json")))
+            with open(os.path.join(PLUGIN, "plugin.json")) as f:
+                manifest = json.load(f)
             pid = manifest["id"]
             self.assertEqual(pid, "ai-playbooks")
             for d in (pid, f"{pid}/server", f"{pid}/server/dist", f"{pid}/webapp"):

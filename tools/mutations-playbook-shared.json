@@ -1,0 +1,86 @@
+[
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if os.path.isabs(where):",
+  "new": "if False:",
+  "why": "a file outside a repository is sent with its absolute path"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if not res.ok:",
+  "new": "if False:",
+  "why": "a refused share is read as an answer"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "or not isinstance(answer.get(\"version\"), int):",
+  "new": ":",
+  "why": "an answer without a version is marked as shared"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if len(keys) > plan_source.MAX_FILES:",
+  "new": "if False:",
+  "why": "too many files are sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if total > plan_source.MAX_BYTES:",
+  "new": "if False:",
+  "why": "too many bytes are sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if data is None:\n                return None, ",
+  "new": "if False:\n                return None, ",
+  "why": "a missing file is sent as nothing"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "where = k.split(\":\", 1)[1]  # the path inside its folder",
+  "new": "where = src[k]",
+  "why": "a file of the case folder goes by its absolute path"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "\"exec\": bool(xbits.get(k))",
+  "new": "\"exec\": False",
+  "why": "the executable bit is lost"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "\"sha256\": hashlib.sha256(data).hexdigest()",
+  "new": "\"sha256\": \"\"",
+  "why": "the content hash is not sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "\"version\": answer[\"version\"]",
+  "new": "\"version\": 0",
+  "why": "the marker names no version"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if not plan_store.valid(name):",
+  "new": "if False:",
+  "why": "a bad name reaches the store and the server"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if page:\n",
+  "new": "if False:\n",
+  "why": "the page link is not printed"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "return None, \"playbook %r does not parse: %s\"",
+  "new": "return {\"text\": text, \"structure\": \"\", \"files\": []}, \"x%r%s\"",
+  "why": "a playbook that does not parse is shared"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if cmd == \"share\" and len(rest) == 1:",
+  "new": "if cmd == \"share\" and len(rest) >= 1:",
+  "why": "share takes more than one name"
+ }
+]
