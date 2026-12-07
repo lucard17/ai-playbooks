@@ -180,7 +180,7 @@ The person's acts are presses on **cards of ai-most's edge** in the plan's threa
   The owner's word on such an install: unsafe a priori, an exception, a conscious risk; agents then run in a sandbox or in docker.
   Stage 2 is therefore **accepted there as a conscious risk**, and is real only on a separate chat server or with agents sandboxed (project ai-sandbox).
   The design claims no more: the edge record protects against a bot writing an agreement and against a bot's own post with buttons, not against a press through the API with a person's token, nor a session with server admin, nor bypassing the guard.
-- **Who may agree on which server:** any account of the personal server that is not a bot (decided 04.12, confirmed 08.12: Decision 5).
+- **Who may agree: the playbook's approvers (Decision 8).** The playbook names the people who may agree to it; a press of anyone else, or of a bot, is refused.
   The work server does not get the plugin before a rule that limits the agreeing accounts (open question 1).
 - **Local check stays.** A step runs on the actor's checkout, so every shared `start` still recomputes the digest from the checkout and refuses, naming the file, when it differs from the server's agreement entries.
   A client that has been modified is outside this guarantee, because the server cannot see what a machine runs; the plugin says so on the page.
@@ -272,7 +272,7 @@ The owner's answers of 07.12.
 4. **One plugin or two (decided 07.12): a separate plugin** next to ai-plan's, with no shared code (option 1 of the owner's answer).
    The reasons are in "Separate plugin or shared" above.
    The skeleton of stage 1 is no longer blocked by this question.
-5. **The decisions of 04.12 stand (confirmed 08.12), with one exception.** Digest v2 for every playbook, with one re-agreement of the playbooks agreed under v1; a shared step does not start while the server is unreachable, and a started one reports when it is back; any account of the personal server may agree.
+5. **The decisions of 04.12 stand (confirmed 08.12), with one exception.** Digest v2 for every playbook, with one re-agreement of the playbooks agreed under v1; a shared step does not start while the server is unreachable, and a started one reports when it is back; any account of the personal server may agree — replaced the same day by the approvers of the playbook (Decision 8).
    The exception: a playbook that repeats on events — a concept with an `autorun:` block (`playbook-autorun`) — is agreed once by its standing agreement, and the values of each new case inside the bounds do not ask for a new agreement.
    An edit of the concept, its includes or its files still withdraws the standing agreement; v2 asks for the standing agreement once more, like any v1 agreement.
 6. **The chat server wakes an actor on another machine and watches `within:` (decided 08.12).** When a mark makes a step ready, the plugin posts into the plan's thread a mention of the step's actor from its own bot; ai-most on the actor's machine turns the mention into an inbox event and wakes the session.
@@ -290,6 +290,12 @@ The owner's answers of 07.12.
    Gone with it: the agreement route of the page, the rule "a browser session with its CSRF header only", the task that checked whether a plugin handler can tell a browser session from a token, and the buttons of the page.
    A person on a phone can now agree: the card is pressed in the app.
    What stays, stated plainly: a press through the API with the person's token is not told from a hand by the edge or by the plugin; that is the conscious risk of Decision 3, real on the personal local install and closed on a separate server, where agents hold no tokens of people.
+
+8. **A playbook names its approvers (decided 08.12, the owner: "the people of the playbook's approvers list, just provide for it").** The playbook carries a list of the people who may agree to it; the list is part of the text, so it is part of what is agreed and of the digest, and a change of it is a new version.
+   The plugin accepts an agreement only from a press by an account on that list; a person who has a step of his own answers that step and does not agree to the whole playbook unless he is on the list.
+   Example: the retire playbook lists the owner; the devops person's press on the agreement card is refused, his press on his own step's card counts.
+   The form of the list in the plan text, and what holds when a playbook has none (proposed: the person the name belongs to), are fixed with the code of stage 2 — a placeholder until then.
+   The local path follows the same list: `/playbook agree` from a person who is not on it is refused.
 
 ## Open questions
 

@@ -67,8 +67,7 @@ What each one never does: the agents never press a card; the devops person does 
 
 ## What the scenarios ask of the rules
 
-- **Who may agree to a playbook:** in scenario 1, the owner only; the devops person answers his own steps.
-  Today's rule "any account of the personal server" (Decision 5) allows the devops person to agree too — to decide.
+- **Who may agree to a playbook:** the people on the playbook's approvers list (Decision 8); in scenario 1 the list holds the owner, so the devops person answers only his own step.
 - **Who may post the agreement card:** the bots of the person the name belongs to (scenario 1, step 1–2).
 - **One press, one agreement:** the record of scenario 1 step 4 cannot be used again for version 2 (scenario 2).
 - **Six agent posts in a row pause a thread** (ai-most's loop limit): scenario 1 has a person's press in the middle; a long plan of agents only would stop — the plans channel goes to ai-most's loop-free channels, or the plan has a person's step.
