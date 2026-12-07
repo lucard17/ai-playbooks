@@ -20,7 +20,7 @@
  {
   "file": "mattermost-plugin/server/api.go",
   "old": "path.Clean(s) != s || ",
-  "new": "",
+  "new": "path.Clean(s) == \"\" || ",
   "why": "a path that is not clean (a/./b, a//b) is accepted"
  },
  {
@@ -50,7 +50,7 @@
  {
   "file": "mattermost-plugin/server/api.go",
   "old": "return appErr == nil && u != nil",
-  "new": "return true",
+  "new": "return (appErr == nil && u != nil) || true",
   "why": "every account counts as known"
  },
  {
@@ -82,12 +82,6 @@
   "old": "|| seen[f.Key] ",
   "new": "",
   "why": "two files under one key are accepted"
- },
- {
-  "file": "mattermost-plugin/server/api.go",
-  "old": "if !p.mayPublish(uid, owner) {",
-  "new": "if false {",
-  "why": "anyone publishes to a name that is owned"
  },
  {
   "file": "mattermost-plugin/server/api.go",
@@ -128,7 +122,7 @@
  {
   "file": "mattermost-plugin/server/store.go",
   "old": "if fa[i] != fb[i] {",
-  "new": "if false {",
+  "new": "if fa[i] != fb[i] && false {",
   "why": "a changed file does not make a new version"
  },
  {
@@ -136,5 +130,23 @@
   "old": "if a.Text != b.Text || len(a.Files) != len(b.Files) {",
   "new": "if len(a.Files) != len(b.Files) {",
   "why": "a changed plan text does not make a new version"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "err == nil && !p.mayPublish(uid, owner) {",
+  "new": "err == nil && false && !p.mayPublish(uid, owner) {",
+  "why": "a refused account stores its copies before it is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "}, func(owner string) bool { return p.mayPublish(uid, owner) })",
+  "new": "}, func(owner string) bool { return true })",
+  "why": "the store lets any account add a version"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif !may(owner) {\n\t\treturn 0, false, ErrForbidden",
+  "new": "\tif false {\n\t\treturn 0, false, ErrForbidden",
+  "why": "the in-memory store ignores a refusal"
  }
 ]

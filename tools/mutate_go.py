@@ -28,36 +28,64 @@ os.makedirs(os.path.join(cache, "go-build"), exist_ok=True)
 os.makedirs(os.path.join(cache, "go-mod"), exist_ok=True)
 
 
-def go_test() -> bool:
-    p = subprocess.run(
-        ["docker", "run", "--rm", "--user", "%d:%d" % (os.getuid(), os.getgid()), "-v", root + "/mattermost-plugin:/src",
-         "-v", cache + ":/cache", "-w", "/src/server", "-e", "HOME=/tmp", "-e", "GOCACHE=/cache/go-build",
-         "-e", "GOMODCACHE=/cache/go-mod", "-e", "CGO_ENABLED=0", image, "go", "test", "-count=1", "./..."],
-        capture_output=True, text=True)
-    return p.returncode == 0
+NO_COMPILE = 77
+TIMEOUT = 900  # seconds for one run of the tests
+
+
+def go_test() -> str:
+    """"green" · "red" (a test failed) · "nocompile" (the code or its tests do not build: a mutation that breaks the build proves
+    nothing about a guard) · "timeout"."""
+    script = "go test -count=1 -run '^$' ./... >/dev/null 2>&1 || exit %d; go test -count=1 ./..." % NO_COMPILE
+    try:
+        p = subprocess.run(
+            ["docker", "run", "--rm", "--user", "%d:%d" % (os.getuid(), os.getgid()), "-v", root + "/mattermost-plugin:/src",
+             "-v", cache + ":/cache", "-w", "/src/server", "-e", "HOME=/tmp", "-e", "GOCACHE=/cache/go-build",
+             "-e", "GOMODCACHE=/cache/go-mod", "-e", "CGO_ENABLED=0", image, "sh", "-c", script],
+            capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return "timeout"
+    return "green" if p.returncode == 0 else "nocompile" if p.returncode == NO_COMPILE else "red"
 
 
 def main() -> int:
     muts = json.load(open(os.path.join(repo, sys.argv[1]) if not os.path.isabs(sys.argv[1]) else sys.argv[1]))
     try:
-        if not go_test():
-            print("BAD  the baseline is red")
+        base = go_test()
+        if base != "green":
+            print("BAD  the baseline is %s" % base)
             return 1
         live = bad = 0
         for m in muts:
-            path = os.path.join(root, m["file"].replace("mattermost-plugin/", "mattermost-plugin/", 1))
+            rel = os.path.normpath(m["file"])
+            if os.path.isabs(rel) or rel.startswith("..") or not rel.startswith("mattermost-plugin" + os.sep):
+                print("BAD  %s: the file must be a relative path inside mattermost-plugin/ (the real tree is never touched)" % m["file"])
+                bad += 1
+                continue
+            path = os.path.join(root, rel)  # a path in the COPY
             src = open(path, encoding="utf-8").read()
             if src.count(m["old"]) != 1:
                 print("BAD  %s: pattern found %d times" % (m["why"], src.count(m["old"])))
                 bad += 1
                 continue
-            open(path, "w", encoding="utf-8").write(src.replace(m["old"], m["new"]))
+            mutated = src.replace(m["old"], m["new"], 1)
+            if mutated == src:
+                print("BAD  %s: the mutation changes nothing" % m["why"])
+                bad += 1
+                continue
+            open(path, "w", encoding="utf-8").write(mutated)
             try:
-                killed = not go_test()
+                result = go_test()
             finally:
                 open(path, "w", encoding="utf-8").write(src)
-            print("%s %s" % ("KILL" if killed else "LIVE", m["why"]), flush=True)
-            live += 0 if killed else 1
+            if result == "nocompile":
+                print("BAD  %s: the mutant does not compile, so no test killed it" % m["why"], flush=True)
+                bad += 1
+            elif result == "timeout":
+                print("BAD  %s: the tests timed out" % m["why"], flush=True)
+                bad += 1
+            else:
+                print("%s %s" % ("KILL" if result == "red" else "LIVE", m["why"]), flush=True)
+                live += 0 if result == "red" else 1
         return 1 if live or bad else 0
     finally:
         shutil.rmtree(root, ignore_errors=True)
