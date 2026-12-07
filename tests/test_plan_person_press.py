@@ -1,0 +1,178 @@
+"""playbook-person-press: a person's step is asked of that person and marked only by their own press."""
+
+import json
+import os
+import unittest
+
+from aipb import bridge
+from aipb import plan as cli
+from aipb import plan_store as ps
+from test_plan import PERSON_IF, PlanWorld, pb
+from aipb import plan_format as pf
+
+
+class PersonPress(PlanWorld):
+    def setUp(self):
+        super().setUp()
+        self.agree()
+        for who, n in (("builder", "1"), ("ai-most", "2")):
+            self.as_(who); pb("start", "delivery", n); pb("done", "delivery", n, "--proof", "ok")
+        self.as_("worker-7")
+        pb("start", "delivery", "3"); pb("done", "delivery", "3", "--proof", "200")
+
+    def two_people(self):
+        self.config({"playbook": {"people": ["alice", "bob"]}}, user=True)
+
+    def oks(self, n=4):
+        return [r for r in ps.journal("delivery") if r.get("ev") == "done" and r.get("step") == n]
+
+    def ask(self):
+        return pb("ask", "delivery", "4")
+
+    def test_the_card_is_addressed_to_the_steps_person_and_asks_who_pressed(self):
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        self.assertEqual(self.ask()[0], 0)
+        self.assertIn("confirm --spec - --timeout 3600 --to alice --json", self.sent())
+
+    def test_the_right_presser_is_recorded(self):
+        self.two_people()
+        self.aimost(0, confirm_json={"id": "c1", "by": "Alice", "user_id": "u1", "record": "r"})
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 0, err)
+        rec = self.oks()
+        self.assertEqual((len(rec), rec[0]["by"], rec[0]["via"]), (1, "Alice", "chat"))
+        self.assertIn("chat: ok from Alice", rec[0]["proof"])
+
+    def test_the_wrong_presser_marks_nothing_and_names_both(self):
+        self.two_people()
+        self.aimost(0, confirm_json={"id": "c1", "by": "bob"})
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 1)
+        self.assertIn("alice", err)
+        self.assertIn("bob", err)
+        self.assertEqual(self.oks(), [])
+        self.assertEqual(cli.load("delivery")[3]["marks"][4], "wait")
+
+    def test_the_owner_pressing_a_persons_card_is_not_the_person(self):
+        self.aimost(0, confirm_json={"id": "c1", "by": "owner-login"})  # one person in the config: still refused
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 1)
+        self.assertIn("owner-login", err)
+        self.assertEqual(self.oks(), [])
+
+    def test_an_unknown_presser_is_accepted_for_the_one_person_of_the_install(self):
+        self.aimost(0, no_json_flag=True, confirm_id="c1")
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 0, err)
+        rec = self.oks()
+        self.assertEqual((len(rec), rec[0]["by"], rec[0]["via"]), (1, "alice", "chat"))
+        # the old ai-most refused the flag before posting; the call was repeated once without it
+        self.assertEqual(self.read(os.path.join(self.tmp, "rejected")).count("--json"), 1)
+        sent = self.sent()
+        self.assertEqual(sent.count("confirm --spec -"), 1)
+        self.assertNotIn("--json", sent)
+        self.assertIn("--to alice", sent)
+
+    def test_an_unknown_presser_with_two_people_is_refused(self):
+        self.two_people()
+        self.aimost(0, no_json_flag=True, confirm_id="c1")
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 1)
+        self.assertIn("this ai-most does not say who pressed; update ai-most", err)
+        self.assertEqual(self.oks(), [])
+
+    def test_a_malformed_answer_is_an_unknown_presser(self):
+        self.two_people()
+        self.aimost(0, confirm_json="{not json")
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 1)
+        self.assertIn("update ai-most", err)
+        self.assertEqual(self.oks(), [])
+
+    def test_a_malformed_answer_with_one_person_is_accepted_as_before(self):
+        self.aimost(0, confirm_json="{not json")
+        self.assertEqual(self.ask()[0], 0)
+        self.assertEqual(self.oks()[0]["by"], "alice")
+
+    def test_a_refused_to_is_a_clear_failure(self):
+        self.aimost(2, stderr="aimost confirm: --to alice: not an allowed confirmer")
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 1)
+        self.assertIn("cannot ask: aimost confirm: --to alice: not an allowed confirmer", err)
+        self.assertEqual(self.oks(), [])
+
+    def test_no_answer_marks_nothing(self):
+        self.aimost(2)
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 1)
+        self.assertIn("no answer in time", err)
+        self.assertEqual(self.oks(), [])
+
+    def test_a_press_of_no_marks_nothing(self):
+        self.aimost(1, confirm_json={"id": "c1", "by": "alice"})
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 1)
+        self.assertIn("declined", err)
+        self.assertEqual(self.oks(), [])
+
+    def test_no_by_a_wrong_presser_marks_nothing(self):
+        self.aimost(1, confirm_json={"id": "c1", "by": "bob"})
+        self.two_people()
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 1)
+        self.assertIn("bob", err)
+
+
+class PersonPressCondition(PlanWorld):
+    def setUp(self):
+        super().setUp()
+        self.config({"playbook": {"people": ["alice", "bob"]}}, user=True)
+        ps.write("ifs", PERSON_IF)
+        ps.append("ifs", {"ev": "approve", "by": "alice", "via": "terminal", "sha": pf.sha(PERSON_IF)})
+        self.as_("builder")
+        pb("start", "ifs", "pre"); pb("done", "ifs", "pre", "--proof", "ls 0")
+
+    def decided(self):
+        return [r for r in ps.journal("ifs") if r.get("ev") == "decide"]
+
+    def test_the_right_presser_decides(self):
+        self.aimost(1, confirm_json={"id": "c1", "by": "alice"})
+        rc, _, err = pb("ask", "ifs", "carried")
+        self.assertEqual(rc, 0, err)
+        rec = self.decided()
+        self.assertEqual((len(rec), rec[0]["value"], rec[0]["by"], rec[0]["via"]), (1, "no", "alice", "chat"))
+        self.assertIn("--to alice", self.sent())
+
+    def test_the_wrong_presser_decides_nothing(self):
+        self.aimost(0, confirm_json={"id": "c1", "by": "bob"})
+        rc, _, err = pb("ask", "ifs", "carried")
+        self.assertEqual(rc, 1)
+        self.assertIn("bob", err)
+        self.assertEqual(self.decided(), [])
+
+    def test_an_unknown_presser_with_two_people_decides_nothing(self):
+        self.aimost(0, no_json_flag=True)
+        rc, _, err = pb("ask", "ifs", "carried")
+        self.assertEqual(rc, 1)
+        self.assertIn("update ai-most", err)
+        self.assertEqual(self.decided(), [])
+
+
+class ConfirmBy(unittest.TestCase):
+    """The adapter: the one place that reads who pressed."""
+
+    class P:
+        def __init__(self, out):
+            self.stdout = out
+
+    def test_reads_by(self):
+        self.assertEqual(bridge.confirm_by(self.P('{"id": "c", "by": "alice"}')), "alice")
+
+    def test_unknown_when_not_said(self):
+        for out in ("", "c1\n", "{not json", "[]", '{"id": "c"}', '{"by": ""}', '{"by": 3}'):
+            self.assertIsNone(bridge.confirm_by(self.P(out)), out)
+        self.assertIsNone(bridge.confirm_by(None))
+
+
+if __name__ == "__main__":
+    unittest.main()
