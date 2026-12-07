@@ -165,13 +165,13 @@ It needs its own pull request, before stage 2.
 - **Who may agree:** only a **person** — an account that is not a bot — in a web or mobile session.
   A personal access token, a bot token and any agent's credential are refused: the plugin looks at the session of the request (the plugin context carries the session id; whether it distinguishes a token session from a browser session is verified in task 2.0a, and stage 2 does not start before the answer is yes).
 - The page is not trusted for content: the playbook, the version and the digest are read from the database, never from the request body.
-- **Precondition: the agreement is only as safe as the isolation of agent sessions (Decision 3).** On the maintainer's machine ai-most has no admin token of its own, but the chat and its edge are local docker containers and the OS user of all agent sessions is in the docker group.
-  Any session can read the edge tokens (`docker inspect`) or run `mmctl --local` (full server admin, able to create a session or token of any user), and all role bots' tokens sit in the same user's configuration files (mode 0600, the same uid).
-  So on this machine the plugin cannot tell the person's agreement from an agent's action by anything an agent can do through the server: `Mattermost-User-Id` is visible, but an agent with admin access can mint a session or token of the person.
-  The page-route-only rule protects against bot tokens, personal tokens and API presses by ordinary tokens; it does not protect against a session with server admin, and the design claims no more.
-  The only protection is the isolation of agent sessions: a separate OS user without docker and without read access to the connection files (project ai-sandbox).
-  That is tracked in the ai-most issue #124 (owner-word-forgery); the owner's decision on it is being taken there.
-  **Stage 2 is gated on the outcome of #124.** The first task of stage 2 checks the admin-token path (task 2.0a).
+- **Precondition: the agreement is only as safe as the isolation of agent sessions (Decision 3, decided 07.12 on ai-most#124).** The rule "the person's acts only from a browser session" holds only where an agent session cannot get server admin.
+  On a **separate chat server** (like the work one) it holds: ai-most trusts only an edge account recognised by id, and the proof of the owner's "yes" is a record by that account, whose key the session does not hold.
+  On the **personal local install** (chat in docker on the same machine, one OS user for the chat and all agent sessions) it does **not** hold against an agent session: any session can read the edge tokens (`docker inspect`) or run `mmctl --local` (full server admin, able to mint a session or token of the person), and all role bots' tokens sit under the same uid.
+  The owner's word on such an install: unsafe a priori, an exception, a conscious risk; agents then run in a sandbox or in docker.
+  Stage 2 is therefore **accepted there as a conscious risk**, and is real only on a separate chat server or with agents sandboxed (project ai-sandbox).
+  The design claims no more: the page-route rule protects against bot tokens, personal tokens and API presses by ordinary tokens, not against a session with server admin, and not against bypassing the guard.
+  Gate: decided 07.12, no longer pending; the first task of stage 2 still checks the cookie-and-CSRF question (task 2.0a).
 - **Who may agree on which server:** any account of the personal server (decided 04.12 for the earlier design, carried; open question 3).
   The work server does not get the plugin before a rule that limits the agreeing accounts (open question 4).
 - **Local check stays.** A step runs on the actor's checkout, so every shared `start` still recomputes the digest from the checkout and refuses, naming the file, when it differs from the server's agreement entries.
@@ -189,7 +189,7 @@ It needs its own pull request, before stage 2.
   The state is the one the CLI verb `/playbook autorun <concept> [off]` writes: `aipb` stays the source of truth, and the plugin gives and withdraws through `aimost api` and the records, with no second store of its own that could disagree.
   The verb stays refused from agent, background and print sessions (`playbook-autorun`, Decision 5); the page does not open another way for them.
   The plan page shows "agreed by autorun" on such runs and the start notices.
-  The same precondition holds: the page-route rule protects against tokens and API presses, not against a session with server admin, and stage 2 is gated on the outcome of ai-most#124 (Decision 3).
+  The same precondition holds (Decision 3): on the personal local install stage 2 is a conscious risk, real only on a separate chat server or with sandboxed agents.
 - **Order of actors:** `check` runs on the server before the Agree link is offered, with the plugin's list of accounts, in addition to the local check against ai-most for the agents.
 
 ## Stage 3 — the marks
@@ -244,12 +244,22 @@ The owner's answers of 07.12.
    A human actor is a Mattermost login, checked only in Mattermost, not in ai-most.
    A session that has no name known to ai-most does not take part in plan execution, and the existing check failure stays.
    The owner asked to think whether sessions without logins should execute a plan at all; decided: they do not.
-3. **The admin token, and what the agreement can promise.** The owner's answer: pass it to ai-most, and the first task of stage 2 checks it.
-   The finding of the ai-most session, verified 07.12 by reading, is in Stage 2 ("Precondition").
-   In short: on this machine any agent session can obtain server admin (docker group, `mmctl --local`, bot tokens under the same uid), so the plugin cannot tell the person's agreement from an agent's by anything an agent can do through the server.
-   The agreement-on-page rule stays, and the design says it protects against tokens and API presses, not against a session with server admin.
-   The real protection is isolation of agent sessions (ai-sandbox), tracked in the ai-most issue #124; stage 2 is gated on its outcome.
-   Stage 1 (read) and stage 3 (marks) are not blocked by it.
+3. **The admin token, and what the agreement can promise (decided 07.12 on ai-most#124, owner's decisions relayed by the ai-most session).** The earlier finding, verified 07.12 by reading: on this machine any agent session can obtain server admin (docker group, `mmctl --local`, bot tokens under the same uid), so the plugin cannot tell the person's agreement from an agent's by anything an agent can do through the server.
+   The owner's decisions:
+   1. The goal of #124 is an install with a **separate chat server**, like the work one.
+      There forging the owner's "yes" is closed: the proof is a record by an edge account whose key the session does not hold.
+      A chat and agents on one machine under one OS user is, by the owner's word, "unsafe a priori, an exception, a conscious risk; agents then run in a sandbox or in docker".
+      ai-most documents it honestly and `setup --check` warns.
+   2. #124 does **not** close bypassing the guard (a command outside the patterns, such as curl to the API; editing the owner's own marks and files).
+      In the threat model that is not protected while the session and the bridge share one OS user; the sandbox project (ai-sandbox) addresses it.
+   3. The edge account is recognised by id (`EDGE_ACCOUNT=<login>` in the connection; setup remembers the id).
+      Only it is trusted, bot or human (on the work server the edge is a bot with system_admin).
+   4. If the chat server is unavailable at a dangerous command, the command is refused (about 5 seconds, with a hint).
+   5. The `done` mark of answers (written by the ai-plan plugin on the work server) stays, but the bridge checks it by asking the plugin on the server (`GET /plugins/<id>/…`), through the same `aimost api` this design asks for; its spec is the ai-most session's next item.
+      Consequence, stated plainly: on the personal local install the rule "the person's acts only from a browser session" does **not** hold against an agent session.
+      Stage 2 is accepted there as a conscious risk, and is real only on a separate chat server or with agents sandboxed.
+      The agreement-on-page rule stays; the design says it protects against tokens and API presses, not against a session with server admin.
+      Stage 1 (read) and stage 3 (marks) are not blocked by it.
 
 ## Open questions
 

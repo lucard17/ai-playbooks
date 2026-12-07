@@ -28,7 +28,7 @@ Three stages, each usable on its own.
 
 Actors are Mattermost accounts: an agent is its ai-most login (role name), a person is her Mattermost login; a name that ai-most does not know still fails `check`, and such a session does not take part in plan execution.
 The transport is the narrow `aimost api` call that ai-most took (stage 1 depends on it).
-Stage 2 is gated on the isolation of agent sessions (ai-most issue #124): on a machine where an agent can get server admin, the page-route rule protects against tokens and API presses, not against that session.
+Stage 2 depends on where agents run (ai-most issue #124, decided 07.12): on a separate chat server the page-route rule holds; on the personal local install, where an agent can get server admin, it protects against tokens and API presses, not against that session, and stage 2 is accepted there as a conscious risk.
 The plugin is a separate plugin of its own (`mattermost-plugin/`, Go server part, plain-JS web part, built in Docker); it shares no code with the ai-plan plugin.
 The first target is the maintainer's personal Mattermost; the work Mattermost comes later, by a separate decision.
 

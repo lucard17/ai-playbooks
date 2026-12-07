@@ -1,7 +1,8 @@
 # Tasks — playbook-mattermost
 
 Code starts only after the maintainer's «yes» on this proposal and design and the answers to the open questions in `design.md`.
-Stage 2 is gated on the outcome of the ai-most issue #124 (isolation of agent sessions), see Decision 3. Each stage is its own pull request series and is usable without the next.
+Stage 2 carries the decision of the ai-most issue #124 taken 07.12 (see Decision 3): real on a separate chat server or with sandboxed agents, a conscious risk on the personal local install.
+Each stage is its own pull request series and is usable without the next.
 
 ## 0. Prerequisites
 - [ ] 0.1 Dependency of stage 1 publication: the one new call in ai-most (`aimost api`, Decision 1; ai-most took it, spec first, the owner reads it, then code; pull request number to follow) exists and is released; `bridge.py` gets its one function and the "no such call" refusal.
@@ -19,7 +20,7 @@ and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared` �
 
 ## 2. Stage 2 — agree in Mattermost
 - [ ] 2.0 Digest v2 in `plan_source` (paths from the repository root; the executable bit and line ends as git reads them), as its own pull request; a test that the same files under two paths digest the same; re-pin the reference digests (open question 3).
-- [ ] 2.0a First task of stage 2, after the outcome of #124: check the admin-token path (Decision 3), and whether a plugin handler learns that a request came from a browser session (cookie and CSRF header) and not from an access token; record the answers in `design.md`, and state in the page and the README that the rule does not protect against a session with server admin.
+- [ ] 2.0a First task of stage 2 (#124 decided 07.12, Decision 3): check whether a plugin handler learns that a request came from a browser session (cookie and CSRF header) and not from an access token; record the answer in `design.md`, and state in the page and the README that the rule does not protect against a session with server admin, and that on a personal install with chat and agents under one OS user stage 2 is a conscious risk.
 - [ ] 2.1 The server's own parse of the plan text (a port of `plan_format` and `plan_blocks`) with vectors for the parser and the step fingerprint; the page shows the steps from it.
 - [ ] 2.2 The agreement route and the page button: person only, browser session with CSRF only, no post button, the content read from the database; the `check` against the plugin's accounts before the button is offered.
 - [ ] 2.3 A changed `share` of an agreed playbook: a new version, the old agreement ended, marks carried by the server-computed fingerprint.

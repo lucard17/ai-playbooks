@@ -70,7 +70,7 @@ For a concept with an `autorun:` block the plugin SHALL show on its page the ful
 The plugin SHALL accept Agree and Withdraw only on the page route, from an account that is not a bot, in a browser session with that session's CSRF header, and SHALL NOT accept them from an access token or a post action; a post SHALL only link to the page.
 The state SHALL be the one the CLI verb writes, through `aimost api` and the records, and the verb SHALL stay refused from agent, background and print sessions.
 The plan page SHALL show "agreed by autorun" on a run started by it and on its start notices.
-The same precondition as for the run agreement holds (ai-most#124).
+The same precondition as for the run agreement holds (ai-most#124, decided 07.12): the rule is real on a separate chat server or with sandboxed agents, and a conscious risk on a personal install with chat and agents under one OS user.The same precondition as for the run agreement holds (ai-most#124).
 
 #### Scenario: the page of a concept
 - **WHEN** a person opens the page of a concept whose `autorun:` block is agreed
