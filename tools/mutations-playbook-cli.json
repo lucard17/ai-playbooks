@@ -115,8 +115,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    return 1 if problems else 0\n\n\ndef new(",
-  "new": "    return 0\n\n\ndef new(",
+  "old": "    return 1 if problems else 0\n\n\ndef _new_autorun(",
+  "new": "    return 0\n\n\ndef _new_autorun(",
   "why": "render passes a plan that fails check"
  },
  {

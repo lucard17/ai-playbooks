@@ -69,7 +69,9 @@ aipb playbook ask <name>            # ask the person for the agreement with a ch
 
 A plan is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [case](docs/glossary.md#case), read in place and agreed together.
 The person agrees in the terminal by typing `/playbook agree <name>` — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
-`aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`).
+A repair that should start by itself (an alert, a failed check) needs no button per run: the person gives a [standing agreement](docs/glossary.md#standing-agreement) to the concept once (`/playbook autorun <concept>`, their own prompt), the concept's `autorun:` block bounds who may start a run, which values it may take and how many runs per period, and a run created by a listed bot inside the bounds is agreed by it.
+Anything outside the bounds stays a draft for the person; an edit of the concept or of the files beside it withdraws the agreement.
+`aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`).
 Before the agreement the check, `show`, the chat button and the terminal answer each name, per actor, what ai-most says about waking it when it is closed.
 
 The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary in `docs/glossary.md`.
@@ -83,7 +85,7 @@ The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary 
 | user configuration | `$XDG_CONFIG_HOME/ai-playbooks/config.json` (default `~/.config/ai-playbooks`) |
 | project configuration | `<project>/.claude/ai-playbooks.json` |
 
-Keys live under `playbook`: `people` (logins of the people who agree), `step_within` (the default time limit of a step), `bridge` (`false` keeps playbooks off the chat), `bot` (the ai-most role that posts when no session speaks), `check_words`.
+Keys live under `playbook`: `people` (logins of the people who agree), `step_within` (the default time limit of a step), `bridge` (`false` keeps playbooks off the chat), `concept_dirs` (where `/playbook autorun <name>` looks for concepts, default `work-plans` in the project), `bot` (the ai-most role that posts when no session speaks), `check_words`.
 
 ### Coming from ai-most-agents
 

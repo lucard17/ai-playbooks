@@ -1,6 +1,6 @@
 """Claude Code hook: `aipb hook prompt` with the hook JSON on stdin (UserPromptSubmit).
 
-The person's `/playbook agree <name> […]` is applied here, from the person's own prompt — a session cannot type it for
+The person's `/playbook agree <name> […]` and `/playbook autorun <concept> [off]` are applied here, from the person's own prompt — a session cannot type it for
 them. The answer goes back as `additionalContext`; the skill tells the session to relay it. Never fails the prompt.
 """
 
