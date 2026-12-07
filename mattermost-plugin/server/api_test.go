@@ -261,7 +261,12 @@ func TestPublishNameOwnership(t *testing.T) {
 	if c := code("alice"); c != http.StatusCreated {
 		t.Fatalf("the owner again: %d", c)
 	}
-	w := e.publish("delivery", "bob", "x")
+	ms := e.p.store.(*MemoryStore)
+	blobs := len(ms.blobs)
+	w := e.publish("delivery", "bob", "x", file("k", "a", "content only bob has"))
+	if len(ms.blobs) != blobs {
+		t.Fatalf("a refused account stored a copy: %d -> %d", blobs, len(ms.blobs))
+	}
 	if !strings.Contains(w.Body.String(), "belongs to another account") {
 		t.Fatalf("the refusal says why: %s", w.Body.String())
 	}
@@ -323,5 +328,21 @@ func TestBadPaths(t *testing.T) {
 		if badPath(good) {
 			t.Errorf("%q refused", good)
 		}
+	}
+}
+
+// raceStore shows the owner as free, as a store does for the account that loses a race to publish a new name.
+type raceStore struct{ *MemoryStore }
+
+func (raceStore) Owner(string) (string, error) { return "", ErrNotFound }
+
+func TestTheStoreRefusesWhatTheEarlyCheckMissed(t *testing.T) {
+	e := newEnv(t)
+	if c := e.publish("delivery", "alice", "plan").Code; c != http.StatusCreated {
+		t.Fatalf("%d", c)
+	}
+	e.p.store = raceStore{e.p.store.(*MemoryStore)}
+	if c := e.publish("delivery", "bob", "other plan").Code; c != http.StatusForbidden {
+		t.Fatalf("the store let bob in: %d", c)
 	}
 }

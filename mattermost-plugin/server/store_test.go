@@ -7,6 +7,8 @@ import (
 	"testing"
 )
 
+func anyone(string) bool { return true }
+
 func TestMemoryStoreVersionsAndBlobs(t *testing.T) {
 	var s Store = NewMemoryStore()
 	if _, err := s.Version("pb", 1); !errors.Is(err, ErrNotFound) {
@@ -17,18 +19,18 @@ func TestMemoryStoreVersionsAndBlobs(t *testing.T) {
 	if b, _ := s.Blob("aa"); string(b) != "one" {
 		t.Fatalf("blob = %q", b)
 	}
-	n1, c1, _ := s.AddVersion(Version{Playbook: "pb", Text: "a"})
-	n2, c2, _ := s.AddVersion(Version{Playbook: "pb", Text: "b"})
-	n3, c3, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", SharedBy: "someone else"})
+	n1, c1, _ := s.AddVersion(Version{Playbook: "pb", Text: "a"}, anyone)
+	n2, c2, _ := s.AddVersion(Version{Playbook: "pb", Text: "b"}, anyone)
+	n3, c3, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", SharedBy: "someone else"}, anyone)
 	if n1 != 1 || n2 != 2 || !c1 || !c2 || n3 != 2 || c3 {
 		t.Fatalf("numbers %d %d %d, created %v %v %v", n1, n2, n3, c1, c2, c3)
 	}
 	f := FileRef{Key: "include:a", Path: "a", SHA256: "aa"}
-	_, c4, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", Files: []FileRef{f}})
+	_, c4, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", Files: []FileRef{f}}, anyone)
 	g := f
 	g.Exec = true
-	_, c5, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", Files: []FileRef{g}})
-	_, c6, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", Files: []FileRef{g}})
+	_, c5, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", Files: []FileRef{g}}, anyone)
+	_, c6, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", Files: []FileRef{g}}, anyone)
 	if !c4 || !c5 || c6 {
 		t.Fatalf("file changes: %v %v %v", c4, c5, c6)
 	}
@@ -121,5 +123,32 @@ func TestPrefixCheckRejectsOtherTables(t *testing.T) {
 	}
 	if bad := checkStatements("CREATE TABLE IF NOT EXISTS aipb_a (x int REFERENCES aipb_b(y)); CREATE INDEX i ON aipb_a (x);"); len(bad) > 0 {
 		t.Fatal(bad)
+	}
+}
+
+func TestMemoryStoreOwnerAndRefusal(t *testing.T) {
+	s := NewMemoryStore()
+	if _, err := s.Owner("pb"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("owner of a free name: %v", err)
+	}
+	only := func(who string) func(string) bool { return func(owner string) bool { return owner == who } }
+	if _, _, err := s.AddVersion(Version{Playbook: "pb", Text: "a", SharedBy: "alice"}, only("alice")); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := s.Owner("pb"); o != "alice" {
+		t.Fatalf("owner %q", o)
+	}
+	if _, _, err := s.AddVersion(Version{Playbook: "pb", Text: "b", SharedBy: "bob"}, only("bob")); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("bob: %v", err)
+	}
+	if vs, _ := s.Versions("pb"); len(vs) != 1 {
+		t.Fatalf("a refused version was stored: %d", len(vs))
+	}
+	// a refusal on a free name claims nothing
+	if _, _, err := s.AddVersion(Version{Playbook: "free", Text: "a", SharedBy: "bob"}, func(string) bool { return false }); !errors.Is(err, ErrForbidden) {
+		t.Fatal(err)
+	}
+	if _, err := s.Owner("free"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a refused first version claimed the name: %v", err)
 	}
 }

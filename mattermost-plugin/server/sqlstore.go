@@ -59,17 +59,16 @@ func loadVersion(q queryer, playbook string, n int) (Version, error) {
 	return v, rows.Err()
 }
 
-func (s *SQLStore) Claim(playbook, by string) (string, error) {
-	if _, err := s.db.Exec("INSERT INTO aipb_playbook (name, created_by, created_at) VALUES ($1, $2, $3) ON CONFLICT (name) DO NOTHING",
-		playbook, by, time.Now().Unix()); err != nil {
-		return "", err
-	}
+func (s *SQLStore) Owner(playbook string) (string, error) {
 	var owner string
 	err := s.db.QueryRow("SELECT created_by FROM aipb_playbook WHERE name = $1", playbook).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
 	return owner, err
 }
 
-func (s *SQLStore) AddVersion(v Version) (int, bool, error) {
+func (s *SQLStore) AddVersion(v Version, may func(owner string) bool) (int, bool, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, false, err
@@ -78,6 +77,18 @@ func (s *SQLStore) AddVersion(v Version) (int, bool, error) {
 	// One writer per playbook: the comparison with the latest version and the insert are one step.
 	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_version:"+v.Playbook); err != nil {
 		return 0, false, err
+	}
+	// The name is claimed in this transaction: it stays claimed only if the first version is stored with it.
+	if _, err := tx.Exec("INSERT INTO aipb_playbook (name, created_by, created_at) VALUES ($1, $2, $3) ON CONFLICT (name) DO NOTHING",
+		v.Playbook, v.SharedBy, time.Now().Unix()); err != nil {
+		return 0, false, err
+	}
+	var owner string
+	if err := tx.QueryRow("SELECT created_by FROM aipb_playbook WHERE name = $1", v.Playbook).Scan(&owner); err != nil {
+		return 0, false, err
+	}
+	if !may(owner) {
+		return 0, false, ErrForbidden // the deferred Rollback also undoes a claim made just now
 	}
 	var latest int
 	if err := tx.QueryRow("SELECT COALESCE(MAX(n), 0) FROM aipb_version WHERE playbook = $1", v.Playbook).Scan(&latest); err != nil {

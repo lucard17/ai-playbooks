@@ -9,6 +9,9 @@ import (
 // ErrNotFound is what a Store returns for a playbook, a version or a blob it does not hold.
 var ErrNotFound = errors.New("not found")
 
+// ErrForbidden is what AddVersion returns when the account may not publish to the name.
+var ErrForbidden = errors.New("forbidden")
+
 // FileRef names one file of a version: its key in the plan, its path, the executable bit and the content by sha256.
 type FileRef struct {
 	Key    string `json:"key"`
@@ -37,13 +40,14 @@ type Store interface {
 	// PutBlob stores content under its sha256; storing it again changes nothing.
 	PutBlob(sha string, data []byte) error
 	Blob(sha string) ([]byte, error)
-	// Claim makes `by` the owner of the playbook name if it has none, and returns the owner either way; two accounts
-	// publishing a new name at the same moment get the same answer.
-	Claim(playbook, by string) (owner string, err error)
+	// Owner is the owner of a playbook name, or ErrNotFound when nobody has published it.
+	Owner(playbook string) (string, error)
 	// AddVersion stores v as the next version of its playbook, unless its text and files equal the latest version: then
-	// nothing is stored and the latest number comes back with created false. v.N is ignored; the check and the write are
-	// one step.
-	AddVersion(v Version) (n int, created bool, err error)
+	// nothing is stored and the latest number comes back with created false. v.N is ignored. The first version of a name
+	// makes v.SharedBy its owner; may is asked with the owner (the new one included) and a false answer stores nothing and
+	// returns ErrForbidden. The claim of the name, the check and the write are one step: a failed first version leaves the
+	// name unclaimed, and two accounts publishing a new name at the same moment end with one owner.
+	AddVersion(v Version, may func(owner string) bool) (n int, created bool, err error)
 	Version(playbook string, n int) (Version, error)
 	// Versions lists the versions of a playbook, oldest first.
 	Versions(playbook string) ([]Version, error)
@@ -102,19 +106,25 @@ func (m *MemoryStore) Blob(sha string) ([]byte, error) {
 	return append([]byte(nil), b...), nil
 }
 
-func (m *MemoryStore) Claim(playbook, by string) (string, error) {
+func (m *MemoryStore) Owner(playbook string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if o, ok := m.owners[playbook]; ok {
 		return o, nil
 	}
-	m.owners[playbook] = by
-	return by, nil
+	return "", ErrNotFound
 }
 
-func (m *MemoryStore) AddVersion(v Version) (int, bool, error) {
+func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	owner, ok := m.owners[v.Playbook]
+	if !ok {
+		owner = v.SharedBy
+	}
+	if !may(owner) {
+		return 0, false, ErrForbidden
+	}
 	vs := m.versions[v.Playbook]
 	v.Files = sortedFiles(v.Files)
 	if len(vs) > 0 && sameContent(vs[len(vs)-1], v) {
@@ -122,6 +132,7 @@ func (m *MemoryStore) AddVersion(v Version) (int, bool, error) {
 	}
 	v.N = len(vs) + 1
 	m.versions[v.Playbook] = append(vs, v)
+	m.owners[v.Playbook] = owner
 	return v.N, true, nil
 }
 

@@ -54,10 +54,10 @@ func TestSQLStoreOnPostgres(t *testing.T) {
 	}
 	f := FileRef{Key: "concept", Path: "c.md", SHA256: hexsha([]byte("one"))}
 	v := Version{Playbook: "pb", Text: "t", TextSHA: "x", Structure: "{}", SharedBy: "u", SharedAt: 5, Files: []FileRef{f}}
-	n1, c1, err := s.AddVersion(v)
-	n2, c2, _ := s.AddVersion(v)
+	n1, c1, err := s.AddVersion(v, anyone)
+	n2, c2, _ := s.AddVersion(v, anyone)
 	v.Text = "t2"
-	n3, c3, _ := s.AddVersion(v)
+	n3, c3, _ := s.AddVersion(v, anyone)
 	if err != nil || n1 != 1 || !c1 || n2 != 1 || c2 || n3 != 2 || !c3 {
 		t.Fatalf("%d %v %d %v %d %v %v", n1, c1, n2, c2, n3, c3, err)
 	}
@@ -88,7 +88,7 @@ func TestSQLStoreConcurrentSameShare(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, c, err := s.AddVersion(Version{Playbook: "race", Text: "same"})
+			_, c, err := s.AddVersion(Version{Playbook: "race", Text: "same"}, anyone)
 			if err != nil {
 				t.Error(err)
 			}
@@ -108,34 +108,59 @@ func TestSQLStoreConcurrentSameShare(t *testing.T) {
 	}
 }
 
-func TestSQLStoreClaimIsAtomic(t *testing.T) {
+func TestSQLStoreOneOwnerWhenTwoPublishAtOnce(t *testing.T) {
 	db := openPG(t)
 	if err := Migrate(db); err != nil {
 		t.Fatal(err)
 	}
 	s := NewSQLStore(db)
 	var wg sync.WaitGroup
-	owners := make(chan string, 8)
+	won := make(chan string, 8)
 	for _, who := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
 		wg.Add(1)
 		go func(who string) {
 			defer wg.Done()
-			o, err := s.Claim("race", who)
-			if err != nil {
+			_, created, err := s.AddVersion(Version{Playbook: "race", Text: "t " + who, SharedBy: who}, func(owner string) bool { return owner == who })
+			if err == nil && created {
+				won <- who
+			} else if err != nil && err != ErrForbidden {
 				t.Error(err)
 			}
-			owners <- o
 		}(who)
 	}
 	wg.Wait()
-	close(owners)
-	first := ""
-	for o := range owners {
-		if first == "" {
-			first = o
-		}
-		if o != first {
-			t.Fatalf("two owners: %q and %q", first, o)
-		}
+	close(won)
+	var winners []string
+	for w := range won {
+		winners = append(winners, w)
+	}
+	owner, _ := s.Owner("race")
+	if len(winners) != 1 || winners[0] != owner {
+		t.Fatalf("winners %v, owner %q", winners, owner)
+	}
+}
+
+func TestSQLStoreFailedFirstVersionLeavesTheNameFree(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	// a file whose copy was never stored breaks the version row's reference: the whole step fails
+	bad := Version{Playbook: "free", Text: "t", SharedBy: "alice", Files: []FileRef{{Key: "k", Path: "p", SHA256: "nocopy"}}}
+	if _, _, err := s.AddVersion(bad, anyone); err == nil {
+		t.Fatal("the version without its copy was stored")
+	}
+	if _, err := s.Owner("free"); err != ErrNotFound {
+		t.Fatalf("the failed first version claimed the name: %v", err)
+	}
+	if _, _, err := s.AddVersion(Version{Playbook: "free", Text: "t", SharedBy: "bob"}, anyone); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := s.Owner("free"); o != "bob" {
+		t.Fatalf("owner %q", o)
+	}
+	if _, _, err := s.AddVersion(Version{Playbook: "free", Text: "t2", SharedBy: "alice"}, func(o string) bool { return o == "alice" }); err != ErrForbidden {
+		t.Fatalf("%v", err)
 	}
 }

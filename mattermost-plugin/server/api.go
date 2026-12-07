@@ -120,14 +120,13 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		refs = append(refs, FileRef{Key: f.Key, Path: f.Path, Exec: f.Exec, SHA256: sha})
 	}
 	// The first account that publishes a name owns it; new versions come from the owner and the owner's bots only. This stops
-	// accidents and name collisions between trusted accounts; it is not a defence against a hostile account.
-	owner, err := p.store.Claim(name, uid)
-	if err != nil {
-		storeErr(w, err)
+	// accidents and name collisions between trusted accounts; it is not a defence against a hostile account. The check here
+	// keeps a refused account from storing copies; the store checks again, in the step that writes the version.
+	if owner, err := p.store.Owner(name); err == nil && !p.mayPublish(uid, owner) {
+		fail(w, http.StatusForbidden, notYours(name))
 		return
-	}
-	if !p.mayPublish(uid, owner) {
-		fail(w, http.StatusForbidden, "the playbook name "+name+" belongs to another account: only its owner and the owner's bots can publish a new version")
+	} else if err != nil && !errors.Is(err, ErrNotFound) {
+		storeErr(w, err)
 		return
 	}
 	for sha, data := range blobs {
@@ -140,7 +139,11 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 	n, created, err := p.store.AddVersion(Version{
 		Playbook: name, Text: req.Text, TextSHA: hex.EncodeToString(tsha[:]), Structure: req.Structure,
 		SharedBy: uid, SharedAt: time.Now().Unix(), Files: refs,
-	})
+	}, func(owner string) bool { return p.mayPublish(uid, owner) })
+	if errors.Is(err, ErrForbidden) {
+		fail(w, http.StatusForbidden, notYours(name))
+		return
+	}
 	if err != nil {
 		storeErr(w, err)
 		return
@@ -150,6 +153,10 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		code = http.StatusCreated
 	}
 	writeJSON(w, code, map[string]any{"playbook": name, "version": n, "created": created, "page": page(name)})
+}
+
+func notYours(name string) string {
+	return "the playbook name " + name + " belongs to another account: only its owner and the owner's bots can publish a new version"
 }
 
 func (p *Plugin) knownAccount(uid string) bool {
