@@ -278,7 +278,7 @@ METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 # what an ai-most without the subcommand says: `aimost: unknown command 'api' (commands: …)` today, an argparse
 # "invalid choice: 'api'" in earlier builds. The text must start the error output: a 5xx that merely quotes it is not
 # an old ai-most
-OLD_AIMOST = re.compile(r"\A\s*aimost: (?:unknown command 'api'|error: .*invalid choice: 'api')")
+OLD_AIMOST = re.compile(r"\s*aimost: (?:unknown command 'api'|error: .*invalid choice: 'api')")
 NO_API = "the shared mode needs a newer ai-most (this one has no `aimost api`)"
 
 
