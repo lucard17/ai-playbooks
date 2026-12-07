@@ -16,6 +16,13 @@ type fakeAPI struct {
 	driver *string
 }
 
+func (f fakeAPI) GetUser(id string) (*model.User, *model.AppError) {
+	if id == "ghost" {
+		return nil, model.NewAppError("GetUser", "app.user.missing", nil, "", http.StatusNotFound)
+	}
+	return &model.User{Id: id}, nil
+}
+
 func (f fakeAPI) GetConfig() *model.Config {
 	c := &model.Config{}
 	c.SqlSettings.DriverName = f.driver
@@ -23,7 +30,10 @@ func (f fakeAPI) GetConfig() *model.Config {
 }
 
 func newPlugin(driver string) *Plugin {
-	return &Plugin{MattermostPlugin: plugin.MattermostPlugin{API: fakeAPI{driver: &driver}}}
+	return &Plugin{
+		MattermostPlugin: plugin.MattermostPlugin{API: fakeAPI{driver: &driver}},
+		openStore:        func() (Store, error) { return NewMemoryStore(), nil },
+	}
 }
 
 func serve(t *testing.T, method, path string, hdr map[string]string) *httptest.ResponseRecorder {
@@ -62,7 +72,7 @@ func TestUnknownRouteAndMethod(t *testing.T) {
 	if w := serve(t, http.MethodGet, "/api/v1/nope", h); w.Code != http.StatusNotFound {
 		t.Fatalf("route: got %d", w.Code)
 	}
-	if w := serve(t, http.MethodPost, "/api/v1/health", h); w.Code != http.StatusNotFound {
+	if w := serve(t, http.MethodPost, "/api/v1/health", h); w.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("method: got %d", w.Code)
 	}
 }

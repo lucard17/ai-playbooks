@@ -14,6 +14,7 @@ run() {
   "$DOCKER" run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -v "$CACHE:/cache" -w /src/server \
     -e HOME=/tmp -e GOCACHE=/cache/go-build -e GOMODCACHE=/cache/go-mod -e CGO_ENABLED=0 "$@"
 }
+test -z "$(run "$IMAGE" gofmt -l .)" || { echo "gofmt: run gofmt -w on server/" >&2; exit 1; }
 run "$IMAGE" go test ./...
 for arch in amd64 arm64; do
   run -e GOOS=linux -e GOARCH="$arch" "$IMAGE" go build -trimpath -o "dist/plugin-linux-$arch" .

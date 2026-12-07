@@ -1,0 +1,244 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func hexsha(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
+
+func file(key, path, content string) map[string]any {
+	return map[string]any{"key": key, "path": path, "exec": false, "sha256": hexsha([]byte(content)), "data": base64.StdEncoding.EncodeToString([]byte(content))}
+}
+
+type env struct {
+	t *testing.T
+	p *Plugin
+}
+
+func newEnv(t *testing.T) *env {
+	p := newPlugin("postgres")
+	if err := p.OnActivate(); err != nil {
+		t.Fatal(err)
+	}
+	return &env{t, p}
+}
+
+func (e *env) do(method, path, user string, body any) *httptest.ResponseRecorder {
+	var rd *bytes.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	} else {
+		rd = bytes.NewReader(nil)
+	}
+	r := httptest.NewRequest(method, path, rd)
+	if user != "" {
+		r.Header.Set("Mattermost-User-Id", user)
+	}
+	w := httptest.NewRecorder()
+	e.p.ServeHTTP(nil, w, r)
+	return w
+}
+
+func (e *env) publish(name, user string, text string, files ...map[string]any) *httptest.ResponseRecorder {
+	if files == nil {
+		files = []map[string]any{}
+	}
+	return e.do("POST", "/api/v1/playbooks/"+name+"/versions", user, map[string]any{"text": text, "structure": "{}", "files": files})
+}
+
+func decode(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		t.Fatalf("not JSON: %s", w.Body.String())
+	}
+	return m
+}
+
+func TestPublishNeedsAKnownAccount(t *testing.T) {
+	e := newEnv(t)
+	if w := e.publish("delivery", "", "plan"); w.Code != http.StatusUnauthorized {
+		t.Fatalf("no header: %d", w.Code)
+	}
+	if w := e.publish("delivery", "ghost", "plan"); w.Code != http.StatusForbidden {
+		t.Fatalf("unknown account: %d", w.Code)
+	}
+	// the identity is the header alone: a user id in the body or the query is ignored
+	r := httptest.NewRequest("POST", "/api/v1/playbooks/delivery/versions?user_id=u1", strings.NewReader(`{"text":"plan","user_id":"u1","shared_by":"u1"}`))
+	w := httptest.NewRecorder()
+	e.p.ServeHTTP(nil, w, r)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("body identity: %d", w.Code)
+	}
+	if names, _ := e.p.store.Playbooks(); len(names) != 0 {
+		t.Fatalf("stored %v", names)
+	}
+}
+
+func TestPublishStoresVersionsAndFilesOnce(t *testing.T) {
+	e := newEnv(t)
+	w := e.publish("delivery", "u1", "plan v1", file("concept", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo"))
+	m := decode(t, w)
+	if w.Code != http.StatusCreated || m["version"] != float64(1) || m["created"] != true {
+		t.Fatalf("first share: %d %v", w.Code, m)
+	}
+	// the same content again: no new version
+	w = e.publish("delivery", "u2", "plan v1", file("concept", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo"))
+	m = decode(t, w)
+	if w.Code != http.StatusOK || m["version"] != float64(1) || m["created"] != false {
+		t.Fatalf("same content: %d %v", w.Code, m)
+	}
+	// a changed script: version 2; the unchanged concept is stored once
+	w = e.publish("delivery", "u1", "plan v1", file("concept", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo 2"))
+	if m = decode(t, w); w.Code != http.StatusCreated || m["version"] != float64(2) {
+		t.Fatalf("changed file: %d %v", w.Code, m)
+	}
+	ms := e.p.store.(*MemoryStore)
+	if len(ms.blobs) != 3 {
+		t.Fatalf("blobs = %d, want 3 (C, echo, echo 2)", len(ms.blobs))
+	}
+	// the earlier version stays readable, with its own script
+	w = e.do("GET", "/api/v1/playbooks/delivery/versions/1/file?key=file:move.sh", "u1", nil)
+	if w.Code != 200 || w.Body.String() != "echo" {
+		t.Fatalf("v1 file: %d %q", w.Code, w.Body.String())
+	}
+	w = e.do("GET", "/api/v1/playbooks/delivery/versions/2/file?key=file:move.sh", "u1", nil)
+	if w.Body.String() != "echo 2" {
+		t.Fatalf("v2 file: %q", w.Body.String())
+	}
+	w = e.do("GET", "/api/v1/playbooks/delivery/versions/2", "u1", nil)
+	if v := decode(t, w); v["shared_by"] != "u1" {
+		t.Fatalf("shared_by comes from the header: %v", v)
+	}
+}
+
+func TestPublishChecksTheInput(t *testing.T) {
+	e := newEnv(t)
+	bad := file("concept", "c.md", "C")
+	bad["sha256"] = hexsha([]byte("other"))
+	abs := file("concept", "/etc/passwd", "C")
+	up := file("concept", "../x", "C")
+	cases := map[string]*httptest.ResponseRecorder{
+		"sha mismatch":  e.publish("d", "u1", "p", bad),
+		"absolute path": e.publish("d", "u1", "p", abs),
+		"parent path":   e.publish("d", "u1", "p", up),
+		"duplicate key": e.publish("d", "u1", "p", file("k", "a", "1"), file("k", "b", "2")),
+		"empty text":    e.publish("d", "u1", "  "),
+		"bad name":      e.publish("Bad_Name", "u1", "p"),
+	}
+	for what, w := range cases {
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", what, w.Code, w.Body.String())
+		}
+	}
+	many := make([]map[string]any, maxFiles+1)
+	for i := range many {
+		many[i] = file("k"+string(rune('a'+i%26))+strings.Repeat("x", i), "f", "x")
+	}
+	if w := e.publish("d", "u1", "p", many...); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("too many files: %d", w.Code)
+	}
+	big := file("k", "f", strings.Repeat("x", maxBytes+1))
+	if w := e.publish("d", "u1", "p", big); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("too many bytes: %d", w.Code)
+	}
+	if names, _ := e.p.store.Playbooks(); len(names) != 0 {
+		t.Fatalf("a refused share stored %v", names)
+	}
+}
+
+func TestReadsNeedAnAccountAndFindThings(t *testing.T) {
+	e := newEnv(t)
+	e.publish("delivery", "u1", "plan", file("concept", "c.md", "C"))
+	if w := e.do("GET", "/api/v1/playbooks", "", nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("list without account: %d", w.Code)
+	}
+	w := e.do("GET", "/api/v1/playbooks", "u9", nil)
+	var list []map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &list)
+	if len(list) != 1 || list[0]["name"] != "delivery" || list[0]["version"] != float64(1) {
+		t.Fatalf("list = %v", list)
+	}
+	for path, want := range map[string]int{
+		"/api/v1/playbooks/none/versions":                      404,
+		"/api/v1/playbooks/delivery/versions/7":                404,
+		"/api/v1/playbooks/delivery/versions/x":                400,
+		"/api/v1/playbooks/delivery/versions/1/file?key=nokey": 404,
+		"/api/v1/playbooks/delivery/diff?from=1":               400,
+	} {
+		if w := e.do("GET", path, "u1", nil); w.Code != want {
+			t.Errorf("%s: %d, want %d", path, w.Code, want)
+		}
+	}
+}
+
+func TestDiffRoute(t *testing.T) {
+	e := newEnv(t)
+	e.publish("d", "u1", "line1\nline2\n", file("file:move.sh", "move.sh", "a\nb\nc\n"), file("concept", "c.md", "same"), file("file:old", "old", "x"))
+	e.publish("d", "u1", "line1\nline2 changed\n", file("file:move.sh", "move.sh", "a\nB\nc\n"), file("concept", "c.md", "same"), file("file:new", "new", "y"))
+	w := e.do("GET", "/api/v1/playbooks/d/diff?from=1&to=2", "u1", nil)
+	var got struct {
+		Text  struct{ Changed bool }
+		Files []fileDiff
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if !got.Text.Changed {
+		t.Fatal("text should differ")
+	}
+	status := map[string]string{}
+	var script fileDiff
+	for _, f := range got.Files {
+		status[f.Key] = f.Status
+		if f.Key == "file:move.sh" {
+			script = f
+		}
+	}
+	want := map[string]string{"concept": "same", "file:move.sh": "changed", "file:new": "added", "file:old": "removed"}
+	for k, v := range want {
+		if status[k] != v {
+			t.Errorf("%s: %q, want %q", k, status[k], v)
+		}
+	}
+	var ops []string
+	for _, d := range script.Diff {
+		ops = append(ops, d.Op+d.Text)
+	}
+	if strings.Join(ops, "|") != " a|-b|+B| c" {
+		t.Fatalf("diff = %v", ops)
+	}
+}
+
+func TestLineDiff(t *testing.T) {
+	d, ok := lineDiff("a\nb\nc\n", "a\nc\nd\n")
+	if !ok {
+		t.Fatal("not ok")
+	}
+	var ops []string
+	for _, l := range d {
+		ops = append(ops, l.Op+l.Text)
+	}
+	if strings.Join(ops, "|") != " a|-b| c|+d" {
+		t.Fatalf("%v", ops)
+	}
+	if d, _ := lineDiff("", "x\n"); len(d) != 1 || d[0].Op != "+" {
+		t.Fatalf("%v", d)
+	}
+	big := strings.Repeat("l\n", 3000)
+	if _, ok := lineDiff(big, big+"x\n"); ok {
+		t.Fatal("a huge diff should be refused")
+	}
+}

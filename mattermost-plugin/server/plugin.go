@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mattermost/mattermost/server/public/plugin"
+	"github.com/mattermost/mattermost/server/public/pluginapi"
 )
 
 // Plugin is the plugin object that Mattermost starts.
@@ -14,17 +15,43 @@ type Plugin struct {
 	plugin.MattermostPlugin
 
 	store Store
+	mux   *http.ServeMux
+
+	// openStore opens the storage at activation; nil means the SQL store on the plugin API's database handle.
+	openStore func() (Store, error)
 }
 
+const pluginID = "ai-playbooks"
+
 // OnActivate refuses a server whose database is not PostgreSQL (the migrations use BYTEA; MySQL is out of scope, design.md
-// Decision 5), then wires the storage. Stage 1 has no write route yet, so the in-memory store is enough; the SQL store on
-// the plugin API's database handle replaces it with the publish route.
+// Decision 5), then opens the storage (the SQL store on the plugin API's database handle) and the routes.
 func (p *Plugin) OnActivate() error {
 	if err := p.checkDriver(); err != nil {
 		return err
 	}
-	p.store = NewMemoryStore()
+	open := p.openStore
+	if open == nil {
+		open = p.openSQLStore
+	}
+	st, err := open()
+	if err != nil {
+		return err
+	}
+	p.store = st
+	p.mux = p.routes()
 	return nil
+}
+
+// openSQLStore takes the server's database handle from the plugin API, applies the migrations and wraps it.
+func (p *Plugin) openSQLStore() (Store, error) {
+	db, err := pluginapi.NewClient(p.API, p.Driver).Store.GetMasterDB()
+	if err != nil {
+		return nil, fmt.Errorf("ai-playbooks: no database handle from the server: %w", err)
+	}
+	if err := Migrate(db); err != nil {
+		return nil, fmt.Errorf("ai-playbooks: migrations: %w", err)
+	}
+	return NewSQLStore(db), nil
 }
 
 func (p *Plugin) checkDriver() error {
@@ -51,12 +78,7 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not authenticated"})
 		return
 	}
-	switch {
-	case r.URL.Path == "/api/v1/health" && r.Method == http.MethodGet:
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	default:
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-	}
+	p.mux.ServeHTTP(w, r)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

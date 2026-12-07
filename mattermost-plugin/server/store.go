@@ -19,13 +19,16 @@ type FileRef struct {
 
 // Version is one share of a playbook: the expanded text and the files it consists of.
 type Version struct {
-	Playbook string    `json:"playbook"`
-	N        int       `json:"n"`
-	Text     string    `json:"text"`
-	TextSHA  string    `json:"text_sha"`
-	SharedBy string    `json:"shared_by"`
-	SharedAt int64     `json:"shared_at"`
-	Files    []FileRef `json:"files"`
+	Playbook string `json:"playbook"`
+	N        int    `json:"n"`
+	Text     string `json:"text"`
+	TextSHA  string `json:"text_sha"`
+	// Structure is the parsed plan as the publisher sent it, kept as text; it only lays out the steps (stage 2 parses
+	// the text itself) and never decides anything.
+	Structure string    `json:"structure"`
+	SharedBy  string    `json:"shared_by"`
+	SharedAt  int64     `json:"shared_at"`
+	Files     []FileRef `json:"files"`
 }
 
 // Store is everything the plugin needs from storage. The production implementation is SQL on the plugin API's database
@@ -34,12 +37,34 @@ type Store interface {
 	// PutBlob stores content under its sha256; storing it again changes nothing.
 	PutBlob(sha string, data []byte) error
 	Blob(sha string) ([]byte, error)
-	// AddVersion stores v as the next version of its playbook and returns its number; v.N is ignored.
-	AddVersion(v Version) (int, error)
+	// AddVersion stores v as the next version of its playbook, unless its text and files equal the latest version: then
+	// nothing is stored and the latest number comes back with created false. v.N is ignored; the check and the write are
+	// one step.
+	AddVersion(v Version) (n int, created bool, err error)
 	Version(playbook string, n int) (Version, error)
 	// Versions lists the versions of a playbook, oldest first.
 	Versions(playbook string) ([]Version, error)
 	Playbooks() ([]string, error)
+}
+
+func sortedFiles(files []FileRef) []FileRef {
+	out := append([]FileRef(nil), files...)
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// sameContent: the text and the files (key, path, executable bit, content) are equal; who shared and when do not count.
+func sameContent(a, b Version) bool {
+	if a.Text != b.Text || len(a.Files) != len(b.Files) {
+		return false
+	}
+	fa, fb := sortedFiles(a.Files), sortedFiles(b.Files)
+	for i := range fa {
+		if fa[i] != fb[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // MemoryStore is the in-memory Store for tests.
@@ -73,13 +98,17 @@ func (m *MemoryStore) Blob(sha string) ([]byte, error) {
 	return append([]byte(nil), b...), nil
 }
 
-func (m *MemoryStore) AddVersion(v Version) (int, error) {
+func (m *MemoryStore) AddVersion(v Version) (int, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	v.N = len(m.versions[v.Playbook]) + 1
-	v.Files = append([]FileRef(nil), v.Files...)
-	m.versions[v.Playbook] = append(m.versions[v.Playbook], v)
-	return v.N, nil
+	vs := m.versions[v.Playbook]
+	v.Files = sortedFiles(v.Files)
+	if len(vs) > 0 && sameContent(vs[len(vs)-1], v) {
+		return len(vs), false, nil
+	}
+	v.N = len(vs) + 1
+	m.versions[v.Playbook] = append(vs, v)
+	return v.N, true, nil
 }
 
 func (m *MemoryStore) Version(playbook string, n int) (Version, error) {

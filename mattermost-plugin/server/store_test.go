@@ -17,16 +17,26 @@ func TestMemoryStoreVersionsAndBlobs(t *testing.T) {
 	if b, _ := s.Blob("aa"); string(b) != "one" {
 		t.Fatalf("blob = %q", b)
 	}
-	n1, _ := s.AddVersion(Version{Playbook: "pb", Text: "a"})
-	n2, _ := s.AddVersion(Version{Playbook: "pb", Text: "b"})
-	if n1 != 1 || n2 != 2 {
-		t.Fatalf("numbers %d %d", n1, n2)
+	n1, c1, _ := s.AddVersion(Version{Playbook: "pb", Text: "a"})
+	n2, c2, _ := s.AddVersion(Version{Playbook: "pb", Text: "b"})
+	n3, c3, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", SharedBy: "someone else"})
+	if n1 != 1 || n2 != 2 || !c1 || !c2 || n3 != 2 || c3 {
+		t.Fatalf("numbers %d %d %d, created %v %v %v", n1, n2, n3, c1, c2, c3)
+	}
+	f := FileRef{Key: "include:a", Path: "a", SHA256: "aa"}
+	_, c4, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", Files: []FileRef{f}})
+	g := f
+	g.Exec = true
+	_, c5, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", Files: []FileRef{g}})
+	_, c6, _ := s.AddVersion(Version{Playbook: "pb", Text: "b", Files: []FileRef{g}})
+	if !c4 || !c5 || c6 {
+		t.Fatalf("file changes: %v %v %v", c4, c5, c6)
 	}
 	if v, _ := s.Version("pb", 1); v.Text != "a" || v.N != 1 {
 		t.Fatalf("version 1 = %+v", v)
 	}
 	vs, _ := s.Versions("pb")
-	if len(vs) != 2 {
+	if len(vs) != 4 {
 		t.Fatalf("versions = %d", len(vs))
 	}
 	if names, _ := s.Playbooks(); len(names) != 1 || names[0] != "pb" {

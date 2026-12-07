@@ -1,8 +1,13 @@
 package main
 
-// Migration is one step of the plugin's own schema. The plugin shares the server's database, so every table carries the
-// prefix aipb_ and a migration never touches a table without it. The runner and the applied-versions table
-// (aipb_migration) come with the SQL store (design.md, Decision 5).
+import (
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// Migration is one step of the plugin's own schema. The plugin shares the server's database (PostgreSQL only), so every
+// table carries the prefix aipb_ and a migration never touches a table without it; Migrate applies the steps.
 type Migration struct {
 	Version int
 	SQL     string
@@ -16,6 +21,7 @@ CREATE TABLE IF NOT EXISTS aipb_version (
 	n         INTEGER NOT NULL,
 	text      TEXT    NOT NULL,
 	text_sha  TEXT    NOT NULL,
+	structure TEXT    NOT NULL DEFAULT '',
 	shared_by TEXT    NOT NULL,
 	shared_at BIGINT  NOT NULL,
 	PRIMARY KEY (playbook, n)
@@ -29,8 +35,41 @@ CREATE TABLE IF NOT EXISTS aipb_version_file (
 	n        INTEGER NOT NULL,
 	key      TEXT    NOT NULL,
 	path     TEXT    NOT NULL,
-	sha256   TEXT    NOT NULL,
+	sha256   TEXT    NOT NULL REFERENCES aipb_blob (sha256),
 	exec     BOOLEAN NOT NULL,
 	PRIMARY KEY (playbook, n, key)
 );`},
+}
+
+// Migrate applies the steps not yet applied, each in its own transaction, and records them in aipb_migration. Two plugin
+// processes starting together are serialised by an advisory lock.
+func Migrate(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('aipb_migration'))"); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("CREATE TABLE IF NOT EXISTS aipb_migration (version INTEGER PRIMARY KEY, applied_at BIGINT NOT NULL)"); err != nil {
+		return err
+	}
+	for _, m := range Migrations {
+		var one int
+		switch err := tx.QueryRow("SELECT 1 FROM aipb_migration WHERE version = $1", m.Version).Scan(&one); err {
+		case nil:
+			continue
+		case sql.ErrNoRows:
+		default:
+			return err
+		}
+		if _, err := tx.Exec(m.SQL); err != nil {
+			return fmt.Errorf("migration %d: %w", m.Version, err)
+		}
+		if _, err := tx.Exec("INSERT INTO aipb_migration (version, applied_at) VALUES ($1, $2)", m.Version, time.Now().Unix()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
