@@ -205,8 +205,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "for chunk in iter(lambda: f.read(CHUNK), b\"\"):",
-  "new": "for chunk in [f.read()]:",
+  "old": "        chunk, binary, carry = f.read(CHUNK), None, b\"\"",
+  "new": "        chunk, binary, carry = f.read(), None, b\"\"",
   "why": "a file is read whole for the hash"
  },
  {

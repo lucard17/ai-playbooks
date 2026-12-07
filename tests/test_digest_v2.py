@@ -62,6 +62,28 @@ class Machine(PlanWorld):
         src = plan_source.case_source(case)[0]
         self.assertEqual(plan_source.files(src)["concept-file:scripts/blob.bin"].split("\t")[0], hashlib.sha256(data).hexdigest())
 
+    def test_a_snapshot_hashes_what_the_streamed_hash_does(self):
+        case = self.clone("snap")
+        bin_path = os.path.join(os.path.dirname(os.path.dirname(case)), "scripts", "blob.bin")
+        with open(bin_path, "wb") as f:
+            f.write(b"\x00a\r\nb\r\n")
+        src = plan_source.case_source(case)[0]
+        blobs, xbits = plan_source.snapshot(src)
+        self.assertEqual(plan_source.files_of(src, blobs, xbits), plan_source.files(src))
+        self.assertTrue(xbits["concept-file:scripts/move.sh"])
+        self.assertTrue(plan_source.files(src)["concept-file:scripts/move.sh"].endswith("\tx"))
+        self.assertEqual(blobs["concept-file:scripts/blob.bin"], b"\x00a\r\nb\r\n")  # a binary file keeps its bytes
+        self.assertEqual(plan_source.git_bytes(b"a\r\nb\r\n"), b"a\nb\n")
+        self.assertEqual(plan_source.git_bytes(b"\x00a\r\n"), b"\x00a\r\n")
+
+    def test_a_crlf_cut_by_a_chunk_edge_is_read_whole(self):
+        data = b"a" * (plan_source.CHUNK - 1) + b"\r\nb\r\n" + b"c" * 10
+        p = os.path.join(self.tmp, "big.txt")
+        with open(p, "wb") as f:
+            f.write(data)
+        want = hashlib.sha256(plan_source.git_bytes(data)).hexdigest()
+        self.assertEqual(plan_source.files({"file:big": p})["file:big"].split("\t")[0], want)
+
     def test_a_v1_agreement_reads_as_not_agreed(self):
         case = self.clone("old")
         self.assertEqual(pb("new", "--case", case)[0], 0)
