@@ -486,6 +486,13 @@ def digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
     return digest_of_entries(entries)
 
 
+def v1_digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
+    """The digest of version 1, which an agreement made before digest v2 is of: no head, a file named by its absolute path. Only
+    to tell such an agreement from an edit — it agrees nothing any more."""
+    return plan_format.sha("".join(
+        ("%s\t%s\n" % (k, shas.get(k))) if k.startswith(BYTE_KEYS) else "%s\t%s\t%s\n" % (k, src[k], shas.get(k)) for k in keys(src)))
+
+
 def snapshot(src: dict) -> Tuple[Dict[str, Optional[bytes]], Dict[str, bool]]:
     """The bytes of every key of the agreement, read once: ({key: bytes | None}, {key: executable}). The autorun path
     checks the bounds on these bytes and records the digest of these same bytes (a file swapped in between is then

@@ -195,6 +195,8 @@ def load(name: str):
     if src and st["agreed"] and not st["current"]:
         from . import plan_source
         st["changed_files"] = plan_source.changed(src, st["agreed"])
+    if st["agreed"] and not st["current"] and shared is None and st["agreed"].get("sha") == plan_store.v1_digest(name, text):
+        st["v1"] = True  # the files are what the person agreed to; only the digest's form has changed
     return text, plan, sha, st
 
 
@@ -271,6 +273,8 @@ def _agreement_line(st: dict) -> str:
             (" (" + why + ")") if why else "")
     if not a:
         return "not agreed (draft) — the person agrees with /playbook agree <name> or aipb playbook ask <name>"
+    if st.get("v1"):
+        return "not agreed: the agreement of %s was agreed under digest v1: agree again (the files are as they were; digest v2 names them differently)" % a.get("t")
     if not st["current"]:
         what = st.get("changed_files") or []
         return "not agreed: %s after the agreement of %s — the person agrees again" % (

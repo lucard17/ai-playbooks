@@ -79,6 +79,13 @@ def digest(name: str, text: str) -> str:
                                            "sha256": hashlib.sha256(plan_source.plan_blob(text)).hexdigest()}])
 
 
+def v1_digest(name: str, text: str) -> str:
+    """What an agreement made before digest v2 is of: the hash of the text, or for a concept + values pair the v1 digest of its files."""
+    from . import plan_source
+    src = source(name)
+    return plan_source.v1_digest(src, plan_source.files(src)) if src else plan_format.sha(text)
+
+
 def read(name: str) -> Tuple[Optional[str], Optional[dict], List[str]]:
     src = source(name)
     if src:

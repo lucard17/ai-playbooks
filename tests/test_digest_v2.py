@@ -92,8 +92,32 @@ class Machine(PlanWorld):
         v1 = plan_format.sha("".join(
             ("%s\t%s\n" % (k, shas[k])) if k.startswith(plan_source.BYTE_KEYS) else "%s\t%s\t%s\n" % (k, src[k], shas[k])
             for k in plan_source.keys(src)))
+        self.assertEqual(plan_source.v1_digest(src, shas), v1)  # the formula of the version that agreed it
         ps.append("app-to-b", {"ev": "approve", "by": "alice", "via": "terminal", "sha": v1})
         self.assertFalse(ps.fold(ps.read("app-to-b")[1], ps.journal("app-to-b"), ps.digest("app-to-b", ""))["current"])
+
+    def test_a_v1_agreement_is_called_by_its_name_not_a_change(self):
+        from aipb import plan
+        case = self.clone("old")
+        self.assertEqual(pb("new", "--case", case)[0], 0)
+        src = plan_source.case_source(case)[0]
+        shas = plan_source.files(src)
+        v1 = plan_source.v1_digest(src, shas)
+        ps.append("app-to-b", {"ev": "approve", "by": "alice", "via": "terminal", "sha": v1})
+        st = plan.load("app-to-b")[3]
+        self.assertIn("agreed under digest v1: agree again", plan._agreement_line(st))
+        self.assertNotIn("changed after the agreement", plan._agreement_line(st))
+        # a file edited since is a change, as ever
+        with open(src["values"], "a") as f:
+            f.write("# edited\n")
+        line = plan._agreement_line(plan.load("app-to-b")[3])
+        self.assertIn("after the agreement of", line)
+        self.assertNotIn("digest v1", line)
+        # a plain playbook: the v1 digest was the hash of the text
+        ps.append("delivery", {"ev": "approve", "by": "alice", "via": "terminal", "sha": plan_format.sha(ps.read("delivery")[0])})
+        self.assertIn("agreed under digest v1: agree again", plan._agreement_line(plan.load("delivery")[3]))
+        ps.write("delivery", ps.read("delivery")[0] + "\nmore\n")
+        self.assertIn("changed after the agreement", plan._agreement_line(plan.load("delivery")[3]))
 
     def test_a_file_outside_a_repository_is_named_for_a_shared_playbook(self):
         src = {"concept": "/nowhere/c.md", "values": os.path.join(self.tmp, "no-repo", "v.env")}
