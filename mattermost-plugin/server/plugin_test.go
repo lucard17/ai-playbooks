@@ -23,6 +23,7 @@ type fakeServer struct {
 	posts    map[string]*model.Post
 	users    map[string]string // id -> login
 	settings map[string]any
+	failing  map[string]bool // logins whose lookup fails the way a busy server's does (a 500, not "no such user")
 }
 
 func newFakeServer() *fakeServer {
@@ -35,6 +36,9 @@ func (f fakeAPI) LoadPluginConfiguration(dest any) error {
 }
 
 func (f fakeAPI) GetUserByUsername(name string) (*model.User, *model.AppError) {
+	if f.srv.failing[name] {
+		return nil, model.NewAppError("GetUserByUsername", "app.user.busy", nil, "", http.StatusInternalServerError)
+	}
 	for id, login := range f.srv.users {
 		if login == name {
 			return &model.User{Id: id, Username: login}, nil

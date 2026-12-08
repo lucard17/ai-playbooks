@@ -69,7 +69,7 @@ func (p *Plugin) confirmerLogins() []string {
 
 // confirmerIDs resolves the Confirmers setting to account ids (what every check compares); set is false while the setting names
 // no one. A login the server does not know refuses every agreement until it is corrected: a typo must not read as "no limit" or
-// quietly drop a person.
+// quietly drop a person; a lookup that fails for another reason is a server error, to be tried again.
 func (p *Plugin) confirmerIDs() (ids map[string]bool, set bool, why *refusal) {
 	logins := p.confirmerLogins()
 	if len(logins) == 0 {
@@ -78,6 +78,9 @@ func (p *Plugin) confirmerIDs() (ids map[string]bool, set bool, why *refusal) {
 	ids = map[string]bool{}
 	for _, l := range logins {
 		u, appErr := p.API.GetUserByUsername(l)
+		if appErr != nil && appErr.StatusCode != http.StatusNotFound { // the server could not say: not a typo, try again
+			return nil, true, refuse(http.StatusServiceUnavailable, "the server could not look up @%s of the plugin setting Confirmers: try again", l)
+		}
 		if appErr != nil || u == nil || !strings.EqualFold(u.Username, l) {
 			return nil, true, refuse(http.StatusForbidden, "the plugin setting Confirmers names @%s, which the server does not know: no agreement is taken until the setting is corrected", l)
 		}
@@ -122,8 +125,27 @@ func cardTitle(name string, version int) string {
 	return fmt.Sprintf("🛡 **Confirm: agree to playbook %s, version %d**\n", name, version)
 }
 
-func cardNamesPlaybook(message, name string, version int) bool {
-	return strings.HasPrefix(message, cardTitle(name, version))
+// cardNamesPlaybook reads the text the edge posts: its first line, `[@person ]…🗂 for @<the bot that asked>` (edgecards._head —
+// who is told and which bot asks), then the template's title on the next line. The head must name the requesting bot of the
+// card's record, and the title must come right after it.
+func cardNamesPlaybook(message, name string, version int, requesterLogin string) bool {
+	head, rest, ok := strings.Cut(message, "\n")
+	if !ok || requesterLogin == "" || !strings.HasPrefix(rest, cardTitle(name, version)) {
+		return false
+	}
+	asks := "🗂 for @" + requesterLogin
+	if head != asks {
+		before, found := strings.CutSuffix(head, " "+asks)
+		if !found {
+			return false
+		}
+		for _, w := range strings.Split(before, " ") { // the people the edge tells, each as @login
+			if len(w) < 2 || w[0] != '@' || strings.ContainsAny(w, "\n\r") {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 var outcomeRe = regexp.MustCompile(`\n\n(?:✅ confirmed|❌ declined) — @\S+\z`)
@@ -309,11 +331,16 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	if block, _ := press["block"].([]any); len(block) != 1 || block[0] != line {
 		return none, refuse(http.StatusForbidden, "the card does not name this playbook, this version and this digest (it names %v; this version is %s)", press["block"], line)
 	}
-	if !cardNamesPlaybook(card.Message, name, n) {
-		return none, refuse(http.StatusForbidden, "the card's title does not name this playbook and this version (it must read %q)", strings.TrimSpace(cardTitle(name, n)))
-	}
 	if p.botOwner(requester) == "" || !p.mayPublish(requester, owner) {
 		return none, refuse(http.StatusForbidden, "the card was not asked for by a bot that may publish %s", name)
+	}
+	asker, appErr := p.API.GetUser(requester)
+	if appErr != nil || asker == nil {
+		return none, refuse(http.StatusServiceUnavailable, "the bot that asked for the card could not be read")
+	}
+	if !cardNamesPlaybook(card.Message, name, n, asker.Username) {
+		return none, refuse(http.StatusForbidden, "the card's title does not name this playbook and this version (the edge's first line must be %q and the next %q)",
+			"🗂 for @"+asker.Username, strings.TrimSpace(cardTitle(name, n)))
 	}
 	presserID := strProp(press, "user_id")
 	presser, appErr := p.API.GetUser(presserID)

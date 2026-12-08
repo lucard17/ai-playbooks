@@ -47,4 +47,6 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
    Put a login that does not exist into the setting: expect every agreement refused with that login named, until it is corrected.
    Clear the setting: expect the `Approvers:` line alone to decide again.
 10. The page and `GET .../agreement` name the confirmers when the setting is set.
-11. The card's first line is `Confirm: agree to playbook <name>, version <n>` (ai-most's template); a card whose title names another playbook or version is refused with "title".
+11. The edge posts the card as two lines: first `[@person ]🗂 for @<the bot that asked>` (the people it tells, then the bot), then `🛡 **Confirm: agree to playbook <name>, version <n>**` (ai-most's template).
+    Look at a real card: both lines must read so.
+    A card whose second line names another playbook or version, or whose first line names another bot than the one that asked for it, is refused with "title".

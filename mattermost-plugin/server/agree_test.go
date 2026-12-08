@@ -55,6 +55,16 @@ type cardOpts struct {
 	block                   string
 	id                      string
 	kind                    string
+	mention                 []string // the people the edge's first line tells (the card's `mention`)
+}
+
+// headed is the text the edge posts: its first line (edgecards._head — who is told, and which bot asks) and then the card.
+func (a *agreeEnv) headed(requester string, mention []string, card string) string {
+	head := ""
+	for _, m := range mention {
+		head += "@" + m + " "
+	}
+	return head + "🗂 for @" + a.srv.users[requester] + "\n" + card
 }
 
 // seenHash is what the edge hashes at press time: the card's text as the presser saw it (written here by hand, not by the plugin's
@@ -77,7 +87,7 @@ func (a *agreeEnv) card(o cardOpts) *model.Post {
 		o.id = "c0ffee01"
 	}
 	if o.text == "" {
-		o.text = "🛡 **Confirm: agree to playbook retire, version " + itoa(a.n) + "**\nRead the plan: /plug/ai-playbooks/retire\n\n**Commands:**\n```\n" + o.block + "\n```"
+		o.text = a.headed(o.requester, o.mention, "🛡 **Confirm: agree to playbook retire, version "+itoa(a.n)+"**\nRead the plan: /plug/ai-playbooks/retire\n\n**Commands:**\n```\n"+o.block+"\n```")
 	}
 	if o.kind == "" {
 		o.kind = "confirm"
@@ -299,20 +309,33 @@ func TestACardABotDrew(t *testing.T) {
 func TestACardWhoseTitleDoesNotNameThePlaybookAndVersionDoesNotAgree(t *testing.T) {
 	a := newAgreeEnv(t)
 	line := "\n\n**Commands:**\n```\n" + a.line + "\n```"
+	head := "🗂 for @alice-builder\n"
 	for name, text := range map[string]string{
-		"another title":    "🛡 **Confirm: tidy the desk**\nRead the plan." + line,
-		"another playbook": "🛡 **Confirm: agree to playbook other, version 1**\nRead the plan." + line,
-		"another version":  "🛡 **Confirm: agree to playbook retire, version 2**\nRead the plan." + line,
-		"no title":         "Read the plan." + line,
-		"the title below":  "Read the plan.\n🛡 **Confirm: agree to playbook retire, version 1**" + line,
+		"another title":                          head + "🛡 **Confirm: tidy the desk**\nRead the plan." + line,
+		"another playbook":                       head + "🛡 **Confirm: agree to playbook other, version 1**\nRead the plan." + line,
+		"another version":                        head + "🛡 **Confirm: agree to playbook retire, version 2**\nRead the plan." + line,
+		"no title":                               head + "Read the plan." + line,
+		"the title below":                        head + "Read the plan.\n🛡 **Confirm: agree to playbook retire, version 1**" + line,
+		"no head line":                           "🛡 **Confirm: agree to playbook retire, version 1**\nRead the plan." + line,
+		"another bot's head":                     "🗂 for @alice-ops\n🛡 **Confirm: agree to playbook retire, version 1**\nRead the plan." + line,
+		"a head that only starts like it":        "🗂 for @alice-builder2\n🛡 **Confirm: agree to playbook retire, version 1**\nRead the plan." + line,
+		"a head with a word before the mentions": "hello @alice 🗂 for @alice-builder\n🛡 **Confirm: agree to playbook retire, version 1**\nRead the plan." + line,
+		"a title two lines down":                 head + "Read the plan.\n🛡 **Confirm: agree to playbook retire, version 1**\n" + line,
+		"a head line twice":                      head + head + "🛡 **Confirm: agree to playbook retire, version 1**\nRead the plan." + line,
 	} {
 		rec := a.press(a.card(cardOpts{text: text}), pressOpts{})
-		a.mustRefuse(a.agree("bot-alice", rec.Id, 1), 403, "title")
-		_ = name
+		w := a.agree("bot-alice", rec.Id, 1)
+		if w.Code != 403 || !strings.Contains(w.Body.String(), "title") {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
+		}
 	}
-	rec := a.press(a.card(cardOpts{}), pressOpts{})
-	if w := a.agree("bot-alice", rec.Id, 1); w.Code != 201 {
-		t.Fatalf("the title as the template draws it: %d %s", w.Code, w.Body.String())
+	// the card as the edge posts it: its head line, with the people it tells before it or none
+	for _, mention := range [][]string{nil, {"alice"}, {"alice", "carol"}} {
+		b := newAgreeEnv(t)
+		rec := b.press(b.card(cardOpts{mention: mention}), pressOpts{})
+		if w := b.agree("bot-alice", rec.Id, 1); w.Code != 201 {
+			t.Fatalf("the card as the edge draws it (mention %v): %d %s", mention, w.Code, w.Body.String())
+		}
 	}
 }
 
@@ -582,5 +605,21 @@ func TestTheAgreementViewNamesTheConfirmers(t *testing.T) {
 	v := decode(t, a.do("GET", "/api/v1/playbooks/retire/agreement", "alice", nil))
 	if c, _ := v["confirmers"].([]any); len(c) != 1 || c[0] != "alice" {
 		t.Fatalf("confirmers: %v", v["confirmers"])
+	}
+}
+
+// A lookup that fails for a reason other than "no such user" is a server error to be tried again, not a typo in the setting.
+func TestAConfirmerLookupThatFailsIsAServerErrorNotAnUnknownLogin(t *testing.T) {
+	a := newAgreeEnv(t)
+	a.srv.settings["Confirmers"] = "alice"
+	a.srv.failing = map[string]bool{"alice": true}
+	rec := a.press(a.card(cardOpts{}), pressOpts{user: "alice"})
+	w := a.agree("bot-alice", rec.Id, 1)
+	if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "does not know") || !strings.Contains(w.Body.String(), "try again") {
+		t.Fatalf("a failing lookup: %d %s", w.Code, w.Body.String())
+	}
+	a.srv.failing = nil // the server is back: the same press agrees
+	if w := a.agree("bot-alice", rec.Id, 1); w.Code != http.StatusCreated {
+		t.Fatalf("after the retry: %d %s", w.Code, w.Body.String())
 	}
 }
