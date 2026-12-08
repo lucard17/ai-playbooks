@@ -42,3 +42,9 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 6. In the terminal type `/playbook agree <name>`: expect a refusal that points to `aipb playbook ask`.
 7. Send the same record id again through `aimost api POST …/versions/<n>/agreement`: expect a refusal "gave an agreement already".
 8. Write down what you saw that differs from the layout of the records in `server/agree.go` (the layout was read from ai-most's code, not from a running edge).
+9. Set the plugin setting "People whose press may agree" (`Confirmers`) to the logins of the people who may agree on this server, and share a playbook whose `Approvers:` line names one more person.
+   Expect: a press by the person who is only on the plan's line is refused with "is not among the confirmers"; a press by a person on both lists agrees.
+   Put a login that does not exist into the setting: expect every agreement refused with that login named, until it is corrected.
+   Clear the setting: expect the `Approvers:` line alone to decide again.
+10. The page and `GET .../agreement` name the confirmers when the setting is set.
+11. The card's first line is `Confirm: agree to playbook <name>, version <n>` (ai-most's template); a card whose title names another playbook or version is refused with "title".

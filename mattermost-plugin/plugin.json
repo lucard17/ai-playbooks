@@ -27,6 +27,13 @@
         "help_text": "The login of the account ai-most's edge posts its cards and press records as (EDGE_ACCOUNT in ai-most). Resolved to an id once; every check compares the id."
       },
       {
+        "key": "Confirmers",
+        "display_name": "People whose press may agree",
+        "type": "text",
+        "default": "",
+        "help_text": "Logins, separated by commas. A press agrees only if the person is on this list and on the playbook's Approvers line (or is the owner of the name). Empty: no limit of the server's own, the Approvers line alone decides. A login the server does not know refuses every agreement until it is corrected."
+      },
+      {
         "key": "PropsPrefix",
         "display_name": "ai-most post-props prefix",
         "type": "text",

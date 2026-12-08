@@ -523,3 +523,64 @@ func TestAnEdgeAccountMadeAgainUnderTheSameLoginIsFound(t *testing.T) {
 		t.Fatalf("the edge made again: %d %s", w.Code, w.Body.String())
 	}
 }
+
+const twoApproversPlan = "# Plan: t\nGoal: g\nApprovers: alice, carol\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n"
+
+// The plugin setting Confirmers is the server's own list of people whose press may agree to anything; a bot that writes an
+// Approvers line cannot widen it.
+func TestConfirmersNarrowTheApprovers(t *testing.T) {
+	a := newAgreeEnv(t)
+	a.share(twoApproversPlan)
+	a.srv.settings["Confirmers"] = "alice"
+	// carol is on the plan's line, a bot wrote it, and the server does not list her
+	a.mustRefuse(a.agree("bot-alice", a.press(a.card(cardOpts{}), pressOpts{user: "carol"}).Id, a.n), 403, "not among the confirmers")
+	// alice is on both
+	if w := a.agree("bot-alice", a.press(a.card(cardOpts{}), pressOpts{user: "alice"}).Id, a.n); w.Code != http.StatusCreated {
+		t.Fatalf("on both lists: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestAConfirmerWhoIsNotAnApproverDoesNotAgree(t *testing.T) {
+	a := newAgreeEnv(t)
+	a.srv.settings["Confirmers"] = "alice, carol" // the plan's line is alice alone
+	a.mustRefuse(a.agree("bot-alice", a.press(a.card(cardOpts{}), pressOpts{user: "carol"}).Id, a.n), 403, "not among the approvers")
+}
+
+func TestWithoutConfirmersThePlansApproversDecideAsBefore(t *testing.T) {
+	a := newAgreeEnv(t)
+	a.share(twoApproversPlan)
+	for _, empty := range []string{"", "  ", " , "} { // a setting with no login in it is no setting
+		c := newAgreeEnv(t)
+		c.share(twoApproversPlan)
+		c.srv.settings["Confirmers"] = empty
+		if w := c.agree("bot-alice", c.press(c.card(cardOpts{}), pressOpts{user: "carol"}).Id, c.n); w.Code != http.StatusCreated {
+			t.Fatalf("setting %q: %d %s", empty, w.Code, w.Body.String())
+		}
+	}
+	if w := a.agree("bot-alice", a.press(a.card(cardOpts{}), pressOpts{user: "carol"}).Id, a.n); w.Code != http.StatusCreated {
+		t.Fatalf("no setting: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestConfirmersAreLoginsWithSpacesAndAtSignsAndAnUnknownOneRefusesEverything(t *testing.T) {
+	a := newAgreeEnv(t)
+	a.share(twoApproversPlan)
+	a.srv.settings["Confirmers"] = " @alice ,@carol, "
+	if w := a.agree("bot-alice", a.press(a.card(cardOpts{}), pressOpts{user: "carol"}).Id, a.n); w.Code != http.StatusCreated {
+		t.Fatalf("a login with an at sign: %d %s", w.Code, w.Body.String())
+	}
+	b := newAgreeEnv(t)
+	b.share(twoApproversPlan)
+	b.srv.settings["Confirmers"] = "alice, ghost"
+	b.mustRefuse(b.agree("bot-alice", b.press(b.card(cardOpts{}), pressOpts{user: "alice"}).Id, b.n), 403, "ghost")
+	b.mustRefuse(b.agree("bot-alice", b.press(b.card(cardOpts{}), pressOpts{user: "alice"}).Id, b.n), 403, "Confirmers")
+}
+
+func TestTheAgreementViewNamesTheConfirmers(t *testing.T) {
+	a := newAgreeEnv(t)
+	a.srv.settings["Confirmers"] = "alice"
+	v := decode(t, a.do("GET", "/api/v1/playbooks/retire/agreement", "alice", nil))
+	if c, _ := v["confirmers"].([]any); len(c) != 1 || c[0] != "alice" {
+		t.Fatalf("confirmers: %v", v["confirmers"])
+	}
+}

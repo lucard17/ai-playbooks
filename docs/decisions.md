@@ -168,3 +168,9 @@ The alternative — the local `start` and `verify` comparing a hash of the text 
 The Python tool builds the text from the same bytes it sends (git's line ends) and refuses a share whose text the server would build differently; the two builders keep equal on `tests/vectors/assemble.json`.
 A playbook that is only a `plan.md` sends it as the file `plan`; the digest line of that key is `plan<TAB>sha256` and it comes first, so the digest of such a playbook is no longer the digest of an empty list.
 White space in the values and in the include lines is ASCII only, in both languages.
+The card must carry the title ai-most's template draws for the action (`Confirm: agree to playbook <name>, version <n>`) as well as the command line; the hash of a pressed card is tested against cards drawn by ai-most's own functions (`tests/vectors/card-text.json`, made once by `tools/gen-card-vector.py`).
+The card is asked for with `--to` naming the playbook's approvers (the owner's login when the server names none); the plugin names them in the agreement answer.
+The plugin setting `Confirmers` is the server's own list of people whose press may agree: a press counts only when the person is on it and on the playbook's `Approvers:` line, compared by account id; an unknown login refuses every agreement, and an empty setting sets no limit.
+Both lists must hold, so a bot that writes `Approvers:` into a plan cannot widen the circle the server's admin drew.
+Not done: the plugin does not check that the card stands in the plan's thread, because the plugin does not know that thread (it is the tool's local record); an agreement still needs the edge's record of a press on a card of a bot that may publish the name.
+The plan text and the files are parsed and read as ASCII in both languages (`src/aipb/ascii_re.py`), and an agreement to a plan the server cannot parse is refused.

@@ -37,6 +37,7 @@ const (
 type settings struct {
 	EdgeAccount string
 	PropsPrefix string
+	Confirmers  string // logins, comma-separated: the people whose press may agree on this server; empty — no limit
 }
 
 func (p *Plugin) settings() settings {
@@ -49,6 +50,40 @@ func (p *Plugin) settings() settings {
 	}
 	c.EdgeAccount = strings.TrimPrefix(strings.TrimSpace(c.EdgeAccount), "@")
 	return c
+}
+
+// confirmerLogins are the logins of the Confirmers setting, trimmed, without an at sign, once each; nil while the setting names
+// no one (then the server sets no limit of its own).
+func (p *Plugin) confirmerLogins() []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, x := range strings.Split(p.settings().Confirmers, ",") {
+		x = strings.TrimPrefix(strings.TrimSpace(x), "@")
+		if k := strings.ToLower(x); x != "" && !seen[k] {
+			seen[k] = true
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// confirmerIDs resolves the Confirmers setting to account ids (what every check compares); set is false while the setting names
+// no one. A login the server does not know refuses every agreement until it is corrected: a typo must not read as "no limit" or
+// quietly drop a person.
+func (p *Plugin) confirmerIDs() (ids map[string]bool, set bool, why *refusal) {
+	logins := p.confirmerLogins()
+	if len(logins) == 0 {
+		return nil, false, nil
+	}
+	ids = map[string]bool{}
+	for _, l := range logins {
+		u, appErr := p.API.GetUserByUsername(l)
+		if appErr != nil || u == nil || !strings.EqualFold(u.Username, l) {
+			return nil, true, refuse(http.StatusForbidden, "the plugin setting Confirmers names @%s, which the server does not know: no agreement is taken until the setting is corrected", l)
+		}
+		ids[u.Id] = true
+	}
+	return ids, true, nil
 }
 
 // edgeID is the id of the edge account named in the settings, "" while none is set or the server does not know it. The login is
@@ -289,6 +324,11 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	if !approvers[strings.ToLower(presser.Username)] {
 		return none, refuse(http.StatusForbidden, "%s is not among the approvers of %s", presser.Username, name)
 	}
+	if ids, set, why := p.confirmerIDs(); why != nil {
+		return none, why
+	} else if set && !ids[presserID] {
+		return none, refuse(http.StatusForbidden, "%s is not among the confirmers of this server (the plugin setting Confirmers): the Approvers line of a plan does not widen it", presser.Username)
+	}
 	thread, appErr := p.API.GetPostThread(cardID)
 	if appErr != nil || thread == nil {
 		return none, refuse(http.StatusServiceUnavailable, "the card's thread could not be read")
@@ -323,6 +363,7 @@ type agreementView struct {
 	Carried   []string   `json:"carried,omitempty"`
 	Changed   []string   `json:"changed,omitempty"`
 	Approvers []string   `json:"approvers"`
+	Confirmers []string  `json:"confirmers,omitempty"` // the plugin setting: who may agree on this server, whatever a plan says
 	Owner     string     `json:"owner"` // the login of the person the name belongs to: whose bots may publish it
 	EdgeSet   bool       `json:"edge_set"`
 }
@@ -358,6 +399,7 @@ func (p *Plugin) agreement(w http.ResponseWriter, r *http.Request) {
 		out.Approvers = append(out.Approvers, a)
 	}
 	sortStrings(out.Approvers)
+	out.Confirmers = p.confirmerLogins()
 	for i := range ags {
 		a := ags[i]
 		switch {
