@@ -343,14 +343,17 @@ def case_name(case_dir: str) -> str:
 
 
 def repo_path(p: str) -> str:
-    """`p` relative to the root of its git repository (how a merge request names it), else as it is."""
+    """`p` relative to the root of its git repository (how a merge request names it), else as it is. git names the real
+    top, so the folder of `p` is resolved first: a path through a symlinked directory is still inside its repository."""
     import subprocess
+    here = os.path.dirname(os.path.abspath(p))
     try:
-        top = subprocess.run(["git", "-C", os.path.dirname(p), "rev-parse", "--show-toplevel"], capture_output=True,
+        top = subprocess.run(["git", "-C", here, "rev-parse", "--show-toplevel"], capture_output=True,
                              text=True, timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         top = ""
-    return os.path.relpath(p, top) if top and os.path.abspath(p).startswith(top + os.sep) else p
+    real = os.path.join(os.path.realpath(here), os.path.basename(p))  # the file itself is not followed
+    return os.path.relpath(real, top) if top and real.startswith(os.path.realpath(top) + os.sep) else p
 
 
 def files(src: dict) -> Dict[str, Optional[str]]:

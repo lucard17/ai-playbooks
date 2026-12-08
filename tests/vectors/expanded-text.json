@@ -1,0 +1,56 @@
+[
+ {
+  "name": "plain",
+  "concept": "# Plan: t\nGoal: g\n",
+  "values": {},
+  "text": "# Plan: t\nGoal: g\n",
+  "sha256": "41bd7b819724f7909f40af2b885d11decd2be4a3cdb304c72489c320e97de7bb"
+ },
+ {
+  "name": "values",
+  "concept": "# Plan: ${WHAT}\nGoal: move ${OLD} to ${NEW}\n",
+  "values": {
+   "WHAT": "move",
+   "OLD": "host-a",
+   "NEW": "host-b"
+  },
+  "text": "# Plan: move\nGoal: move host-a to host-b\n",
+  "sha256": "399f9b2dadc5c5cfab247547d02437717f70c2b7f24951bf3cdb957bc76dfb4b"
+ },
+ {
+  "name": "literal",
+  "concept": "echo $${HOME} and ${X}\n",
+  "values": {
+   "X": "1"
+  },
+  "text": "echo ${HOME} and 1\n",
+  "sha256": "961a1df63eb8e93de0d8656c4fc63ca67f3fbf02297c98deb86151de33524ac3"
+ },
+ {
+  "name": "unicode",
+  "concept": "# Plan: проверка\nGoal: ${G}\n",
+  "values": {
+   "G": "naïve café ✓"
+  },
+  "text": "# Plan: проверка\nGoal: naïve café ✓\n",
+  "sha256": "b3e6d3699c2076aff66376f9340fe51bb2c50a74f9786120d0cfafeac64cd6b3"
+ },
+ {
+  "name": "crlf",
+  "concept": "# Plan: t\r\nGoal: ${G}\r\n",
+  "values": {
+   "G": "x"
+  },
+  "text": "# Plan: t\r\nGoal: x\r\n",
+  "sha256": "be028839d82646c49b683a391b50b99df98d4cc485ebfb4d6ef95c74e5ef535d"
+ },
+ {
+  "name": "no-final-newline",
+  "concept": "Goal: ${G}",
+  "values": {
+   "G": "x"
+  },
+  "text": "Goal: x",
+  "sha256": "6956e89133a4124ddbeee3735e708c088ab624bbf3a1a19058dd36125123bce4"
+ }
+]

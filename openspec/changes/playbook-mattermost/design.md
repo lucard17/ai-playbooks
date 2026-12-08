@@ -133,7 +133,7 @@ This is decided here: stage 1 shows the expanded text with the steps set off; th
 
 The plugin's key-value store has no queries, and ai-plan uses it only for small values.
 The proposal is the plugin's own tables in the server's database through the plugin API's database handle (`Store.GetMasterDB()` of the plugin API client), with the plugin's own migrations: SQL for "what waits for whom" and "the history of one playbook" without another host.
-Whether a plugin may use the handle on the maintainer's server is the first thing task 1.1 verifies; the storage sits behind an interface so that it can be replaced.
+A plugin may use the handle (Decision 9, task 1.1); the storage sits behind an interface so that it can be replaced.
 The personal and the work server have separate databases and share nothing.
 
 Tables (sketch):
@@ -244,6 +244,10 @@ A shared playbook is opt-in: `share` marks it as shared in its folder, and only 
 
 The owner's answers of 07.12.
 
+**Premise (07.12, the owner's words): the plugin is built on the assumption that Mattermost holds only trusted people, whose accounts the owner created.** It does not defend against a hostile Mattermost account.
+What it prevents is accident and collision between trusted people and bots; the rules below say so where it matters.
+Like Decision 3, none of them protects against a session that holds Mattermost server admin.
+
 1. **Transport: yes.** ai-most gets a narrow command, `aimost api <METHOD> /plugins/<id>/…`: a call of a plugin route as the calling role's bot, the token never leaving the bridge, `aipb` never seeing it.
    ai-most took it: short spec first, the owner reads it, then the code; the pull request number is to follow.
    Stage 1 publication depends on it (`tasks.md` 0.1).
@@ -296,6 +300,26 @@ The owner's answers of 07.12.
    Example: the retire playbook lists the owner; the devops person's press on the agreement card is refused, his press on his own step's card counts.
    The form of the list in the plan text, and what holds when a playbook has none (proposed: the person the name belongs to), are fixed with the code of stage 2 — a placeholder until then.
    The local path follows the same list: `/playbook agree` from a person who is not on it is refused.
+9. **Storage: the server's database through the plugin API, behind an interface (spike 1.1, 07.12).** Checked in the source of `github.com/mattermost/mattermost/server/public` v0.6.1 (module `pluginapi`, file `store.go`) and in the version of the local server, Mattermost 12.1.0 (read from the image tag of the maintainer's container; no command was run inside it).
+   - A plugin gets the database handle without any configuration of its own: `pluginapi.Client.Store.GetMasterDB()` returns a `*sql.DB` that goes through the plugin driver, which the server serves over the plugin RPC; `DriverName()` says `postgres` or `mysql`.
+     The handle has existed since server 5.16, below the `min_server_version` of 10.0.0 that this plugin shares with ai-plan.
+   - Only the replica handle is opened by the plugin itself, from `GetUnsanitizedConfig()` (the replica DSN); the plugin never needs the master DSN or the database password, and must not read them.
+   - The handle is the server's own database, not a database of the plugin: the plugin's tables share the schema with the server's.
+     So every table of this plugin is named with the prefix `aipb_`, the migrations are the plugin's own (a table `aipb_migration` with the applied versions), and a migration never touches a table without the prefix.
+   - The plugin key-value store (`KVSet`, `KVGet`, `KVCompareAndSet`, `KVList`) always works and stays the fallback; it has no queries, so listing versions or finding what changed means reading keys by prefix.
+     Decision: the production storage is SQL on `GetMasterDB()` with `aipb_` tables; the key-value store is the second implementation of the same interface, written only if a server refuses the handle.
+     Stage 1 ships the interface, an in-memory implementation for the tests and a migrations stub; the SQL implementation comes with the publish route (task 1.4).
+     Not verified: the handle against a running 12.1.0 server; task 1.4 runs it first against a local server before relying on it.
+     The plugin is PostgreSQL-only (the schema uses `BYTEA`); MySQL is out of scope, and `OnActivate` refuses to start with a clear error when `DriverName()` is not `postgres`.
+
+10. **Who owns a playbook name (decided 07.12).** The first account that publishes a name owns it (table `aipb_playbook`, `created_by`).
+    Every account stands for one person: a person for herself, a bot for the person in its `OwnerId` in Mattermost.
+    A new version of a name comes from any account that stands for the same person as the account that owns the name: the owner, her bots, and, when a bot owns the name, the person who owns that bot and her other bots (decided 07.12: bots of one person may publish to each other's names).
+    Another account, and another person's bot, is refused with 403 and a message that names the reason.
+    The claim and the check are one step in the store, so two accounts publishing a new name at the same moment get one owner.
+    The rule prevents accidents and name collisions between trusted accounts; it is not protection against an attack (see the premise).
+11. **Who may read (decided 07.12).** Any account the server authenticated may read every shared playbook, including the copy of a `values.env`; the plugin adds no check of guests or of deactivated accounts, by the premise.
+    A file is served as `application/octet-stream` with `nosniff`, so a shared script is never rendered by the browser.
 
 ## Open questions
 
@@ -308,4 +332,5 @@ They are ordered by how much they block; each says which stage waits.
    This repository is English only; is the interface English only too, or does it follow the person's Mattermost language?
    Blocks: nothing before the page is polished (stage 1, late).
 3. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
+   Also here: a blob is stored before its version, so a share that fails in between leaves a copy no version names, and nothing limits how often a trusted account may share; cleaning orphan copies and limiting the rate belong to this question.
    Blocks: nothing before the first long-lived shared playbook.

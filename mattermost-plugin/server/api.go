@@ -1,0 +1,373 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"path"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The limits of one share: the same as the local ones (plan_source.MAX_FILES, MAX_BYTES).
+const (
+	maxFiles    = 200
+	maxBytes    = 5 << 20
+	maxTextSize = 1 << 20
+	maxBody     = 2*maxBytes + maxTextSize // base64 makes the files a third bigger; the rest is text, paths and structure
+)
+
+var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+type publishFile struct {
+	Key    string `json:"key"`
+	Path   string `json:"path"`
+	Exec   bool   `json:"exec"`
+	SHA256 string `json:"sha256"`
+	Data   string `json:"data"` // base64 of the bytes
+}
+
+type publishRequest struct {
+	Text      string        `json:"text"`
+	Structure string        `json:"structure"`
+	Files     []publishFile `json:"files"`
+}
+
+func (p *Plugin) routes() *http.ServeMux {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	m.HandleFunc("GET /api/v1/playbooks", p.list)
+	m.HandleFunc("POST /api/v1/playbooks/{name}/versions", p.publish)
+	m.HandleFunc("GET /api/v1/playbooks/{name}/versions", p.versions)
+	m.HandleFunc("GET /api/v1/playbooks/{name}/versions/{n}", p.version)
+	m.HandleFunc("GET /api/v1/playbooks/{name}/versions/{n}/file", p.file)
+	m.HandleFunc("GET /api/v1/playbooks/{name}/diff", p.diff)
+	return m
+}
+
+func fail(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+func storeErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrNotFound) {
+		fail(w, http.StatusNotFound, "not found")
+		return
+	}
+	fail(w, http.StatusInternalServerError, "storage error")
+}
+
+// page is where the person reads the playbook (Mattermost's custom route of the plugin); it is relative to the server.
+func page(name string) string { return "/plug/" + pluginID + "/" + name }
+
+func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	// An account known to the server: a person or a bot (a bot publishes through the token ai-most holds for its role).
+	if p.API == nil || !p.knownAccount(uid) {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	name := r.PathValue("name")
+	if !nameRe.MatchString(name) {
+		fail(w, http.StatusBadRequest, "bad playbook name")
+		return
+	}
+	var req publishRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	if err := dec.Decode(&req); err != nil {
+		fail(w, http.StatusBadRequest, "bad body")
+		return
+	}
+	if strings.TrimSpace(req.Text) == "" || len(req.Text) > maxTextSize {
+		fail(w, http.StatusBadRequest, "the plan text is empty or too long")
+		return
+	}
+	if len(req.Files) > maxFiles {
+		fail(w, http.StatusRequestEntityTooLarge, "too many files")
+		return
+	}
+	refs := make([]FileRef, 0, len(req.Files))
+	blobs := map[string][]byte{}
+	seen := map[string]bool{}
+	total := 0
+	for _, f := range req.Files {
+		data, err := base64.StdEncoding.DecodeString(f.Data)
+		if err != nil || f.Key == "" || len(f.Key) > 1024 || seen[f.Key] || badPath(f.Path) {
+			fail(w, http.StatusBadRequest, "bad file entry")
+			return
+		}
+		seen[f.Key] = true
+		total += len(data)
+		if total > maxBytes {
+			fail(w, http.StatusRequestEntityTooLarge, "too many bytes")
+			return
+		}
+		sum := sha256.Sum256(data) // the server's own hash: a hash sent with the bytes is only checked
+		sha := hex.EncodeToString(sum[:])
+		if f.SHA256 != sha {
+			fail(w, http.StatusBadRequest, "file "+f.Key+": the sha256 does not match its bytes")
+			return
+		}
+		blobs[sha] = data
+		refs = append(refs, FileRef{Key: f.Key, Path: f.Path, Exec: f.Exec, SHA256: sha})
+	}
+	// The first account that publishes a name owns it; new versions come from the owner and the owner's bots only. This stops
+	// accidents and name collisions between trusted accounts; it is not a defence against a hostile account. The check here
+	// keeps a refused account from storing copies; the store checks again, in the step that writes the version.
+	if owner, err := p.store.Owner(name); err == nil && !p.mayPublish(uid, owner) {
+		fail(w, http.StatusForbidden, notYours(name))
+		return
+	} else if err != nil && !errors.Is(err, ErrNotFound) {
+		storeErr(w, err)
+		return
+	}
+	for sha, data := range blobs {
+		if err := p.store.PutBlob(sha, data); err != nil {
+			storeErr(w, err)
+			return
+		}
+	}
+	tsha := sha256.Sum256([]byte(req.Text))
+	n, created, err := p.store.AddVersion(Version{
+		Playbook: name, Text: req.Text, TextSHA: hex.EncodeToString(tsha[:]), Structure: req.Structure,
+		SharedBy: uid, SharedAt: time.Now().Unix(), Files: refs,
+	}, func(owner string) bool { return p.mayPublish(uid, owner) })
+	if errors.Is(err, ErrForbidden) {
+		fail(w, http.StatusForbidden, notYours(name))
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	code := http.StatusOK
+	if created {
+		code = http.StatusCreated
+	}
+	writeJSON(w, code, map[string]any{"playbook": name, "version": n, "created": created, "page": page(name)})
+}
+
+func notYours(name string) string {
+	return "the playbook name " + name + " belongs to another account: only its owner and the owner's bots can publish a new version"
+}
+
+func (p *Plugin) knownAccount(uid string) bool {
+	u, appErr := p.API.GetUser(uid)
+	return appErr == nil && u != nil
+}
+
+// mayPublish: both accounts stand for the same person. A person stands for herself, a bot for the person who owns it, so the
+// owner, her bots, and (when a bot owns the name) she and her other bots may publish; another person's bot may not.
+func (p *Plugin) mayPublish(uid, owner string) bool {
+	return p.principal(uid) == p.principal(owner)
+}
+
+func (p *Plugin) principal(id string) string {
+	if o := p.botOwner(id); o != "" {
+		return o
+	}
+	return id
+}
+
+// botOwner is the owner of a Mattermost bot account, or "" when the account is not a bot.
+func (p *Plugin) botOwner(id string) string {
+	b, appErr := p.API.GetBot(id, false)
+	if appErr != nil || b == nil {
+		return ""
+	}
+	return b.OwnerId
+}
+
+func badPath(s string) bool {
+	return s == "" || strings.HasPrefix(s, "/") || strings.Contains(s, `\`) || path.Clean(s) != s || s == ".." || strings.HasPrefix(s, "../")
+}
+
+func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
+	names, err := p.store.Playbooks()
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	out := []map[string]any{}
+	for _, name := range names {
+		vs, err := p.store.Versions(name)
+		if err != nil || len(vs) == 0 {
+			continue
+		}
+		last := vs[len(vs)-1]
+		out = append(out, map[string]any{"name": name, "version": last.N, "shared_by": last.SharedBy, "shared_at": last.SharedAt, "page": page(name)})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (p *Plugin) versions(w http.ResponseWriter, r *http.Request) {
+	vs, err := p.store.Versions(r.PathValue("name"))
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if len(vs) == 0 {
+		fail(w, http.StatusNotFound, "not found")
+		return
+	}
+	out := make([]map[string]any, len(vs))
+	for i, v := range vs {
+		out[i] = map[string]any{"n": v.N, "text_sha": v.TextSHA, "shared_by": v.SharedBy, "shared_at": v.SharedAt, "files": len(v.Files)}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (p *Plugin) version(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad version")
+		return
+	}
+	v, err := p.store.Version(r.PathValue("name"), n)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	files := make([]FileRef, len(v.Files)) // a copy: the store's own slice is not changed
+	for i, f := range v.Files {
+		f.Size, err = p.store.BlobSize(f.SHA256)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		files[i] = f
+	}
+	v.Files = files
+	writeJSON(w, http.StatusOK, v)
+}
+
+// file serves one copy in full, as bytes; the key is in the query because a key holds slashes and colons.
+func (p *Plugin) file(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		fail(w, http.StatusBadRequest, "bad version")
+		return
+	}
+	v, err := p.store.Version(r.PathValue("name"), n)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	key := r.URL.Query().Get("key")
+	for _, f := range v.Files {
+		if f.Key != key {
+			continue
+		}
+		b, err := p.store.Blob(f.SHA256)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(b)
+		return
+	}
+	fail(w, http.StatusNotFound, "not found")
+}
+
+type fileDiff struct {
+	Key      string     `json:"key"`
+	Path     string     `json:"path"`
+	Status   string     `json:"status"` // same | changed | added | removed
+	Binary   bool       `json:"binary,omitempty"`
+	TooLarge bool       `json:"too_large,omitempty"`
+	ExecFrom bool       `json:"exec_from,omitempty"`
+	ExecTo   bool       `json:"exec_to,omitempty"`
+	Diff     []DiffLine `json:"diff,omitempty"`
+}
+
+// diff compares two versions: the plan text and every file, with the line difference of each changed text.
+func (p *Plugin) diff(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	a, errA := strconv.Atoi(r.URL.Query().Get("from"))
+	b, errB := strconv.Atoi(r.URL.Query().Get("to"))
+	if errA != nil || errB != nil {
+		fail(w, http.StatusBadRequest, "from and to are version numbers")
+		return
+	}
+	va, err := p.store.Version(name, a)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	vb, err := p.store.Version(name, b)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	textDiff := map[string]any{"changed": va.Text != vb.Text}
+	if va.Text != vb.Text {
+		if d, ok := lineDiff(va.Text, vb.Text); ok {
+			textDiff["diff"] = d
+		} else {
+			textDiff["too_large"] = true
+		}
+	}
+	byKey := func(v Version) map[string]FileRef {
+		m := map[string]FileRef{}
+		for _, f := range v.Files {
+			m[f.Key] = f
+		}
+		return m
+	}
+	fa, fb := byKey(va), byKey(vb)
+	keys := map[string]bool{}
+	for k := range fa {
+		keys[k] = true
+	}
+	for k := range fb {
+		keys[k] = true
+	}
+	sorted := make([]string, 0, len(keys))
+	for k := range keys {
+		sorted = append(sorted, k)
+	}
+	sort.Strings(sorted)
+	files := []fileDiff{}
+	for _, k := range sorted {
+		x, hasX := fa[k]
+		y, hasY := fb[k]
+		d := fileDiff{Key: k, Path: y.Path, ExecFrom: x.Exec, ExecTo: y.Exec}
+		switch {
+		case !hasX:
+			d.Status = "added"
+		case !hasY:
+			d.Status, d.Path = "removed", x.Path
+		case x.SHA256 == y.SHA256 && x == y:
+			d.Status = "same"
+		default:
+			d.Status = "changed"
+		}
+		if d.Status == "changed" && x.SHA256 != y.SHA256 {
+			ba, errA := p.store.Blob(x.SHA256)
+			bb, errB := p.store.Blob(y.SHA256)
+			if errA != nil || errB != nil {
+				fail(w, http.StatusInternalServerError, "storage error")
+				return
+			}
+			if !isText(ba) || !isText(bb) {
+				d.Binary = true
+			} else if ld, ok := lineDiff(string(ba), string(bb)); ok {
+				d.Diff = ld
+			} else {
+				d.TooLarge = true
+			}
+		}
+		files = append(files, d)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"from": a, "to": b, "text": textDiff, "files": files})
+}

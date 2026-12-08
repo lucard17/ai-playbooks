@@ -1,0 +1,18 @@
+{
+  "id": "ai-playbooks",
+  "name": "ai-playbooks",
+  "description": "Read an agreed playbook in Mattermost: the plan text, the files, the versions and what changed between them.",
+  "homepage_url": "https://github.com/lucard17/ai-playbooks",
+  "support_url": "https://github.com/lucard17/ai-playbooks/issues",
+  "version": "0.1.0",
+  "min_server_version": "10.0.0",
+  "server": {
+    "executables": {
+      "linux-amd64": "server/dist/plugin-linux-amd64",
+      "linux-arm64": "server/dist/plugin-linux-arm64"
+    }
+  },
+  "webapp": {
+    "bundle_path": "webapp/main.js"
+  }
+}

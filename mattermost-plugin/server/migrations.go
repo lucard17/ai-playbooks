@@ -1,0 +1,81 @@
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// Migration is one step of the plugin's own schema. The plugin shares the server's database (PostgreSQL only), so every
+// table carries the prefix aipb_ and a migration never touches a table without it; Migrate applies the steps.
+type Migration struct {
+	Version int
+	SQL     string
+}
+
+// Migrations lists the steps in order; a step is never edited after release, a change is a new step.
+var Migrations = []Migration{
+	{Version: 1, SQL: `
+CREATE TABLE IF NOT EXISTS aipb_version (
+	playbook  TEXT    NOT NULL,
+	n         INTEGER NOT NULL,
+	text      TEXT    NOT NULL,
+	text_sha  TEXT    NOT NULL,
+	structure TEXT    NOT NULL DEFAULT '',
+	shared_by TEXT    NOT NULL,
+	shared_at BIGINT  NOT NULL,
+	PRIMARY KEY (playbook, n)
+);
+CREATE TABLE IF NOT EXISTS aipb_blob (
+	sha256 TEXT PRIMARY KEY,
+	bytes  BYTEA NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aipb_version_file (
+	playbook TEXT    NOT NULL,
+	n        INTEGER NOT NULL,
+	key      TEXT    NOT NULL,
+	path     TEXT    NOT NULL,
+	sha256   TEXT    NOT NULL REFERENCES aipb_blob (sha256),
+	exec     BOOLEAN NOT NULL,
+	PRIMARY KEY (playbook, n, key)
+);`},
+	{Version: 2, SQL: `
+CREATE TABLE IF NOT EXISTS aipb_playbook (
+	name       TEXT   PRIMARY KEY,
+	created_by TEXT   NOT NULL,
+	created_at BIGINT NOT NULL
+);`},
+}
+
+// Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records
+// them in aipb_migration. Two plugin processes starting together are serialised by an advisory lock.
+func Migrate(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('aipb_migration'))"); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("CREATE TABLE IF NOT EXISTS aipb_migration (version INTEGER PRIMARY KEY, applied_at BIGINT NOT NULL)"); err != nil {
+		return err
+	}
+	for _, m := range Migrations {
+		var one int
+		switch err := tx.QueryRow("SELECT 1 FROM aipb_migration WHERE version = $1", m.Version).Scan(&one); err {
+		case nil:
+			continue
+		case sql.ErrNoRows:
+		default:
+			return err
+		}
+		if _, err := tx.Exec(m.SQL); err != nil {
+			return fmt.Errorf("migration %d: %w", m.Version, err)
+		}
+		if _, err := tx.Exec("INSERT INTO aipb_migration (version, applied_at) VALUES ($1, $2)", m.Version, time.Now().Unix()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

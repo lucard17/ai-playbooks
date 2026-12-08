@@ -5,16 +5,29 @@ Stage 2 carries the decision of the ai-most issue #124 taken 07.12 (see Decision
 Each stage is its own pull request series and is usable without the next.
 
 ## 0. Prerequisites
-- [ ] 0.1 Dependency of stage 1 publication: the one new call in ai-most (`aimost api`, Decision 1; ai-most took it, spec first, the owner reads it, then code; pull request number to follow) exists and is released (live 07.12: ai-most 0.1.36, `ai-playbooks` in the owner's `api-plugins`); `bridge.py` gets its one function and the "no such call" refusal.
+- [x] 0.1 Dependency of stage 1 publication: the one new call in ai-most (`aimost api`, Decision 1; ai-most took it, spec first, the owner reads it, then code; pull request number to follow) exists and is released (live 07.12: ai-most 0.1.36, `ai-playbooks` in the owner's `api-plugins`); `bridge.py` gets its one function and the "no such call" refusal.
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k bridge`, red before 0.1 and green after it.
+Done 07.12: `bridge.api` (kinds ok, client, server, refused, usage, old, none) with 10 tests in `tests/test_bridge.py` (`-k Api`) on an extended fake, and 10 mutations in `tools/mutations-playbook-bridge.json`, all killed.
 
 ## 1. Stage 1 — read the plan in Mattermost
-- [ ] 1.1 Spike: the plugin may use the server's database handle on the maintainer's Mattermost; record the answer in `design.md`.
-- [ ] 1.2 `mattermost-plugin/` skeleton: `plugin.json`, the Go server module, `webapp/main.js` in plain JavaScript, the tables and migrations, the storage interface.
-- [ ] 1.3 The Docker build: a pinned Go image runs the tests and builds `linux-amd64` and `linux-arm64`, then the tarball with an entry for every directory; no Go on the host.
-- [ ] 1.4 The publish route and `aipb playbook share`: expanded text, structure, files by content; versions; the shared marker in the playbook folder.
-- [ ] 1.5 The page and the right-hand panel: README, steps, files in full, versions, the line diff; the Mattermost theme with the variable names of ai-plan; the personal dark-theme preference.
+- [x] 1.1 Spike: the plugin may use the server's database handle on the maintainer's Mattermost; record the answer in `design.md` (Decision 9: yes, `Store.GetMasterDB()`, tables prefixed `aipb_`; read from the plugin API source of v0.6.1, not run against a live 12.1.0 server).
+- [x] 1.2 `mattermost-plugin/` skeleton: `plugin.json`, the Go server module, `webapp/main.js` in plain JavaScript, the tables and migrations, the storage interface.
+  The tables are a migrations stub; the SQL store comes with 1.4. Health route and storage tests: `go test ./...`
+  in Docker, green.
+- [x] 1.3 The Docker build: a pinned Go image runs the tests and builds `linux-amd64` and `linux-arm64`, then the tarball with an entry for every directory; no Go on the host.
+  `mattermost-plugin/build.sh` (image `golang:1.26.10-bookworm` by digest) and `pack.sh`; `tests/test_plugin_pack.py` checks the directory entries.
+  Built and listed 07.12: four directory entries, two binaries, the manifest and `webapp/main.js`.
+- [x] 1.4 The publish route and `aipb playbook share`: expanded text, structure, files by content; versions; the shared marker in the playbook folder.
+  Done 07.12: the routes `POST /api/v1/playbooks/<name>/versions` (publish; an account the server knows, identity from `Mattermost-User-Id` only) and the reads (list, versions, one version, a file in full, a diff), the PostgreSQL store with migrations behind the storage interface (`mattermost-plugin/pgtest.sh` runs it against a throw-away PostgreSQL in Docker), `aipb playbook share` (`src/aipb/plan_share.py`, marker `shared.json`), 18 tests in `tests/test_plan_share.py`, 14 mutations in `tools/mutations-playbook-shared.json`, all killed.
+  The owner of a name and the read rule (Decisions 6 and 7) are in the same routes (`TestPublishNameOwnership`, `TestPublishPersonForTheirOwnBotName`), and the guards of the Go side are checked by `tools/mutate_go.py tools/go-mutations-plugin.json`, all killed.
+  Not yet run against a live Mattermost: the plugin is not installed on the maintainer's server.
+- [x] 1.5 The page and the right-hand panel: README, steps, files in full, versions, the line diff; the Mattermost theme with the variable names of ai-plan; the personal dark-theme preference.
+  Done 07.12: `mattermost-plugin/webapp/main.js` registers the page at `/plug/ai-playbooks/<name>` (the address the share link returns), the right-hand panel, the channel header button and the personal theme preference; it reads only the plugin's read routes with the session and puts every server text in as a React child, never as markup; no Agree and no marks.
+  The line difference is the server's (`GET .../diff`).
+  12 Node tests (`mattermost-plugin/jstest.sh`, Node in a pinned Docker image) and 16 mutations (`tools/mutate_js.py tools/js-mutations-plugin.json`), all killed.
 - [ ] 1.6 Tests: the vectors for the expanded text (the digest vectors come with stage 2) (`tests/vectors/`, run by Python and Go), the storage of copies once per content, the page against a local Mattermost.
+  Done so far: the vectors of the expanded text (`tests/vectors/expanded-text.json`, run by `tests/test_vectors.py` and by `TestExpandedTextVectors` in Go), the copy stored once per content (`TestPublishStoresVersionsAndFilesOnce`).
+  Open: the page against a local Mattermost, by the owner, with `mattermost-plugin/manual-check.md`.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...`
 and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared` — red before the group, green after.
 
