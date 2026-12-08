@@ -307,12 +307,6 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "if p.edgeLogin == login && p.edgeUID != \"\" {",
-  "new": "if p.edgeUID != \"\" {",
-  "why": "the edge is not looked up again when its setting changes"
- },
- {
-  "file": "mattermost-plugin/server/agree.go",
   "old": "if fp, ok := was[num]; ok && fp == Fingerprint(s) {",
   "new": "if _, ok := was[num]; ok {",
   "why": "a changed step is carried"
@@ -416,7 +410,7 @@
  {
   "file": "mattermost-plugin/server/api.go",
   "old": "if made != req.Text {",
-  "new": "if false {",
+  "new": "if made != req.Text && false {",
   "why": "a text the stored files do not make is taken"
  },
  {
@@ -440,13 +434,13 @@
  {
   "file": "mattermost-plugin/server/agree.go",
   "old": "} else if set && !ids[presserID] {",
-  "new": "} else if false {",
+  "new": "} else if false && set && !ids[presserID] {",
   "why": "a person outside Confirmers agrees"
  },
  {
   "file": "mattermost-plugin/server/agree.go",
   "old": "if appErr != nil || u == nil || !strings.EqualFold(u.Username, l) {",
-  "new": "if false {",
+  "new": "if false && (appErr != nil || u == nil || !strings.EqualFold(u.Username, l)) {",
   "why": "an unknown login in Confirmers reads as no one"
  },
  {
@@ -476,8 +470,8 @@
  {
   "file": "mattermost-plugin/server/assemble.go",
   "old": "b, found := includes[path.Clean(rel)]",
-  "new": "b, found := includes[rel]",
-  "why": "an include path is not cleaned before the lookup"
+  "new": "b, found := includes[path.Base(rel)]",
+  "why": "an include is looked up by its file name only"
  },
  {
   "file": "mattermost-plugin/server/assemble.go",

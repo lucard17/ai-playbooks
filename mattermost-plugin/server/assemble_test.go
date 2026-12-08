@@ -83,7 +83,13 @@ func TestPublishOfAPlanOnlyPlaybookKeepsThePlanInTheDigest(t *testing.T) {
 		t.Fatalf("a plan with a script beside it: %d", w.Code)
 	}
 	if w := e.share("solo5", "u1", plainPlan, file("plan", "plan.md", plainPlan), file("concept", "c.md", plainPlan), file("values", "v.env", "")); w.Code != http.StatusBadRequest {
+		t.Fatalf("a plan and a concept with its values at once: %d", w.Code)
+	}
+	if w := e.share("solo6", "u1", plainPlan, file("plan", "plan.md", plainPlan), file("concept", "c.md", plainPlan)); w.Code != http.StatusBadRequest {
 		t.Fatalf("a plan and a concept at once: %d", w.Code)
+	}
+	if w := e.share("solo7", "u1", plainPlan, file("plan", "plan.md", plainPlan), file("values", "v.env", "")); w.Code != http.StatusBadRequest {
+		t.Fatalf("a plan and values at once: %d", w.Code)
 	}
 }
 

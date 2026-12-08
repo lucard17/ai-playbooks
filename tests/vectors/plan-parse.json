@@ -1216,5 +1216,14 @@
   "fingerprints": {
    "1": "8968d34555575e24db666bf3af59a4e2a0208224773579dd0eb615e96cff20bd"
   }
+ },
+ {
+  "name": "no-break-space-after-a-row",
+  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop | \n",
+  "errors": [
+   "a row with 7 cells instead of 6: | 1 | a | alice | | 1 | stop | ",
+   "the step table has no steps"
+  ],
+  "plan": null
  }
 ]

@@ -170,5 +170,14 @@
   "includes": {},
   "text": "a 1\u000bB=2\n",
   "ok": true
+ },
+ {
+  "name": "a-value-named-plan-is-refused-and-the-name-wins",
+  "plan": "app",
+  "concept": "a ${PLAN}\n",
+  "values": "PLAN=x\n",
+  "includes": {},
+  "text": "a app\n",
+  "ok": false
  }
 ]
