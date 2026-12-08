@@ -286,5 +286,65 @@
   "old": "    return float((cfg.get(\"playbook\") or {}).get(\"ask_timeout\") or 3600)",
   "new": "    return 3600.0",
   "why": "the configured ask timeout is not passed on"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    card_key = plan_cards.open_card(name, \"agree\", sha, _clock.now() + t, to)  # ai-most closes the card at t",
+  "new": "    card_key = None  # ai-most closes the card at t",
+  "why": "the shared agreement card is never registered: no hourly reminder"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    t = plan_cards.card_timeout(cfg)\n    card_key",
+  "new": "    t = plan.ask_timeout(cfg)\n    card_key",
+  "why": "the shared agreement card is given the one-hour ask window instead of the card window"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "        plan_cards.close_card(name, card_key)",
+  "new": "        pass",
+  "why": "a shared agreement card stays registered after its ask ended"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if p.returncode in (0, 1) and isinstance(by, str)",
+  "new": "    if p.returncode == 1 and isinstance(by, str)",
+  "why": "a yes of a non-approver is sent to the plugin"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if p.returncode in (0, 1) and isinstance(by, str)",
+  "new": "    if p.returncode == 0 and isinstance(by, str)",
+  "why": "a no of a non-approver is not told to the thread"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "by.lower() not in {a.lower() for a in to}",
+  "new": "by not in to",
+  "why": "an approver whose login differs in case is taken for a stranger"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "        bridge.post(cfg, \"playbook %s: the agreement card was pressed by",
+  "new": "        (lambda *a, **k: None)(cfg, \"playbook %s: the agreement card was pressed by",
+  "why": "the thread is not told that a non-approver pressed"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "NEUTRAL_HYPHEN * len(m.group(1))",
+  "new": "NEUTRAL_HYPHEN + m.group(1)[1:]",
+  "why": "the second hyphen of a long flag stays, so a one-letter long flag still reads as a flag"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "(-{1,2})(?=[a-zA-Z])",
+  "new": "(-)(?=[a-zA-Z])",
+  "why": "a long flag is neutralised on its first hyphen only"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    t = _FLAG.sub(lambda m: NEUTRAL_HYPHEN * len(m.group(1)), t)  # last: the words put in above may start a flag too",
+  "new": "    t = t  # last: the words put in above may start a flag too",
+  "why": "a flag is never neutralised"
  }
 ]

@@ -75,6 +75,7 @@ The plugin SHALL accept an agreement only from a bot that may publish the playbo
 The record and the pressed card SHALL be posts of the edge account, recognised by its id from the plugin's settings, and not deleted; the record SHALL name that card, with `kind` `confirm` and `answer` `yes`, and no `no` on the same card by an allowed account SHALL come before it.
 The card's text SHALL hash to the record's `hash`, and the record's command block SHALL be exactly the line the plugin builds from its own database for this playbook, this version and the digest of its stored copies.
 The card's requester SHALL be a bot that may publish this playbook; the presser SHALL be an account that is not a bot and is on the playbook's approvers list.
+The record SHALL be either a post of the edge account (its id) or an entry of the list `aimost_presses` in the props of a card of the edge account (its id `<card post id>:<n>`, n from 1, written without a sign or a leading zero), which SHALL name the card it sits in; both SHALL be checked alike.
 A record SHALL give at most one agreement.
 The page SHALL carry no button that decides; a card SHALL link to the page.
 The plugin SHALL NOT claim protection against a press through the API with a person's token nor against a session that holds Mattermost server admin, and its documentation SHALL say so.
@@ -84,6 +85,11 @@ A `share` of changed content for an agreed playbook SHALL end the agreement of t
 - **WHEN** the playbook's approvers list holds the owner only, and another person, who has a step of his own in it, presses ✅ on its agreement card
 - **THEN** the plugin refuses the agreement and the playbook stays not agreed, while his press on his own step's card later counts for that step
 Test: NEW
+
+#### Scenario: the press record is an entry of the card's own list
+- **WHEN** ai-most runs with `EDGE_PRESS_POSTS=off`, an approver presses ✅ and the bot sends the id `<card id>:2` of the entry
+- **THEN** the plugin checks the entry as a record post (card, hash, command block, approvers, confirmers, a `no` that came first), agrees once, and refuses the same entry again and any other spelling of its number
+Test: mattermost-plugin/server/agree_incard_test.go TestAnEntryOfTheCardsListIsOneAgreementKeyedByItsId, TestEveryCheckAlsoHoldsForARecordInTheCard
 
 #### Scenario: a bot agrees without a press
 - **WHEN** a bot sends an agreement for a playbook with no record id, or with the id of a post that is not a record of the edge account

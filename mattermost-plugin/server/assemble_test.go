@@ -154,6 +154,70 @@ func TestTheAssemblyStopsAtTheTextCap(t *testing.T) {
 	}
 }
 
+// Matches that make no text are bounded too: a 4 MB concept of `${A}` with A empty, or of include lines of an empty file, makes
+// no text at all, but a list of all its matches is hundreds of megabytes. The number of placeholders and include lines the
+// assembly walks is capped, whatever they make.
+func TestTheMatchListsOfAHugeConceptStayBounded(t *testing.T) {
+	const size = 4 << 20
+	cases := map[string]struct {
+		concept, values string
+		includes        map[string]string
+	}{
+		"4 MB of an empty value":          {strings.Repeat("${A}", size/4), "A=", nil},
+		"4 MB of include lines":           {strings.Repeat("# include: a\n", size/13), "", map[string]string{"a": ""}},
+		"4 MB of empty values in include": {"# include: a\n", "A=", map[string]string{"a": strings.Repeat("${A}", size/4)}},
+		"4 MB of unknown names":           {strings.Repeat("${A}", size/4), "", nil},
+		"4 MB of escaped marks":           {strings.Repeat("$${A}", size/5), "", nil},
+	}
+	for name, c := range cases {
+		var ok, big bool
+		alloc := bytesAllocated(func() { _, ok, big = AssembleMax(c.concept, c.values, c.includes, "pb", maxTextSize) })
+		if !big || ok {
+			t.Errorf("%s: big=%v ok=%v", name, big, ok)
+		}
+		if alloc > 64<<20 {
+			t.Errorf("%s: %d bytes allocated", name, alloc)
+		}
+	}
+	// just past the number cap, with text far below the text cap: the walk is refused, not cut short into a wrong text
+	past := maxMatches + 2
+	short := map[string]struct {
+		concept, values string
+		includes        map[string]string
+	}{
+		"include lines":                  {strings.Repeat("# include: a\n", past), "", map[string]string{"a": ""}},
+		"escaped marks":                  {strings.Repeat("$${A}", past), "", nil},
+		"empty values":                   {strings.Repeat("${A}", past), "A=", nil},
+		"empty values from an include":   {"# include: a\n", "A=", map[string]string{"a": strings.Repeat("${A}", past)}},
+		"a name that only the tail uses": {strings.Repeat("${A}", past) + "${B}", "A=\nB=", nil},
+	}
+	for name, c := range short {
+		if _, ok, big := AssembleMax(c.concept, c.values, c.includes, "pb", maxTextSize); !big || ok {
+			t.Errorf("%s: big=%v ok=%v", name, big, ok)
+		}
+		if _, ok := Assemble(c.concept, c.values, c.includes, "pb"); !ok && name != "a name that only the tail uses" {
+			t.Errorf("%s: an uncapped assembly refuses it", name)
+		}
+	}
+	// a plan with many placeholders under the bound is built as before
+	if text, ok, big := AssembleMax(strings.Repeat("${A}\n", 50000), "A=v", nil, "pb", maxTextSize); !ok || big || len(text) != 100000 {
+		t.Errorf("50k placeholders: ok=%v big=%v len=%d", ok, big, len(text))
+	}
+	if text, ok, big := AssembleMax(strings.Repeat("# include: a\n", 50000), "", map[string]string{"a": "x"}, "pb", maxTextSize); !ok || big || len(text) < 100000 {
+		t.Errorf("50k includes: ok=%v big=%v len=%d", ok, big, len(text))
+	}
+	// the share's own path says "too long" (the allocation is measured where the text is made: the request's own bytes are the test's)
+	files := map[string][]byte{"concept": []byte(strings.Repeat("${A}", size/4)), "values": []byte("A=\n")}
+	var err error
+	if alloc := bytesAllocated(func() { _, err = textOfVersion("pb", files, maxTextSize) }); err != errTooLong || alloc > 64<<20 {
+		t.Fatalf("share: %v, %d bytes", err, alloc)
+	}
+	e := newEnv(t)
+	if w := e.share("empty", "u1", plainPlan, file("concept", "c.md", strings.Repeat("${A}", size/4)), file("values", "v.env", "A=\n")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "too long") {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestAnAmplifyingShareIsRefusedBeforeItIsBuilt(t *testing.T) {
 	e := newEnv(t)
 	files := []map[string]any{file("concept", "c.md", strings.Repeat("# include: a.md\n", 80000)), file("values", "v.env", "X=1\n"),

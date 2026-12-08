@@ -268,16 +268,17 @@ def diff(name: str, text: str, st: dict) -> List[str]:
 
 
 NEUTRAL_HYPHEN = "\u2010"
-_FLAG = re.compile(r"(?<![\w/.-])-(?=-?[a-zA-Z])")
+_FLAG = re.compile(r"(?<![\w/.-])(-{1,2})(?=[a-zA-Z])")
 
 
 def say(text: str, limit: int) -> str:
     """A card field as ai-most 0.2.1 accepts it (`aimost confirm`): one line, at most `limit` characters, and nothing that
     reads as a command — a flag such as `-a` or `--why` gets a typographic hyphen, `&&` is spelled out, and the marks that
     start a command (a back-tick, `;`, `|`, `$(`) become plain ones. Applied to every field a plan's own words reach."""
-    t = _FLAG.sub(NEUTRAL_HYPHEN, " ".join(str(text).split()))
+    t = " ".join(str(text).split())
     for a, b in (("&&", "and then"), ("`", "'"), (";", ","), ("|", "/"), ("$(", "$ (")):
         t = t.replace(a, b)
+    t = _FLAG.sub(lambda m: NEUTRAL_HYPHEN * len(m.group(1)), t)  # last: the words put in above may start a flag too
     return t if len(t) <= limit else t[:limit - 1].rstrip() + "…"
 
 
