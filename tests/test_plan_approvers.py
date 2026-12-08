@@ -506,6 +506,65 @@ class ChangedPlan(World):
         self.watch()
         self.assertEqual(self.sent().count("plan changed"), 2)
 
+    def test_the_card_carries_a_short_diff(self):
+        self.prompt("/playbook agree delivery")
+        self.edit()
+        text, _, _, st = cli.load("delivery")
+        lines = plan_cards.diff("delivery", text, st)
+        self.assertEqual([l[0] for l in lines], ["-", "+"])
+        self.assertIn("personal server", self.card())  # only the removed line of the old text has it
+
+    def test_a_long_diff_is_only_the_count(self):
+        self.prompt("/playbook agree delivery")
+        self.edit()
+        text, _, _, st = cli.load("delivery")
+        self.assertEqual(plan_cards.diff("delivery", text + "x\n" * 19, st), [])  # 2 + 19 lines
+        self.assertIn("changed lines", plan_cards.changes("delivery", text, st))
+
+    def test_a_diff_of_twenty_lines_is_kept(self):
+        self.prompt("/playbook agree delivery")
+        self.edit()
+        text, _, _, st = cli.load("delivery")
+        self.assertEqual(len(plan_cards.diff("delivery", text + "x\n" * 18, st)), 20)
+
+    def test_a_tampered_copy_is_not_the_agreed_text(self):
+        self.prompt("/playbook agree delivery")
+        with open(ps.path("delivery", "agreed.json")) as f:
+            data = json.load(f)
+        data["files"]["plan.md"] = data["files"]["plan.md"].replace("personal", "tampered")
+        with open(ps.path("delivery", "agreed.json"), "w") as f:
+            json.dump(data, f)
+        self.edit()
+        card = self.card()
+        self.assertIn("plan changed: plan.md", card)
+        self.assertNotIn("changed lines", card)
+        self.assertNotIn("tampered", card)
+
+    def test_watch_says_it_again_when_the_plan_is_changed_again_after_a_return_to_the_agreed(self):
+        self.prompt("/playbook agree delivery")
+        self.aimost(0)
+        self.edit()
+        self.watch()
+        ps.write("delivery", self.text)  # back to the agreed text: nothing is changed
+        self.watch()
+        self.assertEqual(self.sent().count("plan changed"), 1)
+        self.edit()  # the same edit as before is a change again
+        self.watch()
+        self.watch()
+        self.assertEqual(self.sent().count("plan changed"), 2)
+
+    def test_a_note_that_was_not_delivered_is_tried_again_and_then_said_once(self):
+        self.prompt("/playbook agree delivery")
+        self.edit()
+        self.aimost(1)
+        self.watch()
+        self.assertFalse(os.path.exists(ps.path("delivery", "announced.json")))
+        self.aimost(0)
+        self.watch()
+        self.watch()
+        self.assertEqual(self.sent().count("plan changed"), 2)  # the refused try and the one that went through
+        self.assertTrue(os.path.exists(ps.path("delivery", "announced.json")))
+
     def test_watch_is_silent_while_a_card_of_that_digest_is_open(self):
         self.prompt("/playbook agree delivery")
         self.edit()
@@ -556,6 +615,31 @@ class ChangedCase(World):
         card = self.sent().split("confirm --spec -", 1)[1]
         self.assertIn("plan changed: readme", card)
         self.assertIn("2 changed lines (+1 -1)", card)
+
+    def test_a_case_file_that_is_not_the_agreed_one_gives_the_file_name_only(self):
+        self.assertIn("agreed app-to-b", self.prompt("/playbook agree app-to-b"))
+        with open(ps.path("app-to-b", "agreed.json")) as f:
+            data = json.load(f)
+        data["files"]["readme"] = data["files"]["readme"].replace("19:30", "18:45")
+        with open(ps.path("app-to-b", "agreed.json"), "w") as f:
+            json.dump(data, f)
+        self.write(os.path.join(self.case, "README.md"), README.replace("19:30", "20:00"))
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb("ask", "app-to-b")
+        card = self.sent().split("confirm --spec -", 1)[1]
+        self.assertIn("plan changed: readme", card)
+        self.assertNotIn("changed lines", card)
+        self.assertNotIn("18:45", card)
+
+    def test_a_case_card_carries_the_diff_of_its_file(self):
+        self.assertIn("agreed app-to-b", self.prompt("/playbook agree app-to-b"))
+        self.write(os.path.join(self.case, "README.md"), README.replace("19:30", "20:00"))
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb("ask", "app-to-b")
+        card = self.sent().split("confirm --spec -", 1)[1]
+        self.assertIn("20:00", card)
+        self.assertIn("19:30", card)
+        self.assertIn("readme:", card)
 
     def test_a_case_agreed_without_a_copy_gives_the_file_name_only(self):
         self.assertIn("agreed app-to-b", self.prompt("/playbook agree app-to-b"))

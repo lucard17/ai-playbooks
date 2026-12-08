@@ -180,22 +180,10 @@
   "why": "an agreed plan is said to have changed"
  },
  {
-  "file": "src/aipb/plan_store.py",
-  "old": "data.get(\"sha\") == sha",
-  "new": "True",
-  "why": "a copy of an older agreement is compared"
- },
- {
   "file": "src/aipb/plan_handover.py",
   "old": "plan_cards.is_open(name, \"agree\", sha) or",
   "new": "False or",
   "why": "watch says it beside an open card"
- },
- {
-  "file": "src/aipb/plan_handover.py",
-  "old": "(\"changed\", 0) in _notified(",
-  "new": "(\"changed\", 1) in _notified(",
-  "why": "watch says it at every pass"
  },
  {
   "file": "src/aipb/plan_handover.py",
@@ -268,5 +256,71 @@
   "old": "\"pid\": os.getpid(), \"pstart\": _pstart(os.getpid())}",
   "new": "\"pid\": os.getpid(), \"pstart\": \"\"}",
   "why": "the start time is not recorded"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "or _announced(name) == sha:",
+  "new": "or False:",
+  "why": "watch says it at every pass"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "        if _announced(name):\n            _announce(name, \"\")",
+  "new": "        pass",
+  "why": "a return to the agreed plan is not remembered"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    _announce(name, sha)\n    return [(\"changed\", 0, how)]",
+  "new": "    return [(\"changed\", 0, how)]",
+  "why": "the announced digest is not remembered"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "ok = set(kept) == {\"plan.md\"} and plan_format.sha(kept[\"plan.md\"]) == sha",
+  "new": "ok = True",
+  "why": "a plan.md copy is not verified against the agreed digest"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "ok = all(k in files and plan_format.sha(t) == (files[k] or {}).get(\"sha\") for k, t in kept.items())",
+  "new": "ok = True",
+  "why": "a case file copy is not verified against the approve record"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "if n > DIFF_MAX:",
+  "new": "if n > DIFF_MAX + 1:",
+  "why": "a diff of twenty-one lines is shown"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "if n > DIFF_MAX:",
+  "new": "if n >= DIFF_MAX:",
+  "why": "a diff of twenty lines is only the count"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "if n > DIFF_MAX:",
+  "new": "if False:",
+  "why": "a long diff is shown"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "[label.split(\" \")[0] + \":\"] if label != \"plan.md\" else []",
+  "new": "[]",
+  "why": "a case diff does not name its file"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "[2:]\n",
+  "new": "[0:]\n",
+  "why": "the diff's file headers are shown as changed lines"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "shown = plan_cards.diff(name, text, st)",
+  "new": "shown = []",
+  "why": "the card has no diff"
  }
 ]

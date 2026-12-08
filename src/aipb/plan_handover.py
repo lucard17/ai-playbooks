@@ -238,12 +238,38 @@ def autorun_draft_notice(cfg: dict, name: str, concept: str, caller: str, reason
     return to_person(cfg, text, {"sid": (std or {}).get("sid")}, "")
 
 
+def _announced(name: str) -> str:
+    """The digest of the plan whose change was last announced ("" — none since the plan was last the agreed one)."""
+    try:
+        with open(plan_store.path(name, "announced.json"), encoding="utf-8") as f:
+            return str((json.load(f) or {}).get("sha") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _announce(name: str, sha: str) -> None:
+    p = plan_store.path(name, "announced.json")
+    try:
+        if sha:
+            with open(p + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({"sha": sha}, f)
+            os.replace(p + ".tmp", p)
+        elif os.path.exists(p):
+            os.unlink(p)
+    except OSError as e:
+        _log("%s announced digest: %r" % (name, e))
+
+
 def changed_note(cfg: dict, name: str, text: str, st: dict, sha: str, root: str) -> list:
-    """A plan changed after its agreement: one note per digest into the thread, with what changed — none while a card of
-    that digest is open (its own card says it). The card with buttons is posted by `aipb playbook ask`, which waits for
-    the press; the timer's pass must not."""
-    if not st["agreed"] or st["current"] or plan_cards.is_open(name, "agree", sha) or ("changed", 0) in _notified(
-            plan_store.journal(name), sha):
+    """A plan changed after its agreement: one note per change into the thread, with what changed — none while a card of
+    that digest is open (its own card says it), none for a digest already announced at the last pass. The announced digest
+    is forgotten when the plan is the agreed one again, so a later change is said again. The card with buttons is posted
+    by `aipb playbook ask`, which waits for the press; the timer's pass must not."""
+    if not st["agreed"] or st["current"]:
+        if _announced(name):
+            _announce(name, "")
+        return []
+    if plan_cards.is_open(name, "agree", sha) or _announced(name) == sha:
         return []
     what = plan_cards.changes(name, text, st) or "the files differ from the agreed ones"
     msg = _one_line("playbook %s — plan changed: %s (agreed %s). Agree again: aipb playbook ask %s (a card with buttons) or "
@@ -253,6 +279,7 @@ def changed_note(cfg: dict, name: str, text: str, st: dict, sha: str, root: str)
         _told_once("%s plan changed: not delivered — will retry" % name, "%s|changed|%s" % (name, sha))
         return []
     plan_store.append(name, {"ev": "notified", "what": "changed", "step": 0, "sha": sha, "how": how})
+    _announce(name, sha)
     return [("changed", 0, how)]
 
 

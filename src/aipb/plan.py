@@ -1110,6 +1110,7 @@ def ask(cfg: dict, name: str) -> int:
         return 0
     cand = approvers(cfg, plan)
     changed = plan_cards.changes(name, text, st)
+    shown = plan_cards.diff(name, text, st)
     steps = ["%s. %s — %s; done when: %s; if not: %s" % (s["num"], s["what"], s["who"], s["done"],
                                                          s["if_not"]["kind"] + (" %d" % s["if_not"]["n"]
                                                                                 if s["if_not"]["n"] else ""))
@@ -1117,7 +1118,7 @@ def ask(cfg: dict, name: str) -> int:
     spec = {"do": "agree to playbook %s @%s: %s" % (name, sha[:8], plan["title"]),
             "why": plan["goal"] + "".join(" Heads-up: " + w for w in heads_up(cfg, name)) +
                    ((" Approvers: %s (any one may press; a press by anyone else agrees nothing)." % ", ".join(cand)) if cand else ""),
-            "steps": (["plan changed: " + changed] if changed else []) + steps,
+            "steps": (["plan changed: " + changed] + ([("diff:\n" + "\n".join(shown))] if shown else []) if changed else []) + steps,
             "keeps": "anything not in the plan still asks; any edit of the plan withdraws the agreement",
             "rollback": "aipb playbook stop %s <step> --why \"…\" stops it at any step" % name}
     root = plan_handover.ensure_thread(cfg, name)

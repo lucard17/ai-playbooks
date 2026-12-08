@@ -189,20 +189,45 @@ def _line(label: str, old, new) -> str:
     return "%s: %d changed lines (+%d -%d)" % (label, a + r, a, r)
 
 
-def changes(name: str, text: str, st: dict) -> str:
-    """What differs from the agreed plan, one `file: N changed lines (+A -R)` per file ("; "-joined); only the file
-    names where the agreed text was not kept. "" — nothing changed (or never agreed)."""
+def _pairs(name: str, text: str, st: dict) -> List[Tuple[str, object, object]]:
+    """[(label, agreed text | None, text now | None)] of what differs from the agreed plan; None — the text was not kept."""
     agreed = st.get("agreed")
     if not agreed or st["current"]:
-        return ""
-    copy = plan_store.agreed_copy(name, agreed.get("sha"))
+        return []
+    copy = plan_store.agreed_copy(name, agreed.get("sha"), agreed.get("files"))
     src = plan_store.source(name)
     if not src:
-        return _line("plan.md", copy.get("plan.md"), text)
+        return [("plan.md", copy.get("plan.md"), text)]
     from . import plan_source
     now = plan_source.texts(src)
     out = []
     for w in plan_source.changed(src, agreed):
         key = w.split(" ")[0]
-        out.append(_line(w, copy.get(key), now.get(key)) if key in copy and key in now else w)
-    return "; ".join(out)
+        out.append((w, copy.get(key), now.get(key)) if key in copy and key in now else (w, None, None))
+    return out
+
+
+def changes(name: str, text: str, st: dict) -> str:
+    """What differs from the agreed plan, one `file: N changed lines (+A -R)` per file ("; "-joined); only the file
+    names where the agreed text was not kept. "" — nothing changed (or never agreed)."""
+    return "; ".join(_line(*x) for x in _pairs(name, text, st))
+
+
+DIFF_MAX = 20
+
+
+def diff(name: str, text: str, st: dict) -> List[str]:
+    """The changed lines (`-old`, `+new`; a case file's lines follow its `<file>:` line) when they are at most DIFF_MAX
+    in all; more — [] (the count of `changes` says it)."""
+    out: List[str] = []
+    n = 0
+    for label, old, new in _pairs(name, text, st):
+        if old is None or new is None:
+            continue
+        lines = [l for l in list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))[2:]
+                 if l[:1] in ("+", "-")]
+        n += len(lines)
+        if n > DIFF_MAX:
+            return []
+        out += ([label.split(" ")[0] + ":"] if label != "plan.md" else []) + lines
+    return out
