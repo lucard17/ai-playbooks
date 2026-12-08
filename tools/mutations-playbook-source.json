@@ -292,5 +292,59 @@
   "old": "                carry = b\"\\r\" if chunk.endswith(b\"\\r\") else b\"\"",
   "new": "                carry = b\"\"",
   "why": "a CRLF cut by a chunk edge is hashed differently"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        if e[\"key\"] == PLAN:\n",
+  "new": "        if False:\n",
+  "why": "a lone plan.md digests with a path"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return git_bytes(text.encode(\"utf-8\"))\n\n\ndef _order",
+  "new": "    return text.encode(\"utf-8\")\n\n\ndef _order",
+  "why": "a lone plan.md is hashed with its CRLF"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "s = line.strip(WHITE)",
+  "new": "s = line.strip()",
+  "why": "a value line is stripped of non-ASCII white space"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "for no, line in enumerate(LINE_END.split(text), 1):",
+  "new": "for no, line in enumerate(text.splitlines(), 1):",
+  "why": "a vertical tab ends a line of the values"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "(\\S+)\\s*$\", re.M | re.ASCII)",
+  "new": "(\\S+)\\s*$\", re.M)",
+  "why": "an include line is read with Unicode white space"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "dict(vals, PLAN=name)",
+  "new": "dict(vals, PLAN=\"\")",
+  "why": "${PLAN} is empty in the server-side text"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "if body is not None and INCLUDE_LINE.search(body):",
+  "new": "if False and body is not None and INCLUDE_LINE.search(body):",
+  "why": "an include that includes again is not a problem"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "includes.get(posixpath.normpath(rel))",
+  "new": "includes.get(rel)",
+  "why": "an include path is not cleaned before the lookup"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "\"%s\\t%s\\t%s\\n\" % (k, src[k], shas.get(k)) for k in keys(src)))",
+  "new": "\"%s\\t%s\\n\" % (k, shas.get(k)) for k in keys(src)))",
+  "why": "the v1 digest names no path"
  }
 ]

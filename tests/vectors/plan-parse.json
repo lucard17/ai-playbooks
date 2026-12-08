@@ -1183,5 +1183,38 @@
    "the step table has no steps"
   ],
   "plan": null
+ },
+ {
+  "name": "huge-fix-number",
+  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | fix 99999999999999999999 |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "",
+      "n": 0,
+      "text": "fix 99999999999999999999"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "8968d34555575e24db666bf3af59a4e2a0208224773579dd0eb615e96cff20bd"
+  }
  }
 ]

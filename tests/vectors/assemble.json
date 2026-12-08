@@ -139,5 +139,36 @@
   "includes": {},
   "text": "# Plan: проверка\nGoal: naïve café ✓\n",
   "ok": true
+ },
+ {
+  "name": "no-break-space-in-an-include-line-is-not-a-directive",
+  "plan": "app",
+  "concept": "# include: a.md\nGoal: g\n",
+  "values": "",
+  "includes": {
+   "a.md": "A\n"
+  },
+  "text": "# include: a.md\nGoal: g\n",
+  "ok": true
+ },
+ {
+  "name": "include-by-an-absolute-path-is-not-found",
+  "plan": "app",
+  "concept": "# include: /abs/a.md\n",
+  "values": "",
+  "includes": {
+   "a.md": "A\n"
+  },
+  "text": "# include: /abs/a.md\n",
+  "ok": true
+ },
+ {
+  "name": "vertical-tab-is-not-a-line-end",
+  "plan": "app",
+  "concept": "a ${A}\n",
+  "values": "A=1\u000bB=2\n",
+  "includes": {},
+  "text": "a 1\u000bB=2\n",
+  "ok": true
  }
 ]

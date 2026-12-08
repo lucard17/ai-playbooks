@@ -208,5 +208,17 @@
   "old": "    if press == \"\" and (p.stderr or \"\").strip():",
   "new": "    if False:",
   "why": "a refused ask is reported as no answer"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "st[\"v1\"] = True",
+  "new": "pass",
+  "why": "an agreement of digest v1 reads as a change"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "st[\"agreed\"].get(\"sha\") == plan_store.v1_digest(name, text)",
+  "new": "True",
+  "why": "every changed plan reads as agreed under digest v1"
  }
 ]

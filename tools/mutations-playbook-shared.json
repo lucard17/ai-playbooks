@@ -208,5 +208,47 @@
   "old": "    return [k for k in keys(src) if not k.startswith(BYTE_KEYS) and os.path.isabs(repo_path(src[k]))]",
   "new": "    return []",
   "why": "a file outside a repository is shared"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "text = blob.decode(\"utf-8\")  # git's line ends",
+  "new": "text = text  # git's line ends",
+  "why": "a plain plan is shown with line ends other than the bytes it digests"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if plan_source.assemble(texts[\"concept\"], texts[\"values\"], includes, name)[0] != text:",
+  "new": "if False:",
+  "why": "a text the server would build otherwise is shared"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "text, hard, _ = plan_source.build(src, name, preloaded=texts)",
+  "new": "text, hard, _ = plan_source.build(src, name)",
+  "why": "the text is built from the files read a second time, not from the bytes sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "return named or ([state[\"owner\"]]",
+  "new": "return named or ([None]",
+  "why": "the card is for no one when the server names no approver"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "wait=t + 60, to=approvers(state))",
+  "new": "wait=t + 60)",
+  "why": "the card is not asked for the approvers"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "\"key\": plan_source.PLAN, \"path\": \"plan.md\"",
+  "new": "\"key\": \"concept\", \"path\": \"plan.md\"",
+  "why": "a lone plan.md is sent under another key"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "([\"--to\", \",\".join(to)] if to else [])",
+  "new": "[]",
+  "why": "the card names no one it is for"
  }
 ]

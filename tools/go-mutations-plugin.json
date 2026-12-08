@@ -412,5 +412,119 @@
   "old": "u != nil && strings.EqualFold(u.Username, login) {\n\t\t\treturn p.edgeUID",
   "new": "u != nil && strings.EqualFold(u.Username, u.Username) {\n\t\t\treturn p.edgeUID",
   "why": "a remembered edge id is trusted after its account was made again"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if made != req.Text {",
+  "new": "if false {",
+  "why": "a text the stored files do not make is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "plan, perrs := ParsePlan(req.Text); plan == nil {",
+  "new": "plan, perrs := ParsePlan(req.Text); false && plan == nil {",
+  "why": "a plan the server cannot parse is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if !cardNamesPlaybook(card.Message, name, n) {",
+  "new": "if false {",
+  "why": "a card whose title names another playbook is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if plan, perrs := ParsePlan(v.Text); plan == nil {",
+  "new": "if plan, perrs := ParsePlan(v.Text); false && plan == nil {",
+  "why": "an agreement to a plan the server cannot parse is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "} else if set && !ids[presserID] {",
+  "new": "} else if false {",
+  "why": "a person outside Confirmers agrees"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if appErr != nil || u == nil || !strings.EqualFold(u.Username, l) {",
+  "new": "if false {",
+  "why": "an unknown login in Confirmers reads as no one"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "strings.HasPrefix(message, cardTitle(name, version))",
+  "new": "strings.HasPrefix(message, \"\")",
+  "why": "the title of the card is not compared"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "s := asciiTrim(line)",
+  "new": "s := strings.TrimSpace(line)",
+  "why": "a value line is stripped of non-ASCII white space"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "vals[\"PLAN\"] = name",
+  "new": "vals[\"PLAN\"] = \"\"",
+  "why": "${PLAN} is empty in the text the server builds"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "if _, set := vals[\"PLAN\"]; set {\n\t\tok2 = false // the name of the case is built in\n\t}",
+  "new": "",
+  "why": "a value named PLAN is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "b, found := includes[path.Clean(rel)]",
+  "new": "b, found := includes[rel]",
+  "why": "an include path is not cleaned before the lookup"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "if _, c := files[\"concept\"]; c {",
+  "new": "if false {",
+  "why": "a plan and a concept in one share are both taken"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "asciiLower(opt[\"Confirm\"])",
+  "new": "strings.ToLower(opt[\"Confirm\"])",
+  "why": "Confirm is lower-cased as Unicode"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "m != nil && isASCII(m[1])",
+  "new": "m != nil",
+  "why": "a long s makes a stop"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "parts = append(parts, body[from:i])\n\t\t\tfrom = i + 1",
+  "new": "parts = append(parts, body[from:i])\n\t\t\tfrom = i",
+  "why": "a cell keeps the pipe that ended the one before"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "body := asciiTrim(line)",
+  "new": "body := strings.TrimSpace(line)",
+  "why": "a row is stripped of non-ASCII white space"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "return key == planKey || strings.HasPrefix(key, \"file:\")",
+  "new": "return strings.HasPrefix(key, \"file:\")",
+  "why": "a lone plan.md digests with a path"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "return withState.SQLState() == \"23505\"",
+  "new": "return true",
+  "why": "every driver error reads as a unique violation"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "strings.Contains(msg, \"23505\") ||",
+  "new": "",
+  "why": "an error of the text only is not read"
  }
 ]

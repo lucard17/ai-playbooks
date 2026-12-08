@@ -456,7 +456,7 @@ def plan_blob(text: str) -> bytes:
 def _order(entries: List[dict]) -> List[dict]:
     def grp(e):
         k = e["key"]
-        return (-1 if k == PLAN else KEYS.index(k) if k in KEYS else 3 if k.startswith(INCLUDE) else 4 if k.startswith(FILE) else 5)
+        return (KEYS.index(k) if k in KEYS else 3 if k.startswith(INCLUDE) else 4 if k.startswith(FILE) else 5)
     rank = {id(e): i for i, e in enumerate(entries)}
     return sorted(entries, key=lambda e: (grp(e), e["key"].encode("utf-8") if grp(e) >= 4 else b"", rank[id(e)]))
 

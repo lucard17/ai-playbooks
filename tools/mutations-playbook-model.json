@@ -124,5 +124,47 @@
   "old": "                if listed and marks[n] in (\"run\", \"rollback\"):\n                    holder[n]",
   "new": "                if listed:\n                    holder[n]",
   "why": "take works on any state"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "sha256\": hashlib.sha256(plan_source.plan_blob(text)).hexdigest()}])",
+  "new": "sha256\": hashlib.sha256(text.encode()).hexdigest()}])",
+  "why": "a lone plan.md is digested by its raw text"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "num = re.to_int(c[0])",
+  "new": "num = int(c[0])",
+  "why": "an Arabic-Indic digit is a step number"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "re.lower(opt.get(\"Confirm\", \"\"))",
+  "new": "opt.get(\"Confirm\", \"\").lower()",
+  "why": "Confirm is lower-cased as Unicode"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "fix\\s+(\\d{1,18})",
+  "new": "fix\\s+(\\d+)",
+  "why": "a fix number beyond 64 bits is read"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "body = re.strip(line)",
+  "new": "body = line.strip()",
+  "why": "a row is stripped of non-ASCII white space"
+ },
+ {
+  "file": "src/aipb/ascii_re.py",
+  "old": "return _re.compile(pattern, flags | _re.ASCII)",
+  "new": "return _re.compile(pattern, flags)",
+  "why": "a pattern reads Unicode white space and digits"
+ },
+ {
+  "file": "src/aipb/ascii_re.py",
+  "old": "_INT = _re.compile(r\"[+-]?[0-9]+\")",
+  "new": "_INT = _re.compile(r\"[+-]?\\d+\")",
+  "why": "to_int takes non-ASCII digits"
  }
 ]
