@@ -238,7 +238,7 @@ def approvers(state: dict) -> List[str]:
 def ask(cfg: dict, name: str) -> int:
     """`aipb playbook ask <name>` of a shared playbook: the edge's card in the plan's thread, the pressed record to the plugin.
     Nothing is written to the local journal — the agreement is the server's."""
-    from . import plan, plan_handover, plan_store as store
+    from . import plan, plan_handover, plan_store as store, state as _clock
     if not plan.chat_bridge(cfg):
         return _fail("no bridge: a shared playbook is agreed on a card of ai-most's edge in its thread")
     out = plan.problems(cfg, name)
@@ -260,16 +260,27 @@ def ask(cfg: dict, name: str) -> int:
     card, why = spec(name, state, plan_, (marker(name) or {}).get("page") or "")
     if card is None:
         return _fail(why)
-    t = plan.ask_timeout(cfg)
-    p = bridge.confirm_card(cfg, json.dumps(card, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=approvers(state))
+    to = approvers(state)
+    t = plan_cards.card_timeout(cfg)
+    card_key = plan_cards.open_card(name, "agree", sha, _clock.now() + t, to)  # ai-most closes the card at t
+    try:
+        p = bridge.confirm_card(cfg, json.dumps(card, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=to)
+    finally:
+        plan_cards.close_card(name, card_key)
     if p is None:
         return _fail("the bridge did not answer")
-    if p.returncode != 0:
-        return _fail("not agreed (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])
     try:
         pressed = json.loads(p.stdout or "")
     except ValueError:
         pressed = None
+    by = pressed.get("by") if isinstance(pressed, dict) else None
+    if p.returncode in (0, 1) and isinstance(by, str) and by and by.lower() not in {a.lower() for a in to}:
+        # ai-most lets any of its own confirmers press and then removes the buttons: the thread is told, nothing is agreed
+        bridge.post(cfg, "playbook %s: the agreement card was pressed by %s, who is not an approver (%s) — nothing is agreed; "
+                    "ask again: aipb playbook ask %s" % (name, by, ", ".join(to), name), thread=thread)
+        return _fail("not agreed (%s is not an approver: %s)" % (by, ", ".join(to)))
+    if p.returncode != 0:
+        return _fail("not agreed (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])
     record = pressed.get("record") if isinstance(pressed, dict) else None
     if not isinstance(record, str) or not record or pressed.get("answer") != "yes":
         return _fail("not agreed: ai-most did not hand over the id of the edge's press record — update ai-most (`confirm --json`)")

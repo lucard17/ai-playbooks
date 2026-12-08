@@ -6,7 +6,9 @@ import json
 import os
 import subprocess
 
-from aipb import plan, plan_share, plan_source
+from unittest import mock
+
+from aipb import bridge, plan, plan_cards, plan_share, plan_source
 from aipb import plan_store as ps
 from test_plan import PlanWorld, pb
 from test_plan_blocks_run import CONCEPT, README, VALUES
@@ -143,6 +145,75 @@ class Ask(Shared):
         self.aimost(rc=1, **self.routes(state, confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice"})))
         pb("ask", "app-to-b")
         self.assertIn("--timeout 777 ", self.asked()[-1] + " ")
+
+    def test_the_press_window_is_the_card_timeout_a_day_by_default_as_for_a_local_card(self):
+        state, _, _ = self.server()
+        for conf, want in (({}, "86400"), ({"ask_timeout": 120}, "120"), ({"ask_timeout": 120, "card_timeout": 600}, "600")):
+            self.config({"playbook": conf}, user=True)
+            self.aimost(rc=1, **self.routes(state, confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice"})))
+            pb("ask", "app-to-b")
+            self.assertIn("--timeout %s " % want, self.asked()[-1] + " ", conf)
+
+    def test_the_card_is_registered_for_the_reminders_while_it_waits_and_closed_after(self):
+        state, _, _ = self.server()
+        seen = {}
+        real = bridge.confirm_card
+
+        def spy(*a, **kw):
+            seen.update(plan_cards.cards("app-to-b"))
+            return real(*a, **kw)
+        for out in ({"rc": 1, "confirm_stdout": json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice"})},
+                    {"rc": 0, "confirm_stdout": self.pressed()}):
+            seen.clear()
+            self.aimost(**self.routes(state, **out))
+            with mock.patch.object(bridge, "confirm_card", spy):
+                pb("ask", "app-to-b")
+            (key, card), = seen.items()
+            self.assertEqual(plan_cards.base(key), "agree")
+            self.assertEqual((card["to"], card["sha"]), (["alice"], plan.load("app-to-b")[2]))
+            self.assertAlmostEqual(card["until"] - card["asked"], 86400, delta=1)
+            self.assertEqual(plan_cards.cards("app-to-b"), {})  # closed whatever the press said
+        with mock.patch.object(bridge, "confirm_card", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                pb("ask", "app-to-b")
+        self.assertEqual(plan_cards.cards("app-to-b"), {})
+
+    def test_a_press_of_someone_who_is_not_an_approver_agrees_nothing_and_the_thread_is_told(self):
+        state, _, _ = self.server()
+        for rc, answer in ((0, "yes"), (1, "no")):
+            before = len(self.posts())
+            self.aimost(rc=rc, **self.routes(state, confirm_stdout=self.pressed(by="mallory", answer=answer)))
+            code, _, err = pb("ask", "app-to-b")
+            self.assertEqual(code, 1)
+            self.assertIn("mallory", err)
+            self.assertEqual(len(self.posts()), before, "nothing goes to the plugin")
+            note = [l for l in self.sent().splitlines() if "mallory" in l and "not an approver" in l and "nothing" in l]
+            self.assertTrue(note, self.sent())
+            self.assertIn("aipb playbook ask app-to-b", note[-1])
+            self.assertIn("alice", note[-1])
+            self.assertIn("--thread abcdefghijklmnopqrstuvwxyz", self.sent().rsplit("\n", 3)[-3] + self.sent())
+
+    def test_an_approver_in_other_case_is_an_approver(self):
+        state, digest, _ = self.server()
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "version": 1, "digest": digest, "agreed_by": "Alice", "agreed_at": 1})}
+        self.aimost(**self.routes(state, ok, confirm_stdout=self.pressed(by="Alice")))
+        self.assertEqual(pb("ask", "app-to-b")[0], 0)
+
+    def test_random_goals_never_make_a_card_ai_most_refuses(self):
+        import ai_most_confirm_rules
+        import random
+        rnd = random.Random(20261208)
+        bits = ["-a", "--x", "--a", "-d", "--why", "&&", "||", "|", ";", "`", "$(", "rm", "git", "sh", "bin/x", "/bin/tool", "x", " ",
+                "  ", "-", "--", "=", "foo", "ssh host", "-1", "\t", "a-b", "--a=b", "(-q)", "\"-z\"", "`-k`"]
+        for _ in range(2000):
+            goal = "".join(rnd.choice(bits) + rnd.choice(["", " ", "  "]) for _ in range(rnd.randint(1, 30))) or "g"
+            card, why = plan_share.spec("app-to-b", {"latest": 1, "line": "agree playbook app-to-b version 1 digest " + "a" * 64},
+                                        {"goal": goal}, "/plug/ai-playbooks/app-to-b")
+            self.assertEqual((ai_most_confirm_rules.check(card), why), ([], ""), repr(goal))
+
+    def test_one_letter_long_flags_are_neutralised(self):
+        for goal in ("--a", "--x", "run --a now", "(--q)"):
+            self.assertEqual(plan_cards.fit({"do": goal, "why": "w", "keeps": "k", "rollback": "r", "steps": ["s " + goal]})["do"].count("--"), 0, goal)
 
     def test_a_page_link_that_cannot_fit_the_card_is_said_and_asks_nothing(self):
         state = {"latest": 1, "line": "l"}
