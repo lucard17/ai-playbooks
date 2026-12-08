@@ -38,7 +38,11 @@ func (p *Plan) Canon() map[string]any {
 	for k, v := range p.Modes {
 		modes[k] = v
 	}
-	out := map[string]any{"title": p.Title, "goal": p.Goal, "curator": p.Curator, "modes": modes, "steps": steps}
+	approvers := make([]any, len(p.Approvers))
+	for i, x := range p.Approvers {
+		approvers[i] = x
+	}
+	out := map[string]any{"title": p.Title, "goal": p.Goal, "curator": p.Curator, "approvers": approvers, "modes": modes, "steps": steps}
 	if p.Blocks {
 		nr := make([]any, len(p.Noreturn))
 		for i, x := range p.Noreturn {
@@ -132,7 +136,9 @@ func ParseApprovers(text string) []string {
 					out = append(out, x)
 				}
 			}
-			return out
+			if len(out) > 0 { // the tool reads the first line that names someone
+				return out
+			}
 		}
 	}
 	return nil

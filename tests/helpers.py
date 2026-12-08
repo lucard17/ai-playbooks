@@ -69,6 +69,9 @@ FAKE_AIMOST = textwrap.dedent('''\
         else:
             print(json.dumps({"roles": out}))
         sys.exit(0 if all(v.get("wakes_closed") for v in out.values()) else 1)
+    if args[:1] == ["confirm"] and "--json" in args and conf.get("no_json_flag"):  # ai-most before 0.2.0: posts nothing
+        log("rejected", " ".join(args) + "\\n")
+        print("aimost confirm: error: unrecognized arguments: --json", file=sys.stderr); sys.exit(2)
     if args[:1] == ["api"]:
         reply = conf.get("api")  # None: an ai-most build without the call
         if reply is None:
@@ -87,9 +90,27 @@ FAKE_AIMOST = textwrap.dedent('''\
         sys.exit(route.get("rc", 0))
     log("bridge.log", " ".join(args) + "\\n")
     if args[:1] == ["confirm"]:
-        log("bridge.log", sys.stdin.read() + "\\n")
-        if conf.get("confirm_stdout"):
-            print(conf["confirm_stdout"])
+        body = sys.stdin.read()
+        log("bridge.log", body + "\\n")
+        sys.path.insert(0, "@TESTS@")
+        import ai_most_confirm_rules  # the rules of the real ai-most, see that file
+        try:
+            errs = ai_most_confirm_rules.check(json.loads(body))
+        except ValueError:
+            errs = ["not JSON"]
+        if errs:  # the real one: nothing is posted, code 4
+            log("refused", json.dumps(errs) + "\\n")
+            print("aimost confirm: the description is not in form: " + "; ".join(errs), file=sys.stderr)
+            sys.exit(4)
+        if "--json" in args and conf.get("confirm_json") is not None:
+            out = conf["confirm_json"]  # ai-most: one object for both outcomes, "answer" says yes (exit 0) or no (exit 1)
+            if isinstance(out, dict):
+                out = dict(out, answer="yes" if conf.get("rc", 0) == 0 else "no")
+            print(out if isinstance(out, str) else json.dumps(out))
+        elif "--json" in args and conf.get("confirm_stdout"):
+            print(conf["confirm_stdout"])  # raw text, as it is
+        elif "--json" not in args and conf.get("confirm_id"):
+            print(conf["confirm_id"])
     if args[:2] == ["post", "--new-thread"]:
         print("posted abcdefghijklmnopqrstuvwxyz")
     log("envs", json.dumps({"AIMOST_ROLE": os.environ.get("AIMOST_ROLE")}) + "\\n")
@@ -133,7 +154,7 @@ class Isolated(unittest.TestCase):
         })
         self.aimost_path = os.path.join(self.tmp, "aimost")
         with open(self.aimost_path, "w") as f:
-            f.write(FAKE_AIMOST)
+            f.write(FAKE_AIMOST.replace("@TESTS@", os.path.dirname(os.path.abspath(__file__))))
         os.chmod(self.aimost_path, 0o755)
         self.aimost_conf = {}
         self._save_aimost()
@@ -146,7 +167,11 @@ class Isolated(unittest.TestCase):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+        refused = os.path.join(self.tmp, "refused")  # the fake applies ai-most's rules to every card (ai_most_confirm_rules)
+        seen = open(refused).read() if os.path.exists(refused) else ""
         shutil.rmtree(self.tmp, ignore_errors=True)
+        if seen:
+            self.fail("ai-most would refuse a card of this test: " + seen)
 
     # the fake aimost
     def _save_aimost(self):
@@ -155,7 +180,7 @@ class Isolated(unittest.TestCase):
 
     def aimost(self, rc: int = 0, **conf) -> str:
         """Install the fake `aimost` (exit code `rc` for what it is asked to do); conf: names {sid: name}, alive [names] or
-        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape roles|list|keyed|lines, omit [roles left out of the answer], no_role_field, noisy, stderr; api {rc, stdout, stderr, routes: {"METHOD /path": {...}}} or None (no `aimost api` — an old ai-most)."""
+        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape roles|list|keyed|lines, omit [roles left out of the answer], no_role_field, noisy, stderr, confirm_json (what `confirm --json` prints: a dict or raw text), confirm_id (what a plain confirm prints), no_json_flag (an ai-most that refuses --json); api {rc, stdout, stderr, routes: {"METHOD /path": {...}}} or None (no `aimost api` — an old ai-most)."""
         self.aimost_conf = dict(conf, rc=rc)
         self._save_aimost()
         os.environ["AIPB_AIMOST"] = self.aimost_path

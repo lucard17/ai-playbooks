@@ -13,4 +13,27 @@ rm -f "$out"
 find "$work/$id" -type d -exec chmod 0755 {} +
 find "$work/$id" -type f -exec chmod 0644 {} +
 [ ! -d "$work/$id/server/dist" ] || chmod 0755 "$work/$id"/server/dist/*
-tar -C "$work" --sort=name --owner=0 --group=0 --numeric-owner --mtime='2000-01-01 00:00:00 UTC' -cf - "$id" | gzip -n >"$out"
+# Python's tarfile instead of tar: BSD tar (macOS) has no --sort/--owner, so one portable writer keeps the bytes the same everywhere.
+python3 - "$work" "$id" "$out" <<'PY'
+import gzip, io, os, sys, tarfile
+work, pid, out = sys.argv[1:4]
+names = []
+for root, dirs, files in os.walk(os.path.join(work, pid)):
+    names += [os.path.join(root, n) for n in dirs + files]
+names = sorted([os.path.join(work, pid)] + names, key=lambda p: os.path.relpath(p, work).encode())
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w", format=tarfile.GNU_FORMAT) as tf:
+    for p in names:
+        rel = os.path.relpath(p, work)
+        info = tf.gettarinfo(p, arcname=rel)
+        info.uid = info.gid = 0; info.uname = info.gname = ""; info.mtime = 946684800
+        info.mode = 0o755 if os.path.isdir(p) or os.access(p, os.X_OK) else 0o644
+        if info.isdir():
+            tf.addfile(info)
+        else:
+            with open(p, "rb") as f:
+                tf.addfile(info, f)
+with open(out, "wb") as raw:
+    with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
+        gz.write(buf.getvalue())
+PY

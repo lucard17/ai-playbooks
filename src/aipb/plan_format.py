@@ -2,6 +2,7 @@
 
   # Plan: <title>
   Goal: <one sentence>
+  Approvers: <login>, <login>        optional: who may agree to the playbook (default: playbook.people)
   | # | Step | Who | After | Done when | If not |
   |---|------|-----|-------|-----------|--------|
   | 1 | …    | <actor> | <n, n> | <checkable> | fix <N> | rollback | stop [: text] |
@@ -51,8 +52,12 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     errors: List[str] = []
     lines = (text or "").splitlines()
     title = goal = curator = ""
+    approvers: List[str] = []
     modes: Dict[str, str] = {}
     for l in lines:
+        m = re.match(r"^Approvers:\s*(.+?)\s*$", l)
+        if m and not approvers:
+            approvers = list(dict.fromkeys(re.strip(x) for x in m.group(1).split(",") if re.strip(x)))
         m = re.match(r"^Actors:\s*(.+?)\s*$", l)
         if m and not modes:
             for part in m.group(1).split(","):
@@ -78,7 +83,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         errors += berr
         if errors:
             return None, errors
-        return {"title": title, "goal": goal, "curator": curator, "modes": modes, "format": "blocks",
+        return {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes, "format": "blocks",
                 "steps": body["steps"], "noreturn": body["noreturn"],
                 "proposal": plan_blocks.proposal_problems(text)}, []
     head = None
@@ -128,7 +133,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         errors.append("the step table has no steps")
     if errors:
         return None, errors
-    return {"title": title, "goal": goal, "curator": curator, "modes": modes, "steps": steps}, []
+    return {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes, "steps": steps}, []
 
 
 def _cycle(steps: List[dict]) -> Optional[List[int]]:
@@ -215,6 +220,9 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
             out.append("Actors: %s=%s — the mode is cli, chat or auto" % (k, v))
         if k not in actors:
             out.append("Actors: %s is neither an actor of a step nor the curator" % k)
+    for a in plan.get("approvers") or []:
+        if a.lower() not in {p.lower() for p in people}:
+            out.append("Approvers: %s is not in playbook.people — only a listed person can be an approver" % a)
     if plan.get("curator") and plan["curator"] not in known:
         out.append("unknown curator %r — not a session or role" % plan["curator"])
     cyc = _cycle(plan["steps"])

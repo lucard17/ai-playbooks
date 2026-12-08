@@ -39,7 +39,8 @@ agrees once that a concept — with its scripts — may start runs without them,
 4. A person's step is the person's to mark: they type `/playbook agree <name> <step>` where the playbook's journal
    lives, or the waiting session runs `aipb playbook ask <name> <step>` — the person answers with a chat button and the
    answer is written into the playbook's own journal (this is how a playbook running on another machine gets its
-   person's marks). A declined or expired ask marks nothing.
+   person's marks). The card's yes is "Done", its no is "Cannot": a "Cannot" of the step's person fails the step and its `If not` runs; an expired ask marks nothing.
+   Who may agree to the playbook: its `Approvers: <login>, <login>` header line (default: `playbook.people`); the press of any one of them agrees, anyone else's agrees nothing. An unanswered card is reminded in the plan's thread once an hour by `aipb playbook watch`.
 
 ## Blocks, conditions, loops, recovery (the second format)
 For work that does not fit a table row write the playbook as blocks: a `## Proposal` (**Why.** **What changes.** **What

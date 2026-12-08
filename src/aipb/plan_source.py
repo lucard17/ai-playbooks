@@ -476,6 +476,20 @@ def digest_of_entries(entries: List[dict]) -> str:
     return plan_format.sha(out)
 
 
+def texts(src: dict) -> Dict[str, str]:
+    """{key: text} of the readable text files of the plan now (a file of bytes, such as a script, is left out)."""
+    out = {}
+    for k in keys(src):
+        if k.startswith(BYTE_KEYS):
+            continue
+        try:
+            with open(src[k], encoding="utf-8", newline="") as f:
+                out[k] = f.read()
+        except (OSError, ValueError):
+            pass
+    return out
+
+
 def digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
     """The v2 digest: `digest_of_entries` of the keys of `src`, with `shas` as `files(src)` returns them."""
     entries = []
@@ -585,6 +599,23 @@ def _was_path(rec: dict) -> str:
     """The path of an agreed file as a v2 digest line has it (a v1 record kept the absolute path)."""
     p = rec.get("path") or ""
     return repo_path(p) if os.path.isabs(p) else p
+
+
+def changed_keys(src: dict, agreed: dict) -> List[Tuple[str, str]]:
+    """[(key, what)] of the files that differ from the ones agreed (the approve record keeps their digests): `what` names
+    the difference without any path, so it can go into a chat as it is."""
+    now = files(src)
+    was = {k: v for k, v in ((agreed or {}).get("files") or {}).items() if isinstance(v, dict)}  # a damaged entry: not kept
+    out = []
+    for k in keys(src):
+        if k not in was:
+            out.append((k, "is new since the agreement"))
+        elif _was_path(was[k]) != entry_path(src, k) and not k.startswith(BYTE_KEYS):
+            out.append((k, "moved"))
+        elif was[k].get("sha") != now[k]:
+            out.append((k, "changed" if now[k] else "is missing"))
+    out += [(k, "is no longer part of the plan") for k in was if k not in now]
+    return out
 
 
 def changed(src: dict, agreed: dict) -> List[str]:

@@ -30,7 +30,7 @@ type Plugin struct {
 const pluginID = "ai-playbooks"
 
 // OnActivate refuses a server whose database is not PostgreSQL (the migrations use BYTEA; MySQL is out of scope, design.md
-// Decision 5), then opens the storage (the SQL store on the plugin API's database handle) and the routes.
+// Decision 9), then opens the storage (the SQL store on the plugin API's database handle) and the routes.
 func (p *Plugin) OnActivate() error {
 	if err := p.checkDriver(); err != nil {
 		return err
