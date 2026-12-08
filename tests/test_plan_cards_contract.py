@@ -4,6 +4,7 @@ card is told from another pid namespace's, and damaged records do not break the 
 
 import json
 import os
+import unittest
 
 import ai_most_confirm_rules as rules
 from aipb import bridge
@@ -63,6 +64,7 @@ class Rules(World):
         self.assertEqual(rules.check(spec), [])
 
 
+@unittest.skipUnless(os.path.exists("/proc/self/ns/pid"), "pid namespaces are a Linux thing")
 class Namespace(CardsWorld):
     def test_a_card_of_another_pid_namespace_is_not_judged_by_a_local_pid(self):
         self.aimost(0)
