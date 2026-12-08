@@ -242,6 +242,9 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     known = known or known_actors(cfg)
     known._ask(session_actors(cfg, plan))  # one question to ai-most for all of them
     out = plan_format.check(plan, known, people(cfg), words)
+    from . import plan_share
+    if plan_share.is_shared(name):  # who may press is the server's answer (the line, else the name's owner), not this machine's list
+        out = [x for x in out if not x.startswith("Approvers:")]
     src = plan_store.source(name)
     if src and src.get("concept"):
         from . import plan_autorun

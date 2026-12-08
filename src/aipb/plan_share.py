@@ -17,7 +17,7 @@ import subprocess
 import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_format, plan_source, plan_store, state
+from . import bridge, plan_cards, plan_format, plan_source, plan_store, state
 
 MARKER = "shared.json"
 ROUTE = "/api/v1/playbooks/%s/versions"
@@ -210,13 +210,23 @@ CARD_STEPS = ["Read the plan on its page: the README, every step with who does i
               "The plugin checks your press on the server and records the agreement to this version, nothing else."]
 
 
-def _spec(name: str, state: dict, plan_: dict, page: str) -> dict:
-    return {"do": ("agree to playbook %s, version %s" % (name, state.get("latest")))[:160],
-            "why": ("%s Read the plan first: %s" % (plan_.get("goal") or plan_.get("title") or "", page or "the plugin's page"))[:300],
-            "steps": CARD_STEPS,
-            "keeps": "anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement",
-            "rollback": "a later version of the playbook ends this agreement; the steps stop at any time with the stop verb of aipb",
-            "commands": [state["line"]]}
+def spec(name: str, state: dict, plan_: dict, page: str) -> Tuple[Optional[dict], str]:
+    """(the card's description, "") or (None, why not). The description goes through `plan_cards.fit` like every card of this
+    tool, so that a goal that reads as a command (`-d`, `&&`, a back-tick) still makes a card ai-most accepts. The page link
+    leads the `why` and the title is the `do`: a long goal is cut at its own end, and a name or link that would be cut is refused,
+    because the plugin reads the title and the person needs the link."""
+    where = page or "the plugin's page"
+    do = "agree to playbook %s, version %s" % (name, state.get("latest"))
+    why = " ".join(["Read the plan first: %s." % where, plan_.get("goal") or plan_.get("title") or ""])
+    card = plan_cards.fit({"do": do, "why": why, "steps": CARD_STEPS,
+                           "keeps": "anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement",
+                           "rollback": "a later version of the playbook ends this agreement; the steps stop at any time with the stop verb of aipb",
+                           "commands": [state["line"]]})
+    if card["do"] != do:
+        return None, "the name %r is too long for the card's title (at most 160 characters): the plugin reads the title" % name
+    if where not in card["why"]:
+        return None, "the page link %r does not fit the card's text: the person must be able to open it" % where
+    return card, ""
 
 
 def approvers(state: dict) -> List[str]:
@@ -247,9 +257,11 @@ def ask(cfg: dict, name: str) -> int:
     thread = plan_handover.ensure_thread(cfg, name)
     if not thread:
         return _fail("no thread for the card: the bridge did not make the plan's thread")
-    spec = _spec(name, state, plan_, (marker(name) or {}).get("page") or "")
+    card, why = spec(name, state, plan_, (marker(name) or {}).get("page") or "")
+    if card is None:
+        return _fail(why)
     t = plan.ask_timeout(cfg)
-    p = bridge.confirm_card(cfg, json.dumps(spec, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=approvers(state))
+    p = bridge.confirm_card(cfg, json.dumps(card, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=approvers(state))
     if p is None:
         return _fail("the bridge did not answer")
     if p.returncode != 0:

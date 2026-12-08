@@ -99,6 +99,60 @@ class Ask(Shared):
             else:
                 self.assertNotIn("--to", confirm)
 
+    def goal_card(self, goal):
+        """The card of a plan whose goal is `goal` (the strict fake applies ai-most's rules and refuses with code 4)."""
+        self.write(os.path.join(self.case, "values.env"), "# concept: work-plans/move/plan.md\n" + VALUES.replace("NEW=host-b", "NEW=" + goal))
+        state, digest, _ = self.server()
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "version": 1, "digest": digest, "agreed_by": "alice", "agreed_at": 1})}
+        self.aimost(**self.routes(state, ok, confirm_stdout=self.pressed()))
+        rc, _, err = pb("ask", "app-to-b")
+        refused = os.path.join(self.tmp, "refused")
+        return rc, err, self.sent(), open(refused).read() if os.path.exists(refused) else ""
+
+    def test_a_goal_that_looks_like_a_command_is_still_a_card_ai_most_accepts(self):
+        for goal in ("-d", "--dry-run", "x && y", "`id`", "a; b", "x | y", "$(id)"):
+            before = len(self.posts())
+            rc, err, sent, refused = self.goal_card(goal)
+            self.assertEqual((rc, refused), (0, ""), "%s: %s" % (goal, err))
+            self.assertEqual(len(self.posts()), before + 1, goal)
+
+    def test_the_description_of_every_command_like_goal_passes_ai_mosts_own_rules(self):
+        import ai_most_confirm_rules
+        for goal in ("-d", "--dry-run", "x && y", "`id`", "a; b", "x | y", "$(id)", "rm -rf x", "-a " * 200):
+            card, why = plan_share.spec("app-to-b", {"latest": 1, "line": "agree playbook app-to-b version 1 digest " + "a" * 64},
+                                        {"goal": "the app runs on " + goal}, "/plug/ai-playbooks/app-to-b")
+            self.assertEqual((ai_most_confirm_rules.check(card), why), ([], ""), goal)
+            self.assertIn("/plug/ai-playbooks/app-to-b", card["why"], goal)
+
+    def test_a_long_goal_never_cuts_off_the_page_or_the_title(self):
+        rc, err, sent, refused = self.goal_card("x" * 2000)
+        self.assertEqual((rc, refused), (0, ""), err)
+        spec = json.loads(sent.split("confirm --spec -", 1)[1].split("\n", 2)[1])
+        self.assertEqual(spec["do"], "agree to playbook app-to-b, version 1")
+        self.assertIn("/plug/ai-playbooks/app-to-b", spec["why"])
+        self.assertLessEqual(len(spec["why"]), 300)
+
+    def test_a_name_too_long_for_the_card_title_is_said_and_asks_nothing(self):
+        spec, why = plan_share.spec("n" * 150, {"latest": 1, "line": "l"}, {"goal": "g"}, "/p")
+        self.assertIsNone(spec)
+        self.assertIn("name", why)
+
+    def test_the_configured_ask_timeout_is_the_cards_press_window(self):
+        self.config({"playbook": {"people": ["alice"], "ask_timeout": 777}}, user=True)
+        state, _, _ = self.server()
+        self.aimost(rc=1, **self.routes(state, confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice"})))
+        pb("ask", "app-to-b")
+        self.assertIn("--timeout 777 ", self.asked()[-1] + " ")
+
+    def test_a_page_link_that_cannot_fit_the_card_is_said_and_asks_nothing(self):
+        state = {"latest": 1, "line": "l"}
+        card, why = plan_share.spec("app-to-b", state, {"goal": "g"}, "/plug/ai-playbooks/" + "p" * 400)
+        self.assertIsNone(card)
+        self.assertIn("link", why)
+        card, why = plan_share.spec("app-to-b", state, {"goal": "g"}, "/plug/" + "p" * 250)  # fits with the words around it
+        self.assertEqual(why, "")
+        self.assertIn("p" * 250, card["why"])
+
     def test_a_decline_is_not_an_agreement_and_sends_nothing(self):
         state, _, _ = self.server()
         self.aimost(rc=1, **self.routes(state, confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice", "user_id": "u1"})))
@@ -157,6 +211,35 @@ class Ask(Shared):
         rc, _, err = pb("ask", "app-to-b")
         self.assertEqual((rc, self.asked()), (1, []))
         self.assertIn("cannot be agreed yet", err)
+
+
+class Approvers(Shared):
+    """Who may agree to a shared playbook is the server's answer (the Approvers line, else the owner of the name), not this
+    machine's `playbook.people`; a local playbook keeps its own list."""
+
+    def with_line(self, line):
+        self.write(os.path.join(self.dir, "plan.md"), CONCEPT.replace("\nCurator:", "\n%s\nCurator:" % line, 1))
+
+    def approver_problems(self):
+        return [p for p in plan.problems(plan.config.load(), "app-to-b") if p.startswith("Approvers:")]
+
+    def test_a_shared_playbook_may_name_an_approver_this_machine_does_not_list(self):
+        self.with_line("Approvers: carol")
+        self.config({"playbook": {"people": ["alice"]}}, user=True)
+        self.aimost()
+        os.remove(self.marker)  # local: only this machine's people can be approvers
+        self.assertEqual(len(self.approver_problems()), 1)
+        self.write(self.marker, json.dumps({"plugin": "ai-playbooks", "version": 1, "page": "/plug/ai-playbooks/app-to-b"}))
+        state, _, _ = self.server()
+        self.aimost(**self.routes(state))
+        self.assertEqual(self.approver_problems(), [])  # shared: the server checks who may press
+
+    def test_the_card_of_a_shared_playbook_without_a_line_is_for_the_owner_the_server_names(self):
+        self.config({"playbook": {"people": ["alice", "bob"]}}, user=True)
+        state, _, _ = self.server(approvers=[], owner="carol")
+        self.aimost(rc=1, **self.routes(state, confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "carol"})))
+        pb("ask", "app-to-b")
+        self.assertIn("--to carol ", self.asked()[-1] + " ")  # not alice,bob: the local default is for local playbooks
 
 
 class Terminal(Shared):
