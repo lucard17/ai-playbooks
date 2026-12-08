@@ -353,19 +353,19 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 // agreementView is what the page, `aipb playbook verify` and a shared `start` read: whether the playbook is agreed now, by whom,
 // to what, and — after a new version ended an agreement — which steps the new version left as they were.
 type agreementView struct {
-	Playbook  string     `json:"playbook"`
-	Latest    int        `json:"latest"`
-	Digest    string     `json:"digest"` // of the latest version's stored copies
-	Line      string     `json:"line"`   // the command block of the card that agrees to it
-	Agreed    bool       `json:"agreed"`
-	Agreement *Agreement `json:"agreement,omitempty"`
-	Ended     *Agreement `json:"ended,omitempty"`
-	Carried   []string   `json:"carried,omitempty"`
-	Changed   []string   `json:"changed,omitempty"`
-	Approvers []string   `json:"approvers"`
-	Confirmers []string  `json:"confirmers,omitempty"` // the plugin setting: who may agree on this server, whatever a plan says
-	Owner     string     `json:"owner"` // the login of the person the name belongs to: whose bots may publish it
-	EdgeSet   bool       `json:"edge_set"`
+	Playbook   string     `json:"playbook"`
+	Latest     int        `json:"latest"`
+	Digest     string     `json:"digest"` // of the latest version's stored copies
+	Line       string     `json:"line"`   // the command block of the card that agrees to it
+	Agreed     bool       `json:"agreed"`
+	Agreement  *Agreement `json:"agreement,omitempty"`
+	Ended      *Agreement `json:"ended,omitempty"`
+	Carried    []string   `json:"carried,omitempty"`
+	Changed    []string   `json:"changed,omitempty"`
+	Approvers  []string   `json:"approvers"`
+	Confirmers []string   `json:"confirmers,omitempty"` // the plugin setting: who may agree on this server, whatever a plan says
+	Owner      string     `json:"owner"`                // the login of the person the name belongs to: whose bots may publish it
+	EdgeSet    bool       `json:"edge_set"`
 }
 
 func (p *Plugin) agreement(w http.ResponseWriter, r *http.Request) {

@@ -300,11 +300,11 @@ func TestACardWhoseTitleDoesNotNameThePlaybookAndVersionDoesNotAgree(t *testing.
 	a := newAgreeEnv(t)
 	line := "\n\n**Commands:**\n```\n" + a.line + "\n```"
 	for name, text := range map[string]string{
-		"another title":  "🛡 **Confirm: tidy the desk**\nRead the plan." + line,
+		"another title":    "🛡 **Confirm: tidy the desk**\nRead the plan." + line,
 		"another playbook": "🛡 **Confirm: agree to playbook other, version 1**\nRead the plan." + line,
-		"another version": "🛡 **Confirm: agree to playbook retire, version 2**\nRead the plan." + line,
-		"no title":        "Read the plan." + line,
-		"the title below": "Read the plan.\n🛡 **Confirm: agree to playbook retire, version 1**" + line,
+		"another version":  "🛡 **Confirm: agree to playbook retire, version 2**\nRead the plan." + line,
+		"no title":         "Read the plan." + line,
+		"the title below":  "Read the plan.\n🛡 **Confirm: agree to playbook retire, version 1**" + line,
 	} {
 		rec := a.press(a.card(cardOpts{text: text}), pressOpts{})
 		a.mustRefuse(a.agree("bot-alice", rec.Id, 1), 403, "title")
