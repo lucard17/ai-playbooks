@@ -199,8 +199,8 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "[\"confirm\", \"--spec\", \"-\", \"--thread\", thread, \"--json\"]",
-  "new": "[\"confirm\", \"--spec\", \"-\", \"--json\"]",
+  "old": "confirm(cfg, spec_json, timeout, wait, to=\",\".join(to), thread=thread, as_json=True)",
+  "new": "confirm(cfg, spec_json, timeout, wait, to=\",\".join(to), thread=\"\", as_json=True)",
   "why": "the card is not asked in the plan's thread"
  },
  {
@@ -247,8 +247,44 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "([\"--to\", \",\".join(to)] if to else [])",
-  "new": "[]",
+  "old": "to=\",\".join(to), thread=thread, as_json=True)",
+  "new": "to=\"\", thread=thread, as_json=True)",
   "why": "the card names no one it is for"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if card[\"do\"] != do:",
+  "new": "    if False:",
+  "why": "a name too long for the card title is sent cut, so that the plugin refuses the agreement"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if where not in card[\"why\"]:",
+  "new": "    if False:",
+  "why": "a page link that does not fit is cut off the card"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    card = plan_cards.fit({\"do\": do,",
+  "new": "    card = dict({\"do\": do,",
+  "why": "a goal that reads as a command makes a card ai-most refuses"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    why = \" \".join([\"Read the plan first: %s.\" % where, plan_.get(\"goal\") or plan_.get(\"title\") or \"\"])",
+  "new": "    why = \" \".join([plan_.get(\"goal\") or plan_.get(\"title\") or \"\", \"Read the plan first: %s.\" % where])",
+  "why": "a long goal cuts the page link off"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_share.is_shared(name):  # who may press is the server",
+  "new": "    if False:  # who may press is the server",
+  "why": "a shared playbook is checked against this machine's list of approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return float((cfg.get(\"playbook\") or {}).get(\"ask_timeout\") or 3600)",
+  "new": "    return 3600.0",
+  "why": "the configured ask timeout is not passed on"
  }
 ]

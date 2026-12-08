@@ -7,8 +7,8 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "[\"--thread\", thread] if thread else",
-  "new": "[\"--thread\", \"x\"] if thread else",
+  "old": "else [\"--thread\", thread] if thread else [\"--channel\", \"dm\"]",
+  "new": "else [\"--thread\", \"x\"] if thread else [\"--channel\", \"dm\"]",
   "why": "a thread post ignores its thread"
  },
  {

@@ -49,8 +49,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if p.returncode != 0:\n        return _fail(\"not agreed (%s)\"",
-  "new": "    if False:\n        return _fail(\"not agreed (%s)\"",
+  "old": "        return _fail(\"not agreed (declined%s)\" % ((\" by \" + by) if by else \"\"))",
+  "new": "        return 0",
   "why": "a declined chat agreement counts"
  },
  {
@@ -151,14 +151,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "person_ok(cfg, name, str(s[\"num\"]), \"chat\", _person(cfg))",
-  "new": "person_ok(cfg, name, str(s[\"num\"]), \"terminal\", _person(cfg))",
+  "old": "person_ok(cfg, name, str(s[\"num\"]), \"chat\", by)",
+  "new": "person_ok(cfg, name, str(s[\"num\"]), \"terminal\", by)",
   "why": "a chat ok is recorded as a terminal one"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if press == \"no\" and not cond:\n        return _fail(\"step %s declined",
-  "new": "    if False:\n        return _fail(\"step %s declined",
+  "old": "    if press == \"no\" and not cond:\n        ok, msg = person_cannot(",
+  "new": "    if False:\n        ok, msg = person_cannot(",
   "why": "a declined step is marked done"
  },
  {
@@ -196,12 +196,6 @@
   "old": "            and _matched(cfg, s) != h.get(\"as\"):\n        raise ValueError(\"step %s is now %s's\"",
   "new": "            and False:\n        raise ValueError(\"step %s is now %s's\"",
   "why": "the previous holder still marks"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    return float((cfg.get(\"playbook\") or {}).get(\"ask_timeout\") or 3600)",
-  "new": "    return 3600.0",
-  "why": "the configured ask timeout is not passed on"
  },
  {
   "file": "src/aipb/plan.py",

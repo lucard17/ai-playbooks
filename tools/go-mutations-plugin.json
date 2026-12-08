@@ -343,7 +343,7 @@
  },
  {
   "file": "mattermost-plugin/server/digest.go",
-  "old": "if f.Exec && sha != \"-\" {",
+  "old": "if f.Exec && sha != \"-\" && f.Key != planKey {",
   "new": "if false {",
   "why": "the executable bit is not in the digest"
  },
@@ -421,8 +421,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "if !cardNamesPlaybook(card.Message, name, n) {",
-  "new": "if false {",
+  "old": "\tif !cardNamesPlaybook(card.Message, name, n, asker.Username) {",
+  "new": "\tif false {",
   "why": "a card whose title names another playbook is taken"
  },
  {
@@ -445,8 +445,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "strings.HasPrefix(message, cardTitle(name, version))",
-  "new": "strings.HasPrefix(message, \"\")",
+  "old": "strings.HasPrefix(rest, cardTitle(name, version))",
+  "new": "strings.HasPrefix(rest, \"\")",
   "why": "the title of the card is not compared"
  },
  {
@@ -520,5 +520,101 @@
   "old": "strings.Contains(msg, \"23505\") ||",
   "new": "",
   "why": "an error of the text only is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if !ok || requesterLogin == \"\" ||",
+  "new": "if !ok ||",
+  "why": "a card without the asking bot's login is read"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tif head != asks {",
+  "new": "\tif false {",
+  "why": "the edge's first line is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if len(w) < 2 || w[0] != '@' || strings.ContainsAny(w, \"\\n\\r\") {",
+  "new": "if _ = w; false {",
+  "why": "anything may stand before the asking bot in the first line"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if appErr != nil && appErr.StatusCode != http.StatusNotFound {",
+  "new": "if false {",
+  "why": "a failing lookup reads as an unknown login"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tif !cardNamesPlaybook(card.Message, name, n, asker.Username) {",
+  "new": "\tif false {",
+  "why": "the title of the card is not checked"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "func capped(n, limit int) bool { return limit >= 0 && n > limit }",
+  "new": "func capped(n, limit int) bool { return false }",
+  "why": "an assembly is not stopped at the cap"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "if strings.HasPrefix(rel, \"/\") {",
+  "new": "if false {",
+  "why": "an include named with a leading slash is found"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "const spliceCapFactor = 4",
+  "new": "const spliceCapFactor = 1",
+  "why": "a plan whose text shrinks when the values go in is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "size := func(s string) int { return len(s) - (len(litMark)-len(\"${\"))*strings.Count(s, litMark) }",
+  "new": "size := func(s string) int { return len(s) }",
+  "why": "the cap counts the marks of a literal as text"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if owner, err := p.store.Owner(name); err == nil && !p.mayPublish(uid, owner) {",
+  "new": "if owner, err := p.store.Owner(name); false && err == nil && !p.mayPublish(uid, owner) {",
+  "why": "an account that may not publish the name is only refused after its files are assembled"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tfor _, prefix := range []string{\"file:\", \"concept-file:\"} {",
+  "new": "\tfor _, prefix := range []string{} {",
+  "why": "a byte key with another path is stored"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if f.Key == planKey && f.Exec {",
+  "new": "if false {",
+  "why": "the plan file with the executable bit is stored"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": " && f.Key != planKey {",
+  "new": " {",
+  "why": "the plan's line carries an exec bit the tool does not write"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "strings.TrimLeft(raw, asciiWhite))]",
+  "new": "strings.TrimLeftFunc(raw, func(r rune) bool { return r == 0x1f || strings.ContainsRune(asciiWhite, r) }))]",
+  "why": "a unit separator before a tab hides the tab error"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\t\tif len(out) > 0 { // the tool reads the first line that names someone",
+  "new": "\t\t\tif true { // the tool reads the first line that names someone",
+  "why": "an Approvers line that names no one hides the next one"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\"curator\": p.Curator, \"approvers\": approvers,",
+  "new": "\"curator\": p.Curator,",
+  "why": "the plan's approvers are not part of what the vectors compare"
  }
 ]

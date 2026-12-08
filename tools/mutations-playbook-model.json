@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "    if src:\n        return plan_source.digest(src, plan_source.files(src))\n    return plan_source.digest_of_entries(",
-  "new": "    if False:\n        return plan_source.digest(src, plan_source.files(src))\n    return plan_source.digest_of_entries(",
+  "old": "    if src:\n        return plan_source.digest(src, plan_source.files(src))\n    return plan_digest(text)",
+  "new": "    if False:\n        return plan_source.digest(src, plan_source.files(src))\n    return plan_digest(text)",
   "why": "an edit of the concept keeps the agreement when it expands the same"
  },
  {
@@ -166,5 +166,11 @@
   "old": "_INT = _re.compile(r\"[+-]?[0-9]+\")",
   "new": "_INT = _re.compile(r\"[+-]?\\d+\")",
   "why": "to_int takes non-ASCII digits"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "approvers = list(dict.fromkeys(re.strip(x) for x in m.group(1).split(\",\") if re.strip(x)))",
+  "new": "approvers = list(dict.fromkeys(x.strip() for x in m.group(1).split(\",\") if x.strip()))",
+  "why": "the Approvers line is read with Unicode white space, the plugin reads it as ASCII"
  }
 ]

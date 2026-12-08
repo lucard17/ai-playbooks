@@ -346,5 +346,11 @@
   "old": "\"%s\\t%s\\t%s\\n\" % (k, src[k], shas.get(k)) for k in keys(src)))",
   "new": "\"%s\\t%s\\n\" % (k, shas.get(k)) for k in keys(src)))",
   "why": "the v1 digest names no path"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "None if rel.startswith(\"/\") else includes.get(",
+  "new": "includes.get(",
+  "why": "an include named with a leading slash is found by the tool and not by the plugin, or the other way"
  }
 ]
