@@ -20,6 +20,8 @@ DEFAULTS = {
     "playbook": {
         "people": [],
         "step_within": "4h",
+        "remind_after": 3600,  # seconds an unanswered card waits before `watch` reminds the thread (and between reminders)
+        "owner": "",  # the terminal's login for `/playbook agree` (default: the one person of `people`)
         "bridge": True,
         "bot": "ai-playbooks",  # the ai-most role that posts when no session speaks (the timer, the prompt hook)
         "check_words": ["green", "merged", "deployed", "enabled", "passes", "returns", "exists", "\"ok\" from"],

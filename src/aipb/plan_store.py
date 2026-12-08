@@ -112,6 +112,34 @@ def append(name: str, rec: dict) -> dict:
     return rec
 
 
+def keep_agreed(name: str, sha: str, files: dict) -> None:
+    """The text of what was agreed ({file key: text}), kept beside the journal so a later edit can be shown as a line diff."""
+    p = path(name, "agreed.json")
+    os.makedirs(path(name), mode=0o700, exist_ok=True)
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"sha": sha, "files": files}, f, ensure_ascii=False)
+    os.replace(p + ".tmp", p)
+
+
+def agreed_copy(name: str, sha: str, files: Optional[dict] = None) -> dict:
+    """{file key: text} kept at the agreement of `sha`, and only if it is that agreement's text: for a plan.md its digest is
+    `sha`; for a case folder each text file's sha is the one the approve record (`files`) holds. {} — none kept, or a copy
+    that does not match (the card then names the files only)."""
+    try:
+        with open(path(name, "agreed.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        kept = data.get("files") if data.get("sha") == sha else None
+    except (OSError, ValueError, AttributeError):
+        return {}
+    if not isinstance(kept, dict) or not all(isinstance(t, str) for t in kept.values()):
+        return {}
+    if files:
+        ok = all(isinstance(files.get(k), dict) and plan_format.sha(t) == files[k].get("sha") for k, t in kept.items())
+    else:
+        ok = set(kept) == {"plan.md"} and plan_format.sha(kept["plan.md"]) == sha
+    return kept if ok else {}
+
+
 def journal(name: str) -> List[dict]:
     out = []
     try:
