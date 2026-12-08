@@ -24,14 +24,18 @@ type agreeEnv struct {
 	digest string
 	line   string
 	seq    int
+	inCard bool // the records are entries of the cards' own lists (EDGE_PRESS_POSTS=off)
 }
+
+// pressInCard makes newAgreeEnv draw the records as entries of the cards' own lists (see TestEveryCheckAlsoHoldsForARecordInTheCard).
+var pressInCard bool
 
 func newAgreeEnv(t *testing.T) *agreeEnv {
 	e := newEnv(t)
 	srv := e.p.API.(fakeAPI).srv
 	srv.users = map[string]string{"edge": "edge-bot", "alice": "alice", "carol": "carol", "bot-alice": "alice-builder", "bot-alice2": "alice-ops", "bot-bob": "bob-builder", "mallory": "mallory"}
 	srv.settings["EdgeAccount"] = "edge-bot"
-	a := &agreeEnv{env: e, srv: srv, name: "retire", bodies: map[string]string{}}
+	a := &agreeEnv{env: e, srv: srv, name: "retire", bodies: map[string]string{}, inCard: pressInCard}
 	a.share(approverPlan)
 	return a
 }
@@ -92,7 +96,7 @@ func (a *agreeEnv) card(o cardOpts) *model.Post {
 	if o.kind == "" {
 		o.kind = "confirm"
 	}
-	p := &model.Post{Id: "card" + string(rune('0'+a.seq)), UserId: o.author, RootId: "thread1", CreateAt: 1000, Message: o.text + "\n\n✅ confirmed — @alice"}
+	p := &model.Post{Id: "card" + itoa(a.seq), UserId: o.author, RootId: "thread1", CreateAt: 1000, Message: o.text + "\n\n✅ confirmed — @alice"}
 	p.AddProp("aimost_card", map[string]any{"kind": o.kind, "id": o.id, "requester": o.requester})
 	a.srv.posts[p.Id] = p
 	a.bodies[p.Id] = o.text
@@ -138,9 +142,16 @@ func (a *agreeEnv) press(card *model.Post, o pressOpts) *model.Post {
 	if o.at == 0 {
 		o.at = 2000
 	}
-	p := &model.Post{Id: "rec" + string(rune('0'+a.seq)), UserId: o.author, RootId: "thread1", CreateAt: o.at}
-	p.AddProp("aimost_press", map[string]any{"post": card.Id, "kind": o.kind, "user_id": o.user, "by": o.user, "hash": o.hash,
-		"author": o.recAuthor, "requester": o.requester, "id": o.id, "answer": o.answer, "block": o.block})
+	rec := map[string]any{"post": card.Id, "kind": o.kind, "user_id": o.user, "by": o.user, "hash": o.hash,
+		"author": o.recAuthor, "requester": o.requester, "id": o.id, "answer": o.answer, "block": o.block}
+	if a.inCard { // ai-most with EDGE_PRESS_POSTS=off: the record is an entry of the card's own list, its id `<card>:<n>`
+		rec["at"] = float64(o.at) // as the props are after a round trip through JSON
+		list, _ := card.GetProp("aimost_presses").([]any)
+		card.AddProp("aimost_presses", append(list, rec))
+		return &model.Post{Id: card.Id + ":" + itoa(len(list)+1)}
+	}
+	p := &model.Post{Id: "rec" + itoa(a.seq), UserId: o.author, RootId: "thread1", CreateAt: o.at}
+	p.AddProp("aimost_press", rec)
 	a.srv.posts[p.Id] = p
 	return p
 }

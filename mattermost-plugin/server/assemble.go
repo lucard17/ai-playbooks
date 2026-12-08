@@ -59,6 +59,19 @@ func parseValues(text string) (map[string]string, bool) {
 // capped says whether a text of n bytes is over the cap `limit` (a negative cap is no cap).
 func capped(n, limit int) bool { return limit >= 0 && n > limit }
 
+// maxMatches is how many `${…}` and `# include:` occurrences a capped assembly walks. Matches that make no text (an empty value, an
+// empty include) never reach the text cap, and the list of all the matches of a few megabytes is hundreds of megabytes: past this
+// number the assembly stops as it does at the text cap (big).
+const maxMatches = 100000
+
+// matchesOf is how many matches to ask the regexp for: one more than maxMatches (so "too many" is seen), or all when uncapped.
+func matchesOf(limit int) int {
+	if limit < 0 {
+		return -1
+	}
+	return maxMatches + 1
+}
+
 // spliceCapFactor: the text between the includes and the values may be longer than the plan that comes out (a placeholder is
 // replaced by a shorter value), so it is allowed some room above the cap; the plan itself is held to the cap exactly.
 const spliceCapFactor = 4
@@ -85,7 +98,11 @@ func splice(text string, fragment func(rel string) (string, bool), limit int) (o
 	}
 	var b strings.Builder
 	last := 0
-	for _, ix := range reIncludeLine.FindAllStringSubmatchIndex(text, -1) {
+	found := reIncludeLine.FindAllStringSubmatchIndex(text, matchesOf(limit))
+	if limit >= 0 && len(found) > maxMatches {
+		return "", ok, true
+	}
+	for _, ix := range found {
 		b.WriteString(text[last:ix[0]])
 		if pc := pieceOf(text[ix[2]:ix[3]]); pc != nil {
 			ok = ok && !pc.again
@@ -114,7 +131,11 @@ func splice(text string, fragment func(rel string) (string, bool), limit int) (o
 func expand(concept string, values map[string]string, limit int) (out string, ok bool, big bool) {
 	ok = true
 	used := map[string]bool{}
-	for _, ix := range rePlaceholder.FindAllStringSubmatchIndex(concept, -1) {
+	found := rePlaceholder.FindAllStringSubmatchIndex(concept, matchesOf(limit))
+	if limit >= 0 && len(found) > maxMatches {
+		return "", ok, true
+	}
+	for _, ix := range found {
 		if ix[0] > 0 && concept[ix[0]-1] == '$' {
 			continue // the Python pattern's `(?<!\$)`
 		}
@@ -134,7 +155,7 @@ func expand(concept string, values map[string]string, limit int) (out string, ok
 	size := func(s string) int { return len(s) - (len(litMark)-len("${"))*strings.Count(s, litMark) } // what it is once the marks are `${`
 	var b strings.Builder
 	n, last := 0, 0
-	for _, ix := range rePlaceholder.FindAllStringIndex(marked, -1) {
+	for _, ix := range rePlaceholder.FindAllStringIndex(marked, -1) { // no more than `found` above, which the cap bounded
 		seg := marked[last:ix[0]]
 		piece := marked[ix[0]:ix[1]]
 		if v, have := values[piece[2:len(piece)-1]]; have {

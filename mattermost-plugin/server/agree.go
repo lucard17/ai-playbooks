@@ -25,7 +25,8 @@ import (
 // the server), by, at, hash (of the card's text without its rule line), author, requester, id (the confirmation's id), answer,
 // block (the commands the presser saw, one per code block), rule, buttons}; a card is a post of the edge account whose props
 // `<prefix>_card` hold {kind, id, requester (the bot that asked), request, agent, nonce, at}. Both were read from that code, not
-// from a running edge (the live check of this stage says whether it holds).
+// from a running edge (the live check of this stage says whether it holds). With EDGE_PRESS_POSTS=off the record is an entry of
+// the card's own list instead (pressRecord).
 
 const (
 	defaultPropsPrefix = "aimost"
@@ -160,6 +161,65 @@ func cardHash(message string) string {
 	}
 	sum := sha256.Sum256([]byte(strings.TrimSpace(strings.TrimRight(m, " \t\r\n"))))
 	return hex.EncodeToString(sum[:])
+}
+
+// numProp is a number of a props map (a JSON number, or the integer a caller put in), 0 where there is none.
+func numProp(m map[string]any, k string) int64 {
+	switch v := m[k].(type) {
+	case float64:
+		return int64(v)
+	case int64:
+		return v
+	case int:
+		return int64(v)
+	case json.Number:
+		n, _ := v.Int64()
+		return n
+	}
+	return 0
+}
+
+// cardPresses is the list of press records a card of the edge keeps in its own props (ai-most with EDGE_PRESS_POSTS=off).
+func cardPresses(card *model.Post, prefix string) []any {
+	l, _ := card.GetProp(prefix + "_presses").([]any)
+	return l
+}
+
+// pressRecord reads the press record the agreement names, in either shape the edge writes it in (ai-most's `attest.records`):
+//   - a post of the edge account carrying `<prefix>_press`; its id is the post's id, its time the server's `create_at`;
+//   - an entry of the list `<prefix>_presses` in the props of a card of the edge account (EDGE_PRESS_POSTS=off, ai-most >= 0.2.2):
+//     its id is `<card post id>:<n>`, n counted from 1 over the raw list, its time the edge's own `at`. The entry must name the
+//     card it sits in. The layout was read from ai-most's sources (src/aimost/attest.py, edge.py) and docs/authority.md.
+//
+// listed is n for an entry of a card's list, 0 for a post; recAt is the record's time in ms.
+func (p *Plugin) pressRecord(record, edge, prefix string) (press map[string]any, recAt int64, listed int, why *refusal) {
+	if cardID, ns, has := strings.Cut(record, ":"); has {
+		n, err := strconv.Atoi(ns)
+		if err != nil || n < 1 || strconv.Itoa(n) != ns { // `1`, not `01` or `+1`: one entry has one id, the one the store keys it by
+			return nil, 0, 0, refuse(http.StatusForbidden, "that is not a press record of the edge account")
+		}
+		card, appErr := p.API.GetPost(cardID)
+		if appErr != nil || card == nil || card.UserId != edge || card.DeleteAt != 0 {
+			return nil, 0, 0, refuse(http.StatusForbidden, "that is not a press record of the edge account")
+		}
+		list := cardPresses(card, prefix)
+		if n > len(list) {
+			return nil, 0, 0, refuse(http.StatusForbidden, "that post of the edge account carries no press record")
+		}
+		press, _ = list[n-1].(map[string]any)
+		if press == nil || strProp(press, "post") != cardID {
+			return nil, 0, 0, refuse(http.StatusForbidden, "that post of the edge account carries no press record")
+		}
+		return press, numProp(press, "at"), n, nil
+	}
+	rec, appErr := p.API.GetPost(record)
+	if appErr != nil || rec == nil || rec.UserId != edge || rec.DeleteAt != 0 {
+		return nil, 0, 0, refuse(http.StatusForbidden, "that is not a press record of the edge account")
+	}
+	if press = mapProp(rec, prefix+"_press"); press == nil {
+		return nil, 0, 0, refuse(http.StatusForbidden, "that post of the edge account carries no press record")
+	}
+	return press, rec.CreateAt, 0, nil
 }
 
 func strProp(m map[string]any, k string) string {
@@ -301,13 +361,9 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	line := agreementLine(name, n, digest)
 
 	prefix := p.settings().PropsPrefix
-	rec, appErr := p.API.GetPost(record)
-	if appErr != nil || rec == nil || rec.UserId != edge || rec.DeleteAt != 0 {
-		return none, refuse(http.StatusForbidden, "that is not a press record of the edge account")
-	}
-	press := mapProp(rec, prefix+"_press")
-	if press == nil {
-		return none, refuse(http.StatusForbidden, "that post of the edge account carries no press record")
+	press, recAt, listed, why := p.pressRecord(record, edge, prefix)
+	if why != nil {
+		return none, why
 	}
 	if strProp(press, "kind") != "confirm" || strProp(press, "answer") != "yes" {
 		return none, refuse(http.StatusForbidden, "the record is not a confirmation answered yes")
@@ -360,21 +416,34 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	if appErr != nil || thread == nil {
 		return none, refuse(http.StatusServiceUnavailable, "the card's thread could not be read")
 	}
-	for _, x := range thread.Posts { // a "no" of an approver on this card that came first makes the card declined
-		other := mapProp(x, prefix+"_press")
-		if x.UserId != edge || x.DeleteAt != 0 || other == nil || x.Id == rec.Id || strProp(other, "post") != cardID {
-			continue
+	// the other presses on this card, whichever shape the edge wrote them in: a post of the thread, or an entry of the card's own list
+	type other struct {
+		press map[string]any
+		at    int64
+	}
+	var others []other
+	for _, x := range thread.Posts {
+		if o := mapProp(x, prefix+"_press"); x.UserId == edge && x.DeleteAt == 0 && o != nil && x.Id != record && strProp(o, "post") == cardID {
+			others = append(others, other{o, x.CreateAt})
 		}
-		who, e := p.API.GetUser(strProp(other, "user_id"))
-		if strProp(other, "kind") == "confirm" && strProp(other, "id") == strProp(meta, "id") && strProp(other, "answer") == "no" &&
-			e == nil && who != nil && approvers[strings.ToLower(who.Username)] && x.CreateAt <= rec.CreateAt {
+	}
+	for i, e := range cardPresses(card, prefix) {
+		if o, _ := e.(map[string]any); o != nil && (listed == 0 || i != listed-1) && strProp(o, "post") == cardID {
+			others = append(others, other{o, numProp(o, "at")})
+		}
+	}
+	for _, x := range others { // a "no" of an approver on this card that came first makes the card declined
+		o := x.press
+		who, e := p.API.GetUser(strProp(o, "user_id"))
+		if strProp(o, "kind") == "confirm" && strProp(o, "id") == strProp(meta, "id") && strProp(o, "answer") == "no" &&
+			e == nil && who != nil && approvers[strings.ToLower(who.Username)] && x.at <= recAt {
 			return none, refuse(http.StatusForbidden, "an approver declined this card first")
 		}
 	}
 	entries := make([]FileRef, len(v.Files))
 	copy(entries, v.Files)
 	return Agreement{Playbook: name, Version: n, Digest: digest, Entries: entries, TextSHA: v.TextSHA, AgreedBy: presserID,
-		AgreedByName: presser.Username, AgreedAt: time.Now().Unix(), Via: via, Record: rec.Id, Card: card.Id, Requester: requester}, nil
+		AgreedByName: presser.Username, AgreedAt: time.Now().Unix(), Via: via, Record: record, Card: card.Id, Requester: requester}, nil
 }
 
 // agreementView is what the page, `aipb playbook verify` and a shared `start` read: whether the playbook is agreed now, by whom,

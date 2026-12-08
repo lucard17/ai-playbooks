@@ -199,14 +199,14 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "card == nil || card.UserId != edge || card.DeleteAt != 0",
-  "new": "card == nil || card.DeleteAt != 0",
+  "old": "cardID == \"\" || appErr != nil || card == nil || card.UserId != edge || card.DeleteAt != 0",
+  "new": "cardID == \"\" || appErr != nil || card == nil || card.DeleteAt != 0",
   "why": "a card a bot drew is accepted"
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "card == nil || card.UserId != edge || card.DeleteAt != 0",
-  "new": "card == nil || card.UserId != edge",
+  "old": "cardID == \"\" || appErr != nil || card == nil || card.UserId != edge || card.DeleteAt != 0",
+  "new": "cardID == \"\" || appErr != nil || card == nil || card.UserId != edge",
   "why": "a deleted card is accepted"
  },
  {
@@ -277,13 +277,13 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "x.CreateAt <= rec.CreateAt",
-  "new": "false",
+  "old": "x.at <= recAt",
+  "new": "x.at <= recAt && false",
   "why": "a no that came first does not stop the card"
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "strProp(other, \"answer\") == \"no\" &&",
+  "old": "strProp(o, \"answer\") == \"no\" &&",
   "new": "true &&",
   "why": "any earlier press counts as a no"
  },
@@ -616,5 +616,83 @@
   "old": "\"curator\": p.Curator, \"approvers\": approvers,",
   "new": "\"curator\": p.Curator,",
   "why": "the plan's approvers are not part of what the vectors compare"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\t\tcard, appErr := p.API.GetPost(cardID)\n\t\tif appErr != nil || card == nil || card.UserId != edge || card.DeleteAt != 0 {",
+  "new": "\t\tcard, appErr := p.API.GetPost(cardID)\n\t\tif appErr != nil || card == nil || card.DeleteAt != 0 {",
+  "why": "a list on a post that is not the edge account's is taken for press records"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\t\tcard, appErr := p.API.GetPost(cardID)\n\t\tif appErr != nil || card == nil || card.UserId != edge || card.DeleteAt != 0 {",
+  "new": "\t\tcard, appErr := p.API.GetPost(cardID)\n\t\tif appErr != nil || card == nil || card.UserId != edge {",
+  "why": "a list on a deleted card is taken for press records"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "err != nil || n < 1 || strconv.Itoa(n) != ns {",
+  "new": "err != nil || n < 1 {",
+  "why": "a second spelling of an entry number (`02`, `+2`) is another record id: one press, two agreements"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "err != nil || n < 1 || strconv.Itoa(n) != ns {",
+  "new": "err != nil || strconv.Itoa(n) != ns {",
+  "why": "entry number 0 reads the entry before the first"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if press == nil || strProp(press, \"post\") != cardID {",
+  "new": "if press == nil {",
+  "why": "an entry that names another card is taken as a press on the card it sits in"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\t\tif n > len(list) {",
+  "new": "\t\tif n > len(list)+1 {",
+  "why": "an entry past the end of the list reads past it"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "(listed == 0 || i != listed-1) && strProp(o, \"post\") == cardID",
+  "new": "(listed == 0 || i != listed-1) && strProp(o, \"post\") != cardID",
+  "why": "the entries of the card's own list are not read for an earlier no"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "others = append(others, other{o, numProp(o, \"at\")})",
+  "new": "others = append(others, other{o, 0})",
+  "why": "an entry's own time is ignored: a later no declines the card"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tcase float64:\n\t\treturn int64(v)",
+  "new": "\tcase float64:\n\t\treturn 0",
+  "why": "a JSON number of an entry's time reads as 0"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\treturn maxMatches + 1\n",
+  "new": "\treturn -1\n",
+  "why": "the match lists are not bounded"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "found := reIncludeLine.FindAllStringSubmatchIndex(text, matchesOf(limit))\n\tif limit >= 0 && len(found) > maxMatches {",
+  "new": "found := reIncludeLine.FindAllStringSubmatchIndex(text, matchesOf(limit))\n\tif limit >= 0 && len(found) > maxMatches*1000 {",
+  "why": "a concept of millions of include lines is walked"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "found := rePlaceholder.FindAllStringSubmatchIndex(concept, matchesOf(limit))\n\tif limit >= 0 && len(found) > maxMatches {",
+  "new": "found := rePlaceholder.FindAllStringSubmatchIndex(concept, matchesOf(limit))\n\tif limit >= 0 && len(found) > maxMatches*1000 {",
+  "why": "a concept of millions of placeholders is walked"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "const maxMatches = 100000",
+  "new": "const maxMatches = 10",
+  "why": "a few placeholders are refused"
  }
 ]

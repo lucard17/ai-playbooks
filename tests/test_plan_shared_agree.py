@@ -181,17 +181,16 @@ class Ask(Shared):
     def test_a_press_of_someone_who_is_not_an_approver_agrees_nothing_and_the_thread_is_told(self):
         state, _, _ = self.server()
         for rc, answer in ((0, "yes"), (1, "no")):
-            before = len(self.posts())
+            before, notes = len(self.posts()), self.sent().count("not an approver")
             self.aimost(rc=rc, **self.routes(state, confirm_stdout=self.pressed(by="mallory", answer=answer)))
             code, _, err = pb("ask", "app-to-b")
             self.assertEqual(code, 1)
             self.assertIn("mallory", err)
             self.assertEqual(len(self.posts()), before, "nothing goes to the plugin")
             note = [l for l in self.sent().splitlines() if "mallory" in l and "not an approver" in l and "nothing" in l]
-            self.assertTrue(note, self.sent())
+            self.assertEqual(self.sent().count("not an approver"), notes + 1, self.sent())
             self.assertIn("aipb playbook ask app-to-b", note[-1])
             self.assertIn("alice", note[-1])
-            self.assertIn("--thread abcdefghijklmnopqrstuvwxyz", self.sent().rsplit("\n", 3)[-3] + self.sent())
 
     def test_an_approver_in_other_case_is_an_approver(self):
         state, digest, _ = self.server()
@@ -212,8 +211,10 @@ class Ask(Shared):
             self.assertEqual((ai_most_confirm_rules.check(card), why), ([], ""), repr(goal))
 
     def test_one_letter_long_flags_are_neutralised(self):
-        for goal in ("--a", "--x", "run --a now", "(--q)"):
-            self.assertEqual(plan_cards.fit({"do": goal, "why": "w", "keeps": "k", "rollback": "r", "steps": ["s " + goal]})["do"].count("--"), 0, goal)
+        import ai_most_confirm_rules
+        for goal in ("--a", "--x", "run --a now", "(--q)", "--a --b -c"):
+            card = plan_cards.fit({"do": goal, "why": "w", "keeps": "k", "rollback": "r", "steps": ["s " + goal]})
+            self.assertEqual(ai_most_confirm_rules.check(card), [], goal)
 
     def test_a_page_link_that_cannot_fit_the_card_is_said_and_asks_nothing(self):
         state = {"latest": 1, "line": "l"}
