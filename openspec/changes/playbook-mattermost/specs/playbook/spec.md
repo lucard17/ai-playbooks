@@ -38,11 +38,17 @@ Every `start` and `decide` of a shared playbook SHALL recompute the digest from 
 Test: NEW
 
 ### Requirement: The terminal agreement is closed for a shared playbook
-`/playbook agree` and the button of `aipb playbook ask` SHALL refuse a shared playbook and point to the page of the plugin; a local playbook agrees as before.
+`/playbook agree` SHALL refuse a shared playbook and point to the card in the plan's thread and to the page of the plugin.
+`aipb playbook ask` of a shared playbook SHALL NOT write a local agreement: it SHALL ask for an edge card in the plan's thread and send the record of the press to the plugin, which decides; a local playbook agrees as before.
 
 #### Scenario: agreeing a shared playbook in the terminal
 - **WHEN** `/playbook agree delivery` is run for a shared playbook
-- **THEN** it is refused with one line naming the page, and the playbook stays not agreed
+- **THEN** it is refused with one line naming the plan's thread and the page, and the playbook stays not agreed
+Test: NEW
+
+#### Scenario: asking a shared playbook
+- **WHEN** `aipb playbook ask delivery` is run for a shared playbook and the person presses ✅ on the card
+- **THEN** no local agreement is written, the record goes to the plugin, and the playbook is agreed only when the plugin accepts it
 Test: NEW
 
 ### Requirement: `verify` of a shared playbook
