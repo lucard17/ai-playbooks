@@ -847,6 +847,11 @@ def main(argv: list) -> int:
                     print("aipb playbook: " + w, file=sys.stderr)
         for note in heads_up(cfg, rest[0], known):
             print("aipb playbook: warning: " + note, file=sys.stderr)
+        from . import plan_cards
+        if plan_cards.card_timeout(cfg) <= plan_cards.remind_after(cfg):
+            print("aipb playbook: warning: playbook.card_timeout (%ds) is not longer than playbook.remind_after (%ds) — "
+                  "a card ends before its first reminder is due" % (plan_cards.card_timeout(cfg), plan_cards.remind_after(cfg)),
+                  file=sys.stderr)
         if not out:
             print("aipb playbook: %s can be agreed — the person: /playbook agree %s (or aipb playbook ask %s)"
                   % (rest[0], rest[0], rest[0]))
@@ -1117,15 +1122,22 @@ def ask(cfg: dict, name: str) -> int:
             "rollback": "aipb playbook stop %s <step> --why \"…\" stops it at any step" % name}
     root = plan_handover.ensure_thread(cfg, name)
     t = plan_cards.card_timeout(cfg)
-    plan_cards.open_card(name, "agree", sha, state.now() + t + 60, cand)
+    card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:
         p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), ",".join(cand) if root else "", root, timeout=t,
                                       wait=t + 60)
     finally:
-        plan_cards.close_card(name, "agree")
+        plan_cards.close_card(name, card_key)
     if p is None:
         return _fail("the bridge did not answer")
     if p.returncode == 1:
+        who, err = agreer(cfg, plan, by or "", "chat")
+        if err:  # a no of someone who may not agree declines nothing
+            if root:
+                bridge.post(cfg, "playbook %s: the agreement card was pressed ❌ by %s, who is not an approver (%s) — nothing is "
+                            "declined; ask again: aipb playbook ask %s" % (name, by or "someone unknown", ", ".join(cand), name),
+                            thread=root)
+            return _fail("not agreed (%s)" % err)
         return _fail("not agreed (declined%s)" % ((" by " + by) if by else ""))
     if p.returncode != 0:
         return _fail("not agreed (%s)" % ((p.stdout or p.stderr).strip() or "no answer"))
@@ -1193,7 +1205,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
         return _fail("cannot ask: no chat thread for the playbook")
     from . import plan_cards
     t, key = plan_cards.card_timeout(cfg), "step:%s" % s["num"]
-    plan_cards.open_card(name, key, sha, state.now() + t + 60, [s["who"]])
+    key = plan_cards.open_card(name, key, sha, state.now() + t, [s["who"]])
     try:
         p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s["who"], root, timeout=t, wait=t + 60)
     finally:

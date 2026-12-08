@@ -1,9 +1,11 @@
 """The cards a playbook has open in its chat thread (the agreement, a person's step), their reminders, and the summary of
 what changed in a plan after it was agreed (playbook spec: "An unanswered card is reminded once an hour").
 
-  {data}/playbooks/<name>/cards.json   {"agree" | "step:<n>": {"sha", "asked", "until", "reminded", "to": [logins]}}
+  {data}/playbooks/<name>/cards.json   {"agree#<id>" | "step:<n>#<id>": {"sha", "asked", "until", "reminded", "to": [logins],
+                                         "pid", "pstart"}}
 
-The `ask` call that posts a card waits for the press; it records the card when it posts and closes it when it ends.
+The `ask` call that posts a card waits for the press; it records the card when it posts (with its own process id and start
+time) and closes only its own record when it ends. A card whose process is gone (a killed `ask` never closes it) is dropped.
 `aipb playbook watch` (the timer's pass) reads the file: one reminder post per card per interval, recorded only when the
 post succeeded. A card past its end, or no longer valid (the plan is agreed, the step is not waiting, the digest differs),
 is dropped. No daemon: the timer run is the only clock.
@@ -16,6 +18,7 @@ import difflib
 import fcntl
 import json
 import os
+import uuid
 from typing import List, Tuple
 
 from . import bridge, plan_store, state
@@ -68,11 +71,47 @@ def cards(name: str) -> dict:
         return _read(name)
 
 
-def open_card(name: str, key: str, sha: str, until: float, to: List[str]) -> None:
+def _pstart(pid: int) -> str:
+    """The start time (clock ticks since boot) of a process from /proc/<pid>/stat, "" when it does not exist (or there is no
+    /proc): a pid alone is reused, the pid with its start time is not."""
+    try:
+        with open("/proc/%d/stat" % pid, encoding="utf-8") as f:
+            return f.read().rsplit(")", 1)[1].split()[19]  # field 22, after the command's closing bracket
+    except (OSError, IndexError, ValueError):
+        return ""
+
+
+def _asking(c: dict) -> bool:
+    """The process that posted the card still exists (this machine). A card without a pid (an older record) counts as alive."""
+    pid = c.get("pid")
+    if not isinstance(pid, int):
+        return True
+    started = _pstart(pid)
+    if started or c.get("pstart"):
+        return bool(started) and started == c.get("pstart")
+    try:  # no /proc: only the pid can be asked
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        pass
+    return True
+
+
+def base(key: str) -> str:
+    """The kind of a card record's key: `agree` or `step:<n>` (the id after `#` tells two asks of one plan apart)."""
+    return key.split("#", 1)[0]
+
+
+def open_card(name: str, key: str, sha: str, until: float, to: List[str]) -> str:
+    """Record a card; returns the record's key (`<key>#<id>`) for `close_card` — two asks of one plan keep two records."""
+    rec_key = "%s#%s" % (key, uuid.uuid4().hex[:8])
     with _locked(name):
         data = _read(name)
-        data[key] = {"sha": sha, "asked": state.now(), "until": until, "reminded": 0, "to": list(to)}
+        data[rec_key] = {"sha": sha, "asked": state.now(), "until": until, "reminded": 0, "to": list(to),
+                         "pid": os.getpid(), "pstart": _pstart(os.getpid())}
         _write(name, data)
+    return rec_key
 
 
 def close_card(name: str, key: str) -> None:
@@ -83,13 +122,14 @@ def close_card(name: str, key: str) -> None:
 
 
 def is_open(name: str, key: str, sha: str) -> bool:
-    c = cards(name).get(key)
-    return bool(c) and c.get("sha") == sha and float(c.get("until") or 0) > state.now()
+    return any(base(k) == key and c.get("sha") == sha and float(c.get("until") or 0) > state.now() and _asking(c)
+               for k, c in cards(name).items() if isinstance(c, dict))
 
 
 def _valid(c: dict, key: str, plan: dict, st: dict, sha: str) -> bool:
-    if float(c.get("until") or 0) <= state.now() or c.get("sha") != sha:
+    if float(c.get("until") or 0) <= state.now() or c.get("sha") != sha or not _asking(c):
         return False
+    key = base(key)
     if key == "agree":
         return not st["current"]
     s = next((x for x in plan["steps"] if str(x["num"]) == key.split(":", 1)[1]), None)
@@ -97,6 +137,7 @@ def _valid(c: dict, key: str, plan: dict, st: dict, sha: str) -> bool:
 
 
 def _text(name: str, key: str, c: dict, plan: dict, now: float) -> str:
+    key = base(key)
     who = ", ".join("@" + x for x in c.get("to") or [])
     hours = max(1, int((now - float(c.get("asked") or now)) // HOUR))
     if key == "agree":
@@ -124,7 +165,7 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
             p = bridge.post(cfg, _text(name, key, c, plan, now), thread=root)
             if p is not None and p.returncode == 0:  # a failed post is not recorded: the next pass tries again
                 c["reminded"] = now
-                out.append(("reminder", key, "aimost"))
+                out.append(("reminder", base(key), "aimost"))
             else:
                 state.log("playbook", "%s reminder %s: the post did not succeed — will retry" % (name, key))
         if json.dumps(data, sort_keys=True) != before:

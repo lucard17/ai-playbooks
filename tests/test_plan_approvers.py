@@ -204,7 +204,7 @@ class Approvers(World):
         self.assertIn("agreed delivery", self.prompt("/playbook agree delivery"))
 
 
-class Reminders(World):
+class CardsWorld(World):
     def setUp(self):
         super().setUp()
         self.thread()
@@ -214,6 +214,8 @@ class Reminders(World):
         self.at(asked)
         plan_cards.open_card("delivery", key, sha or self.sha, until, list(to))
 
+
+class Reminders(CardsWorld):
     def test_not_yet_due(self):
         self.aimost(0)
         self.card()
@@ -282,6 +284,20 @@ class Reminders(World):
         self.as_("worker-7")
         pb("start", "delivery", "3"); pb("done", "delivery", "3", "--proof", "200")
 
+    def test_the_step_card_ends_exactly_when_the_press_window_does(self):
+        self.reach_step_4()
+        seen = {}
+        real = bridge.confirm_person
+
+        def spy(*a, **kw):
+            seen.update(plan_cards.cards("delivery"))
+            return real(*a, **kw)
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        self.at(T0)
+        with mock.patch.object(bridge, "confirm_person", spy):
+            pb("ask", "delivery", "4")
+        self.assertEqual([c["until"] for c in seen.values()], [T0 + 86400])
+
     def test_a_person_step_card_is_reminded_until_the_step_is_done(self):
         self.reach_step_4()
         self.aimost(0)
@@ -290,9 +306,8 @@ class Reminders(World):
         self.watch()
         self.assertEqual(self.reminders(), 1)
         self.assertIn("alice", [l for l in self.sent().splitlines() if "reminder" in l][0])
-        pb("done", "delivery", "4", "--proof", "x") if False else ps.append(
-            "delivery", {"ev": "done", "step": 4, "by": "alice", "via": "chat", "sha": self.sha,
-                         "sfp": ps.step_fp(cli.load("delivery")[1]["steps"][3]), "proof": "chat: ok from alice"})
+        ps.append("delivery", {"ev": "done", "step": 4, "by": "alice", "via": "chat", "sha": self.sha,
+                               "sfp": ps.step_fp(cli.load("delivery")[1]["steps"][3]), "proof": "chat: ok from alice"})
         self.at(T0 + 8000)
         self.watch()
         self.assertEqual(self.reminders(), 1)
@@ -317,9 +332,10 @@ class Reminders(World):
         self.at(T0)
         with mock.patch.object(bridge, "confirm_person", spy):
             self.assertEqual(pb("ask", "delivery")[0], 0)
-        self.assertEqual(list(seen), ["agree"])
-        self.assertEqual(seen["agree"]["asked"], T0)
-        self.assertEqual(seen["agree"]["to"], ["alice", "bob"])
+        self.assertEqual([k.split("#")[0] for k in seen], ["agree"])
+        card = list(seen.values())[0]
+        self.assertEqual(card["asked"], T0)
+        self.assertEqual(card["to"], ["alice", "bob"])
         self.assertEqual(plan_cards.cards("delivery"), {})
 
     def test_the_card_window_is_a_day_by_default_and_follows_ask_timeout(self):
@@ -421,8 +437,8 @@ class Cannot(World):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         with mock.patch.object(bridge, "confirm_person", spy):
             pb("ask", "delivery", "4")
-        self.assertEqual(list(seen), ["step:4"])
-        self.assertEqual(seen["step:4"]["to"], ["alice"])
+        self.assertEqual([k.split("#")[0] for k in seen], ["step:4"])
+        self.assertEqual(list(seen.values())[0]["to"], ["alice"])
         self.assertEqual(plan_cards.cards("delivery"), {})
 
 
@@ -550,6 +566,117 @@ class ChangedCase(World):
         card = self.sent().split("confirm --spec -", 1)[1]
         self.assertIn("plan changed: readme", card)
         self.assertNotIn("changed lines", card)
+
+
+def rewrite_cards(name, change):
+    """Edit the stored cards in place (to stage a card of a process that is gone)."""
+    data = plan_cards.cards(name)
+    for c in data.values():
+        change(c)
+    with open(ps.path(name, "cards.json"), "w") as f:
+        json.dump(data, f)
+
+
+class CardWindow(World):
+    def setUp(self):
+        super().setUp()
+        self.thread()
+
+    def test_the_card_ends_exactly_when_the_press_window_does(self):
+        seen = {}
+        real = bridge.confirm_person
+
+        def spy(*a, **kw):
+            seen.update(plan_cards.cards("delivery"))
+            return real(*a, **kw)
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        self.at(T0)
+        with mock.patch.object(bridge, "confirm_person", spy):
+            self.assertEqual(pb("ask", "delivery")[0], 0)
+        self.assertEqual([c["until"] for c in seen.values()], [T0 + 86400])
+
+    def test_check_warns_when_the_window_is_not_longer_than_the_reminder_interval(self):
+        self.config({"playbook": {"card_timeout": 600, "remind_after": 3600}}, user=True)
+        rc, _, err = pb("check", "delivery")
+        self.assertIn("remind_after", err)
+        self.assertIn("card_timeout", err)
+
+    def test_check_warns_at_equal_values_too(self):
+        self.config({"playbook": {"card_timeout": 3600, "remind_after": 3600}}, user=True)
+        self.assertIn("remind_after", pb("check", "delivery")[2])
+
+    def test_check_is_quiet_when_a_reminder_can_come(self):
+        rc, _, err = pb("check", "delivery")
+        self.assertNotIn("remind_after", err)
+
+
+class DeadAsker(CardsWorld):
+    def test_a_card_of_a_killed_ask_is_dropped_not_reminded(self):
+        import subprocess
+        gone = subprocess.Popen(["true"])
+        gone.wait()
+        self.aimost(0)
+        self.card()
+        rewrite_cards("delivery", lambda c: c.update(pid=gone.pid))
+        self.at(T0 + 3601)
+        self.watch()
+        self.assertEqual(self.reminders(), 0)
+        self.assertEqual(plan_cards.cards("delivery"), {})
+
+    def test_a_reused_pid_is_not_the_asking_process(self):
+        self.aimost(0)
+        self.card()
+        rewrite_cards("delivery", lambda c: c.update(pid=os.getpid(), pstart="1"))
+        self.at(T0 + 3601)
+        self.watch()
+        self.assertEqual(self.reminders(), 0)
+        self.assertEqual(plan_cards.cards("delivery"), {})
+
+    def test_a_card_of_a_gone_process_is_not_open(self):
+        self.card()
+        self.at(T0 + 10)
+        self.assertTrue(plan_cards.is_open("delivery", "agree", self.sha))
+        rewrite_cards("delivery", lambda c: c.update(pid=os.getpid(), pstart="1"))
+        self.assertFalse(plan_cards.is_open("delivery", "agree", self.sha))
+
+    def test_the_card_of_a_living_ask_is_reminded(self):
+        self.aimost(0)
+        self.card()
+        self.assertEqual(list(plan_cards.cards("delivery").values())[0]["pid"], os.getpid())
+        self.at(T0 + 3601)
+        self.watch()
+        self.assertEqual(self.reminders(), 1)
+
+
+class TwoAsks(CardsWorld):
+    def test_two_cards_of_one_plan_are_two_records(self):
+        k1 = plan_cards.open_card("delivery", "agree", self.sha, T0 + 86400, ["alice"])
+        k2 = plan_cards.open_card("delivery", "agree", self.sha, T0 + 86400, ["bob"])
+        self.assertNotEqual(k1, k2)
+        self.assertEqual(len(plan_cards.cards("delivery")), 2)
+        plan_cards.close_card("delivery", k1)
+        self.assertEqual(list(plan_cards.cards("delivery")), [k2])
+        self.assertTrue(plan_cards.is_open("delivery", "agree", self.sha))
+
+
+class NonApproverRefusal(World):
+    def test_a_no_of_someone_else_declines_nothing_and_says_so(self):
+        self.thread()
+        self.aimost(1, confirm_json={"id": "c1", "by": "carol"})
+        rc, _, err = pb("ask", "delivery")
+        self.assertEqual(rc, 1)
+        self.assertNotIn("declined", err)
+        post = self.sent().split("post --thread", 1)[1]
+        for word in ("carol", "not an approver", "nothing is declined", "ask again"):
+            self.assertIn(word, post)
+        self.assertEqual(self.approvals(), [])
+
+    def test_a_no_of_an_unknown_presser_is_not_a_decline_either(self):
+        self.thread()
+        self.aimost(1, confirm_json={"id": "c1"})
+        rc, _, err = pb("ask", "delivery")
+        self.assertEqual(rc, 1)
+        self.assertNotIn("declined", err)
 
 
 if __name__ == "__main__":

@@ -67,7 +67,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        plan_cards.close_card(name, \"agree\")",
+  "old": "        plan_cards.close_card(name, card_key)",
   "new": "        pass",
   "why": "the agreement card stays open after the ask"
  },
@@ -103,7 +103,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "plan_cards.open_card(name, key, sha, state.now() + t + 60, [s[\"who\"]])",
+  "old": "key = plan_cards.open_card(name, key, sha, state.now() + t, [s[\"who\"]])",
   "new": "pass",
   "why": "a person step card is never recorded"
  },
@@ -151,8 +151,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "or c.get(\"sha\") != sha:",
-  "new": "or False:",
+  "old": "or c.get(\"sha\") != sha or not _asking(c):",
+  "new": "or not _asking(c):",
   "why": "a card of another digest is reminded"
  },
  {
@@ -202,5 +202,71 @@
   "old": "            out.extend((name,) + x for x in plan_cards.remind(cfg, name, p, st, sha, root))",
   "new": "            pass",
   "why": "watch does not remind"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_cards.open_card(name, \"agree\", sha, state.now() + t, cand)",
+  "new": "plan_cards.open_card(name, \"agree\", sha, state.now() + t + 60, cand)",
+  "why": "the agreement card outlives its press window"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_cards.open_card(name, key, sha, state.now() + t, [s[\"who\"]])",
+  "new": "plan_cards.open_card(name, key, sha, state.now() + t + 60, [s[\"who\"]])",
+  "why": "a person's card outlives its press window"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if plan_cards.card_timeout(cfg) <= plan_cards.remind_after(cfg):",
+  "new": "if plan_cards.card_timeout(cfg) < plan_cards.remind_after(cfg):",
+  "why": "check is silent at a window equal to the interval"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if plan_cards.card_timeout(cfg) <= plan_cards.remind_after(cfg):",
+  "new": "if False:",
+  "why": "check does not warn about a window shorter than the interval"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if err:  # a no of someone who may not agree declines nothing",
+  "new": "        if False:  # a no of someone who may not agree declines nothing",
+  "why": "a no of a non-approver is a decline"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            if root:\n                bridge.post(cfg, \"playbook %s: the agreement card was pressed ❌",
+  "new": "            if False:\n                bridge.post(cfg, \"playbook %s: the agreement card was pressed ❌",
+  "why": "a no of a non-approver is not said in the thread"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "return bool(started) and started == c.get(\"pstart\")",
+  "new": "return bool(started)",
+  "why": "a reused pid counts as the asking process"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "or c.get(\"sha\") != sha or not _asking(c):",
+  "new": "or c.get(\"sha\") != sha:",
+  "why": "a card of a gone process is reminded"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "and float(c.get(\"until\") or 0) > state.now() and _asking(c)",
+  "new": "and float(c.get(\"until\") or 0) > state.now()",
+  "why": "a card of a gone process is open"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "rec_key = \"%s#%s\" % (key, uuid.uuid4().hex[:8])",
+  "new": "rec_key = key",
+  "why": "two asks of one plan overwrite one record"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "\"pid\": os.getpid(), \"pstart\": _pstart(os.getpid())}",
+  "new": "\"pid\": os.getpid(), \"pstart\": \"\"}",
+  "why": "the start time is not recorded"
  }
 ]
