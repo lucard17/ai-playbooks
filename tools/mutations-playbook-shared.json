@@ -235,8 +235,8 @@
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "wait=t + 60, to=approvers(state))",
-  "new": "wait=t + 60)",
+  "old": "timeout=t, wait=t + 60, to=to)",
+  "new": "timeout=t, wait=t + 60)",
   "why": "the card is not asked for the approvers"
  },
  {
@@ -282,10 +282,10 @@
   "why": "a shared playbook is checked against this machine's list of approvers"
  },
  {
-  "file": "src/aipb/plan.py",
-  "old": "    return float((cfg.get(\"playbook\") or {}).get(\"ask_timeout\") or 3600)",
-  "new": "    return 3600.0",
-  "why": "the configured ask timeout is not passed on"
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or DAY)",
+  "new": "    return float(DAY)",
+  "why": "the configured card timeout is not passed on"
  },
  {
   "file": "src/aipb/plan_share.py",
