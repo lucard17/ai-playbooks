@@ -462,3 +462,20 @@ func TestVersionShowsTheStepsTheServerParsed(t *testing.T) {
 		t.Fatalf("unreadable text: plan %v errors %v", m["plan"], m["plan_errors"])
 	}
 }
+
+func TestAFileEntryWhoseKeyAndPathDisagreeIsRefused(t *testing.T) {
+	e := newEnv(t)
+	for name, f := range map[string]map[string]any{
+		"a byte key with another path":          file("file:move.sh", "other.sh", "echo"),
+		"a concept file with another path":      file("concept-file:a/b.sh", "a/c.sh", "echo"),
+		"the plan file with the executable bit": func() map[string]any { m := file("plan", "plan.md", plainPlan); m["exec"] = true; return m }(),
+	} {
+		w := e.share("bad-"+strings.ReplaceAll(strings.ToLower(name[:6]), " ", ""), "u1", plainPlan, f)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "bad file entry") {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	if w := e.share("fine", "u1", plainPlan, file("plan", "plan.md", plainPlan), file("file:s/move.sh", "s/move.sh", "echo")); w.Code != http.StatusCreated {
+		t.Errorf("a byte key with its own path: %d %s", w.Code, w.Body.String())
+	}
+}

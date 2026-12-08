@@ -56,34 +56,63 @@ func parseValues(text string) (map[string]string, bool) {
 	return out, ok
 }
 
+// capped says whether a text of n bytes is over the cap `limit` (a negative cap is no cap).
+func capped(n, limit int) bool { return limit >= 0 && n > limit }
+
+// spliceCapFactor: the text between the includes and the values may be longer than the plan that comes out (a placeholder is
+// replaced by a shorter value), so it is allowed some room above the cap; the plan itself is held to the cap exactly.
+const spliceCapFactor = 4
+
 // splice is plan_source._splice: every `# include:` line replaced by that file's text without its own include lines; ok is false
-// when an included file includes again (depth is 1).
-func splice(text string, fragment func(rel string) (string, bool)) (string, bool) {
-	ok := true
-	for _, m := range reIncludeLine.FindAllStringSubmatch(text, -1) {
-		if body, found := fragment(m[1]); found && reIncludeLine.MatchString(body) {
-			ok = false
+// when an included file includes again (depth is 1). big is true when the result would be longer than `limit` bytes — the
+// assembly stops there, so a line repeated a hundred thousand times does not build a hundred megabytes.
+func splice(text string, fragment func(rel string) (string, bool), limit int) (out string, ok bool, big bool) {
+	ok = true
+	type piece struct {
+		body  string // the text as it is put in place of the line
+		again bool   // the included file has an include line of its own
+	}
+	seen := map[string]*piece{} // one answer per path: a path repeated 100k times is read once
+	pieceOf := func(rel string) *piece {
+		pc, done := seen[rel]
+		if !done {
+			if body, found := fragment(rel); found {
+				pc = &piece{body: strings.TrimRight(reIncludeLine.ReplaceAllString(body, ""), "\n") + "\n", again: reIncludeLine.MatchString(body)}
+			}
+			seen[rel] = pc
 		}
+		return pc
 	}
 	var b strings.Builder
 	last := 0
 	for _, ix := range reIncludeLine.FindAllStringSubmatchIndex(text, -1) {
 		b.WriteString(text[last:ix[0]])
-		if body, found := fragment(text[ix[2]:ix[3]]); found {
-			b.WriteString(strings.TrimRight(reIncludeLine.ReplaceAllString(body, ""), "\n") + "\n")
+		if pc := pieceOf(text[ix[2]:ix[3]]); pc != nil {
+			ok = ok && !pc.again
+			if capped(b.Len()+len(pc.body), limit) {
+				return "", ok, true
+			}
+			b.WriteString(pc.body)
 		} else {
 			b.WriteString(text[ix[0]:ix[1]])
 		}
+		if capped(b.Len(), limit) {
+			return "", ok, true
+		}
 		last = ix[1]
 	}
+	if capped(b.Len()+len(text)-last, limit) {
+		return "", ok, true
+	}
 	b.WriteString(text[last:])
-	return b.String(), ok
+	return b.String(), ok, false
 }
 
 // expand is plan_source.expand: one pass; `$${` is a literal `${`; ok is false for a name no value gives and for a value (other
-// than the built-in PLAN) the concept does not use.
-func expand(concept string, values map[string]string) (string, bool) {
-	ok := true
+// than the built-in PLAN) the concept does not use. big is true when the text would be longer than `limit` bytes; it is
+// counted as the text it makes, and the assembly stops at that point.
+func expand(concept string, values map[string]string, limit int) (out string, ok bool, big bool) {
+	ok = true
 	used := map[string]bool{}
 	for _, ix := range rePlaceholder.FindAllStringSubmatchIndex(concept, -1) {
 		if ix[0] > 0 && concept[ix[0]-1] == '$' {
@@ -101,36 +130,72 @@ func expand(concept string, values map[string]string) (string, bool) {
 			ok = false
 		}
 	}
-	text := strings.ReplaceAll(concept, "$${", litMark)
-	text = rePlaceholder.ReplaceAllStringFunc(text, func(m string) string {
-		if v, have := values[m[2:len(m)-1]]; have {
-			return v
+	marked := strings.ReplaceAll(concept, "$${", litMark)
+	size := func(s string) int { return len(s) - (len(litMark)-len("${"))*strings.Count(s, litMark) } // what it is once the marks are `${`
+	var b strings.Builder
+	n, last := 0, 0
+	for _, ix := range rePlaceholder.FindAllStringIndex(marked, -1) {
+		seg := marked[last:ix[0]]
+		piece := marked[ix[0]:ix[1]]
+		if v, have := values[piece[2:len(piece)-1]]; have {
+			piece = v
 		}
-		return m
-	})
-	return strings.ReplaceAll(text, litMark, "${"), ok
+		if n += size(seg) + size(piece); capped(n, limit) {
+			return "", ok, true
+		}
+		b.WriteString(seg)
+		b.WriteString(piece)
+		last = ix[1]
+	}
+	if n += size(marked[last:]); capped(n, limit) {
+		return "", ok, true
+	}
+	b.WriteString(marked[last:])
+	return strings.ReplaceAll(b.String(), litMark, "${"), ok, false
 }
 
 // Assemble is plan_source.assemble: the expanded plan text from the concept, the values, the includes by their path from the
 // repository root, and the playbook's name (`${PLAN}`). ok is false where the tool would refuse the share (a problem of the
-// values, an include, a name).
+// values, an include, a name). The text has no size cap here; the share's path uses AssembleMax.
 func Assemble(concept, values string, includes map[string]string, name string) (string, bool) {
-	text, ok1 := splice(concept, func(rel string) (string, bool) {
+	text, ok, _ := AssembleMax(concept, values, includes, name, -1)
+	return text, ok
+}
+
+// AssembleMax is Assemble that gives up when the text it makes is longer than `limit` bytes (big, the text is then empty): a few
+// hundred kilobytes of files must not be able to make a hundred megabytes of text before anyone compares it with the text sent.
+func AssembleMax(concept, values string, includes map[string]string, name string, limit int) (text string, ok, big bool) {
+	room := limit
+	if limit >= 0 {
+		room = spliceCapFactor * limit
+	}
+	text, ok1, big := splice(concept, func(rel string) (string, bool) {
+		if strings.HasPrefix(rel, "/") { // not a path from the repository root: the tool's posixpath keeps `//a`, Go's path makes it `/a`
+			return "", false
+		}
 		b, found := includes[path.Clean(rel)]
 		return b, found
-	})
+	}, room)
+	if big {
+		return "", false, true
+	}
 	vals, ok2 := parseValues(values)
 	if _, set := vals["PLAN"]; set {
 		ok2 = false // the name of the case is built in
 	}
 	vals["PLAN"] = name
-	text, ok3 := expand(text, vals)
-	return text, ok1 && ok2 && ok3
+	text, ok3, big := expand(text, vals, limit)
+	if big {
+		return "", false, true
+	}
+	return text, ok1 && ok2 && ok3, false
 }
+
+var errTooLong = fmt.Errorf("the plan text the files make is too long")
 
 // textOfVersion is the plan text the files of a share make, or why they make none. The files are the plugin's own copies (the
 // share's bytes, hashed here); the plan is the one file `plan`, or the concept with the values and the includes.
-func textOfVersion(name string, files map[string][]byte) (string, error) {
+func textOfVersion(name string, files map[string][]byte, limit int) (string, error) {
 	for k, b := range files {
 		if (k == planKey || k == "concept" || k == "values" || strings.HasPrefix(k, "include:")) && !utf8.Valid(b) {
 			return "", fmt.Errorf("the file %s is not UTF-8 text", k)
@@ -161,7 +226,10 @@ func textOfVersion(name string, files map[string][]byte) (string, error) {
 			includes[rest] = string(files[k])
 		}
 	}
-	text, ok := Assemble(string(concept), string(values), includes, name)
+	text, ok, big := AssembleMax(string(concept), string(values), includes, name, limit)
+	if big {
+		return "", errTooLong
+	}
 	if !ok {
 		return "", fmt.Errorf("the files do not make a plan the tool would take (a value, an include or a name that does not fit)")
 	}

@@ -96,8 +96,20 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusRequestEntityTooLarge, "too many files")
 		return
 	}
+	// The first account that publishes a name owns it; new versions come from the owner and the owner's bots only. This stops
+	// accidents and name collisions between trusted accounts; it is not a defence against a hostile account. The check is made
+	// before anything is decoded or built, so an account that may not publish the name costs the server nothing; the store
+	// checks again, in the step that writes the version.
+	if owner, err := p.store.Owner(name); err == nil && !p.mayPublish(uid, owner) {
+		fail(w, http.StatusForbidden, notYours(name))
+		return
+	} else if err != nil && !errors.Is(err, ErrNotFound) {
+		storeErr(w, err)
+		return
+	}
 	refs := make([]FileRef, 0, len(req.Files))
 	blobs := map[string][]byte{}
+	byKey := map[string][]byte{}
 	seen := map[string]bool{}
 	total := 0
 	for _, f := range req.Files {
@@ -106,7 +118,12 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusBadRequest, "bad file entry")
 			return
 		}
+		if why := badEntry(f); why != "" {
+			fail(w, http.StatusBadRequest, "bad file entry: "+why)
+			return
+		}
 		seen[f.Key] = true
+		byKey[f.Key] = data
 		total += len(data)
 		if total > maxBytes {
 			fail(w, http.StatusRequestEntityTooLarge, "too many bytes")
@@ -123,12 +140,7 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 	}
 	// The text the person reads is the text the stored files make (the digest covers the files, not a text a bot sends), and it
 	// is a plan the server itself can read.
-	byKey := map[string][]byte{}
-	for _, f := range req.Files {
-		data, _ := base64.StdEncoding.DecodeString(f.Data)
-		byKey[f.Key] = data
-	}
-	made, err := textOfVersion(name, byKey)
+	made, err := textOfVersion(name, byKey, maxTextSize)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
@@ -139,16 +151,6 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 	}
 	if plan, perrs := ParsePlan(req.Text); plan == nil {
 		fail(w, http.StatusBadRequest, "the server cannot parse the plan: "+strings.Join(perrs, "; "))
-		return
-	}
-	// The first account that publishes a name owns it; new versions come from the owner and the owner's bots only. This stops
-	// accidents and name collisions between trusted accounts; it is not a defence against a hostile account. The check here
-	// keeps a refused account from storing copies; the store checks again, in the step that writes the version.
-	if owner, err := p.store.Owner(name); err == nil && !p.mayPublish(uid, owner) {
-		fail(w, http.StatusForbidden, notYours(name))
-		return
-	} else if err != nil && !errors.Is(err, ErrNotFound) {
-		storeErr(w, err)
 		return
 	}
 	for sha, data := range blobs {
@@ -206,6 +208,20 @@ func (p *Plugin) botOwner(id string) string {
 		return ""
 	}
 	return b.OwnerId
+}
+
+// badEntry says what is wrong with a file entry's key and path together: the line of a byte key in the digest has no path, so the
+// path the page shows must be the one the key names (`file:<path>`, `concept-file:<path>`), and the plan's file is not executable.
+func badEntry(f publishFile) string {
+	for _, prefix := range []string{"file:", "concept-file:"} {
+		if tail, is := strings.CutPrefix(f.Key, prefix); is && f.Path != tail {
+			return "the path of " + f.Key + " is not " + tail
+		}
+	}
+	if f.Key == planKey && f.Exec {
+		return "the plan file is not executable"
+	}
+	return ""
 }
 
 func badPath(s string) bool {
