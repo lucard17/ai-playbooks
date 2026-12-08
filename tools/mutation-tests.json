@@ -5,7 +5,8 @@
   "mutations-playbook-cli.json": "test_plan_group.py,test_plan.py,test_plan_blocks_run.py,test_plan_handover.py",
   "mutations-playbook-handover.json": "test_plan_handover.py",
   "mutations-playbook-model.json": "test_plan_blocks.py,test_plan_group.py,test_plan.py,test_plan_blocks_run.py",
-  "mutations-playbook-source.json": "test_plan_blocks_run.py",
   "mutations-playbook-person-press.json": "test_plan_person_press.py",
-  "mutations-playbook-approvers.json": "test_plan_approvers.py"
+  "mutations-playbook-approvers.json": "test_plan_approvers.py",
+  "mutations-playbook-shared.json": "test_plan_share.py",
+  "mutations-playbook-source.json": "test_plan_blocks_run.py"
 }
