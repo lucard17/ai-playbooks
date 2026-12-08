@@ -355,8 +355,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "_FLAG.sub(NEUTRAL_HYPHEN,",
-  "new": "_FLAG.sub(\"-\",",
+  "old": "_FLAG.sub(lambda m: NEUTRAL_HYPHEN * len(m.group(1)),",
+  "new": "_FLAG.sub(lambda m: m.group(1),",
   "why": "a flag-like word stays in a card field"
  },
  {
