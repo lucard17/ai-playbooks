@@ -145,3 +145,10 @@ class UnknownPresser(World):
         self.assertIn("ai-most did not say who pressed", note)
         self.assertNotIn("not an approver", note)
         self.assertIn("alice, bob", note)
+
+
+class LeadingCommandWordTest(unittest.TestCase):
+    def test_goal_starting_like_a_command_passes_the_real_rules(self):
+        for goal in ("make the disk bigger", "git history is cleaned", "ssh keys are rotated", "bin/tool runs once"):
+            spec = plan_cards.fit({"do": goal, "why": goal, "keeps": goal, "rollback": goal, "steps": [goal]})
+            self.assertEqual(rules.check(spec), [], goal)
