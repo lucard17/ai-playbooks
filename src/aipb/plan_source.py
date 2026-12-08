@@ -338,7 +338,9 @@ def assemble(concept: str, values: str, includes: Dict[str, str], name: str) -> 
     their path from the repository root — and the playbook's name (`${PLAN}`). (text, problems). The plugin builds the text
     this way from its own copies and takes a share only if the text sent is this one; the shared vectors
     (tests/vectors/assemble.json) keep the two implementations equal."""
-    text, problems = _splice(concept, lambda rel: includes.get(posixpath.normpath(rel)))
+    # a path from the repository root has no leading slash: `/a` and `//a` are never an include (posixpath keeps `//a`, Go's path
+    # package makes it `/a`, so neither is looked up)
+    text, problems = _splice(concept, lambda rel: None if rel.startswith("/") else includes.get(posixpath.normpath(rel)))
     vals, verr = parse_values(values)
     verr += ["values: %s is built in (the name of the case) — do not set it" % k for k in BUILTIN if k in vals]
     text, eproblems = expand(text, dict(vals, PLAN=name), builtin={"PLAN"})

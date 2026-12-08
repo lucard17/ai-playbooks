@@ -1483,5 +1483,18 @@
    "2": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
    "3": "5600d423064edead5556d992883641a53fb0be1cef2ab6d063605fd765abbd4e"
   }
+ },
+ {
+  "name": "unit-separator-and-tab-in-an-indent-is-no-tab-error",
+  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n\u001f\t           more\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [
+   "line 18: not a statement (step, recovery, if, for, noreturn): \u001f\t           more",
+   "line 19: unexpected indent: host-verify before",
+   "line 20: unexpected indent: ensure   `mover verify` exits 0",
+   "line 21: unexpected indent: else     stop",
+   "step preflight: no else (fix <N> | rollback (…) | stop | run <recovery>)",
+   "step preflight: no ensure"
+  ],
+  "plan": null
  }
 ]

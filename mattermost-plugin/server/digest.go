@@ -74,7 +74,7 @@ func DigestOf(files []FileRef, conceptText string) string {
 		}
 		if isByteKey(f.Key) {
 			b.WriteString(f.Key + "\t" + sha)
-			if f.Exec && sha != "-" {
+			if f.Exec && sha != "-" && f.Key != planKey { // the plan's line carries no exec bit, as the tool writes it
 				b.WriteString("\tx")
 			}
 			b.WriteString("\n")

@@ -365,7 +365,7 @@ func blockLines(text string) ([]blockLine, []string) {
 		if asciiTrim(raw) == "" {
 			continue
 		}
-		lead := raw[:len(raw)-len(strings.TrimLeftFunc(raw, isSpace))]
+		lead := raw[:len(raw)-len(strings.TrimLeft(raw, asciiWhite))]
 		if strings.Contains(lead, "\t") {
 			errs = append(errs, fmt.Sprintf("line %d: a tab in the indent — use spaces", no))
 		}
@@ -373,10 +373,6 @@ func blockLines(text string) ([]blockLine, []string) {
 	}
 	errs = append(errs, "the ```plan block is not closed")
 	return out, errs
-}
-
-func isSpace(r rune) bool {
-	return strings.ContainsRune(" \t\n\v\f\r\x1c\x1d\x1e\x1f\x85\xa0", r) || r == 0x2028 || r == 0x2029
 }
 
 func headOf(text string) string { return asciiTrim(reComment.ReplaceAllString(text, "")) }

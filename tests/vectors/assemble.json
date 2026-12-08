@@ -179,5 +179,28 @@
   "includes": {},
   "text": "a app\n",
   "ok": false
+ },
+ {
+  "plan": "app",
+  "values": "",
+  "ok": true,
+  "name": "include-by-a-double-slash-path-is-not-found",
+  "concept": "# include: //a.md\n",
+  "includes": {
+   "/a.md": "A\n",
+   "a.md": "B\n"
+  },
+  "text": "# include: //a.md\n"
+ },
+ {
+  "plan": "app",
+  "values": "",
+  "ok": true,
+  "name": "include-by-a-key-with-a-leading-slash-is-not-found",
+  "concept": "# include: /a.md\n",
+  "includes": {
+   "/a.md": "A\n"
+  },
+  "text": "# include: /a.md\n"
  }
 ]
