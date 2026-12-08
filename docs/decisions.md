@@ -159,3 +159,12 @@ Every command that reads a shared playbook reads its agreement from the server; 
 The terminal path (`/playbook agree`) is refused for a shared playbook.
 Honest limit: the plugin cannot tell a press through the API with a person's token, nor a session with server admin, from a hand; on a personal install with chat and agents under one OS user that is a conscious risk (stage 2 is real on a separate chat server or with sandboxed agents).
 Change: `openspec/changes/playbook-mattermost`.
+
+## D26. The server builds the plan text from the files it holds, and the text is inside the digest — 2026-12-08
+
+The review of the share found that the digest covered the files while the page showed the text a bot sent: a person could agree to harmless steps while the files held others.
+Decided: the plugin builds the expanded text itself from its stored copies of the concept, the values and the includes (the file names `${PLAN}` by the playbook's name) and takes a share only if the text sent is that text; it also refuses a plan it cannot parse.
+The alternative — the local `start` and `verify` comparing a hash of the text — leaves the page open to a text the files do not make, so it was not taken.
+The Python tool builds the text from the same bytes it sends (git's line ends) and refuses a share whose text the server would build differently; the two builders keep equal on `tests/vectors/assemble.json`.
+A playbook that is only a `plan.md` sends it as the file `plan`; the digest line of that key is `plan<TAB>sha256` and it comes first, so the digest of such a playbook is no longer the digest of an empty list.
+White space in the values and in the include lines is ASCII only, in both languages.

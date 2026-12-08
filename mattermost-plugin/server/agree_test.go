@@ -38,7 +38,7 @@ func newAgreeEnv(t *testing.T) *agreeEnv {
 func (a *agreeEnv) share(text string) {
 	a.t.Helper()
 	w := a.do("POST", "/api/v1/playbooks/"+a.name+"/versions", "bot-alice", map[string]any{"text": text, "structure": "{}", "files": []map[string]any{
-		file("concept", "plans/p.md", "C"), file("values", "plans/v.env", "V"), file("file:move.sh", "move.sh", "echo "+text[:3])}})
+		file("plan", "plan.md", text), file("file:move.sh", "move.sh", "echo "+text[:3])}})
 	if w.Code != http.StatusCreated && w.Code != http.StatusOK {
 		a.t.Fatalf("share: %d %s", w.Code, w.Body.String())
 	}
@@ -168,7 +168,7 @@ func TestAPersonsPressOnTheCardAgrees(t *testing.T) {
 	}
 	v := decode(t, a.do("GET", "/api/v1/playbooks/"+a.name+"/agreement", "carol", nil))
 	ag := v["agreement"].(map[string]any)
-	if ag["record"] != rec.Id || ag["card"] != "card1" || len(ag["entries"].([]any)) != 3 {
+	if ag["record"] != rec.Id || ag["card"] != "card1" || len(ag["entries"].([]any)) != 2 {
 		t.Fatalf("agreement: %v", ag)
 	}
 	// one of the owner's other bots may carry the record too

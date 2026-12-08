@@ -101,6 +101,19 @@ class Machine(PlanWorld):
         case = self.clone("inside")
         self.assertEqual(plan_source.outside_repo(plan_source.case_source(case)[0]), [])
 
+    def test_a_playbook_of_only_plan_md_digests_its_text(self):
+        text = ps.read("delivery")[0]
+        want = plan_source.digest_of_entries([{"key": "plan", "path": "plan.md", "sha256": hashlib.sha256(text.encode()).hexdigest()}])
+        self.assertEqual(ps.digest("delivery", text), want)
+        self.assertNotEqual(want, plan_format.sha("digest v2\n"))  # an empty file list is not what such a playbook is
+        ps.write("delivery", text.replace("CI green", "CI red", 1))
+        self.assertNotEqual(ps.digest("delivery", ps.read("delivery")[0]), want)
+
+    def test_a_crlf_plan_md_digests_as_git_reads_it(self):
+        ps.write("crlf", "# Plan: t\r\nGoal: g\r\n")
+        self.assertEqual(ps.digest("crlf", ps.read("crlf")[0]), plan_source.digest_of_entries(
+            [{"key": "plan", "path": "plan.md", "sha256": hashlib.sha256(b"# Plan: t\nGoal: g\n").hexdigest()}]))
+
     def test_a_local_playbook_outside_a_repository_still_works(self):
         c, v = os.path.join(self.tmp, "p", "c.md"), os.path.join(self.tmp, "p", "v.env")
         self.write(c, CONCEPT)
@@ -116,7 +129,7 @@ class Vectors(PlanWorld):
         self.assertGreaterEqual(len(vectors), 4)
         for v in vectors:
             self.assertEqual(plan_source.digest_of_entries(v["entries"]), v["digest"], v["name"])
-            concept = next(e for e in v["entries"] if e["key"] == "concept")
+            concept = next((e for e in v["entries"] if e["key"] == "concept"), {})
             listed = [plan_source.INCLUDE + os.path.normpath(r) for r in plan_source.INCLUDE_LINE.findall(concept.get("text", ""))]
             given = [e["key"] for e in v["entries"] if e["key"].startswith(plan_source.INCLUDE)]
             self.assertEqual(listed, given, v["name"] + ": the includes go in the order of the concept's directives")

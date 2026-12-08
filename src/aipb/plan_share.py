@@ -17,7 +17,7 @@ import subprocess
 import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_source, plan_store, state
+from . import bridge, plan_format, plan_source, plan_store, state
 
 MARKER = "shared.json"
 ROUTE = "/api/v1/playbooks/%s/versions"
@@ -71,6 +71,11 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
         return None, "%s cannot be shared, `check` would refuse it:\n- %s" % (name, "\n- ".join(plan["source_problems"]))
     files: List[dict] = []
     src = plan_store.source(name)
+    if not src:  # a playbook that is only a plan.md: the plan is its one file, `plan`
+        blob = plan_source.plan_blob(text)
+        files.append({"key": plan_source.PLAN, "path": "plan.md", "exec": False, "sha256": hashlib.sha256(blob).hexdigest(),
+                      "data": base64.b64encode(blob).decode("ascii")})
+        text = blob.decode("utf-8")  # git's line ends: the text the person reads is the text of the bytes the digest is of
     if src:
         bad = [k for k in plan_source.keys(src) if os.path.islink(src[k])]
         if bad:
@@ -103,7 +108,21 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
                           "data": base64.b64encode(data).decode("ascii")})
         if total > plan_source.MAX_BYTES:
             return None, "%s has %d bytes of files, at most %d can be shared" % (name, total, plan_source.MAX_BYTES)
-    plan = {k: v for k, v in (plan or {}).items() if k != "source_problems"}
+        texts = {k: plan_source.text_of(blobs[k]) for k in keys if not k.startswith(plan_source.BYTE_KEYS)}
+        if any(t is None for t in texts.values()):
+            return None, "%s: %s is not UTF-8 text" % (name, next(k for k, t in texts.items() if t is None))
+        # the text is built from the bytes that are sent (git's line ends), never from the files read a second time
+        text, hard, _ = plan_source.build(src, name, preloaded=texts)
+        if text is None:
+            return None, "%s cannot be shared: %s" % (name, "; ".join(hard))
+        files_by_key = {f["key"]: f["path"] for f in files}
+        includes = {files_by_key[k]: t for k, t in texts.items() if k.startswith(plan_source.INCLUDE)}
+        if plan_source.assemble(texts["concept"], texts["values"], includes, name)[0] != text:
+            return None, ("%s: the server would build another text from these files (an include named by an absolute or "
+                          "out-of-tree path?); name every include by a path inside the repository" % name)
+    plan, errors = plan_format.parse(text)
+    if plan is None:
+        return None, "playbook %r does not parse: %s" % (name, "; ".join(errors))
     return {"text": text, "structure": json.dumps(plan, ensure_ascii=False, sort_keys=True, default=str), "files": files}, ""
 
 

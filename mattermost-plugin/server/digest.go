@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"path"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -15,10 +14,11 @@ import (
 
 const digestHead = "digest v2\n"
 
-var reInclude = regexp.MustCompile(`(?m)^#[ \t]*include:[ \t]*(\S+)[ \t]*$`)
+// planKey is the key of a playbook that is only a plan.md: the plan's own bytes, its line has no path (like a byte key's).
+const planKey = "plan"
 
 func isByteKey(key string) bool {
-	return strings.HasPrefix(key, "file:") || strings.HasPrefix(key, "concept-file:")
+	return key == planKey || strings.HasPrefix(key, "file:") || strings.HasPrefix(key, "concept-file:")
 }
 
 // orderKeys is plan_source.keys: concept, values, readme, then the includes in the order of the concept's `# include:` lines
@@ -35,10 +35,10 @@ func orderKeys(files []FileRef, conceptText string) []FileRef {
 			delete(byKey, k)
 		}
 	}
-	for _, k := range []string{"concept", "values", "readme"} {
+	for _, k := range []string{planKey, "concept", "values", "readme"} {
 		take(k)
 	}
-	for _, m := range reInclude.FindAllStringSubmatch(conceptText, -1) {
+	for _, m := range reIncludeLine.FindAllStringSubmatch(conceptText, -1) {
 		take("include:" + path.Clean(m[1]))
 	}
 	group := func(prefix string) []string {

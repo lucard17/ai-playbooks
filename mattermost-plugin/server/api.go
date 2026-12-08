@@ -121,6 +121,26 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		blobs[sha] = data
 		refs = append(refs, FileRef{Key: f.Key, Path: f.Path, Exec: f.Exec, SHA256: sha})
 	}
+	// The text the person reads is the text the stored files make (the digest covers the files, not a text a bot sends), and it
+	// is a plan the server itself can read.
+	byKey := map[string][]byte{}
+	for _, f := range req.Files {
+		data, _ := base64.StdEncoding.DecodeString(f.Data)
+		byKey[f.Key] = data
+	}
+	made, err := textOfVersion(name, byKey)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if made != req.Text {
+		fail(w, http.StatusBadRequest, "the plan text sent is not the text the server builds from the files sent")
+		return
+	}
+	if plan, perrs := ParsePlan(req.Text); plan == nil {
+		fail(w, http.StatusBadRequest, "the server cannot parse the plan: "+strings.Join(perrs, "; "))
+		return
+	}
 	// The first account that publishes a name owns it; new versions come from the owner and the owner's bots only. This stops
 	// accidents and name collisions between trusted accounts; it is not a defence against a hostile account. The check here
 	// keeps a refused account from storing copies; the store checks again, in the step that writes the version.

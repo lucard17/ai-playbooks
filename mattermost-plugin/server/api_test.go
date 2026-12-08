@@ -52,11 +52,16 @@ func (e *env) do(method, path, user string, body any) *httptest.ResponseRecorder
 	return w
 }
 
+// publish shares a plan whose one file `plan` holds the text; a text that is not a plan (most tests care only that the texts
+// differ) is made the goal of one. `share` (assemble_test.go) sends exactly what it is given.
 func (e *env) publish(name, user string, text string, files ...map[string]any) *httptest.ResponseRecorder {
-	if files == nil {
-		files = []map[string]any{}
+	if plan, _ := ParsePlan(text); plan == nil && strings.TrimSpace(text) != "" && len(text) <= maxTextSize {
+		text = strings.ReplaceAll(plainPlan, "Goal: g", "Goal: "+strings.NewReplacer("\n", " ", "\r", " ").Replace(text))
 	}
-	return e.do("POST", "/api/v1/playbooks/"+name+"/versions", user, map[string]any{"text": text, "structure": "{}", "files": files})
+	if strings.TrimSpace(text) != "" && len(text) <= maxTextSize {
+		files = append([]map[string]any{file("plan", "plan.md", text)}, files...)
+	}
+	return e.share(name, user, text, files...)
 }
 
 func decode(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
@@ -90,25 +95,25 @@ func TestPublishNeedsAKnownAccount(t *testing.T) {
 
 func TestPublishStoresVersionsAndFilesOnce(t *testing.T) {
 	e := newEnv(t)
-	w := e.publish("delivery", "u1", "plan v1", file("concept", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo"))
+	w := e.publish("delivery", "u1", "plan v1", file("file:plans/delivery.md", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo"))
 	m := decode(t, w)
 	if w.Code != http.StatusCreated || m["version"] != float64(1) || m["created"] != true {
 		t.Fatalf("first share: %d %v", w.Code, m)
 	}
 	// the same content again: no new version
-	w = e.publish("delivery", "u1", "plan v1", file("concept", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo"))
+	w = e.publish("delivery", "u1", "plan v1", file("file:plans/delivery.md", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo"))
 	m = decode(t, w)
 	if w.Code != http.StatusOK || m["version"] != float64(1) || m["created"] != false {
 		t.Fatalf("same content: %d %v", w.Code, m)
 	}
 	// a changed script: version 2; the unchanged concept is stored once
-	w = e.publish("delivery", "u1", "plan v1", file("concept", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo 2"))
+	w = e.publish("delivery", "u1", "plan v1", file("file:plans/delivery.md", "plans/delivery.md", "C"), file("file:move.sh", "move.sh", "echo 2"))
 	if m = decode(t, w); w.Code != http.StatusCreated || m["version"] != float64(2) {
 		t.Fatalf("changed file: %d %v", w.Code, m)
 	}
 	ms := e.p.store.(*MemoryStore)
-	if len(ms.blobs) != 3 {
-		t.Fatalf("blobs = %d, want 3 (C, echo, echo 2)", len(ms.blobs))
+	if len(ms.blobs) != 4 {
+		t.Fatalf("blobs = %d, want 4 (the plan, C, echo, echo 2)", len(ms.blobs))
 	}
 	// the earlier version stays readable, with its own script
 	w = e.do("GET", "/api/v1/playbooks/delivery/versions/1/file?key=file:move.sh", "u1", nil)
@@ -129,7 +134,7 @@ func TestPublishStoresVersionsAndFilesOnce(t *testing.T) {
 		m := f.(map[string]any)
 		sizes[m["key"].(string)] = m["size"].(float64)
 	}
-	if sizes["concept"] != 1 || sizes["file:move.sh"] != 6 {
+	if sizes["file:plans/delivery.md"] != 1 || sizes["file:move.sh"] != 6 {
 		t.Fatalf("sizes in the version answer: %v", sizes)
 	}
 	if got, _ := e.p.store.Version("delivery", 2); got.Files[0].Size != 0 {
@@ -139,7 +144,7 @@ func TestPublishStoresVersionsAndFilesOnce(t *testing.T) {
 
 func TestPublishChecksTheInput(t *testing.T) {
 	e := newEnv(t)
-	bad := file("concept", "c.md", "C")
+	bad := file("file:c.md", "c.md", "C")
 	bad["sha256"] = hexsha([]byte("other"))
 	abs := file("concept", "/etc/passwd", "C")
 	up := file("concept", "../x", "C")
@@ -174,7 +179,7 @@ func TestPublishChecksTheInput(t *testing.T) {
 
 func TestReadsNeedAnAccountAndFindThings(t *testing.T) {
 	e := newEnv(t)
-	e.publish("delivery", "u1", "plan", file("concept", "c.md", "C"))
+	e.publish("delivery", "u1", "plan", file("file:c.md", "c.md", "C"))
 	if w := e.do("GET", "/api/v1/playbooks", "", nil); w.Code != http.StatusUnauthorized {
 		t.Fatalf("list without account: %d", w.Code)
 	}
@@ -199,8 +204,8 @@ func TestReadsNeedAnAccountAndFindThings(t *testing.T) {
 
 func TestDiffRoute(t *testing.T) {
 	e := newEnv(t)
-	e.publish("d", "u1", "line1\nline2\n", file("file:move.sh", "move.sh", "a\nb\nc\n"), file("concept", "c.md", "same"), file("file:old", "old", "x"))
-	e.publish("d", "u1", "line1\nline2 changed\n", file("file:move.sh", "move.sh", "a\nB\nc\n"), file("concept", "c.md", "same"), file("file:new", "new", "y"))
+	e.publish("d", "u1", "line1\nline2\n", file("file:move.sh", "move.sh", "a\nb\nc\n"), file("file:c.md", "c.md", "same"), file("file:old", "old", "x"))
+	e.publish("d", "u1", "line1\nline2 changed\n", file("file:move.sh", "move.sh", "a\nB\nc\n"), file("file:c.md", "c.md", "same"), file("file:new", "new", "y"))
 	w := e.do("GET", "/api/v1/playbooks/d/diff?from=1&to=2", "u1", nil)
 	var got struct {
 		Text  struct{ Changed bool }
@@ -220,7 +225,7 @@ func TestDiffRoute(t *testing.T) {
 			script = f
 		}
 	}
-	want := map[string]string{"concept": "same", "file:move.sh": "changed", "file:new": "added", "file:old": "removed"}
+	want := map[string]string{"file:c.md": "same", "file:move.sh": "changed", "file:new": "added", "file:old": "removed"}
 	for k, v := range want {
 		if status[k] != v {
 			t.Errorf("%s: %q, want %q", k, status[k], v)
@@ -379,8 +384,9 @@ func TestExpandedTextVectors(t *testing.T) {
 	e := newEnv(t)
 	for _, v := range vectors {
 		name := strings.ReplaceAll(v.Name, "_", "-")
-		if w := e.publish(name, "u1", v.Text); w.Code != http.StatusCreated {
-			t.Fatalf("%s: %d %s", v.Name, w.Code, w.Body.String())
+		// the store takes the text as it is (the route's own checks are in assemble_test.go)
+		if _, _, err := e.p.store.AddVersion(Version{Playbook: name, Text: v.Text, TextSHA: hexsha([]byte(v.Text)), SharedBy: "u1"}, func(string) bool { return true }); err != nil {
+			t.Fatalf("%s: %v", v.Name, err)
 		}
 		got, err := e.p.store.Version(name, 1)
 		if err != nil || got.Text != v.Text || got.TextSHA != v.SHA256 {
@@ -420,7 +426,7 @@ func TestVersionShowsTheStepsTheServerParsed(t *testing.T) {
 	// the structure the publisher sends claims a step that is not in the text: it is not what the page shows
 	lie := `{"steps":[{"num":99,"who":"nobody","what":"never"}]}`
 	w := e.do("POST", "/api/v1/playbooks/delivery/versions", "alice", map[string]any{"text": tablePlan, "structure": lie, "files": []map[string]any{
-		file("concept", "plans/p.md", "C"), file("values", "plans/v.env", "V")}})
+		file("plan", "plan.md", tablePlan)}})
 	if w.Code != http.StatusCreated {
 		t.Fatalf("share: %d %s", w.Code, w.Body.String())
 	}
@@ -435,12 +441,14 @@ func TestVersionShowsTheStepsTheServerParsed(t *testing.T) {
 	if ap := m["approvers"].([]any); len(ap) != 1 || ap[0] != "alice" {
 		t.Fatalf("approvers: %v", ap)
 	}
-	want := DigestOf([]FileRef{{Key: "concept", Path: "plans/p.md", SHA256: hexsha([]byte("C"))}, {Key: "values", Path: "plans/v.env", SHA256: hexsha([]byte("V"))}}, "C")
+	want := DigestOf([]FileRef{{Key: "plan", Path: "plan.md", SHA256: hexsha([]byte(tablePlan))}}, "")
 	if m["digest"] != want {
 		t.Fatalf("digest %v, want %s", m["digest"], want)
 	}
 	// a text that does not parse: no plan, and the plugin's own reasons
-	e.do("POST", "/api/v1/playbooks/broken/versions", "alice", map[string]any{"text": "just words", "structure": lie, "files": []map[string]any{}})
+	if _, _, err := e.p.store.AddVersion(Version{Playbook: "broken", Text: "just words", Structure: lie, SharedBy: "alice"}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
 	m = decode(t, e.do("GET", "/api/v1/playbooks/broken/versions/1", "alice", nil))
 	if m["plan"] != nil || len(m["plan_errors"].([]any)) == 0 {
 		t.Fatalf("unreadable text: plan %v errors %v", m["plan"], m["plan_errors"])

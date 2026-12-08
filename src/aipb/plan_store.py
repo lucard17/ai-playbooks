@@ -10,6 +10,7 @@ are never rewritten.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -68,10 +69,14 @@ def locked(name: str):
 
 
 def digest(name: str, text: str) -> str:
-    """What the agreement is of: sha256 of plan.md, or for a concept + values pair the digest of both files."""
+    """What the agreement is of: for a concept + values pair the digest of its files, else the digest of plan.md as the
+    one file `plan` — the same digest a server computes from the copy it holds."""
     from . import plan_source
     src = source(name)
-    return plan_source.digest(src, plan_source.files(src)) if src else plan_format.sha(text)
+    if src:
+        return plan_source.digest(src, plan_source.files(src))
+    return plan_source.digest_of_entries([{"key": plan_source.PLAN, "path": "plan.md",
+                                           "sha256": hashlib.sha256(plan_source.plan_blob(text)).hexdigest()}])
 
 
 def read(name: str) -> Tuple[Optional[str], Optional[dict], List[str]]:

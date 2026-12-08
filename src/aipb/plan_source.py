@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
 import stat
 from typing import Dict, List, Optional, Tuple
@@ -50,14 +51,18 @@ def write_source(plans_dir: str, concept: str, values: str) -> str:
     return p
 
 
+WHITE = " \t\n\r\f\v"  # white space is ASCII only: the plugin's Go code reads the same files and must agree on every byte
+LINE_END = re.compile(r"\r\n|\r|\n")
+
+
 def parse_values(text: str) -> Tuple[Dict[str, str], List[str]]:
     out, errors = {}, []
-    for no, line in enumerate(text.splitlines(), 1):
-        s = line.strip()
+    for no, line in enumerate(LINE_END.split(text), 1):
+        s = line.strip(WHITE)
         if not s or s.startswith("#"):
             continue
         k, eq, v = s.partition("=")
-        k, v = k.strip(), v.strip()
+        k, v = k.strip(WHITE), v.strip(WHITE)
         if not eq or not NAME.match(k):
             errors.append("values line %d: not NAME=value: %s" % (no, s))
             continue
@@ -115,7 +120,7 @@ def concept_of(values_path: str) -> Optional[str]:
 
 KEYS = ("concept", "values", "readme")  # the order of the digest; `readme` — only in a case folder
 CASE_PREFIX = re.compile(r"^\d{8}-\d{4}_")
-INCLUDE_LINE = re.compile(r"^#\s*include:\s*(\S+)\s*$", re.M)
+INCLUDE_LINE = re.compile(r"^#\s*include:\s*(\S+)\s*$", re.M | re.ASCII)
 INCLUDE = "include:"  # a digest key of an included file: "include:<path from the repo root>"
 
 
@@ -292,15 +297,32 @@ def with_includes(src: Optional[dict], concept_folder: bool = True) -> Optional[
     return with_concept_folder(src) if concept_folder else src
 
 
-def splice(text: str, concept: str, read=None) -> Tuple[str, List[str]]:
-    """(text with every `# include:` line replaced by that file's text, problems). Spliced before the values are
-    substituted, so a fragment is parameterized by the case; a fragment that itself includes is refused (depth 1 —
-    cycles are impossible by construction). A missing fragment needs no error here: it is one of `keys(src)`, so
-    `build`'s read loop reports it as missing and `check` refuses. `read(path)` — the text of a fragment from bytes
-    already read (the autorun path checks and records the same bytes), None — missing; default: the file."""
+def _splice(text: str, fragment) -> Tuple[str, List[str]]:
+    """(text with every `# include:` line replaced by that file's text, problems); `fragment(rel)` is the text an include
+    line names (None — missing)."""
     problems = []
+    for rel in INCLUDE_LINE.findall(text):
+        body = fragment(rel)
+        if body is not None and INCLUDE_LINE.search(body):
+            problems.append("include %s itself has an `# include:` — depth is 1, put the rest in the concept" % rel)
 
-    def fragment(p: str) -> Optional[str]:
+    def one(m: re.Match) -> str:
+        body = fragment(m.group(1))
+        if body is None:
+            return m.group(0)
+        return INCLUDE_LINE.sub("", body).rstrip("\n") + "\n"
+
+    return INCLUDE_LINE.sub(one, text), problems
+
+
+def splice(text: str, concept: str, read=None) -> Tuple[str, List[str]]:
+    """`_splice` over the files: spliced before the values are substituted, so a fragment is parameterized by the case; a
+    fragment that itself includes is refused (depth 1 — cycles are impossible by construction). A missing fragment needs no
+    error here: it is one of `keys(src)`, so `build`'s read loop reports it as missing and `check` refuses. `read(path)` — the
+    text of a fragment from bytes already read (the autorun path checks and records the same bytes), None — missing;
+    default: the file."""
+    def fragment(rel: str) -> Optional[str]:
+        p = resolve(concept, rel)
         if read is not None:
             return read(p)
         if not os.path.isfile(p):
@@ -308,19 +330,19 @@ def splice(text: str, concept: str, read=None) -> Tuple[str, List[str]]:
         with open(p, encoding="utf-8") as f:
             return f.read()
 
-    for rel in INCLUDE_LINE.findall(text):
-        p = resolve(concept, rel)
-        body = fragment(p)
-        if body is not None and INCLUDE_LINE.search(body):
-            problems.append("include %s itself has an `# include:` — depth is 1, put the rest in the concept" % p)
+    return _splice(text, fragment)
 
-    def one(m: re.Match) -> str:
-        body = fragment(resolve(concept, m.group(1)))
-        if body is None:
-            return m.group(0)
-        return INCLUDE_LINE.sub("", body).rstrip("\n") + "\n"
 
-    return INCLUDE_LINE.sub(one, text), problems
+def assemble(concept: str, values: str, includes: Dict[str, str], name: str) -> Tuple[str, List[str]]:
+    """The expanded plan text from the three kinds of text a version holds — the concept, the values and the includes by
+    their path from the repository root — and the playbook's name (`${PLAN}`). (text, problems). The plugin builds the text
+    this way from its own copies and takes a share only if the text sent is this one; the shared vectors
+    (tests/vectors/assemble.json) keep the two implementations equal."""
+    text, problems = _splice(concept, lambda rel: includes.get(posixpath.normpath(rel)))
+    vals, verr = parse_values(values)
+    verr += ["values: %s is built in (the name of the case) — do not set it" % k for k in BUILTIN if k in vals]
+    text, eproblems = expand(text, dict(vals, PLAN=name), builtin={"PLAN"})
+    return text, verr + problems + eproblems
 
 
 def case_source(case_dir: str, autorun: bool = False) -> Tuple[Optional[dict], str]:
@@ -423,10 +445,18 @@ def outside_repo(src: dict) -> List[str]:
     return [k for k in keys(src) if not k.startswith(BYTE_KEYS) and os.path.isabs(repo_path(src[k]))]
 
 
+PLAN = "plan"  # the digest key of a playbook that is only a plan.md: the plan's own bytes, no path (a line like a byte key's)
+
+
+def plan_blob(text: str) -> bytes:
+    """The bytes of a plan.md as git reads them: what the digest of a playbook without a concept is of, and what is sent."""
+    return git_bytes(text.encode("utf-8"))
+
+
 def _order(entries: List[dict]) -> List[dict]:
     def grp(e):
         k = e["key"]
-        return (KEYS.index(k) if k in KEYS else 3 if k.startswith(INCLUDE) else 4 if k.startswith(FILE) else 5)
+        return (-1 if k == PLAN else KEYS.index(k) if k in KEYS else 3 if k.startswith(INCLUDE) else 4 if k.startswith(FILE) else 5)
     rank = {id(e): i for i, e in enumerate(entries)}
     return sorted(entries, key=lambda e: (grp(e), e["key"].encode("utf-8") if grp(e) >= 4 else b"", rank[id(e)]))
 
@@ -437,7 +467,9 @@ def digest_of_entries(entries: List[dict]) -> str:
     out = DIGEST_HEAD
     for e in _order(entries):
         sha = e.get("sha256") or "-"
-        if e["key"].startswith(BYTE_KEYS):
+        if e["key"] == PLAN:
+            out += "%s\t%s\n" % (PLAN, sha)
+        elif e["key"].startswith(BYTE_KEYS):
             out += "%s\t%s%s\n" % (e["key"], sha, "\tx" if e.get("exec") and sha != "-" else "")
         else:
             out += "%s\t%s\t%s\n" % (e["key"], e["path"], sha)

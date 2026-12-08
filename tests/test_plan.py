@@ -121,10 +121,10 @@ class Store(Isolated):
         super().setUp()
         ps.write("delivery", EXAMPLE)
         self.text, self.plan, _ = ps.read("delivery")
-        self.sha = pf.sha(self.text)
+        self.sha = ps.digest("delivery", self.text)
 
     def state(self):
-        return ps.fold(self.plan, ps.journal("delivery"), pf.sha(ps.read("delivery")[0]))
+        return ps.fold(self.plan, ps.journal("delivery"), ps.digest("delivery", ps.read("delivery")[0]))
 
     def ev(self, ev, step=None, sha=None, **kw):
         return ps.append("delivery", dict({"ev": ev, "step": step, "sha": sha or self.sha, "by": "x"}, **kw))
@@ -225,7 +225,7 @@ class PlanWorld(Isolated):
 
     def agree(self):
         text = ps.read("delivery")[0]
-        ps.append("delivery", {"ev": "approve", "by": "alice", "via": "terminal", "sha": pf.sha(text)})
+        ps.append("delivery", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("delivery", text)})
 
     def marks(self):
         _, _, _, st = cli.load("delivery")
@@ -374,7 +374,7 @@ class Person(PlanWorld):
         self.assertTrue(out.startswith("⚙️ /playbook agree: agreed delivery @"), out)
         a = self.approvals()
         self.assertEqual((len(a), a[0]["via"], a[0]["by"], a[0]["sha"]),
-                         (1, "terminal", "alice", pf.sha(ps.read("delivery")[0])))
+                         (1, "terminal", "alice", ps.digest("delivery", ps.read("delivery")[0])))
         self.assertIn("do nothing else", out)
         self.assertIn("already agreed", self.prompt("/playbook agree delivery"))
         self.assertEqual(len(self.approvals()), 1)
@@ -549,7 +549,7 @@ class PersonCondition(PlanWorld):
     def setUp(self):
         super().setUp()
         ps.write("ifs", PERSON_IF)
-        ps.append("ifs", {"ev": "approve", "by": "alice", "via": "terminal", "sha": pf.sha(PERSON_IF)})
+        ps.append("ifs", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("ifs", PERSON_IF)})
         self.as_("builder")
         pb("start", "ifs", "pre"); pb("done", "ifs", "pre", "--proof", "ls 0")
 
