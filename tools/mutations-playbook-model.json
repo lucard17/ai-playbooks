@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "    return plan_source.digest(src, plan_source.files(src)) if src else plan_format.sha(text)",
-  "new": "    return plan_format.sha(text)",
+  "old": "    if src:\n        return plan_source.digest(src, plan_source.files(src))\n    return plan_source.digest_of_entries(",
+  "new": "    if False:\n        return plan_source.digest(src, plan_source.files(src))\n    return plan_source.digest_of_entries(",
   "why": "an edit of the concept keeps the agreement when it expands the same"
  },
  {
@@ -91,7 +91,7 @@
  },
  {
   "file": "src/aipb/plan_format.py",
-  "old": "    return [x.strip() for x in (who or \"\").split(\",\")] if \",\" in (who or \"\") else [who or \"\"]",
+  "old": "    return [re.strip(x) for x in (who or \"\").split(\",\")] if \",\" in (who or \"\") else [who or \"\"]",
   "new": "    return [who or \"\"]",
   "why": "a list in who is ignored"
  },

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -323,7 +324,9 @@ func TestPublishFirstClaimIsKeptWhenTheInputIsBad(t *testing.T) {
 
 func TestPublishBodyAndTextLimits(t *testing.T) {
 	e := newEnv(t)
-	huge := `{"text":"plan","structure":"` + strings.Repeat("x", maxBody+10) + `"}` // only the body limit stops this one
+	// a share that is whole and right, but for a structure that makes the body too big: only the body limit stops this one
+	planFile, _ := json.Marshal(file("plan", "plan.md", plainPlan))
+	huge := `{"text":` + strconv.Quote(plainPlan) + `,"files":[` + string(planFile) + `],"structure":"` + strings.Repeat("x", maxBody+10) + `"}`
 	r := httptest.NewRequest("POST", "/api/v1/playbooks/d/versions", strings.NewReader(huge))
 	r.Header.Set("Mattermost-User-Id", "alice")
 	w := httptest.NewRecorder()
@@ -331,8 +334,13 @@ func TestPublishBodyAndTextLimits(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("a body over the limit: %d", w.Code)
 	}
-	if w := e.publish("d", "alice", strings.Repeat("x", maxTextSize+1)); w.Code != http.StatusBadRequest {
-		t.Fatalf("a text over the limit: %d", w.Code)
+	// a plan that is whole and right, but for a line of padding that makes it longer than the limit
+	long := plainPlan + strings.Repeat("x", maxTextSize)
+	if w := e.share("d", "alice", long, file("plan", "plan.md", long)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "too long") {
+		t.Fatalf("a text over the limit: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.share("d", "alice", plainPlan, file("plan", "plan.md", plainPlan)); w.Code != http.StatusCreated {
+		t.Fatalf("the same plan within the limit: %d", w.Code)
 	}
 }
 

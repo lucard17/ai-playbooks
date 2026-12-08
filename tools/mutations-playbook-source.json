@@ -55,8 +55,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "            problems.append(\"include %s itself has an `# include:` — depth is 1, put the rest in the concept\" % p)",
-  "new": "                    pass",
+  "old": "            problems.append(\"include %s itself has an `# include:` — depth is 1, put the rest in the concept\" % rel)",
+  "new": "            pass",
   "why": "a fragment may include another"
  },
  {

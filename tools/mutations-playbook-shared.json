@@ -73,8 +73,8 @@
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "return None, \"playbook %r does not parse: %s\"",
-  "new": "return {\"text\": text, \"structure\": \"\", \"files\": []}, \"x%r%s\"",
+  "old": "return None, \"playbook %r does not parse: %s\" % (name, \"; \".join(errors))\n    if plan.get(\"source_problems\"):",
+  "new": "return {\"text\": text, \"structure\": \"\", \"files\": []}, \"x%r%s\"\n    if plan.get(\"source_problems\"):",
   "why": "a playbook that does not parse is shared"
  },
  {

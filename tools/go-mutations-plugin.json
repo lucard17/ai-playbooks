@@ -367,20 +367,20 @@
  },
  {
   "file": "mattermost-plugin/server/plan_parse.go",
-  "old": "(?i)^(fix\\s+(\\d+)|rollback|stop)",
-  "new": "^(fix\\s+(\\d+)|rollback|stop)",
+  "old": "(?i)^(fix\\s+(\\d{1,18})|rollback|stop)",
+  "new": "^(fix\\s+(\\d{1,18})|rollback|stop)",
   "why": "If not is case sensitive"
  },
  {
   "file": "mattermost-plugin/server/plan_parse.go",
-  "old": "\"confirm\": strings.ToLower(opt[\"Confirm\"])",
+  "old": "\"confirm\": asciiLower(opt[\"Confirm\"])",
   "new": "\"confirm\": opt[\"Confirm\"]",
   "why": "Confirm is case sensitive"
  },
  {
   "file": "mattermost-plugin/server/plan_parse.go",
-  "old": "if x = strings.TrimSpace(x); x != \"\" && !has(out, x) {",
-  "new": "if x = strings.TrimSpace(x); x != \"\" {",
+  "old": "if x = asciiTrim(x); x != \"\" && !has(out, x) {",
+  "new": "if x = asciiTrim(x); x != \"\" {",
   "why": "an approver listed twice stays twice"
  },
  {

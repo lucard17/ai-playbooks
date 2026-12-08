@@ -139,8 +139,8 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "([\"--timeout\", \"%d\" % timeout] if timeout else [])",
-  "new": "([\"--timeout\", \"60\"] if timeout else [])",
+  "old": "args = [\"confirm\", \"--spec\", \"-\"] + ([\"--timeout\", \"%d\" % timeout] if timeout else [])",
+  "new": "args = [\"confirm\", \"--spec\", \"-\"] + ([\"--timeout\", \"60\"] if timeout else [])",
   "why": "the person's wait is capped at a minute"
  },
  {
