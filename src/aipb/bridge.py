@@ -9,7 +9,12 @@ What ai-most has today:
   aimost inbox put <actor> <text> --from ai-playbooks --kind message   deliver to an actor; ai-most wakes it (no --via)
   aimost inbox follow <role> <thread> · aimost inbox mode <role> <mode> · aimost inbox name [<sid>]
   aimost post [--thread <id> | --new-thread | --channel dm] <text>      chat posts, as the bot of AIMOST_ROLE
-  aimost confirm --spec - [--timeout N]                                  the person's button; exit 0 yes, 1 no, 2 no answer
+  aimost confirm --spec - [--timeout N] [--to <login>] [--thread <id>] [--json]  the person's button; exit 0 yes, 1 no, 2 no answer
+                  without `--thread` the card goes to the owner's DM and `--to` mentions no one; in a thread `--to` mentions
+                  that person on the card; it does NOT narrow who may press (the owner's press also
+                  returns 0), so who pressed is checked from `--json` (ai-most 0.2.0: {"id","by","user_id","record"} on
+                  stdout; without the flag only the id). An older ai-most refuses the flag (exit 2, "unrecognized
+                  arguments", nothing posted): the call is repeated once without it and `by` is unknown.
 
 The shared mode (playbook-mattermost) reaches the Mattermost plugin through one more call, live since ai-most 0.1.36:
 
@@ -44,7 +49,7 @@ import os
 import re
 import shutil
 import subprocess
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from . import state
 
@@ -263,16 +268,39 @@ def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeo
     return run(["post"] + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
 
 
-def confirm(cfg: dict, spec_json: str, timeout: Optional[float] = None, wait: float = 3600
-            ) -> Optional[subprocess.CompletedProcess]:
+def confirm(cfg: dict, spec_json: str, timeout: Optional[float] = None, wait: float = 3600, to: str = "", thread: str = "",
+            as_json: bool = False) -> Optional[subprocess.CompletedProcess]:
     """The person's button. Exit code: 0 yes, 1 no, 2 no answer in time. `timeout` is passed on as `--timeout`."""
     exe = path(cfg)
     if not exe:
         return None
     args = ["confirm", "--spec", "-"] + (["--timeout", "%d" % timeout] if timeout else [])
+    args += (["--to", to] if to else []) + (["--thread", thread] if thread else []) + (["--json"] if as_json else [])
     return run(args, timeout=wait, text=spec_json, env=post_env(cfg), exe=exe)
 
 
+def confirm_by(p: Optional[subprocess.CompletedProcess]) -> Optional[str]:
+    """Who pressed, from the stdout of `aimost confirm --json` — the ONE place that knows the contract
+    (`{"by": "<login>", ...}`). None — unknown: an old ai-most (only the id), no output, not JSON, no `by`."""
+    if p is None:
+        return None
+    try:
+        data = json.loads(p.stdout or "")
+    except ValueError:
+        return None
+    by = data.get("by") if isinstance(data, dict) else None
+    return by.strip() if isinstance(by, str) and by.strip() else None
+
+
+def confirm_person(cfg: dict, spec_json: str, to: str, thread: str, timeout: Optional[float] = None, wait: float = 3600
+                   ) -> Tuple[Optional[subprocess.CompletedProcess], Optional[str]]:
+    """The button for a person: `confirm --to <to> --thread <thread> --json`; ai-most posts a card into the owner's DM
+    unless told a thread, and `--to` only mentions the person in a channel — so the plan's thread is where it goes. (the call, the presser's login or None). An ai-most that does
+    not know `--json` refuses it before posting anything — then the same call is made once without it."""
+    p = confirm(cfg, spec_json, timeout, wait, to=to, thread=thread, as_json=True)
+    if p is not None and p.returncode == 2 and "unrecognized arguments" in (p.stderr or ""):
+        return confirm(cfg, spec_json, timeout, wait, to=to, thread=thread), None
+    return p, confirm_by(p)
 PLUGIN_ID = "ai-playbooks"
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 # what an ai-most without the subcommand says: `aimost: unknown command 'api' (commands: …)` today, an argparse

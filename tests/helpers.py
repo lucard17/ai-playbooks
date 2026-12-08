@@ -69,6 +69,9 @@ FAKE_AIMOST = textwrap.dedent('''\
         else:
             print(json.dumps({"roles": out}))
         sys.exit(0 if all(v.get("wakes_closed") for v in out.values()) else 1)
+    if args[:1] == ["confirm"] and "--json" in args and conf.get("no_json_flag"):  # ai-most before 0.2.0: posts nothing
+        log("rejected", " ".join(args) + "\\n")
+        print("aimost confirm: error: unrecognized arguments: --json", file=sys.stderr); sys.exit(2)
     if args[:1] == ["api"]:
         reply = conf.get("api")  # None: an ai-most build without the call
         if reply is None:
@@ -88,6 +91,13 @@ FAKE_AIMOST = textwrap.dedent('''\
     log("bridge.log", " ".join(args) + "\\n")
     if args[:1] == ["confirm"]:
         log("bridge.log", sys.stdin.read() + "\\n")
+        if "--json" in args and conf.get("confirm_json") is not None:
+            out = conf["confirm_json"]  # ai-most: one object for both outcomes, "answer" says yes (exit 0) or no (exit 1)
+            if isinstance(out, dict):
+                out = dict(out, answer="yes" if conf.get("rc", 0) == 0 else "no")
+            print(out if isinstance(out, str) else json.dumps(out))
+        elif "--json" not in args and conf.get("confirm_id"):
+            print(conf["confirm_id"])
     if args[:2] == ["post", "--new-thread"]:
         print("posted abcdefghijklmnopqrstuvwxyz")
     log("envs", json.dumps({"AIMOST_ROLE": os.environ.get("AIMOST_ROLE")}) + "\\n")
@@ -153,7 +163,7 @@ class Isolated(unittest.TestCase):
 
     def aimost(self, rc: int = 0, **conf) -> str:
         """Install the fake `aimost` (exit code `rc` for what it is asked to do); conf: names {sid: name}, alive [names] or
-        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape roles|list|keyed|lines, omit [roles left out of the answer], no_role_field, noisy, stderr; api {rc, stdout, stderr, routes: {"METHOD /path": {...}}} or None (no `aimost api` — an old ai-most)."""
+        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape roles|list|keyed|lines, omit [roles left out of the answer], no_role_field, noisy, stderr, confirm_json (what `confirm --json` prints: a dict or raw text), confirm_id (what a plain confirm prints), no_json_flag (an ai-most that refuses --json); api {rc, stdout, stderr, routes: {"METHOD /path": {...}}} or None (no `aimost api` — an old ai-most)."""
         self.aimost_conf = dict(conf, rc=rc)
         self._save_aimost()
         os.environ["AIPB_AIMOST"] = self.aimost_path

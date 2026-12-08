@@ -1,0 +1,134 @@
+[
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "([\"--to\", to] if to else [])",
+  "new": "([] if to else [])",
+  "why": "the card is not addressed to the person"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "([\"--json\"] if as_json else [])",
+  "new": "([])",
+  "why": "who pressed is never asked"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "\"unrecognized arguments\" in (p.stderr or \"\")",
+  "new": "\"unrecognized arguments\" in (p.stdout or \"\")",
+  "why": "an ai-most that refuses --json is not retried"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return confirm(cfg, spec_json, timeout, wait, to=to, thread=thread), None",
+  "new": "return confirm(cfg, spec_json, timeout, wait, to=to, thread=thread, as_json=True), None",
+  "why": "the retry still sends --json"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "by = data.get(\"by\") if isinstance(data, dict) else None",
+  "new": "by = data.get(\"user_id\") if isinstance(data, dict) else None",
+  "why": "the presser is read from the wrong field"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if by.lower() != who.lower():",
+  "new": "if False:",
+  "why": "a wrong presser is accepted"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if by.lower() != who.lower():",
+  "new": "if by != who:",
+  "why": "logins are compared with case"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if people(cfg) == {who}:\n        return who, \"\"",
+  "new": "    if who in people(cfg):\n        return who, \"\"",
+  "why": "an unknown presser is accepted with several people"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if people(cfg) == {who}:\n        return who, \"\"",
+  "new": "    if False:\n        return who, \"\"",
+  "why": "an unknown presser is refused for the one person"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"yes\" if press == \"yes\" else \"no\", \"\", \"chat\", by)",
+  "new": "\"yes\" if press == \"yes\" else \"no\", \"\", \"chat\", _person(cfg))",
+  "why": "a condition is recorded as the config person"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "ok, msg = person_ok(cfg, name, str(s[\"num\"]), \"chat\", by)",
+  "new": "ok, msg = person_ok(cfg, name, str(s[\"num\"]), \"chat\", _person(cfg))",
+  "why": "a step ok is recorded as the config person"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        by, err = presser(cfg, s[\"who\"], by)\n        if err:\n            return _fail(err)\n",
+  "new": "        by = by or s[\"who\"]\n",
+  "why": "the presser is never checked"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s[\"who\"],",
+  "new": "bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), \"\",",
+  "why": "ask names no person"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "return by, \"\"\n    if people",
+  "new": "return who, \"\"\n    if people",
+  "why": "a known presser is recorded as the step's person"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "p.returncode == 2 and \"unrecognized arguments\" in (p.stderr or \"\")",
+  "new": "p is not None and p.returncode == 2",
+  "why": "any exit 2 repeats the call without --json"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "\"unrecognized arguments\" in (p.stderr or \"\")",
+  "new": "\"unrecogni\" in (p.stderr or \"\")",
+  "why": "a looser complaint repeats the call"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return by.strip() if isinstance(by, str) and by.strip() else None",
+  "new": "return by if isinstance(by, str) and by.strip() else None",
+  "why": "the presser's login is not trimmed"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "([\"--thread\", thread] if thread else [])",
+  "new": "([])",
+  "why": "the card is not sent into the plan's thread"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return confirm(cfg, spec_json, timeout, wait, to=to, thread=thread), None",
+  "new": "return confirm(cfg, spec_json, timeout, wait, to=to), None",
+  "why": "the repeated call loses the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not root:\n        return _fail(\"cannot ask: no chat thread for the playbook\")",
+  "new": "    if False:\n        return _fail(\"cannot ask: no chat thread for the playbook\")",
+  "why": "a card is asked without a thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if not (press == \"no\" and not cond and not by):",
+  "new": "if True:",
+  "why": "a declined step of an unknown presser is refused as unattributable"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if not (press == \"no\" and not cond and not by):",
+  "new": "if not (press == \"no\" and not by):",
+  "why": "a no of an unknown presser decides a condition"
+ }
+]

@@ -366,6 +366,10 @@ class Person(PlanWorld):
     def bridge(self, rc):
         return self.aimost(rc)
 
+    def thread(self, name="delivery"):
+        """The plan's chat thread already exists (a card for a person goes into it)."""
+        ps.append(name, {"ev": "thread", "root": "t" * 26, "sha": pf.sha(ps.read(name)[0])})
+
     def approvals(self):
         return [r for r in ps.journal("delivery") if r.get("ev") == "approve"]
 
@@ -447,6 +451,7 @@ class Person(PlanWorld):
     def test_ok_of_a_person_step_in_the_chat(self):
         log = self.bridge(0)
         self.agree()
+        self.thread()
         self.reach_step_4()
         rc, out, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 0, err)
@@ -468,6 +473,7 @@ class Person(PlanWorld):
     def test_a_declined_ok_marks_nothing(self):
         self.bridge(1)
         self.agree()
+        self.thread()
         rc, _, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("declined", err)
@@ -477,6 +483,7 @@ class Person(PlanWorld):
     def test_a_refused_call_is_not_taken_for_a_silent_person(self):
         self.aimost(2, stderr="aimost confirm: no owner for this role")
         self.agree()
+        self.thread()
         rc, _, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("cannot ask: aimost confirm: no owner for this role", err)
@@ -485,6 +492,7 @@ class Person(PlanWorld):
     def test_an_expired_ask_marks_nothing(self):
         self.bridge(2)
         self.agree()
+        self.thread()
         rc, _, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("no answer in time", err)
@@ -513,6 +521,7 @@ class Person(PlanWorld):
         os.chmod(path, 0o755)
         os.environ["AIPB_AIMOST"] = path
         self.agree()
+        self.thread()
         rc, _, err = pb("ask", "delivery", "4")
         self.assertEqual(rc, 1)
         self.assertIn("changed after the agreement", err)
@@ -554,6 +563,7 @@ class PersonCondition(PlanWorld):
         pb("start", "ifs", "pre"); pb("done", "ifs", "pre", "--proof", "ls 0")
 
     def bridge(self, rc):
+        ps.append("ifs", {"ev": "thread", "root": "t" * 26, "sha": pf.sha(PERSON_IF)})
         return self.aimost(rc)
 
     def decided(self):

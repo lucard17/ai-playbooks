@@ -1057,6 +1057,20 @@ def ask(cfg: dict, name: str) -> int:
     return 0 if ok else 1
 
 
+def presser(cfg: dict, who: str, by: Optional[str]) -> Tuple[str, str]:
+    """(the login to record, "") for a press of `who`'s button, or ("", why not). A known presser must be `who` (logins
+    compare without case); an unknown one (an ai-most that does not say) is accepted only where `who` is the one person
+    of the install."""
+    if by:
+        if by.lower() != who.lower():
+            return "", "the button is %s's, but %s pressed it — nothing is marked; %s answers it" % (who, by, who)
+        return by, ""
+    if people(cfg) == {who}:
+        return who, ""
+    return "", "this ai-most does not say who pressed; update ai-most (several people are listed, so the press of %s " \
+               "cannot be told from another's) — nothing is marked" % who
+
+
 def ask_step(cfg: dict, name: str, n: str) -> int:
     """The ok of a person's step (the yes/no of a person's condition) asked in the chat, with the answer written into
     THIS journal by the waiting call — the writer is the one who waits. A plan running on a machine where the person
@@ -1086,7 +1100,12 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
                       [s["what"], "done when: " + s["done"]]),
             "keeps": "every other step of the plan stays as agreed",
             "rollback": "aipb playbook stop %s %s --why \"…\" stops the plan at any step" % (name, s["num"])}
-    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=ask_timeout(cfg), wait=ask_timeout(cfg) + 60)
+    from . import plan_handover
+    root = plan_handover.ensure_thread(cfg, name)
+    if not root:
+        return _fail("cannot ask: no chat thread for the playbook")
+    p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s["who"], root, timeout=ask_timeout(cfg),
+                                  wait=ask_timeout(cfg) + 60)
     if p is None:
         return _fail("the bridge did not answer")
     press = {0: "yes", 1: "no", 2: ""}.get(p.returncode)
@@ -1096,11 +1115,15 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
         return _fail("cannot ask: %s" % (p.stderr or "").strip().splitlines()[0])
     if press == "":
         return _fail("no answer in time — nothing is marked; ask again when %s is ready" % s["who"])
+    if not (press == "no" and not cond and not by):  # a "no" of a step marks nothing, whoever it was
+        by, err = presser(cfg, s["who"], by)
+        if err:
+            return _fail(err)
     if press == "no" and not cond:
         return _fail("step %s declined by %s — it stays ⏳ until %s is ready" % (s["num"], s["who"], s["who"]))
     if cond:
-        ok, msg = decide(cfg, name, str(s["num"]), "yes" if press == "yes" else "no", "", "chat", _person(cfg))
+        ok, msg = decide(cfg, name, str(s["num"]), "yes" if press == "yes" else "no", "", "chat", by)
     else:
-        ok, msg = person_ok(cfg, name, str(s["num"]), "chat", _person(cfg))
+        ok, msg = person_ok(cfg, name, str(s["num"]), "chat", by)
     print("aipb playbook: " + msg, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
