@@ -167,7 +167,7 @@ The person's acts are presses on **cards of ai-most's edge** in the plan's threa
   - the record names the card, `kind` is `confirm`, `answer` is `yes`, and no `no` of the same card by an allowed account came first;
   - the card's text now hashes to the record's `hash` (the card was not edited after the press), and the record's command block is exactly the line the plugin builds from its own database for this playbook, this version and this digest;
   - the card's `requester` is a bot that may publish this playbook (its owner's bots, as for `share`);
-  - the presser (`user_id` of the record) is an account that is not a bot, and may agree on this server (Decision 5; open question 1 for the work server);
+  - the presser (`user_id` of the record) is an account that is not a bot, and may agree on this server (Decision 5; Decision 12 for the work server);
   - the record was not used before: one record gives one agreement.
     This mirrors how the bridge checks a confirmation (`src/aimost/confirm.py:237-289`), but the plugin does it on the server, so a bot cannot record an agreement without a press.
 - **On a phone** the card is pressed in the Mattermost app like any card; the page is read in the app's browser or not at all, and the card says what is agreed.
@@ -181,7 +181,7 @@ The person's acts are presses on **cards of ai-most's edge** in the plan's threa
   Stage 2 is therefore **accepted there as a conscious risk**, and is real only on a separate chat server or with agents sandboxed (project ai-sandbox).
   The design claims no more: the edge record protects against a bot writing an agreement and against a bot's own post with buttons, not against a press through the API with a person's token, nor a session with server admin, nor bypassing the guard.
 - **Who may agree: the playbook's approvers (Decision 8).** The playbook names the people who may agree to it; a press of anyone else, or of a bot, is refused.
-  The work server does not get the plugin before a rule that limits the agreeing accounts (open question 1).
+  The work server gets the plugin with the explicit list of confirmers of Decision 12.
 - **Local check stays.** A step runs on the actor's checkout, so every shared `start` still recomputes the digest from the checkout and refuses, naming the file, when it differs from the server's agreement entries.
   A client that has been modified is outside this guarantee, because the server cannot see what a machine runs; the plugin says so on the page.
 - The terminal agreement `/playbook agree` is refused for a shared playbook and points to the card in the plan's thread; `aipb playbook ask` of a shared playbook writes no local agreement and sends the record to the plugin instead.
@@ -321,16 +321,19 @@ Like Decision 3, none of them protects against a session that holds Mattermost s
 11. **Who may read (decided 07.12).** Any account the server authenticated may read every shared playbook, including the copy of a `values.env`; the plugin adds no check of guests or of deactivated accounts, by the premise.
     A file is served as `application/octet-stream` with `nosniff`, so a shared script is never rendered by the browser.
 
+12. **The work server: an explicit list of confirmers (decided 08.12, the owner: "on the work server the list of those who confirm must be set explicitly: for now the owner, the devops people, maybe some developers; only invited people are on the work server too").** The plugin has a setting `Confirmers` (logins, resolved to account ids): a press agrees only when its presser is on the playbook's `Approvers:` list and on `Confirmers` — a bot that writes `Approvers:` can no longer widen the circle.
+    An empty `Confirmers` means no extra limit, as on the personal server.
+    The work server's `Confirmers` is set by its administrator before the plugin is enabled there, and is the same set as ai-most's confirmers for the roles (`CONFIRMERS` in the connection), so a person allowed by one side is not refused by the other.
+    Only invited people have accounts on the work server, which is why a list, not a role system, is enough.
+
 ## Open questions
 
 These are the owner's to decide; the design does not assume an answer.
 They are ordered by how much they block; each says which stage waits.
 
-1. **The work server.** Which accounts may agree there (the playbook names them, the plugin settings name them, or the Mattermost team)?
-   Blocks: phase "work server" only.
-2. **Languages.** ai-plan's panel has English and Russian.
+1. **Languages.** ai-plan's panel has English and Russian.
    This repository is English only; is the interface English only too, or does it follow the person's Mattermost language?
    Blocks: nothing before the page is polished (stage 1, late).
-3. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
+2. **Retention.** How long are old versions, file copies and journal entries kept, and who may delete a shared playbook?
    Also here: a blob is stored before its version, so a share that fails in between leaves a copy no version names, and nothing limits how often a trusted account may share; cleaning orphan copies and limiting the rate belong to this question.
    Blocks: nothing before the first long-lived shared playbook.

@@ -51,5 +51,5 @@ Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared
 Verify: `python3 tools/mutate.py tools/mutations-playbook-shared.json -p "test_plan_shared.py"` — every line KILL.
 
 ## 4. The work Mattermost
-- [ ] 4.1 After the answer to open question 1 and by the maintainer's word only: the plugin on the work server.
+- [ ] 4.1 The setting `Confirmers` (Decision 12) is implemented and tested; then, by the maintainer's word only, the plugin on the work server with its list set.
 Verify: the rule that limits the agreeing accounts has its own test, red before it exists.
