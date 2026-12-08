@@ -222,6 +222,9 @@ func TestWithoutAnApproversLineTheOwnerAgrees(t *testing.T) {
 	if ap := v["approvers"].([]any); len(ap) != 1 || ap[0] != "alice" {
 		t.Fatalf("default approvers: %v", ap)
 	}
+	if v["owner"] != "alice" { // the login of the person the name belongs to (the bot that shared it stands for her)
+		t.Fatalf("owner: %v", v["owner"])
+	}
 	a.mustRefuse(a.agree("bot-alice", a.press(a.card(cardOpts{}), pressOpts{user: "carol"}).Id, 2), 403, "not among the approvers")
 	if w := a.agree("bot-alice", a.press(a.card(cardOpts{}), pressOpts{user: "alice"}).Id, 2); w.Code != 201 {
 		t.Fatalf("owner: %d %s", w.Code, w.Body.String())

@@ -219,6 +219,12 @@ def _spec(name: str, state: dict, plan_: dict, page: str) -> dict:
             "commands": [state["line"]]}
 
 
+def approvers(state: dict) -> List[str]:
+    """The logins the card is for: the playbook's approvers as the server names them, else the person the name belongs to."""
+    named = [a for a in (state.get("approvers") or []) if isinstance(a, str) and a]
+    return named or ([state["owner"]] if isinstance(state.get("owner"), str) and state["owner"] else [])
+
+
 def ask(cfg: dict, name: str) -> int:
     """`aipb playbook ask <name>` of a shared playbook: the edge's card in the plan's thread, the pressed record to the plugin.
     Nothing is written to the local journal — the agreement is the server's."""
@@ -243,7 +249,7 @@ def ask(cfg: dict, name: str) -> int:
         return _fail("no thread for the card: the bridge did not make the plan's thread")
     spec = _spec(name, state, plan_, (marker(name) or {}).get("page") or "")
     t = plan.ask_timeout(cfg)
-    p = bridge.confirm_card(cfg, json.dumps(spec, ensure_ascii=False), thread, timeout=t, wait=t + 60)
+    p = bridge.confirm_card(cfg, json.dumps(spec, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=approvers(state))
     if p is None:
         return _fail("the bridge did not answer")
     if p.returncode != 0:

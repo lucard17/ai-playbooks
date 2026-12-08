@@ -44,7 +44,7 @@ import os
 import re
 import shutil
 import subprocess
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 from . import state
 
@@ -273,15 +273,17 @@ def confirm(cfg: dict, spec_json: str, timeout: Optional[float] = None, wait: fl
     return run(args, timeout=wait, text=spec_json, env=post_env(cfg), exe=exe)
 
 
-def confirm_card(cfg: dict, spec_json: str, thread: str, timeout: Optional[float] = None, wait: float = 3600
-                 ) -> Optional[subprocess.CompletedProcess]:
+def confirm_card(cfg: dict, spec_json: str, thread: str, timeout: Optional[float] = None, wait: float = 3600,
+                 to: Sequence[str] = ()) -> Optional[subprocess.CompletedProcess]:
     """A card of ai-most's edge in a plan's thread: `confirm --spec - --thread <root> --json`. Exit code 0 yes (the answer
     on standard output: {"id", "answer", "by", "user_id", "record"}), 1 no, 2 no answer in time, 3 the session may not post,
-    4 the description is not in form or the chat server failed."""
+    4 the description is not in form or the chat server failed. `to` — the logins the card is for (`--to`): without it ai-most
+    asks only its own confirmers."""
     exe = path(cfg)
     if not exe:
         return None
-    args = ["confirm", "--spec", "-", "--thread", thread, "--json"] + (["--timeout", "%d" % timeout] if timeout else [])
+    args = ["confirm", "--spec", "-", "--thread", thread, "--json"] + (["--timeout", "%d" % timeout] if timeout else []) \
+        + (["--to", ",".join(to)] if to else [])
     return run(args, timeout=wait, text=spec_json, env=post_env(cfg), exe=exe)
 
 

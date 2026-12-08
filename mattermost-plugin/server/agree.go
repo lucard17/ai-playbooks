@@ -323,6 +323,7 @@ type agreementView struct {
 	Carried   []string   `json:"carried,omitempty"`
 	Changed   []string   `json:"changed,omitempty"`
 	Approvers []string   `json:"approvers"`
+	Owner     string     `json:"owner"` // the login of the person the name belongs to: whose bots may publish it
 	EdgeSet   bool       `json:"edge_set"`
 }
 
@@ -350,6 +351,9 @@ func (p *Plugin) agreement(w http.ResponseWriter, r *http.Request) {
 	}
 	out := agreementView{Playbook: name, Latest: latest.N, Digest: digest, Line: agreementLine(name, latest.N, digest), EdgeSet: p.edgeID() != ""}
 	owner, _ := p.store.Owner(name)
+	if u, appErr := p.API.GetUser(p.principal(owner)); appErr == nil && u != nil {
+		out.Owner = u.Username
+	}
 	for a := range p.approvers(latest, owner) {
 		out.Approvers = append(out.Approvers, a)
 	}

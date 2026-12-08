@@ -75,6 +75,7 @@ class Ask(Shared):
         (confirm,) = self.asked()
         self.assertIn("--thread abcdefghijklmnopqrstuvwxyz", confirm)  # the plan's thread
         self.assertIn("--json", confirm)
+        self.assertIn("--to alice", confirm)  # the playbook's approvers, as the server names them
         spec = json.loads(self.sent().split(confirm + "\n", 1)[1].splitlines()[0])
         self.assertEqual(spec["commands"], [line])  # what is agreed: the playbook, the version and the digest, one line
         self.assertIn("/plug/ai-playbooks/app-to-b", spec["why"])  # the card links to the page
@@ -85,6 +86,18 @@ class Ask(Shared):
         self.assertIn("agreed by alice", out)
         # nothing is written to the local journal as an agreement: the server holds it
         self.assertEqual([r for r in ps.journal("app-to-b") if r.get("ev") == "approve"], [])
+
+    def test_the_card_is_for_every_approver_the_server_names_else_for_the_owner(self):
+        for over, want in (({"approvers": ["alice", "bob"]}, "--to alice,bob"), ({"approvers": [], "owner": "carol"}, "--to carol"),
+                           ({"approvers": None, "owner": "carol"}, "--to carol"), ({"approvers": [], "owner": ""}, None)):
+            state, _, _ = self.server(**over)
+            self.aimost(rc=1, **self.routes(state, confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice", "user_id": "u1"})))
+            pb("ask", "app-to-b")
+            confirm = self.asked()[-1]  # the log of the fake ai-most keeps every round
+            if want:
+                self.assertIn(want + " ", confirm + " ")
+            else:
+                self.assertNotIn("--to", confirm)
 
     def test_a_decline_is_not_an_agreement_and_sends_nothing(self):
         state, _, _ = self.server()
