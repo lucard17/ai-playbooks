@@ -10,8 +10,8 @@ import (
 
 // The plugin's own parse of the plan text: a port of plan_format.parse and plan_blocks.parse_steps of the Python tool, so
 // that what a person agrees to is what the server understood (design.md, Stage 1: "the plugin parses the text itself").
-// The two are kept equal by the shared vectors (tests/vectors/plan-parse.json). Known differences, none of them in the
-// vectors: `\s` here is ASCII white space (Python's is Unicode), and a step number is read by strconv, not by int().
+// The two are kept equal by the shared vectors (tests/vectors/plan-parse.json). Both read white space, digits and letters
+// as ASCII only (the tool's ascii_re): a no-break space is not white space, an Arabic-Indic digit is not a number.
 
 // Step is one step of a plan as the Python tool has it: a table step or a block step, with the same keys and the same
 // value types (string, int, nil, []any, map[string]any), so that its fingerprint is the same.
@@ -86,7 +86,7 @@ var (
 	reTitle    = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
 	reGoal     = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
 	reApprover = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
-	reIfNot    = regexp.MustCompile(`(?i)^(fix\s+(\d+)|rollback|stop)\s*(?::\s*(.*))?$`)
+	reIfNot    = regexp.MustCompile(`(?i)^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$`)
 
 	planColumns = []string{"#", "Step", "Who", "After", "Done when", "If not"}
 )
@@ -102,24 +102,22 @@ func has(list []string, x string) bool {
 
 // cells splits a table row; `\|` is a pipe inside a cell.
 func cells(line string) []string {
-	body := strings.TrimSpace(line)
+	body := asciiTrim(line)
 	body = strings.TrimPrefix(body, "|")
 	if strings.HasSuffix(body, "|") && !strings.HasSuffix(body, `\|`) {
 		body = body[:len(body)-1]
 	}
 	var parts []string
-	cur := ""
+	from := 0 // slices of the bytes: a multi-byte character must stay whole
 	for i := 0; i < len(body); i++ {
 		if body[i] == '|' && !(i > 0 && body[i-1] == '\\') {
-			parts = append(parts, cur)
-			cur = ""
-			continue
+			parts = append(parts, body[from:i])
+			from = i + 1
 		}
-		cur += string(body[i])
 	}
-	parts = append(parts, cur)
+	parts = append(parts, body[from:])
 	for i, p := range parts {
-		parts[i] = strings.ReplaceAll(strings.TrimSpace(p), `\|`, "|")
+		parts[i] = strings.ReplaceAll(asciiTrim(p), `\|`, "|")
 	}
 	return parts
 }
@@ -130,7 +128,7 @@ func ParseApprovers(text string) []string {
 		if m := reApprover.FindStringSubmatch(l); m != nil {
 			var out []string
 			for _, x := range strings.Split(m[1], ",") {
-				if x = strings.TrimSpace(x); x != "" && !has(out, x) {
+				if x = asciiTrim(x); x != "" && !has(out, x) {
 					out = append(out, x)
 				}
 			}
@@ -148,9 +146,9 @@ func ParsePlan(text string) (*Plan, []string) {
 	for _, l := range lines {
 		if m := reActors.FindStringSubmatch(l); m != nil && len(p.Modes) == 0 {
 			for _, part := range strings.Split(m[1], ",") {
-				k, v, _ := strings.Cut(strings.TrimSpace(part), "=")
-				if k = strings.TrimSpace(k); k != "" {
-					p.Modes[k] = strings.TrimSpace(v)
+				k, v, _ := strings.Cut(asciiTrim(part), "=")
+				if k = asciiTrim(k); k != "" {
+					p.Modes[k] = asciiTrim(v)
 				}
 			}
 		}
@@ -183,7 +181,7 @@ func ParsePlan(text string) (*Plan, []string) {
 	head, width := -1, 0
 	var extra []string
 	for i, l := range lines {
-		if !strings.HasPrefix(strings.TrimSpace(l), "|") {
+		if !strings.HasPrefix(asciiTrim(l), "|") {
 			continue
 		}
 		c := cells(l)
@@ -210,25 +208,25 @@ func ParsePlan(text string) (*Plan, []string) {
 	}
 	rows := lines[min(head+2, len(lines)):]
 	for _, l := range rows {
-		if !strings.HasPrefix(strings.TrimSpace(l), "|") {
+		if !strings.HasPrefix(asciiTrim(l), "|") {
 			break
 		}
 		c := cells(l)
 		if len(c) != width {
-			errs = append(errs, fmt.Sprintf("a row with %d cells instead of %d: %s", len(c), width, strings.TrimSpace(l)))
+			errs = append(errs, fmt.Sprintf("a row with %d cells instead of %d: %s", len(c), width, asciiTrim(l)))
 			continue
 		}
-		num, err := strconv.Atoi(c[0])
+		num, err := atoiASCII(c[0])
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("step number is not a number: %s", pyRepr(c[0])))
 			continue
 		}
 		after, bad := []any{}, false
 		for _, a := range strings.Split(c[3], ",") {
-			if a = strings.TrimSpace(a); a == "" {
+			if a = asciiTrim(a); a == "" {
 				continue
 			}
-			n, err := strconv.Atoi(a)
+			n, err := atoiASCII(a)
 			if err != nil {
 				errs = append(errs, fmt.Sprintf("step %d: After %s is not a step number", num, pyRepr(a)))
 				bad = true
@@ -237,11 +235,12 @@ func ParsePlan(text string) (*Plan, []string) {
 			after = append(after, n)
 		}
 		ifNot := map[string]any{"kind": "", "n": 0, "text": c[5]}
-		if m := reIfNot.FindStringSubmatch(c[5]); m != nil {
-			kind, n := strings.ToLower(m[1]), 0
+		// `(?i)` folds some non-ASCII letters (a long s is an s); the tool's ignore-case is ASCII only
+		if m := reIfNot.FindStringSubmatch(c[5]); m != nil && isASCII(m[1]) {
+			kind, n := asciiLower(m[1]), 0
 			if m[2] != "" {
 				kind = "fix"
-				n, _ = strconv.Atoi(m[2])
+				n, _ = atoiASCII(m[2])
 			}
 			ifNot = map[string]any{"kind": kind, "n": n, "text": m[3]}
 		}
@@ -251,7 +250,7 @@ func ParsePlan(text string) (*Plan, []string) {
 				opt[k] = c[len(planColumns)+j]
 			}
 			p.Steps = append(p.Steps, Step{"num": num, "what": c[1], "who": c[2], "after": after, "done": c[4], "if_not": ifNot,
-				"within": opt["Within"], "confirm": strings.ToLower(opt["Confirm"]), "kind": "step", "branch": nil, "group": ""})
+				"within": opt["Within"], "confirm": asciiLower(opt["Confirm"]), "kind": "step", "branch": nil, "group": ""})
 		}
 	}
 	if len(p.Steps) == 0 {
@@ -261,6 +260,35 @@ func ParsePlan(text string) (*Plan, []string) {
 		return nil, errs
 	}
 	return p, nil
+}
+
+// asciiLower lower-cases A-Z only (the tool's `ascii_re.lower`).
+func asciiLower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + 32
+		}
+		return r
+	}, s)
+}
+
+// atoiASCII is `ascii_re.to_int`: an optional sign and ASCII digits that fit 64 bits.
+func atoiASCII(s string) (int, error) {
+	for i := 0; i < len(s); i++ {
+		if !(s[i] >= '0' && s[i] <= '9') && !(i == 0 && (s[i] == '+' || s[i] == '-') && len(s) > 1) {
+			return 0, fmt.Errorf("not an integer: %q", s)
+		}
+	}
+	return strconv.Atoi(s)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // pyRepr is Python's repr of a string for the messages that quote one (single quotes unless the text holds one).
@@ -289,7 +317,7 @@ var (
 	reIf       = regexp.MustCompile(`^if\s+(` + blockID + `)\s*:\s*(.+)$`)
 	reFor      = regexp.MustCompile(`^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$`)
 	reNoreturn = regexp.MustCompile(`^noreturn\s+(` + blockID + `)$`)
-	reElse     = regexp.MustCompile(`(?s)^(?:fix\s+(\d+)|rollback(?:\s*\((.*)\))?|stop|run\s+(` + blockID + `))\s*$`)
+	reElse     = regexp.MustCompile(`(?s)^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(` + blockID + `))\s*$`)
 	reField    = regexp.MustCompile(`^([a-z]+)(:?)(?:\s+(.*))?$`)
 	reComment  = regexp.MustCompile(`\s+#.*$`)
 	reLoopVar  = regexp.MustCompile(`\$\{([a-z][a-z0-9_]*)\}`)
@@ -325,17 +353,17 @@ func blockLines(text string) ([]blockLine, []string) {
 			inside = reFence.MatchString(raw)
 			continue
 		}
-		if strings.HasPrefix(strings.TrimSpace(raw), "```") {
+		if strings.HasPrefix(asciiTrim(raw), "```") {
 			return out, errs
 		}
-		if strings.TrimSpace(raw) == "" {
+		if asciiTrim(raw) == "" {
 			continue
 		}
 		lead := raw[:len(raw)-len(strings.TrimLeftFunc(raw, isSpace))]
 		if strings.Contains(lead, "\t") {
 			errs = append(errs, fmt.Sprintf("line %d: a tab in the indent — use spaces", no))
 		}
-		out = append(out, blockLine{no, len(raw) - len(strings.TrimLeft(raw, " ")), strings.TrimSpace(raw)})
+		out = append(out, blockLine{no, len(raw) - len(strings.TrimLeft(raw, " ")), asciiTrim(raw)})
 	}
 	errs = append(errs, "the ```plan block is not closed")
 	return out, errs
@@ -345,7 +373,7 @@ func isSpace(r rune) bool {
 	return strings.ContainsRune(" \t\n\v\f\r\x1c\x1d\x1e\x1f\x85\xa0", r) || r == 0x2028 || r == 0x2029
 }
 
-func headOf(text string) string { return strings.TrimSpace(reComment.ReplaceAllString(text, "")) }
+func headOf(text string) string { return asciiTrim(reComment.ReplaceAllString(text, "")) }
 
 type node struct {
 	t, id, cond, v string
@@ -388,7 +416,7 @@ func (p *blockParser) body(indent int) []*node {
 			continue
 		}
 		if m := reIf.FindStringSubmatch(head); m != nil {
-			n := &node{t: "if", id: m[1], cond: strings.TrimSpace(m[2]), line: l.no}
+			n := &node{t: "if", id: m[1], cond: asciiTrim(m[2]), line: l.no}
 			n.f = p.fields(indent, n)
 			nodes = append(nodes, n)
 			continue
@@ -471,13 +499,13 @@ func (p *blockParser) fields(indent int, branches *node) map[string]string {
 		}
 		switch {
 		case has(blockOne, key) && m[2] != "":
-			out[key] = strings.TrimSpace(m[3])
+			out[key] = asciiTrim(m[3])
 			last = ""
 		case has(blockSect, key) && branches == nil:
 			if _, dup := out[key]; dup {
 				p.err(l.no, key+" given twice")
 			}
-			out[key] = strings.TrimSpace(m[3])
+			out[key] = asciiTrim(m[3])
 			last = key
 		default:
 			p.err(l.no, "unknown field: "+l.text)
@@ -488,19 +516,19 @@ func (p *blockParser) fields(indent int, branches *node) map[string]string {
 }
 
 func elseOf(raw string) map[string]any {
-	text := strings.TrimSpace(raw)
+	text := asciiTrim(raw)
 	m := reElse.FindStringSubmatch(text)
 	if m == nil {
 		return map[string]any{"kind": "", "n": 0, "text": raw, "run": ""}
 	}
 	switch {
 	case m[1] != "":
-		n, _ := strconv.Atoi(m[1])
+		n, _ := atoiASCII(m[1])
 		return map[string]any{"kind": "fix", "n": n, "text": "", "run": ""}
 	case m[3] != "":
 		return map[string]any{"kind": "run", "n": 0, "text": "", "run": m[3]}
 	case strings.HasPrefix(text, "rollback"):
-		return map[string]any{"kind": "rollback", "n": 0, "text": strings.TrimSpace(m[2]), "run": ""}
+		return map[string]any{"kind": "rollback", "n": 0, "text": asciiTrim(m[2]), "run": ""}
 	}
 	return map[string]any{"kind": "stop", "n": 0, "text": "", "run": ""}
 }
@@ -607,7 +635,7 @@ func resolveAfter(out *unrolled) {
 		sfx := out.suffix[s["num"].(string)]
 		after := []any{}
 		for _, r := range strings.Split(raw, ",") {
-			if r = strings.TrimSpace(r); r == "" {
+			if r = asciiTrim(r); r == "" {
 				continue
 			}
 			if _, ok := out.suffix[r+sfx]; ok && sfx != "" {

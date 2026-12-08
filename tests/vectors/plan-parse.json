@@ -989,5 +989,199 @@
    "n": "c6f7e62d8fa97f56d76147df20c38ffbe933a5b54cf9e22669380460742f7dc3",
    "rec": "530464a290cbec3d33143535a07794c23c649082d9fa93649eec3b99efd42034"
   }
+ },
+ {
+  "name": "nbsp-is-not-white-space",
+  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": " g",
+   "curator": "",
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": " a ",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "ae6b720a4eb1b475a8014b5a8dfc983e36246d1dffc71d862c35cb45f6ee105a"
+  }
+ },
+ {
+  "name": "arabic-indic-step-number",
+  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| ١ | a | alice | | 1 | stop |\n",
+  "errors": [
+   "step number is not a number: '١'",
+   "the step table has no steps"
+  ],
+  "plan": null
+ },
+ {
+  "name": "arabic-indic-after",
+  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop |\n| 2 | b | alice | ١ | 1 | stop |\n",
+  "errors": [
+   "step 2: After '١' is not a step number"
+  ],
+  "plan": null
+ },
+ {
+  "name": "arabic-indic-fix-number",
+  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | fix ٢ |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "",
+      "n": 0,
+      "text": "fix ٢"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "8c22d20a00b0f1464b5e99d68fb3f6e32e388cf2af9f5c81b199eef5a556fe92"
+  }
+ },
+ {
+  "name": "unit-separator-in-actors",
+  "text": "# Plan: t\nGoal: g\nActors: builder=chat\u001f, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "modes": {
+    "builder": "chat\u001f",
+    "ops": "auto"
+   },
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "builder",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "6e8e05ba2d5a280047de65039e6a4746d72900155f08868ddbf9238a56472fd6"
+  }
+ },
+ {
+  "name": "long-s-is-not-stop",
+  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | ſtop |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "",
+      "n": 0,
+      "text": "ſtop"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "14e5a0b6699a650de28104880e378869d198006821ac335f6d6b9bf1976881c6"
+  }
+ },
+ {
+  "name": "unicode-confirm-value",
+  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop | İ |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "İ",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ]
+  },
+  "fingerprints": {
+   "1": "691ccd150a3b4df3c2f4fc6544460227948f2a94bc4ddad2e2f2cb8fdc1ad211"
+  }
+ },
+ {
+  "name": "huge-step-number",
+  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 99999999999999999999 | a | alice | | 1 | stop |\n",
+  "errors": [
+   "step number is not a number: '99999999999999999999'",
+   "the step table has no steps"
+  ],
+  "plan": null
  }
 ]

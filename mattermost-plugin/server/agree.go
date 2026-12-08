@@ -234,6 +234,9 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	if all, err := p.store.Versions(name); err != nil || len(all) != n {
 		return none, refuse(http.StatusConflict, "version %d is not the latest; agree to the latest version", n)
 	}
+	if plan, perrs := ParsePlan(v.Text); plan == nil {
+		return none, refuse(http.StatusForbidden, "the server cannot parse the plan of version %d (%s): no one agrees to a plan the plugin cannot read", n, strings.Join(perrs, "; "))
+	}
 	digest, err := p.VersionDigest(v)
 	if err != nil {
 		return none, refuse(http.StatusInternalServerError, "storage error")

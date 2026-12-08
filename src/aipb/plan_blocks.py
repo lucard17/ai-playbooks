@@ -12,8 +12,9 @@ Two spaces per level; a section's continuation lines are indented deeper than th
 
 from __future__ import annotations
 
-import re
 from typing import Dict, List, Optional, Tuple
+
+from . import ascii_re as re
 
 FENCE = re.compile(r"^```plan\s*$")
 ID = r"[a-z][a-z0-9-]*"
@@ -23,7 +24,7 @@ FOR = re.compile(r"^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$")
 NORETURN = re.compile(r"^noreturn\s+(%s)$" % ID)
 SINGLE = ("who", "after", "within")
 SECTIONS = ("require", "do", "ensure", "else")
-ELSE = re.compile(r"^(?:fix\s+(\d+)|rollback(?:\s*\((.*)\))?|stop|run\s+(%s))\s*$" % ID, re.S)
+ELSE = re.compile(r"^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(%s))\s*$" % ID, re.S)
 PROPOSAL = ("Why", "What changes", "What does not change", "Risks", "Rollback")
 LOOPVAR = re.compile(r"\$\{([a-z][a-z0-9_]*)\}")
 
@@ -39,19 +40,19 @@ def _block(text: str) -> Tuple[List[Tuple[int, int, str]], List[str]]:
         if not inside:
             inside = bool(FENCE.match(raw))
             continue
-        if raw.strip().startswith("```"):
+        if re.strip(raw).startswith("```"):
             return out, errors
-        if not raw.strip():
+        if not re.strip(raw):
             continue
-        if "\t" in raw[:len(raw) - len(raw.lstrip())]:
+        if "\t" in raw[:len(raw) - len(re.lstrip(raw))]:
             errors.append("line %d: a tab in the indent — use spaces" % no)
-        out.append((no, len(raw) - len(raw.lstrip(" ")), raw.strip()))
+        out.append((no, len(raw) - len(raw.lstrip(" ")), re.strip(raw)))
     errors.append("the ```plan block is not closed")
     return out, errors
 
 
 def _head(text: str) -> str:
-    return re.sub(r"\s+#.*$", "", text).strip()
+    return re.strip(re.sub(r"\s+#.*$", "", text))
 
 
 class _P:
@@ -81,7 +82,7 @@ class _P:
                 continue
             m = IF.match(head)
             if m:
-                node = {"t": "if", "id": m.group(1), "cond": m.group(2).strip(), "line": no, "then": [],
+                node = {"t": "if", "id": m.group(1), "cond": re.strip(m.group(2)), "line": no, "then": [],
                         "otherwise": []}
                 node.update(self.fields(ind, no, branches=node))
                 nodes.append(node)
@@ -131,12 +132,12 @@ class _P:
             m = re.match(r"^([a-z]+)(:?)(?:\s+(.*))?$", text)
             key = m.group(1) if m else ""
             if key in SINGLE and m.group(2):
-                out[key] = (m.group(3) or "").strip()
+                out[key] = re.strip(m.group(3) or "")
                 last = None
             elif key in SECTIONS and branches is None:
                 if key in out:
                     self.err(no, "%s given twice" % key)
-                out[key] = (m.group(3) or "").strip()
+                out[key] = re.strip(m.group(3) or "")
                 last = key
             else:
                 self.err(no, "unknown field: %s" % text)
@@ -145,15 +146,15 @@ class _P:
 
 
 def _else(text: str) -> dict:
-    m = ELSE.match((text or "").strip())
+    m = ELSE.match(re.strip((text or "")))
     if not m:
         return {"kind": "", "n": 0, "text": text or "", "run": ""}
     if m.group(1):
         return {"kind": "fix", "n": int(m.group(1)), "text": "", "run": ""}
     if m.group(3):
         return {"kind": "run", "n": 0, "text": "", "run": m.group(3)}
-    if text.strip().startswith("rollback"):
-        return {"kind": "rollback", "n": 0, "text": (m.group(2) or "").strip(), "run": ""}
+    if re.strip(text).startswith("rollback"):
+        return {"kind": "rollback", "n": 0, "text": re.strip(m.group(2) or ""), "run": ""}
     return {"kind": "stop", "n": 0, "text": "", "run": ""}
 
 
@@ -204,7 +205,7 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
 
 def _resolve_after(out: dict) -> None:
     for s in out["steps"]:
-        refs = [x.strip() for x in s.pop("_after").split(",") if x.strip()]
+        refs = [re.strip(x) for x in s.pop("_after").split(",") if re.strip(x)]
         sfx = out["suffix_of"][s["num"]]
         after: List[str] = []
         for r in refs:

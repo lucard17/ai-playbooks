@@ -313,6 +313,27 @@ func TestACardWhoseTitleDoesNotNameThePlaybookAndVersionDoesNotAgree(t *testing.
 	}
 }
 
+func TestAPlanTheServerCannotParseIsNotAgreed(t *testing.T) {
+	a := newAgreeEnv(t)
+	// a version the route would refuse today (an older store, a store written another way): no one agrees to a text the
+	// server itself cannot read
+	text := "just words\n"
+	f := FileRef{Key: "plan", Path: "plan.md", SHA256: hexsha([]byte(text))}
+	if err := a.p.store.PutBlob(f.SHA256, []byte(text)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.p.store.AddVersion(Version{Playbook: "unreadable", Text: text, TextSHA: hexsha([]byte(text)), SharedBy: "bot-alice", Files: []FileRef{f}}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	a.name = "unreadable"
+	v, _ := a.p.store.Version("unreadable", 1)
+	a.n = 1
+	a.digest, _ = a.p.VersionDigest(v)
+	a.line = agreementLine(a.name, 1, a.digest)
+	card := a.card(cardOpts{text: "🛡 **Confirm: agree to playbook unreadable, version 1**\nRead.\n\n**Commands:**\n```\n" + a.line + "\n```"})
+	a.mustRefuse(a.agree("bot-alice", a.press(card, pressOpts{}).Id, 1), 403, "cannot parse")
+}
+
 func TestARecordUsedTwice(t *testing.T) {
 	a := newAgreeEnv(t)
 	rec := a.press(a.card(cardOpts{}), pressOpts{})
