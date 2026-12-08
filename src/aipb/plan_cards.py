@@ -269,6 +269,9 @@ def diff(name: str, text: str, st: dict) -> List[str]:
 
 NEUTRAL_HYPHEN = "\u2010"
 _FLAG = re.compile(r"(?<![\w/.-])(-{1,2})(?=[a-zA-Z])")
+_EXE = (r"glab|gh|git|ssh|scp|rsync|docker|podman|ansible-playbook|ansible|systemctl|journalctl|psql|mysql|curl|wget|bash|"
+        r"sh|zsh|python3?|npm|npx|make|sudo|rm|mv|cp|cd|kill|pkill|terraform|tofu|kubectl|helm|jq|sed|awk|aimost|mmctl")
+_LEADS = re.compile(r"(?:" + _EXE + r"|(?:[\w./~-]*/)?bin/[\w.-]+)(?=[ \t]+[^\s`])")  # a field that starts like a command
 
 
 def say(text: str, limit: int) -> str:
@@ -279,6 +282,8 @@ def say(text: str, limit: int) -> str:
     for a, b in (("&&", "and then"), ("`", "'"), (";", ","), ("|", "/"), ("$(", "$ (")):
         t = t.replace(a, b)
     t = _FLAG.sub(lambda m: NEUTRAL_HYPHEN * len(m.group(1)), t)  # last: the words put in above may start a flag too
+    if _LEADS.match(t):  # "make the disk bigger" reads as a command at the start of a field
+        t = "Task: " + t
     return t if len(t) <= limit else t[:limit - 1].rstrip() + "…"
 
 
