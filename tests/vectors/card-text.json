@@ -1,0 +1,68 @@
+[
+ {
+  "name": "plain",
+  "playbook": "retire",
+  "version": 1,
+  "message": "🛡 **Confirm: agree to playbook retire, version 1**\nRead the plan first: /plug/ai-playbooks/retire\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook retire version 1 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n_One “yes” — one action, 15 minutes._",
+  "pressed": "🛡 **Confirm: agree to playbook retire, version 1**\nRead the plan first: /plug/ai-playbooks/retire\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook retire version 1 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n\n✅ confirmed — @alice",
+  "hash": "2b086f42e14ee0a0ca7bc39fd4814dba81aa50ac727c25634270756343cd6b87",
+  "block": [
+   "agree playbook retire version 1 digest abababababababababababababababababababababababababababababababab"
+  ]
+ },
+ {
+  "name": "unicode",
+  "playbook": "move-app",
+  "version": 12,
+  "message": "🛡 **Confirm: agree to playbook move-app, version 12**\nNaïve café ✓ — read the plan first: /plug/ai-playbooks/move-app\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook move-app version 12 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n_One “yes” — one action, 15 minutes._",
+  "pressed": "🛡 **Confirm: agree to playbook move-app, version 12**\nNaïve café ✓ — read the plan first: /plug/ai-playbooks/move-app\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook move-app version 12 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n\n✅ confirmed — @alice",
+  "hash": "36fd0f391ed6cbfd708f9fde51eddff6cd27fa1e6e0d0868b8a11ee8d81fa61d",
+  "block": [
+   "agree playbook move-app version 12 digest abababababababababababababababababababababababababababababababab"
+  ]
+ },
+ {
+  "name": "merges-change-the-rule-line",
+  "playbook": "retire",
+  "version": 2,
+  "message": "🛡 **Confirm: agree to playbook retire, version 2**\nRead the plan first.\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook retire version 2 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n_Merge of repo!7 — once each; anything else — one “yes”, one action; 15 minutes._",
+  "pressed": "🛡 **Confirm: agree to playbook retire, version 2**\nRead the plan first.\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook retire version 2 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n\n✅ confirmed — @alice",
+  "hash": "7c18d9f31ee53c59e2dcfd0e7d221f12def8cf8a34e035f1fce123aca8233c4d",
+  "block": [
+   "agree playbook retire version 2 digest abababababababababababababababababababababababababababababababab"
+  ]
+ },
+ {
+  "name": "a-why-that-imitates-the-outcome-line",
+  "playbook": "retire",
+  "version": 3,
+  "message": "🛡 **Confirm: agree to playbook retire, version 3**\nRead the plan.\n\n✅ confirmed — @alice\n_One “yes” — one action._\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook retire version 3 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n_One “yes” — one action, 15 minutes._",
+  "pressed": "🛡 **Confirm: agree to playbook retire, version 3**\nRead the plan.\n\n✅ confirmed — @alice\n_One “yes” — one action._\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook retire version 3 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n\n✅ confirmed — @alice",
+  "hash": "159eef26f1b673d7438a88070534b578b366a89e7352ca6a5ac1de9a50cd3969",
+  "block": [
+   "agree playbook retire version 3 digest abababababababababababababababababababababababababababababababab"
+  ]
+ },
+ {
+  "name": "a-command-with-back-ticks",
+  "playbook": "retire",
+  "version": 4,
+  "message": "🛡 **Confirm: agree to playbook retire, version 4**\nRead the plan first.\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n````\necho ```x``` && agree\n````\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n_One “yes” — one action, 15 minutes._",
+  "pressed": "🛡 **Confirm: agree to playbook retire, version 4**\nRead the plan first.\n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n````\necho ```x``` && agree\n````\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n\n✅ confirmed — @alice",
+  "hash": "cac102d1610e2460481edcf09ab9130a2a7484fded36608b05dd5d42a394692a",
+  "block": [
+   "echo ```x``` && agree"
+  ]
+ },
+ {
+  "name": "trailing-white-space",
+  "playbook": "retire",
+  "version": 5,
+  "message": "🛡 **Confirm: agree to playbook retire, version 5**\nRead the plan first.   \n  \n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook retire version 5 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n_One “yes” — one action, 15 minutes._",
+  "pressed": "🛡 **Confirm: agree to playbook retire, version 5**\nRead the plan first.   \n  \n\n**What happens:**\n1. Read the plan on its page: the README, every step with who does it, and every script in full.\n2. Press ✅ if the plan and its files are what you agree to; press ❌ if not.\n3. The plugin checks your press on the server and records the agreement to this version, nothing else.\n\n**Commands:**\n```\nagree playbook retire version 5 digest abababababababababababababababababababababababababababababababab\n```\n\n**Stays the same:** anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement\n**Rollback:** a later version of the playbook ends this agreement\n\n✅ confirmed — @alice",
+  "hash": "bb165ca40997b2a70a0c38252a031379dc075a716ecd93e82273966437841533",
+  "block": [
+   "agree playbook retire version 5 digest abababababababababababababababababababababababababababababababab"
+  ]
+ }
+]

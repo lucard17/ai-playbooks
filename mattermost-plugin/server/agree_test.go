@@ -20,6 +20,7 @@ type agreeEnv struct {
 	srv    *fakeServer
 	bodies map[string]string // card id -> the text the presser saw
 	name   string
+	n      int // the latest version
 	digest string
 	line   string
 	seq    int
@@ -44,6 +45,7 @@ func (a *agreeEnv) share(text string) {
 	}
 	vs, _ := a.p.store.Versions(a.name)
 	v := vs[len(vs)-1]
+	a.n = v.N
 	a.digest, _ = a.p.VersionDigest(v)
 	a.line = agreementLine(a.name, v.N, a.digest)
 }
@@ -75,7 +77,7 @@ func (a *agreeEnv) card(o cardOpts) *model.Post {
 		o.id = "c0ffee01"
 	}
 	if o.text == "" {
-		o.text = "**Agree to the playbook retire**\nRead the plan: /plug/ai-playbooks/retire\n\n**Commands:**\n```\n" + o.block + "\n```"
+		o.text = "🛡 **Confirm: agree to playbook retire, version " + itoa(a.n) + "**\nRead the plan: /plug/ai-playbooks/retire\n\n**Commands:**\n```\n" + o.block + "\n```"
 	}
 	if o.kind == "" {
 		o.kind = "confirm"
@@ -289,6 +291,26 @@ func TestACardABotDrew(t *testing.T) {
 	a.mustRefuse(a.agree("bot-alice", rec.Id, 1), 403, "no card of the edge")
 	rec = a.press(card, pressOpts{author: "bot-alice"})
 	a.mustRefuse(a.agree("bot-alice", rec.Id, 1), 403, "not a press record")
+}
+
+func TestACardWhoseTitleDoesNotNameThePlaybookAndVersionDoesNotAgree(t *testing.T) {
+	a := newAgreeEnv(t)
+	line := "\n\n**Commands:**\n```\n" + a.line + "\n```"
+	for name, text := range map[string]string{
+		"another title":  "🛡 **Confirm: tidy the desk**\nRead the plan." + line,
+		"another playbook": "🛡 **Confirm: agree to playbook other, version 1**\nRead the plan." + line,
+		"another version": "🛡 **Confirm: agree to playbook retire, version 2**\nRead the plan." + line,
+		"no title":        "Read the plan." + line,
+		"the title below": "Read the plan.\n🛡 **Confirm: agree to playbook retire, version 1**" + line,
+	} {
+		rec := a.press(a.card(cardOpts{text: text}), pressOpts{})
+		a.mustRefuse(a.agree("bot-alice", rec.Id, 1), 403, "title")
+		_ = name
+	}
+	rec := a.press(a.card(cardOpts{}), pressOpts{})
+	if w := a.agree("bot-alice", rec.Id, 1); w.Code != 201 {
+		t.Fatalf("the title as the template draws it: %d %s", w.Code, w.Body.String())
+	}
 }
 
 func TestARecordUsedTwice(t *testing.T) {

@@ -80,6 +80,17 @@ func agreementLine(name string, version int, digest string) string {
 	return fmt.Sprintf("agree playbook %s version %d digest %s", name, version, digest)
 }
 
+// cardTitle is the first line of the card ai-most's template draws for an action "agree to playbook <name>, version <n>"
+// (confirm.TEMPLATE: `🛡 **Confirm: {do}**`). The command line says what is agreed; the title is what the person reads first,
+// so both must name the same playbook and version.
+func cardTitle(name string, version int) string {
+	return fmt.Sprintf("🛡 **Confirm: agree to playbook %s, version %d**\n", name, version)
+}
+
+func cardNamesPlaybook(message, name string, version int) bool {
+	return strings.HasPrefix(message, cardTitle(name, version))
+}
+
 var outcomeRe = regexp.MustCompile(`\n\n(?:✅ confirmed|❌ declined) — @\S+\z`)
 
 // cardHash is ai-most's attest.text_hash of a pressed confirmation card: the text as the presser saw it (the outcome line
@@ -259,6 +270,9 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	}
 	if block, _ := press["block"].([]any); len(block) != 1 || block[0] != line {
 		return none, refuse(http.StatusForbidden, "the card does not name this playbook, this version and this digest (it names %v; this version is %s)", press["block"], line)
+	}
+	if !cardNamesPlaybook(card.Message, name, n) {
+		return none, refuse(http.StatusForbidden, "the card's title does not name this playbook and this version (it must read %q)", strings.TrimSpace(cardTitle(name, n)))
 	}
 	if p.botOwner(requester) == "" || !p.mayPublish(requester, owner) {
 		return none, refuse(http.StatusForbidden, "the card was not asked for by a bot that may publish %s", name)

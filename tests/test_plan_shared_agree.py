@@ -78,6 +78,8 @@ class Ask(Shared):
         spec = json.loads(self.sent().split(confirm + "\n", 1)[1].splitlines()[0])
         self.assertEqual(spec["commands"], [line])  # what is agreed: the playbook, the version and the digest, one line
         self.assertIn("/plug/ai-playbooks/app-to-b", spec["why"])  # the card links to the page
+        # the card's own title, which ai-most draws as `Confirm: <do>`, names the playbook and the version: the plugin reads it too
+        self.assertEqual(spec["do"], "agree to playbook app-to-b, version 1")
         (post,) = self.posts()
         self.assertEqual(json.loads(post["body"]), {"record": RECORD})
         self.assertIn("agreed by alice", out)
