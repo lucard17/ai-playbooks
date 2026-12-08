@@ -16,6 +16,13 @@ What ai-most has today:
                   stdout; without the flag only the id). An older ai-most refuses the flag (exit 2, "unrecognized
                   arguments", nothing posted): the call is repeated once without it and `by` is unknown.
 
+The shared mode (playbook-mattermost) reaches the Mattermost plugin through one more call, live since ai-most 0.1.36:
+
+  aimost api <GET|POST|PUT|PATCH|DELETE> /plugins/ai-playbooks/<path> [--data -] [--timeout N]
+      as the bot of the calling role; the token never leaves ai-most. Exit 0 — 2xx, 1 — 4xx, 2 — 5xx / no answer / network,
+      3 — refused before the network (the plugin id is not a line of ai-most's `<config>/api-plugins`, no role), 64 — usage.
+  `api()` turns it into an `ApiResult`; an ai-most without the subcommand answers "unknown command 'api'" (kind "old").
+
 What it says about roles (decided with ai-most, spec PR 159) — read-only, no temporary wakes from here:
 
   aimost inbox known <role>... --json   per role: inbox, in_registry, relaunch (with the install default), adapter,
@@ -294,3 +301,74 @@ def confirm_person(cfg: dict, spec_json: str, to: str, thread: str, timeout: Opt
     if p is not None and p.returncode == 2 and "unrecognized arguments" in (p.stderr or ""):
         return confirm(cfg, spec_json, timeout, wait, to=to, thread=thread), None
     return p, confirm_by(p)
+PLUGIN_ID = "ai-playbooks"
+METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+# what an ai-most without the subcommand says: `aimost: unknown command 'api' (commands: …)` today, an argparse
+# "invalid choice: 'api'" in earlier builds. The text must start the error output: a 5xx that merely quotes it is not
+# an old ai-most
+OLD_AIMOST = re.compile(r"\s*aimost: (?:unknown command 'api'|error: .*invalid choice: 'api')")
+NO_API = "the shared mode needs a newer ai-most (this one has no `aimost api`)"
+
+
+class ApiResult:
+    """The answer of `aimost api`. `kind`: ok (2xx) · client (4xx) · server (5xx, no answer, network) · refused (ai-most
+    refused before the network) · usage · old (no such subcommand) · none (no aimost, or `playbook.bridge: false`)."""
+
+    def __init__(self, kind: str, out: str = "", err: str = ""):
+        self.kind, self.out, self.err = kind, out, err
+
+    @property
+    def ok(self) -> bool:
+        return self.kind == "ok"
+
+    def json(self):
+        try:
+            return json.loads(self.out)
+        except ValueError:
+            return None
+
+    def reason(self) -> str:
+        """One line for the person."""
+        if self.kind == "none":
+            return "the shared mode needs ai-most (`aimost` is not installed or the bridge is off)"
+        if self.kind == "old":
+            return NO_API
+        if self.kind == "refused":
+            last = ((self.err or "").strip().splitlines()[-1:] or ["no reason given"])[0]
+            return ("ai-most refused the call: %s — the plugin `%s` must be a line of the `api-plugins` file in ai-most's "
+                    "configuration folder" % (last, PLUGIN_ID))
+        if self.kind == "server":
+            return "the server is unreachable or failed: %s" % ((self.err or "").strip().splitlines()[-1:] or ["no answer"])[0]
+        last = ((self.err or "").strip().splitlines()[-1:] or [""])[0]
+        if self.kind == "usage":
+            return "ai-most did not understand the call: %s" % (last or "usage error")
+        body = self.json()
+        msg = body.get("error") if isinstance(body, dict) else ""
+        return "the server refused: %s" % ((msg if isinstance(msg, str) and msg else last) or "no reason given")
+
+
+def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout: float = 20) -> ApiResult:
+    """One `aimost api` call to a route of the plugin `ai-playbooks`: `route` is the part after `/plugins/ai-playbooks`
+    (it starts with `/`); `body` goes to standard input as `--data -`. Only this plugin's routes can be reached."""
+    if method not in METHODS or not route.startswith("/") or ".." in route or "//" in route or any(c.isspace() for c in route):
+        raise ValueError("bad plugin route %s %r" % (method, route))
+    exe = path(cfg)
+    if not exe:
+        return ApiResult("none")
+    args = ["api", method, "/plugins/%s%s" % (PLUGIN_ID, route)] + (["--data", "-"] if body is not None else []) \
+        + ["--timeout", "%d" % max(1, int(timeout))]
+    p = run(args, timeout=timeout + 10, text=body, env=post_env(cfg), exe=exe)
+    if p is None:
+        return ApiResult("server", err="ai-most did not answer")
+    err = p.stderr or ""
+    if p.returncode == 0:
+        return ApiResult("ok", p.stdout or "", err)
+    if p.returncode == 1:
+        return ApiResult("client", p.stdout or "", err)
+    if p.returncode == 3:
+        return ApiResult("refused", p.stdout or "", err)
+    if p.returncode == 64:
+        return ApiResult("usage", p.stdout or "", err)
+    if p.returncode == 2 and OLD_AIMOST.match(err):
+        return ApiResult("old", err=err)
+    return ApiResult("server", p.stdout or "", err)

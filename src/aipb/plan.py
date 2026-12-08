@@ -12,6 +12,8 @@
   aipb playbook decide <name> <if> yes|no --proof "<…>"   answer a condition (its actor; a person's: /playbook agree …)
   aipb playbook check <name>                      what keeps the playbook from being agreed (code 1) — or nothing (code 0)
   aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
+  aipb playbook share <name>                      publish the plan and its files to the Mattermost plugin (through `aimost api`)
+                                             and mark the playbook shared; the page link is printed
   aipb playbook show <name> [--full] | ls                  the table with the marks and the agreement / all playbooks
   aipb playbook start <name> <n>                  start step n — only inside the agreed playbook, only its actor, only
                                              after the steps it waits for
@@ -853,6 +855,9 @@ def main(argv: list) -> int:
         return 1 if out else 0
     if cmd == "verify" and len(rest) == 1:
         return verify(rest[0])
+    if cmd == "share" and len(rest) == 1:
+        from . import plan_share
+        return plan_share.share(cfg, rest[0])
     if cmd == "concepts" and not rest:
         from . import plan_autorun
         return plan_autorun.listing(cfg)

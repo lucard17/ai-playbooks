@@ -21,6 +21,7 @@ jobs:
           - {list: tools/mutations-playbook-handover.json, pattern: test_plan_handover.py}
           - {list: tools/mutations-playbook-model.json, pattern: "test_plan_blocks.py,test_plan_group.py,test_plan.py,test_plan_blocks_run.py"}
           - {list: tools/mutations-playbook-person-press.json, pattern: test_plan_person_press.py}
+          - {list: tools/mutations-playbook-shared.json, pattern: test_plan_share.py}
           - {list: tools/mutations-playbook-source.json, pattern: test_plan_blocks_run.py}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -31,3 +32,16 @@ jobs:
           python-version: "3.13"
       - name: every mutation of the list against its feature tests
         run: python tools/mutate.py "${{ matrix.list }}" -p "${{ matrix.pattern }}"
+  plugin-go:
+    # the guards of the Go plugin: tools/mutate_go.py runs the Go tests in the pinned Docker image of mattermost-plugin/build.sh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: every mutation of the Go guards
+        run: python tools/mutate_go.py tools/go-mutations-plugin.json
+      - name: every mutation of the web part
+        run: python tools/mutate_js.py tools/js-mutations-plugin.json

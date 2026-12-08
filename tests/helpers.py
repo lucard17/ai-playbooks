@@ -72,6 +72,22 @@ FAKE_AIMOST = textwrap.dedent('''\
     if args[:1] == ["confirm"] and "--json" in args and conf.get("no_json_flag"):  # ai-most before 0.2.0: posts nothing
         log("rejected", " ".join(args) + "\\n")
         print("aimost confirm: error: unrecognized arguments: --json", file=sys.stderr); sys.exit(2)
+    if args[:1] == ["api"]:
+        reply = conf.get("api")  # None: an ai-most build without the call
+        if reply is None:
+            if conf.get("old_style") == "argparse":  # the earlier builds
+                print("aimost: error: argument command: invalid choice: 'api' (choose from 'inbox', 'post', 'confirm')", file=sys.stderr)
+            else:  # what `aimost nosuchcmd` prints today
+                print("aimost: unknown command 'api' (commands: activity, admin, agents, bot, channel, commands, confirm, inbox, post)", file=sys.stderr)
+            sys.exit(2)
+        body = sys.stdin.read() if "--data" in args else ""
+        log("api.log", json.dumps({"args": args, "body": body, "role": os.environ.get("AIMOST_ROLE")}) + "\\n")
+        route = reply.get("routes", {}).get(args[1] + " " + args[2], reply)
+        if route.get("stdout"):
+            print(route["stdout"])
+        if route.get("stderr"):
+            print(route["stderr"], file=sys.stderr)
+        sys.exit(route.get("rc", 0))
     log("bridge.log", " ".join(args) + "\\n")
     if args[:1] == ["confirm"]:
         log("bridge.log", sys.stdin.read() + "\\n")
@@ -147,7 +163,7 @@ class Isolated(unittest.TestCase):
 
     def aimost(self, rc: int = 0, **conf) -> str:
         """Install the fake `aimost` (exit code `rc` for what it is asked to do); conf: names {sid: name}, alive [names] or
-        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape roles|list|keyed|lines, omit [roles left out of the answer], no_role_field, noisy, stderr, confirm_json (what `confirm --json` prints: a dict or raw text), confirm_id (what a plain confirm prints), no_json_flag (an ai-most that refuses --json)."""
+        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape roles|list|keyed|lines, omit [roles left out of the answer], no_role_field, noisy, stderr, confirm_json (what `confirm --json` prints: a dict or raw text), confirm_id (what a plain confirm prints), no_json_flag (an ai-most that refuses --json); api {rc, stdout, stderr, routes: {"METHOD /path": {...}}} or None (no `aimost api` — an old ai-most)."""
         self.aimost_conf = dict(conf, rc=rc)
         self._save_aimost()
         os.environ["AIPB_AIMOST"] = self.aimost_path
@@ -156,6 +172,11 @@ class Isolated(unittest.TestCase):
     def sent(self) -> str:
         path = os.path.join(self.tmp, "bridge.log")
         return self.read(path) if os.path.exists(path) else ""
+
+    def api_calls(self) -> list:
+        """The calls of `aimost api` the fake received: [{args, body, role}]."""
+        path = os.path.join(self.tmp, "api.log")
+        return [json.loads(l) for l in self.read(path).splitlines()] if os.path.exists(path) else []
 
     def queries(self) -> str:
         path = os.path.join(self.tmp, "queries")

@@ -1,0 +1,182 @@
+[
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const NAME = /^[a-z0-9][a-z0-9-]*$/;",
+  "new": "const NAME = /^.*$/;",
+  "why": "any text is taken as a playbook name"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (size > TEXT_LIMIT) return",
+  "new": "if (false) return",
+  "why": "a large file is shown in full"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (bytes[i] === 0) return",
+  "new": "if (false) return",
+  "why": "a file with a zero byte is shown as text"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "{fatal: true}",
+  "new": "{fatal: false}",
+  "why": "bytes that are not UTF-8 are shown as text"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "\"--hi\": dark ? \"#\" + fg : \"#\" + link",
+  "new": "\"--hi\": \"#\" + link",
+  "why": "the highlight on a dark page is not the text colour"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "reduce((s, x) => s + x, 0) < 384",
+  "new": "reduce((s, x) => s + x, 0) > 384",
+  "why": "light and dark are swapped"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "pref === \"playbooks\" ? OWN_DARK : mm",
+  "new": "pref === \"playbooks\" ? mm : mm",
+  "why": "the personal dark theme is never used"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "Array.isArray(p.steps)",
+  "new": "true",
+  "why": "a structure without steps is used"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": ".filter((s) => s && typeof s === \"object\")",
+  "new": ".filter((s) => true)",
+  "why": "a step that is not an object is used"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const str = (v) => (v === null || v === undefined ? \"\" : String(v));",
+  "new": "const str = (v) => v;",
+  "why": "a field of another shape reaches the page as it is"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "n < 1024 ?",
+  "new": "n < 10 ?",
+  "why": "a size is shown in the wrong unit"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "f.status !== \"same\"",
+  "new": "true",
+  "why": "unchanged files are listed in the diff"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(l.op === \" \" ? \"  \" : l.op + \" \") + l.text",
+  "new": "(l.op === \" \" ? \"\" : l.op + \" \") + l.text",
+  "why": "kept lines of a diff are not aligned"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "registry.registerCustomRoute(\"/:name\", Page);",
+  "new": "registry.registerCustomRoute(\"/x/:name\", Page);",
+  "why": "the page is not at the address the share link returns"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const m = /\\/plug\\/ai-playbooks\\/([^/?#]+)\\/?$/.exec(str(pathname));",
+  "new": "const m = /\\/([^/?#]+)\\/?$/.exec(str(pathname));",
+  "why": "the page takes the last part of any address as a name"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "key: i, style: S.box},\n                h(\"div\", {}, h(\"strong\", {}, \"Step \" + s.num)",
+  "new": "key: s.what, style: S.box},\n                h(\"div\", {}, h(\"strong\", {}, \"Step \" + s.num)",
+  "why": "server text becomes a React key"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return h(PageFor, {key: name || \"none\", name});",
+  "new": "return h(PageFor, {name});",
+  "why": "the page state carries over to another playbook"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const tooBig = (f) => Number(f.size) > TEXT_LIMIT;",
+  "new": "const tooBig = (f) => false;",
+  "why": "a large copy is downloaded to find out it is large"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "others: list.filter((f) => f.key !== \"readme\")",
+  "new": "others: list",
+  "why": "the README is listed again among the files"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "!!d.exec_from !== !!d.exec_to ?",
+  "new": "false ?",
+  "why": "a change of the executable bit alone is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "headers: {\"X-Requested-With\": \"XMLHttpRequest\"}}",
+  "new": "headers: {\"X-Requested-With\": \"XMLHttpRequest\", \"Authorization\": \"Bearer x\"}}",
+  "why": "the read helper sends a token header"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "credentials: \"same-origin\"",
+  "new": "credentials: \"include\"",
+  "why": "the session cookie is sent to other origins"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "gridColumn: \"1 / -1\", ",
+  "new": "",
+  "why": "the page sits in one grid cell of the main area"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "width: \"100%\", height",
+  "new": "height",
+  "why": "the page is not given the full width"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const GLYPH = \"icon-book-outline\";",
+  "new": "const GLYPH = \"icon-clipboard-text-outline\";",
+  "why": "the app-bar glyph is one the server's font lacks"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (u && u.username) return u.username;",
+  "new": "if (false) return u.username;",
+  "why": "a profile in the store is ignored"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "fetchUser(id).then(",
+  "new": "Promise.resolve({}).then(",
+  "why": "a missing profile is never fetched"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!asked.has(id)) {",
+  "new": "if (true) {",
+  "why": "a missing profile is fetched on every draw"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "names[id] = String(p.username); changed();",
+  "new": "names[id] = String(p.username);",
+  "why": "the page is not asked to draw again after a profile arrives"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!id) return \"\";",
+  "new": "",
+  "why": "an empty id is looked up"
+ }
+]
