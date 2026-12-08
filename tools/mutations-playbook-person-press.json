@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        by, err = presser(cfg, s[\"who\"], by)\n        if err:\n            return _fail(err)\n",
-  "new": "        by = by or s[\"who\"]\n",
+  "old": "    by, err = presser(cfg, s[\"who\"], by)\n    if err:\n        return _fail(err)\n",
+  "new": "    by = by or s[\"who\"]\n",
   "why": "the presser is never checked"
  },
  {
@@ -121,14 +121,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if not (press == \"no\" and not cond and not by):",
-  "new": "if True:",
+  "old": "if press == \"no\" and not cond and not by and people(cfg) != {s[\"who\"]}:",
+  "new": "if False:",
   "why": "a declined step of an unknown presser is refused as unattributable"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if not (press == \"no\" and not cond and not by):",
-  "new": "if not (press == \"no\" and not by):",
+  "old": "if press == \"no\" and not cond and not by and people(cfg) != {s[\"who\"]}:",
+  "new": "if press == \"no\" and not by and people(cfg) != {s[\"who\"]}:",
   "why": "a no of an unknown presser decides a condition"
  }
 ]

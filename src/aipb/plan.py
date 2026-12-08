@@ -501,6 +501,8 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
             "rollback": {"fix": "fixed again by its actor, at most %d rounds" % s["if_not"]["n"],
                          "rollback": "the actor rolls this step back", "stop": "the plan stops",
                          "run": "recovery %s takes over" % s["if_not"].get("run")}.get(s["if_not"]["kind"], "stop")}
+    from . import plan_cards
+    spec = plan_cards.fit(spec)
     t = ask_timeout(cfg)
     p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None or p.returncode != 0:
@@ -1114,7 +1116,7 @@ def ask(cfg: dict, name: str) -> int:
         print("aipb playbook: %s is already agreed (@%s)" % (name, sha[:8]))
         return 0
     cand = approvers(cfg, plan)
-    changed = plan_cards.changes(name, text, st)
+    changed = plan_cards.summary(name, text, st)
     shown = plan_cards.diff(name, text, st)
     steps = ["%s. %s — %s; done when: %s; if not: %s" % (s["num"], s["what"], s["who"], s["done"],
                                                          s["if_not"]["kind"] + (" %d" % s["if_not"]["n"]
@@ -1123,10 +1125,14 @@ def ask(cfg: dict, name: str) -> int:
     spec = {"do": "agree to playbook %s @%s: %s" % (name, sha[:8], plan["title"]),
             "why": plan["goal"] + "".join(" Heads-up: " + w for w in heads_up(cfg, name)) +
                    ((" Approvers: %s (any one may press; a press by anyone else agrees nothing)." % ", ".join(cand)) if cand else ""),
-            "steps": (["plan changed: " + changed] + ([("diff:\n" + "\n".join(shown))] if shown else []) if changed else []) + steps,
+            "steps": ([changed] if changed else []) + steps,
             "keeps": "anything not in the plan still asks; any edit of the plan withdraws the agreement",
-            "rollback": "aipb playbook stop %s <step> --why \"…\" stops it at any step" % name}
+            "rollback": "stop it at any step with: aipb playbook stop %s <step>" % name}
     root = plan_handover.ensure_thread(cfg, name)
+    if root and shown:  # the lines go into the thread before the card: the card's description takes no code
+        bridge.post(cfg, "playbook %s — what changed in the plan since it was agreed:\n```\n%s\n```" % (name, "\n".join(shown)),
+                    thread=root)
+    spec = plan_cards.fit(spec)
     t = plan_cards.card_timeout(cfg)
     card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:
@@ -1140,9 +1146,10 @@ def ask(cfg: dict, name: str) -> int:
         who, err = agreer(cfg, plan, by or "", "chat")
         if err:  # a no of someone who may not agree declines nothing
             if root:
-                bridge.post(cfg, "playbook %s: the agreement card was pressed ❌ by %s, who is not an approver (%s) — nothing is "
-                            "declined; ask again: aipb playbook ask %s" % (name, by or "someone unknown", ", ".join(cand), name),
-                            thread=root)
+                who_pressed = ("by %s, who is not an approver (%s)" % (by, ", ".join(cand))) if by and by != UNKNOWN else \
+                    "but ai-most did not say who pressed (the approvers are %s)" % ", ".join(cand)
+                bridge.post(cfg, "playbook %s: the agreement card was pressed ❌ %s — nothing is declined; ask again: "
+                            "aipb playbook ask %s" % (name, who_pressed, name), thread=root)
             return _fail("not agreed (%s)" % err)
         return _fail("not agreed (declined%s)" % ((" by " + by) if by else ""))
     if p.returncode != 0:
@@ -1204,8 +1211,9 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
                        "yes = Done: the step is marked done by you; no = Cannot: the step is marked failed and its If not "
                        "(%s) runs" % (s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))]),
             "keeps": "every other step of the plan stays as agreed",
-            "rollback": "aipb playbook stop %s %s --why \"…\" stops the plan at any step" % (name, s["num"])}
-    from . import plan_handover
+            "rollback": "stop the plan at any step with: aipb playbook stop %s %s" % (name, s["num"])}
+    from . import plan_cards, plan_handover
+    spec = plan_cards.fit(spec)
     root = plan_handover.ensure_thread(cfg, name)
     if not root:
         return _fail("cannot ask: no chat thread for the playbook")

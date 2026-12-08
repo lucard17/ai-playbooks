@@ -90,7 +90,18 @@ FAKE_AIMOST = textwrap.dedent('''\
         sys.exit(route.get("rc", 0))
     log("bridge.log", " ".join(args) + "\\n")
     if args[:1] == ["confirm"]:
-        log("bridge.log", sys.stdin.read() + "\\n")
+        body = sys.stdin.read()
+        log("bridge.log", body + "\\n")
+        sys.path.insert(0, "@TESTS@")
+        import ai_most_confirm_rules  # the rules of the real ai-most, see that file
+        try:
+            errs = ai_most_confirm_rules.check(json.loads(body))
+        except ValueError:
+            errs = ["not JSON"]
+        if errs:  # the real one: nothing is posted, code 4
+            log("refused", json.dumps(errs) + "\\n")
+            print("aimost confirm: the description is not in form: " + "; ".join(errs), file=sys.stderr)
+            sys.exit(4)
         if "--json" in args and conf.get("confirm_json") is not None:
             out = conf["confirm_json"]  # ai-most: one object for both outcomes, "answer" says yes (exit 0) or no (exit 1)
             if isinstance(out, dict):
@@ -141,7 +152,7 @@ class Isolated(unittest.TestCase):
         })
         self.aimost_path = os.path.join(self.tmp, "aimost")
         with open(self.aimost_path, "w") as f:
-            f.write(FAKE_AIMOST)
+            f.write(FAKE_AIMOST.replace("@TESTS@", os.path.dirname(os.path.abspath(__file__))))
         os.chmod(self.aimost_path, 0o755)
         self.aimost_conf = {}
         self._save_aimost()
@@ -154,7 +165,11 @@ class Isolated(unittest.TestCase):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+        refused = os.path.join(self.tmp, "refused")  # the fake applies ai-most's rules to every card (ai_most_confirm_rules)
+        seen = open(refused).read() if os.path.exists(refused) else ""
         shutil.rmtree(self.tmp, ignore_errors=True)
+        if seen:
+            self.fail("ai-most would refuse a card of this test: " + seen)
 
     # the fake aimost
     def _save_aimost(self):

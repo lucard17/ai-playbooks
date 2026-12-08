@@ -489,6 +489,23 @@ def reader(src: dict, preloaded: Optional[Dict[str, str]]):
     return lambda p: by_path.get(p)
 
 
+def changed_keys(src: dict, agreed: dict) -> List[Tuple[str, str]]:
+    """[(key, what)] of the files that differ from the ones agreed (the approve record keeps their digests): `what` names
+    the difference without any path, so it can go into a chat as it is."""
+    now = files(src)
+    was = {k: v for k, v in ((agreed or {}).get("files") or {}).items() if isinstance(v, dict)}  # a damaged entry: not kept
+    out = []
+    for k in keys(src):
+        if k not in was:
+            out.append((k, "is new since the agreement"))
+        elif was[k].get("path") != src[k] and not k.startswith(BYTE_KEYS):
+            out.append((k, "moved"))
+        elif was[k].get("sha") != now[k]:
+            out.append((k, "changed" if now[k] else "is missing"))
+    out += [(k, "is no longer part of the plan") for k in was if k not in now]
+    return out
+
+
 def changed(src: dict, agreed: dict) -> List[str]:
     """Which files differ from the ones agreed (the approve record keeps their digests)."""
     now = files(src)

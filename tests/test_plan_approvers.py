@@ -464,8 +464,7 @@ class ChangedPlan(World):
         self.assertIn("agreed delivery", self.prompt("/playbook agree delivery"))
         self.edit()
         card = self.card()
-        self.assertIn("plan changed: plan.md", card)
-        self.assertIn("2 changed lines (+1 -1)", card)
+        self.assertIn("plan changed: 1 file (plan.md), +1 -1", card)
 
     def test_an_unchanged_plan_card_has_no_such_line(self):
         self.assertNotIn("plan changed", self.card())
@@ -479,8 +478,8 @@ class ChangedPlan(World):
         self.agree()  # an agreement written before the copies were kept
         self.edit()
         card = self.card()
-        self.assertIn("plan changed: plan.md", card)
-        self.assertNotIn("changed lines", card)
+        self.assertIn("plan changed: 1 file (plan.md)", card)
+        self.assertNotIn(", +", card)
 
     def test_done_steps_keep_their_marks(self):
         self.prompt("/playbook agree delivery")
@@ -506,26 +505,60 @@ class ChangedPlan(World):
         self.watch()
         self.assertEqual(self.sent().count("plan changed"), 2)
 
-    def test_the_card_carries_a_short_diff(self):
+    def test_the_diff_is_a_post_of_its_own_before_the_card_not_in_the_card(self):
         self.prompt("/playbook agree delivery")
         self.edit()
         text, _, _, st = cli.load("delivery")
         lines = plan_cards.diff("delivery", text, st)
         self.assertEqual([l[0] for l in lines], ["-", "+"])
-        self.assertIn("personal server", self.card())  # only the removed line of the old text has it
+        card = self.card()
+        before = self.sent().split("confirm --spec -", 1)[0]
+        self.assertNotIn("personal server", card)  # only the removed line of the old text has it
+        self.assertIn("personal server", before)
+        self.assertIn("post --thread %s" % ROOT, before)
+        self.assertIn("```", before)
 
-    def test_a_long_diff_is_only_the_count(self):
+    def test_a_long_diff_is_twenty_lines_and_the_count_of_the_rest(self):
         self.prompt("/playbook agree delivery")
         self.edit()
         text, _, _, st = cli.load("delivery")
-        self.assertEqual(plan_cards.diff("delivery", text + "x\n" * 19, st), [])  # 2 + 19 lines
+        lines = plan_cards.diff("delivery", text + "x\n" * 23, st)  # 2 + 23 lines
+        self.assertEqual(len(lines), 21)
+        self.assertEqual(lines[-1], "… and 5 more lines")
         self.assertIn("changed lines", plan_cards.changes("delivery", text, st))
+
+    def test_a_diff_line_is_cut_and_a_secret_is_not_shown(self):
+        self.prompt("/playbook agree delivery")
+        ps.write("delivery", self.text + "long " + "y" * 300 + "\nDEPLOY_TOKEN=s3cr3t-value\napi_key: other-secret\n")
+        text, _, _, st = cli.load("delivery")
+        lines = plan_cards.diff("delivery", text, st)
+        self.assertTrue(all(len(l) <= 120 for l in lines))
+        self.assertIn("DEPLOY_TOKEN changed", lines)
+        self.assertIn("api_key changed", lines)
+        self.assertNotIn("secret", "\n".join(lines).replace("DEPLOY", "").replace("api_key changed", ""))
+
+    def test_no_path_of_the_machine_reaches_the_chat(self):
+        self.prompt("/playbook agree delivery")
+        self.edit()
+        self.aimost(0)
+        self.watch()
+        self.card()
+        self.assertNotIn(self.tmp, self.sent())
+
+    def test_a_diff_of_twenty_one_lines_is_cut_to_twenty(self):
+        self.prompt("/playbook agree delivery")
+        self.edit()
+        text, _, _, st = cli.load("delivery")
+        lines = plan_cards.diff("delivery", text + "x\n" * 19, st)  # 2 + 19 lines
+        self.assertEqual((len(lines), lines[-1]), (21, "… and 1 more lines"))
 
     def test_a_diff_of_twenty_lines_is_kept(self):
         self.prompt("/playbook agree delivery")
         self.edit()
         text, _, _, st = cli.load("delivery")
-        self.assertEqual(len(plan_cards.diff("delivery", text + "x\n" * 18, st)), 20)
+        lines = plan_cards.diff("delivery", text + "x\n" * 18, st)
+        self.assertEqual(len(lines), 20)
+        self.assertNotIn("more lines", lines[-1])
 
     def test_a_tampered_copy_is_not_the_agreed_text(self):
         self.prompt("/playbook agree delivery")
@@ -536,9 +569,9 @@ class ChangedPlan(World):
             json.dump(data, f)
         self.edit()
         card = self.card()
-        self.assertIn("plan changed: plan.md", card)
-        self.assertNotIn("changed lines", card)
-        self.assertNotIn("tampered", card)
+        self.assertIn("plan changed: 1 file (plan.md)", card)
+        self.assertNotIn(", +", card)
+        self.assertNotIn("tampered", self.sent())
 
     def test_watch_says_it_again_when_the_plan_is_changed_again_after_a_return_to_the_agreed(self):
         self.prompt("/playbook agree delivery")
@@ -580,8 +613,8 @@ class ChangedPlan(World):
         self.agree()  # agreed again without a copy: the kept copy is of the first agreement
         self.edit("roll out to the second server", "roll out to the fourth server")
         card = self.card()
-        self.assertIn("plan changed: plan.md", card)
-        self.assertNotIn("changed lines", card)
+        self.assertIn("plan changed: 1 file (plan.md)", card)
+        self.assertNotIn(", +", card)
 
     def test_watch_is_silent_for_an_agreed_current_plan(self):
         self.prompt("/playbook agree delivery")
@@ -613,8 +646,7 @@ class ChangedCase(World):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         self.assertEqual(pb("ask", "app-to-b")[0], 0)
         card = self.sent().split("confirm --spec -", 1)[1]
-        self.assertIn("plan changed: readme", card)
-        self.assertIn("2 changed lines (+1 -1)", card)
+        self.assertIn("plan changed: 1 file (readme), +1 -1", card)
 
     def test_a_case_file_that_is_not_the_agreed_one_gives_the_file_name_only(self):
         self.assertIn("agreed app-to-b", self.prompt("/playbook agree app-to-b"))
@@ -627,19 +659,20 @@ class ChangedCase(World):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         pb("ask", "app-to-b")
         card = self.sent().split("confirm --spec -", 1)[1]
-        self.assertIn("plan changed: readme", card)
-        self.assertNotIn("changed lines", card)
-        self.assertNotIn("18:45", card)
+        self.assertIn("plan changed: 1 file (readme)", card)
+        self.assertNotIn(", +", card)
+        self.assertNotIn("18:45", self.sent())
 
     def test_a_case_card_carries_the_diff_of_its_file(self):
         self.assertIn("agreed app-to-b", self.prompt("/playbook agree app-to-b"))
         self.write(os.path.join(self.case, "README.md"), README.replace("19:30", "20:00"))
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         pb("ask", "app-to-b")
-        card = self.sent().split("confirm --spec -", 1)[1]
-        self.assertIn("20:00", card)
-        self.assertIn("19:30", card)
-        self.assertIn("readme:", card)
+        before, card = self.sent().split("confirm --spec -", 1)
+        self.assertNotIn("20:00", card)
+        self.assertIn("20:00", before)
+        self.assertIn("19:30", before)
+        self.assertIn("readme:", before)
 
     def test_a_case_agreed_without_a_copy_gives_the_file_name_only(self):
         self.assertIn("agreed app-to-b", self.prompt("/playbook agree app-to-b"))
@@ -648,8 +681,8 @@ class ChangedCase(World):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         pb("ask", "app-to-b")
         card = self.sent().split("confirm --spec -", 1)[1]
-        self.assertIn("plan changed: readme", card)
-        self.assertNotIn("changed lines", card)
+        self.assertIn("plan changed: 1 file (readme)", card)
+        self.assertNotIn(", +", card)
 
 
 def rewrite_cards(name, change):

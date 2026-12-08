@@ -134,7 +134,7 @@ def agreed_copy(name: str, sha: str, files: Optional[dict] = None) -> dict:
     if not isinstance(kept, dict) or not all(isinstance(t, str) for t in kept.values()):
         return {}
     if files:
-        ok = all(k in files and plan_format.sha(t) == (files[k] or {}).get("sha") for k, t in kept.items())
+        ok = all(isinstance(files.get(k), dict) and plan_format.sha(t) == files[k].get("sha") for k, t in kept.items())
     else:
         ok = set(kept) == {"plan.md"} and plan_format.sha(kept["plan.md"]) == sha
     return kept if ok else {}

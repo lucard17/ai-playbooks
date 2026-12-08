@@ -47,13 +47,18 @@ Test: `tests/test_plan_approvers.py` (Reminders)
 Test: `tests/test_plan_approvers.py` (Reminders)
 
 ### Requirement: A changed plan is asked again with what changed
-When the files of a plan differ from the agreed ones, the card of `ask` SHALL begin with "plan changed", the names of the changed files and, where the agreed text was kept, the number of changed lines per file; and the next `watch` pass SHALL say the same once per digest into the thread, unless a card of that digest is open.
+When the files of a plan differ from the agreed ones, `ask` SHALL post the changed lines into the thread before the card (code block, lines cut to 120 characters, at most 20 lines then the count of the rest, relative names only, the value of a variable whose name holds TOKEN, KEY, SECRET or PASS never shown) and the card SHALL begin with one line "plan changed: N files (names), +A -R" (the counts where the agreed text was kept); every field of any card SHALL be in the form ai-most accepts (one line, within its limits, no flag or command in it); and the next `watch` pass SHALL say the same once per digest into the thread, unless a card of that digest is open.
 Steps done and untouched SHALL keep their marks.
 
 #### Scenario: one line edited
 - **WHEN** an agreed plan has one line of `plan.md` edited
-- **THEN** the card says "plan changed: plan.md" with 2 changed lines (1 added, 1 removed), and the earlier done step stays done after the new agreement
+- **THEN** the thread gets the removed and the added line, the card says "plan changed: 1 file (plan.md), +1 -1", and the earlier done step stays done after the new agreement
 Test: `tests/test_plan_approvers.py` (ChangedPlan)
+
+#### Scenario: a card ai-most accepts
+- **WHEN** a plan has flags, back-ticks, `&&`, more than seven steps or overlong lines in its text
+- **THEN** every card of it is cut and cleared so that ai-most does not refuse it, and its rollback line names `aipb playbook stop <name> <step>` without a flag
+Test: `tests/test_plan_cards_contract.py` (Rules)
 
 ## MODIFIED Requirements
 

@@ -238,17 +238,21 @@ def autorun_draft_notice(cfg: dict, name: str, concept: str, caller: str, reason
     return to_person(cfg, text, {"sid": (std or {}).get("sid")}, "")
 
 
+_UNWRITTEN: dict = {}  # name -> digest announced while announced.json could not be written (kept for this process)
+
+
 def _announced(name: str) -> str:
     """The digest of the plan whose change was last announced ("" — none since the plan was last the agreed one)."""
     try:
         with open(plan_store.path(name, "announced.json"), encoding="utf-8") as f:
             return str((json.load(f) or {}).get("sha") or "")
     except (OSError, ValueError, AttributeError):
-        return ""
+        return _UNWRITTEN.get(name, "")
 
 
 def _announce(name: str, sha: str) -> None:
     p = plan_store.path(name, "announced.json")
+    _UNWRITTEN.pop(name, None)
     try:
         if sha:
             with open(p + ".tmp", "w", encoding="utf-8") as f:
@@ -256,8 +260,10 @@ def _announce(name: str, sha: str) -> None:
             os.replace(p + ".tmp", p)
         elif os.path.exists(p):
             os.unlink(p)
-    except OSError as e:
-        _log("%s announced digest: %r" % (name, e))
+    except OSError as e:  # the digest is remembered in memory and the failure logged once, not at every pass
+        if sha:
+            _UNWRITTEN[name] = sha
+        _told_once("%s announced digest: %r" % (name, e), "%s|announced-unwritable" % name)
 
 
 def changed_note(cfg: dict, name: str, text: str, st: dict, sha: str, root: str) -> list:

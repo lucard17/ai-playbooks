@@ -2,10 +2,10 @@
 what changed in a plan after it was agreed (playbook spec: "An unanswered card is reminded once an hour").
 
   {data}/playbooks/<name>/cards.json   {"agree#<id>" | "step:<n>#<id>": {"sha", "asked", "until", "reminded", "to": [logins],
-                                         "pid", "pstart"}}
+                                         "pid", "pstart", "pns"}}
 
-The `ask` call that posts a card waits for the press; it records the card when it posts (with its own process id and start
-time) and closes only its own record when it ends. A card whose process is gone (a killed `ask` never closes it) is dropped.
+The `ask` call that posts a card waits for the press; it records the card when it posts (with its own process id, start
+time and pid namespace) and closes only its own record when it ends. A card whose process is gone (a killed `ask` never closes it) is dropped.
 `aipb playbook watch` (the timer's pass) reads the file: one reminder post per card per interval, recorded only when the
 post succeeded. A card past its end, or no longer valid (the plan is agreed, the step is not waiting, the digest differs),
 is dropped. No daemon: the timer run is the only clock.
@@ -18,6 +18,7 @@ import difflib
 import fcntl
 import json
 import os
+import re
 import uuid
 from typing import List, Tuple
 
@@ -71,20 +72,32 @@ def cards(name: str) -> dict:
         return _read(name)
 
 
+def _pns() -> str:
+    """The pid namespace of this process ("" when the system does not say): a pid means something only inside it."""
+    try:
+        return os.readlink("/proc/self/ns/pid")
+    except OSError:
+        return ""
+
+
 def _pstart(pid: int) -> str:
     """The start time (clock ticks since boot) of a process from /proc/<pid>/stat, "" when it does not exist (or there is no
     /proc): a pid alone is reused, the pid with its start time is not."""
     try:
-        with open("/proc/%d/stat" % pid, encoding="utf-8") as f:
-            return f.read().rsplit(")", 1)[1].split()[19]  # field 22, after the command's closing bracket
+        with open("/proc/%d/stat" % pid, "rb") as f:
+            # the command name may hold any bytes: decode loosely; field 22 follows the command's closing bracket
+            return f.read().decode("utf-8", "replace").rsplit(")", 1)[1].split()[19]
     except (OSError, IndexError, ValueError):
         return ""
 
 
 def _asking(c: dict) -> bool:
-    """The process that posted the card still exists (this machine). A card without a pid (an older record) counts as alive."""
+    """The process that posted the card still exists (this machine). A card without a pid (an older record) counts as alive;
+    so does a card of another pid namespace (a container): its pid says nothing here, the card's end decides."""
     pid = c.get("pid")
     if not isinstance(pid, int):
+        return True
+    if c.get("pns") and _pns() and c["pns"] != _pns():
         return True
     started = _pstart(pid)
     if started or c.get("pstart"):
@@ -109,7 +122,7 @@ def open_card(name: str, key: str, sha: str, until: float, to: List[str]) -> str
     with _locked(name):
         data = _read(name)
         data[rec_key] = {"sha": sha, "asked": state.now(), "until": until, "reminded": 0, "to": list(to),
-                         "pid": os.getpid(), "pstart": _pstart(os.getpid())}
+                         "pid": os.getpid(), "pstart": _pstart(os.getpid()), "pns": _pns()}
         _write(name, data)
     return rec_key
 
@@ -182,52 +195,99 @@ def _counts(old: str, new: str) -> Tuple[int, int]:
     return added, removed
 
 
-def _line(label: str, old, new) -> str:
-    if old is None or new is None:
-        return label
-    a, r = _counts(old, new)
-    return "%s: %d changed lines (+%d -%d)" % (label, a + r, a, r)
-
-
-def _pairs(name: str, text: str, st: dict) -> List[Tuple[str, object, object]]:
-    """[(label, agreed text | None, text now | None)] of what differs from the agreed plan; None — the text was not kept."""
+def _pairs(name: str, text: str, st: dict) -> List[Tuple[str, str, object, object]]:
+    """[(file key, what, agreed text | None, text now | None)] of what differs from the agreed plan; None — the text was not
+    kept. Keys and words only: no path of the machine reaches a chat."""
     agreed = st.get("agreed")
     if not agreed or st["current"]:
         return []
     copy = plan_store.agreed_copy(name, agreed.get("sha"), agreed.get("files"))
     src = plan_store.source(name)
     if not src:
-        return [("plan.md", copy.get("plan.md"), text)]
+        return [("plan.md", "changed", copy.get("plan.md"), text)]
     from . import plan_source
     now = plan_source.texts(src)
-    out = []
-    for w in plan_source.changed(src, agreed):
-        key = w.split(" ")[0]
-        out.append((w, copy.get(key), now.get(key)) if key in copy and key in now else (w, None, None))
-    return out
+    return [(k, w, copy.get(k), now.get(k)) if k in copy and k in now else (k, w, None, None)
+            for k, w in plan_source.changed_keys(src, agreed)]
 
 
 def changes(name: str, text: str, st: dict) -> str:
     """What differs from the agreed plan, one `file: N changed lines (+A -R)` per file ("; "-joined); only the file
     names where the agreed text was not kept. "" — nothing changed (or never agreed)."""
-    return "; ".join(_line(*x) for x in _pairs(name, text, st))
+    out = []
+    for k, _, old, new in _pairs(name, text, st):
+        a, r = _counts(old, new) if old is not None and new is not None else (0, 0)
+        out.append("%s: %d changed lines (+%d -%d)" % (k, a + r, a, r) if old is not None and new is not None else k)
+    return "; ".join(out)
+
+
+def summary(name: str, text: str, st: dict) -> str:
+    """The one line of a card for a changed plan: `plan changed: N files (a, b), +A -R`; the counts are of the files whose
+    agreed text was kept. "" — nothing changed."""
+    pairs = _pairs(name, text, st)
+    if not pairs:
+        return ""
+    plus = minus = 0
+    kept = False
+    for _, _, old, new in pairs:
+        if old is not None and new is not None:
+            a, r = _counts(old, new)
+            plus, minus, kept = plus + a, minus + r, True
+    return "plan changed: %d file%s (%s)%s" % (len(pairs), "" if len(pairs) == 1 else "s", ", ".join(k for k, *_ in pairs),
+                                              ", +%d -%d" % (plus, minus) if kept else "")
 
 
 DIFF_MAX = 20
+LINE_MAX = 120
+SECRET = re.compile(r"\b([A-Za-z0-9_]*(?:TOKEN|KEY|SECRET|PASS)[A-Za-z0-9_]*)\s*[=:]", re.I)
+
+
+def _shown(line: str) -> str:
+    """One diff line for a chat: the name of a variable that holds a secret is told as changed, its value never; the rest is
+    cut to LINE_MAX characters."""
+    m = SECRET.search(line[1:])
+    if m:
+        return "%s changed" % m.group(1)
+    return line if len(line) <= LINE_MAX else line[:LINE_MAX - 1] + "…"
 
 
 def diff(name: str, text: str, st: dict) -> List[str]:
-    """The changed lines (`-old`, `+new`; a case file's lines follow its `<file>:` line) when they are at most DIFF_MAX
-    in all; more — [] (the count of `changes` says it)."""
+    """The changed lines of the plan (`-old`, `+new`; a file other than plan.md is led by its `<key>:` line), masked and cut
+    by `_shown`; at most DIFF_MAX of them, then only how many more there are."""
     out: List[str] = []
-    n = 0
-    for label, old, new in _pairs(name, text, st):
+    for k, _, old, new in _pairs(name, text, st):
         if old is None or new is None:
             continue
         lines = [l for l in list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))[2:]
                  if l[:1] in ("+", "-")]
-        n += len(lines)
-        if n > DIFF_MAX:
-            return []
-        out += ([label.split(" ")[0] + ":"] if label != "plan.md" else []) + lines
+        out += ([k + ":"] if k != "plan.md" else []) + [_shown(l) for l in lines]
+    shown = [l for i, l in enumerate(out) if not i or l != out[i - 1] or not l.endswith(" changed")]  # one "NAME changed"
+    if len(shown) > DIFF_MAX:
+        return shown[:DIFF_MAX] + ["… and %d more lines" % (len(shown) - DIFF_MAX)]
+    return shown
+
+
+NEUTRAL_HYPHEN = "\u2010"
+_FLAG = re.compile(r"(?<![\w/.-])-(?=-?[a-zA-Z])")
+
+
+def say(text: str, limit: int) -> str:
+    """A card field as ai-most 0.2.1 accepts it (`aimost confirm`): one line, at most `limit` characters, and nothing that
+    reads as a command — a flag such as `-a` or `--why` gets a typographic hyphen, `&&` is spelled out, and the marks that
+    start a command (a back-tick, `;`, `|`, `$(`) become plain ones. Applied to every field a plan's own words reach."""
+    t = _FLAG.sub(NEUTRAL_HYPHEN, " ".join(str(text).split()))
+    for a, b in (("&&", "and then"), ("`", "'"), (";", ","), ("|", "/"), ("$(", "$ (")):
+        t = t.replace(a, b)
+    return t if len(t) <= limit else t[:limit - 1].rstrip() + "…"
+
+
+def fit(spec: dict) -> dict:
+    """The card's description made acceptable to `aimost confirm`: each field cut to its limit and cleared of command-like
+    text; more than 7 steps are folded into a count line."""
+    limits = {"do": 160, "why": 300, "keeps": 300, "rollback": 300}
+    out = {k: say(v, limits[k]) if k in limits else v for k, v in spec.items()}
+    steps = [say(x, 200) for x in spec.get("steps") or []]
+    if len(steps) > 7:
+        steps = steps[:6] + ["… and %d more steps" % (len(steps) - 6)]
+    out["steps"] = steps
     return out
