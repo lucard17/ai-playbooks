@@ -50,6 +50,8 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/v1/playbooks/{name}/versions/{n}", p.version)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/versions/{n}/file", p.file)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/diff", p.diff)
+	m.HandleFunc("GET /api/v1/playbooks/{name}/agreement", p.agreement)
+	m.HandleFunc("POST /api/v1/playbooks/{name}/versions/{n}/agreement", p.agree)
 	return m
 }
 
@@ -94,8 +96,20 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusRequestEntityTooLarge, "too many files")
 		return
 	}
+	// The first account that publishes a name owns it; new versions come from the owner and the owner's bots only. This stops
+	// accidents and name collisions between trusted accounts; it is not a defence against a hostile account. The check is made
+	// before anything is decoded or built, so an account that may not publish the name costs the server nothing; the store
+	// checks again, in the step that writes the version.
+	if owner, err := p.store.Owner(name); err == nil && !p.mayPublish(uid, owner) {
+		fail(w, http.StatusForbidden, notYours(name))
+		return
+	} else if err != nil && !errors.Is(err, ErrNotFound) {
+		storeErr(w, err)
+		return
+	}
 	refs := make([]FileRef, 0, len(req.Files))
 	blobs := map[string][]byte{}
+	byKey := map[string][]byte{}
 	seen := map[string]bool{}
 	total := 0
 	for _, f := range req.Files {
@@ -104,7 +118,12 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusBadRequest, "bad file entry")
 			return
 		}
+		if why := badEntry(f); why != "" {
+			fail(w, http.StatusBadRequest, "bad file entry: "+why)
+			return
+		}
 		seen[f.Key] = true
+		byKey[f.Key] = data
 		total += len(data)
 		if total > maxBytes {
 			fail(w, http.StatusRequestEntityTooLarge, "too many bytes")
@@ -119,14 +138,19 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		blobs[sha] = data
 		refs = append(refs, FileRef{Key: f.Key, Path: f.Path, Exec: f.Exec, SHA256: sha})
 	}
-	// The first account that publishes a name owns it; new versions come from the owner and the owner's bots only. This stops
-	// accidents and name collisions between trusted accounts; it is not a defence against a hostile account. The check here
-	// keeps a refused account from storing copies; the store checks again, in the step that writes the version.
-	if owner, err := p.store.Owner(name); err == nil && !p.mayPublish(uid, owner) {
-		fail(w, http.StatusForbidden, notYours(name))
+	// The text the person reads is the text the stored files make (the digest covers the files, not a text a bot sends), and it
+	// is a plan the server itself can read.
+	made, err := textOfVersion(name, byKey, maxTextSize)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
 		return
-	} else if err != nil && !errors.Is(err, ErrNotFound) {
-		storeErr(w, err)
+	}
+	if made != req.Text {
+		fail(w, http.StatusBadRequest, "the plan text sent is not the text the server builds from the files sent")
+		return
+	}
+	if plan, perrs := ParsePlan(req.Text); plan == nil {
+		fail(w, http.StatusBadRequest, "the server cannot parse the plan: "+strings.Join(perrs, "; "))
 		return
 	}
 	for sha, data := range blobs {
@@ -184,6 +208,20 @@ func (p *Plugin) botOwner(id string) string {
 		return ""
 	}
 	return b.OwnerId
+}
+
+// badEntry says what is wrong with a file entry's key and path together: the line of a byte key in the digest has no path, so the
+// path the page shows must be the one the key names (`file:<path>`, `concept-file:<path>`), and the plan's file is not executable.
+func badEntry(f publishFile) string {
+	for _, prefix := range []string{"file:", "concept-file:"} {
+		if tail, is := strings.CutPrefix(f.Key, prefix); is && f.Path != tail {
+			return "the path of " + f.Key + " is not " + tail
+		}
+	}
+	if f.Key == planKey && f.Exec {
+		return "the plan file is not executable"
+	}
+	return ""
 }
 
 func badPath(s string) bool {
@@ -246,7 +284,29 @@ func (p *Plugin) version(w http.ResponseWriter, r *http.Request) {
 		files[i] = f
 	}
 	v.Files = files
-	writeJSON(w, http.StatusOK, v)
+	digest, err := p.VersionDigest(v)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	// The steps are read from the text by the plugin itself, never from the structure the publisher sent.
+	view := versionView{Version: v, Digest: digest, Approvers: ParseApprovers(v.Text)}
+	if plan, errs := ParsePlan(v.Text); plan != nil {
+		view.Plan, view.Fingerprints = plan.Canon(), Fingerprints(plan.Steps)
+	} else {
+		view.PlanErrors = errs
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+// versionView is a version as the page reads it: what is stored, and what the plugin itself computed from it.
+type versionView struct {
+	Version
+	Digest       string            `json:"digest"`
+	Approvers    []string          `json:"approvers"`
+	Plan         map[string]any    `json:"plan"`
+	PlanErrors   []string          `json:"plan_errors,omitempty"`
+	Fingerprints map[string]string `json:"fingerprints,omitempty"`
 }
 
 // file serves one copy in full, as bytes; the key is in the query because a key holds slashes and colons.

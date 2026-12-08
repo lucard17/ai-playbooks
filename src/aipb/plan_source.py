@@ -3,8 +3,9 @@
   {data}/plans/<name>/source.json   {"concept": <abs path>, "values": <abs path>} — references, not copies
 
 The plan text is the concept with `${NAME}` replaced by the values; `$${…}` is a literal `${…}`. The agreement is the
-digest of the pair: sha256 of "concept\\t<path>\\t<sha256>\\nvalues\\t<path>\\t<sha256>\\n" — an edit or a move of
-either file withdraws it, and an edit of a concept withdraws it from every case built on it.
+digest of the pair (v2): sha256 of "digest v2\\nconcept\\t<path>\\t<sha256>\\nvalues\\t<path>\\t<sha256>\\n" — the path is from the
+root of the file's git repository, so the same files digest the same on every machine; an edit or a move of either file
+withdraws it, and an edit of a concept withdraws it from every case built on it.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
 import stat
 from typing import Dict, List, Optional, Tuple
@@ -49,14 +51,18 @@ def write_source(plans_dir: str, concept: str, values: str) -> str:
     return p
 
 
+WHITE = " \t\n\r\f\v"  # white space is ASCII only: the plugin's Go code reads the same files and must agree on every byte
+LINE_END = re.compile(r"\r\n|\r|\n")
+
+
 def parse_values(text: str) -> Tuple[Dict[str, str], List[str]]:
     out, errors = {}, []
-    for no, line in enumerate(text.splitlines(), 1):
-        s = line.strip()
+    for no, line in enumerate(LINE_END.split(text), 1):
+        s = line.strip(WHITE)
         if not s or s.startswith("#"):
             continue
         k, eq, v = s.partition("=")
-        k, v = k.strip(), v.strip()
+        k, v = k.strip(WHITE), v.strip(WHITE)
         if not eq or not NAME.match(k):
             errors.append("values line %d: not NAME=value: %s" % (no, s))
             continue
@@ -114,7 +120,7 @@ def concept_of(values_path: str) -> Optional[str]:
 
 KEYS = ("concept", "values", "readme")  # the order of the digest; `readme` — only in a case folder
 CASE_PREFIX = re.compile(r"^\d{8}-\d{4}_")
-INCLUDE_LINE = re.compile(r"^#\s*include:\s*(\S+)\s*$", re.M)
+INCLUDE_LINE = re.compile(r"^#\s*include:\s*(\S+)\s*$", re.M | re.ASCII)
 INCLUDE = "include:"  # a digest key of an included file: "include:<path from the repo root>"
 
 
@@ -291,15 +297,32 @@ def with_includes(src: Optional[dict], concept_folder: bool = True) -> Optional[
     return with_concept_folder(src) if concept_folder else src
 
 
-def splice(text: str, concept: str, read=None) -> Tuple[str, List[str]]:
-    """(text with every `# include:` line replaced by that file's text, problems). Spliced before the values are
-    substituted, so a fragment is parameterized by the case; a fragment that itself includes is refused (depth 1 —
-    cycles are impossible by construction). A missing fragment needs no error here: it is one of `keys(src)`, so
-    `build`'s read loop reports it as missing and `check` refuses. `read(path)` — the text of a fragment from bytes
-    already read (the autorun path checks and records the same bytes), None — missing; default: the file."""
+def _splice(text: str, fragment) -> Tuple[str, List[str]]:
+    """(text with every `# include:` line replaced by that file's text, problems); `fragment(rel)` is the text an include
+    line names (None — missing)."""
     problems = []
+    for rel in INCLUDE_LINE.findall(text):
+        body = fragment(rel)
+        if body is not None and INCLUDE_LINE.search(body):
+            problems.append("include %s itself has an `# include:` — depth is 1, put the rest in the concept" % rel)
 
-    def fragment(p: str) -> Optional[str]:
+    def one(m: re.Match) -> str:
+        body = fragment(m.group(1))
+        if body is None:
+            return m.group(0)
+        return INCLUDE_LINE.sub("", body).rstrip("\n") + "\n"
+
+    return INCLUDE_LINE.sub(one, text), problems
+
+
+def splice(text: str, concept: str, read=None) -> Tuple[str, List[str]]:
+    """`_splice` over the files: spliced before the values are substituted, so a fragment is parameterized by the case; a
+    fragment that itself includes is refused (depth 1 — cycles are impossible by construction). A missing fragment needs no
+    error here: it is one of `keys(src)`, so `build`'s read loop reports it as missing and `check` refuses. `read(path)` — the
+    text of a fragment from bytes already read (the autorun path checks and records the same bytes), None — missing;
+    default: the file."""
+    def fragment(rel: str) -> Optional[str]:
+        p = resolve(concept, rel)
         if read is not None:
             return read(p)
         if not os.path.isfile(p):
@@ -307,19 +330,21 @@ def splice(text: str, concept: str, read=None) -> Tuple[str, List[str]]:
         with open(p, encoding="utf-8") as f:
             return f.read()
 
-    for rel in INCLUDE_LINE.findall(text):
-        p = resolve(concept, rel)
-        body = fragment(p)
-        if body is not None and INCLUDE_LINE.search(body):
-            problems.append("include %s itself has an `# include:` — depth is 1, put the rest in the concept" % p)
+    return _splice(text, fragment)
 
-    def one(m: re.Match) -> str:
-        body = fragment(resolve(concept, m.group(1)))
-        if body is None:
-            return m.group(0)
-        return INCLUDE_LINE.sub("", body).rstrip("\n") + "\n"
 
-    return INCLUDE_LINE.sub(one, text), problems
+def assemble(concept: str, values: str, includes: Dict[str, str], name: str) -> Tuple[str, List[str]]:
+    """The expanded plan text from the three kinds of text a version holds — the concept, the values and the includes by
+    their path from the repository root — and the playbook's name (`${PLAN}`). (text, problems). The plugin builds the text
+    this way from its own copies and takes a share only if the text sent is this one; the shared vectors
+    (tests/vectors/assemble.json) keep the two implementations equal."""
+    # a path from the repository root has no leading slash: `/a` and `//a` are never an include (posixpath keeps `//a`, Go's path
+    # package makes it `/a`, so neither is looked up)
+    text, problems = _splice(concept, lambda rel: None if rel.startswith("/") else includes.get(posixpath.normpath(rel)))
+    vals, verr = parse_values(values)
+    verr += ["values: %s is built in (the name of the case) — do not set it" % k for k in BUILTIN if k in vals]
+    text, eproblems = expand(text, dict(vals, PLAN=name), builtin={"PLAN"})
+    return text, verr + problems + eproblems
 
 
 def case_source(case_dir: str, autorun: bool = False) -> Tuple[Optional[dict], str]:
@@ -356,27 +381,101 @@ def repo_path(p: str) -> str:
     return os.path.relpath(real, top) if top and real.startswith(os.path.realpath(top) + os.sep) else p
 
 
+def git_bytes(data: bytes) -> bytes:
+    """The bytes as git reads a text file: CRLF becomes LF; a file with a NUL byte near its start (git's own test for a
+    binary) is left as it is. The digest, the copies a share sends and the server's copies are all of these bytes."""
+    return data if b"\0" in data[:8000] else data.replace(b"\r\n", b"\n")
+
+
+def _xbit(p: str) -> bool:
+    """The executable bit as git reads it: the owner's bit of the file itself, not what this user may do with it."""
+    try:
+        return bool(os.stat(p).st_mode & stat.S_IXUSR)
+    except OSError:
+        return False
+
+
+def _hash_git(p: str) -> str:
+    """sha256 of the file's bytes as `git_bytes` reads them, in chunks (a CRLF cut by a chunk edge is kept whole)."""
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        chunk, binary, carry = f.read(CHUNK), None, b""
+        while chunk:
+            if binary is None:
+                binary = b"\0" in chunk[:8000]
+            if not binary:
+                chunk = carry + chunk
+                carry = b"\r" if chunk.endswith(b"\r") else b""
+                chunk = chunk[:len(chunk) - len(carry)].replace(b"\r\n", b"\n")
+            h.update(chunk)
+            chunk = f.read(CHUNK)
+        h.update(carry)
+    return h.hexdigest()
+
+
 def files(src: dict) -> Dict[str, Optional[str]]:
-    """{key: sha256 | None} of the files now (None — missing or unreadable). A file of the case folder is hashed as
-    bytes, and an executable one carries a `\tx` suffix after the hash."""
+    """{key: sha256 | None} of the files now (None — missing or unreadable), of the bytes as git reads them; a file of the
+    case folder carries a `\tx` suffix after the hash when it is executable."""
     out = {}
     for k in keys(src):
         if k.startswith(BYTE_KEYS):
             try:
-                h = hashlib.sha256()
-                with open(src[k], "rb") as f:
-                    for chunk in iter(lambda: f.read(CHUNK), b""):
-                        h.update(chunk)
-                out[k] = h.hexdigest() + ("\tx" if os.access(src[k], os.X_OK) else "")
+                out[k] = _hash_git(src[k]) + ("\tx" if _xbit(src[k]) else "")
             except OSError:
                 out[k] = None
             continue
         try:
-            with open(src[k], encoding="utf-8", newline="") as f:
-                out[k] = plan_format.sha(f.read())
+            with open(src[k], "rb") as f:
+                t = text_of(git_bytes(f.read()))
+            out[k] = None if t is None else plan_format.sha(t)
         except OSError:
             out[k] = None
     return out
+
+
+DIGEST_HEAD = "digest v2\n"  # a v1 agreement (no head, absolute paths) never matches a v2 digest: it is agreed once more
+
+
+def entry_path(src: dict, k: str) -> str:
+    """The path in a digest line of a key: from the repository root; a file outside any repository keeps its own path
+    (a local playbook still works; a shared one is refused by `outside_repo`)."""
+    return repo_path(src[k])
+
+
+def outside_repo(src: dict) -> List[str]:
+    """The keys whose file is in no git repository: they cannot be shared, their path is the machine's own."""
+    return [k for k in keys(src) if not k.startswith(BYTE_KEYS) and os.path.isabs(repo_path(src[k]))]
+
+
+PLAN = "plan"  # the digest key of a playbook that is only a plan.md: the plan's own bytes, no path (a line like a byte key's)
+
+
+def plan_blob(text: str) -> bytes:
+    """The bytes of a plan.md as git reads them: what the digest of a playbook without a concept is of, and what is sent."""
+    return git_bytes(text.encode("utf-8"))
+
+
+def _order(entries: List[dict]) -> List[dict]:
+    def grp(e):
+        k = e["key"]
+        return (KEYS.index(k) if k in KEYS else 3 if k.startswith(INCLUDE) else 4 if k.startswith(FILE) else 5)
+    rank = {id(e): i for i, e in enumerate(entries)}
+    return sorted(entries, key=lambda e: (grp(e), e["key"].encode("utf-8") if grp(e) >= 4 else b"", rank[id(e)]))
+
+
+def digest_of_entries(entries: List[dict]) -> str:
+    """The digest from what a server can hold too: [{"key", "path" (a text key), "sha256", "exec" (a byte key)}]. The
+    order of keys is the one of `keys()`; the includes keep the order given. Shared by the vectors of both languages."""
+    out = DIGEST_HEAD
+    for e in _order(entries):
+        sha = e.get("sha256") or "-"
+        if e["key"] == PLAN:
+            out += "%s\t%s\n" % (PLAN, sha)
+        elif e["key"].startswith(BYTE_KEYS):
+            out += "%s\t%s%s\n" % (e["key"], sha, "\tx" if e.get("exec") and sha != "-" else "")
+        else:
+            out += "%s\t%s\t%s\n" % (e["key"], e["path"], sha)
+    return plan_format.sha(out)
 
 
 def texts(src: dict) -> Dict[str, str]:
@@ -394,23 +493,32 @@ def texts(src: dict) -> Dict[str, str]:
 
 
 def digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
-    """sha256 of "<key>\t<path>\t<sha256>\n" for concept, values (and the case README) in this order; a pair without a
-    README digests exactly as before."""
+    """The v2 digest: `digest_of_entries` of the keys of `src`, with `shas` as `files(src)` returns them."""
+    entries = []
+    for k in keys(src):
+        sha, _, x = (shas.get(k) or "").partition("\t")
+        entries.append({"key": k, "path": "" if k.startswith(BYTE_KEYS) else entry_path(src, k),
+                        "sha256": sha, "exec": x == "x"})
+    return digest_of_entries(entries)
+
+
+def v1_digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
+    """The digest of version 1, which an agreement made before digest v2 is of: no head, a file named by its absolute path. Only
+    to tell such an agreement from an edit — it agrees nothing any more."""
     return plan_format.sha("".join(
-        ("%s\t%s\n" % (k, shas.get(k) or "-")) if k.startswith(BYTE_KEYS)  # the folder's own path stays out of the entry
-        else "%s\t%s\t%s\n" % (k, src[k], shas.get(k) or "-") for k in keys(src)))
+        ("%s\t%s\n" % (k, shas.get(k))) if k.startswith(BYTE_KEYS) else "%s\t%s\t%s\n" % (k, src[k], shas.get(k)) for k in keys(src)))
 
 
 def snapshot(src: dict) -> Tuple[Dict[str, Optional[bytes]], Dict[str, bool]]:
     """The bytes of every key of the agreement, read once: ({key: bytes | None}, {key: executable}). The autorun path
     checks the bounds on these bytes and records the digest of these same bytes (a file swapped in between is then
-    simply not agreed)."""
+    simply not agreed). The bytes are as git reads them (`git_bytes`)."""
     blobs, xbits = {}, {}
     for k in keys(src):
         try:
             with open(src[k], "rb") as f:
-                blobs[k] = f.read()
-            xbits[k] = os.access(src[k], os.X_OK)
+                blobs[k] = git_bytes(f.read())
+            xbits[k] = _xbit(src[k])
         except OSError:
             blobs[k], xbits[k] = None, False
     return blobs, xbits
@@ -489,6 +597,12 @@ def reader(src: dict, preloaded: Optional[Dict[str, str]]):
     return lambda p: by_path.get(p)
 
 
+def _was_path(rec: dict) -> str:
+    """The path of an agreed file as a v2 digest line has it (a v1 record kept the absolute path)."""
+    p = rec.get("path") or ""
+    return repo_path(p) if os.path.isabs(p) else p
+
+
 def changed_keys(src: dict, agreed: dict) -> List[Tuple[str, str]]:
     """[(key, what)] of the files that differ from the ones agreed (the approve record keeps their digests): `what` names
     the difference without any path, so it can go into a chat as it is."""
@@ -498,7 +612,7 @@ def changed_keys(src: dict, agreed: dict) -> List[Tuple[str, str]]:
     for k in keys(src):
         if k not in was:
             out.append((k, "is new since the agreement"))
-        elif was[k].get("path") != src[k] and not k.startswith(BYTE_KEYS):
+        elif _was_path(was[k]) != entry_path(src, k) and not k.startswith(BYTE_KEYS):
             out.append((k, "moved"))
         elif was[k].get("sha") != now[k]:
             out.append((k, "changed" if now[k] else "is missing"))
@@ -514,7 +628,7 @@ def changed(src: dict, agreed: dict) -> List[str]:
     for k in keys(src):
         if k not in was:
             out.append("%s %s is new since the agreement" % (k, src[k]))
-        elif was[k].get("path") != src[k] and not k.startswith(BYTE_KEYS):
+        elif _was_path(was[k]) != entry_path(src, k) and not k.startswith(BYTE_KEYS):
             out.append("%s moved: %s → %s" % (k, was[k].get("path"), src[k]))
         elif was[k].get("sha") != now[k]:
             out.append("%s %s changed" % (k, src[k]) if now[k] else "%s %s is missing" % (k, src[k]))

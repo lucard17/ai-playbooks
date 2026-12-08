@@ -147,3 +147,30 @@ The verb is refused when any claude process above the hook has `--agent`, `--bg`
 Honest limit: on one machine all sessions are one OS user, so "only the bot's role" is procedural protection (a bot that forges the session id or the process's command line, escapes the claude chain with `setsid` or calls the hook handler directly gets past it); a chat plugin with accounts will enforce it.
 A pair form (`--concept … --values …`) is not a door: it has no folder to hold to `values.env`.
 Change: `openspec/changes/playbook-autorun`.
+
+## D25. A shared playbook is agreed on the server, by a person's press, on a digest that does not depend on the machine — 2026-12-08
+
+The agreement digest named every file by its absolute path, so the same files on another machine digested differently, and a server could not compute what a person agreed to.
+Decided with the maintainer (04.12, confirmed 08.12): **digest v2** starts with the head `digest v2`, names a file by its path from the root of its git repository, reads line ends as git reads them (CRLF is LF; a file with a NUL byte is left as it is) and the executable bit from the file's own mode.
+A file outside any repository keeps its own path for a local playbook and is refused for a shared one; every agreement of v1 reads as not agreed, once.
+The Python tool and the Mattermost plugin compute it from the same vectors (`tests/vectors/digest-v2.json`), and parse the plan text from the same ones (`tests/vectors/plan-parse.json`, with the fingerprint of every step).
+The agreement of a shared playbook is a person's press on a card of ai-most's edge in the plan's thread (`aipb playbook ask`); the tool hands the id of the edge's press record to the plugin through `aimost api`, and the plugin checks the record, the card, the person (on the playbook's `Approvers:` line, else the owner) and the digest on the server before it stores anything; one record gives one agreement.
+Every command that reads a shared playbook reads its agreement from the server; a start checks the checkout against the server's entries and names the file that differs, and a server that cannot be asked agrees nothing.
+The terminal path (`/playbook agree`) is refused for a shared playbook.
+Honest limit: the plugin cannot tell a press through the API with a person's token, nor a session with server admin, from a hand; on a personal install with chat and agents under one OS user that is a conscious risk (stage 2 is real on a separate chat server or with sandboxed agents).
+Change: `openspec/changes/playbook-mattermost`.
+
+## D26. The server builds the plan text from the files it holds, and the text is inside the digest — 2026-12-08
+
+The review of the share found that the digest covered the files while the page showed the text a bot sent: a person could agree to harmless steps while the files held others.
+Decided: the plugin builds the expanded text itself from its stored copies of the concept, the values and the includes (the file names `${PLAN}` by the playbook's name) and takes a share only if the text sent is that text; it also refuses a plan it cannot parse.
+The alternative — the local `start` and `verify` comparing a hash of the text — leaves the page open to a text the files do not make, so it was not taken.
+The Python tool builds the text from the same bytes it sends (git's line ends) and refuses a share whose text the server would build differently; the two builders keep equal on `tests/vectors/assemble.json`.
+A playbook that is only a `plan.md` sends it as the file `plan`; the digest line of that key is `plan<TAB>sha256` and it comes first, so the digest of such a playbook is no longer the digest of an empty list.
+White space in the values and in the include lines is ASCII only, in both languages.
+The card must carry the title ai-most's template draws for the action (`Confirm: agree to playbook <name>, version <n>`) as well as the command line; the hash of a pressed card is tested against cards drawn by ai-most's own functions (`tests/vectors/card-text.json`, made once by `tools/gen-card-vector.py`).
+The card is asked for with `--to` naming the playbook's approvers (the owner's login when the server names none); the plugin names them in the agreement answer.
+The plugin setting `Confirmers` is the server's own list of people whose press may agree: a press counts only when the person is on it and on the playbook's `Approvers:` line, compared by account id; an unknown login refuses every agreement, and an empty setting sets no limit.
+Both lists must hold, so a bot that writes `Approvers:` into a plan cannot widen the circle the server's admin drew.
+Not done: the plugin does not check that the card stands in the plan's thread, because the plugin does not know that thread (it is the tool's local record); an agreement still needs the edge's record of a press on a card of a bot that may publish the name.
+The plan text and the files are parsed and read as ASCII in both languages (`src/aipb/ascii_re.py`), and an agreement to a plan the server cannot parse is refused.

@@ -55,7 +55,7 @@
  },
  {
   "file": "tools/mutation-tests.json",
-  "old": "  \"mutations-playbook-cli.json\": \"test_plan_group.py,test_plan.py,test_plan_blocks_run.py,test_plan_handover.py\",\n",
+  "old": "  \"mutations-playbook-cli.json\": \"test_plan_group.py,test_plan.py,test_plan_blocks_run.py,test_plan_handover.py,test_digest_v2.py\",\n",
   "new": "",
   "why": "a list can lose its pattern without the selector's test naming it"
  }

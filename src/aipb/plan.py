@@ -184,11 +184,19 @@ def load(name: str):
     if errors:
         raise ValueError("playbook %r does not parse: %s" % (name, "; ".join(errors)))
     sha = plan_store.digest(name, text)
-    st = plan_store.fold(plan, plan_store.journal(name), sha)
+    recs, shared = plan_store.journal(name), None
+    from . import plan_share
+    if plan_share.is_shared(name):  # the agreement of a shared playbook is the server's (playbook-mattermost, stage 2)
+        recs, shared = plan_share.overlay(config.load(), name, recs)
+    st = plan_store.fold(plan, recs, sha)
+    if shared is not None:
+        st["shared"] = shared
     src = plan_store.source(name)
     if src and st["agreed"] and not st["current"]:
         from . import plan_source
         st["changed_files"] = plan_source.changed(src, st["agreed"])
+    if st["agreed"] and not st["current"] and shared is None and st["agreed"].get("sha") == plan_store.v1_digest(name, text):
+        st["v1"] = True  # the files are what the person agreed to; only the digest's form has changed
     return text, plan, sha, st
 
 
@@ -234,6 +242,9 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     known = known or known_actors(cfg)
     known._ask(session_actors(cfg, plan))  # one question to ai-most for all of them
     out = plan_format.check(plan, known, people(cfg), words)
+    from . import plan_share
+    if plan_share.is_shared(name):  # who may press is the server's answer (the line, else the name's owner), not this machine's list
+        out = [x for x in out if not x.startswith("Approvers:")]
     src = plan_store.source(name)
     if src and src.get("concept"):
         from . import plan_autorun
@@ -252,8 +263,21 @@ def _waits_for(st: dict, s: dict) -> List:
 
 def _agreement_line(st: dict) -> str:
     a = st["agreed"]
+    sh = st.get("shared")
+    if sh is not None and (not a or not st["current"]):
+        why = sh.get("note") or ""
+        if a:
+            what = st.get("changed_files") or []
+            why = "%s after the agreement of %s on the server" % (", ".join(what) if what else "changed", a.get("t"))
+        elif sh.get("ended"):
+            why = "the agreement of version %s ended: %s%s" % (sh["ended"].get("version"), sh["ended"].get("ended_why"),
+                                                               ("; unchanged steps: " + ", ".join(sh["carried"])) if sh.get("carried") else "")
+        return "not agreed%s — a shared playbook is agreed by a person's press on the card in its thread: aipb playbook ask <name>" % (
+            (" (" + why + ")") if why else "")
     if not a:
         return "not agreed (draft) — the person agrees with /playbook agree <name> or aipb playbook ask <name>"
+    if st.get("v1"):
+        return "not agreed: the agreement of %s was agreed under digest v1: agree again (the files are as they were; digest v2 names them differently)" % a.get("t")
     if not st["current"]:
         what = st.get("changed_files") or []
         return "not agreed: %s after the agreement of %s — the person agrees again" % (
@@ -976,6 +1000,10 @@ def agreer(cfg: dict, plan: dict, by: str, via: str) -> Tuple[str, str]:
 
 def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, str]:
     """Record the person's agreement to the current content, if it passes `check`."""
+    from . import plan_share
+    if plan_share.is_shared(name):
+        return False, ("%s is shared: its agreement is a person's press on the card in its thread, checked by the plugin on the "
+                       "server — the terminal does not agree it. Ask for the card: aipb playbook ask %s" % (name, name))
     out = problems(cfg, name)
     if out:
         return False, "not agreed — %s cannot be agreed yet:\n- %s" % (name, "\n- ".join(out))
@@ -991,7 +1019,7 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
     if src:  # which files were read: `show` names the one that changes later
         from . import plan_source
         shas = plan_source.files(src)
-        rec["files"] = {k: {"path": src[k], "sha": shas[k]} for k in plan_source.keys(src)}
+        rec["files"] = {k: {"path": plan_source.entry_path(src, k), "sha": shas[k]} for k in plan_source.keys(src)}
         kept = plan_source.texts(src)
     plan_store.append(name, rec)
     try:
@@ -1105,7 +1133,9 @@ def ask(cfg: dict, name: str) -> int:
     agrees, anyone else's agrees nothing (a note says so in the thread). Without a thread the card goes to the owner as
     before. A plan changed after its agreement is asked with what changed."""
     import json
-    from . import plan_cards, plan_handover
+    from . import plan_cards, plan_handover, plan_share
+    if plan_share.is_shared(name):
+        return plan_share.ask(cfg, name)
     if not chat_bridge(cfg):
         return _fail("no bridge: the person agrees in the terminal — /playbook agree %s" % name)
     out = problems(cfg, name)

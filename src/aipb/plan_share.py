@@ -14,12 +14,15 @@ import json
 import os
 import sys
 import subprocess
+import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_source, plan_store, state
+from . import bridge, plan_cards, plan_format, plan_source, plan_store, state
 
 MARKER = "shared.json"
 ROUTE = "/api/v1/playbooks/%s/versions"
+AGREEMENT = "/api/v1/playbooks/%s/agreement"
+AGREE = "/api/v1/playbooks/%s/versions/%d/agreement"
 
 
 def _fail(msg: str, code: int = 1) -> int:
@@ -68,10 +71,19 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
         return None, "%s cannot be shared, `check` would refuse it:\n- %s" % (name, "\n- ".join(plan["source_problems"]))
     files: List[dict] = []
     src = plan_store.source(name)
+    if not src:  # a playbook that is only a plan.md: the plan is its one file, `plan`
+        blob = plan_source.plan_blob(text)
+        files.append({"key": plan_source.PLAN, "path": "plan.md", "exec": False, "sha256": hashlib.sha256(blob).hexdigest(),
+                      "data": base64.b64encode(blob).decode("ascii")})
+        text = blob.decode("utf-8")  # git's line ends: the text the person reads is the text of the bytes the digest is of
     if src:
         bad = [k for k in plan_source.keys(src) if os.path.islink(src[k])]
         if bad:
             return None, "%s: %s is a symlink — a shared file is read as itself, never through a link; copy it" % (name, bad[0])
+        loose = plan_source.outside_repo(src)
+        if loose:
+            return None, ("%s: %s is outside any git repository: a shared playbook needs paths from a repository root\n- %s"
+                          % (name, loose[0], "\n- ".join(src[k] for k in loose)))
         ignored = [k for k in plan_source.keys(src) if _git_ignored(src[k])]
         if ignored:
             return None, ("%s: git ignores %s — a file kept out of the repository on purpose is not sent; move it out of the "
@@ -91,14 +103,26 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
                 where = k.split(":", 1)[1]  # the path inside its folder
             else:
                 where = plan_source.repo_path(src[k])
-                if os.path.isabs(where):
-                    return None, "%s %s is outside any git repository: a shared playbook needs paths from a repository root" % (k, src[k])
             total += len(data)
             files.append({"key": k, "path": where, "exec": bool(xbits.get(k)), "sha256": hashlib.sha256(data).hexdigest(),
                           "data": base64.b64encode(data).decode("ascii")})
         if total > plan_source.MAX_BYTES:
             return None, "%s has %d bytes of files, at most %d can be shared" % (name, total, plan_source.MAX_BYTES)
-    plan = {k: v for k, v in (plan or {}).items() if k != "source_problems"}
+        texts = {k: plan_source.text_of(blobs[k]) for k in keys if not k.startswith(plan_source.BYTE_KEYS)}
+        if any(t is None for t in texts.values()):
+            return None, "%s: %s is not UTF-8 text" % (name, next(k for k, t in texts.items() if t is None))
+        # the text is built from the bytes that are sent (git's line ends), never from the files read a second time
+        text, hard, _ = plan_source.build(src, name, preloaded=texts)
+        if text is None:
+            return None, "%s cannot be shared: %s" % (name, "; ".join(hard))
+        files_by_key = {f["key"]: f["path"] for f in files}
+        includes = {files_by_key[k]: t for k, t in texts.items() if k.startswith(plan_source.INCLUDE)}
+        if plan_source.assemble(texts["concept"], texts["values"], includes, name)[0] != text:
+            return None, ("%s: the server would build another text from these files (an include named by an absolute or "
+                          "out-of-tree path?); name every include by a path inside the repository" % name)
+    plan, errors = plan_format.parse(text)
+    if plan is None:
+        return None, "playbook %r does not parse: %s" % (name, "; ".join(errors))
     return {"text": text, "structure": json.dumps(plan, ensure_ascii=False, sort_keys=True, default=str), "files": files}, ""
 
 
@@ -133,3 +157,132 @@ def share(cfg: dict, name: str) -> int:
     if page:
         print("aipb playbook: page: %s (on your Mattermost server)" % page)
     return 0
+
+
+# ── stage 2: the agreement of a shared playbook is the server's ───────────────────────────────────────────────────────────
+
+def is_shared(name: str) -> bool:
+    return marker(name) is not None
+
+
+def server_state(cfg: dict, name: str) -> Tuple[Optional[dict], str]:
+    """(what the server says of the playbook's agreement, "") or (None, why not): the latest version, the digest of its copies,
+    the line an agreement card must name, and the agreement now (None while there is none)."""
+    res = bridge.api(cfg, "GET", AGREEMENT % name)
+    if not res.ok:
+        return None, "the server could not be asked about %s: %s" % (name, res.reason())
+    data = res.json()
+    if not isinstance(data, dict) or "agreed" not in data or not isinstance(data.get("digest"), str):
+        return None, "the server's answer about %s is not understood: %.200s" % (name, res.out.strip())
+    return data, ""
+
+
+def _stamp(at) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(at if isinstance(at, (int, float)) else 0))
+
+
+def overlay(cfg: dict, name: str, recs: List[dict]) -> Tuple[List[dict], dict]:
+    """The journal of a shared playbook as the fold should read it: the agreement is the server's, so the local `approve`
+    records are left out and, when the server holds an agreement, one record stands in for it, with the files it is of (the
+    server's entries) so that `changed` names the file that differs. (records, {"note": why not agreed, "ended", "carried",
+    "changed"}). A server that cannot be asked agrees nothing."""
+    recs = [r for r in recs if r.get("ev") != "approve"]
+    data, why = server_state(cfg, name)
+    if data is None:
+        return recs, {"note": why}
+    extra = {"ended": data.get("ended"), "carried": data.get("carried") or [], "changed": data.get("changed") or [],
+             "latest": data.get("latest")}
+    ag = data.get("agreement")
+    if not data.get("agreed") or not isinstance(ag, dict):
+        return recs, extra
+    files = {}
+    for e in ag.get("entries") or []:
+        key = e.get("key") or ""
+        byte = key.startswith(plan_source.BYTE_KEYS)
+        files[key] = {"path": e.get("path") or "", "sha": (e.get("sha256") or "") + ("\tx" if byte and e.get("exec") else "")}
+    recs.insert(0, {"ev": "approve", "by": ag.get("agreed_by_name") or "", "via": ag.get("via") or "edge-card", "sha": ag.get("digest"),
+                    "t": _stamp(ag.get("agreed_at")), "ts": ag.get("agreed_at"), "files": files, "record": ag.get("record")})
+    return recs, extra
+
+
+CARD_STEPS = ["Read the plan on its page: the README, every step with who does it, and every script in full.",
+              "Press ✅ if the plan and its files are what you agree to; press ❌ if not.",
+              "The plugin checks your press on the server and records the agreement to this version, nothing else."]
+
+
+def spec(name: str, state: dict, plan_: dict, page: str) -> Tuple[Optional[dict], str]:
+    """(the card's description, "") or (None, why not). The description goes through `plan_cards.fit` like every card of this
+    tool, so that a goal that reads as a command (`-d`, `&&`, a back-tick) still makes a card ai-most accepts. The page link
+    leads the `why` and the title is the `do`: a long goal is cut at its own end, and a name or link that would be cut is refused,
+    because the plugin reads the title and the person needs the link."""
+    where = page or "the plugin's page"
+    do = "agree to playbook %s, version %s" % (name, state.get("latest"))
+    why = " ".join(["Read the plan first: %s." % where, plan_.get("goal") or plan_.get("title") or ""])
+    card = plan_cards.fit({"do": do, "why": why, "steps": CARD_STEPS,
+                           "keeps": "anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement",
+                           "rollback": "a later version of the playbook ends this agreement; the steps stop at any time with the stop verb of aipb",
+                           "commands": [state["line"]]})
+    if card["do"] != do:
+        return None, "the name %r is too long for the card's title (at most 160 characters): the plugin reads the title" % name
+    if where not in card["why"]:
+        return None, "the page link %r does not fit the card's text: the person must be able to open it" % where
+    return card, ""
+
+
+def approvers(state: dict) -> List[str]:
+    """The logins the card is for: the playbook's approvers as the server names them, else the person the name belongs to."""
+    named = [a for a in (state.get("approvers") or []) if isinstance(a, str) and a]
+    return named or ([state["owner"]] if isinstance(state.get("owner"), str) and state["owner"] else [])
+
+
+def ask(cfg: dict, name: str) -> int:
+    """`aipb playbook ask <name>` of a shared playbook: the edge's card in the plan's thread, the pressed record to the plugin.
+    Nothing is written to the local journal — the agreement is the server's."""
+    from . import plan, plan_handover, plan_store as store
+    if not plan.chat_bridge(cfg):
+        return _fail("no bridge: a shared playbook is agreed on a card of ai-most's edge in its thread")
+    out = plan.problems(cfg, name)
+    if out:
+        return _fail("cannot be agreed yet:\n- " + "\n- ".join(out))
+    text, plan_, sha, st = plan.load(name)
+    state, why = server_state(cfg, name)
+    if state is None:
+        return _fail(why)
+    if state["digest"] != sha:
+        return _fail("the server holds other copies than this checkout (its digest @%s, here @%s): aipb playbook share %s first"
+                     % (state["digest"][:8], sha[:8], name))
+    if state.get("agreed"):
+        print("aipb playbook: %s is already agreed (version %s, @%s)" % (name, state.get("latest"), sha[:8]))
+        return 0
+    thread = plan_handover.ensure_thread(cfg, name)
+    if not thread:
+        return _fail("no thread for the card: the bridge did not make the plan's thread")
+    card, why = spec(name, state, plan_, (marker(name) or {}).get("page") or "")
+    if card is None:
+        return _fail(why)
+    t = plan.ask_timeout(cfg)
+    p = bridge.confirm_card(cfg, json.dumps(card, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=approvers(state))
+    if p is None:
+        return _fail("the bridge did not answer")
+    if p.returncode != 0:
+        return _fail("not agreed (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])
+    try:
+        pressed = json.loads(p.stdout or "")
+    except ValueError:
+        pressed = None
+    record = pressed.get("record") if isinstance(pressed, dict) else None
+    if not isinstance(record, str) or not record or pressed.get("answer") != "yes":
+        return _fail("not agreed: ai-most did not hand over the id of the edge's press record — update ai-most (`confirm --json`)")
+    res = bridge.api(cfg, "POST", AGREE % (name, state["latest"]), json.dumps({"record": record}), timeout=30)
+    if not res.ok:
+        state_log = "%s agreement refused: %s" % (name, res.kind)
+        _log(state_log)
+        return _fail("not agreed — %s" % res.reason())
+    answer = res.json() or {}
+    print("aipb playbook: %s agreed by %s (version %s, @%s) — on the server" % (name, answer.get("agreed_by") or pressed.get("by"),
+                                                                              answer.get("version") or state["latest"], sha[:8]))
+    return 0
+
+
+def _log(msg: str) -> None:
+    state.log("playbook", msg)

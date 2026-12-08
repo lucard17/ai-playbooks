@@ -46,15 +46,15 @@ test("nameOf reads a valid playbook name from the page address and nothing else"
     }
 });
 
-test("stepRows takes only strings and numbers from the structure", () => {
-    const rows = lib.stepRows(JSON.stringify({title: "t", goal: "g", steps: [
+test("stepRows takes only strings and numbers from the plan the plugin parsed", () => {
+    const rows = lib.stepRows({title: "t", goal: "g", steps: [
         {num: 1, who: "builder", what: "do it", after: [2, "x"], done: "CI green", if_not: {kind: "fix", n: 2, text: "then ask"}},
-        {num: "preflight", who: {evil: 1}, what: ["a", "b"]}, null, "junk"]}));
+        {num: "preflight", who: {evil: 1}, what: ["a", "b"]}, null, "junk"]});
     assert.strictEqual(rows.steps.length, 2);
     assert.strictEqual(rows.steps[0].after, "2, x");
     assert.strictEqual(rows.steps[0].ifNot, "fix 2 then ask");
     assert.strictEqual(typeof rows.steps[1].who, "string");
-    for (const bad of ["", "not json", "[]", "null", '{"steps": 5}', '{"title": "no steps"}']) assert.strictEqual(lib.stepRows(bad), null, bad);
+    for (const bad of ["", "not json", [], null, undefined, {steps: 5}, {title: "no steps"}]) assert.strictEqual(lib.stepRows(bad), null, String(bad));
 });
 
 test("fileView: text in full, binary and large as size and sha", () => {
@@ -77,10 +77,10 @@ test("humanSize and when", () => {
 });
 
 test("the views put server text in as children, never as markup", () => {
-    const rows = lib.stepRows(JSON.stringify({steps: [{num: PAYLOAD, who: PAYLOAD, what: PAYLOAD, done: PAYLOAD, if_not: {kind: PAYLOAD}}]}));
+    const rows = lib.stepRows({steps: [{num: PAYLOAD, who: PAYLOAD, what: PAYLOAD, done: PAYLOAD, if_not: {kind: PAYLOAD}}]});
     const diff = {from: 1, to: 2, text: {changed: true, diff: [{op: "+", text: PAYLOAD}]},
         files: [{path: PAYLOAD, status: "changed", diff: [{op: "-", text: PAYLOAD}, {op: " ", text: PAYLOAD}]}, {path: "same", status: "same"}]};
-    const tree = h("div", {}, lib.StepsView(h, rows, PAYLOAD), lib.DiffView(h, diff),
+    const tree = h("div", {}, lib.StepsView(h, rows, [PAYLOAD]), lib.DiffView(h, diff),
         lib.VersionsView(h, [{n: 1, files: 1, shared_by: PAYLOAD, shared_at: 1}], 1, () => {}),
         lib.FileBody(h, {kind: "text", text: PAYLOAD}), lib.FileBody(h, {kind: "binary", size: 3, sha: PAYLOAD}));
     const all = texts(tree).join("\n");
@@ -105,8 +105,11 @@ test("the diff view marks the added and the removed lines and skips unchanged fi
 });
 
 test("empty and failure states say something", () => {
-    assert.ok(texts(lib.StepsView(h, {steps: []}, "u")).some((t) => t.includes("no steps")));
-    assert.ok(texts(lib.StepsView(h, null, "u")).some((t) => t.includes("could not be laid out")));
+    assert.ok(texts(lib.StepsView(h, {steps: []}, [])).some((t) => t.includes("no steps")));
+    assert.ok(texts(lib.StepsView(h, null, [])).some((t) => t.includes("could not be read")));
+    // a plan the plugin cannot read says why, in the plugin's own words, and still shows nothing the publisher claimed
+    const refused = texts(lib.StepsView(h, null, ["no Goal: line"]));
+    assert.ok(refused.some((t) => t.includes("could not be read")) && refused.includes("no Goal: line"));
     assert.ok(texts(lib.FileBody(h, null)).includes("loading…"));
 });
 
@@ -247,4 +250,32 @@ test("a person who is not in the store yet is fetched once and shown by name aft
     assert.strictEqual(acc("u3"), "u3");               // a failed lookup keeps the id and does not retry
     assert.strictEqual(acc(""), "");                   // no id: nothing to look up
     assert.deepStrictEqual(asked, ["u2", "u3"]);
+});
+
+test("the agreement view says who agreed, to what, and has no button that decides", () => {
+    const agreed = lib.AgreementView(h, {agreed: true, latest: 2, digest: "a".repeat(64), approvers: ["alice"], edge_set: true,
+        agreement: {version: 2, digest: "a".repeat(64), agreed_by_name: "alice", agreed_at: 86400}, line: "agree playbook x version 2 digest " + "a".repeat(64)});
+    const all = texts(agreed).join("\n");
+    assert.ok(all.includes("Agreed to version 2 by alice") && all.includes("1970-01-02"), all);
+    const open = lib.AgreementView(h, {agreed: false, latest: 1, digest: "b".repeat(64), approvers: ["alice", "bob"], edge_set: true,
+        line: "agree playbook x version 1 digest " + "b".repeat(64)});
+    const t = texts(open).join("\n");
+    assert.ok(t.includes("Not agreed") && t.includes("press") && t.includes("alice, bob"), t);
+    assert.ok(t.includes("agree playbook x version 1 digest"), "the card's command block is shown, so a person can compare it");
+    for (const tree of [agreed, open]) {
+        walk(tree, (n) => { if (n && typeof n === "object") assert.ok(!["button", "form", "input", "a"].includes(n.type), "element " + n.type); });
+        assert.ok(!propNames(tree).includes("onClick") && !propNames(tree).includes("href"));
+    }
+    assert.ok(t.includes("token") && t.includes("server admin"), "the limits are stated on the page");
+});
+
+test("the agreement view explains an ended agreement and an unset edge account", () => {
+    const t = texts(lib.AgreementView(h, {agreed: false, latest: 3, digest: "c".repeat(64), approvers: [], edge_set: false, line: "l",
+        ended: {version: 2, ended_why: "version 3 was shared", agreed_by_name: "alice"}, carried: ["1"], changed: ["2", "3"]})).join("\n");
+    assert.ok(t.includes("agreement of version 2 ended") && t.includes("version 3 was shared"), t);
+    assert.ok(t.includes("Unchanged steps: 1") && t.includes("Changed or new steps: 2, 3"), t);
+    assert.ok(t.includes("EdgeAccount") && t.includes("no person's act is taken"), t);
+    assert.ok(texts(lib.AgreementView(h, null)).includes("loading…"));
+    const bad = texts(lib.AgreementView(h, {agreed: false, approvers: [PAYLOAD], line: PAYLOAD, edge_set: true})).join("\n");
+    assert.ok(bad.includes(PAYLOAD), "server text shows as text");
 });

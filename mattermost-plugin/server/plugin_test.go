@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,53 @@ import (
 type fakeAPI struct {
 	plugin.API
 	driver *string
+	srv    *fakeServer
+}
+
+// fakeServer is the chat server's posts, accounts and the plugin's settings, for the tests of the agreement.
+type fakeServer struct {
+	posts    map[string]*model.Post
+	users    map[string]string // id -> login
+	settings map[string]any
+	failing  map[string]bool // logins whose lookup fails the way a busy server's does (a 500, not "no such user")
+}
+
+func newFakeServer() *fakeServer {
+	return &fakeServer{posts: map[string]*model.Post{}, users: map[string]string{}, settings: map[string]any{}}
+}
+
+func (f fakeAPI) LoadPluginConfiguration(dest any) error {
+	b, _ := json.Marshal(f.srv.settings)
+	return json.Unmarshal(b, dest)
+}
+
+func (f fakeAPI) GetUserByUsername(name string) (*model.User, *model.AppError) {
+	if f.srv.failing[name] {
+		return nil, model.NewAppError("GetUserByUsername", "app.user.busy", nil, "", http.StatusInternalServerError)
+	}
+	for id, login := range f.srv.users {
+		if login == name {
+			return &model.User{Id: id, Username: login}, nil
+		}
+	}
+	return nil, model.NewAppError("GetUserByUsername", "app.user.missing", nil, "", http.StatusNotFound)
+}
+
+func (f fakeAPI) GetPost(id string) (*model.Post, *model.AppError) {
+	if p, ok := f.srv.posts[id]; ok {
+		return p, nil
+	}
+	return nil, model.NewAppError("GetPost", "app.post.missing", nil, "", http.StatusNotFound)
+}
+
+func (f fakeAPI) GetPostThread(id string) (*model.PostList, *model.AppError) {
+	list := &model.PostList{Posts: map[string]*model.Post{}}
+	for pid, p := range f.srv.posts {
+		if pid == id || p.RootId == id || f.srv.posts[id] != nil && p.RootId == f.srv.posts[id].RootId && p.RootId != "" {
+			list.Posts[pid] = p
+		}
+	}
+	return list, nil
 }
 
 // botOwners: the bots of the fake server and their owners.
@@ -30,7 +78,11 @@ func (f fakeAPI) GetUser(id string) (*model.User, *model.AppError) {
 	if id == "ghost" {
 		return nil, model.NewAppError("GetUser", "app.user.missing", nil, "", http.StatusNotFound)
 	}
-	return &model.User{Id: id}, nil
+	login := id
+	if l, ok := f.srv.users[id]; ok {
+		login = l
+	}
+	return &model.User{Id: id, Username: login}, nil
 }
 
 func (f fakeAPI) GetConfig() *model.Config {
@@ -41,7 +93,7 @@ func (f fakeAPI) GetConfig() *model.Config {
 
 func newPlugin(driver string) *Plugin {
 	return &Plugin{
-		MattermostPlugin: plugin.MattermostPlugin{API: fakeAPI{driver: &driver}},
+		MattermostPlugin: plugin.MattermostPlugin{API: fakeAPI{driver: &driver, srv: newFakeServer()}},
 		openStore:        func() (Store, error) { return NewMemoryStore(), nil },
 	}
 }

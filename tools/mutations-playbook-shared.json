@@ -1,14 +1,14 @@
 [
  {
   "file": "src/aipb/plan_share.py",
-  "old": "if os.path.isabs(where):",
-  "new": "if False:",
+  "old": "        if loose:\n            return None, (\"%s: %s is outside",
+  "new": "        if False:\n            return None, (\"%s: %s is outside",
   "why": "a file outside a repository is sent with its absolute path"
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "if not res.ok:",
-  "new": "if False:",
+  "old": "    if not res.ok:\n        state.log(\"playbook\"",
+  "new": "    if False:\n        state.log(\"playbook\"",
   "why": "a refused share is read as an answer"
  },
  {
@@ -73,8 +73,8 @@
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "return None, \"playbook %r does not parse: %s\"",
-  "new": "return {\"text\": text, \"structure\": \"\", \"files\": []}, \"x%r%s\"",
+  "old": "return None, \"playbook %r does not parse: %s\" % (name, \"; \".join(errors))\n    if plan.get(\"source_problems\"):",
+  "new": "return {\"text\": text, \"structure\": \"\", \"files\": []}, \"x%r%s\"\n    if plan.get(\"source_problems\"):",
   "why": "a playbook that does not parse is shared"
  },
  {
@@ -118,5 +118,173 @@
   "old": "    if notes:  # before anything leaves the machine\n",
   "new": "    if False:\n",
   "why": "the files not tracked by git are not named before the upload"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_share.is_shared(name):\n        return False, (\"%s is shared",
+  "new": "    if False:\n        return False, (\"%s is shared",
+  "why": "the terminal agrees a shared playbook"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_share.is_shared(name):\n        return plan_share.ask(cfg, name)",
+  "new": "    if False:\n        return plan_share.ask(cfg, name)",
+  "why": "ask of a shared playbook writes a local agreement"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_share.is_shared(name):  # the agreement",
+  "new": "    if False:  # the agreement",
+  "why": "a shared playbook reads its agreement from the local journal"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "recs = [r for r in recs if r.get(\"ev\") != \"approve\"]",
+  "new": "recs = list(recs)",
+  "why": "a local approve record agrees a shared playbook"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if state[\"digest\"] != sha:",
+  "new": "    if False:",
+  "why": "a card is asked for copies the server does not hold"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if state.get(\"agreed\"):\n        print(\"aipb playbook: %s is already agreed",
+  "new": "    if False:\n        print(\"aipb playbook: %s is already agreed",
+  "why": "an agreed playbook is asked again"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": " or pressed.get(\"answer\") != \"yes\":",
+  "new": ":",
+  "why": "a press that is not a yes is sent to the plugin"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if not isinstance(record, str) or not record or",
+  "new": "if not isinstance(record, str) or",
+  "why": "an empty record id is sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "\"commands\": [state[\"line\"]]}",
+  "new": "\"commands\": []}",
+  "why": "the card does not name what is agreed"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if p.returncode != 0:\n        return _fail(\"not agreed (%s)\"",
+  "new": "    if False:\n        return _fail(\"not agreed (%s)\"",
+  "why": "a declined card is sent to the plugin"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "(\"\\tx\" if byte and e.get(\"exec\") else \"\")",
+  "new": "(\"\")",
+  "why": "the server's executable bit is not compared"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if not data.get(\"agreed\") or not isinstance(ag, dict):",
+  "new": "    if False:",
+  "why": "a playbook the server does not hold agreed reads as agreed"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if not res.ok:\n        return None, \"the server could not be asked",
+  "new": "    if False:\n        return None, \"the server could not be asked",
+  "why": "an unreachable server is read as an answer"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "confirm(cfg, spec_json, timeout, wait, to=\",\".join(to), thread=thread, as_json=True)",
+  "new": "confirm(cfg, spec_json, timeout, wait, to=\",\".join(to), thread=\"\", as_json=True)",
+  "why": "the card is not asked in the plan's thread"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return [k for k in keys(src) if not k.startswith(BYTE_KEYS) and os.path.isabs(repo_path(src[k]))]",
+  "new": "    return []",
+  "why": "a file outside a repository is shared"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "text = blob.decode(\"utf-8\")  # git's line ends",
+  "new": "text = text  # git's line ends",
+  "why": "a plain plan is shown with line ends other than the bytes it digests"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "if plan_source.assemble(texts[\"concept\"], texts[\"values\"], includes, name)[0] != text:",
+  "new": "if False:",
+  "why": "a text the server would build otherwise is shared"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "text, hard, _ = plan_source.build(src, name, preloaded=texts)",
+  "new": "text, hard, _ = plan_source.build(src, name)",
+  "why": "the text is built from the files read a second time, not from the bytes sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "return named or ([state[\"owner\"]]",
+  "new": "return named or ([None]",
+  "why": "the card is for no one when the server names no approver"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "wait=t + 60, to=approvers(state))",
+  "new": "wait=t + 60)",
+  "why": "the card is not asked for the approvers"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "\"key\": plan_source.PLAN, \"path\": \"plan.md\"",
+  "new": "\"key\": \"concept\", \"path\": \"plan.md\"",
+  "why": "a lone plan.md is sent under another key"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "to=\",\".join(to), thread=thread, as_json=True)",
+  "new": "to=\"\", thread=thread, as_json=True)",
+  "why": "the card names no one it is for"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if card[\"do\"] != do:",
+  "new": "    if False:",
+  "why": "a name too long for the card title is sent cut, so that the plugin refuses the agreement"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    if where not in card[\"why\"]:",
+  "new": "    if False:",
+  "why": "a page link that does not fit is cut off the card"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    card = plan_cards.fit({\"do\": do,",
+  "new": "    card = dict({\"do\": do,",
+  "why": "a goal that reads as a command makes a card ai-most refuses"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    why = \" \".join([\"Read the plan first: %s.\" % where, plan_.get(\"goal\") or plan_.get(\"title\") or \"\"])",
+  "new": "    why = \" \".join([plan_.get(\"goal\") or plan_.get(\"title\") or \"\", \"Read the plan first: %s.\" % where])",
+  "why": "a long goal cuts the page link off"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_share.is_shared(name):  # who may press is the server",
+  "new": "    if False:  # who may press is the server",
+  "why": "a shared playbook is checked against this machine's list of approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return float((cfg.get(\"playbook\") or {}).get(\"ask_timeout\") or 3600)",
+  "new": "    return 3600.0",
+  "why": "the configured ask timeout is not passed on"
  }
 ]

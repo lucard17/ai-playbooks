@@ -49,7 +49,7 @@ import os
 import re
 import shutil
 import subprocess
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import state
 
@@ -301,6 +301,17 @@ def confirm_person(cfg: dict, spec_json: str, to: str, thread: str, timeout: Opt
     if p is not None and p.returncode == 2 and "unrecognized arguments" in (p.stderr or ""):
         return confirm(cfg, spec_json, timeout, wait, to=to, thread=thread), None
     return p, confirm_by(p)
+
+
+def confirm_card(cfg: dict, spec_json: str, thread: str, timeout: Optional[float] = None, wait: float = 3600,
+                 to: Sequence[str] = ()) -> Optional[subprocess.CompletedProcess]:
+    """A card of ai-most's edge in a plan's thread: `confirm --spec - --thread <root> --json`. Exit code 0 yes (the answer
+    on standard output: {"id", "answer", "by", "user_id", "record"}), 1 no, 2 no answer in time, 3 the session may not post,
+    4 the description is not in form or the chat server failed. `to` — the logins the card is for (`--to`): without it ai-most
+    asks only its own confirmers."""
+    return confirm(cfg, spec_json, timeout, wait, to=",".join(to), thread=thread, as_json=True)
+
+
 PLUGIN_ID = "ai-playbooks"
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 # what an ai-most without the subcommand says: `aimost: unknown command 'api' (commands: …)` today, an argparse

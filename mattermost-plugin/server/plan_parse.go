@@ -1,0 +1,739 @@
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// The plugin's own parse of the plan text: a port of plan_format.parse and plan_blocks.parse_steps of the Python tool, so
+// that what a person agrees to is what the server understood (design.md, Stage 1: "the plugin parses the text itself").
+// The two are kept equal by the shared vectors (tests/vectors/plan-parse.json). Both read white space, digits and letters
+// as ASCII only (the tool's ascii_re): a no-break space is not white space, an Arabic-Indic digit is not a number.
+
+// Step is one step of a plan as the Python tool has it: a table step or a block step, with the same keys and the same
+// value types (string, int, nil, []any, map[string]any), so that its fingerprint is the same.
+type Step map[string]any
+
+// Plan is a parsed plan text.
+type Plan struct {
+	Title, Goal, Curator string
+	Approvers            []string
+	Modes                map[string]string
+	Blocks               bool
+	Steps                []Step
+	Noreturn             []string
+	Proposal             []string
+}
+
+// Canon is the plan as the vectors store it (and as the tool's `parse` returns it, branch tuples as lists).
+func (p *Plan) Canon() map[string]any {
+	steps := make([]any, len(p.Steps))
+	for i, s := range p.Steps {
+		steps[i] = map[string]any(s)
+	}
+	modes := map[string]any{}
+	for k, v := range p.Modes {
+		modes[k] = v
+	}
+	approvers := make([]any, len(p.Approvers))
+	for i, x := range p.Approvers {
+		approvers[i] = x
+	}
+	out := map[string]any{"title": p.Title, "goal": p.Goal, "curator": p.Curator, "approvers": approvers, "modes": modes, "steps": steps}
+	if p.Blocks {
+		nr := make([]any, len(p.Noreturn))
+		for i, x := range p.Noreturn {
+			nr[i] = x
+		}
+		pr := make([]any, len(p.Proposal))
+		for i, x := range p.Proposal {
+			pr[i] = x
+		}
+		out["format"], out["noreturn"], out["proposal"] = "blocks", nr, pr
+	}
+	return out
+}
+
+// pySplitLines splits as Python's str.splitlines does (the line ends it knows, no empty last line).
+func pySplitLines(s string) []string {
+	var out []string
+	start := 0
+	rs := []rune(s)
+	for i := 0; i < len(rs); i++ {
+		switch rs[i] {
+		case '\n', '\v', '\f', 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029:
+		case '\r':
+			out = append(out, string(rs[start:i]))
+			if i+1 < len(rs) && rs[i+1] == '\n' {
+				i++
+			}
+			start = i + 1
+			continue
+		default:
+			continue
+		}
+		out = append(out, string(rs[start:i]))
+		start = i + 1
+	}
+	if start < len(rs) {
+		out = append(out, string(rs[start:]))
+	}
+	return out
+}
+
+var (
+	reActors   = regexp.MustCompile(`^Actors:\s*(.+?)\s*$`)
+	reCurator  = regexp.MustCompile(`^Curator:\s*(\S+)\s*$`)
+	reTitle    = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
+	reGoal     = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
+	reApprover = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
+	reIfNot    = regexp.MustCompile(`(?i)^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$`)
+
+	planColumns = []string{"#", "Step", "Who", "After", "Done when", "If not"}
+)
+
+func has(list []string, x string) bool {
+	for _, y := range list {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}
+
+// cells splits a table row; `\|` is a pipe inside a cell.
+func cells(line string) []string {
+	body := asciiTrim(line)
+	body = strings.TrimPrefix(body, "|")
+	if strings.HasSuffix(body, "|") && !strings.HasSuffix(body, `\|`) {
+		body = body[:len(body)-1]
+	}
+	var parts []string
+	from := 0 // slices of the bytes: a multi-byte character must stay whole
+	for i := 0; i < len(body); i++ {
+		if body[i] == '|' && !(i > 0 && body[i-1] == '\\') {
+			parts = append(parts, body[from:i])
+			from = i + 1
+		}
+	}
+	parts = append(parts, body[from:])
+	for i, p := range parts {
+		parts[i] = strings.ReplaceAll(asciiTrim(p), `\|`, "|")
+	}
+	return parts
+}
+
+// ParseApprovers reads the `Approvers:` line of the plan text (the same line and the same list as the Python tool).
+func ParseApprovers(text string) []string {
+	for _, l := range pySplitLines(text) {
+		if m := reApprover.FindStringSubmatch(l); m != nil {
+			var out []string
+			for _, x := range strings.Split(m[1], ",") {
+				if x = asciiTrim(x); x != "" && !has(out, x) {
+					out = append(out, x)
+				}
+			}
+			if len(out) > 0 { // the tool reads the first line that names someone
+				return out
+			}
+		}
+	}
+	return nil
+}
+
+// ParsePlan is plan_format.parse: the plan, or the errors that keep it from being read.
+func ParsePlan(text string) (*Plan, []string) {
+	var errs []string
+	lines := pySplitLines(text)
+	p := &Plan{Modes: map[string]string{}}
+	for _, l := range lines {
+		if m := reActors.FindStringSubmatch(l); m != nil && len(p.Modes) == 0 {
+			for _, part := range strings.Split(m[1], ",") {
+				k, v, _ := strings.Cut(asciiTrim(part), "=")
+				if k = asciiTrim(k); k != "" {
+					p.Modes[k] = asciiTrim(v)
+				}
+			}
+		}
+		if m := reCurator.FindStringSubmatch(l); m != nil && p.Curator == "" {
+			p.Curator = m[1]
+		}
+		if m := reTitle.FindStringSubmatch(l); m != nil && p.Title == "" {
+			p.Title = m[1]
+		}
+		if m := reGoal.FindStringSubmatch(l); m != nil && p.Goal == "" {
+			p.Goal = m[1]
+		}
+	}
+	p.Approvers = ParseApprovers(text)
+	if p.Title == "" {
+		errs = append(errs, "no title: the first heading must be '# Plan: <title>'")
+	}
+	if p.Goal == "" {
+		errs = append(errs, "no Goal: line")
+	}
+	if hasBlock(text) {
+		steps, noreturn, berr := parseBlockSteps(text)
+		errs = append(errs, berr...)
+		if len(errs) > 0 {
+			return nil, errs
+		}
+		p.Blocks, p.Steps, p.Noreturn, p.Proposal = true, steps, noreturn, proposalProblems(text)
+		return p, nil
+	}
+	head, width := -1, 0
+	var extra []string
+	for i, l := range lines {
+		if !strings.HasPrefix(asciiTrim(l), "|") {
+			continue
+		}
+		c := cells(l)
+		if len(c) < len(planColumns) {
+			continue
+		}
+		ok := true
+		for j, col := range planColumns {
+			ok = ok && c[j] == col
+		}
+		seen := map[string]bool{}
+		for _, x := range c[len(planColumns):] {
+			ok = ok && (x == "Within" || x == "Confirm") && !seen[x]
+			seen[x] = true
+		}
+		if ok {
+			head, width, extra = i, len(c), c[len(planColumns):]
+			break
+		}
+	}
+	if head < 0 {
+		errs = append(errs, "no step table with the columns: "+strings.Join(planColumns, " | "))
+		return nil, errs
+	}
+	rows := lines[min(head+2, len(lines)):]
+	for _, l := range rows {
+		if !strings.HasPrefix(asciiTrim(l), "|") {
+			break
+		}
+		c := cells(l)
+		if len(c) != width {
+			errs = append(errs, fmt.Sprintf("a row with %d cells instead of %d: %s", len(c), width, asciiTrim(l)))
+			continue
+		}
+		num, err := atoiASCII(c[0])
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("step number is not a number: %s", pyRepr(c[0])))
+			continue
+		}
+		after, bad := []any{}, false
+		for _, a := range strings.Split(c[3], ",") {
+			if a = asciiTrim(a); a == "" {
+				continue
+			}
+			n, err := atoiASCII(a)
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("step %d: After %s is not a step number", num, pyRepr(a)))
+				bad = true
+				continue
+			}
+			after = append(after, n)
+		}
+		ifNot := map[string]any{"kind": "", "n": 0, "text": c[5]}
+		// `(?i)` folds some non-ASCII letters (a long s is an s); the tool's ignore-case is ASCII only
+		if m := reIfNot.FindStringSubmatch(c[5]); m != nil && isASCII(m[1]) {
+			kind, n := asciiLower(m[1]), 0
+			if m[2] != "" {
+				kind = "fix"
+				n, _ = atoiASCII(m[2])
+			}
+			ifNot = map[string]any{"kind": kind, "n": n, "text": m[3]}
+		}
+		if !bad {
+			opt := map[string]string{}
+			for j, k := range extra {
+				opt[k] = c[len(planColumns)+j]
+			}
+			p.Steps = append(p.Steps, Step{"num": num, "what": c[1], "who": c[2], "after": after, "done": c[4], "if_not": ifNot,
+				"within": opt["Within"], "confirm": asciiLower(opt["Confirm"]), "kind": "step", "branch": nil, "group": ""})
+		}
+	}
+	if len(p.Steps) == 0 {
+		errs = append(errs, "the step table has no steps")
+	}
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	return p, nil
+}
+
+// asciiLower lower-cases A-Z only (the tool's `ascii_re.lower`).
+func asciiLower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + 32
+		}
+		return r
+	}, s)
+}
+
+// atoiASCII is `ascii_re.to_int`: an optional sign and ASCII digits that fit 64 bits.
+func atoiASCII(s string) (int, error) {
+	for i := 0; i < len(s); i++ {
+		if !(s[i] >= '0' && s[i] <= '9') && !(i == 0 && (s[i] == '+' || s[i] == '-') && len(s) > 1) {
+			return 0, fmt.Errorf("not an integer: %q", s)
+		}
+	}
+	return strconv.Atoi(s)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+// pyRepr is Python's repr of a string for the messages that quote one (single quotes unless the text holds one).
+func pyRepr(s string) string {
+	q := "'"
+	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
+		q = `"`
+	}
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, "\n", `\n`)
+	s = strings.ReplaceAll(s, "\r", `\r`)
+	s = strings.ReplaceAll(s, "\t", `\t`)
+	if q == "'" {
+		s = strings.ReplaceAll(s, "'", `\'`)
+	}
+	return q + s + q
+}
+
+// ── block plans (plan_blocks) ─────────────────────────────────────────────────────────────────────────────────────────
+
+const blockID = `[a-z][a-z0-9-]*`
+
+var (
+	reFence    = regexp.MustCompile("^```plan\\s*$")
+	reStep     = regexp.MustCompile(`^(step|recovery)\s+(` + blockID + `)(\s+confirm)?$`)
+	reIf       = regexp.MustCompile(`^if\s+(` + blockID + `)\s*:\s*(.+)$`)
+	reFor      = regexp.MustCompile(`^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$`)
+	reNoreturn = regexp.MustCompile(`^noreturn\s+(` + blockID + `)$`)
+	reElse     = regexp.MustCompile(`(?s)^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(` + blockID + `))\s*$`)
+	reField    = regexp.MustCompile(`^([a-z]+)(:?)(?:\s+(.*))?$`)
+	reComment  = regexp.MustCompile(`\s+#.*$`)
+	reLoopVar  = regexp.MustCompile(`\$\{([a-z][a-z0-9_]*)\}`)
+	reSplitSep = regexp.MustCompile(`[\s,]+`)
+	reH2       = regexp.MustCompile(`^##\s`)
+	reProposal = regexp.MustCompile(`^##\s+Proposal\s*$`)
+	blockOne   = []string{"who", "after", "within"}
+	blockSect  = []string{"require", "do", "ensure", "else"}
+	proposal   = []string{"Why", "What changes", "What does not change", "Risks", "Rollback"}
+)
+
+func hasBlock(text string) bool {
+	for _, l := range pySplitLines(text) {
+		if reFence.MatchString(l) {
+			return true
+		}
+	}
+	return false
+}
+
+type blockLine struct {
+	no, indent int
+	text       string
+}
+
+func blockLines(text string) ([]blockLine, []string) {
+	var out []blockLine
+	var errs []string
+	inside := false
+	for i, raw := range pySplitLines(text) {
+		no := i + 1
+		if !inside {
+			inside = reFence.MatchString(raw)
+			continue
+		}
+		if strings.HasPrefix(asciiTrim(raw), "```") {
+			return out, errs
+		}
+		if asciiTrim(raw) == "" {
+			continue
+		}
+		lead := raw[:len(raw)-len(strings.TrimLeft(raw, asciiWhite))]
+		if strings.Contains(lead, "\t") {
+			errs = append(errs, fmt.Sprintf("line %d: a tab in the indent — use spaces", no))
+		}
+		out = append(out, blockLine{no, len(raw) - len(strings.TrimLeft(raw, " ")), asciiTrim(raw)})
+	}
+	errs = append(errs, "the ```plan block is not closed")
+	return out, errs
+}
+
+func headOf(text string) string { return asciiTrim(reComment.ReplaceAllString(text, "")) }
+
+type node struct {
+	t, id, cond, v string
+	confirm        bool
+	line           int
+	f              map[string]string // the fields of a step or an if
+	then, other    []*node
+	items          []string
+	body           []*node
+}
+
+type blockParser struct {
+	L    []blockLine
+	i    int
+	errs []string
+}
+
+func (p *blockParser) err(no int, msg string) {
+	p.errs = append(p.errs, fmt.Sprintf("line %d: %s", no, msg))
+}
+
+func (p *blockParser) body(indent int) []*node {
+	var nodes []*node
+	for p.i < len(p.L) {
+		l := p.L[p.i]
+		if l.indent < indent {
+			break
+		}
+		if l.indent > indent {
+			p.err(l.no, "unexpected indent: "+l.text)
+			p.i++
+			continue
+		}
+		head := headOf(l.text)
+		p.i++
+		if m := reStep.FindStringSubmatch(head); m != nil {
+			n := &node{t: m[1], id: m[2], confirm: m[3] != "", line: l.no}
+			n.f = p.fields(indent, nil)
+			nodes = append(nodes, n)
+			continue
+		}
+		if m := reIf.FindStringSubmatch(head); m != nil {
+			n := &node{t: "if", id: m[1], cond: asciiTrim(m[2]), line: l.no}
+			n.f = p.fields(indent, n)
+			nodes = append(nodes, n)
+			continue
+		}
+		if m := reFor.FindStringSubmatch(head); m != nil {
+			n := &node{t: "for", v: m[1], confirm: m[3] != "", line: l.no}
+			for _, x := range reSplitSep.Split(m[2], -1) {
+				if x != "" {
+					n.items = append(n.items, x)
+				}
+			}
+			nxt := indent
+			if p.i < len(p.L) {
+				nxt = p.L[p.i].indent
+			}
+			if nxt > indent {
+				n.body = p.body(nxt)
+			}
+			if len(n.body) == 0 {
+				p.err(l.no, "for without a body")
+			}
+			nodes = append(nodes, n)
+			continue
+		}
+		if m := reNoreturn.FindStringSubmatch(head); m != nil {
+			nodes = append(nodes, &node{t: "noreturn", id: m[1], line: l.no})
+			continue
+		}
+		p.err(l.no, "not a statement (step, recovery, if, for, noreturn): "+l.text)
+	}
+	return nodes
+}
+
+func (p *blockParser) fields(indent int, branches *node) map[string]string {
+	out := map[string]string{}
+	last, fi := "", -1
+	for p.i < len(p.L) {
+		l := p.L[p.i]
+		if l.indent <= indent {
+			break
+		}
+		if fi < 0 {
+			fi = l.indent
+		}
+		if l.indent > fi && last != "" {
+			out[last] += "\n" + l.text
+			p.i++
+			continue
+		}
+		if l.indent != fi {
+			p.err(l.no, "unexpected indent: "+l.text)
+			p.i++
+			continue
+		}
+		if branches != nil && (l.text == "then" || l.text == "otherwise") {
+			p.i++
+			nxt := l.indent
+			if p.i < len(p.L) {
+				nxt = p.L[p.i].indent
+			}
+			var b []*node
+			if nxt > l.indent {
+				b = p.body(nxt)
+			}
+			if l.text == "then" {
+				branches.then = b
+			} else {
+				branches.other = b
+			}
+			if len(b) == 0 {
+				p.err(l.no, l.text+" without a body")
+			}
+			last = ""
+			continue
+		}
+		m := reField.FindStringSubmatch(l.text)
+		key := ""
+		if m != nil {
+			key = m[1]
+		}
+		switch {
+		case has(blockOne, key) && m[2] != "":
+			out[key] = asciiTrim(m[3])
+			last = ""
+		case has(blockSect, key) && branches == nil:
+			if _, dup := out[key]; dup {
+				p.err(l.no, key+" given twice")
+			}
+			out[key] = asciiTrim(m[3])
+			last = key
+		default:
+			p.err(l.no, "unknown field: "+l.text)
+		}
+		p.i++
+	}
+	return out
+}
+
+func elseOf(raw string) map[string]any {
+	text := asciiTrim(raw)
+	m := reElse.FindStringSubmatch(text)
+	if m == nil {
+		return map[string]any{"kind": "", "n": 0, "text": raw, "run": ""}
+	}
+	switch {
+	case m[1] != "":
+		n, _ := atoiASCII(m[1])
+		return map[string]any{"kind": "fix", "n": n, "text": "", "run": ""}
+	case m[3] != "":
+		return map[string]any{"kind": "run", "n": 0, "text": "", "run": m[3]}
+	case strings.HasPrefix(text, "rollback"):
+		return map[string]any{"kind": "rollback", "n": 0, "text": asciiTrim(m[2]), "run": ""}
+	}
+	return map[string]any{"kind": "stop", "n": 0, "text": "", "run": ""}
+}
+
+func subst(value string, env map[string]string) string {
+	return reLoopVar.ReplaceAllStringFunc(value, func(s string) string {
+		if v, ok := env[reLoopVar.FindStringSubmatch(s)[1]]; ok {
+			return v
+		}
+		return s
+	})
+}
+
+type unrolled struct {
+	steps    []Step
+	noreturn [][2]string
+	base     map[string][]string
+	suffix   map[string]string
+	errs     []string
+}
+
+func unroll(nodes []*node, suffix string, env map[string]string, branch []any, group string, out *unrolled) {
+	for _, n := range nodes {
+		switch n.t {
+		case "noreturn":
+			out.noreturn = append(out.noreturn, [2]string{n.id, suffix})
+			continue
+		case "for":
+			for _, item := range n.items {
+				e := map[string]string{}
+				for k, v := range env {
+					e[k] = v
+				}
+				e[n.v] = subst(item, env)
+				grp := group
+				if grp == "" && n.confirm {
+					grp = fmt.Sprintf("for:%d", n.line)
+				}
+				unroll(n.body, suffix+"["+subst(item, env)+"]", e, branch, grp, out)
+			}
+			continue
+		}
+		sid := n.id + suffix
+		out.base[n.id] = append(out.base[n.id], sid)
+		out.suffix[sid] = suffix
+		var br any
+		if branch != nil {
+			br = branch
+		}
+		common := Step{"num": sid, "who": subst(n.f["who"], env), "_after": subst(n.f["after"], env), "within": subst(n.f["within"], env),
+			"branch": br, "line": n.line, "group": group}
+		merge := func(extra Step) Step {
+			s := Step{}
+			for k, v := range common {
+				s[k] = v
+			}
+			for k, v := range extra {
+				s[k] = v
+			}
+			return s
+		}
+		if n.t == "if" {
+			cond := subst(n.cond, env)
+			out.steps = append(out.steps, merge(Step{"what": "if " + sid + ": " + cond, "done": cond, "kind": "if",
+				"if_not": map[string]any{"kind": "stop", "n": 0, "text": "", "run": ""}, "confirm": "", "require": "", "do": "", "group": ""}))
+			unroll(n.then, suffix, env, []any{sid, "then"}, group, out)
+			unroll(n.other, suffix, env, []any{sid, "otherwise"}, group, out)
+			continue
+		}
+		do := subst(n.f["do"], env)
+		first := ""
+		if do != "" {
+			if ls := pySplitLines(do); len(ls) > 0 {
+				first = ls[0]
+			}
+		}
+		what := sid
+		if first != "" {
+			what += ": " + first
+		}
+		kind := "step"
+		if n.t == "recovery" {
+			kind = "recovery"
+		}
+		confirm := ""
+		if n.confirm || group != "" {
+			confirm = "yes"
+		}
+		out.steps = append(out.steps, merge(Step{"what": what, "done": subst(n.f["ensure"], env), "kind": kind,
+			"if_not": elseOf(subst(n.f["else"], env)), "confirm": confirm, "require": subst(n.f["require"], env), "do": do}))
+		if _, ok := n.f["else"]; n.t == "step" && !ok {
+			out.errs = append(out.errs, fmt.Sprintf("step %s: no else (fix <N> | rollback (…) | stop | run <recovery>)", sid))
+		}
+		if _, ok := n.f["ensure"]; n.t == "step" && !ok {
+			out.errs = append(out.errs, fmt.Sprintf("step %s: no ensure", sid))
+		}
+	}
+}
+
+func resolveAfter(out *unrolled) {
+	for _, s := range out.steps {
+		raw, _ := s["_after"].(string)
+		delete(s, "_after")
+		sfx := out.suffix[s["num"].(string)]
+		after := []any{}
+		for _, r := range strings.Split(raw, ",") {
+			if r = asciiTrim(r); r == "" {
+				continue
+			}
+			if _, ok := out.suffix[r+sfx]; ok && sfx != "" {
+				after = append(after, r+sfx)
+			} else if ids, ok := out.base[r]; ok {
+				for _, id := range ids {
+					after = append(after, id)
+				}
+			} else {
+				after = append(after, r)
+			}
+		}
+		if br, ok := s["branch"].([]any); ok && len(br) > 0 {
+			found := false
+			for _, a := range after {
+				found = found || a == br[0]
+			}
+			if !found {
+				after = append(after, br[0])
+			}
+		}
+		s["after"] = after
+	}
+}
+
+func parseBlockSteps(text string) ([]Step, []string, []string) {
+	lines, errs := blockLines(text)
+	p := &blockParser{L: lines}
+	first := 0
+	if len(lines) > 0 {
+		first = lines[0].indent
+	}
+	nodes := p.body(first)
+	errs = append(errs, p.errs...)
+	out := &unrolled{base: map[string][]string{}, suffix: map[string]string{}}
+	unroll(nodes, "", map[string]string{}, nil, "", out)
+	resolveAfter(out)
+	var noreturn []string
+	for _, nr := range out.noreturn {
+		if _, ok := out.suffix[nr[0]+nr[1]]; nr[1] != "" && ok {
+			noreturn = append(noreturn, nr[0]+nr[1])
+		} else if ids, ok := out.base[nr[0]]; ok {
+			noreturn = append(noreturn, ids...)
+		} else {
+			noreturn = append(noreturn, nr[0])
+		}
+	}
+	count := map[string]int{}
+	for _, s := range out.steps {
+		count[s["num"].(string)]++
+	}
+	var dups []string
+	for id, c := range count {
+		if c > 1 {
+			dups = append(dups, id)
+		}
+	}
+	sort.Strings(dups)
+	for _, id := range dups {
+		errs = append(errs, id+": the id repeats")
+	}
+	errs = append(errs, out.errs...)
+	if len(out.steps) == 0 {
+		errs = append(errs, "the ```plan block has no steps")
+	}
+	if len(errs) > 0 {
+		return nil, nil, errs
+	}
+	return out.steps, noreturn, nil
+}
+
+func proposalProblems(text string) []string {
+	lines := pySplitLines(text)
+	start := -1
+	for i, l := range lines {
+		if reProposal.MatchString(l) {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		return []string{"no '## Proposal' section (Why, What changes, What does not change, Risks, Rollback)"}
+	}
+	var body []string
+	for _, l := range lines[start+1:] {
+		if reH2.MatchString(l) || reFence.MatchString(l) {
+			break
+		}
+		body = append(body, l)
+	}
+	sec := strings.Join(body, "\n")
+	out := []string{}
+	for _, label := range proposal {
+		if !regexp.MustCompile(`\*\*` + regexp.QuoteMeta(label) + `[.:]?\*\*[.:]?\s*\S`).MatchString(sec) {
+			out = append(out, "proposal: no "+label)
+		}
+	}
+	return out
+}

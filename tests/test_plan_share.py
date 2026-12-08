@@ -7,7 +7,7 @@ import json
 import os
 import subprocess
 
-from aipb import plan_source
+from aipb import plan_share, plan_source
 from aipb import plan_store as ps
 from test_plan import PlanWorld, pb
 from test_plan_blocks_run import CONCEPT, README, VALUES
@@ -55,6 +55,56 @@ class Share(PlanWorld):
         self.assertEqual(files["concept"]["path"], "work-plans/move/plan.md")
         self.assertEqual(files["values"]["path"], "work-plans/move/runs/20261130-1900_app-to-b/values.env")
         self.assertFalse(any(os.path.isabs(f["path"]) for f in body["files"]))
+
+    def test_the_text_sent_is_the_one_the_server_builds_from_the_files_sent(self):
+        body, why = plan_share.payload("app-to-b")
+        self.assertIsNotNone(body, why)
+        by_key = {f["key"]: base64.b64decode(f["data"]).decode() for f in body["files"]}
+        incl = {f["path"]: by_key[f["key"]] for f in body["files"] if f["key"].startswith("include:")}
+        text, problems = plan_source.assemble(by_key["concept"], by_key["values"], incl, "app-to-b")
+        self.assertEqual((body["text"], problems), (text, []))
+
+    def test_a_crlf_checkout_sends_the_text_of_the_bytes_it_sends(self):
+        for p in (os.path.join(self.dir, "plan.md"), self.case + "/values.env"):
+            self.write(p, self.read(p).replace("\n", "\r\n"))
+        body, why = plan_share.payload("app-to-b")
+        self.assertIsNotNone(body, why)
+        self.assertNotIn("\r", body["text"])
+        files = {f["key"]: base64.b64decode(f["data"]).decode() for f in body["files"]}
+        self.assertNotIn("\r", files["concept"])
+        self.assertEqual(body["text"], plan_source.assemble(files["concept"], files["values"], {}, "app-to-b")[0])
+
+    def test_a_playbook_of_only_plan_md_shares_the_plan_as_its_own_key(self):
+        self.aimost(api=CREATED)
+        rc, _, err = pb("share", "delivery")
+        self.assertEqual(rc, 0, err)
+        body = json.loads(self.api_calls()[0]["body"])
+        (f,) = body["files"]
+        self.assertEqual((f["key"], f["path"], f["exec"]), ("plan", "plan.md", False))
+        self.assertEqual(base64.b64decode(f["data"]).decode(), body["text"])
+        self.assertEqual(f["sha256"], hashlib.sha256(body["text"].encode()).hexdigest())
+        self.assertEqual(plan_source.digest_of_entries([{k: f[k] for k in ("key", "path", "exec", "sha256")}]), ps.digest("delivery", body["text"]))
+
+    def test_a_plain_plan_with_crlf_sends_the_text_of_the_bytes_it_digests(self):
+        ps.write("crlf-plan", ps.read("delivery")[0].replace("\n", "\r\n"))
+        body, why = plan_share.payload("crlf-plan")
+        self.assertIsNotNone(body, why)
+        (f,) = body["files"]
+        self.assertNotIn("\r", body["text"])
+        self.assertEqual(base64.b64decode(f["data"]).decode(), body["text"])
+        self.assertEqual(plan_source.digest_of_entries([{k: f[k] for k in ("key", "path", "exec", "sha256")}]),
+                         ps.digest("crlf-plan", ps.read("crlf-plan")[0]))
+
+    def test_an_include_the_server_could_not_find_is_refused_before_any_call(self):
+        # named by an absolute path, the include is found here but the server looks it up by its path from the repository root
+        frag = os.path.join(self.repo, "shared", "frag.md")
+        self.write(frag, "# the fragment\n")
+        self.write(os.path.join(self.dir, "plan.md"), CONCEPT + "# include: " + frag + "\n")
+        self.aimost(api=CREATED)
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("the server would build another text", err)
+        self.assertEqual(self.api_calls(), [])
 
     def test_the_executable_bit_travels(self):
         os.chmod(self.script, 0o755)
@@ -172,14 +222,6 @@ class Share(PlanWorld):
         self.assertEqual(rc, 1)
         self.assertIn("at most 10", err)
         self.assertEqual(self.api_calls(), [])
-
-    def test_a_plain_playbook_shares_its_text_with_no_files(self):
-        self.aimost(api=CREATED)
-        rc, out, err = pb("share", "delivery")
-        self.assertEqual(rc, 0, err)
-        body = json.loads(self.api_calls()[0]["body"])
-        self.assertEqual(body["files"], [])
-        self.assertEqual(body["text"], ps.read("delivery")[0])
 
     def test_a_playbook_that_does_not_exist_or_has_a_bad_name(self):
         self.aimost(api=CREATED)

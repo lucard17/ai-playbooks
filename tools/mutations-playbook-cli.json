@@ -49,8 +49,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if p.returncode != 0:\n        return _fail(\"not agreed (%s)\"",
-  "new": "    if False:\n        return _fail(\"not agreed (%s)\"",
+  "old": "        return _fail(\"not agreed (declined%s)\" % ((\" by \" + by) if by else \"\"))",
+  "new": "        return 0",
   "why": "a declined chat agreement counts"
  },
  {
@@ -139,8 +139,8 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "([\"--timeout\", \"%d\" % timeout] if timeout else [])",
-  "new": "([\"--timeout\", \"60\"] if timeout else [])",
+  "old": "args = [\"confirm\", \"--spec\", \"-\"] + ([\"--timeout\", \"%d\" % timeout] if timeout else [])",
+  "new": "args = [\"confirm\", \"--spec\", \"-\"] + ([\"--timeout\", \"60\"] if timeout else [])",
   "why": "the person's wait is capped at a minute"
  },
  {
@@ -151,14 +151,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "person_ok(cfg, name, str(s[\"num\"]), \"chat\", _person(cfg))",
-  "new": "person_ok(cfg, name, str(s[\"num\"]), \"terminal\", _person(cfg))",
+  "old": "person_ok(cfg, name, str(s[\"num\"]), \"chat\", by)",
+  "new": "person_ok(cfg, name, str(s[\"num\"]), \"terminal\", by)",
   "why": "a chat ok is recorded as a terminal one"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if press == \"no\" and not cond:\n        return _fail(\"step %s declined",
-  "new": "    if False:\n        return _fail(\"step %s declined",
+  "old": "    if press == \"no\" and not cond:\n        ok, msg = person_cannot(",
+  "new": "    if False:\n        ok, msg = person_cannot(",
   "why": "a declined step is marked done"
  },
  {
@@ -199,14 +199,20 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    return float((cfg.get(\"playbook\") or {}).get(\"ask_timeout\") or 3600)",
-  "new": "    return 3600.0",
-  "why": "the configured ask timeout is not passed on"
- },
- {
-  "file": "src/aipb/plan.py",
   "old": "    if press == \"\" and (p.stderr or \"\").strip():",
   "new": "    if False:",
   "why": "a refused ask is reported as no answer"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "st[\"v1\"] = True",
+  "new": "pass",
+  "why": "an agreement of digest v1 reads as a change"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "st[\"agreed\"].get(\"sha\") == plan_store.v1_digest(name, text)",
+  "new": "True",
+  "why": "every changed plan reads as agreed under digest v1"
  }
 ]

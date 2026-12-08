@@ -24,7 +24,7 @@ class PersonPress(PlanWorld):
         self.seed_thread()
 
     def seed_thread(self):
-        ps.append("delivery", {"ev": "thread", "root": ROOT, "sha": pf.sha(ps.read("delivery")[0])})
+        ps.append("delivery", {"ev": "thread", "root": ROOT, "sha": ps.digest("delivery", ps.read("delivery")[0])})
 
     def two_people(self):
         self.config({"playbook": {"people": ["alice", "bob"]}}, user=True)
@@ -47,7 +47,7 @@ class PersonPress(PlanWorld):
 
     def test_a_thread_is_created_when_there_is_none(self):
         ps.write("lone", PERSON_IF)
-        ps.append("lone", {"ev": "approve", "by": "alice", "via": "terminal", "sha": pf.sha(PERSON_IF)})
+        ps.append("lone", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("lone", PERSON_IF)})
         self.as_("builder")
         pb("start", "lone", "pre"); pb("done", "lone", "pre", "--proof", "ls 0")
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
@@ -58,7 +58,7 @@ class PersonPress(PlanWorld):
 
     def test_no_thread_is_a_refusal_and_no_card(self):
         ps.write("lone", PERSON_IF)
-        ps.append("lone", {"ev": "approve", "by": "alice", "via": "terminal", "sha": pf.sha(PERSON_IF)})
+        ps.append("lone", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("lone", PERSON_IF)})
         self.as_("builder")
         pb("start", "lone", "pre"); pb("done", "lone", "pre", "--proof", "ls 0")
         self.aimost(1)  # the thread cannot be posted
@@ -184,10 +184,10 @@ class PersonPressCondition(PlanWorld):
         super().setUp()
         self.config({"playbook": {"people": ["alice", "bob"]}}, user=True)
         ps.write("ifs", PERSON_IF)
-        ps.append("ifs", {"ev": "approve", "by": "alice", "via": "terminal", "sha": pf.sha(PERSON_IF)})
+        ps.append("ifs", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("ifs", PERSON_IF)})
         self.as_("builder")
         pb("start", "ifs", "pre"); pb("done", "ifs", "pre", "--proof", "ls 0")
-        ps.append("ifs", {"ev": "thread", "root": ROOT, "sha": pf.sha(PERSON_IF)})
+        ps.append("ifs", {"ev": "thread", "root": ROOT, "sha": ps.digest("ifs", PERSON_IF)})
 
     def decided(self):
         return [r for r in ps.journal("ifs") if r.get("ev") == "decide"]

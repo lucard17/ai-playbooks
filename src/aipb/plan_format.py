@@ -11,8 +11,9 @@
 from __future__ import annotations
 
 import hashlib
-import re
 from typing import Dict, Iterable, List, Optional, Tuple
+
+from . import ascii_re as re
 
 COLUMNS = ["#", "Step", "Who", "After", "Done when", "If not"]
 # optional columns, after the six, in any order: Within — how long a step may run (30m, 2h, 1d; the curator is told when
@@ -23,9 +24,9 @@ DURATION = re.compile(r"^(\d+)\s*([mhd])$")
 
 
 def seconds(text: str) -> Optional[int]:
-    m = DURATION.match((text or "").strip())
+    m = DURATION.match(re.strip((text or "")))
     return int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400}[m.group(2)] if m else None
-IF_NOT = re.compile(r"^(fix\s+(\d+)|rollback|stop)\s*(?::\s*(.*))?$", re.I)
+IF_NOT = re.compile(r"^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$", re.I)
 CHECKABLE = re.compile(r"\d|https?://|`[^`]+`")
 UNCHECKABLE = "step %s: 'Done when' cannot be checked — give a number, a link, a command or a state"
 
@@ -36,13 +37,13 @@ def sha(text: str) -> str:
 
 def _cells(line: str) -> List[str]:
     """Cells of a table row; `\\|` is a pipe inside a cell."""
-    body = line.strip()
+    body = re.strip(line)
     if body.startswith("|"):
         body = body[1:]
     if body.endswith("|") and not body.endswith("\\|"):
         body = body[:-1]
     parts = re.split(r"(?<!\\)\|", body)
-    return [p.strip().replace("\\|", "|") for p in parts]
+    return [re.strip(p).replace("\\|", "|") for p in parts]
 
 
 def parse(text: str) -> Tuple[Optional[dict], List[str]]:
@@ -56,13 +57,13 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     for l in lines:
         m = re.match(r"^Approvers:\s*(.+?)\s*$", l)
         if m and not approvers:
-            approvers = list(dict.fromkeys(x.strip() for x in m.group(1).split(",") if x.strip()))
+            approvers = list(dict.fromkeys(re.strip(x) for x in m.group(1).split(",") if re.strip(x)))
         m = re.match(r"^Actors:\s*(.+?)\s*$", l)
         if m and not modes:
             for part in m.group(1).split(","):
-                k, _, v = part.strip().partition("=")
-                if k.strip():
-                    modes[k.strip()] = v.strip()
+                k, _, v = re.strip(part).partition("=")
+                if re.strip(k):
+                    modes[re.strip(k)] = re.strip(v)
         m = re.match(r"^Curator:\s*(\S+)\s*$", l)
         if m and not curator:
             curator = m.group(1)
@@ -87,7 +88,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
                 "proposal": plan_blocks.proposal_problems(text)}, []
     head = None
     for i, l in enumerate(lines):
-        cells = _cells(l) if l.strip().startswith("|") else []
+        cells = _cells(l) if re.strip(l).startswith("|") else []
         if cells[:len(COLUMNS)] == COLUMNS and all(x in OPTIONAL for x in cells[len(COLUMNS):]) and len(
                 set(cells[len(COLUMNS):])) == len(cells) - len(COLUMNS):
             head = i
@@ -99,34 +100,34 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         return None, errors
     steps = []
     for l in lines[head + 2:]:
-        if not l.strip().startswith("|"):
+        if not re.strip(l).startswith("|"):
             break
         c = _cells(l)
         if len(c) != width:
-            errors.append("a row with %d cells instead of %d: %s" % (len(c), width, l.strip()))
+            errors.append("a row with %d cells instead of %d: %s" % (len(c), width, re.strip(l)))
             continue
         try:
-            num = int(c[0])
+            num = re.to_int(c[0])
         except ValueError:
             errors.append("step number is not a number: %r" % c[0])
             continue
         after, bad = [], False
-        for a in [x.strip() for x in c[3].split(",") if x.strip()]:
+        for a in [re.strip(x) for x in c[3].split(",") if re.strip(x)]:
             try:
-                after.append(int(a))
+                after.append(re.to_int(a))
             except ValueError:
                 errors.append("step %d: After %r is not a step number" % (num, a))
                 bad = True
         m = IF_NOT.match(c[5])
         if m:
-            kind = "fix" if m.group(2) else m.group(1).lower()
+            kind = "fix" if m.group(2) else re.lower(m.group(1))
             if_not = {"kind": kind, "n": int(m.group(2)) if m.group(2) else 0, "text": m.group(3) or ""}
         else:
             if_not = {"kind": "", "n": 0, "text": c[5]}
         if not bad:
             opt = dict(zip(extra, c[len(COLUMNS):]))
             steps.append({"num": num, "what": c[1], "who": c[2], "after": after, "done": c[4], "if_not": if_not,
-                          "within": opt.get("Within", ""), "confirm": opt.get("Confirm", "").lower(),
+                          "within": opt.get("Within", ""), "confirm": re.lower(opt.get("Confirm", "")),
                           "kind": "step", "branch": None, "group": ""})
     if not steps and head is not None:
         errors.append("the step table has no steps")
@@ -166,7 +167,7 @@ def checkable(done: str, words: Iterable[str]) -> bool:
 
 def performers(who: str) -> List[str]:
     """The names of a step's `who`: one name — as it is; `a, b` — the listed performers (any of them may do the step)."""
-    return [x.strip() for x in (who or "").split(",")] if "," in (who or "") else [who or ""]
+    return [re.strip(x) for x in (who or "").split(",")] if "," in (who or "") else [who or ""]
 
 
 def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterable[str]) -> List[str]:
@@ -204,7 +205,7 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
             if s["who"] not in people and not checkable(s["done"], words):
                 out.append("if %s%s: the condition cannot be checked — give a number, a link, a command or a state: %r"
                            % (n, " (line %d)" % s["line"] if s.get("line") else "", s["done"]))
-        elif not s["done"].strip() and plan.get("format") == "blocks":
+        elif not re.strip(s["done"]) and plan.get("format") == "blocks":
             pass  # "no ensure" is a parse error already
         elif not checkable(s["done"], words):
             out.append(UNCHECKABLE.replace("'Done when'", "'ensure'") % n + " (line %d): %r" % (s.get("line") or 0, s["done"])

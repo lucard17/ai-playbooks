@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"sort"
+	"strconv"
 	"sync"
 )
 
@@ -36,6 +37,35 @@ type Version struct {
 	Files     []FileRef `json:"files"`
 }
 
+// ErrStale is what AddAgreement returns when the version it is for is not the latest one any more.
+var ErrStale = errors.New("not the latest version")
+
+// ErrRecordUsed is what AddAgreement returns for an edge record that already gave an agreement: one record, one agreement.
+var ErrRecordUsed = errors.New("record already used")
+
+// ErrAlreadyAgreed is what AddAgreement returns when the version already has an agreement.
+var ErrAlreadyAgreed = errors.New("already agreed")
+
+// Agreement is the person's agreement to one version of a playbook, with the proof it stands on: the edge's press record and the
+// card it names. Entries are the files the agreement is of (key, path, executable bit, sha256), which a client compares with its
+// checkout. An agreement ends when a later version is shared; it is never edited otherwise.
+type Agreement struct {
+	Playbook     string    `json:"playbook"`
+	Version      int       `json:"version"`
+	Digest       string    `json:"digest"`
+	Entries      []FileRef `json:"entries"`
+	TextSHA      string    `json:"text_sha"`
+	AgreedBy     string    `json:"agreed_by"`      // the id of the account that pressed
+	AgreedByName string    `json:"agreed_by_name"` // its login, as read when the agreement was taken
+	AgreedAt     int64     `json:"agreed_at"`
+	Via          string    `json:"via"`
+	Record       string    `json:"record"`
+	Card         string    `json:"card"`
+	Requester    string    `json:"requester"`
+	EndedAt      int64     `json:"ended_at,omitempty"`
+	EndedWhy     string    `json:"ended_why,omitempty"`
+}
+
 // Store is everything the plugin needs from storage. The production implementation is SQL on the plugin API's database
 // handle; the plugin key-value store is the fallback. Contents are kept once per sha256.
 type Store interface {
@@ -56,6 +86,12 @@ type Store interface {
 	// Versions lists the versions of a playbook, oldest first.
 	Versions(playbook string) ([]Version, error)
 	Playbooks() ([]string, error)
+	// AddAgreement stores a as the agreement of its version in one step with the checks that must not race: the version is the
+	// latest (ErrStale), the version has no agreement yet (ErrAlreadyAgreed) and the record gave none before, for any playbook
+	// (ErrRecordUsed).
+	AddAgreement(a Agreement) error
+	// Agreements lists the agreements of a playbook, oldest first, the ended ones too.
+	Agreements(playbook string) ([]Agreement, error)
 }
 
 func sortedFiles(files []FileRef) []FileRef {
@@ -84,11 +120,12 @@ type MemoryStore struct {
 	blobs    map[string][]byte
 	versions map[string][]Version
 	owners   map[string]string
+	agreed   map[string][]Agreement
 }
 
 // NewMemoryStore returns an empty MemoryStore.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{blobs: map[string][]byte{}, versions: map[string][]Version{}, owners: map[string]string{}}
+	return &MemoryStore{blobs: map[string][]byte{}, versions: map[string][]Version{}, owners: map[string]string{}, agreed: map[string][]Agreement{}}
 }
 
 func (m *MemoryStore) PutBlob(sha string, data []byte) error {
@@ -147,7 +184,41 @@ func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, b
 	v.N = len(vs) + 1
 	m.versions[v.Playbook] = append(vs, v)
 	m.owners[v.Playbook] = owner
+	for i := range m.agreed[v.Playbook] { // a new version ends the agreement of the earlier one
+		if a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 {
+			a.EndedAt, a.EndedWhy = v.SharedAt, "version "+strconv.Itoa(v.N)+" was shared"
+		}
+	}
 	return v.N, true, nil
+}
+
+func (m *MemoryStore) AddAgreement(a Agreement) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.versions[a.Playbook]) != a.Version {
+		return ErrStale
+	}
+	for _, list := range m.agreed {
+		for _, x := range list {
+			if x.Record == a.Record {
+				return ErrRecordUsed
+			}
+		}
+	}
+	for _, x := range m.agreed[a.Playbook] {
+		if x.Version == a.Version {
+			return ErrAlreadyAgreed
+		}
+	}
+	a.Entries = sortedFiles(a.Entries)
+	m.agreed[a.Playbook] = append(m.agreed[a.Playbook], a)
+	return nil
+}
+
+func (m *MemoryStore) Agreements(playbook string) ([]Agreement, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]Agreement(nil), m.agreed[playbook]...), nil
 }
 
 func (m *MemoryStore) Version(playbook string, n int) (Version, error) {

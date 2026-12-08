@@ -277,7 +277,7 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "ok = set(kept) == {\"plan.md\"} and plan_format.sha(kept[\"plan.md\"]) == sha",
+  "old": "ok = set(kept) == {\"plan.md\"} and plan_digest(kept[\"plan.md\"]) == sha",
   "new": "ok = True",
   "why": "a plan.md copy is not verified against the agreed digest"
  },
@@ -418,5 +418,11 @@
   "old": "_UNWRITTEN[name] = sha",
   "new": "pass",
   "why": "an announced digest that cannot be written is said every pass"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "plan_digest(kept[\"plan.md\"]) == sha",
+  "new": "plan_format.sha(kept[\"plan.md\"]) == sha",
+  "why": "the agreed copy of a lone plan.md is never found, so a changed plan shows no diff"
  }
 ]

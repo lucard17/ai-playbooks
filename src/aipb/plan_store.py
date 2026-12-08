@@ -10,6 +10,7 @@ are never rewritten.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -68,10 +69,27 @@ def locked(name: str):
 
 
 def digest(name: str, text: str) -> str:
-    """What the agreement is of: sha256 of plan.md, or for a concept + values pair the digest of both files."""
+    """What the agreement is of: for a concept + values pair the digest of its files, else the digest of plan.md as the
+    one file `plan` — the same digest a server computes from the copy it holds."""
     from . import plan_source
     src = source(name)
-    return plan_source.digest(src, plan_source.files(src)) if src else plan_format.sha(text)
+    if src:
+        return plan_source.digest(src, plan_source.files(src))
+    return plan_digest(text)
+
+
+def plan_digest(text: str) -> str:
+    """The digest of a playbook that is only a plan.md."""
+    from . import plan_source
+    return plan_source.digest_of_entries([{"key": plan_source.PLAN, "path": "plan.md",
+                                           "sha256": hashlib.sha256(plan_source.plan_blob(text)).hexdigest()}])
+
+
+def v1_digest(name: str, text: str) -> str:
+    """What an agreement made before digest v2 is of: the hash of the text, or for a concept + values pair the v1 digest of its files."""
+    from . import plan_source
+    src = source(name)
+    return plan_source.v1_digest(src, plan_source.files(src)) if src else plan_format.sha(text)
 
 
 def read(name: str) -> Tuple[Optional[str], Optional[dict], List[str]]:
@@ -136,7 +154,7 @@ def agreed_copy(name: str, sha: str, files: Optional[dict] = None) -> dict:
     if files:
         ok = all(isinstance(files.get(k), dict) and plan_format.sha(t) == files[k].get("sha") for k, t in kept.items())
     else:
-        ok = set(kept) == {"plan.md"} and plan_format.sha(kept["plan.md"]) == sha
+        ok = set(kept) == {"plan.md"} and plan_digest(kept["plan.md"]) == sha
     return kept if ok else {}
 
 

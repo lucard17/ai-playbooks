@@ -1,0 +1,221 @@
+[
+ {
+  "name": "pair",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Plan: t\n",
+    "sha256": "70cc91dd97ce952979d5d2c8f10c0c6f8d5a06faf1eff611275fc20483c2399a"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   }
+  ],
+  "digest": "94c07abd4438de07eed8ac3a7e75929214c7457f4b89f692cd3fca7877e26152"
+ },
+ {
+  "name": "case-with-everything",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Plan: t\n# include: shared/b.md\n# include: shared/a.md\n",
+    "sha256": "58fb5f1f87131b32cbcaa5d49b9d0b9f0184d7a1252d69d656f8243689f313ae"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "readme",
+    "path": "work-plans/move/runs/c1/README.md",
+    "text": "why\n",
+    "sha256": "7c870b5adf71a2547d8ddfadb1468d182a010024c239eed4ab3ad08ab14202e1"
+   },
+   {
+    "key": "include:shared/b.md",
+    "path": "shared/b.md",
+    "text": "b\n",
+    "sha256": "0263829989b6fd954f72baaf2fc64bc2e2f01d692d4de72986ea808f6e99813f"
+   },
+   {
+    "key": "include:shared/a.md",
+    "path": "shared/a.md",
+    "text": "a\n",
+    "sha256": "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+   },
+   {
+    "key": "file:scripts/move.sh",
+    "text": "#!/bin/sh\necho move\n",
+    "sha256": "c13da6c6d7224a7c7dedadde4e7572fb2c23fb959d9602208ddafee2a16acac1",
+    "exec": true
+   },
+   {
+    "key": "concept-file:lib/helper.sh",
+    "text": "echo help\n",
+    "sha256": "556ebc86e4e4485b370f3a442caba17e16fd91172e85598b6f935b8b278176cf"
+   }
+  ],
+  "digest": "913d9b49dcb5fc20f2009c2231f2c634970c7b462c22f347850e3ece517733ea"
+ },
+ {
+  "name": "input-order-does-not-matter",
+  "entries": [
+   {
+    "key": "concept-file:z.sh",
+    "text": "z\n",
+    "sha256": "c865f6c5ab8d1b0bcd383a5e1e3879d22681c96bf462c269b7581d523fbe70ab"
+   },
+   {
+    "key": "file:b.txt",
+    "text": "b\n",
+    "sha256": "0263829989b6fd954f72baaf2fc64bc2e2f01d692d4de72986ea808f6e99813f"
+   },
+   {
+    "key": "file:B.txt",
+    "text": "B\n",
+    "sha256": "c0cde77fa8fef97d476c10aad3d2d54fcc2f336140d073651c2dcccf1e379fd6"
+   },
+   {
+    "key": "file:é.txt",
+    "text": "e\n",
+    "sha256": "a2bbdb2de53523b8099b37013f251546f3d65dbe7a0774fa41af0a4176992fd4"
+   },
+   {
+    "key": "include:shared/b.md",
+    "path": "shared/b.md",
+    "text": "b\n",
+    "sha256": "0263829989b6fd954f72baaf2fc64bc2e2f01d692d4de72986ea808f6e99813f"
+   },
+   {
+    "key": "include:shared/a.md",
+    "path": "shared/a.md",
+    "text": "a\n",
+    "sha256": "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+   },
+   {
+    "key": "values",
+    "path": "v.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "readme",
+    "path": "r.md",
+    "text": "r\n",
+    "sha256": "8e54b0ca18020275e4aef1ca0eb5e197e066c065c1864817652a8a39c55402cd"
+   },
+   {
+    "key": "concept",
+    "path": "p.md",
+    "text": "c\n# include: shared/b.md\n# include: shared/a.md\n",
+    "sha256": "a7446818c0bdfd988fb5f2e49988f11bd2eda0ddf967544a6842d2f4b6f61683"
+   },
+   {
+    "key": "concept-file:a.sh",
+    "text": "a\n",
+    "sha256": "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+   }
+  ],
+  "digest": "5b6cf0335063b59b66f1a32211c4eab00e2d0e712cf2c29cdf19b4827ea10891"
+ },
+ {
+  "name": "crlf-reads-as-lf",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "p.md",
+    "text": "# Plan: t\r\nGoal: g\r\n",
+    "sha256": "41bd7b819724f7909f40af2b885d11decd2be4a3cdb304c72489c320e97de7bb"
+   },
+   {
+    "key": "values",
+    "path": "v.env",
+    "text": "A=1\r\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:s.sh",
+    "text": "echo\r\n",
+    "sha256": "86b0c5a1e2b73b08fd54c727f4458649ed9fe3ad1b6e8ac9460c070113509a1e",
+    "exec": true
+   }
+  ],
+  "digest": "509d2c822a8bd608a03307e48c241eebb91a58db89004fb1f822ad4934f2bfc0"
+ },
+ {
+  "name": "missing-file",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "p.md",
+    "text": "c\n",
+    "sha256": "a3a5e715f0cc574a73c3f9bebb6bc24f32ffd5b67b387244c2c909da779a1478"
+   },
+   {
+    "key": "values",
+    "path": "v.env",
+    "sha256": ""
+   },
+   {
+    "key": "file:gone.txt",
+    "sha256": ""
+   }
+  ],
+  "digest": "4924c412842117b37a1bfaaf34f741158ddadab1b09b8bcf05815aacb71ffe13"
+ },
+ {
+  "name": "binary-keeps-bytes",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "p.md",
+    "text": "c\n",
+    "sha256": "a3a5e715f0cc574a73c3f9bebb6bc24f32ffd5b67b387244c2c909da779a1478"
+   },
+   {
+    "key": "values",
+    "path": "v.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:blob.bin",
+    "sha256": "6f594a36ef06bd9c581ea8ae5430fd4809f7e629491a1061a137d7bf6e9e559d",
+    "note": "bytes 00 61 0d 0a 62 0d 0a, kept as they are"
+   }
+  ],
+  "digest": "cfeebec9e781b3ce5911361b14a5360c3bcb0e0ecc1ae4d95d22cfe98b62fb4a"
+ },
+ {
+  "name": "plan-only",
+  "entries": [
+   {
+    "key": "plan",
+    "path": "plan.md",
+    "text": "# Plan: t\nGoal: g\n",
+    "sha256": "41bd7b819724f7909f40af2b885d11decd2be4a3cdb304c72489c320e97de7bb"
+   }
+  ],
+  "digest": "7d04351ee0776833918b87d459fb5924f6c4f51ac69679d1092cf8e85254f57a"
+ },
+ {
+  "name": "plan-with-the-exec-bit-is-the-same-line",
+  "entries": [
+   {
+    "key": "plan",
+    "path": "plan.md",
+    "text": "# Plan: t\nGoal: g\n",
+    "sha256": "41bd7b819724f7909f40af2b885d11decd2be4a3cdb304c72489c320e97de7bb",
+    "exec": true
+   }
+  ],
+  "digest": "7d04351ee0776833918b87d459fb5924f6c4f51ac69679d1092cf8e85254f57a"
+ }
+]

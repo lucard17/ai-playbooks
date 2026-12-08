@@ -107,6 +107,8 @@ FAKE_AIMOST = textwrap.dedent('''\
             if isinstance(out, dict):
                 out = dict(out, answer="yes" if conf.get("rc", 0) == 0 else "no")
             print(out if isinstance(out, str) else json.dumps(out))
+        elif "--json" in args and conf.get("confirm_stdout"):
+            print(conf["confirm_stdout"])  # raw text, as it is
         elif "--json" not in args and conf.get("confirm_id"):
             print(conf["confirm_id"])
     if args[:2] == ["post", "--new-thread"]:

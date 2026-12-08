@@ -1,0 +1,206 @@
+[
+ {
+  "name": "values",
+  "plan": "app",
+  "concept": "# Plan: ${WHAT}\nGoal: move ${OLD} to ${NEW}\n",
+  "values": "WHAT=move\nOLD=host-a\nNEW=host-b\n",
+  "includes": {},
+  "text": "# Plan: move\nGoal: move host-a to host-b\n",
+  "ok": true
+ },
+ {
+  "name": "builtin-plan-name",
+  "plan": "app-to-b",
+  "concept": "# Plan: t\nGoal: agree ${PLAN}\n",
+  "values": "",
+  "includes": {},
+  "text": "# Plan: t\nGoal: agree app-to-b\n",
+  "ok": true
+ },
+ {
+  "name": "quotes-comments-blank-lines-crlf",
+  "plan": "app",
+  "concept": "A ${A}\nB ${B}\nC ${C}\n",
+  "values": "# comment\n\r\nA=\"x y\"\r\nB='1'\r\n  C = 3  \r\n",
+  "includes": {},
+  "text": "A x y\nB 1\nC 3\n",
+  "ok": true
+ },
+ {
+  "name": "include",
+  "plan": "app",
+  "concept": "# Plan: t\n# include: shared/a.md\nGoal: g\n",
+  "values": "X=1\n",
+  "includes": {
+   "shared/a.md": "A ${X}\nline\n"
+  },
+  "text": "# Plan: t\nA 1\nline\n\nGoal: g\n",
+  "ok": true
+ },
+ {
+  "name": "include-path-is-cleaned",
+  "plan": "app",
+  "concept": "# include: ./shared/../shared/a.md\n",
+  "values": "",
+  "includes": {
+   "shared/a.md": "A\n\n\n"
+  },
+  "text": "A\n",
+  "ok": true
+ },
+ {
+  "name": "include-directive-in-an-include-is-dropped-and-refused",
+  "plan": "app",
+  "concept": "# include: a.md\n",
+  "values": "",
+  "includes": {
+   "a.md": "# include: b.md\nx\n"
+  },
+  "text": "\nx\n",
+  "ok": false
+ },
+ {
+  "name": "missing-include-keeps-its-line",
+  "plan": "app",
+  "concept": "# include: gone.md\nGoal: g\n",
+  "values": "",
+  "includes": {},
+  "text": "# include: gone.md\nGoal: g\n",
+  "ok": true
+ },
+ {
+  "name": "literal-dollar",
+  "plan": "app",
+  "concept": "echo $${HOME} and ${X}\n",
+  "values": "X=1\n",
+  "includes": {},
+  "text": "echo ${HOME} and 1\n",
+  "ok": true
+ },
+ {
+  "name": "unknown-name-stays-and-is-refused",
+  "plan": "app",
+  "concept": "a ${NOPE}\n",
+  "values": "",
+  "includes": {},
+  "text": "a ${NOPE}\n",
+  "ok": false
+ },
+ {
+  "name": "unused-value-is-refused",
+  "plan": "app",
+  "concept": "a\n",
+  "values": "X=1\n",
+  "includes": {},
+  "text": "a\n",
+  "ok": false
+ },
+ {
+  "name": "bad-values-line-is-refused",
+  "plan": "app",
+  "concept": "a\n",
+  "values": "nonsense\n",
+  "includes": {},
+  "text": "a\n",
+  "ok": false
+ },
+ {
+  "name": "value-given-twice-is-refused",
+  "plan": "app",
+  "concept": "a ${X}\n",
+  "values": "X=1\nX=2\n",
+  "includes": {},
+  "text": "a 2\n",
+  "ok": false
+ },
+ {
+  "name": "non-breaking-space-is-not-white-space",
+  "plan": "app",
+  "concept": "a ${X}\n",
+  "values": "X= v \n",
+  "includes": {},
+  "text": "a  v \n",
+  "ok": true
+ },
+ {
+  "name": "unit-separator-is-not-a-line-end-nor-white-space",
+  "plan": "app",
+  "concept": "a ${X}\n",
+  "values": "X=1\u001f\n",
+  "includes": {},
+  "text": "a 1\u001f\n",
+  "ok": true
+ },
+ {
+  "name": "unicode",
+  "plan": "app",
+  "concept": "# Plan: проверка\nGoal: ${G}\n",
+  "values": "G=naïve café ✓\n",
+  "includes": {},
+  "text": "# Plan: проверка\nGoal: naïve café ✓\n",
+  "ok": true
+ },
+ {
+  "name": "no-break-space-in-an-include-line-is-not-a-directive",
+  "plan": "app",
+  "concept": "# include: a.md\nGoal: g\n",
+  "values": "",
+  "includes": {
+   "a.md": "A\n"
+  },
+  "text": "# include: a.md\nGoal: g\n",
+  "ok": true
+ },
+ {
+  "name": "include-by-an-absolute-path-is-not-found",
+  "plan": "app",
+  "concept": "# include: /abs/a.md\n",
+  "values": "",
+  "includes": {
+   "a.md": "A\n"
+  },
+  "text": "# include: /abs/a.md\n",
+  "ok": true
+ },
+ {
+  "name": "vertical-tab-is-not-a-line-end",
+  "plan": "app",
+  "concept": "a ${A}\n",
+  "values": "A=1\u000bB=2\n",
+  "includes": {},
+  "text": "a 1\u000bB=2\n",
+  "ok": true
+ },
+ {
+  "name": "a-value-named-plan-is-refused-and-the-name-wins",
+  "plan": "app",
+  "concept": "a ${PLAN}\n",
+  "values": "PLAN=x\n",
+  "includes": {},
+  "text": "a app\n",
+  "ok": false
+ },
+ {
+  "plan": "app",
+  "values": "",
+  "ok": true,
+  "name": "include-by-a-double-slash-path-is-not-found",
+  "concept": "# include: //a.md\n",
+  "includes": {
+   "/a.md": "A\n",
+   "a.md": "B\n"
+  },
+  "text": "# include: //a.md\n"
+ },
+ {
+  "plan": "app",
+  "values": "",
+  "ok": true,
+  "name": "include-by-a-key-with-a-leading-slash-is-not-found",
+  "concept": "# include: /a.md\n",
+  "includes": {
+   "/a.md": "A\n"
+  },
+  "text": "# include: /a.md\n"
+ }
+]

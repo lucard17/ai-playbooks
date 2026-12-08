@@ -178,5 +178,59 @@
   "old": "if (!id) return \"\";",
   "new": "",
   "why": "an empty id is looked up"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "a.edge_set ? null : h(\"div\", {key: \"w\"",
+  "new": "true ? null : h(\"div\", {key: \"w\"",
+  "why": "the page does not say the edge account is unset"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "ag ? h(\"div\", {key: \"a\"",
+  "new": "false ? h(\"div\", {key: \"a\"",
+  "why": "the page does not show who agreed"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "a.ended ? h(\"div\", {key: \"e\"",
+  "new": "false ? h(\"div\", {key: \"e\"",
+  "why": "the page does not say an agreement ended"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "a.carried && a.carried.length ? h(",
+  "new": "false ? h(",
+  "why": "the page does not name the carried steps"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "a.changed && a.changed.length ? h(",
+  "new": "false ? h(",
+  "why": "the page does not name the changed steps"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "a press made through the Mattermost API with a person's token, and a session that holds Mattermost server admin. ",
+  "new": "nothing. ",
+  "why": "the page does not state the limits"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!p || typeof p !== \"object\" || !Array.isArray(p.steps)) return null;",
+  "new": "if (!p) return null;",
+  "why": "a plan that is not an object of steps is laid out"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(errors || []).map((e, i) => h(\"div\", {key: i, style: S.warn}, str(e)))",
+  "new": "[]",
+  "why": "the plugin's reasons for an unreadable plan are not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "h(\"pre\", {style: S.pre}, str(a.line))",
+  "new": "null",
+  "why": "the line the card must name is not shown"
  }
 ]

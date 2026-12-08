@@ -21,5 +21,40 @@ class ExpandedText(unittest.TestCase):
             self.assertEqual(plan_format.sha(text), v["sha256"], v["name"])
 
 
+class Assemble(unittest.TestCase):
+    """tests/vectors/assemble.json: the plan text the server builds from the stored copies of the concept, the values and the
+    includes (design.md, Decision 10) — the Go side runs the same cases (mattermost-plugin/server/assemble_test.go)."""
+
+    def test_vectors(self):
+        with open(os.path.join(ROOT, "tests", "vectors", "assemble.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 12)
+        self.assertTrue(any(not v["ok"] for v in vectors) and any(v["ok"] for v in vectors))
+        for v in vectors:
+            text, problems = plan_source.assemble(v["concept"], v["values"], v["includes"], v["plan"])
+            self.assertEqual(text, v["text"], v["name"])
+            self.assertEqual(not problems, v["ok"], v["name"])
+
+
+class PlanParse(unittest.TestCase):
+    """tests/vectors/plan-parse.json: the plan the tool reads from a text, and the fingerprint of each step — the plugin's Go
+    parser must give the same (mattermost-plugin/server/plan_parse_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_store
+        with open(os.path.join(ROOT, "tests", "vectors", "plan-parse.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 12)
+        self.assertTrue(any(v["plan"] is None for v in vectors) and any(v["plan"] for v in vectors))
+        for v in vectors:
+            plan, errors = plan_format.parse(v["text"])
+            self.assertEqual(errors, v["errors"], v["name"])
+            if v["plan"] is None:
+                self.assertIsNone(plan, v["name"])
+                continue
+            self.assertEqual(json.loads(json.dumps(plan)), v["plan"], v["name"])
+            self.assertEqual({str(s["num"]): plan_store.step_fp(s) for s in plan["steps"]}, v["fingerprints"], v["name"])
+
+
 if __name__ == "__main__":
     unittest.main()

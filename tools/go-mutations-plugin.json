@@ -148,5 +148,473 @@
   "old": "if o := p.botOwner(id); o != \"\" {",
   "new": "if o := p.botOwner(id); true {",
   "why": "every account stands for the person in its owner field, an empty one included"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tif edge == \"\" {\n\t\treturn none,",
+  "new": "\tif false {\n\t\treturn none,",
+  "why": "a person's act is taken while the edge account is unset"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "p.API == nil || p.botOwner(uid) == \"\"",
+  "new": "p.API == nil",
+  "why": "an agreement is taken from a person's own session"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tif !p.mayPublish(uid, owner) {\n\t\treturn none, refuse(http.StatusForbidden, \"%s\", notYours(name))",
+  "new": "\tif false {\n\t\treturn none, refuse(http.StatusForbidden, \"%s\", notYours(name))",
+  "why": "another person's bot carries an agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "err != nil || len(all) != n {",
+  "new": "err != nil || len(all) < 0 {",
+  "why": "an older version is agreed"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "rec == nil || rec.UserId != edge || rec.DeleteAt != 0",
+  "new": "rec == nil || rec.DeleteAt != 0",
+  "why": "a record that the edge did not write is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "rec == nil || rec.UserId != edge || rec.DeleteAt != 0",
+  "new": "rec == nil || rec.UserId != edge",
+  "why": "a deleted record is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": " || strProp(press, \"answer\") != \"yes\" {",
+  "new": " {",
+  "why": "a no is accepted as a yes"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "strProp(press, \"kind\") != \"confirm\" ||",
+  "new": "",
+  "why": "a record of another kind is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "card == nil || card.UserId != edge || card.DeleteAt != 0",
+  "new": "card == nil || card.DeleteAt != 0",
+  "why": "a card a bot drew is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "card == nil || card.UserId != edge || card.DeleteAt != 0",
+  "new": "card == nil || card.UserId != edge",
+  "why": "a deleted card is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": " || strProp(meta, \"kind\") != \"confirm\" {",
+  "new": " {",
+  "why": "a card that is not a confirmation is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "strProp(press, \"author\") != edge || ",
+  "new": "",
+  "why": "a record naming another author of the card is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "strProp(press, \"requester\") != requester || ",
+  "new": "",
+  "why": "a record naming another requester is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": " || strProp(press, \"id\") != strProp(meta, \"id\") {",
+  "new": " {",
+  "why": "a record of another confirmation than the card's is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if strProp(press, \"hash\") != cardHash(card.Message) {",
+  "new": "if false {",
+  "why": "an edited card is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "len(block) != 1 || block[0] != line",
+  "new": "len(block) != 1",
+  "why": "a record of another playbook, version or digest is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "len(block) != 1 || block[0] != line",
+  "new": "block[0] != line",
+  "why": "a block with more than the one line is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "p.botOwner(requester) == \"\" || !p.mayPublish(requester, owner)",
+  "new": "!p.mayPublish(requester, owner)",
+  "why": "a card a person asked for is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "p.botOwner(requester) == \"\" || !p.mayPublish(requester, owner)",
+  "new": "p.botOwner(requester) == \"\"",
+  "why": "a card another person's bot asked for is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": " || presser.IsBot || p.botOwner(presserID) != \"\" {",
+  "new": " || presser.IsBot {",
+  "why": "a press by a bot is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tif !approvers[strings.ToLower(presser.Username)] {",
+  "new": "\tif false {",
+  "why": "a person who is not an approver agrees"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "x.CreateAt <= rec.CreateAt",
+  "new": "false",
+  "why": "a no that came first does not stop the card"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "strProp(other, \"answer\") == \"no\" &&",
+  "new": "true &&",
+  "why": "any earlier press counts as a no"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "e == nil && who != nil && approvers[strings.ToLower(who.Username)] &&",
+  "new": "e == nil && who != nil &&",
+  "why": "a no of a stranger stops the card"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tif len(out) == 0 {\n\t\tif u, appErr",
+  "new": "\tif false {\n\t\tif u, appErr",
+  "why": "a playbook with no approvers line has nobody who may agree"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "m := outcomeRe.ReplaceAllString(strings.TrimRight(message, \" \\t\\r\\n\"), \"\")",
+  "new": "m := strings.TrimRight(message, \" \\t\\r\\n\")",
+  "why": "the outcome line the edge adds after a press counts as an edit"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if fp, ok := was[num]; ok && fp == Fingerprint(s) {",
+  "new": "if _, ok := was[num]; ok {",
+  "why": "a changed step is carried"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if len(m.versions[a.Playbook]) != a.Version {",
+  "new": "if false {",
+  "why": "an agreement of an older version is stored"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if x.Record == a.Record {",
+  "new": "if x.Record == \"\\x00\" {",
+  "why": "a record gives two agreements"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if x.Version == a.Version {",
+  "new": "if x.Version == -1 {",
+  "why": "a version is agreed twice"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 {",
+  "new": "a := &m.agreed[v.Playbook][i]; a.EndedAt == -1 {",
+  "why": "a new version does not end the agreement of the earlier one"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "const digestHead = \"digest v2\\n\"",
+  "new": "const digestHead = \"digest v1\\n\"",
+  "why": "the head of the digest is another"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "if f.Exec && sha != \"-\" && f.Key != planKey {",
+  "new": "if false {",
+  "why": "the executable bit is not in the digest"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "take(\"include:\" + path.Clean(m[1]))",
+  "new": "take(\"include:\" + path.Clean(m[1]) + \"x\")",
+  "why": "the includes are not in the order of the concept's lines"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "strings.HasPrefix(key, \"file:\") ||",
+  "new": "false ||",
+  "why": "a file: entry carries the path of its folder"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "(?i)^(fix\\s+(\\d{1,18})|rollback|stop)",
+  "new": "^(fix\\s+(\\d{1,18})|rollback|stop)",
+  "why": "If not is case sensitive"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\"confirm\": asciiLower(opt[\"Confirm\"])",
+  "new": "\"confirm\": opt[\"Confirm\"]",
+  "why": "Confirm is case sensitive"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "if x = asciiTrim(x); x != \"\" && !has(out, x) {",
+  "new": "if x = asciiTrim(x); x != \"\" {",
+  "why": "an approver listed twice stays twice"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "errs = append(errs, \"the ```plan block is not closed\")",
+  "new": "",
+  "why": "an unclosed plan block is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "grp = fmt.Sprintf(\"for:%d\", n.line)",
+  "new": "grp = \"for\"",
+  "why": "the confirm group of a loop is not told apart by line"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "out.noreturn = append(out.noreturn, [2]string{n.id, suffix})",
+  "new": "",
+  "why": "noreturn is ignored"
+ },
+ {
+  "file": "mattermost-plugin/server/fingerprint.go",
+  "old": "if r < 0x20 {",
+  "new": "if false {",
+  "why": "a control character is written raw in the fingerprinted text"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "u != nil && strings.EqualFold(u.Username, login) {\n\t\t\treturn p.edgeUID",
+  "new": "u != nil && strings.EqualFold(u.Username, u.Username) {\n\t\t\treturn p.edgeUID",
+  "why": "a remembered edge id is trusted after its account was made again"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if made != req.Text {",
+  "new": "if made != req.Text && false {",
+  "why": "a text the stored files do not make is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "plan, perrs := ParsePlan(req.Text); plan == nil {",
+  "new": "plan, perrs := ParsePlan(req.Text); false && plan == nil {",
+  "why": "a plan the server cannot parse is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tif !cardNamesPlaybook(card.Message, name, n, asker.Username) {",
+  "new": "\tif false {",
+  "why": "a card whose title names another playbook is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if plan, perrs := ParsePlan(v.Text); plan == nil {",
+  "new": "if plan, perrs := ParsePlan(v.Text); false && plan == nil {",
+  "why": "an agreement to a plan the server cannot parse is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "} else if set && !ids[presserID] {",
+  "new": "} else if false && set && !ids[presserID] {",
+  "why": "a person outside Confirmers agrees"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if appErr != nil || u == nil || !strings.EqualFold(u.Username, l) {",
+  "new": "if false && (appErr != nil || u == nil || !strings.EqualFold(u.Username, l)) {",
+  "why": "an unknown login in Confirmers reads as no one"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "strings.HasPrefix(rest, cardTitle(name, version))",
+  "new": "strings.HasPrefix(rest, \"\")",
+  "why": "the title of the card is not compared"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "s := asciiTrim(line)",
+  "new": "s := strings.TrimSpace(line)",
+  "why": "a value line is stripped of non-ASCII white space"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "vals[\"PLAN\"] = name",
+  "new": "vals[\"PLAN\"] = \"\"",
+  "why": "${PLAN} is empty in the text the server builds"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "if _, set := vals[\"PLAN\"]; set {\n\t\tok2 = false // the name of the case is built in\n\t}",
+  "new": "",
+  "why": "a value named PLAN is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "b, found := includes[path.Clean(rel)]",
+  "new": "b, found := includes[path.Base(rel)]",
+  "why": "an include is looked up by its file name only"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "if _, c := files[\"concept\"]; c {",
+  "new": "if false {",
+  "why": "a plan and a concept in one share are both taken"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "asciiLower(opt[\"Confirm\"])",
+  "new": "strings.ToLower(opt[\"Confirm\"])",
+  "why": "Confirm is lower-cased as Unicode"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "m != nil && isASCII(m[1])",
+  "new": "m != nil",
+  "why": "a long s makes a stop"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "parts = append(parts, body[from:i])\n\t\t\tfrom = i + 1",
+  "new": "parts = append(parts, body[from:i])\n\t\t\tfrom = i",
+  "why": "a cell keeps the pipe that ended the one before"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "body := asciiTrim(line)",
+  "new": "body := strings.TrimSpace(line)",
+  "why": "a row is stripped of non-ASCII white space"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "return key == planKey || strings.HasPrefix(key, \"file:\")",
+  "new": "return strings.HasPrefix(key, \"file:\")",
+  "why": "a lone plan.md digests with a path"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "return withState.SQLState() == \"23505\"",
+  "new": "return true",
+  "why": "every driver error reads as a unique violation"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "strings.Contains(msg, \"23505\") ||",
+  "new": "",
+  "why": "an error of the text only is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if !ok || requesterLogin == \"\" ||",
+  "new": "if !ok ||",
+  "why": "a card without the asking bot's login is read"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tif head != asks {",
+  "new": "\tif false {",
+  "why": "the edge's first line is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if len(w) < 2 || w[0] != '@' || strings.ContainsAny(w, \"\\n\\r\") {",
+  "new": "if _ = w; false {",
+  "why": "anything may stand before the asking bot in the first line"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if appErr != nil && appErr.StatusCode != http.StatusNotFound {",
+  "new": "if false {",
+  "why": "a failing lookup reads as an unknown login"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\tif !cardNamesPlaybook(card.Message, name, n, asker.Username) {",
+  "new": "\tif false {",
+  "why": "the title of the card is not checked"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "func capped(n, limit int) bool { return limit >= 0 && n > limit }",
+  "new": "func capped(n, limit int) bool { return false }",
+  "why": "an assembly is not stopped at the cap"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "if strings.HasPrefix(rel, \"/\") {",
+  "new": "if false {",
+  "why": "an include named with a leading slash is found"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "const spliceCapFactor = 4",
+  "new": "const spliceCapFactor = 1",
+  "why": "a plan whose text shrinks when the values go in is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "size := func(s string) int { return len(s) - (len(litMark)-len(\"${\"))*strings.Count(s, litMark) }",
+  "new": "size := func(s string) int { return len(s) }",
+  "why": "the cap counts the marks of a literal as text"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if owner, err := p.store.Owner(name); err == nil && !p.mayPublish(uid, owner) {",
+  "new": "if owner, err := p.store.Owner(name); false && err == nil && !p.mayPublish(uid, owner) {",
+  "why": "an account that may not publish the name is only refused after its files are assembled"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tfor _, prefix := range []string{\"file:\", \"concept-file:\"} {",
+  "new": "\tfor _, prefix := range []string{} {",
+  "why": "a byte key with another path is stored"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if f.Key == planKey && f.Exec {",
+  "new": "if false {",
+  "why": "the plan file with the executable bit is stored"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": " && f.Key != planKey {",
+  "new": " {",
+  "why": "the plan's line carries an exec bit the tool does not write"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "strings.TrimLeft(raw, asciiWhite))]",
+  "new": "strings.TrimLeftFunc(raw, func(r rune) bool { return r == 0x1f || strings.ContainsRune(asciiWhite, r) }))]",
+  "why": "a unit separator before a tab hides the tab error"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\t\tif len(out) > 0 { // the tool reads the first line that names someone",
+  "new": "\t\t\tif true { // the tool reads the first line that names someone",
+  "why": "an Approvers line that names no one hides the next one"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\"curator\": p.Curator, \"approvers\": approvers,",
+  "new": "\"curator\": p.Curator,",
+  "why": "the plan's approvers are not part of what the vectors compare"
  }
 ]

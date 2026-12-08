@@ -377,7 +377,7 @@ class Case(PlanWorld):
         src = {"concept": "/c", "values": "/v"}
         shas = {"concept": "a", "values": "b"}
         from aipb import plan_format
-        self.assertEqual(plan_source.digest(src, shas), plan_format.sha("concept\t/c\ta\nvalues\t/v\tb\n"))
+        self.assertEqual(plan_source.digest(src, shas), plan_format.sha("digest v2\nconcept\t/c\ta\nvalues\t/v\tb\n"))
 
 
 class CaseFolder(Case):
@@ -435,6 +435,9 @@ class CaseFolder(Case):
         self.agree()
         with open(self.script, "wb") as f:
             f.write(b"echo a\n")
+        self.assertTrue(cli.load("app-to-b")[3]["current"], "digest v2: line ends are read as git reads them")
+        with open(self.script, "wb") as f:
+            f.write(b"echo b\n")
         self.assertFalse(cli.load("app-to-b")[3]["current"])
         with open(self.script, "wb") as f:
             f.write(b"\xff\xfe\x00bin")
@@ -445,8 +448,9 @@ class CaseFolder(Case):
         pb("new", "--case", self.case)
         src = ps.source("app-to-b")
         shas = plan_source.files(src)
-        base = "concept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n" % (
-            src["concept"], shas["concept"], src["values"], shas["values"], src["readme"], shas["readme"])
+        base = "digest v2\nconcept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n" % (
+            plan_source.repo_path(src["concept"]), shas["concept"], plan_source.repo_path(src["values"]), shas["values"],
+            plan_source.repo_path(src["readme"]), shas["readme"])
         want = plan_format.sha(base + "file:scripts/move.sh\t%s\n" % shas["file:scripts/move.sh"])
         self.assertEqual(plan_source.digest(src, shas), want)
 
@@ -459,8 +463,9 @@ class CaseFolder(Case):
         shas = plan_source.files(src)
         self.assertEqual(plan_source.keys(src), ("concept", "values", "readme"))
         self.assertEqual(cli.load("app-to-b")[2], plan_format.sha(
-            "concept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n" % (
-                src["concept"], shas["concept"], src["values"], shas["values"], src["readme"], shas["readme"])))
+            "digest v2\nconcept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n" % (
+                plan_source.repo_path(src["concept"]), shas["concept"], plan_source.repo_path(src["values"]), shas["values"],
+            plan_source.repo_path(src["readme"]), shas["readme"])))
 
     def test_check_refuses_a_symlink_and_too_many_files(self):
         pb("new", "--case", self.case)
@@ -645,8 +650,9 @@ class ConceptFolder(PlanWorld):
         shas = plan_source.files(src)
         self.assertEqual(plan_source.keys(src), ("concept", "values", "readme"))
         self.assertEqual(cli.load("app-to-b")[2], plan_format.sha(
-            "concept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n" % (
-                src["concept"], shas["concept"], src["values"], shas["values"], src["readme"], shas["readme"])))
+            "digest v2\nconcept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n" % (
+                plan_source.repo_path(src["concept"]), shas["concept"], plan_source.repo_path(src["values"]), shas["values"],
+            plan_source.repo_path(src["readme"]), shas["readme"])))
 
     def test_the_digest_entry_is_after_the_case_files_and_without_the_folder_path(self):
         from aipb import plan_format, plan_source
@@ -655,8 +661,9 @@ class ConceptFolder(PlanWorld):
         src = ps.source("app-to-b")
         shas = plan_source.files(src)
         self.assertEqual(plan_source.keys(src)[-2:], ("file:notes.txt", "concept-file:scripts/move.sh"))
-        base = "concept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n" % (
-            src["concept"], shas["concept"], src["values"], shas["values"], src["readme"], shas["readme"])
+        base = "digest v2\nconcept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n" % (
+            plan_source.repo_path(src["concept"]), shas["concept"], plan_source.repo_path(src["values"]), shas["values"],
+            plan_source.repo_path(src["readme"]), shas["readme"])
         want = plan_format.sha(base + "file:notes.txt\t%s\nconcept-file:scripts/move.sh\t%s\n" % (
             shas["file:notes.txt"], shas["concept-file:scripts/move.sh"]))
         self.assertEqual(plan_source.digest(src, shas), want)
@@ -1026,9 +1033,9 @@ class Include(PlanWorld):
         src = ps.source("app-plain")
         self.assertEqual(plan_source.keys(src), ("concept", "values", "readme"))  # no directive — no include keys
         shas = plan_source.files(src)
-        want = plan_format.sha("concept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n"
-                               % (src["concept"], shas["concept"], src["values"], shas["values"], src["readme"],
-                                  shas["readme"]))
+        want = plan_format.sha("digest v2\nconcept\t%s\t%s\nvalues\t%s\t%s\nreadme\t%s\t%s\n"
+                               % (plan_source.repo_path(src["concept"]), shas["concept"], plan_source.repo_path(src["values"]),
+                                  shas["values"], plan_source.repo_path(src["readme"]), shas["readme"]))
         self.assertEqual(cli.load("app-plain")[2], want)
 
     def test_a_fragment_named_after_the_agreement_is_new(self):

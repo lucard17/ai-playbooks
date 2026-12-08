@@ -38,11 +38,9 @@
         return NAME.test(n) ? n : "";
     }
 
-    // The structure the publisher sent (JSON text) as rows for the page; null when it is not usable. Only strings and numbers
-    // are taken, so a field of another shape cannot reach the page as an object.
-    function stepRows(structure) {
-        let p = null;
-        try { p = JSON.parse(structure); } catch (e) { return null; }
+    // The plan the plugin parsed from the text itself (`plan` of a version) as rows for the page; null when it is not usable. Only
+    // strings and numbers are taken, so a field of another shape cannot reach the page as an object.
+    function stepRows(p) {
         if (!p || typeof p !== "object" || !Array.isArray(p.steps)) return null;
         return {title: str(p.title), goal: str(p.goal), steps: p.steps.filter((s) => s && typeof s === "object").map((s) => ({
             num: str(s.num), who: str(s.who), what: str(s.what), after: Array.isArray(s.after) ? s.after.map(str).join(", ") : "",
@@ -111,9 +109,10 @@
 
     function Note(h, text, warn) { return h("div", {style: Object.assign({padding: 12}, warn ? S.warn : S.muted)}, text); }
 
-    function StepsView(h, rows, sharedBy) {
-        if (!rows) return Note(h, "The steps could not be laid out; the plan text below is complete.");
-        return h("div", {}, h("div", {style: S.muted}, "Steps as published by " + sharedBy),
+    function StepsView(h, rows, errors) {
+        if (!rows) return h("div", {}, Note(h, "The steps could not be read from the plan text; the text below is complete."),
+            (errors || []).map((e, i) => h("div", {key: i, style: S.warn}, str(e))));
+        return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the plan text"),
             rows.steps.length === 0 ? Note(h, "The plan has no steps.") : rows.steps.map((s, i) => h("div", {key: i, style: S.box},
                 h("div", {}, h("strong", {}, "Step " + s.num), " — ", s.what),
                 h("div", {style: S.muted}, "who: " + s.who + (s.after ? " · after: " + s.after : "") + (s.within ? " · within: " + s.within : "") + (s.confirm ? " · confirm: " + s.confirm : "")),
@@ -141,6 +140,29 @@
             h("span", {style: S.muted}, " · " + v.files + " file(s) · shared by " + v.shared_by + " · " + when(v.shared_at)))));
     }
 
+    // Where the playbook stands: agreed or not, by whom, and how to agree. It has no button — the person presses a card of ai-most's edge
+    // in the plan's thread; the page only shows what that card must say, so it can be compared.
+    function AgreementView(h, a) {
+        if (!a) return Note(h, "loading…");
+        const list = Array.isArray(a.approvers) ? a.approvers.map(str).join(", ") : "";
+        const ag = a.agreement;
+        return h("div", {}, [
+            ag ? h("div", {key: "a", style: S.box}, h("strong", {}, `Agreed to version ${str(ag.version)} by ${str(ag.agreed_by_name)}`),
+                    h("span", {style: S.muted}, ` · ${when(ag.agreed_at)} · digest ${str(ag.digest).slice(0, 12)}`))
+                : h("div", {key: "n", style: S.box}, h("strong", {}, "Not agreed"),
+                    h("div", {}, "To agree, a person on the approvers list presses ✅ on the playbook's agreement card in its thread in Mattermost, on any device. This page has no button: the plugin checks that press on the server itself."),
+                    h("div", {style: S.muted}, "The card must name exactly this line:"),
+                    h("pre", {style: S.pre}, str(a.line))),
+            a.ended ? h("div", {key: "e", style: S.muted}, `The agreement of version ${str(a.ended.version)} ended: ${str(a.ended.ended_why)}.`) : null,
+            a.carried && a.carried.length ? h("div", {key: "c", style: S.muted}, "Unchanged steps: " + a.carried.map(str).join(", ")) : null,
+            a.changed && a.changed.length ? h("div", {key: "x", style: S.muted}, "Changed or new steps: " + a.changed.map(str).join(", ")) : null,
+            h("div", {key: "p", style: S.muted}, "May agree: " + (list || "nobody listed")),
+            a.edge_set ? null : h("div", {key: "w", style: S.warn}, "The plugin setting EdgeAccount is not set: no person's act is taken until it names ai-most's edge account."),
+            h("div", {key: "l", style: S.muted}, "What this does not protect against: a press made through the Mattermost API with a person's token, and a session that holds Mattermost server admin. " +
+                "Where the chat and the agents run on one machine under one operating-system user, that is a conscious risk; the agreement is real on a separate chat server or with sandboxed agents."),
+        ]);
+    }
+
     function FileBody(h, view) {
         if (!view) return Note(h, "loading…");
         if (view.kind === "text") return h("pre", {style: S.pre}, view.text);
@@ -148,7 +170,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, stepRows, humanSize, fileView, when, StepsView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, stepRows, humanSize, fileView, when, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -223,6 +245,7 @@
         const n = pick || latest;
         const one = useGet(name && n ? `/playbooks/${encodeURIComponent(name)}/versions/${n}` : "");
         const cmp = from || (n > 1 ? n - 1 : 0);
+        const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
         const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
         if (!name) return box(Note(h, "This address names no playbook. Open one from the list in the side panel.", true));
@@ -235,10 +258,11 @@
             h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, name),
             h("div", {key: "m", style: S.muted}, v ? `Version ${v.n} · shared by ${account(v.shared_by)} · ${when(v.shared_at)}` : ""),
             one.error ? Note(h, one.error, true) : null,
+            agr.error ? Note(h, agr.error, true) : h("div", {key: "ag"}, h("h2", {style: S.h2}, "Agreement"), AgreementView(h, agr.data)),
             v ? [
                 readme ? h("div", {key: "r"}, h("h2", {style: S.h2}, "README"), h(FileBox, {name, n: v.n, f: readme, open0: true, key: v.n + "readme"})) : null,
                 h("h2", {key: "sh", style: S.h2}, "Steps"),
-                StepsView(h, stepRows(v.structure), account(v.shared_by)),
+                StepsView(h, stepRows(v.plan), v.plan_errors),
                 h("h2", {key: "th", style: S.h2}, "Plan text"),
                 h("pre", {key: "tx", style: S.pre}, v.text),
                 h("h2", {key: "fh", style: S.h2}, "Files"),

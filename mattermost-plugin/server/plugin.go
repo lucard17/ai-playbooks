@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/mattermost/mattermost/server/public/plugin"
 	"github.com/mattermost/mattermost/server/public/pluginapi"
@@ -16,6 +17,11 @@ type Plugin struct {
 
 	store Store
 	mux   *http.ServeMux
+
+	// the edge account's login as last resolved, and its id: the id is what the checks compare
+	edgeMu    sync.Mutex
+	edgeLogin string
+	edgeUID   string
 
 	// openStore opens the storage at activation; nil means the SQL store on the plugin API's database handle.
 	openStore func() (Store, error)

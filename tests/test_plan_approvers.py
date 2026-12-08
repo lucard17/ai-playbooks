@@ -32,7 +32,7 @@ class World(PlanWorld):
         ps.write("delivery", self.text)
 
     def thread(self, name="delivery"):
-        ps.append(name, {"ev": "thread", "root": ROOT, "sha": pf.sha(ps.read(name)[0])})
+        ps.append(name, {"ev": "thread", "root": ROOT, "sha": ps.digest(name, ps.read(name)[0])})
 
     def approvals(self):
         return [r for r in ps.journal("delivery") if r.get("ev") == "approve"]
