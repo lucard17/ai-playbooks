@@ -68,7 +68,7 @@ class Namespace(CardsWorld):
         self.aimost(0)
         self.card()
         data = plan_cards.cards("delivery")
-        self.assertTrue(all(c.get("pns") == os.readlink("/proc/self/ns/pid") for c in data.values()))
+        self.assertTrue(all(c.get("pns") == plan_cards._pns() for c in data.values()))
         for c in data.values():  # a pid that exists nowhere here, from a namespace that is not this one
             c.update(pid=2 ** 22 - 3, pstart="1", pns="pid:[4026539999]")
         with open(ps.path("delivery", "cards.json"), "w") as f:
