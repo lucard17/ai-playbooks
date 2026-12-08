@@ -31,7 +31,7 @@
         "display_name": "People whose press may agree",
         "type": "text",
         "default": "",
-        "help_text": "Logins, separated by commas. A press agrees only if the person is on this list and on the playbook's Approvers line (or is the owner of the name). Empty: no limit of the server's own, the Approvers line alone decides. A login the server does not know refuses every agreement until it is corrected."
+        "help_text": "Logins, separated by commas. A press agrees only if the person is on this list and on the playbook's Approvers line (when the playbook has no Approvers line, the owner of the name). Empty: no limit of the server's own, the Approvers line alone decides. A login the server does not know refuses every agreement until it is corrected."
       },
       {
         "key": "PropsPrefix",
