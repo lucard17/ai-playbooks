@@ -338,6 +338,12 @@ Like Decision 3, none of them protects against a session that holds Mattermost s
     The presses stay cards of the edge, shown inside the page of the run (decided 09.12): the page carries no button that decides (Decision 7 stands), because a press must not be forgeable with a token.
     To order those cards without a laptop the plugin's own bot must be allowed to ask for them; whether the edge accepts the plugin's bot as the requester, and how that fits Decisions 7 and 12 (the requester today is a bot that may publish the playbook), is the first question of the stage 3 spec.
 
+14. **A run is one execution of an agreed plan; a plan has many runs (decided 09.12, the owner: "one plan, many runs").** The agreed plan is the template (Decisions 7 and 8): the agreement is given once, on a version and its digest, and is not given again for each run.
+    A run is started by a person on the plan's `Approvers:` list or by an agreed autorun; it takes the values of its own case (which server, which host) and starts with the agreed version it was started on.
+    Each run has its own marks, proofs, clocks and journal, kept in the plugin's database; the page of a plan lists its runs and the page of a run reads who did what, when, with which proof and who pressed.
+    A new agreed version does not change a run that is under way: it finishes under the version it started on, and the next run uses the new one.
+    A plan that is shared while it is still run locally is not run twice: once a plan is shared, its runs are the plugin's (a local copy of the same name stops being a second source of marks).
+
 ## Open questions
 
 These are the owner's to decide; the design does not assume an answer.
