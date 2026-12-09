@@ -258,13 +258,22 @@ def set_mode(cfg: dict, role: str, mode: str) -> None:
         run(["inbox", "mode", role, mode], exe=exe)
 
 
+def plan_channel(cfg: dict) -> str:
+    """The channel the plans' threads open in (`playbook.channel`), "" — the bot's own place (a direct message to the person)."""
+    v = (cfg.get("playbook") or {}).get("channel")
+    return v.strip().lstrip("~") if isinstance(v, str) and re.fullmatch(r"\s*~?[a-z0-9][a-z0-9_-]*\s*", v) else ""
+
+
 def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30
          ) -> Optional[subprocess.CompletedProcess]:
-    """A chat post: into a thread, as a new thread, or as a direct message to the person."""
+    """A chat post: into a thread, as a new thread (in the plans' channel when one is set), or as a direct message to the
+    person."""
     exe = path(cfg)
     if not exe:
         return None
-    where = ["--new-thread"] if new_thread else ["--thread", thread] if thread else ["--channel", "dm"]
+    ch = plan_channel(cfg)
+    where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
+        else ["--thread", thread] if thread else ["--channel", "dm"]
     return run(["post"] + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
 
 

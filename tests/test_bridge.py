@@ -274,6 +274,15 @@ class Identity(PlanWorld):
         self.assertEqual(self.sent().splitlines(), ["post --thread t1 a", "post --channel dm b", "post --new-thread c"])
 
 
+    def test_a_new_thread_opens_in_the_plans_channel(self):
+        self.aimost(0)
+        bridge.post({"playbook": {"channel": "~playbooks"}}, "c", new_thread=True)
+        bridge.post({"playbook": {"channel": "playbooks"}}, "d", thread="t1")
+        bridge.post({"playbook": {"channel": "bad name; rm"}}, "e", new_thread=True)
+        self.assertEqual(self.sent().splitlines(),
+                         ["post --channel playbooks --new-thread c", "post --thread t1 d", "post --new-thread e"])
+
+
 class Surface(Isolated):
     def test_the_hook_answers_the_persons_command_only(self):
         import sys
