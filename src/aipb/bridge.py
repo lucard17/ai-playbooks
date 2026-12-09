@@ -52,7 +52,7 @@ import subprocess
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from . import state
+from . import form, state
 
 NOTES: List[str] = []  # one-line remarks (once per process each); the CLI prints the ones that matter to the person
 _noted: Dict[str, str] = {}
@@ -276,6 +276,7 @@ def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeo
     exe = path(cfg)
     if not exe:
         return None
+    text = form.conform(text)  # ai-most refuses a post out of form, and a refused plan post is lost
     ch = plan_channel(cfg) if new_thread else ""
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
         else ["--thread", thread] if thread else ["--channel", "dm"]
