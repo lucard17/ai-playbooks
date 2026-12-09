@@ -13,8 +13,8 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "[\"--new-thread\"] if new_thread else",
-  "new": "[\"--thread\", thread] if new_thread else",
+  "old": "else [\"--new-thread\"]) if new_thread",
+  "new": "else [\"--thread\", thread]) if new_thread",
   "why": "a new thread is not created"
  },
  {

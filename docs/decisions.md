@@ -175,6 +175,15 @@ Both lists must hold, so a bot that writes `Approvers:` into a plan cannot widen
 Not done: the plugin does not check that the card stands in the plan's thread, because the plugin does not know that thread (it is the tool's local record); an agreement still needs the edge's record of a press on a card of a bot that may publish the name.
 The plan text and the files are parsed and read as ASCII in both languages (`src/aipb/ascii_re.py`), and an agreement to a plan the server cannot parse is refused.
 
+## D27. The fixed phrases of chat can be Russian: `playbook.lang` — 2026-12-09
+
+People who read the cards and notices are not always readers of English.
+Decided: one table of phrases (`src/aipb/lang.py`, message id -> `en` / `ru`) and one function `say(cfg, id, *args)`; `playbook.lang` picks the language (`en` by default); an unknown language or a missing translation gives English, never an error.
+It covers what a person reads in chat: the agreement card, the person's step card, the go card, the changed-plan summary and diff lead-ins, reminders, the thread's first post and the hand-over notices.
+Not translated: commands, identifiers, paths, logins, the words of a plan's author, log lines, errors printed for the CLI user, and what ai-most itself says (the heads-up lines).
+The agreement card of a shared playbook stays English whatever the setting: the plugin on the server reads its title and checks the card's text against the one ai-most draws, so a translation there could make a valid press unrecognised.
+Russian card fields follow the same ai-most rules as English ones (`plan_cards.fit`); `tests/test_lang.py` runs them on Russian cards with long titles and goals.
+
 ## D28. The timer pass orders a person's step card itself, and a wrong press does not burn it — 2026-12-09
 
 A live run with two people showed two defects.

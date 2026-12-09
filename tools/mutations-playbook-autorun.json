@@ -276,9 +276,9 @@
   "why": "show: the agreement line does not say autorun"
  },
  {
-  "file": "src/aipb/plan_handover.py",
-  "old": "text = _one_line(\"playbook %s started by autorun (%s; %s)",
-  "new": "text = _one_line(\"playbook %s STARTED (%s; %s)",
+  "file": "src/aipb/lang.py",
+  "old": "\"en\": \"playbook %s started by autorun (%s; %s)",
+  "new": "\"en\": \"playbook %s STARTED (%s; %s)",
   "why": "notice: the person is not told that the run started by autorun"
  },
  {

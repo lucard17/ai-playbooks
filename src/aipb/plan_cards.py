@@ -26,9 +26,10 @@ import sys
 import time
 import types
 import uuid
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from . import bridge, plan_store, state
+from .lang import say as tr
 
 DAY = 86400
 HOUR = 3600
@@ -345,16 +346,14 @@ def _valid(c: dict, key: str, plan: dict, st: dict, sha: str) -> bool:
     return bool(s) and st["current"] and st["marks"][s["num"]] == "wait"
 
 
-def _text(name: str, key: str, c: dict, plan: dict, now: float) -> str:
+def _text(cfg: dict, name: str, key: str, c: dict, plan: dict, now: float) -> str:
     key = base(key)
     who = ", ".join("@" + x for x in c.get("to") or [])
     hours = max(1, int((now - float(c.get("asked") or now)) // HOUR))
     if key == "agree":
-        return ("reminder: playbook %s waits for the agreement of %s — press the card above (asked %dh ago)."
-                % (name, who or "its approvers", hours))
+        return tr(cfg, "remind.agree", name, who or tr(cfg, "remind.approvers"), hours)
     s = next(x for x in plan["steps"] if str(x["num"]) == key.split(":", 1)[1])
-    return ("reminder: playbook %s, step %s «%s» waits for %s — press Done or Cannot on the card above (asked %dh ago)."
-            % (name, s["num"], s["what"], who or s["who"], hours))
+    return tr(cfg, "remind.step", name, s["num"], s["what"], who or s["who"], hours)
 
 
 def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> List[Tuple[str, str, str]]:
@@ -374,7 +373,7 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
                 continue
             if now - max(float(c.get("asked") or 0), float(c.get("reminded") or 0)) < interval or not root:
                 continue
-            p = bridge.post(cfg, _text(name, key, c, plan, now), thread=root)
+            p = bridge.post(cfg, _text(cfg, name, key, c, plan, now), thread=root)
             if p is not None and p.returncode == 0:  # a failed post is not recorded: the next pass tries again
                 c["reminded"] = now
                 out.append(("reminder", base(key), "aimost"))
@@ -410,17 +409,17 @@ def _pairs(name: str, text: str, st: dict) -> List[Tuple[str, str, object, objec
             for k, w in plan_source.changed_keys(src, agreed)]
 
 
-def changes(name: str, text: str, st: dict) -> str:
+def changes(name: str, text: str, st: dict, cfg: Optional[dict] = None) -> str:
     """What differs from the agreed plan, one `file: N changed lines (+A -R)` per file ("; "-joined); only the file
     names where the agreed text was not kept. "" — nothing changed (or never agreed)."""
     out = []
     for k, _, old, new in _pairs(name, text, st):
         a, r = _counts(old, new) if old is not None and new is not None else (0, 0)
-        out.append("%s: %d changed lines (+%d -%d)" % (k, a + r, a, r) if old is not None and new is not None else k)
+        out.append(tr(cfg, "changes.file", k, a + r, a, r) if old is not None and new is not None else k)
     return "; ".join(out)
 
 
-def summary(name: str, text: str, st: dict) -> str:
+def summary(name: str, text: str, st: dict, cfg: Optional[dict] = None) -> str:
     """The one line of a card for a changed plan: `plan changed: N files (a, b), +A -R`; the counts are of the files whose
     agreed text was kept. "" — nothing changed."""
     pairs = _pairs(name, text, st)
@@ -432,8 +431,8 @@ def summary(name: str, text: str, st: dict) -> str:
         if old is not None and new is not None:
             a, r = _counts(old, new)
             plus, minus, kept = plus + a, minus + r, True
-    return "plan changed: %d file%s (%s)%s" % (len(pairs), "" if len(pairs) == 1 else "s", ", ".join(k for k, *_ in pairs),
-                                              ", +%d -%d" % (plus, minus) if kept else "")
+    return tr(cfg, "summary.one" if len(pairs) == 1 else "summary.many", len(pairs), ", ".join(k for k, *_ in pairs),
+              ", +%d -%d" % (plus, minus) if kept else "")
 
 
 DIFF_MAX = 20
@@ -441,16 +440,16 @@ LINE_MAX = 120
 SECRET = re.compile(r"\b([A-Za-z0-9_]*(?:TOKEN|KEY|SECRET|PASS)[A-Za-z0-9_]*)\s*[=:]", re.I)
 
 
-def _shown(line: str) -> str:
+def _shown(line: str, cfg: Optional[dict] = None) -> str:
     """One diff line for a chat: the name of a variable that holds a secret is told as changed, its value never; the rest is
     cut to LINE_MAX characters."""
     m = SECRET.search(line[1:])
     if m:
-        return "%s changed" % m.group(1)
+        return tr(cfg, "diff.secret", m.group(1))
     return line if len(line) <= LINE_MAX else line[:LINE_MAX - 1] + "…"
 
 
-def diff(name: str, text: str, st: dict) -> List[str]:
+def diff(name: str, text: str, st: dict, cfg: Optional[dict] = None) -> List[str]:
     """The changed lines of the plan (`-old`, `+new`; a file other than plan.md is led by its `<key>:` line), masked and cut
     by `_shown`; at most DIFF_MAX of them, then only how many more there are."""
     out: List[str] = []
@@ -459,10 +458,11 @@ def diff(name: str, text: str, st: dict) -> List[str]:
             continue
         lines = [l for l in list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0))[2:]
                  if l[:1] in ("+", "-")]
-        out += ([k + ":"] if k != "plan.md" else []) + [_shown(l) for l in lines]
-    shown = [l for i, l in enumerate(out) if not i or l != out[i - 1] or not l.endswith(" changed")]  # one "NAME changed"
+        out += ([k + ":"] if k != "plan.md" else []) + [_shown(l, cfg) for l in lines]
+    tail = tr(cfg, "diff.secret", "").lstrip()  # one "NAME changed" for a run of lines of one secret
+    shown = [l for i, l in enumerate(out) if not i or l != out[i - 1] or not l.endswith(" " + tail)]
     if len(shown) > DIFF_MAX:
-        return shown[:DIFF_MAX] + ["… and %d more lines" % (len(shown) - DIFF_MAX)]
+        return shown[:DIFF_MAX] + [tr(cfg, "diff.more", len(shown) - DIFF_MAX)]
     return shown
 
 
@@ -486,13 +486,13 @@ def say(text: str, limit: int) -> str:
     return t if len(t) <= limit else t[:limit - 1].rstrip() + "…"
 
 
-def fit(spec: dict) -> dict:
+def fit(spec: dict, cfg: Optional[dict] = None) -> dict:
     """The card's description made acceptable to `aimost confirm`: each field cut to its limit and cleared of command-like
     text; more than 7 steps are folded into a count line."""
     limits = {"do": 160, "why": 300, "keeps": 300, "rollback": 300}
     out = {k: say(v, limits[k]) if k in limits else v for k, v in spec.items()}
     steps = [say(x, 200) for x in spec.get("steps") or []]
     if len(steps) > 7:
-        steps = steps[:6] + ["… and %d more steps" % (len(steps) - 6)]
+        steps = steps[:6] + [tr(cfg, "fit.more", len(steps) - 6)]
     out["steps"] = steps
     return out
