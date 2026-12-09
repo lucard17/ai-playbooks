@@ -111,7 +111,7 @@ FAKE_AIMOST = textwrap.dedent('''\
             print(conf["confirm_stdout"])  # raw text, as it is
         elif "--json" not in args and conf.get("confirm_id"):
             print(conf["confirm_id"])
-    if args[:2] == ["post", "--new-thread"]:
+    if args[:1] == ["post"] and "--new-thread" in args:
         print("posted abcdefghijklmnopqrstuvwxyz")
     log("envs", json.dumps({"AIMOST_ROLE": os.environ.get("AIMOST_ROLE")}) + "\\n")
     if conf.get("stderr"):
