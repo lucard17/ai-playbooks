@@ -177,7 +177,18 @@ class Curated(Handover):
             self.agree_now()
         self.assertEqual(len(posted), 1)
         self.assertIsNone(rules.problem(posted[0]), posted[0][:400])
-        self.assertIn("\n- 1. ", posted[0])  # a step is a list item of its own
+        self.assertIn("\n- `1` · ", posted[0])  # a step is a list item of its own: the id in code, then who
+
+    def test_a_step_line_names_the_id_once_in_code_and_then_who(self):
+        from aipb import plan_handover as h
+        self.assertEqual(h.step_line({"num": "analyze", "who": "devops-worker", "what": "analyze: read-only look at the host"}),
+                         "- `analyze` · devops-worker — read-only look at the host")
+        self.assertEqual(h.step_line({"num": "merge", "who": "devops", "what": "merge: confirm — the MR"}),
+                         "- `merge` · devops — confirm — the MR")
+        self.assertEqual(h.step_line({"num": "3", "who": "alice", "what": "3. Check the page"}), "- `3` · alice — Check the page")
+        self.assertEqual(h.step_line({"num": "3", "who": "alice", "what": "3-5 hosts first"}), "- `3` · alice — 3-5 hosts first")
+        self.assertEqual(h.step_line({"num": "2", "who": "alice", "what": "2.5 GB more disk"}), "- `2` · alice — 2.5 GB more disk")
+        self.assertEqual(h.step_line({"num": "build", "who": "ci", "what": "builds the image"}), "- `build` · ci — builds the image")  # not a repeat: kept
 
     def test_a_thread_that_cannot_be_created_is_said_aloud(self):
         import io
