@@ -381,6 +381,24 @@ class CardKeepsTheWords(Base):
             self.assertIn(word, " ".join(card["steps"]))
         self.assertTrue(all(len(x) <= 200 for x in card["steps"]))
 
+    def test_a_later_piece_that_starts_like_a_command_is_marked_and_the_card_still_passes(self):
+        from aipb import plan_cards
+        marked = False
+        for pad in range(70, 130):  # the break of the line falls before "make" for some padding
+            text = "a " * pad + "make sure the disk is off, " + self.URL + " then rm it later " + "b " * 60
+            out = plan_cards.fit({"do": "d", "why": "w", "steps": [text], "keeps": "k", "rollback": "r"}, None, spread=True)
+            self.assertEqual(rules.check(out), [], (pad, out["steps"]))
+            marked = marked or any(x.startswith("Task: make") for x in out["steps"])
+        self.assertTrue(marked)
+
+    def test_a_link_longer_than_a_line_is_cut_not_dropped(self):
+        from aipb import plan_cards
+        long = "https://panel.example/" + "x" * 250
+        out = plan_cards.fit({"do": "d", "why": "w", "steps": ["open " + long], "keeps": "k", "rollback": "r"}, None, spread=True)
+        self.assertTrue(any("https://panel.example/" in x for x in out["steps"]), out["steps"])
+        self.assertNotIn("…", [x for x in out["steps"] if x == "…"])
+        self.assertEqual(rules.check(out), [])
+
     def test_the_overview_of_the_agreement_cuts_a_line_per_step_but_not_inside_a_link(self):
         from aipb import plan_cards
         spec = {"do": "d", "why": "w", "steps": ["x " * 90 + self.URL], "keeps": "k", "rollback": "r"}

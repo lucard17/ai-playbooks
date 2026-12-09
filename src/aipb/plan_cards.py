@@ -494,7 +494,8 @@ def _cut(t: str, limit: int) -> str:
     end = limit - 1
     for m in _URL.finditer(t):
         if m.start() < end < m.end():
-            end = m.start()
+            if m.start() > 0:  # a link that starts the text and is longer than the limit is cut: nothing at all would be worse
+                end = m.start()
             break
     return t[:end].rstrip() + "…"
 
@@ -519,7 +520,13 @@ def _pieces(text: str, limit: int) -> List[str]:
             cur = (cur + " " + w) if cur else w
     if cur:
         out.append(cur)
-    return [_cut(x, limit) for x in out]  # one word longer than the limit is all that is ever cut
+    # a piece that starts like a command is refused by ai-most whatever its place in the text: it is marked like the start of a field
+    res = []
+    for x in out:
+        if _LEADS.match(x):
+            x = "Task: " + x
+        res.append(_cut(x, limit))
+    return res  # one word longer than the limit is all that is ever cut
 
 
 def fit(spec: dict, cfg: Optional[dict] = None, spread: bool = False) -> dict:
@@ -528,7 +535,7 @@ def fit(spec: dict, cfg: Optional[dict] = None, spread: bool = False) -> dict:
     limits = {"do": 160, "why": 300, "keeps": 300, "rollback": 300}
     out = {k: say(v, limits[k]) if k in limits else v for k, v in spec.items()}
     if spread:  # one step's own card: its words are what the person reads, so a long line goes on as further lines, uncut
-        steps = [y for x in spec.get("steps") or [] for y in _pieces(_clear(x), 200)]
+        steps = [y for x in spec.get("steps") or [] for y in _pieces(_clear(x), 195)]  # room for a "Task: " mark
     else:  # an overview of all the steps (the agreement): a line per step, cut at a word and never inside a link
         steps = [say(x, 200) for x in spec.get("steps") or []]
     if len(steps) > 7:

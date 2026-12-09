@@ -1260,7 +1260,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     cond = s.get("kind") == "if"
     spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", s["num"], name, sha[:8], s["what"]),
             "why": tr(cfg, "step.why_cond" if cond else "step.why", s["num"], s["who"], s["done"]),
-            "steps": ([tr(cfg, "step.cond_steps")] if cond else
+            "steps": ([s["what"], tr(cfg, "step.cond_steps")] if cond else
                       [s["what"], tr(cfg, "step.done_when") + s["done"],
                        tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))]),
             "keeps": tr(cfg, "step.keeps"),
