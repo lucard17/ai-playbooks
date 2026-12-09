@@ -259,6 +259,9 @@ def set_mode(cfg: dict, role: str, mode: str) -> None:
         run(["inbox", "mode", role, mode], exe=exe)
 
 
+CHANNEL_REFUSED = (2, 3, 8)  # ai-most: no such channel, a relay may not post there, the bot is not in it — nothing is posted
+
+
 def plan_channel(cfg: dict) -> str:
     """The channel the plans' threads open in (`playbook.channel`), "" — the bot's own place (a direct message to the person)."""
     v = (cfg.get("playbook") or {}).get("channel")
@@ -277,9 +280,9 @@ def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeo
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
         else ["--thread", thread] if thread else ["--channel", "dm"]
     out = run(["post"] + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
-    if ch and (out is None or out.returncode != 0):  # the bot is not in the channel, it is not there, or a relay may not post there
+    if ch and out is not None and out.returncode in CHANNEL_REFUSED:  # refused before anything was posted: no thread twice
         print("aipb: the channel %s did not take the thread (%s) — it opens in the direct message instead"
-              % (ch, ((out.stdout or out.stderr) if out is not None else "").strip()[:120]), file=sys.stderr)
+              % (ch, (out.stdout or out.stderr).strip()[:120]), file=sys.stderr)
         out = run(["post", "--new-thread", text], timeout=timeout, env=post_env(cfg), exe=exe)
     return out
 

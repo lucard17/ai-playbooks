@@ -294,13 +294,28 @@ class Identity(PlanWorld):
 
         def run(args, **kw):
             calls.append(args)
-            code = 3 if "--channel" in args else 0  # ai-most: a relay or a bot outside the channel (3, 8) is refused
+            code = 3 if "--channel" in args else 0  # ai-most: a relay (3), a bot outside the channel (8), no channel (2)
             return subprocess.CompletedProcess(args, code, stdout="posted abcdefghijklmnopqrstuvwxyz", stderr="")
 
         with mock.patch.object(bridge, "run", run):
             out = bridge.post({"playbook": {"channel": "playbooks"}}, "c", new_thread=True)
         self.assertEqual(out.returncode, 0)
         self.assertEqual([c[:4] for c in calls], [["post", "--channel", "playbooks", "--new-thread"], ["post", "--new-thread", "c"]])
+
+    def test_a_failure_that_may_have_posted_is_not_retried(self):
+        import subprocess
+        from unittest import mock
+        self.aimost(0)
+        for answer in (1, None):  # the server answered late (exit 1) or the call timed out (None): the thread may exist
+            calls = []
+
+            def run(args, **kw):
+                calls.append(args)
+                return None if answer is None else subprocess.CompletedProcess(args, answer, stdout="", stderr="no answer")
+
+            with mock.patch.object(bridge, "run", run):
+                bridge.post({"playbook": {"channel": "playbooks"}}, "c", new_thread=True)
+            self.assertEqual(len(calls), 1, answer)
 
 
 class Surface(Isolated):
