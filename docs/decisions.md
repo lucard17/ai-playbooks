@@ -175,7 +175,7 @@ Both lists must hold, so a bot that writes `Approvers:` into a plan cannot widen
 Not done: the plugin does not check that the card stands in the plan's thread, because the plugin does not know that thread (it is the tool's local record); an agreement still needs the edge's record of a press on a card of a bot that may publish the name.
 The plan text and the files are parsed and read as ASCII in both languages (`src/aipb/ascii_re.py`), and an agreement to a plan the server cannot parse is refused.
 
-## D27. The timer pass orders a person's step card itself, and a wrong press does not burn it — 2026-12-09
+## D28. The timer pass orders a person's step card itself, and a wrong press does not burn it — 2026-12-09
 
 A live run with two people showed two defects.
 When the step before a person's step was done, only a plain line "type /playbook agree" reached the thread; the card with Done / Cannot existed only if some session ran `aipb playbook ask <plan> <step>` (which blocks until the press), so a plan could stall for good.
@@ -183,11 +183,12 @@ And the owner pressed the card of the other person: nothing was marked (right), 
 
 Decided, card: `aipb playbook watch` orders the card once per plan, step and agreed content (a `notified` journal record, `what: card`) when a person's step is ready and no open card of it exists.
 The pass must not block, so it starts `aipb playbook ask <plan> <step>` as a detached child (own session, output to `playbook-ask.log`) and writes the card record in `cards.json` itself with the child's pid, start time and pid namespace; it hands the key to the child in `AIPB_CARD`, so the child opens no second record and closes that one when it ends.
+The child is started as a transient systemd scope (`systemd-run --user --scope`, which execs into the command, so the recorded pid stays the command's) where `systemd-run` exists and a user manager is reachable, else as a plain detached process: the timer's oneshot service has the default `KillMode=control-group`, and a detached session does not leave its cgroup, so a plain child would die with the pass.
 Chosen over the two other ways because it needs no new machinery: `ask` already waits, writes the mark into the journal that is its own, and its record is already told live from dead by pid + start time (`_asking`); the record exists before the child is up, so two passes cannot both order a card; the existing reminder pass reminds and drops it like any card.
 Rejected: a short ai-most card timeout plus a later pass reading the edge's record — ai-most keeps no record the tool can read back without the waiting call, and a card that expires cannot be pressed.
 The plain notice stays beside the card (it is the way when no child can be started or ai-most is down); a child that cannot be started is logged once and tried again by the next pass.
-A card of earlier content is dropped by the reminder pass as before; its child lives on until its window ends, and the press then marks nothing, because `person_ok` refuses a changed plan.
-Once per content: if the card ends unpressed (a day, a reboot) nothing orders it again by itself — the person types `/playbook agree <plan> <step>` or someone runs `aipb playbook ask`.
+A card of earlier content is dropped by the reminder pass, which also ends the recorded process group (pid and start time still match, this pid namespace, never by name), so the `aimost confirm` it waits on goes too; and a press that still arrives after the plan was agreed again on other content marks nothing.
+A card is ordered again when its process is gone or it ended unpressed while the step still waits, at most three times per plan, step and agreed content (the `card` records of the journal count them); after that only the plain notice is left, logged once, and the person types `/playbook agree <plan> <step>` or someone runs `aipb playbook ask`.
 
 Decided, wrong press: read in ai-most 0.2.6 (`confirm.request`) — `--to` only mentions the people on the card (and must be one of the connection's confirmers); the press that ends the wait is any confirmer's (`allowed` is all of them), and the card is closed on it.
 So `--to` cannot limit the press, and the tool orders a fresh card for the person after a press by someone else (a named presser who is not the step's person), tells the thread what happened, and does this at most three times in the one window of the card; then the step is left to `/playbook agree` and the call fails as before.

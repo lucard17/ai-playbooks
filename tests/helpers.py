@@ -170,12 +170,13 @@ class Isolated(unittest.TestCase):
         bridge.reset_notes()
         # the timer pass starts a detached `ask`; tests record the order and never start a process
         self.spawned = []
+        self.spawn_pid = 0
         self._spawn = plan_cards.spawn_ask
         plan_cards.spawn_ask = self._fake_spawn
 
     def _fake_spawn(self, name, n, rec_key):
         self.spawned.append((name, str(n), rec_key))
-        return types.SimpleNamespace(pid=os.getpid())
+        return types.SimpleNamespace(pid=self.spawn_pid or os.getpid())
 
     def tearDown(self):
         from aipb import plan_cards

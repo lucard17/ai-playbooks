@@ -19,6 +19,8 @@ import fcntl
 import json
 import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import uuid
@@ -143,6 +145,26 @@ def is_open(name: str, key: str, sha: str) -> bool:
                for k, c in cards(name).items() if isinstance(c, dict))
 
 
+def _user_manager() -> bool:
+    """`systemd-run` exists and a systemd user manager can be reached (its bus socket is there)."""
+    if not shutil.which("systemd-run"):
+        return False
+    rt = os.environ.get("XDG_RUNTIME_DIR") or ""
+    return bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS")) or (bool(rt) and os.path.exists(os.path.join(rt, "bus")))
+
+
+def ask_argv(name: str, n: str, rec_key: str) -> List[str]:
+    """The command that runs the detached ask. Under a systemd unit (the timer's oneshot service) every process of the unit's
+    cgroup is killed when the pass ends, and `start_new_session` does not leave the cgroup: where a user manager is reachable
+    the ask runs as a transient scope (`systemd-run --user --scope` execs into the command, so the pid stays the command's),
+    else it is a plain detached process."""
+    cmd = [sys.executable, "-m", "aipb", "playbook", "ask", name, str(n)]
+    if _user_manager():
+        unit = "aipb-ask-%s-%s-%s" % (re.sub(r"[^A-Za-z0-9_.-]", "_", name), n, rec_key.rsplit("#", 1)[-1])
+        return ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit", unit, "--"] + cmd
+    return cmd
+
+
 def spawn_ask(name: str, n: str, rec_key: str) -> "subprocess.Popen":
     """Start `aipb playbook ask <name> <n>` detached (own session, output to the plugin's log): it posts the card and waits
     for the press. `AIPB_CARD` hands it the record made for it, so it opens no second one."""
@@ -150,8 +172,25 @@ def spawn_ask(name: str, n: str, rec_key: str) -> "subprocess.Popen":
     env = dict(os.environ, AIPB_CARD=rec_key,
                PYTHONPATH=os.pathsep.join([src] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])))
     with open(os.path.join(state.state_dir(), "playbook-ask.log"), "ab") as log:
-        return subprocess.Popen([sys.executable, "-m", "aipb", "playbook", "ask", name, str(n)], env=env,
-                                stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, close_fds=True)
+        return subprocess.Popen(ask_argv(name, n, rec_key), env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                start_new_session=True, close_fds=True)
+
+
+def stop_ask(c: dict) -> bool:
+    """End the process behind a card record that is dead letter now (its content is gone): the record's pid is a session
+    leader, so its whole group goes — the `aimost confirm` it waits on too. Only a process that is still the recorded one
+    (pid + start time, this pid namespace), never this one, never by a name."""
+    pid = c.get("pid")
+    if not isinstance(pid, int) or pid <= 1 or pid == os.getpid() or not _asking(c) or not c.get("pstart") or \
+            (c.get("pns") and c["pns"] != _pns()):
+        return False
+    try:
+        if os.getpgid(pid) != pid:
+            return False
+        os.killpg(pid, signal.SIGTERM)
+    except OSError:
+        return False
+    return True
 
 
 def order_step_card(cfg: dict, name: str, n: str, sha: str, who: str) -> str:
@@ -205,6 +244,8 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
         before = json.dumps(data, sort_keys=True)
         for key, c in list(data.items()):
             if not isinstance(c, dict) or not _valid(c, key, plan, st, sha):
+                if isinstance(c, dict) and c.get("sha") != sha:  # a card of earlier content: its press must not count
+                    stop_ask(c)
                 del data[key]
                 continue
             if now - max(float(c.get("asked") or 0), float(c.get("reminded") or 0)) < interval or not root:

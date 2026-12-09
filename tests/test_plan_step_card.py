@@ -3,7 +3,10 @@ press of another person does not burn the step."""
 
 import json
 import os
+import signal
 import subprocess
+import sys
+import time
 import unittest
 from unittest import mock
 
@@ -102,6 +105,83 @@ class StepCard(Base):
         self.watch()
         self.assertEqual(len(self.spawned), 1)
 
+    def dead_pid(self):
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        p.wait()
+        return p.pid
+
+    def test_a_card_whose_process_is_gone_is_ordered_again_up_to_three_times(self):
+        self.aimost(0)
+        self.spawn_pid = self.dead_pid()
+        for _ in range(5):
+            self.watch()
+        self.assertEqual(len(self.spawned), 3)
+        self.assertEqual(len(self.ordered()), 3)
+        self.assertIn("type /playbook agree delivery 4", self.sent())  # the plain notice is what is left
+
+    def test_a_live_card_is_not_ordered_again(self):
+        self.aimost(0)
+        for _ in range(3):
+            self.watch()
+        self.assertEqual(len(self.spawned), 1)
+
+    def test_the_ask_runs_as_a_scope_where_a_user_manager_is_reachable(self):
+        with mock.patch("shutil.which", return_value="/usr/bin/systemd-run"), \
+                mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/x"}):
+            argv = plan_cards.ask_argv("delivery", "4", "step:4#ab12")
+        self.assertEqual(argv[:6], ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit"])
+        self.assertEqual(argv[6], "aipb-ask-delivery-4-ab12")
+        self.assertEqual(argv[-6:], ["-m", "aipb", "playbook", "ask", "delivery", "4"])
+
+    def test_the_ask_is_a_plain_process_without_systemd_run_or_a_user_manager(self):
+        with mock.patch("shutil.which", return_value=None):
+            self.assertEqual(plan_cards.ask_argv("delivery", "4", "k#1")[1:], ["-m", "aipb", "playbook", "ask", "delivery", "4"])
+        with mock.patch("shutil.which", return_value="/usr/bin/systemd-run"), \
+                mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.tmp}, clear=False):
+            os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
+            self.assertNotIn("systemd-run", plan_cards.ask_argv("delivery", "4", "k#1")[0])
+
+    def test_a_card_of_an_old_content_has_its_process_group_signalled(self):
+        self.aimost(0)
+        child = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        try:
+            old = plan_cards.open_card("delivery", "step:4", "0" * 64, 4e9, ["alice"], pid=child.pid)
+            self.watch()
+            self.assertNotIn(old, cards())
+            self.assertEqual(child.wait(timeout=5), -signal.SIGTERM)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+
+    def test_a_card_of_the_current_content_is_not_signalled(self):
+        self.aimost(0)
+        child = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        try:
+            plan_cards.open_card("delivery", "step:4", cli.load("delivery")[2], 4e9, ["alice"], pid=child.pid)
+            self.watch()
+            time.sleep(0.2)
+            self.assertIsNone(child.poll())
+        finally:
+            child.kill()
+            child.wait()
+
+    def test_a_press_on_a_card_of_earlier_content_marks_nothing_after_a_re_agreement(self):
+        path, plan_file = os.path.join(self.tmp, "aimost-edit"), ps.path("delivery", "plan.md")
+        agree = ('{"ev": "approve", "by": "alice", "via": "terminal", "sha": "@SHA@"}')
+        with open(path, "w") as f:  # while the person is asked the plan is edited and agreed again; then the press comes
+            f.write('#!/bin/sh\n[ "$1" = confirm ] || exit 2\ncat > /dev/null\n'
+                    'printf "\\nA new line.\\n" >> "%s"\nPYTHONPATH="%s" "%s" -c "import os,sys;from aipb import plan_store as s;'
+                    's.append(\'delivery\',{\'ev\':\'approve\',\'by\':\'alice\',\'via\':\'terminal\',\'sha\':s.digest(\'delivery\',s.read(\'delivery\')[0])})"\n'
+                    'echo \'{"id":"c1","by":"alice"}\'\nexit 0\n' % (plan_file, os.path.join(os.path.dirname(__file__), "..", "src"), sys.executable))
+        os.chmod(path, 0o755)
+        os.environ["AIPB_AIMOST"] = path
+        rc, _, err = self.ask()
+        self.assertEqual(rc, 1, err)
+        self.assertIn("the plan changed while the person was asked — nothing is marked", err)
+        self.assertEqual(self.oks(), [])
+        self.assertEqual(cards(), {})
+
     def test_the_ordered_ask_uses_its_own_record_and_closes_it(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         self.watch()
@@ -116,7 +196,7 @@ class StepCard(Base):
     def test_spawn_starts_a_detached_ask_with_the_record(self):
         plan_cards.spawn_ask = self._spawn  # the real one, setUp put a fake
         try:
-            with mock.patch("subprocess.Popen") as popen:
+            with mock.patch("subprocess.Popen") as popen, mock.patch.object(plan_cards, "_user_manager", return_value=False):
                 plan_cards.spawn_ask("delivery", "4", "step:4#ab")
         finally:
             plan_cards.spawn_ask = self._fake_spawn

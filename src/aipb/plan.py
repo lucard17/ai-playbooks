@@ -1284,6 +1284,12 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     by, err = presser(cfg, s["who"], by)
     if err:
         return _fail(err)
+    try:
+        now_text, _, now_sha, now_st = load(name)
+    except ValueError:
+        now_sha, now_st = "", {"current": False}
+    if now_st["current"] and now_sha != sha:  # re-agreed on other content while this card waited: it was not asked for that
+        return _fail("the plan changed while the person was asked — nothing is marked; the new content asks again")
     if press == "no" and not cond:
         ok, msg = person_cannot(cfg, name, str(s["num"]), "chat", by)
         return _fail("step %s declined by %s (Cannot) — %s%s" % (s["num"], by, "" if ok else "nothing is marked: ", msg))

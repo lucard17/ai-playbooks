@@ -7,4 +7,4 @@ An idea becomes a change only through its own proposal; rejected ideas are not k
 - 2026-12-06 — a machine-readable id from `aimost post --new-thread`: the thread's root is read from the output with a pattern.
 - 2026-12-06 — the copy of a role (`worker-7` for `devops`) has no counterpart in ai-most: a step names inbox names only, and the role is read from the process of the caller.
 - 2026-12-06 — the verb `/playbook autorun` refused only from background and `-p` sessions, so the maintainer's own interactive session started with `--agent` could give it; today every session with `--agent` above it is refused, because a process cannot tell the maintainer from a bot of the same role.
-- 2026-12-09 — a person's card that ended unpressed (a day passed, the machine rebooted) is not ordered again by the timer pass; ai-most could limit the press of a card to its `--to` people, which would make the fresh card after a wrong press unnecessary.
+- 2026-12-09 — ai-most could limit the press of a card to its `--to` people, which would make the fresh card after a wrong press unnecessary.
