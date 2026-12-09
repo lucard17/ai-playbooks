@@ -120,7 +120,7 @@ class Ru(PlanWorld):
         plan_handover.ensure_thread(config.load(), "delivery")
         sent = self.sent()
         self.assertIn("плейбук delivery — builder inside ai-most", sent)
-        self.assertIn("Цель: ", sent)
+        self.assertIn("**Цель:** ", sent)
 
 
 class RuPerson(PlanWorld):

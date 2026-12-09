@@ -84,7 +84,7 @@ T = {
     "go.rb_run": {"en": "recovery %s takes over", "ru": "дальше идёт шаг восстановления %s"},
     "go.rb_default": {"en": "stop", "ru": "остановка"},
     # --- the thread's first post (plan_handover.ensure_thread) ---
-    "thread.head": {"en": "playbook %s — %s%s\nGoal: %s\n%s", "ru": "плейбук %s — %s%s\nЦель: %s\n%s"},
+    "thread.head": {"en": "playbook %s — %s%s\n**Goal:** %s\n%s", "ru": "плейбук %s — %s%s\n**Цель:** %s\n%s"},
     "origin": {"en": " (agreed by autorun: standing agreement of %s @%s, run by %s)",
                "ru": " (согласован автозапуском: постоянное согласие %s @%s, запустил %s)"},
     # --- the shared playbook (plan_share) ---

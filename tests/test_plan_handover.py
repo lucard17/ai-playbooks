@@ -154,6 +154,45 @@ class Curated(Handover):
             self.assertIn("inbox follow %s abcdefghijklmnopqrstuvwxyz" % who, sent)
         self.assertNotIn("inbox follow alice", sent)
 
+    def test_the_thread_head_is_in_the_form_aimost_post_accepts(self):
+        import types
+        from unittest import mock
+        import ai_most_post_rules as rules
+        from aipb import plan_handover
+        posted = []
+
+        def fake_post(cfg, text, thread="", new_thread=False, timeout=30):
+            posted.append(text)
+            return types.SimpleNamespace(returncode=0, stdout="abcdefghijklmnopqrstuvwxyz", stderr="")
+        long = "word " * 120  # a step and a goal of 600 characters: one line, over the limit, if sent as written
+        text = ps.read("delivery")[0].replace("| 1 |", "| 1 |", 1)
+        for old in [l for l in text.splitlines() if l.startswith("| 1 |")]:
+            cells = old.split("|")
+            cells[2] = " " + long + " "
+            text = text.replace(old, "|".join(cells))
+        text = text.replace("Goal:", "Goal: " + long + " ", 1)
+        with open(ps.path("delivery") + "/plan.md", "w") as f:
+            f.write(text)
+        with mock.patch.object(plan_handover.bridge, "post", fake_post):
+            self.agree_now()
+        self.assertEqual(len(posted), 1)
+        self.assertIsNone(rules.problem(posted[0]), posted[0][:400])
+        self.assertIn("\n- 1. ", posted[0])  # a step is a list item of its own
+
+    def test_a_thread_that_cannot_be_created_is_said_aloud(self):
+        import io
+        import types
+        from contextlib import redirect_stderr
+        from unittest import mock
+        from aipb import config, plan_handover
+        refused = types.SimpleNamespace(returncode=2, stdout="aimost post: session ai-playbooks is not admitted by any connection", stderr="")
+        err = io.StringIO()
+        self.agree()
+        with mock.patch.object(plan_handover.bridge, "post", lambda *a, **k: refused), redirect_stderr(err):
+            self.assertEqual(plan_handover.ensure_thread(config.load(), "delivery"), "")
+        self.assertIn("NOT created", err.getvalue())
+        self.assertIn("not admitted", err.getvalue())
+
     def test_mode_of_the_actor_is_set_at_start(self):
         self.agree_now()
         self.step("builder", "1")

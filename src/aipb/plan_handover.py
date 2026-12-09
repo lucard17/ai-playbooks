@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 
 from . import bridge, plan, plan_cards, plan_format, plan_store, state
 from .lang import say as tr
@@ -89,14 +90,18 @@ def ensure_thread(cfg: dict, name: str) -> str:
     if root or not plan.chat_bridge(cfg):
         return root
     text, p, sha, st = plan.load(name)
-    head = tr(cfg, "thread.head", name, p["title"], plan.origin(st, cfg), p["goal"], "\n".join(
-        "%s. %s — %s" % (s["num"], s["what"], s["who"]) for s in p["steps"]))
+    # the form ai-most accepts: the first line short, the goal a field, every step its own list item, nothing over a paragraph
+    head = tr(cfg, "thread.head", name, plan_cards.say(p["title"], 90), plan.origin(st, cfg), plan_cards.say(p["goal"], 300), "\n".join(
+        "- " + plan_cards.say("%s. %s — %s" % (s["num"], s["what"], s["who"]), 300) for s in p["steps"]))
     out = bridge.post(cfg, head, new_thread=True)
     if out is None:
         return ""
     ids = re.findall(r"\b[a-z0-9]{26}\b", out.stdout or "")
     if out.returncode != 0 or not ids:
-        _log("thread %s: not created: %s" % (name, (out.stdout or out.stderr).strip()[:200]))
+        why = (out.stdout or out.stderr).strip()[:300]
+        _log("thread %s: not created: %s" % (name, why))
+        # said aloud: a plan with no thread has no card for its person, and the log is read by nobody
+        print("aipb playbook: %s: the chat thread was NOT created — %s" % (name, why or "no answer"), file=sys.stderr)
         return ""
     root = ids[-1]
     plan_store.append(name, {"ev": "thread", "root": root, "sha": sha})
