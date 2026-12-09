@@ -291,7 +291,7 @@
         useAccounts();
         const st = useGet("/playbooks");
         // a click stays in the view the list was opened in (the centre or the full page)
-        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `${/\/plug\/ai-playbooks\//.test(location.pathname) ? "/plug/" + ID : "/aipb"}/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
+        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `${/\/plug\/ai-playbooks(?:\/|$)/.test(location.pathname) ? "/plug/" + ID : "/aipb"}/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
         return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Shared playbooks"),
             st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : !st.data.length ? Note(h, "Nothing has been shared yet. Share one with `aipb playbook share <name>`.") :
                 st.data.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => go(p.name)}, p.name),
