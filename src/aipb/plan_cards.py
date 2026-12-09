@@ -23,6 +23,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 import uuid
 from typing import List, Tuple
 
@@ -153,14 +154,18 @@ def _user_manager() -> bool:
     return bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS")) or (bool(rt) and os.path.exists(os.path.join(rt, "bus")))
 
 
-def ask_argv(name: str, n: str, rec_key: str) -> List[str]:
+SCOPE_WAIT = 2.0  # seconds a `systemd-run` is given to fail before its child counts as started
+
+
+def ask_argv(name: str, n: str, rec_key: str, scoped: bool = True) -> List[str]:
     """The command that runs the detached ask. Under a systemd unit (the timer's oneshot service) every process of the unit's
     cgroup is killed when the pass ends, and `start_new_session` does not leave the cgroup: where a user manager is reachable
     the ask runs as a transient scope (`systemd-run --user --scope` execs into the command, so the pid stays the command's),
     else it is a plain detached process."""
     cmd = [sys.executable, "-m", "aipb", "playbook", "ask", name, str(n)]
-    if _user_manager():
-        unit = "aipb-ask-%s-%s-%s" % (re.sub(r"[^A-Za-z0-9_.-]", "_", name), n, rec_key.rsplit("#", 1)[-1])
+    if scoped and _user_manager():
+        unit = "aipb-ask-%s-%s-%s" % (re.sub(r"[^A-Za-z0-9_.-]", "_", name)[:60], re.sub(r"[^A-Za-z0-9_.-]", "_", str(n))[:30],
+                                      rec_key.rsplit("#", 1)[-1])  # systemd limits a unit name to 255 characters
         return ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit", unit, "--"] + cmd
     return cmd
 
@@ -171,9 +176,24 @@ def spawn_ask(name: str, n: str, rec_key: str) -> "subprocess.Popen":
     src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = dict(os.environ, AIPB_CARD=rec_key,
                PYTHONPATH=os.pathsep.join([src] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])))
+    argv = ask_argv(name, n, rec_key)
     with open(os.path.join(state.state_dir(), "playbook-ask.log"), "ab") as log:
-        return subprocess.Popen(ask_argv(name, n, rec_key), env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                start_new_session=True, close_fds=True)
+        def start(a):
+            return subprocess.Popen(a, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+                                    close_fds=True)
+        proc = start(argv)
+        if argv[0] != "systemd-run":
+            return proc
+        deadline = time.monotonic() + SCOPE_WAIT
+        while time.monotonic() < deadline:  # a scope that cannot be made (no bus, a bad name) ends at once with a code
+            if proc.poll() is not None:
+                break
+            time.sleep(0.05)
+        if proc.poll() not in (None, 0):
+            state.log("playbook", "%s step %s: systemd-run failed (code %s) — the ask is started as a plain process"
+                      % (name, n, proc.returncode))
+            proc = start(ask_argv(name, n, rec_key, scoped=False))
+        return proc
 
 
 def stop_ask(c: dict) -> bool:

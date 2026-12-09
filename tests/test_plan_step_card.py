@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -181,6 +182,61 @@ class StepCard(Base):
         self.assertIn("the plan changed while the person was asked — nothing is marked", err)
         self.assertEqual(self.oks(), [])
         self.assertEqual(cards(), {})
+
+    def _popen(self, scoped_rc):
+        """A Popen whose systemd-run child ends with scoped_rc (None: stays alive) and whose plain child stays alive."""
+        calls, real = [], subprocess.Popen
+
+        def popen(argv, **kw):
+            if "aipb" not in argv:  # the bridge's own calls are real
+                return real(argv, **kw)
+            calls.append(argv)
+            rc = scoped_rc if argv[0] == "systemd-run" else None
+            return types.SimpleNamespace(pid=4000 + len(calls), returncode=rc, poll=lambda: rc)
+        return calls, popen
+
+    def _real_spawn(self, popen):
+        plan_cards.spawn_ask = self._spawn
+        try:
+            with mock.patch("subprocess.Popen", side_effect=popen), mock.patch.object(plan_cards, "_user_manager", return_value=True), \
+                    mock.patch("shutil.which", return_value="/usr/bin/systemd-run"):
+                return plan_cards.spawn_ask("delivery", "4", "step:4#ab12")
+        finally:
+            plan_cards.spawn_ask = self._fake_spawn
+
+    def test_a_systemd_run_that_fails_at_once_falls_back_to_a_plain_process(self):
+        calls, popen = self._popen(1)
+        proc = self._real_spawn(popen)
+        self.assertEqual([c[0] == "systemd-run" for c in calls], [True, False])
+        self.assertEqual(proc.pid, 4002)
+
+    def test_a_systemd_run_that_stays_alive_is_the_ask(self):
+        calls, popen = self._popen(None)
+        with mock.patch.object(plan_cards, "SCOPE_WAIT", 0.1):
+            proc = self._real_spawn(popen)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(proc.pid, 4001)
+
+    def test_the_fallback_pid_is_recorded_and_one_order_counted(self):
+        self.aimost(0)
+        calls, popen = self._popen(1)
+        plan_cards.spawn_ask = self._spawn
+        try:
+            with mock.patch("subprocess.Popen", side_effect=popen), mock.patch.object(plan_cards, "_user_manager", return_value=True), \
+                    mock.patch("shutil.which", return_value="/usr/bin/systemd-run"):
+                self.watch()
+        finally:
+            plan_cards.spawn_ask = self._fake_spawn
+        self.assertEqual([r["pid"] for r in cards().values()], [4002])
+        self.assertEqual(len(self.ordered()), 1)
+
+    def test_a_long_plan_name_gives_a_valid_short_unit_name(self):
+        with mock.patch("shutil.which", return_value="/usr/bin/systemd-run"), mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": "x"}):
+            argv = plan_cards.ask_argv("a" * 240, "12", "step:12#ab12cd34")
+        unit = argv[argv.index("--unit") + 1]
+        self.assertLessEqual(len(unit + ".scope"), 255)
+        self.assertRegex(unit, r"^[A-Za-z0-9_.-]+$")
+        self.assertTrue(unit.endswith("-12-ab12cd34"))
 
     def test_the_ordered_ask_uses_its_own_record_and_closes_it(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
