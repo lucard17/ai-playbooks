@@ -26,11 +26,13 @@ class Table(unittest.TestCase):
         for mid, row in lang.T.items():
             self.assertEqual(set(row), {"en", "ru"}, mid)
             self.assertEqual(SPEC.findall(row["en"]), SPEC.findall(row["ru"]), mid)
-            self.assertNotEqual(row["ru"], row["en"], mid)
+            if mid not in lang.FOR_AGENTS:
+                self.assertNotEqual(row["ru"], row["en"], mid)
 
     def test_russian_text_is_cyrillic_where_it_is_a_phrase(self):
         for mid, row in lang.T.items():
-            self.assertTrue(re.search("[а-яА-Я]", row["ru"]), mid)
+            if mid not in lang.FOR_AGENTS:
+                self.assertTrue(re.search("[а-яА-Я]", row["ru"]), mid)
 
     def test_say_falls_back_to_english_and_never_crashes(self):
         for cfg in (None, {}, {"playbook": {}}, {"playbook": {"lang": "xx"}}, {"playbook": {"lang": None}},
@@ -149,3 +151,9 @@ class RuPerson(PlanWorld):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AgentNoticesStayEnglish(unittest.TestCase):
+    def test_a_notice_to_an_agent_is_the_same_in_both_languages(self):
+        for mid in lang.FOR_AGENTS:
+            self.assertEqual(lang.T[mid]["ru"], lang.T[mid]["en"], mid)

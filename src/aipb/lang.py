@@ -160,6 +160,13 @@ def lang_of(cfg: Optional[dict]) -> str:
     return v if isinstance(v, str) and v else DEFAULT
 
 
+# Notices to an agent session, not to a person: the skill describes them in English and an agent acts on their commands, so
+# they stay English whatever `playbook.lang` says.
+FOR_AGENTS = ("n.cond_actor", "n.step_actor", "n.confirm_suffix", "n.go", "n.taken", "n.overdue")
+for _id in FOR_AGENTS:
+    T[_id]["ru"] = T[_id]["en"]
+
+
 def say(cfg: Optional[dict], mid: str, *args) -> str:
     """The phrase `mid` in the configured language, `%`-filled with `args`; English where the language or the phrase
     lacks a translation. A phrase with no arguments is returned as it is (no `%` processing)."""
