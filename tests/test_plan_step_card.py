@@ -354,6 +354,42 @@ class StepCard(Base):
         self.assertIs(kw["stdin"], subprocess.DEVNULL)
 
 
+class CardKeepsTheWords(Base):
+    """A step's own card carries the whole step text: no link is cut, no word is lost (a link that does not open stalled a plan)."""
+
+    URL = "https://panel.example/my/servers/8703979"
+    WHAT = ("shutdown: switch the server off in the panel (status = off) — a human gate, not automated. The card in the plan's thread: "
+            "a question with the bare link " + URL + " in the text of the question, buttons in words yes / no, later")
+
+    def card(self):
+        from aipb import plan_cards
+        spec = {"do": "the ok of step 4: " + self.WHAT, "why": "w", "steps": [self.WHAT, "done when: status = off " + "y " * 110],
+                "keeps": "k", "rollback": "r"}
+        return plan_cards.fit(spec, None, spread=True)
+
+    def test_the_link_is_whole_in_the_steps_and_never_half_in_the_do(self):
+        card = self.card()
+        self.assertTrue(any(self.URL in x for x in card["steps"]), card["steps"])
+        for field in [card["do"]] + card["steps"]:
+            for m in __import__("re").finditer(r"https?://\S+", field):
+                self.assertEqual(m.group(0).rstrip("…"), self.URL, field)  # never a prefix of it
+
+    def test_no_word_of_the_step_is_lost_and_the_card_is_one_ai_most_accepts(self):
+        card = self.card()
+        self.assertEqual(rules.check(card), [])
+        for word in self.WHAT.split():
+            self.assertIn(word, " ".join(card["steps"]))
+        self.assertTrue(all(len(x) <= 200 for x in card["steps"]))
+
+    def test_the_overview_of_the_agreement_cuts_a_line_per_step_but_not_inside_a_link(self):
+        from aipb import plan_cards
+        spec = {"do": "d", "why": "w", "steps": ["x " * 90 + self.URL], "keeps": "k", "rollback": "r"}
+        out = plan_cards.fit(spec, None)
+        self.assertEqual(len(out["steps"]), 1)
+        self.assertNotIn("panel.example", out["steps"][0])  # cut before the link, not through it
+        self.assertEqual(rules.check(out), [])
+
+
 class AtHandover(PlanWorld):
     """The card is ordered when the step before it is marked, not at the next timer pass."""
 

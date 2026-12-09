@@ -551,7 +551,7 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
                          "run": lambda: tr(cfg, "go.rb_run", s["if_not"].get("run"))}.get(
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
     from . import plan_cards
-    spec = plan_cards.fit(spec, cfg)
+    spec = plan_cards.fit(spec, cfg, spread=True)  # one step's own card: its words go on as further lines, uncut
     t = ask_timeout(cfg)
     p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None or p.returncode != 0:
@@ -1266,7 +1266,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
             "keeps": tr(cfg, "step.keeps"),
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
     from . import plan_cards, plan_handover
-    spec = plan_cards.fit(spec, cfg)
+    spec = plan_cards.fit(spec, cfg, spread=True)
     root = plan_handover.ensure_thread(cfg, name)
     if not root:
         return _fail("cannot ask: no chat thread for the playbook")
