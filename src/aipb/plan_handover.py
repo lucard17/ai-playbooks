@@ -310,6 +310,13 @@ def order_cards(cfg: dict, name: str, p: dict, st: dict, sha: str) -> list:
     return out
 
 
+def order_ready_cards(cfg: dict, name: str) -> list:
+    """The cards of the person's steps that are ready right after a mark, so the person is not left to the next timer pass."""
+    text, p, sha, st = plan.load(name)
+    return order_cards(cfg, name, p, st, sha)
+
+
+
 def watch(cfg: dict) -> list:
     """One pass over all plans: a handover that could not be delivered earlier is tried again; a step running longer than its Within (or plan.step_within) is told once to the
     curator, else to the person. Returns [(plan, what, step, how)]."""

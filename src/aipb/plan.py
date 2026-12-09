@@ -447,6 +447,7 @@ def _after_mark(cfg: dict, name: str) -> None:
     try:
         from . import plan_handover
         plan_handover.notify(cfg, name)
+        plan_handover.order_ready_cards(cfg, name)  # the person's card now, not at the next timer pass
     except ImportError:
         pass
     except Exception as e:  # a failed delivery never undoes a mark

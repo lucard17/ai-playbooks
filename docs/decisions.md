@@ -207,3 +207,6 @@ So `--to` cannot limit the press, and the tool orders a fresh card for the perso
 A press that names nobody is not reordered (no one can tell it was wrong).
 Checked: the card specs of every reordered card pass `tests/ai_most_confirm_rules.py` (`test_every_card_is_one_ai_most_accepts`).
 Tests: `tests/test_plan_step_card.py`.
+
+Addendum 2026-12-09: the card is ordered at the mark that makes the step ready (`plan._after_mark`), not only at the timer pass, so a person waits seconds, not up to ten minutes; the timer stays as the retry.
+
