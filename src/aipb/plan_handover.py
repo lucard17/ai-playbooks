@@ -84,6 +84,13 @@ def thread_of(name: str) -> str:
     return root
 
 
+def step_line(s: dict) -> str:
+    """One step of the thread head: the id once, in code, then who, then what — the id a plan writes again at the start of the
+    step's text ("analyze: read the …") is not repeated."""
+    what = re.sub(r"^\s*%s\s*[:.\-—]\s*" % re.escape(str(s["num"])), "", str(s["what"]))
+    return "- `%s` · %s — %s" % (str(s["num"]).replace("`", "'"), plan_cards.say(str(s["who"]), 60), plan_cards.say(what, 240))
+
+
 def ensure_thread(cfg: dict, name: str) -> str:
     """The plan's chat thread: created once (the bridge), the curator and every actor follow it. "" — no bridge."""
     root = thread_of(name)
@@ -92,7 +99,7 @@ def ensure_thread(cfg: dict, name: str) -> str:
     text, p, sha, st = plan.load(name)
     # the form ai-most accepts: the first line short, the goal a field, every step its own list item, nothing over a paragraph
     head = tr(cfg, "thread.head", name, plan_cards.say(p["title"], 90), plan.origin(st, cfg), plan_cards.say(p["goal"], 300), "\n".join(
-        "- " + plan_cards.say("%s. %s — %s" % (s["num"], s["what"], s["who"]), 300) for s in p["steps"]))
+        step_line(s) for s in p["steps"]))
     out = bridge.post(cfg, head, new_thread=True)
     if out is None:
         return ""
