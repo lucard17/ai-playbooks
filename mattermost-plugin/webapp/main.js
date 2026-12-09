@@ -29,9 +29,9 @@
         "--text": "#e3e7ee", "--hi": "#e3e7ee", "--accent": "#6ea8ff", "--warn": "#e3b341"}};
     const pickTheme = (pref, mm) => (pref === "playbooks" ? OWN_DARK : mm);
 
-    // The playbook name of a page address: /plug/ai-playbooks/<name>; "" when there is none or it is not a valid name.
+    // The playbook name of a page address: /plug/ai-playbooks/<name> or, in the product, /aipb/<name>; "" when there is none or it is not a valid name.
     function nameOf(pathname) {
-        const m = /\/plug\/ai-playbooks\/([^/?#]+)\/?$/.exec(str(pathname));
+        const m = /\/(?:plug\/ai-playbooks|aipb)\/([^/?#]+)\/?$/.exec(str(pathname));
         if (!m) return "";
         let n = "";
         try { n = decodeURIComponent(m[1]); } catch (e) { return ""; }
@@ -231,7 +231,16 @@
 
     // The page of one playbook is keyed by its name: another name starts with fresh state (version picks do not carry over).
     function Page() {
+        const [, setTick] = React.useState(0);  // the product's route stays mounted when the address changes inside it
+        React.useEffect(() => {
+            const rerender = () => setTick((t) => t + 1);
+            const bh = window.WebappUtils && window.WebappUtils.browserHistory;
+            const unlisten = bh && bh.listen ? bh.listen(rerender) : null;
+            window.addEventListener("popstate", rerender);
+            return () => { if (typeof unlisten === "function") unlisten(); window.removeEventListener("popstate", rerender); };
+        }, []);
         const name = nameOf(location.pathname);
+        if (!name && /\/aipb\/?$/.test(location.pathname)) return h(Rhs, null);  // the product's front page: the list
         return h(PageFor, {key: name || "none", name});
     }
 
@@ -248,7 +257,7 @@
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
         const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
-        if (!name) return box(Note(h, "This address names no playbook. Open one from the list in the side panel.", true));
+        if (!name) return box(Note(h, "This address names no playbook. Open one from the list of playbooks (the Playbooks page, or the side panel).", true));
         if (vs.loading) return box(Note(h, "loading…"));
         if (vs.error) return box(Note(h, vs.error === "not found" ? "No playbook named " + name + " has been shared." : "Could not load: " + vs.error, true));
         if (!vs.data.length) return box(Note(h, "Nothing has been shared under this name yet."));
@@ -281,7 +290,7 @@
         const theme = useTheme();
         useAccounts();
         const st = useGet("/playbooks");
-        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `/plug/${ID}/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
+        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `/aipb/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
         return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Shared playbooks"),
             st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : !st.data.length ? Note(h, "Nothing has been shared yet. Share one with `aipb playbook share <name>`.") :
                 st.data.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => go(p.name)}, p.name),
@@ -301,6 +310,11 @@
     class PluginClass {
         initialize(registry, store) {
             mmStore = store;
+            if (registry.registerProduct) {  // a line of the product switcher, like Plan and OpenSpec
+                registry.registerProduct({baseURL: "/aipb", switcherIcon: h(Icon), switcherText: "Playbooks",
+                    switcherLinkURL: "/aipb", mainComponent: Page, headerCentreComponent: () => null,
+                    headerRightComponent: () => null, showTeamSidebar: false, showAppBar: true});
+            }
             registry.registerCustomRoute && registry.registerCustomRoute("/:name", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/", Page);
             const rhs = registry.registerRightHandSidebarComponent({component: Rhs, title: "Playbooks"}) ||
