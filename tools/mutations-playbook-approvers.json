@@ -103,8 +103,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "key = plan_cards.open_card(name, key, sha, state.now() + t, [s[\"who\"]])",
-  "new": "pass",
+  "old": "key = os.environ.pop(\"AIPB_CARD\", \"\") or plan_cards.open_card(name, key, sha, state.now() + t, [s[\"who\"]])",
+  "new": "key = os.environ.pop(\"AIPB_CARD\", \"\")",
   "why": "a person step card is never recorded"
  },
  {
@@ -241,14 +241,14 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "and float(c.get(\"until\") or 0) > state.now() and _asking(c)",
-  "new": "and float(c.get(\"until\") or 0) > state.now()",
+  "old": "return any(base(k) == key and c.get(\"sha\") == sha and float(c.get(\"until\") or 0) > state.now() and _asking(c)",
+  "new": "return any(base(k) == key and c.get(\"sha\") == sha and float(c.get(\"until\") or 0) > state.now()",
   "why": "a card of a gone process is open"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "rec_key = \"%s#%s\" % (key, uuid.uuid4().hex[:8])",
-  "new": "rec_key = key",
+  "old": "\n    rec_key = \"%s#%s\" % (key, uuid.uuid4().hex[:8])\n    pid = pid or os.getpid()",
+  "new": "\n    rec_key = key\n    pid = pid or os.getpid()",
   "why": "two asks of one plan overwrite one record"
  },
  {
