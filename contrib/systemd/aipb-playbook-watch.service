@@ -7,7 +7,7 @@
 # by `playbook.bot` in ~/.config/ai-playbooks/config.json (default `ai-playbooks`); AIMOST_ROLE below overrides it.
 # The pass orders the Done / Cannot card of a person's ready step by starting `aipb playbook ask` and not waiting for the
 # press. This service is Type=oneshot with the default KillMode=control-group, so everything left in its cgroup dies when
-# the pass ends: aipb therefore starts that ask as a transient scope (`systemd-run --user --scope`), outside this cgroup.
+# the pass ends: aipb therefore starts that ask as a transient user service (`systemd-run --user --no-block`), outside this cgroup.
 # Keep `systemd-run` on PATH and the user manager reachable (XDG_RUNTIME_DIR); without them the ask is killed with the pass,
 # and the pass orders the card again (at most 3 times) before leaving the plain notice.
 [Unit]

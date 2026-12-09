@@ -24,6 +24,7 @@ import signal
 import subprocess
 import sys
 import time
+import types
 import uuid
 from typing import List, Tuple
 
@@ -154,46 +155,94 @@ def _user_manager() -> bool:
     return bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS")) or (bool(rt) and os.path.exists(os.path.join(rt, "bus")))
 
 
-SCOPE_WAIT = 2.0  # seconds a `systemd-run` is given to fail before its child counts as started
+SYSTEMD_RUN_WAIT = 10.0  # seconds `systemd-run` is given to queue the job
+MAINPID_WAIT = 3.0       # seconds the started service is given to show its main process
+ENV_KEEP = ("PATH", "HOME", "LANG", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "AIMOST_ROLE")
 
 
-def ask_argv(name: str, n: str, rec_key: str, scoped: bool = True) -> List[str]:
-    """The command that runs the detached ask. Under a systemd unit (the timer's oneshot service) every process of the unit's
-    cgroup is killed when the pass ends, and `start_new_session` does not leave the cgroup: where a user manager is reachable
-    the ask runs as a transient scope (`systemd-run --user --scope` execs into the command, so the pid stays the command's),
-    else it is a plain detached process."""
-    cmd = [sys.executable, "-m", "aipb", "playbook", "ask", name, str(n)]
-    if scoped and _user_manager():
-        unit = "aipb-ask-%s-%s-%s" % (re.sub(r"[^A-Za-z0-9_.-]", "_", name)[:60], re.sub(r"[^A-Za-z0-9_.-]", "_", str(n))[:30],
-                                      rec_key.rsplit("#", 1)[-1])  # systemd limits a unit name to 255 characters
-        return ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit", unit, "--"] + cmd
-    return cmd
+def unit_name(name: str, n: str, rec_key: str) -> str:
+    """The transient unit of an ask (without `.service`): the plan part is cut, systemd limits a unit name to 255 characters."""
+    clean = lambda x, k: re.sub(r"[^A-Za-z0-9_.-]", "_", str(x))[:k]
+    return "aipb-ask-%s-%s-%s" % (clean(name, 60), clean(n, 30), rec_key.rsplit("#", 1)[-1])
 
 
-def spawn_ask(name: str, n: str, rec_key: str) -> "subprocess.Popen":
-    """Start `aipb playbook ask <name> <n>` detached (own session, output to the plugin's log): it posts the card and waits
-    for the press. `AIPB_CARD` hands it the record made for it, so it opens no second one."""
+def _ask_env(rec_key: str) -> dict:
+    """What the ask needs and a service does not inherit: the record, the package, and the environment that finds its
+    state, config, ai-most and its role."""
     src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    env = dict(os.environ, AIPB_CARD=rec_key,
-               PYTHONPATH=os.pathsep.join([src] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])))
-    argv = ask_argv(name, n, rec_key)
-    with open(os.path.join(state.state_dir(), "playbook-ask.log"), "ab") as log:
-        def start(a):
-            return subprocess.Popen(a, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
-                                    close_fds=True)
-        proc = start(argv)
-        if argv[0] != "systemd-run":
-            return proc
-        deadline = time.monotonic() + SCOPE_WAIT
-        while time.monotonic() < deadline:  # a scope that cannot be made (no bus, a bad name) ends at once with a code
-            if proc.poll() is not None:
-                break
-            time.sleep(0.05)
-        if proc.poll() not in (None, 0):
-            state.log("playbook", "%s step %s: systemd-run failed (code %s) — the ask is started as a plain process"
-                      % (name, n, proc.returncode))
-            proc = start(ask_argv(name, n, rec_key, scoped=False))
-        return proc
+    env = {k: v for k, v in os.environ.items() if k in ENV_KEEP or k.startswith("AIPB_")}
+    env["AIPB_CARD"] = rec_key
+    env["PYTHONPATH"] = os.pathsep.join([src] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else []))
+    return env
+
+
+def _ask_cmd(name: str, n: str) -> List[str]:
+    return [sys.executable, "-m", "aipb", "playbook", "ask", name, str(n)]
+
+
+def _systemd_ask(name: str, n: str, rec_key: str, env: dict, log) -> int:
+    """Start the ask as a transient user SERVICE and return its main pid, 0 when that did not work (the caller then starts a
+    plain process). The timer's oneshot service has the default `KillMode=control-group`: whatever stays in its cgroup dies
+    when the pass ends, and `start_new_session` does not leave the cgroup, so the ask is queued with the user manager and
+    lives in a unit of its own. `systemd-run` without `--scope` returns its own code (the job is queued or not) — the ask's
+    exit code never mixes into it. A service's main process is made a session leader by systemd, so `stop_ask`'s group check
+    holds for it."""
+    unit = unit_name(name, n, rec_key)
+    argv = ["systemd-run", "--user", "--collect", "--no-block", "--quiet", "--unit", unit,
+            "-p", "StandardOutput=append:" + log, "-p", "StandardError=append:" + log]
+    for k, v in sorted(env.items()):
+        argv += ["-E", "%s=%s" % (k, v)]
+    argv += ["--"] + _ask_cmd(name, n)
+
+    def stop():
+        try:
+            subprocess.run(["systemctl", "--user", "stop", unit + ".service"], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=SYSTEMD_RUN_WAIT)
+    except subprocess.TimeoutExpired:
+        stop()  # the job may have been queued after all: one ask must run
+        state.log("playbook", "%s step %s: systemd-run did not answer — the ask is started as a plain process" % (name, n))
+        return 0
+    except OSError:
+        return 0
+    if r.returncode != 0:
+        state.log("playbook", "%s step %s: systemd-run failed (code %s) — the ask is started as a plain process"
+                  % (name, n, r.returncode))
+        return 0
+    deadline = time.monotonic() + MAINPID_WAIT
+    while True:
+        try:
+            out = subprocess.run(["systemctl", "--user", "show", "-p", "MainPID", "--value", unit + ".service"],
+                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        if out.isdigit() and int(out) > 0:
+            return int(out)
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.2)
+    stop()  # queued but showing no process: end it, so that exactly one ask runs
+    state.log("playbook", "%s step %s: the ask service shows no main process — started as a plain process" % (name, n))
+    return 0
+
+
+def spawn_ask(name: str, n: str, rec_key: str):
+    """Start `aipb playbook ask <name> <n>` detached: it posts the card and waits for the press (a transient service where a
+    user manager is reachable, else — or when that fails — a plain process in a session of its own). Returns an object with
+    `pid`. `AIPB_CARD` hands the ask the record made for it, so it opens no second one."""
+    env = _ask_env(rec_key)
+    log = os.path.join(state.state_dir(), "playbook-ask.log")
+    if _user_manager():
+        pid = _systemd_ask(name, n, rec_key, env, log)
+        if pid:
+            return types.SimpleNamespace(pid=pid)
+    with open(log, "ab") as f:
+        return subprocess.Popen(_ask_cmd(name, n), env=dict(os.environ, **env), stdin=subprocess.DEVNULL, stdout=f, stderr=f,
+                                start_new_session=True, close_fds=True)
 
 
 def stop_ask(c: dict) -> bool:
@@ -219,16 +268,25 @@ def order_step_card(cfg: dict, name: str, n: str, sha: str, who: str) -> str:
     open card of this step and sha exists; else the record's key. Raises OSError when the child cannot be started."""
     key = "step:%s" % n
     t = card_timeout(cfg)
-    with _locked(name):
+    rec_key = "%s#%s" % (key, uuid.uuid4().hex[:8])
+    with _locked(name):  # short: a record that holds this process's pid reserves the card while the child is started
         data = _read(name)
         if any(base(k) == key and c.get("sha") == sha and float(c.get("until") or 0) > state.now() and _asking(c)
                for k, c in data.items() if isinstance(c, dict)):
             return ""
-        rec_key = "%s#%s" % (key, uuid.uuid4().hex[:8])
-        proc = spawn_ask(name, n, rec_key)
         data[rec_key] = {"sha": sha, "asked": state.now(), "until": state.now() + t, "reminded": 0, "to": [who],
-                         "pid": proc.pid, "pstart": _pstart(proc.pid), "pns": _pns()}
+                         "pid": os.getpid(), "pstart": _pstart(os.getpid()), "pns": _pns()}
         _write(name, data)
+    try:
+        proc = spawn_ask(name, n, rec_key)
+    except BaseException:
+        close_card(name, rec_key)
+        raise
+    with _locked(name):
+        data = _read(name)
+        if rec_key in data:
+            data[rec_key].update(pid=proc.pid, pstart=_pstart(proc.pid))
+            _write(name, data)
     return rec_key
 
 

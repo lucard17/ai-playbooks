@@ -1,6 +1,7 @@
 """playbook-person-step-card: the timer pass orders the card of a person's ready step once, never waits for the press, and a
 press of another person does not burn the step."""
 
+import contextlib
 import json
 import os
 import signal
@@ -126,23 +127,6 @@ class StepCard(Base):
             self.watch()
         self.assertEqual(len(self.spawned), 1)
 
-    def test_the_ask_runs_as_a_scope_where_a_user_manager_is_reachable(self):
-        with mock.patch("shutil.which", return_value="/usr/bin/systemd-run"), \
-                mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/x"}):
-            argv = plan_cards.ask_argv("delivery", "4", "step:4#ab12")
-        self.assertEqual(argv[:6], ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit"])
-        self.assertEqual(argv[6], "aipb-ask-delivery-4-ab12")
-        self.assertEqual(argv[-6:], ["-m", "aipb", "playbook", "ask", "delivery", "4"])
-
-    def test_the_ask_is_a_plain_process_without_systemd_run_or_a_user_manager(self):
-        with mock.patch("shutil.which", return_value=None):
-            self.assertEqual(plan_cards.ask_argv("delivery", "4", "k#1")[1:], ["-m", "aipb", "playbook", "ask", "delivery", "4"])
-        with mock.patch("shutil.which", return_value="/usr/bin/systemd-run"), \
-                mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.tmp}, clear=False):
-            os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
-            self.assertNotIn("systemd-run", plan_cards.ask_argv("delivery", "4", "k#1")[0])
-
-    @unittest.skipUnless(os.path.exists("/proc/self/stat"), "the start time of a process is read from /proc; without it nothing is signalled")
     def test_a_card_of_an_old_content_has_its_process_group_signalled(self):
         self.aimost(0)
         child = subprocess.Popen(["sleep", "60"], start_new_session=True)
@@ -184,60 +168,105 @@ class StepCard(Base):
         self.assertEqual(self.oks(), [])
         self.assertEqual(cards(), {})
 
-    def _popen(self, scoped_rc):
-        """A Popen whose systemd-run child ends with scoped_rc (None: stays alive) and whose plain child stays alive."""
-        calls, real = [], subprocess.Popen
+    def _systemd(self, run_rc=0, timeout=False, mainpid="1234"):
+        """Mock `systemd-run` / `systemctl` (subprocess.run) and the plain Popen of the ask; the rest of the world is real."""
+        calls, real_run, real_popen = {"run": [], "systemctl": [], "popen": []}, subprocess.run, subprocess.Popen
+
+        def run(argv, **kw):
+            if argv[0] == "systemd-run":
+                calls["run"].append(argv)
+                if timeout:
+                    raise subprocess.TimeoutExpired(argv, 10)
+                return types.SimpleNamespace(returncode=run_rc, stdout="")
+            if argv[0] == "systemctl":
+                calls["systemctl"].append(argv)
+                return types.SimpleNamespace(returncode=0, stdout=mainpid + "\n" if "show" in argv else "")
+            return real_run(argv, **kw)
 
         def popen(argv, **kw):
-            if "aipb" not in argv:  # the bridge's own calls are real
-                return real(argv, **kw)
-            calls.append(argv)
-            rc = scoped_rc if argv[0] == "systemd-run" else None
-            return types.SimpleNamespace(pid=4000 + len(calls), returncode=rc, poll=lambda: rc)
-        return calls, popen
+            if "aipb" not in argv:
+                return real_popen(argv, **kw)
+            calls["popen"].append(argv)
+            return types.SimpleNamespace(pid=4002, poll=lambda: None)
+        stack = contextlib.ExitStack()
+        for target, fn in (("subprocess.run", run), ("subprocess.Popen", popen)):
+            stack.enter_context(mock.patch(target, side_effect=fn))
+        stack.enter_context(mock.patch.object(plan_cards, "_user_manager", return_value=True))
+        stack.enter_context(mock.patch.object(plan_cards, "MAINPID_WAIT", 0.3))
+        stack.enter_context(mock.patch("time.sleep"))
+        return calls, stack
 
-    def _real_spawn(self, popen):
-        plan_cards.spawn_ask = self._spawn
-        try:
-            with mock.patch("subprocess.Popen", side_effect=popen), mock.patch.object(plan_cards, "_user_manager", return_value=True), \
-                    mock.patch("shutil.which", return_value="/usr/bin/systemd-run"):
-                return plan_cards.spawn_ask("delivery", "4", "step:4#ab12")
-        finally:
-            plan_cards.spawn_ask = self._fake_spawn
-
-    def test_a_systemd_run_that_fails_at_once_falls_back_to_a_plain_process(self):
-        calls, popen = self._popen(1)
-        proc = self._real_spawn(popen)
-        self.assertEqual([c[0] == "systemd-run" for c in calls], [True, False])
-        self.assertEqual(proc.pid, 4002)
-
-    def test_a_systemd_run_that_stays_alive_is_the_ask(self):
-        calls, popen = self._popen(None)
-        with mock.patch.object(plan_cards, "SCOPE_WAIT", 0.1):
-            proc = self._real_spawn(popen)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(proc.pid, 4001)
-
-    def test_the_fallback_pid_is_recorded_and_one_order_counted(self):
+    def _watch_with(self, **kw):
         self.aimost(0)
-        calls, popen = self._popen(1)
         plan_cards.spawn_ask = self._spawn
+        calls, stack = self._systemd(**kw)
         try:
-            with mock.patch("subprocess.Popen", side_effect=popen), mock.patch.object(plan_cards, "_user_manager", return_value=True), \
-                    mock.patch("shutil.which", return_value="/usr/bin/systemd-run"):
+            with stack:
                 self.watch()
         finally:
             plan_cards.spawn_ask = self._fake_spawn
+        return calls
+
+    def test_the_ask_is_a_transient_service_with_its_environment(self):
+        calls = self._watch_with()
+        argv = calls["run"][0]
+        self.assertNotIn("--scope", argv)
+        self.assertEqual(argv[:6], ["systemd-run", "--user", "--collect", "--no-block", "--quiet", "--unit"])
+        self.assertTrue(argv[6].startswith("aipb-ask-delivery-4-"))
+        envs = [argv[i + 1] for i, a in enumerate(argv) if a == "-E"]
+        self.assertTrue(any(e.startswith("AIPB_CARD=step:4#") for e in envs))
+        self.assertTrue(any(e.startswith("PYTHONPATH=") for e in envs))
+        self.assertTrue(any(e.startswith("AIPB_STATE_DIR=") for e in envs))
+        self.assertEqual(argv[-6:], ["-m", "aipb", "playbook", "ask", "delivery", "4"])
+
+    def test_a_queued_service_records_its_main_pid_and_starts_no_plain_process(self):
+        calls = self._watch_with()
+        self.assertEqual(calls["popen"], [])
+        self.assertEqual([r["pid"] for r in cards().values()], [1234])
+        self.assertEqual(len(self.ordered()), 1)
+
+    def test_a_systemd_run_that_fails_falls_back_to_one_plain_process(self):
+        calls = self._watch_with(run_rc=1)
+        self.assertEqual((len(calls["run"]), len(calls["popen"])), (1, 1))
         self.assertEqual([r["pid"] for r in cards().values()], [4002])
         self.assertEqual(len(self.ordered()), 1)
 
+    def test_a_systemd_run_that_does_not_answer_falls_back_and_counts_one_order(self):
+        calls = self._watch_with(timeout=True)
+        self.assertEqual(len(calls["popen"]), 1)
+        self.assertTrue(any("stop" in c for c in calls["systemctl"]))  # a job queued late is ended: one ask runs
+        self.assertEqual(len(self.ordered()), 1)
+
+    def test_a_service_with_no_main_process_is_stopped_and_replaced(self):
+        calls = self._watch_with(mainpid="0")
+        self.assertTrue(any("stop" in c for c in calls["systemctl"]))
+        self.assertEqual(len(calls["popen"]), 1)
+        self.assertEqual([r["pid"] for r in cards().values()], [4002])
+
+    def test_an_ask_that_fails_early_is_started_once(self):
+        # the ask is a service now: its own exit code never reaches the code of systemd-run, so nothing is started twice
+        early = subprocess.Popen([sys.executable, "-c", "raise SystemExit(1)"])
+        early.wait()
+        calls = self._watch_with(mainpid=str(early.pid))
+        self.assertEqual((len(calls["run"]), calls["popen"]), (1, []))
+
     def test_a_long_plan_name_gives_a_valid_short_unit_name(self):
-        with mock.patch("shutil.which", return_value="/usr/bin/systemd-run"), mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": "x"}):
-            argv = plan_cards.ask_argv("a" * 240, "12", "step:12#ab12cd34")
-        unit = argv[argv.index("--unit") + 1]
-        self.assertLessEqual(len(unit + ".scope"), 255)
+        unit = plan_cards.unit_name("a" * 240, "12", "step:12#ab12cd34")
+        self.assertLessEqual(len(unit + ".service"), 255)
         self.assertRegex(unit, r"^[A-Za-z0-9_.-]+$")
         self.assertTrue(unit.endswith("-12-ab12cd34"))
+
+    def test_the_lock_is_not_held_while_the_child_is_started(self):
+        self.aimost(0)
+
+        def spawn(name, n, key):
+            self.assertIn(key, cards())  # readable: the lock is free, and the card is already reserved
+            return types.SimpleNamespace(pid=os.getpid())
+        plan_cards.spawn_ask = spawn
+        try:
+            self.watch()
+        finally:
+            plan_cards.spawn_ask = self._fake_spawn
 
     def test_the_ordered_ask_uses_its_own_record_and_closes_it(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
