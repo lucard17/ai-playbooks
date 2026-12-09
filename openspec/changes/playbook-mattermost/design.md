@@ -344,6 +344,13 @@ Like Decision 3, none of them protects against a session that holds Mattermost s
     A new agreed version does not change a run that is under way: it finishes under the version it started on, and the next run uses the new one.
     A plan that is shared while it is still run locally is not run twice: once a plan is shared, its runs are the plugin's (a local copy of the same name stops being a second source of marks).
 
+15. **The plugin's own bot orders the cards (decided 09.12, answer of ai-most from `edgecards.py`; the owner: no role `ai-playbooks` is created).** The plugin bot posts a card request (a post with the property `aimost_card_request` in its direct message with the edge, then `/agent card <id>` within 60 seconds) and needs no ai-most role and no laptop.
+    `requester` in the card and in the press record is the plugin bot's id; the edge limits `close` and `redraw` to that bot and checks nothing else about a requester (no allow-list, no variable).
+    The edge writes the buttons itself and a press counts only on an unedited edge post; that is the defence against a forged press, not the split between requester and edge.
+    **Every card names its addressees (`to`).** The edge enforces `to`: a press by anyone else is refused and recorded nowhere, so a stranger cannot use up a confirm card before the approver.
+    The addressees are the playbook's `Approvers:` for an agreement, the step's person for a step; the plugin still checks `Confirmers` (Decision 12) and `Approvers:` on the user id of the press it reads, because the edge does not know them.
+    The permitted requesters of Decisions 7 and 12 now include the plugin bot; the local `aipb` timer posts as a role of ai-most and stays the fallback only.
+
 ## Open questions
 
 These are the owner's to decide; the design does not assume an answer.
