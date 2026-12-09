@@ -240,7 +240,7 @@
             return () => { if (typeof unlisten === "function") unlisten(); window.removeEventListener("popstate", rerender); };
         }, []);
         const name = nameOf(location.pathname);
-        if (!name && /\/aipb\/?$/.test(location.pathname)) return h(List, null);  // the product's front page: the list
+        if (!name && /\/(?:aipb|plug\/ai-playbooks)\/?$/.test(location.pathname)) return h(List, null);  // the front page: the list
         return h(PageFor, {key: name || "none", name});
     }
 
@@ -290,7 +290,7 @@
         const theme = useTheme();
         useAccounts();
         const st = useGet("/playbooks");
-        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `/aipb/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
+        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `${/\/plug\/ai-playbooks\//.test(location.pathname) ? "/plug/" + ID : "/aipb"}/${encodeURIComponent(name)}`;  // stay in the view it was opened in if (bh) bh.push(to); else location.assign(root() + to); };
         return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Shared playbooks"),
             st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : !st.data.length ? Note(h, "Nothing has been shared yet. Share one with `aipb playbook share <name>`.") :
                 st.data.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => go(p.name)}, p.name),
@@ -315,6 +315,11 @@
                     switcherLinkURL: "/aipb", mainComponent: Page, headerCentreComponent: () => null,
                     headerRightComponent: () => null, showTeamSidebar: false, showAppBar: true});
             }
+            // the header button goes to the page in the centre (the channel list stays, the right-hand side stays free for the thread)
+            registry.registerChannelHeaderButtonAction(h(Icon), () => {
+                const bh = window.WebappUtils && window.WebappUtils.browserHistory;
+                if (bh) bh.push(`/plug/${ID}/`); else location.assign(root() + `/plug/${ID}/`);
+            }, "Playbooks", "Playbooks");
             registry.registerCustomRoute && registry.registerCustomRoute("/:name", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/", Page);
             registry.registerUserSettings && registry.registerUserSettings(settings());

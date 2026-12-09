@@ -21,7 +21,7 @@ Do it on a server where agents are not trusted with admin rights, or accept the 
    Expect: the text shows as text, no alert, and the page stays usable.
 8. Switch the Mattermost theme light to dark with the page open: the page repaints without a reload.
    Settings, Plugin preferences, ai-playbooks, "the plugin's own dark theme": the page uses it.
-9. Open Playbooks in the product menu (the grid): the page lists the shared playbooks and the link opens one in the centre; there is no side panel and no channel header button, so a thread keeps the right-hand side.
+9. Open the channel header button: the page of the plugin opens in the centre (the channel list stays, the right-hand side stays free for a thread) and lists the shared playbooks; a link opens one. The Playbooks line of the product menu opens the same page full width. There is no side panel.
 10. Share the same name from another account or another person's bot: expect a refusal that says the name belongs to another account.
 11. Open a name that was never shared: expect "No playbook named ...
     has been shared".

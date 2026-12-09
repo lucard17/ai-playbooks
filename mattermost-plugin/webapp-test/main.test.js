@@ -159,7 +159,7 @@ test("inside Mattermost the plugin registers the page route of the share link, t
         assert.strictEqual(first.props.name, "alpha");
     } finally { delete globalThis.location; delete globalThis.window; }
     assert.strictEqual(seen.rhs, 0);      // no side panel: the thread of a plan keeps the right-hand side
-    assert.strictEqual(seen.header, 0);   // and no button in the channel header; the page is a line of the product menu
+    assert.strictEqual(seen.header, 1);   // a header button that goes to the page in the centre, not a panel
     assert.strictEqual(seen.product.baseURL, "/aipb");   // a line of the product switcher
     assert.strictEqual(seen.product.switcherText, "Playbooks");
     assert.strictEqual(seen.product.mainComponent, seen.page);
