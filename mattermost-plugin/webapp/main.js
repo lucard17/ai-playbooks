@@ -1,5 +1,5 @@
 // Web half of the ai-playbooks plugin. Plain JavaScript, no bundler: Mattermost exposes React on window.
-// Stage 1: read a shared playbook. The page (/plug/ai-playbooks/<name>) and the right-hand panel read only the plugin's
+// Stage 1: read a shared playbook. The page (/plug/ai-playbooks/<name>, or /aipb/<name> in the product) reads only the plugin's
 // own read routes with the person's Mattermost session; the web part never holds a token. Nothing from the server is ever
 // put into the page as HTML: every text is a React child, so React escapes it. No Agree and no marks here (stages 2 and 3).
 (function () {
