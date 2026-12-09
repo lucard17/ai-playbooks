@@ -238,5 +238,23 @@
   "old": "if p.returncode == 2 and OLD_AIMOST.match(err):",
   "new": "if p.returncode == 2 and OLD_AIMOST.search(err):",
   "why": "a 5xx whose error output merely contains the old-ai-most text is read as an old ai-most"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    kept = [x for x in asked if x in allowed]\n    if not kept or len(kept) == len(asked):",
+  "new": "    kept = asked\n    if not kept or len(kept) == len(asked):",
+  "why": "a card is not narrowed to the addressees who may press it"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if not kept or len(kept) == len(asked):\n        return None",
+  "new": "    if len(kept) == len(asked):\n        return None",
+  "why": "a card with nobody who may press it is retried with an empty list"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if p is None or p.returncode != 2:\n        return None\n    m = _ONLY_BY",
+  "new": "    if p is None:\n        return None\n    m = _ONLY_BY",
+  "why": "the pressers text under another exit code is parsed as the refusal"
  }
 ]

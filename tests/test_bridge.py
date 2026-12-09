@@ -440,3 +440,54 @@ class Api(Isolated):
         self.aimost(api={"rc": 0})
         self.assertEqual(bridge.api({"playbook": {"bridge": False}}, "GET", "/api/v1/x").kind, "none")
         self.assertEqual(self.api_calls(), [])
+
+
+class CardToThoseWhoCanPress(unittest.TestCase):
+    """ai-most refuses a card whose addressee may not press it on this server; the others still get it, never more people."""
+
+    REFUSAL = ("aimost confirm: --to @eugenepasternak, @tess: a confirmation of devops is pressed only by @l17, @urr2tc, "
+               "@xoma_zver (OWNER, CO_OWNERS, CONFIRMERS) — another press would not count")
+
+    def run_with(self, replies, to):
+        from types import SimpleNamespace
+        from unittest import mock
+        calls = []
+
+        def fake(cfg, spec, timeout, wait, to="", thread="", as_json=False):
+            calls.append(to)
+            return replies.pop(0)
+        err = io.StringIO()
+        with mock.patch.object(bridge, "confirm", fake), redirect_stderr(err):
+            p, by = bridge.confirm_person({}, "{}", to, "t" * 26)
+        return calls, p, err.getvalue()
+
+    def reply(self, rc, out="", err=""):
+        from types import SimpleNamespace
+        return SimpleNamespace(returncode=rc, stdout=out, stderr=err)
+
+    def test_the_card_goes_on_to_those_who_may_press_and_the_person_is_told_who_was_left_out(self):
+        calls, p, said = self.run_with([self.reply(2, err=self.REFUSAL), self.reply(0, '{"by": "xoma_zver"}')],
+                                       "eugenepasternak,l17,xoma_zver,tess")
+        self.assertEqual(calls, ["eugenepasternak,l17,xoma_zver,tess", "l17,xoma_zver"])
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("eugenepasternak, tess cannot press", said)
+
+    def test_nobody_who_may_press_leaves_the_refusal_standing(self):
+        calls, p, said = self.run_with([self.reply(2, err=self.REFUSAL)], "eugenepasternak,tess")
+        self.assertEqual(calls, ["eugenepasternak,tess"])
+        self.assertEqual(p.returncode, 2)
+
+    def test_the_pressers_text_with_another_exit_code_is_not_a_refusal_to_narrow(self):
+        for rc in (1, 4, 0):
+            calls, p, said = self.run_with([self.reply(rc, err=self.REFUSAL)], "eugenepasternak,l17")
+            self.assertEqual(calls, ["eugenepasternak,l17"], rc)
+
+    def test_another_refusal_is_not_retried_and_the_card_is_never_widened(self):
+        calls, p, said = self.run_with([self.reply(2, err="aimost confirm: session x is not admitted")], "l17,tess")
+        self.assertEqual(calls, ["l17,tess"])
+        calls, p, said = self.run_with([self.reply(2, err=self.REFUSAL.replace("@eugenepasternak, @tess", "@l17"))], "l17")
+        self.assertEqual(calls, ["l17"])  # all asked may press: nothing to drop, nothing retried
+
+
+if __name__ == "__main__":
+    unittest.main()
