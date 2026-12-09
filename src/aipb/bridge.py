@@ -320,7 +320,32 @@ def confirm_person(cfg: dict, spec_json: str, to: str, thread: str, timeout: Opt
     p = confirm(cfg, spec_json, timeout, wait, to=to, thread=thread, as_json=True)
     if p is not None and p.returncode == 2 and "unrecognized arguments" in (p.stderr or ""):
         return confirm(cfg, spec_json, timeout, wait, to=to, thread=thread), None
+    kept = _those_who_can_press(p, to)
+    if kept is not None:  # ai-most refused the card because some addressees cannot press it here: the others still get it
+        p = confirm(cfg, spec_json, timeout, wait, to=",".join(kept), thread=thread, as_json=True)
     return p, confirm_by(p)
+
+
+_ONLY_BY = re.compile(r"--to ((?:@[\w.-]+(?:, )?)+): .*pressed only by ((?:@[\w.-]+(?:, )?)+)")
+
+
+def _those_who_can_press(p: Optional[subprocess.CompletedProcess], to: str) -> Optional[List[str]]:
+    """The addressees of a refused card that may press it, from ai-most's refusal ("--to @a, @b: a confirmation of <role> is
+    pressed only by @c, @d (…)", exit 2, nothing posted); None — it was not that refusal, or none of them may press (the
+    refusal stands), or all may. The card is never widened: only addressees are dropped, and the person is told who."""
+    if p is None or p.returncode != 2:
+        return None
+    m = _ONLY_BY.search((p.stderr or "") + "\n" + (p.stdout or ""))
+    if not m:
+        return None
+    allowed = {x.strip().lstrip("@") for x in m.group(2).split(",")}
+    asked = [x.strip() for x in to.split(",") if x.strip()]
+    kept = [x for x in asked if x in allowed]
+    if not kept or len(kept) == len(asked):
+        return None
+    print("aipb: the card goes to %s only; %s cannot press a card of this role on this server (ai-most's confirmers)"
+          % (", ".join(kept), ", ".join(x for x in asked if x not in kept)), file=sys.stderr)
+    return kept
 
 
 def confirm_card(cfg: dict, spec_json: str, thread: str, timeout: Optional[float] = None, wait: float = 3600,
