@@ -87,7 +87,7 @@ def thread_of(name: str) -> str:
 def step_line(s: dict) -> str:
     """One step of the thread head: the id once, in code, then who, then what — the id a plan writes again at the start of the
     step's text ("analyze: read the …") is not repeated."""
-    what = re.sub(r"^\s*%s\s*[:.\-—]\s*" % re.escape(str(s["num"])), "", str(s["what"]))
+    what = re.sub(r"^\s*%s\s*[:.\-—](?:\s+|$)" % re.escape(str(s["num"])), "", str(s["what"]))
     return "- `%s` · %s — %s" % (str(s["num"]).replace("`", "'"), plan_cards.say(str(s["who"]), 60), plan_cards.say(what, 240))
 
 

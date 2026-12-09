@@ -186,6 +186,8 @@ class Curated(Handover):
         self.assertEqual(h.step_line({"num": "merge", "who": "devops", "what": "merge: confirm — the MR"}),
                          "- `merge` · devops — confirm — the MR")
         self.assertEqual(h.step_line({"num": "3", "who": "alice", "what": "3. Check the page"}), "- `3` · alice — Check the page")
+        self.assertEqual(h.step_line({"num": "3", "who": "alice", "what": "3-5 hosts first"}), "- `3` · alice — 3-5 hosts first")
+        self.assertEqual(h.step_line({"num": "2", "who": "alice", "what": "2.5 GB more disk"}), "- `2` · alice — 2.5 GB more disk")
         self.assertEqual(h.step_line({"num": "build", "who": "ci", "what": "builds the image"}), "- `build` · ci — builds the image")  # not a repeat: kept
 
     def test_a_thread_that_cannot_be_created_is_said_aloud(self):
