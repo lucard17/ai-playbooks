@@ -124,7 +124,12 @@ test("inside Mattermost the plugin registers the page route of the share link, t
     const path = require.resolve("../webapp/main.js");
     delete require.cache[path];
     let got = null;
-    globalThis.window = {React: {createElement: h}, registerPlugin: (id, plugin) => { got = {id, plugin}; }};
+    const ticks = [], listeners = [];
+    globalThis.window = {React: {createElement: h, useState: (v) => [v, (f) => ticks.push(f)], useEffect: (fn) => { fn(); }},
+        addEventListener: () => {}, removeEventListener: () => {},
+        WebappUtils: {browserHistory: {listen: (fn) => { listeners.push(fn); return () => {}; }}},
+        registerPlugin: (id, plugin) => { got = {id, plugin}; }};
+    const W = globalThis.window;
     try { require(path); } finally { delete globalThis.window; delete require.cache[path]; }
     assert.strictEqual(got.id, "ai-playbooks");
     const seen = {routes: [], rhs: 0, header: 0, settings: null, subscribed: 0};
@@ -139,8 +144,12 @@ test("inside Mattermost the plugin registers the page route of the share link, t
     assert.deepStrictEqual(seen.routes, ["/:name", "/"]);   // the page lives at /plug/ai-playbooks/<name>
     // the page is keyed by the playbook name: another name is another component, so a version picked on one is not carried over
     globalThis.location = {pathname: "/plug/ai-playbooks/alpha"};
+    globalThis.window = W;   // the page reads window at render time
     try {
         const first = seen.page();
+        assert.strictEqual(listeners.length, 1);   // a move inside the product re-renders the page
+        listeners[0]();
+        assert.strictEqual(ticks.length, 1);
         globalThis.location = {pathname: "/plug/ai-playbooks/beta"};
         const second = seen.page();
         globalThis.location = {pathname: "/plug/ai-playbooks/Bad_Name"};
@@ -148,7 +157,7 @@ test("inside Mattermost the plugin registers the page route of the share link, t
         assert.strictEqual(first.type, second.type);
         assert.deepStrictEqual([first.props.key, second.props.key, third.props.key], ["alpha", "beta", "none"]);
         assert.strictEqual(first.props.name, "alpha");
-    } finally { delete globalThis.location; }
+    } finally { delete globalThis.location; delete globalThis.window; }
     assert.strictEqual(seen.rhs, 1);
     assert.strictEqual(seen.header, 1);
     assert.strictEqual(seen.product.baseURL, "/aipb");   // a line of the product switcher

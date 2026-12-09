@@ -231,6 +231,14 @@
 
     // The page of one playbook is keyed by its name: another name starts with fresh state (version picks do not carry over).
     function Page() {
+        const [, setTick] = React.useState(0);  // the product's route stays mounted when the address changes inside it
+        React.useEffect(() => {
+            const rerender = () => setTick((t) => t + 1);
+            const bh = window.WebappUtils && window.WebappUtils.browserHistory;
+            const unlisten = bh && bh.listen ? bh.listen(rerender) : null;
+            window.addEventListener("popstate", rerender);
+            return () => { if (typeof unlisten === "function") unlisten(); window.removeEventListener("popstate", rerender); };
+        }, []);
         const name = nameOf(location.pathname);
         if (!name && /\/aipb\/?$/.test(location.pathname)) return h(Rhs, null);  // the product's front page: the list
         return h(PageFor, {key: name || "none", name});
@@ -249,7 +257,7 @@
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
         const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
-        if (!name) return box(Note(h, "This address names no playbook. Open one from the list in the side panel.", true));
+        if (!name) return box(Note(h, "This address names no playbook. Open one from the list of playbooks (the Playbooks page, or the side panel).", true));
         if (vs.loading) return box(Note(h, "loading…"));
         if (vs.error) return box(Note(h, vs.error === "not found" ? "No playbook named " + name + " has been shared." : "Could not load: " + vs.error, true));
         if (!vs.data.length) return box(Note(h, "Nothing has been shared under this name yet."));
