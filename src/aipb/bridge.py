@@ -49,6 +49,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import state
@@ -261,7 +262,8 @@ def set_mode(cfg: dict, role: str, mode: str) -> None:
 def plan_channel(cfg: dict) -> str:
     """The channel the plans' threads open in (`playbook.channel`), "" — the bot's own place (a direct message to the person)."""
     v = (cfg.get("playbook") or {}).get("channel")
-    return v.strip().lstrip("~") if isinstance(v, str) and re.fullmatch(r"\s*~?[a-z0-9][a-z0-9_-]*\s*", v) else ""
+    v = v.strip().lower() if isinstance(v, str) else ""  # people copy the name as the screen shows it, with capitals
+    return v.lstrip("~") if re.fullmatch(r"~?[a-z0-9][a-z0-9_-]*", v) else ""
 
 
 def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30
@@ -271,10 +273,15 @@ def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeo
     exe = path(cfg)
     if not exe:
         return None
-    ch = plan_channel(cfg)
+    ch = plan_channel(cfg) if new_thread else ""
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
         else ["--thread", thread] if thread else ["--channel", "dm"]
-    return run(["post"] + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
+    out = run(["post"] + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
+    if ch and (out is None or out.returncode != 0):  # the bot is not in the channel, it is not there, or a relay may not post there
+        print("aipb: the channel %s did not take the thread (%s) — it opens in the direct message instead"
+              % (ch, ((out.stdout or out.stderr) if out is not None else "").strip()[:120]), file=sys.stderr)
+        out = run(["post", "--new-thread", text], timeout=timeout, env=post_env(cfg), exe=exe)
+    return out
 
 
 def confirm(cfg: dict, spec_json: str, timeout: Optional[float] = None, wait: float = 3600, to: str = "", thread: str = "",
