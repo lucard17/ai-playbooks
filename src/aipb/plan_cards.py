@@ -245,6 +245,15 @@ def spawn_ask(name: str, n: str, rec_key: str):
                                 start_new_session=True, close_fds=True)
 
 
+_UNIT = re.compile(r"aipb-ask-[A-Za-z0-9_.-]+\.service")
+
+
+def _our_unit(unit: object) -> bool:
+    """A unit name this module could have made: a record is a file, and `systemctl stop` takes patterns (`*`) and options
+    (`--system`) — a name that is not exactly of our shape is never passed on."""
+    return isinstance(unit, str) and len(unit) <= 255 and _UNIT.fullmatch(unit) is not None
+
+
 def _systemctl(*args: str) -> str:
     """`systemctl --user <args>` best effort: its output, "" on any failure."""
     try:
@@ -263,12 +272,15 @@ def reconcile(data: dict) -> None:
         unit = c.get("unit") if isinstance(c, dict) else ""
         if not unit or _asking(c):
             continue
-        out = _systemctl("show", "-p", "MainPID", "--value", unit)
+        if not _our_unit(unit):  # not a name of ours (a damaged or altered file): nothing is asked or stopped by it
+            c["unit"] = ""
+            continue
+        out = _systemctl("show", "-p", "MainPID", "--value", "--", unit)
         pid = int(out) if out.isdigit() else 0
         if pid > 1 and _pstart(pid):
             c.update(pid=pid, pstart=_pstart(pid), pns=_pns(), unit=unit)
         else:
-            _systemctl("stop", unit)
+            _systemctl("stop", "--", unit)
             c["unit"] = ""
 
 
@@ -276,8 +288,8 @@ def stop_ask(c: dict) -> bool:
     """End the process behind a card record that is dead letter now (its content is gone): the record's pid is a session
     leader, so its whole group goes — the `aimost confirm` it waits on too. Only a process that is still the recorded one
     (pid + start time, this pid namespace), never this one, never by a name."""
-    if c.get("unit"):
-        _systemctl("stop", c["unit"])  # the unit by its exact recorded name, whatever the group kill finds
+    if _our_unit(c.get("unit")):
+        _systemctl("stop", "--", c["unit"])  # the unit by its exact recorded name, whatever the group kill finds
     pid = c.get("pid")
     if not isinstance(pid, int) or pid <= 1 or pid == os.getpid() or not _asking(c) or not c.get("pstart") or \
             (c.get("pns") and c["pns"] != _pns()):

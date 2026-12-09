@@ -269,7 +269,7 @@ class StepCard(Base):
             self.assertEqual(len(cards()), 1)
             self.assertFalse(any("stop" in c for c in calls["systemctl"]))
             self.assertIn("show", calls["systemctl"][0])
-            self.assertEqual(calls["systemctl"][0][-1], "aipb-ask-delivery-4-ab12cd34.service")
+            self.assertEqual(calls["systemctl"][0][-2:], ["--", "aipb-ask-delivery-4-ab12cd34.service"])
         finally:
             child.kill()
             child.wait()
@@ -277,7 +277,7 @@ class StepCard(Base):
     def test_a_record_of_a_killed_pass_without_a_service_is_stopped_and_ordered_afresh(self):
         key = self._placeholder()
         calls = self._watch_with(mainpid="0")
-        self.assertIn(["systemctl", "--user", "stop", "aipb-ask-delivery-4-ab12cd34.service"], calls["systemctl"])
+        self.assertIn(["systemctl", "--user", "stop", "--", "aipb-ask-delivery-4-ab12cd34.service"], calls["systemctl"])
         self.assertNotIn(key, cards())
         self.assertEqual(len(self.ordered()), 1)
 
@@ -289,12 +289,24 @@ class StepCard(Base):
                  "unit": "aipb-ask-delivery-4-ab12cd34.service"}
             with stack:
                 plan_cards.stop_ask(c)
-            self.assertEqual(calls["systemctl"], [["systemctl", "--user", "stop", "aipb-ask-delivery-4-ab12cd34.service"]])
+            self.assertEqual(calls["systemctl"], [["systemctl", "--user", "stop", "--", "aipb-ask-delivery-4-ab12cd34.service"]])
             self.assertEqual(child.wait(timeout=5), -signal.SIGTERM)
         finally:
             if child.poll() is None:
                 child.kill()
                 child.wait()
+
+    def test_a_unit_name_that_is_not_of_our_shape_is_never_passed_to_systemctl(self):
+        for bad in ("dbus.service", "*", "aipb-ask-*", "--system", "aipb-ask-x.service; rm", "aipb-ask-a b.service", "", None, 7):
+            self.assertFalse(plan_cards._our_unit(bad), repr(bad))
+        self.assertTrue(plan_cards._our_unit("aipb-ask-delivery-4-ab12cd34.service"))
+        calls, stack = self._systemd()
+        with stack:
+            c = {"pid": 999999, "pstart": "1", "unit": "dbus.service"}
+            plan_cards.reconcile({"k": c})
+            plan_cards.stop_ask({"pid": 999999, "pstart": "1", "unit": "*"})
+        self.assertEqual(calls["systemctl"], [])  # nothing was asked of systemd
+        self.assertEqual(c["unit"], "")
 
     def test_a_long_plan_name_gives_a_valid_short_unit_name(self):
         unit = plan_cards.unit_name("a" * 240, "12", "step:12#ab12cd34")
