@@ -253,8 +253,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "\"pstart\": _pstart(os.getpid()), \"pns\"",
-  "new": "\"pstart\": \"\", \"pns\"",
+  "old": "\"pid\": pid, \"pstart\": _pstart(pid), \"pns\"",
+  "new": "\"pid\": pid, \"pstart\": \"\", \"pns\"",
   "why": "the start time is not recorded"
  },
  {
