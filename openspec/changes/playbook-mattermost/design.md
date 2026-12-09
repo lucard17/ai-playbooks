@@ -330,6 +330,14 @@ Like Decision 3, none of them protects against a session that holds Mattermost s
     The work server's `Confirmers` is set by its administrator before the plugin is enabled there, and is the same set as ai-most's confirmers for the roles (`CONFIRMERS` in the connection), so a person allowed by one side is not refused by the other.
     Only invited people have accounts on the work server, which is why a list, not a role system, is enough.
 
+13. **What the plugin is, and who drives a run (decided 09.12, the owner: "Mattermost and this plugin are the environment that provides and regulates the joint work of agents and people"; "most of the work is led by the Mattermost side"; "we cannot let the execution of a plan depend on somebody's laptop").** The plugin is the environment, not a viewer: it holds the rules (who may do what, in which order, within which time, with which proof), the state and the journal of every run, and the clocks.
+    Agents and people take part by doing their own step; a participant that drops out (a closed laptop, a dead session, a person who is away) must never stop a run: the plugin notices it, hands the step to another performer listed in `Who:` or brings it to a person.
+    The next stage runs a plan entirely in the plugin, with no question to anyone beyond the agreed plan; every run is recorded and can be opened and read later (who did what, when, with which proof, who pressed).
+    The plugin owns the clocks: the reminder of an unanswered card, `within:`, the order of the cards of a person's step, the mark "the plan stands" and the call of the next performer run on the server.
+    A timer of `aipb` on somebody's machine stays only as a fallback for a person without the plugin; no plan may need it to finish.
+    The presses stay cards of the edge, shown inside the page of the run (decided 09.12): the page carries no button that decides (Decision 7 stands), because a press must not be forgeable with a token.
+    To order those cards without a laptop the plugin's own bot must be allowed to ask for them; whether the edge accepts the plugin's bot as the requester, and how that fits Decisions 7 and 12 (the requester today is a bot that may publish the playbook), is the first question of the stage 3 spec.
+
 ## Open questions
 
 These are the owner's to decide; the design does not assume an answer.
