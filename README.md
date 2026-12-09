@@ -10,6 +10,17 @@ After each mark it [hands the work over](docs/glossary.md#handover) to the next 
 It is a Claude Code plugin with a small CLI, `aipb`.
 Python 3.8 or later, standard library only.
 
+## Where a plan runs
+
+The direction of the project: Mattermost and the playbook plugin for it are the environment that provides and regulates the joint work of agents and people.
+The environment holds the rules (who may do what, in which order, within which time, with which proof), the state and the journal of every run, and the clocks; agents and people take part by doing their own step.
+No run may depend on a participant's machine: when an agent, a session or a person drops out, the run goes on — the environment hands the step to another performer or brings it to a person.
+Every run is recorded and can be opened later: who did what, when, with which proof, who pressed what.
+The presses stay cards of ai-most's edge, shown inside the run's page; the page has no button that decides, because a press must not be forgeable with a token.
+
+What exists today: the CLI and the timer on a machine carry a plan out (agreement, hand-over, reminders, a person's card), and the Mattermost plugin shows a shared playbook in full and checks the agreement on the server.
+Running a plan entirely in the plugin — the clocks, the cards and the journal of a run on the server — is the next stage (`openspec/changes/playbook-mattermost`, Decision 13); until then the timer of `aipb` is the working path and, later, the fallback for a person without the plugin.
+
 ## Requires ai-most
 
 Delivery to an actor, chat posts and the person's buttons all go through the CLI of [ai-most](https://github.com/lucard17/ai-most), `aimost`.
