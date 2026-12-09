@@ -39,6 +39,8 @@ test("the personal preference switches to the plugin's own dark theme", () => {
 
 test("nameOf reads a valid playbook name from the page address and nothing else", () => {
     assert.strictEqual(lib.nameOf("/plug/ai-playbooks/delivery"), "delivery");
+    assert.strictEqual(lib.nameOf("/aipb/delivery"), "delivery");
+    assert.strictEqual(lib.nameOf("/aipb"), "");
     assert.strictEqual(lib.nameOf("/team/plug/ai-playbooks/delivery/"), "delivery");
     for (const bad of ["/plug/ai-playbooks/", "/plug/ai-playbooks/Bad_Name", "/plug/ai-playbooks/..%2Fx", "/plug/ai-playbooks/%E0%A4%A",
         "/plug/ai-playbooks/a/b", "/plug/other/delivery", "/plug/ai-playbooks/<script>"]) {
@@ -130,6 +132,7 @@ test("inside Mattermost the plugin registers the page route of the share link, t
         registerCustomRoute: (route, component) => { assert.strictEqual(typeof component, "function"); seen.routes.push(route); seen.page = component; },
         registerRightHandSidebarComponent: () => { seen.rhs++; return {toggleRHSPlugin: {}}; },
         registerChannelHeaderButtonAction: (icon) => { seen.header++; seen.icon = icon; },
+        registerProduct: (p) => { seen.product = p; },
         registerUserSettings: (s) => { seen.settings = s; },
     };
     got.plugin.initialize(registry, {subscribe: () => { seen.subscribed++; }, dispatch: () => {}, getState: () => ({})});
@@ -148,6 +151,9 @@ test("inside Mattermost the plugin registers the page route of the share link, t
     } finally { delete globalThis.location; }
     assert.strictEqual(seen.rhs, 1);
     assert.strictEqual(seen.header, 1);
+    assert.strictEqual(seen.product.baseURL, "/aipb");   // a line of the product switcher
+    assert.strictEqual(seen.product.switcherText, "Playbooks");
+    assert.strictEqual(seen.product.mainComponent, seen.page);
     assert.strictEqual(seen.subscribed, 1);
     const radio = seen.settings.sections[0].settings[0];
     assert.strictEqual(radio.name, "theme");
