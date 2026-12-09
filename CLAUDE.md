@@ -2,6 +2,7 @@
 
 A playbook is a plan of important, easily checked work across several sessions: steps, who does each, how each step's success is checked, what happens when it fails.
 The person agrees to it once; then its actors do their steps without asking, each with a proof, and the tool hands the work over from step to step.
+Direction: Mattermost and the playbook plugin are the environment that regulates the joint work of agents and people — the rules, the state, the journal of every run and the clocks live on its side, and no run may depend on a participant's machine; the local CLI and timer are the working path today and the fallback later (see `README.md`, "Where a plan runs", and `openspec/changes/playbook-mattermost`, Decision 13).
 Split from `ai-most-agents` (history kept); delivery, chat posts and the person's buttons go through the ai-most CLI (`aimost`) — the only dependency, optional at runtime.
 Where the split's source lives on this machine — the sibling checkout of `ai-most-agents` (read-only for this repo).
 Decisions — `docs/decisions.md`, deferred ideas — `docs/backlog.md`.
