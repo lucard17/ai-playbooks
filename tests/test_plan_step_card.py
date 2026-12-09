@@ -127,6 +127,7 @@ class StepCard(Base):
             self.watch()
         self.assertEqual(len(self.spawned), 1)
 
+    @unittest.skipUnless(os.path.exists("/proc/self/stat"), "the start time of a process is read from /proc")
     def test_a_card_of_an_old_content_has_its_process_group_signalled(self):
         self.aimost(0)
         child = subprocess.Popen(["sleep", "60"], start_new_session=True)
@@ -259,6 +260,7 @@ class StepCard(Base):
         plan_cards._write("delivery", data)
         return key
 
+    @unittest.skipUnless(os.path.exists("/proc/self/stat"), "the start time of a process is read from /proc")
     def test_a_record_of_a_killed_pass_adopts_the_service_that_was_queued(self):
         child = subprocess.Popen(["sleep", "60"], start_new_session=True)
         try:
@@ -281,6 +283,7 @@ class StepCard(Base):
         self.assertNotIn(key, cards())
         self.assertEqual(len(self.ordered()), 1)
 
+    @unittest.skipUnless(os.path.exists("/proc/self/stat"), "the start time of a process is read from /proc")
     def test_an_old_card_is_stopped_by_its_unit_name(self):
         child = subprocess.Popen(["sleep", "60"], start_new_session=True)
         try:
