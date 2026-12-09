@@ -277,6 +277,39 @@ def changed_note(cfg: dict, name: str, text: str, st: dict, sha: str, root: str)
     return [("changed", 0, how)]
 
 
+CARD_ORDERS = 3  # cards ordered for one step and one agreed content before only the plain notice is left
+
+
+def order_cards(cfg: dict, name: str, p: dict, st: dict, sha: str) -> list:
+    """The card (Done / Cannot) of a person's step that became ready, ordered per plan, step and agreed content — again when its process is gone or it ended unpressed, at most CARD_ORDERS times: a
+    detached `ask` posts it and waits for the press (the timer pass never waits). The plain notice `notify` posts stays as
+    the way when the card cannot be ordered. Returns [("card", step, "ask")]."""
+    if not plan.chat_bridge(cfg) or not st["current"]:
+        return []
+    people = plan.people(cfg)
+    recs = plan_store.journal(name)
+    out = []
+    for s in plan.ready(p, st):
+        n = s["num"]
+        if s["who"] not in people:
+            continue
+        orders = sum(1 for r in recs if r.get("ev") == "notified" and r.get("what") == "card" and r.get("step") == n
+                     and r.get("sha") == sha)
+        if orders >= CARD_ORDERS:  # the card was ordered the allowed number of times and the step still waits
+            _told_once("%s step %s: its card was ordered %d times without an answer — the plain notice is what is left"
+                       % (name, n, orders), "%s|card-limit|%s|%s" % (name, n, sha))
+            continue
+        try:  # no open card of this step (none, or its process is gone, or it ended unpressed): one is ordered
+            key = plan_cards.order_step_card(cfg, name, str(n), sha, s["who"])
+        except OSError as e:  # the plain notice stands; the next pass tries again
+            _told_once("%s step %s card: cannot start the ask (%r) — will retry" % (name, n, e), "%s|card|%s|%s" % (name, n, sha))
+            continue
+        if key:
+            plan_store.append(name, {"ev": "notified", "what": "card", "step": n, "sha": sha, "how": "ask"})
+            out.append(("card", n, "ask"))
+    return out
+
+
 def watch(cfg: dict) -> list:
     """One pass over all plans: a handover that could not be delivered earlier is tried again; a step running longer than its Within (or plan.step_within) is told once to the
     curator, else to the person. Returns [(plan, what, step, how)]."""
@@ -299,6 +332,10 @@ def watch(cfg: dict) -> list:
             out.extend((name,) + tuple(x) for x in notify(cfg, name))
         except Exception as e:
             _log("%s watch: handover failed: %r" % (name, e))
+        try:  # a person's ready step gets its card
+            out.extend((name,) + x for x in order_cards(cfg, name, p, st, sha))
+        except Exception as e:
+            _log("%s watch: step card failed: %r" % (name, e))
         recs = plan_store.journal(name)
         seen = _notified(recs, sha)
         for s in p["steps"]:

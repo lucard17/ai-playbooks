@@ -19,6 +19,12 @@ import fcntl
 import json
 import os
 import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import types
 import uuid
 from typing import List, Optional, Tuple
 
@@ -117,13 +123,15 @@ def base(key: str) -> str:
     return key.split("#", 1)[0]
 
 
-def open_card(name: str, key: str, sha: str, until: float, to: List[str]) -> str:
-    """Record a card; returns the record's key (`<key>#<id>`) for `close_card` — two asks of one plan keep two records."""
+def open_card(name: str, key: str, sha: str, until: float, to: List[str], pid: int = 0) -> str:
+    """Record a card; returns the record's key (`<key>#<id>`) for `close_card` — two asks of one plan keep two records.
+    `pid` — the process that waits for the press when it is not this one (the timer pass orders the card from a child)."""
     rec_key = "%s#%s" % (key, uuid.uuid4().hex[:8])
+    pid = pid or os.getpid()
     with _locked(name):
         data = _read(name)
         data[rec_key] = {"sha": sha, "asked": state.now(), "until": until, "reminded": 0, "to": list(to),
-                         "pid": os.getpid(), "pstart": _pstart(os.getpid()), "pns": _pns()}
+                         "pid": pid, "pstart": _pstart(pid), "pns": _pns()}
         _write(name, data)
     return rec_key
 
@@ -138,6 +146,194 @@ def close_card(name: str, key: str) -> None:
 def is_open(name: str, key: str, sha: str) -> bool:
     return any(base(k) == key and c.get("sha") == sha and float(c.get("until") or 0) > state.now() and _asking(c)
                for k, c in cards(name).items() if isinstance(c, dict))
+
+
+def _user_manager() -> bool:
+    """`systemd-run` exists and a systemd user manager can be reached (its bus socket is there)."""
+    if not shutil.which("systemd-run"):
+        return False
+    rt = os.environ.get("XDG_RUNTIME_DIR") or ""
+    return bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS")) or (bool(rt) and os.path.exists(os.path.join(rt, "bus")))
+
+
+SYSTEMD_RUN_WAIT = 10.0  # seconds `systemd-run` is given to queue the job
+MAINPID_WAIT = 3.0       # seconds the started service is given to show its main process
+ENV_KEEP = ("PATH", "HOME", "LANG", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "AIMOST_ROLE")
+
+
+def unit_name(name: str, n: str, rec_key: str) -> str:
+    """The transient unit of an ask (without `.service`): the plan part is cut, systemd limits a unit name to 255 characters."""
+    clean = lambda x, k: re.sub(r"[^A-Za-z0-9_.-]", "_", str(x))[:k]
+    return "aipb-ask-%s-%s-%s" % (clean(name, 60), clean(n, 30), rec_key.rsplit("#", 1)[-1])
+
+
+def _ask_env(rec_key: str) -> dict:
+    """What the ask needs and a service does not inherit: the record, the package, and the environment that finds its
+    state, config, ai-most and its role."""
+    src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = {k: v for k, v in os.environ.items() if k in ENV_KEEP or k.startswith("AIPB_")}
+    env["AIPB_CARD"] = rec_key
+    env["PYTHONPATH"] = os.pathsep.join([src] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else []))
+    return env
+
+
+def _ask_cmd(name: str, n: str) -> List[str]:
+    return [sys.executable, "-m", "aipb", "playbook", "ask", name, str(n)]
+
+
+def _systemd_ask(name: str, n: str, rec_key: str, env: dict, log) -> int:
+    """Start the ask as a transient user SERVICE and return its main pid, 0 when that did not work (the caller then starts a
+    plain process). The timer's oneshot service has the default `KillMode=control-group`: whatever stays in its cgroup dies
+    when the pass ends, and `start_new_session` does not leave the cgroup, so the ask is queued with the user manager and
+    lives in a unit of its own. `systemd-run` without `--scope` returns its own code (the job is queued or not) — the ask's
+    exit code never mixes into it. A service's main process is made a session leader by systemd, so `stop_ask`'s group check
+    holds for it."""
+    unit = unit_name(name, n, rec_key)
+    argv = ["systemd-run", "--user", "--collect", "--no-block", "--quiet", "--unit", unit,
+            "-p", "StandardOutput=append:" + log, "-p", "StandardError=append:" + log]
+    for k, v in sorted(env.items()):
+        argv += ["-E", "%s=%s" % (k, v)]
+    argv += ["--"] + _ask_cmd(name, n)
+
+    def stop():
+        try:
+            subprocess.run(["systemctl", "--user", "stop", unit + ".service"], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=SYSTEMD_RUN_WAIT)
+    except subprocess.TimeoutExpired:
+        stop()  # the job may have been queued after all: one ask must run
+        state.log("playbook", "%s step %s: systemd-run did not answer — the ask is started as a plain process" % (name, n))
+        return 0
+    except OSError:
+        return 0
+    if r.returncode != 0:
+        state.log("playbook", "%s step %s: systemd-run failed (code %s) — the ask is started as a plain process"
+                  % (name, n, r.returncode))
+        return 0
+    deadline = time.monotonic() + MAINPID_WAIT
+    while True:
+        try:
+            out = subprocess.run(["systemctl", "--user", "show", "-p", "MainPID", "--value", unit + ".service"],
+                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        if out.isdigit() and int(out) > 0:
+            return int(out)
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.2)
+    stop()  # queued but showing no process: end it, so that exactly one ask runs
+    state.log("playbook", "%s step %s: the ask service shows no main process — started as a plain process" % (name, n))
+    return 0
+
+
+def spawn_ask(name: str, n: str, rec_key: str):
+    """Start `aipb playbook ask <name> <n>` detached: it posts the card and waits for the press (a transient service where a
+    user manager is reachable, else — or when that fails — a plain process in a session of its own). Returns an object with
+    `pid`. `AIPB_CARD` hands the ask the record made for it, so it opens no second one."""
+    env = _ask_env(rec_key)
+    log = os.path.join(state.state_dir(), "playbook-ask.log")
+    if _user_manager():
+        pid = _systemd_ask(name, n, rec_key, env, log)
+        if pid:
+            return types.SimpleNamespace(pid=pid, unit=unit_name(name, n, rec_key) + ".service")
+    with open(log, "ab") as f:
+        return subprocess.Popen(_ask_cmd(name, n), env=dict(os.environ, **env), stdin=subprocess.DEVNULL, stdout=f, stderr=f,
+                                start_new_session=True, close_fds=True)
+
+
+_UNIT = re.compile(r"aipb-ask-[A-Za-z0-9_.-]+\.service")
+
+
+def _our_unit(unit: object) -> bool:
+    """A unit name this module could have made: a record is a file, and `systemctl stop` takes patterns (`*`) and options
+    (`--system`) — a name that is not exactly of our shape is never passed on."""
+    return isinstance(unit, str) and len(unit) <= 255 and _UNIT.fullmatch(unit) is not None
+
+
+def _systemctl(*args: str) -> str:
+    """`systemctl --user <args>` best effort: its output, "" on any failure."""
+    try:
+        r = subprocess.run(["systemctl", "--user"] + list(args), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=5)
+        return (r.stdout or "").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def reconcile(data: dict) -> None:
+    """A record that names its unit (written before the child was started) but whose process is gone: the pass that wrote it
+    may have been killed after `systemd-run` queued the service. Ask the user manager for that exact unit: a live main process
+    is adopted (the record gets its pid, no second card), none — the unit is stopped and the record stays dead, to be dropped."""
+    for c in data.values():
+        unit = c.get("unit") if isinstance(c, dict) else ""
+        if not unit or _asking(c):
+            continue
+        if not _our_unit(unit):  # not a name of ours (a damaged or altered file): nothing is asked or stopped by it
+            c["unit"] = ""
+            continue
+        out = _systemctl("show", "-p", "MainPID", "--value", "--", unit)
+        pid = int(out) if out.isdigit() else 0
+        if pid > 1 and _pstart(pid):
+            c.update(pid=pid, pstart=_pstart(pid), pns=_pns(), unit=unit)
+        else:
+            _systemctl("stop", "--", unit)
+            c["unit"] = ""
+
+
+def stop_ask(c: dict) -> bool:
+    """End the process behind a card record that is dead letter now (its content is gone): the record's pid is a session
+    leader, so its whole group goes — the `aimost confirm` it waits on too. Only a process that is still the recorded one
+    (pid + start time, this pid namespace), never this one, never by a name."""
+    if _our_unit(c.get("unit")):
+        _systemctl("stop", "--", c["unit"])  # the unit by its exact recorded name, whatever the group kill finds
+    pid = c.get("pid")
+    if not isinstance(pid, int) or pid <= 1 or pid == os.getpid() or not _asking(c) or not c.get("pstart") or \
+            (c.get("pns") and c["pns"] != _pns()):
+        return False
+    try:
+        if os.getpgid(pid) != pid:
+            return False
+        os.killpg(pid, signal.SIGTERM)
+    except OSError:
+        return False
+    return True
+
+
+def order_step_card(cfg: dict, name: str, n: str, sha: str, who: str) -> str:
+    """Order the card of a person's step from the timer pass without waiting for the press: a detached `ask` waits and records
+    the press; its record is made here with its pid (so nothing is a second card while it lives). "" — not ordered because an
+    open card of this step and sha exists; else the record's key. Raises OSError when the child cannot be started."""
+    key = "step:%s" % n
+    t = card_timeout(cfg)
+    rec_key = "%s#%s" % (key, uuid.uuid4().hex[:8])
+    with _locked(name):  # short: a record that holds this process's pid reserves the card while the child is started
+        data = _read(name)
+        reconcile(data)
+        if any(base(k) == key and c.get("sha") == sha and float(c.get("until") or 0) > state.now() and _asking(c)
+               for k, c in data.items() if isinstance(c, dict)):
+            _write(name, data)
+            return ""
+        # the unit's name is known in advance: a pass killed after systemd-run queued the service leaves a record that finds it
+        data[rec_key] = {"sha": sha, "asked": state.now(), "until": state.now() + t, "reminded": 0, "to": [who],
+                         "pid": os.getpid(), "pstart": _pstart(os.getpid()), "pns": _pns(),
+                         "unit": unit_name(name, n, rec_key) + ".service" if _user_manager() else ""}
+        _write(name, data)
+    try:
+        proc = spawn_ask(name, n, rec_key)
+    except BaseException:
+        close_card(name, rec_key)
+        raise
+    with _locked(name):
+        data = _read(name)
+        if rec_key in data:
+            data[rec_key].update(pid=proc.pid, pstart=_pstart(proc.pid), unit=getattr(proc, "unit", ""))
+            _write(name, data)
+    return rec_key
 
 
 def _valid(c: dict, key: str, plan: dict, st: dict, sha: str) -> bool:
@@ -167,9 +363,12 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
     now, interval = state.now(), remind_after(cfg)
     with _locked(name):
         data = _read(name)
+        reconcile(data)
         before = json.dumps(data, sort_keys=True)
         for key, c in list(data.items()):
             if not isinstance(c, dict) or not _valid(c, key, plan, st, sha):
+                if isinstance(c, dict) and c.get("sha") != sha:  # a card of earlier content: its press must not count
+                    stop_ask(c)
                 del data[key]
                 continue
             if now - max(float(c.get("asked") or 0), float(c.get("reminded") or 0)) < interval or not root:

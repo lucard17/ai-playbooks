@@ -198,6 +198,8 @@ A person's step is marked by the person, the same way as an agreement — in the
 The waiting call writes the mark into the journal the plan has, so a plan running on a machine where the person has no session is marked on the machine its journal lives on; the bridge itself writes into no plan store.
 A press of no marks nothing (the step stays ⏳ until the person is ready), and so does an answer that did not come before the timeout; if the plan was edited while the person was asked, nothing is written.
 A session cannot mark a person's step on its own.
+When a person's step becomes ready the timer pass (`aipb playbook watch`) SHALL order its card per plan, step and agreed content (again when its process is gone, at most three times) — a detached `aipb playbook ask <name> <step>` that posts the card, waits for the press and records it — and SHALL NOT wait for the press itself; an open card of the step blocks a second one, a card of earlier content is closed, and the plain notice stays when the card cannot be ordered.
+The card is addressed to the step's person; the press of another person (ai-most counts any of its confirmers) marks nothing and a fresh card for the person is ordered, at most three times.
 When the last step is ✅ the plan is done and the person is told once.
 
 #### Scenario: parallel steps meet
@@ -209,6 +211,16 @@ MODIFIED
 - **WHEN** a plan's journal lives on the executor's machine, the person has no session there, and the waiting session runs `aipb playbook ask app-back 6`; the person presses ✅ in the chat
 - **THEN** `journal.jsonl` on the executor's machine gains `done` with the person as author and `via: "chat"`, and `show` there prints step 6 ✅
 NEW
+
+#### Scenario: the timer pass orders a person's card once
+- **WHEN** a person's step becomes ready and `aipb playbook watch` runs twice
+- **THEN** one detached `ask` is started with a card record of its own, and the second pass starts none
+Test: `tests/test_plan_step_card.py` (test_a_second_pass_orders_nothing)
+
+#### Scenario: another person pressed the card
+- **WHEN** the owner presses the card of a step that is alice's, and then alice presses the fresh card
+- **THEN** the first press marks nothing, a new card for alice follows in the thread, and the second press marks the step
+Test: `tests/test_plan_step_card.py` (test_another_persons_press_orders_a_fresh_card_and_the_right_press_marks)
 
 #### Scenario: declined or expired
 - **WHEN** on an open `aipb playbook ask app-back 6` the person presses ❌, or the timeout passes

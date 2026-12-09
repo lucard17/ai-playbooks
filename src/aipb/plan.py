@@ -1208,6 +1208,9 @@ def presser(cfg: dict, who: str, by: Optional[str]) -> Tuple[str, str]:
                "cannot be told from another's) — nothing is marked" % who
 
 
+WRONG_PRESSES = 3  # cards reordered after another person's press before the step is left to /playbook agree
+
+
 def ask_step(cfg: dict, name: str, n: str) -> int:
     """The ok of a person's step (the yes/no of a person's condition) asked in the chat, with the answer written into
     THIS journal by the waiting call — the writer is the one who waits. A plan running on a machine where the person
@@ -1241,11 +1244,23 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     root = plan_handover.ensure_thread(cfg, name)
     if not root:
         return _fail("cannot ask: no chat thread for the playbook")
-    from . import plan_cards
     t, key = plan_cards.card_timeout(cfg), "step:%s" % s["num"]
-    key = plan_cards.open_card(name, key, sha, state.now() + t, [s["who"]])
+    # the timer pass ordered this ask and made its record (AIPB_CARD); a hand-run ask makes its own
+    key = os.environ.pop("AIPB_CARD", "") or plan_cards.open_card(name, key, sha, state.now() + t, [s["who"]])
+    deadline, wrong = state.now() + t, 0
     try:
-        p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s["who"], root, timeout=t, wait=t + 60)
+        while True:
+            left = t if not wrong else max(1.0, deadline - state.now())
+            p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s["who"], root, timeout=left, wait=left + 60)
+            # ai-most counts the press of any of its confirmers and then closes the card: another person's press
+            # (the owner's) would burn it, so a fresh card for the right person goes up
+            if (p is not None and p.returncode in (0, 1) and by and by.lower() != s["who"].lower()
+                    and wrong < WRONG_PRESSES and deadline - state.now() > 5):
+                wrong += 1
+                bridge.post(cfg, "playbook %s, step %s: the card was pressed by %s, but it is %s's — nothing is marked; a new "
+                            "card for %s follows" % (name, s["num"], by, s["who"], s["who"]), thread=root)
+                continue
+            break
     finally:
         plan_cards.close_card(name, key)
     if p is None:
@@ -1263,6 +1278,12 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     by, err = presser(cfg, s["who"], by)
     if err:
         return _fail(err)
+    try:
+        now_text, _, now_sha, now_st = load(name)
+    except ValueError:
+        now_sha, now_st = "", {"current": False}
+    if now_st["current"] and now_sha != sha:  # re-agreed on other content while this card waited: it was not asked for that
+        return _fail("the plan changed while the person was asked — nothing is marked; the new content asks again")
     if press == "no" and not cond:
         ok, msg = person_cannot(cfg, name, str(s["num"]), "chat", by)
         return _fail("step %s declined by %s (Cannot) — %s%s" % (s["num"], by, "" if ok else "nothing is marked: ", msg))

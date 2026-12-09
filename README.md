@@ -10,6 +10,17 @@ After each mark it [hands the work over](docs/glossary.md#handover) to the next 
 It is a Claude Code plugin with a small CLI, `aipb`.
 Python 3.8 or later, standard library only.
 
+## Where a plan runs
+
+The direction of the project: Mattermost and the playbook plugin for it are the environment that provides and regulates the joint work of agents and people.
+The environment holds the rules (who may do what, in which order, within which time, with which proof), the state and the journal of every run, and the clocks; agents and people take part by doing their own step.
+No run may depend on a participant's machine: when an agent, a session or a person drops out, the run goes on — the environment hands the step to another performer or brings it to a person.
+Every run is recorded and can be opened later: who did what, when, with which proof, who pressed what.
+The presses stay cards of ai-most's edge, shown inside the run's page; the page has no button that decides, because a press must not be forgeable with a token.
+
+What exists today: the CLI and the timer on a machine carry a plan out (agreement, hand-over, reminders, a person's card), and the Mattermost plugin shows a shared playbook in full and checks the agreement on the server.
+Running a plan entirely in the plugin — the clocks, the cards and the journal of a run on the server — is the next stage (`openspec/changes/playbook-mattermost`, Decision 13); until then the timer of `aipb` is the working path and, later, the fallback for a person without the plugin.
+
 ## Requires ai-most
 
 Delivery to an actor, chat posts and the person's buttons all go through the CLI of [ai-most](https://github.com/lucard17/ai-most), `aimost`.
@@ -66,6 +77,9 @@ aipb playbook start <name> <n>      # an actor starts its step — only inside t
 aipb playbook done <name> <n> --proof "<link, number, output>"
 aipb playbook ask <name>            # ask the person for the agreement with a chat button
 ```
+
+When a person's step becomes ready, `aipb playbook watch` (the timer pass) orders its Done / Cannot card in the plan's thread itself, once per step and agreed content, through a detached `aipb playbook ask <name> <step>`; the plain "type /playbook agree" line stays beside it.
+ai-most counts the press of any of its confirmers, so a press by someone other than the step's person marks nothing and a fresh card for the person follows (at most three times).
 
 A plan is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [case](docs/glossary.md#case), read in place and agreed together.
 The person agrees in the terminal by typing `/playbook agree <name>` — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
