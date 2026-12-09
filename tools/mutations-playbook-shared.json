@@ -325,8 +325,8 @@
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "        bridge.post(cfg, \"playbook %s: the agreement card was pressed by",
-  "new": "        (lambda *a, **k: None)(cfg, \"playbook %s: the agreement card was pressed by",
+  "old": "        bridge.post(cfg, say(cfg, \"share.pressed_other\",",
+  "new": "        (lambda *a, **k: None)(cfg, say(cfg, \"share.pressed_other\",",
   "why": "the thread is not told that a non-approver pressed"
  },
  {

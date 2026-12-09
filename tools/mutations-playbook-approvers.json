@@ -313,7 +313,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "shown = plan_cards.diff(name, text, st)",
+  "old": "shown = plan_cards.diff(name, text, st, cfg)",
   "new": "shown = []",
   "why": "the card has no diff"
  },
@@ -325,7 +325,7 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "return \"%s changed\" % m.group(1)",
+  "old": "return tr(cfg, \"diff.secret\", m.group(1))",
   "new": "return line",
   "why": "a secret variable's value reaches the chat"
  },
@@ -337,7 +337,7 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "shown[:DIFF_MAX] + [\"… and %d more lines\" % (len(shown) - DIFF_MAX)]",
+  "old": "shown[:DIFF_MAX] + [tr(cfg, \"diff.more\", len(shown) - DIFF_MAX)]",
   "new": "shown[:DIFF_MAX]",
   "why": "the count of the lines left out is not said"
  },
@@ -396,15 +396,15 @@
   "why": "the diff is not posted into the thread"
  },
  {
-  "file": "src/aipb/plan.py",
-  "old": "\"but ai-most did not say who pressed (the approvers are %s)\" % \", \".join(cand)",
-  "new": "\"by someone unknown, who is not an approver (%s)\" % \", \".join(cand)",
+  "file": "src/aipb/lang.py",
+  "old": "\"en\": \"but ai-most did not say who pressed (the approvers are %s)\"",
+  "new": "\"en\": \"by someone unknown, who is not an approver (%s)\"",
   "why": "an unnamed presser is called a non-approver"
  },
  {
-  "file": "src/aipb/plan.py",
-  "old": "\"stop it at any step with: aipb playbook stop %s <step>\" % name",
-  "new": "\"aipb playbook stop %s <step> --why x\" % name",
+  "file": "src/aipb/lang.py",
+  "old": "\"en\": \"stop it at any step with: aipb playbook stop %s <step>\"",
+  "new": "\"en\": \"aipb playbook stop %s <step> --why x\"",
   "why": "the rollback line carries a flag"
  },
  {
