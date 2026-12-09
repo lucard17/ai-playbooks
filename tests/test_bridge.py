@@ -477,6 +477,11 @@ class CardToThoseWhoCanPress(unittest.TestCase):
         self.assertEqual(calls, ["eugenepasternak,tess"])
         self.assertEqual(p.returncode, 2)
 
+    def test_the_pressers_text_with_another_exit_code_is_not_a_refusal_to_narrow(self):
+        for rc in (1, 4, 0):
+            calls, p, said = self.run_with([self.reply(rc, err=self.REFUSAL)], "eugenepasternak,l17")
+            self.assertEqual(calls, ["eugenepasternak,l17"], rc)
+
     def test_another_refusal_is_not_retried_and_the_card_is_never_widened(self):
         calls, p, said = self.run_with([self.reply(2, err="aimost confirm: session x is not admitted")], "l17,tess")
         self.assertEqual(calls, ["l17,tess"])
