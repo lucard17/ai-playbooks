@@ -1,5 +1,5 @@
 // Web half of the ai-playbooks plugin. Plain JavaScript, no bundler: Mattermost exposes React on window.
-// Stage 1: read a shared playbook. The page (/plug/ai-playbooks/<name>) and the right-hand panel read only the plugin's
+// Stage 1: read a shared playbook. The page (/plug/ai-playbooks/<name>, or /aipb/<name> in the product) reads only the plugin's
 // own read routes with the person's Mattermost session; the web part never holds a token. Nothing from the server is ever
 // put into the page as HTML: every text is a React child, so React escapes it. No Agree and no marks here (stages 2 and 3).
 (function () {
@@ -240,7 +240,7 @@
             return () => { if (typeof unlisten === "function") unlisten(); window.removeEventListener("popstate", rerender); };
         }, []);
         const name = nameOf(location.pathname);
-        if (!name && /\/aipb\/?$/.test(location.pathname)) return h(Rhs, null);  // the product's front page: the list
+        if (!name && /\/(?:aipb|plug\/ai-playbooks)\/?$/.test(location.pathname)) return h(List, null);  // the front page: the list
         return h(PageFor, {key: name || "none", name});
     }
 
@@ -257,7 +257,7 @@
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
         const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
-        if (!name) return box(Note(h, "This address names no playbook. Open one from the list of playbooks (the Playbooks page, or the side panel).", true));
+        if (!name) return box(Note(h, "This address names no playbook. Open one from the list on the Playbooks page.", true));
         if (vs.loading) return box(Note(h, "loading…"));
         if (vs.error) return box(Note(h, vs.error === "not found" ? "No playbook named " + name + " has been shared." : "Could not load: " + vs.error, true));
         if (!vs.data.length) return box(Note(h, "Nothing has been shared under this name yet."));
@@ -286,11 +286,12 @@
         ]);
     }
 
-    function Rhs() {
+    function List() {
         const theme = useTheme();
         useAccounts();
         const st = useGet("/playbooks");
-        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `/aipb/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
+        // a click stays in the view the list was opened in (the centre or the full page)
+        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `${/\/plug\/ai-playbooks(?:\/|$)/.test(location.pathname) ? "/plug/" + ID : "/aipb"}/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
         return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Shared playbooks"),
             st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : !st.data.length ? Note(h, "Nothing has been shared yet. Share one with `aipb playbook share <name>`.") :
                 st.data.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => go(p.name)}, p.name),
@@ -315,11 +316,13 @@
                     switcherLinkURL: "/aipb", mainComponent: Page, headerCentreComponent: () => null,
                     headerRightComponent: () => null, showTeamSidebar: false, showAppBar: true});
             }
+            // the header button goes to the page in the centre (the channel list stays, the right-hand side stays free for the thread)
+            registry.registerChannelHeaderButtonAction(h(Icon), () => {
+                const bh = window.WebappUtils && window.WebappUtils.browserHistory;
+                if (bh) bh.push(`/plug/${ID}/`); else location.assign(root() + `/plug/${ID}/`);
+            }, "Playbooks", "Playbooks");
             registry.registerCustomRoute && registry.registerCustomRoute("/:name", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/", Page);
-            const rhs = registry.registerRightHandSidebarComponent({component: Rhs, title: "Playbooks"}) ||
-                registry.registerRightHandSidebarComponent(Rhs, "Playbooks");
-            registry.registerChannelHeaderButtonAction(h(Icon), () => store.dispatch(rhs.toggleRHSPlugin), "Playbooks", "Shared playbooks");
             registry.registerUserSettings && registry.registerUserSettings(settings());
             store.subscribe(onStore);
         }
