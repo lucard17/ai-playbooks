@@ -67,6 +67,9 @@ aipb playbook done <name> <n> --proof "<link, number, output>"
 aipb playbook ask <name>            # ask the person for the agreement with a chat button
 ```
 
+When a person's step becomes ready, `aipb playbook watch` (the timer pass) orders its Done / Cannot card in the plan's thread itself, once per step and agreed content, through a detached `aipb playbook ask <name> <step>`; the plain "type /playbook agree" line stays beside it.
+ai-most counts the press of any of its confirmers, so a press by someone other than the step's person marks nothing and a fresh card for the person follows (at most three times).
+
 A plan is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [case](docs/glossary.md#case), read in place and agreed together.
 The person agrees in the terminal by typing `/playbook agree <name>` — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
 A playbook shared to the Mattermost plugin (`aipb playbook share`) is agreed differently: `aipb playbook ask <name>` orders a card of ai-most's edge in the plan's thread, the person presses ✅ on it (laptop or phone), and the plugin checks that press on the server; the terminal does not agree a shared playbook.

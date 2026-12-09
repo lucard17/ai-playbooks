@@ -12,6 +12,7 @@ import os
 import shutil
 import sys
 import tempfile
+import types
 import textwrap
 import unittest
 
@@ -102,6 +103,13 @@ FAKE_AIMOST = textwrap.dedent('''\
             log("refused", json.dumps(errs) + "\\n")
             print("aimost confirm: the description is not in form: " + "; ".join(errs), file=sys.stderr)
             sys.exit(4)
+        if "--json" in args and conf.get("confirm_seq"):  # one answer per call, the last one repeats (a card burnt by a press)
+            counter = os.path.join(os.environ["AIPB_TEST_DIR"], "confirm.n")
+            n = int(open(counter).read()) if os.path.exists(counter) else 0
+            open(counter, "w").write(str(n + 1))
+            seq = conf["confirm_seq"]
+            print(json.dumps(dict(seq[min(n, len(seq) - 1)], answer="yes")))
+            sys.exit(0)
         if "--json" in args and conf.get("confirm_json") is not None:
             out = conf["confirm_json"]  # ai-most: one object for both outcomes, "answer" says yes (exit 0) or no (exit 1)
             if isinstance(out, dict):
@@ -158,10 +166,20 @@ class Isolated(unittest.TestCase):
         os.chmod(self.aimost_path, 0o755)
         self.aimost_conf = {}
         self._save_aimost()
-        from aipb import bridge
+        from aipb import bridge, plan_cards
         bridge.reset_notes()
+        # the timer pass starts a detached `ask`; tests record the order and never start a process
+        self.spawned = []
+        self._spawn = plan_cards.spawn_ask
+        plan_cards.spawn_ask = self._fake_spawn
+
+    def _fake_spawn(self, name, n, rec_key):
+        self.spawned.append((name, str(n), rec_key))
+        return types.SimpleNamespace(pid=os.getpid())
 
     def tearDown(self):
+        from aipb import plan_cards
+        plan_cards.spawn_ask = self._spawn
         for k, v in self._env.items():
             if v is None:
                 os.environ.pop(k, None)
@@ -180,7 +198,7 @@ class Isolated(unittest.TestCase):
 
     def aimost(self, rc: int = 0, **conf) -> str:
         """Install the fake `aimost` (exit code `rc` for what it is asked to do); conf: names {sid: name}, alive [names] or
-        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape roles|list|keyed|lines, omit [roles left out of the answer], no_role_field, noisy, stderr, confirm_json (what `confirm --json` prints: a dict or raw text), confirm_id (what a plain confirm prints), no_json_flag (an ai-most that refuses --json); api {rc, stdout, stderr, routes: {"METHOD /path": {...}}} or None (no `aimost api` — an old ai-most)."""
+        None (no such subcommand), known {role: entry} / None (no such subcommand) / "error", shape roles|list|keyed|lines, omit [roles left out of the answer], no_role_field, noisy, stderr, confirm_json (what `confirm --json` prints: a dict or raw text), confirm_seq (a list of such dicts, one per call, answer yes), confirm_id (what a plain confirm prints), no_json_flag (an ai-most that refuses --json); api {rc, stdout, stderr, routes: {"METHOD /path": {...}}} or None (no `aimost api` — an old ai-most)."""
         self.aimost_conf = dict(conf, rc=rc)
         self._save_aimost()
         os.environ["AIPB_AIMOST"] = self.aimost_path

@@ -19,6 +19,8 @@ import fcntl
 import json
 import os
 import re
+import subprocess
+import sys
 import uuid
 from typing import List, Tuple
 
@@ -116,13 +118,15 @@ def base(key: str) -> str:
     return key.split("#", 1)[0]
 
 
-def open_card(name: str, key: str, sha: str, until: float, to: List[str]) -> str:
-    """Record a card; returns the record's key (`<key>#<id>`) for `close_card` — two asks of one plan keep two records."""
+def open_card(name: str, key: str, sha: str, until: float, to: List[str], pid: int = 0) -> str:
+    """Record a card; returns the record's key (`<key>#<id>`) for `close_card` — two asks of one plan keep two records.
+    `pid` — the process that waits for the press when it is not this one (the timer pass orders the card from a child)."""
     rec_key = "%s#%s" % (key, uuid.uuid4().hex[:8])
+    pid = pid or os.getpid()
     with _locked(name):
         data = _read(name)
         data[rec_key] = {"sha": sha, "asked": state.now(), "until": until, "reminded": 0, "to": list(to),
-                         "pid": os.getpid(), "pstart": _pstart(os.getpid()), "pns": _pns()}
+                         "pid": pid, "pstart": _pstart(pid), "pns": _pns()}
         _write(name, data)
     return rec_key
 
@@ -137,6 +141,36 @@ def close_card(name: str, key: str) -> None:
 def is_open(name: str, key: str, sha: str) -> bool:
     return any(base(k) == key and c.get("sha") == sha and float(c.get("until") or 0) > state.now() and _asking(c)
                for k, c in cards(name).items() if isinstance(c, dict))
+
+
+def spawn_ask(name: str, n: str, rec_key: str) -> "subprocess.Popen":
+    """Start `aipb playbook ask <name> <n>` detached (own session, output to the plugin's log): it posts the card and waits
+    for the press. `AIPB_CARD` hands it the record made for it, so it opens no second one."""
+    src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, AIPB_CARD=rec_key,
+               PYTHONPATH=os.pathsep.join([src] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])))
+    with open(os.path.join(state.state_dir(), "playbook-ask.log"), "ab") as log:
+        return subprocess.Popen([sys.executable, "-m", "aipb", "playbook", "ask", name, str(n)], env=env,
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, close_fds=True)
+
+
+def order_step_card(cfg: dict, name: str, n: str, sha: str, who: str) -> str:
+    """Order the card of a person's step from the timer pass without waiting for the press: a detached `ask` waits and records
+    the press; its record is made here with its pid (so nothing is a second card while it lives). "" — not ordered because an
+    open card of this step and sha exists; else the record's key. Raises OSError when the child cannot be started."""
+    key = "step:%s" % n
+    t = card_timeout(cfg)
+    with _locked(name):
+        data = _read(name)
+        if any(base(k) == key and c.get("sha") == sha and float(c.get("until") or 0) > state.now() and _asking(c)
+               for k, c in data.items() if isinstance(c, dict)):
+            return ""
+        rec_key = "%s#%s" % (key, uuid.uuid4().hex[:8])
+        proc = spawn_ask(name, n, rec_key)
+        data[rec_key] = {"sha": sha, "asked": state.now(), "until": state.now() + t, "reminded": 0, "to": [who],
+                         "pid": proc.pid, "pstart": _pstart(proc.pid), "pns": _pns()}
+        _write(name, data)
+    return rec_key
 
 
 def _valid(c: dict, key: str, plan: dict, st: dict, sha: str) -> bool:
