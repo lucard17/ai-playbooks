@@ -1257,8 +1257,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
             if (p is not None and p.returncode in (0, 1) and by and by.lower() != s["who"].lower()
                     and wrong < WRONG_PRESSES and deadline - state.now() > 5):
                 wrong += 1
-                bridge.post(cfg, "playbook %s, step %s: the card was pressed by %s, but it is %s's — nothing is marked; a new "
-                            "card for %s follows" % (name, s["num"], by, s["who"], s["who"]), thread=root)
+                bridge.post(cfg, tr(cfg, "ask.wrong_press_post", name, s["num"], by, s["who"], s["who"]), thread=root)
                 continue
             break
     finally:

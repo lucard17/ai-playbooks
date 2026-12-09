@@ -48,6 +48,9 @@ T = {
         "en": "playbook %s: the agreement card was pressed ❌ %s — nothing is declined; ask again: aipb playbook ask %s",
         "ru": "плейбук %s: на карточке согласования нажата ❌, %s — ничего не отклонено; спросить снова: aipb playbook ask %s"},
     "ask.pressed_by_other": {"en": "by %s, who is not an approver (%s)", "ru": "это сделал %s, он не из согласующих (%s)"},
+    "ask.wrong_press_post": {
+        "en": "playbook %s, step %s: the card was pressed by %s, but it is %s's — nothing is marked; a new card for %s follows",
+        "ru": "плейбук %s, шаг %s: карточку нажал %s, но она для %s — ничего не отмечено; для %s придёт новая карточка"},
     "ask.pressed_unknown": {
         "en": "but ai-most did not say who pressed (the approvers are %s)",
         "ru": "неизвестно, кто нажал (согласующие: %s)"},

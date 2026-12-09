@@ -157,3 +157,12 @@ class AgentNoticesStayEnglish(unittest.TestCase):
     def test_a_notice_to_an_agent_is_the_same_in_both_languages(self):
         for mid in lang.FOR_AGENTS:
             self.assertEqual(lang.T[mid]["ru"], lang.T[mid]["en"], mid)
+
+
+class WrongPressNote(unittest.TestCase):
+    def test_the_thread_note_of_a_wrong_press_has_both_languages(self):
+        en = lang.say({}, "ask.wrong_press_post", "p", "2", "alice", "bob", "bob")
+        ru = lang.say({"playbook": {"lang": "ru"}}, "ask.wrong_press_post", "p", "2", "alice", "bob", "bob")
+        self.assertIn("nothing is marked", en)
+        self.assertRegex(ru, "[а-яА-Я]")
+        self.assertIn("alice", ru)
