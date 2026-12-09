@@ -274,6 +274,50 @@ class Identity(PlanWorld):
         self.assertEqual(self.sent().splitlines(), ["post --thread t1 a", "post --channel dm b", "post --new-thread c"])
 
 
+    def test_a_new_thread_opens_in_the_plans_channel(self):
+        self.aimost(0)
+        bridge.post({"playbook": {"channel": "~playbooks"}}, "c", new_thread=True)
+        bridge.post({"playbook": {"channel": "playbooks"}}, "d", thread="t1")
+        bridge.post({"playbook": {"channel": "bad name; rm"}}, "e", new_thread=True)
+        self.assertEqual(self.sent().splitlines(),
+                         ["post --channel playbooks --new-thread c", "post --thread t1 d", "post --new-thread e"])
+
+    def test_the_channel_name_may_be_written_as_the_screen_shows_it(self):
+        self.assertEqual(bridge.plan_channel({"playbook": {"channel": " ~Playbooks "}}), "playbooks")
+        self.assertEqual(bridge.plan_channel({"playbook": {"channel": "Play books"}}), "")
+
+    def test_a_channel_that_does_not_take_the_thread_falls_back_to_the_direct_message(self):
+        import subprocess
+        from unittest import mock
+        self.aimost(0)
+        calls = []
+
+        def run(args, **kw):
+            calls.append(args)
+            code = 3 if "--channel" in args else 0  # ai-most: a relay (3), a bot outside the channel (8), no channel (2)
+            return subprocess.CompletedProcess(args, code, stdout="posted abcdefghijklmnopqrstuvwxyz", stderr="")
+
+        with mock.patch.object(bridge, "run", run):
+            out = bridge.post({"playbook": {"channel": "playbooks"}}, "c", new_thread=True)
+        self.assertEqual(out.returncode, 0)
+        self.assertEqual([c[:4] for c in calls], [["post", "--channel", "playbooks", "--new-thread"], ["post", "--new-thread", "c"]])
+
+    def test_a_failure_that_may_have_posted_is_not_retried(self):
+        import subprocess
+        from unittest import mock
+        self.aimost(0)
+        for answer in (1, None):  # the server answered late (exit 1) or the call timed out (None): the thread may exist
+            calls = []
+
+            def run(args, **kw):
+                calls.append(args)
+                return None if answer is None else subprocess.CompletedProcess(args, answer, stdout="", stderr="no answer")
+
+            with mock.patch.object(bridge, "run", run):
+                bridge.post({"playbook": {"channel": "playbooks"}}, "c", new_thread=True)
+            self.assertEqual(len(calls), 1, answer)
+
+
 class Surface(Isolated):
     def test_the_hook_answers_the_persons_command_only(self):
         import sys
