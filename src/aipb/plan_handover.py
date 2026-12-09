@@ -100,10 +100,15 @@ def ensure_thread(cfg: dict, name: str) -> str:
         return ""
     root = ids[-1]
     plan_store.append(name, {"ev": "thread", "root": root, "sha": sha})
+    follow_thread(cfg, p, root)
+    return root
+
+
+def follow_thread(cfg: dict, p: dict, root: str) -> None:
+    """The curator and every actor of the plan follow its thread (the person's replies reach them)."""
     for who in sorted({x for s in p["steps"] for x in plan_format.performers(s["who"])} - plan.people(cfg) | ({p["curator"]} if p.get("curator")
                                                                            else set())):
         bridge.follow(cfg, who, root)
-    return root
 
 
 def to_person(cfg: dict, text: str, agreed: dict, root: str = "") -> str:

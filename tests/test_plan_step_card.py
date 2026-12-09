@@ -387,6 +387,30 @@ class BindThread(PlanWorld):
         self.assertEqual(plan_handover.ensure_thread(__import__("aipb.config", fromlist=["load"]).load(), "delivery"), ROOT)
         self.assertEqual(self.sent(), before)  # no new thread was posted
 
+    def test_another_thread_is_refused_when_one_is_bound_and_the_same_one_is_fine(self):
+        from aipb import plan_handover
+        self.agree()
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        rc, _, err = pb("thread", "delivery", "b" * 26)
+        self.assertEqual(rc, 1)
+        self.assertIn(ROOT, err)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+
+    def test_the_actors_follow_the_bound_thread(self):
+        self.agree()
+        self.aimost(0)
+        pb("thread", "delivery", ROOT)
+        sent = self.sent()
+        for who in ("builder", "ai-most", "devops"):
+            self.assertIn("inbox follow %s %s" % (who, ROOT), sent)
+        self.assertNotIn("inbox follow alice", sent)
+
+    def test_a_bind_before_the_agreement_works(self):
+        from aipb import plan_handover
+        self.assertEqual(pb("thread", "delivery", ROOT)[0], 0)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+
     def test_a_malformed_id_is_refused_and_nothing_is_written(self):
         from aipb import plan_handover
         self.agree()

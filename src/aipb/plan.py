@@ -455,8 +455,10 @@ def _after_mark(cfg: dict, name: str) -> None:
         _log("%s handover: %r" % (name, e))
 
 
-def bind_thread(name: str, root: str) -> int:
-    """Make an existing chat thread (its root post id) the plan's thread: its cards and notices go there, none is created."""
+def bind_thread(cfg: dict, name: str, root: str) -> int:
+    """Make an existing chat thread (its root post id) the plan's thread: its cards and notices go there, none is created;
+    the curator and the actors follow it. A plan that already has another thread is refused (its open cards stay there)."""
+    from . import plan_handover
     if not re.fullmatch(r"[a-z0-9]{26}", root or ""):
         return _fail("not a thread id (the 26-character id of the root post): %r" % root)
     try:
@@ -464,7 +466,13 @@ def bind_thread(name: str, root: str) -> int:
     except ValueError as e:
         return _fail(str(e))
     with plan_store.locked(name):
-        plan_store.append(name, {"ev": "thread", "root": root, "sha": sha})
+        have = plan_handover.thread_of(name)
+        if have and have != root:
+            return _fail("%s already has the thread %s; its open cards and reminders are there — nothing was changed" % (name, have))
+        if not have:
+            plan_store.append(name, {"ev": "thread", "root": root, "sha": sha})
+    if chat_bridge(cfg):
+        plan_handover.follow_thread(cfg, p, root)
     print("aipb playbook: %s now uses the thread %s" % (name, root))
     return 0
 
@@ -955,7 +963,7 @@ def main(argv: list) -> int:
             print("aipb playbook: %s %s step %s → %s" % (name, what, step, how or "nowhere"))
         return 0
     if cmd == "thread" and len(rest) == 2:  # bind a thread that already exists (a case's work thread) instead of creating one
-        return bind_thread(rest[0], rest[1])
+        return bind_thread(cfg, rest[0], rest[1])
     if cmd == "thread" and len(rest) == 1:
         from . import plan_handover
         root = plan_handover.ensure_thread(cfg, rest[0])
