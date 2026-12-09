@@ -142,6 +142,7 @@ class StepCard(Base):
             os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
             self.assertNotIn("systemd-run", plan_cards.ask_argv("delivery", "4", "k#1")[0])
 
+    @unittest.skipUnless(os.path.exists("/proc/self/stat"), "the start time of a process is read from /proc; without it nothing is signalled")
     def test_a_card_of_an_old_content_has_its_process_group_signalled(self):
         self.aimost(0)
         child = subprocess.Popen(["sleep", "60"], start_new_session=True)
