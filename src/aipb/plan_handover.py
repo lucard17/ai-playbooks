@@ -11,6 +11,7 @@ import os
 import re
 
 from . import bridge, plan, plan_cards, plan_format, plan_store, state
+from .lang import say as tr
 
 
 def _log(msg: str) -> None:
@@ -52,8 +53,7 @@ def announce(cfg: dict, once, what: str, step, who: str, text: str) -> None:
 
 def taken(cfg: dict, name: str, plan_: dict, s: dict, previous: str, now: str, why: str) -> None:
     """After a take: the previous holder (only if its session is alive — never start a dead one) and the curator."""
-    msg = "playbook %s: step %s «%s» was taken over by %s (%s). Stop at once — it is not yours any more." % (
-        name, s["num"], s["what"], now, why)
+    msg = tr(cfg, "n.taken", name, s["num"], s["what"], now, why)
     if previous and bridge.alive(cfg, previous):
         to_actor(cfg, previous, msg)
     cur = plan_.get("curator")
@@ -89,7 +89,7 @@ def ensure_thread(cfg: dict, name: str) -> str:
     if root or not plan.chat_bridge(cfg):
         return root
     text, p, sha, st = plan.load(name)
-    head = "playbook %s — %s%s\nGoal: %s\n%s" % (name, p["title"], plan.origin(st), p["goal"], "\n".join(
+    head = tr(cfg, "thread.head", name, p["title"], plan.origin(st, cfg), p["goal"], "\n".join(
         "%s. %s — %s" % (s["num"], s["what"], s["who"]) for s in p["steps"]))
     out = bridge.post(cfg, head, new_thread=True)
     if out is None:
@@ -131,7 +131,7 @@ def notify(cfg: dict, name: str) -> list:
     root = thread_of(name)
     curator = p.get("curator") or ""
     out = []
-    person = lambda msg: (lambda: to_person(cfg, msg + plan.origin(st), st["agreed"], root))
+    person = lambda msg: (lambda: to_person(cfg, msg + plan.origin(st, cfg), st["agreed"], root))
 
     def once(what, step, how_fn):
         if (what, step) in done_before:
@@ -147,36 +147,29 @@ def notify(cfg: dict, name: str) -> list:
         n = s["num"]
         if s.get("kind") == "if":
             if s["who"] in people:
-                msg = ("playbook %s, condition %s is yours: %s — type /playbook agree %s %s yes or /playbook agree %s %s no"
-                       % (name, n, s["done"], name, n, name, n))
+                msg = tr(cfg, "n.cond_person", name, n, s["done"], name, n, name, n)
                 once("person", n, person(msg))
             else:
-                msg = ("playbook %s, condition %s is yours: %s. Check it and answer once — aipb playbook decide %s %s yes|no "
-                       "--proof \"<what the answer rests on>\"." % (name, n, s["done"], name, n))
+                msg = tr(cfg, "n.cond_actor", name, n, s["done"], name, n)
                 announce(cfg, once, "actor", n, s["who"], msg)
             continue
         if s["who"] in people:
-            msg = ("playbook %s, step %s «%s» is yours: %s. When it is so — type /playbook agree %s %s"
-                   % (name, n, s["what"], s["done"], name, n))
+            msg = tr(cfg, "n.step_person", name, n, s["what"], s["done"], name, n)
             once("person", n, person(msg))
         else:
-            msg = ("playbook %s, step %s «%s» is yours — aipb playbook start %s %s. Done when: %s. The plan is agreed: do it "
-                   "without asking; anything not in it — aipb playbook stop and ask." % (name, n, s["what"], name, n,
-                                                                                 s["done"]))
+            msg = tr(cfg, "n.step_actor", name, n, s["what"], name, n, s["done"])
             if s.get("confirm") == "yes":
-                msg += " This step is marked Confirm: `aipb playbook start` asks the person for the go first."
+                msg += tr(cfg, "n.confirm_suffix")
             announce(cfg, once, "actor", n, s["who"], msg)
             go = [r for r in recs if r.get("ev") == "go" and r.get("step") == n and r.get("sha") == sha]
             if s.get("confirm") == "yes" and go and plan.go_given(name, n, sha):
                 key = "%s:%s" % (n, go[-1].get("ts") or go[-1].get("t"))
-                gmsg = ("playbook %s, step %s «%s»: the person gave the go — aipb playbook start %s %s now, and do it without "
-                        "asking." % (name, n, s["what"], name, n))
+                gmsg = tr(cfg, "n.go", name, n, s["what"], name, n)
                 announce(cfg, once, "go", key, s["who"], gmsg)
     for s in p["steps"]:
         n = s["num"]
         if s.get("kind") == "recovery" and st["marks"][n] == "done":  # rolled back by a recovery step
-            msg = ("playbook %s: recovery %s done (%s) — the plan is rolled back and stopped. What next? Edit the plan and "
-                   "/playbook agree %s again, or leave it stopped." % (name, n, st["why"][n], name))
+            msg = tr(cfg, "n.recovered", name, n, st["why"][n], name)
             if curator:
                 once("recovered", n, lambda: to_actor(cfg, curator, "[curator] " + msg))
             else:
@@ -184,16 +177,14 @@ def notify(cfg: dict, name: str) -> list:
         if st["marks"][n] == "stop" and s["if_not"].get("kind") == "run" and \
                 st["why"][n].startswith("failed → recovery"):
             rec = s["if_not"]["run"]
-            msg = ("playbook %s: step %s «%s» (%s) %s — recovery %s runs now; you are told when it is done."
-                   % (name, n, s["what"], s["who"], st["why"][n], rec))
+            msg = tr(cfg, "n.stop_recovery", name, n, s["what"], s["who"], st["why"][n], rec)
             if curator:
                 once("stop", n, lambda: to_actor(cfg, curator, "[curator] " + msg))
             else:
                 once("stop", n, person(msg))
             continue
         if st["marks"][n] == "stop":
-            msg = ("playbook %s stopped at step %s «%s» (%s): %s. What next? Edit the plan and /playbook agree %s again, or leave it "
-                   "stopped." % (name, n, s["what"], s["who"], st["why"][n], name))
+            msg = tr(cfg, "n.stop", name, n, s["what"], s["who"], st["why"][n], name)
             if curator:  # the curator looks into it and brings the person the options
                 once("stop", n, lambda: to_actor(cfg, curator, "[curator] " + msg + " Find the cause in the journal "
                                                  "(aipb playbook show %s) and bring the person the options with buttons."
@@ -208,7 +199,7 @@ def notify(cfg: dict, name: str) -> list:
                     name, r.get("step"), r["ev"], r.get("by"), (": " + (r.get("proof") or r.get("why") or ""))
                     if (r.get("proof") or r.get("why")) else "")))
     if st["status"] == "done":
-        once("done", 0, person("playbook %s is done: %s" % (name, p["goal"])))
+        once("done", 0, person(tr(cfg, "n.done", name, p["goal"])))
     return out
 
 
@@ -223,9 +214,8 @@ def autorun_started(cfg: dict, name: str, caller: str, values: dict, std: dict) 
     root = ensure_thread(cfg, name)
     plan._after_mark(cfg, name)
     st = plan.load(name)[3]
-    text = _one_line("playbook %s started by autorun (%s; %s) — standing agreement of %s @%s; stop it: aipb playbook stop %s "
-                     "<step> --why \"…\"" % (name, caller, ", ".join("%s=%s" % kv for kv in values.items()),
-                                              std.get("by"), (std.get("digest") or "")[:8], name))
+    text = _one_line(tr(cfg, "n.autorun", name, caller, ", ".join("%s=%s" % kv for kv in values.items()),
+                        std.get("by"), (std.get("digest") or "")[:8], name))
     how = to_person(cfg, text, {"sid": std.get("sid")}, root)
     plan_store.append(name, {"ev": "notified", "what": "autorun", "step": 0, "sha": (st["agreed"] or {}).get("sha"), "how": how})
     return how
@@ -233,8 +223,7 @@ def autorun_started(cfg: dict, name: str, caller: str, values: dict, std: dict) 
 
 def autorun_draft_notice(cfg: dict, name: str, concept: str, caller: str, reason: str, std: dict, period: int) -> str:
     """One line per period for the drafts of a concept (not one per draft)."""
-    text = _one_line("autorun draft of concept %s: %s, created by %s, waits for you — %s. Further drafts of this concept are not "
-                     "announced for %ds; aipb playbook ls lists them." % (concept, name, caller, reason, period))
+    text = _one_line(tr(cfg, "n.draft", concept, name, caller, reason, period))
     return to_person(cfg, text, {"sid": (std or {}).get("sid")}, "")
 
 
@@ -277,9 +266,8 @@ def changed_note(cfg: dict, name: str, text: str, st: dict, sha: str, root: str)
         return []
     if plan_cards.is_open(name, "agree", sha) or _announced(name) == sha:
         return []
-    what = plan_cards.changes(name, text, st) or "the files differ from the agreed ones"
-    msg = _one_line("playbook %s — plan changed: %s (agreed %s). Agree again: aipb playbook ask %s (a card with buttons) or "
-                    "/playbook agree %s; steps done and untouched keep their marks." % (name, what, st["agreed"].get("t"), name, name))
+    what = plan_cards.changes(name, text, st, cfg) or tr(cfg, "n.files_differ")
+    msg = _one_line(tr(cfg, "n.changed", name, what, st["agreed"].get("t"), name, name))
     how = to_person(cfg, msg, st["agreed"], root)
     if not how:
         _told_once("%s plan changed: not delivered — will retry" % name, "%s|changed|%s" % (name, sha))
@@ -323,8 +311,7 @@ def watch(cfg: dict) -> list:
             key = "%s:%s" % (n, st["started"][n])
             if ("overdue", key) in seen:
                 continue
-            msg = ("playbook %s: step %s «%s» (%s) runs longer than %s. Ask the actor what is going on; no answer — "
-                   "bring it to the person." % (name, n, s["what"], s["who"], s.get("within") or "the default"))
+            msg = tr(cfg, "n.overdue", name, n, s["what"], s["who"], s.get("within") or tr(cfg, "n.default_within"))
             if p.get("curator"):
                 how = to_actor(cfg, p["curator"], "[curator] " + msg)
             else:

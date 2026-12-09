@@ -24,6 +24,7 @@ DEFAULTS = {
         "owner": "",  # the terminal's login for `/playbook agree` (default: the one person of `people`)
         "bridge": True,
         "bot": "ai-playbooks",  # the ai-most role that posts when no session speaks (the timer, the prompt hook)
+        "lang": "en",  # the language of the fixed phrases put into chat for people: "en" or "ru"
         "check_words": ["green", "merged", "deployed", "enabled", "passes", "returns", "exists", "\"ok\" from"],
     },
 }

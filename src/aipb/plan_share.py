@@ -18,6 +18,7 @@ import time
 from typing import List, Optional, Tuple
 
 from . import bridge, plan_cards, plan_format, plan_source, plan_store, state
+from .lang import say
 
 MARKER = "shared.json"
 ROUTE = "/api/v1/playbooks/%s/versions"
@@ -276,8 +277,7 @@ def ask(cfg: dict, name: str) -> int:
     by = pressed.get("by") if isinstance(pressed, dict) else None
     if p.returncode in (0, 1) and isinstance(by, str) and by and by.lower() not in {a.lower() for a in to}:
         # ai-most lets any of its own confirmers press and then removes the buttons: the thread is told, nothing is agreed
-        bridge.post(cfg, "playbook %s: the agreement card was pressed by %s, who is not an approver (%s) — nothing is agreed; "
-                    "ask again: aipb playbook ask %s" % (name, by, ", ".join(to), name), thread=thread)
+        bridge.post(cfg, say(cfg, "share.pressed_other", name, by, ", ".join(to), name), thread=thread)
         return _fail("not agreed (%s is not an approver: %s)" % (by, ", ".join(to)))
     if p.returncode != 0:
         return _fail("not agreed (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])
