@@ -250,6 +250,52 @@ class StepCard(Base):
         calls = self._watch_with(mainpid=str(early.pid))
         self.assertEqual((len(calls["run"]), calls["popen"]), (1, []))
 
+    def _placeholder(self, unit="aipb-ask-delivery-4-ab12cd34.service"):
+        """A record a killed pass left: the dead pid of that pass and the unit named before the child was started."""
+        dead = self.dead_pid()
+        key = plan_cards.open_card("delivery", "step:4", cli.load("delivery")[2], 4e9, ["alice"], pid=dead)
+        data = plan_cards._read("delivery")
+        data[key]["unit"] = unit
+        plan_cards._write("delivery", data)
+        return key
+
+    def test_a_record_of_a_killed_pass_adopts_the_service_that_was_queued(self):
+        child = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        try:
+            key = self._placeholder()
+            calls = self._watch_with(mainpid=str(child.pid))
+            self.assertEqual(calls["popen"] + calls["run"], [])  # no second card
+            self.assertEqual(cards()[key]["pid"], child.pid)
+            self.assertEqual(len(cards()), 1)
+            self.assertFalse(any("stop" in c for c in calls["systemctl"]))
+            self.assertIn("show", calls["systemctl"][0])
+            self.assertEqual(calls["systemctl"][0][-1], "aipb-ask-delivery-4-ab12cd34.service")
+        finally:
+            child.kill()
+            child.wait()
+
+    def test_a_record_of_a_killed_pass_without_a_service_is_stopped_and_ordered_afresh(self):
+        key = self._placeholder()
+        calls = self._watch_with(mainpid="0")
+        self.assertIn(["systemctl", "--user", "stop", "aipb-ask-delivery-4-ab12cd34.service"], calls["systemctl"])
+        self.assertNotIn(key, cards())
+        self.assertEqual(len(self.ordered()), 1)
+
+    def test_an_old_card_is_stopped_by_its_unit_name(self):
+        child = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        try:
+            calls, stack = self._systemd()
+            c = {"pid": child.pid, "pstart": plan_cards._pstart(child.pid), "pns": plan_cards._pns(),
+                 "unit": "aipb-ask-delivery-4-ab12cd34.service"}
+            with stack:
+                plan_cards.stop_ask(c)
+            self.assertEqual(calls["systemctl"], [["systemctl", "--user", "stop", "aipb-ask-delivery-4-ab12cd34.service"]])
+            self.assertEqual(child.wait(timeout=5), -signal.SIGTERM)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+
     def test_a_long_plan_name_gives_a_valid_short_unit_name(self):
         unit = plan_cards.unit_name("a" * 240, "12", "step:12#ab12cd34")
         self.assertLessEqual(len(unit + ".service"), 255)

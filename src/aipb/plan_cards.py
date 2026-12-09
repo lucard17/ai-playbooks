@@ -239,16 +239,45 @@ def spawn_ask(name: str, n: str, rec_key: str):
     if _user_manager():
         pid = _systemd_ask(name, n, rec_key, env, log)
         if pid:
-            return types.SimpleNamespace(pid=pid)
+            return types.SimpleNamespace(pid=pid, unit=unit_name(name, n, rec_key) + ".service")
     with open(log, "ab") as f:
         return subprocess.Popen(_ask_cmd(name, n), env=dict(os.environ, **env), stdin=subprocess.DEVNULL, stdout=f, stderr=f,
                                 start_new_session=True, close_fds=True)
+
+
+def _systemctl(*args: str) -> str:
+    """`systemctl --user <args>` best effort: its output, "" on any failure."""
+    try:
+        r = subprocess.run(["systemctl", "--user"] + list(args), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=5)
+        return (r.stdout or "").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def reconcile(data: dict) -> None:
+    """A record that names its unit (written before the child was started) but whose process is gone: the pass that wrote it
+    may have been killed after `systemd-run` queued the service. Ask the user manager for that exact unit: a live main process
+    is adopted (the record gets its pid, no second card), none — the unit is stopped and the record stays dead, to be dropped."""
+    for c in data.values():
+        unit = c.get("unit") if isinstance(c, dict) else ""
+        if not unit or _asking(c):
+            continue
+        out = _systemctl("show", "-p", "MainPID", "--value", unit)
+        pid = int(out) if out.isdigit() else 0
+        if pid > 1 and _pstart(pid):
+            c.update(pid=pid, pstart=_pstart(pid), pns=_pns(), unit=unit)
+        else:
+            _systemctl("stop", unit)
+            c["unit"] = ""
 
 
 def stop_ask(c: dict) -> bool:
     """End the process behind a card record that is dead letter now (its content is gone): the record's pid is a session
     leader, so its whole group goes — the `aimost confirm` it waits on too. Only a process that is still the recorded one
     (pid + start time, this pid namespace), never this one, never by a name."""
+    if c.get("unit"):
+        _systemctl("stop", c["unit"])  # the unit by its exact recorded name, whatever the group kill finds
     pid = c.get("pid")
     if not isinstance(pid, int) or pid <= 1 or pid == os.getpid() or not _asking(c) or not c.get("pstart") or \
             (c.get("pns") and c["pns"] != _pns()):
@@ -271,11 +300,15 @@ def order_step_card(cfg: dict, name: str, n: str, sha: str, who: str) -> str:
     rec_key = "%s#%s" % (key, uuid.uuid4().hex[:8])
     with _locked(name):  # short: a record that holds this process's pid reserves the card while the child is started
         data = _read(name)
+        reconcile(data)
         if any(base(k) == key and c.get("sha") == sha and float(c.get("until") or 0) > state.now() and _asking(c)
                for k, c in data.items() if isinstance(c, dict)):
+            _write(name, data)
             return ""
+        # the unit's name is known in advance: a pass killed after systemd-run queued the service leaves a record that finds it
         data[rec_key] = {"sha": sha, "asked": state.now(), "until": state.now() + t, "reminded": 0, "to": [who],
-                         "pid": os.getpid(), "pstart": _pstart(os.getpid()), "pns": _pns()}
+                         "pid": os.getpid(), "pstart": _pstart(os.getpid()), "pns": _pns(),
+                         "unit": unit_name(name, n, rec_key) + ".service" if _user_manager() else ""}
         _write(name, data)
     try:
         proc = spawn_ask(name, n, rec_key)
@@ -285,7 +318,7 @@ def order_step_card(cfg: dict, name: str, n: str, sha: str, who: str) -> str:
     with _locked(name):
         data = _read(name)
         if rec_key in data:
-            data[rec_key].update(pid=proc.pid, pstart=_pstart(proc.pid))
+            data[rec_key].update(pid=proc.pid, pstart=_pstart(proc.pid), unit=getattr(proc, "unit", ""))
             _write(name, data)
     return rec_key
 
@@ -319,6 +352,7 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
     now, interval = state.now(), remind_after(cfg)
     with _locked(name):
         data = _read(name)
+        reconcile(data)
         before = json.dumps(data, sort_keys=True)
         for key, c in list(data.items()):
             if not isinstance(c, dict) or not _valid(c, key, plan, st, sha):
