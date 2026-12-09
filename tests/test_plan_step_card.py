@@ -373,6 +373,33 @@ class AtHandover(PlanWorld):
         self.assertEqual(len(self.spawned), 1)
 
 
+class BindThread(PlanWorld):
+    """An existing thread becomes the plan's thread; nothing is created."""
+
+    def test_an_existing_thread_is_bound_and_used(self):
+        from aipb import plan_handover
+        self.agree()
+        self.aimost(0)
+        rc, out, err = pb("thread", "delivery", ROOT)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(plan_handover.thread_of("delivery"), ROOT)
+        before = self.sent()
+        self.assertEqual(plan_handover.ensure_thread(__import__("aipb.config", fromlist=["load"]).load(), "delivery"), ROOT)
+        self.assertEqual(self.sent(), before)  # no new thread was posted
+
+    def test_a_malformed_id_is_refused_and_nothing_is_written(self):
+        from aipb import plan_handover
+        self.agree()
+        for bad in ("short", "A" * 26, "x" * 27, "../etc/passwd"):
+            rc, _, err = pb("thread", "delivery", bad)
+            self.assertEqual(rc, 1, bad)
+        self.assertEqual(plan_handover.thread_of("delivery"), "")
+
+    def test_an_unknown_playbook_is_refused(self):
+        rc, _, err = pb("thread", "nope", ROOT)
+        self.assertEqual(rc, 1)
+
+
 class WrongPress(Base):
     def sent_cards(self):
         return self.sent().count("confirm --spec -")

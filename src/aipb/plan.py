@@ -25,6 +25,7 @@
                                              n — the ok of a person's step, or the yes/no of a person's condition
   aipb playbook watch                             one pass: steps running longer than their Within → the curator
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
+  aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the plan's thread
 
 The person agrees in the terminal by typing `/playbook agree <name>` and gives the "ok" of a person's step by
 `/playbook agree <name> <n>` (applied by the plugin's prompt hook from the person's own prompt). No command here writes
@@ -452,6 +453,20 @@ def _after_mark(cfg: dict, name: str) -> None:
         pass
     except Exception as e:  # a failed delivery never undoes a mark
         _log("%s handover: %r" % (name, e))
+
+
+def bind_thread(name: str, root: str) -> int:
+    """Make an existing chat thread (its root post id) the plan's thread: its cards and notices go there, none is created."""
+    if not re.fullmatch(r"[a-z0-9]{26}", root or ""):
+        return _fail("not a thread id (the 26-character id of the root post): %r" % root)
+    try:
+        text, p, sha, st = load(name)
+    except ValueError as e:
+        return _fail(str(e))
+    with plan_store.locked(name):
+        plan_store.append(name, {"ev": "thread", "root": root, "sha": sha})
+    print("aipb playbook: %s now uses the thread %s" % (name, root))
+    return 0
 
 
 def start(cfg: dict, name: str, n: str) -> int:
@@ -939,6 +954,8 @@ def main(argv: list) -> int:
         for name, what, step, how in plan_handover.watch(cfg):
             print("aipb playbook: %s %s step %s → %s" % (name, what, step, how or "nowhere"))
         return 0
+    if cmd == "thread" and len(rest) == 2:  # bind a thread that already exists (a case's work thread) instead of creating one
+        return bind_thread(rest[0], rest[1])
     if cmd == "thread" and len(rest) == 1:
         from . import plan_handover
         root = plan_handover.ensure_thread(cfg, rest[0])
