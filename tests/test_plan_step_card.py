@@ -354,6 +354,25 @@ class StepCard(Base):
         self.assertIs(kw["stdin"], subprocess.DEVNULL)
 
 
+class AtHandover(PlanWorld):
+    """The card is ordered when the step before it is marked, not at the next timer pass."""
+
+    def test_the_card_is_ordered_by_the_mark_that_makes_the_step_ready(self):
+        self.agree()
+        for who, n in (("builder", "1"), ("ai-most", "2")):
+            self.as_(who); pb("start", "delivery", n); pb("done", "delivery", n, "--proof", "ok")
+        ps.append("delivery", {"ev": "thread", "root": ROOT, "sha": ps.digest("delivery", ps.read("delivery")[0])})
+        self.aimost(0)
+        self.as_("worker-7")
+        pb("start", "delivery", "3")
+        self.assertEqual(self.spawned, [])
+        pb("done", "delivery", "3", "--proof", "200")
+        self.assertEqual([(a, b) for a, b, _ in self.spawned], [("delivery", "4")])
+        rc, _, err = pb("watch")  # the timer pass finds the card open and orders no second one
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(len(self.spawned), 1)
+
+
 class WrongPress(Base):
     def sent_cards(self):
         return self.sent().count("confirm --spec -")

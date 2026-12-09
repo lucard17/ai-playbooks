@@ -289,7 +289,7 @@
     }
 
     // a glyph that exists in the compass-icons font of Mattermost 12.1.0 (clipboard-text-outline does not)
-    const GLYPH = "icon-book-outline";
+    const GLYPH = "icon-playlist-check";
     const Icon = () => h("i", {className: "icon " + GLYPH, style: {fontSize: 18}});
 
     const settings = () => ({
