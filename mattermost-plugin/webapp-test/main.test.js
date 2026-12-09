@@ -153,7 +153,7 @@ test("inside Mattermost the plugin registers the page route of the share link, t
     assert.strictEqual(radio.name, "theme");
     assert.deepStrictEqual(radio.options.map((o) => o.value), ["mattermost", "playbooks"]);
     // the glyphs must exist in the compass-icons font of Mattermost 12.1.0 (checked against the server's CSS); a missing one renders 0x0
-    const GLYPHS = ["icon-book-outline", "icon-book", "icon-file-text-outline", "icon-check-circle-outline"];
+    const GLYPHS = ["icon-playlist-check", "icon-book-outline", "icon-book", "icon-file-text-outline", "icon-check-circle-outline"];
     const shown = seen.icon.type().props.className.split(" ").filter((c) => c !== "icon");
     assert.deepStrictEqual(shown.filter((c) => !GLYPHS.includes(c)), []);
     assert.ok(shown.length === 1);
