@@ -240,7 +240,7 @@
             return () => { if (typeof unlisten === "function") unlisten(); window.removeEventListener("popstate", rerender); };
         }, []);
         const name = nameOf(location.pathname);
-        if (!name && /\/aipb\/?$/.test(location.pathname)) return h(Rhs, null);  // the product's front page: the list
+        if (!name && /\/aipb\/?$/.test(location.pathname)) return h(List, null);  // the product's front page: the list
         return h(PageFor, {key: name || "none", name});
     }
 
@@ -257,7 +257,7 @@
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
         const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
-        if (!name) return box(Note(h, "This address names no playbook. Open one from the list of playbooks (the Playbooks page, or the side panel).", true));
+        if (!name) return box(Note(h, "This address names no playbook. Open one from the list on the Playbooks page.", true));
         if (vs.loading) return box(Note(h, "loading…"));
         if (vs.error) return box(Note(h, vs.error === "not found" ? "No playbook named " + name + " has been shared." : "Could not load: " + vs.error, true));
         if (!vs.data.length) return box(Note(h, "Nothing has been shared under this name yet."));
@@ -286,7 +286,7 @@
         ]);
     }
 
-    function Rhs() {
+    function List() {
         const theme = useTheme();
         useAccounts();
         const st = useGet("/playbooks");
@@ -317,9 +317,6 @@
             }
             registry.registerCustomRoute && registry.registerCustomRoute("/:name", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/", Page);
-            const rhs = registry.registerRightHandSidebarComponent({component: Rhs, title: "Playbooks"}) ||
-                registry.registerRightHandSidebarComponent(Rhs, "Playbooks");
-            registry.registerChannelHeaderButtonAction(h(Icon), () => store.dispatch(rhs.toggleRHSPlugin), "Playbooks", "Shared playbooks");
             registry.registerUserSettings && registry.registerUserSettings(settings());
             store.subscribe(onStore);
         }

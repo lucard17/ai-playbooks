@@ -158,8 +158,8 @@ test("inside Mattermost the plugin registers the page route of the share link, t
         assert.deepStrictEqual([first.props.key, second.props.key, third.props.key], ["alpha", "beta", "none"]);
         assert.strictEqual(first.props.name, "alpha");
     } finally { delete globalThis.location; delete globalThis.window; }
-    assert.strictEqual(seen.rhs, 1);
-    assert.strictEqual(seen.header, 1);
+    assert.strictEqual(seen.rhs, 0);      // no side panel: the thread of a plan keeps the right-hand side
+    assert.strictEqual(seen.header, 0);   // and no button in the channel header; the page is a line of the product menu
     assert.strictEqual(seen.product.baseURL, "/aipb");   // a line of the product switcher
     assert.strictEqual(seen.product.switcherText, "Playbooks");
     assert.strictEqual(seen.product.mainComponent, seen.page);
@@ -169,7 +169,7 @@ test("inside Mattermost the plugin registers the page route of the share link, t
     assert.deepStrictEqual(radio.options.map((o) => o.value), ["mattermost", "playbooks"]);
     // the glyphs must exist in the compass-icons font of Mattermost 12.1.0 (checked against the server's CSS); a missing one renders 0x0
     const GLYPHS = ["icon-playlist-check", "icon-book-outline", "icon-book", "icon-file-text-outline", "icon-check-circle-outline"];
-    const shown = seen.icon.type().props.className.split(" ").filter((c) => c !== "icon");
+    const shown = seen.product.switcherIcon.type().props.className.split(" ").filter((c) => c !== "icon");
     assert.deepStrictEqual(shown.filter((c) => !GLYPHS.includes(c)), []);
     assert.ok(shown.length === 1);
     assert.ok(GLYPHS.includes(seen.settings.icon));
