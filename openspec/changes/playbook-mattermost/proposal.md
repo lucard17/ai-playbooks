@@ -17,7 +17,7 @@ The shared mode is opt-in per playbook.
 Three stages, each usable on its own.
 
 1. **Read.** `aipb playbook share <name>` publishes a copy of the expanded plan and of every agreed file to a Mattermost plugin.
-   The plugin keeps the copies per version and shows the whole playbook — the case README, every step, every file in full, and a line diff when a file changed between versions — in a right-hand panel and a full page, painted in the visual style of ai-plan and in the person's Mattermost theme.
+   The plugin keeps the copies per version and shows the whole playbook — the case README, every step, every file in full, and a line diff when a file changed between versions — on a page in the centre of Mattermost or across the whole window, painted in the visual style of ai-plan and in the person's Mattermost theme.
    Nothing is decided in Mattermost yet; the local agreement stays the authority.
 2. **Agree.** The person reads the copies in Mattermost and agrees there by pressing a card of ai-most's edge in the plan's thread, to exactly what the server holds; the digest of those copies is the agreement.
    The plugin accepts the agreement only with the edge's record of a person's press, which it checks on the server; no bot can write one.
