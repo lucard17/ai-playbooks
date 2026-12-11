@@ -138,7 +138,7 @@ def _mirror(name: str) -> None:
         if not os.path.isfile(os.path.join(path(name), "shared.json")):
             return
         from . import config, plan_runs
-        plan_runs.mirror(config.load(), name)
+        plan_runs.mirror(plan_runs.remembered() or config.load(), name)
     except Exception as e:
         state.log("playbook", "%s runs: %r" % (name, e))
 

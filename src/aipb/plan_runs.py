@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import sys
 from typing import List, Optional
@@ -25,10 +26,26 @@ from . import bridge, plan_store, state
 ROUTE = "/api/v1/playbooks/%s/runs/%s/events"
 FILE = "run.json"
 BATCH = 200               # lines in one request (the plugin takes 500)
-TIMEOUT = 5               # seconds one request may take: a mark never waits long for the mirror
+TIMEOUT = 3               # seconds `aimost api` is told to wait; the process gets GRACE more: a mark waits at most TIMEOUT + GRACE
+GRACE = 2                 # for the mirror, and only for one request (the rest goes with `watch` and `share`)
+TURNS = 100               # requests one `watch` or `share` may send
 BACKOFF = 30              # seconds after a failure during which an append does not try again (watch and share always try)
 SHORT, LONG = 200, 4000   # the plugin's limits of a short field and of a proof or a reason
+CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f]")
 FIELDS = ("ev", "step", "by", "sid", "sha", "sfp", "via", "as", "value", "proof", "why", "what", "how", "t")
+
+
+_CONFIG = None  # the configuration the running command loaded, so that an append does not read it again
+
+
+def remember(cfg) -> None:
+    """The command that is running tells the mirror its configuration (None: it is over)."""
+    global _CONFIG
+    _CONFIG = cfg
+
+
+def remembered():
+    return _CONFIG
 
 
 def _say(msg: str) -> None:
@@ -42,6 +59,7 @@ def wire(seq: int, rec: dict) -> dict:
     for k in FIELDS:
         v = rec.get(k)
         v = "" if v is None else v if isinstance(v, str) else str(v)
+        v = CONTROL.sub("", v)  # the plugin refuses a control character other than a line feed or a tab
         out[k] = v[:LONG] if k in ("proof", "why") else v[:SHORT]
     return out
 
@@ -73,7 +91,8 @@ def _new_run() -> dict:
 
 def mirror(cfg: dict, name: str, force: bool = False) -> int:
     """Send the journal lines the plugin has not taken to it; returns how many it took now. Never raises. A playbook that is
-    not shared is not touched. Without `force` a recent failure is waited out (an append does not try again at once)."""
+    not shared is not touched. Without `force` (an append) a recent failure is waited out and at most one request is made;
+    with it (`watch`, `share`) the back-off is ignored and the whole journal goes, a request at a time."""
     try:
         return _mirror(cfg, name, force)
     except Exception as e:  # the mirror never stops a local command
@@ -115,15 +134,17 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
     if not force and 0 <= state.now() - failed < BACKOFF:
         return 0
     taken, turns = 0, 0
-    while st["acked"] < len(recs) and turns < 100:
+    while st["acked"] < len(recs) and turns < (TURNS if force else 2):
         turns += 1
         batch = [wire(i, recs[i]) for i in range(st["acked"], min(len(recs), st["acked"] + BATCH))]
-        res = bridge.api(cfg, "POST", ROUTE % (name, st["run"]), json.dumps({"version": version, "events": batch}), timeout=TIMEOUT)
+        res = bridge.api(cfg, "POST", ROUTE % (name, st["run"]), json.dumps({"version": version, "events": batch}), timeout=TIMEOUT, grace=GRACE)
         answer = res.json()
         if res.ok and isinstance(answer, dict) and isinstance(answer.get("next"), int):
             before, st["acked"] = st["acked"], max(0, min(answer["next"], len(recs)))
             taken += max(0, st["acked"] - before)
-            st["failed_at"] = 0
+            st["failed_at"], st["noted"] = 0, ""
+            if not force:
+                break  # an append sends one batch; the rest goes with `watch` or the next append
             continue
         reason = answer.get("reason") if isinstance(answer, dict) else None
         if res.kind == "client" and reason == "gap" and isinstance(answer.get("next"), int) and 0 <= answer["next"] < len(recs) \
@@ -137,11 +158,15 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
             st = dict(_new_run(), failed_at=0)
             continue
         state.log("playbook", "%s runs: %s: %s" % (name, res.kind, res.reason()))
-        _say("%s: the run was not mirrored — %s (it will be sent again)" % (name, res.reason()))
+        if res.kind in ("none", "old") and st.get("noted") == res.kind:
+            pass  # no ai-most to send to: said once, not at every attempt
+        else:
+            _say("%s: the run was not mirrored — %s (it will be sent again)" % (name, res.reason()))
+            st["noted"] = res.kind if res.kind in ("none", "old") else ""
         st["failed_at"] = state.now()
         break
     else:
-        if st["acked"] < len(recs):
+        if st["acked"] < len(recs) and force:
             st["failed_at"] = state.now()
     _write(name, st)
     return taken

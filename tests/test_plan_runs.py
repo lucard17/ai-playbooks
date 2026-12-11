@@ -20,7 +20,7 @@ class Plugin:
     def __init__(self):
         self.runs, self.calls, self.down, self.refuse = {}, [], False, None
 
-    def __call__(self, cfg, method, route, body=None, timeout=20):
+    def __call__(self, cfg, method, route, body=None, timeout=20, grace=10):
         self.calls.append((method, route, json.loads(body) if body else None))
         if "/runs/" not in route:  # the agreement of a shared playbook: not this stand-in's business
             return bridge.ApiResult("server", err="no answer")
@@ -172,6 +172,122 @@ class Sending(Mirror):
         self.assertEqual([len(c[2]["events"]) for c in self.plugin.calls], [plan_runs.BATCH, 5])
 
 
+class Wire(Mirror):
+    def test_lengths_are_counted_in_characters_as_the_plugin_counts_them(self):
+        w = plan_runs.wire(0, {"ev": "done", "proof": "ж" * 5000, "why": "ж" * 4001, "by": "ж" * 300, "step": "ж" * 201})
+        self.assertEqual((len(w["proof"]), len(w["why"]), len(w["by"]), len(w["step"])), (4000, 4000, 200, 200))
+        self.assertEqual(len(w["proof"].encode()), 8000)  # more bytes than the limit: the plugin counts characters
+        short = plan_runs.wire(0, {"ev": "done", "proof": "ж" * 4000, "by": "ж" * 200})
+        self.assertEqual((len(short["proof"]), len(short["by"])), (4000, 200))  # at the limit nothing is cut
+
+    def test_control_characters_are_taken_out_and_line_feeds_and_tabs_stay(self):
+        w = plan_runs.wire(0, {"ev": "done", "proof": "a\x00b\x1bc\rd\ne\tf\x7fg\x1fh", "by": "x\x00"})
+        self.assertEqual((w["proof"], w["by"]), ("abcd\ne\tfgh", "x"))
+        self.assertEqual(plan_runs.wire(0, {"ev": "go", "step": "1\x00"})["step"], "1")
+
+
+class Budget(Mirror):
+    def test_an_append_sends_one_request_and_watch_the_rest(self):
+        self.share()
+        with open(ps.path(NAME, "journal.jsonl"), "w") as f:  # a journal that grew while the mirror was away
+            for _ in range(2 * plan_runs.BATCH + 50):
+                f.write(json.dumps({"ev": "notified", "t": "t", "ts": 1.0}) + "\n")
+        self.mark()  # one more line, and an append
+        self.assertEqual(len(self.plugin.calls), 1)
+        self.assertEqual(len(self.plugin.calls[0][2]["events"]), plan_runs.BATCH)
+        self.assertEqual(plan_runs.mirror({}, NAME, force=True), 2 * plan_runs.BATCH + 51 - plan_runs.BATCH)
+        self.assertEqual(len(self.plugin.sent_events()), 2 * plan_runs.BATCH + 51)
+
+    def test_an_append_that_must_recover_makes_two_requests_at_most(self):
+        self.share()
+        for _ in range(3):
+            self.mark()
+        gaps = [bridge.ApiResult("client", json.dumps({"error": "x", "reason": "gap", "next": n})) for n in (0, 1, 0)]
+        calls = []
+
+        def api(cfg, method, route, body=None, timeout=20, grace=10):
+            calls.append(route)
+            return gaps.pop(0)
+        os.environ["AIPB_NOW"] = str(float(os.environ["AIPB_NOW"]) + 1000)
+        with mock.patch.object(bridge, "api", api):
+            self.stderr(self.mark)
+        self.assertEqual(len(calls), 2)  # the third answer is left for the next append or for watch
+
+    def test_a_request_is_told_a_short_time_and_killed_soon_after(self):
+        self.share()
+        seen = {}
+
+        def api(cfg, method, route, body=None, timeout=20, grace=10):
+            seen.update(timeout=timeout, grace=grace)
+            return self.plugin(cfg, method, route, body, timeout, grace)
+        with mock.patch.object(bridge, "api", api):
+            self.mark()
+        self.assertEqual((seen["timeout"], seen["grace"]), (plan_runs.TIMEOUT, plan_runs.GRACE))
+        self.assertLessEqual(plan_runs.TIMEOUT + plan_runs.GRACE, 5)
+
+    def test_the_real_call_gives_the_process_the_grace_it_is_told(self):
+        self.api_patch.stop()
+        calls = []
+        with mock.patch.object(bridge, "run", lambda *a, **k: calls.append({"timeout": k.get("timeout")}) or None), mock.patch.object(bridge, "path", lambda cfg: "/x"):
+            bridge.api({}, "GET", "/api/v1/health", timeout=3, grace=2)
+            bridge.api({}, "GET", "/api/v1/health")
+        self.assertEqual([c["timeout"] for c in calls], [5, 30])
+
+
+class Quiet(Mirror):
+    def test_no_ai_most_is_said_once_not_at_every_attempt(self):
+        self.share()
+        none = bridge.ApiResult("none")
+        said = []
+        with mock.patch.object(bridge, "api", lambda *a, **k: none):
+            for i in range(3):
+                os.environ["AIPB_NOW"] = str(1000000 + 1000 * i)
+                said.append(self.stderr(self.mark))
+        self.assertEqual([bool(x) for x in said], [True, False, False])
+        # it was there for a moment and went again: said again
+        os.environ["AIPB_NOW"] = "1010000"
+        self.assertEqual(self.stderr(self.mark), "")
+        os.environ["AIPB_NOW"] = "1011000"
+        with mock.patch.object(bridge, "api", lambda *a, **k: none):
+            self.assertTrue(self.stderr(self.mark))
+
+    def test_other_failures_are_still_said_each_time(self):
+        self.share()
+        down = bridge.ApiResult("server", err="no answer")
+        said = []
+        with mock.patch.object(bridge, "api", lambda *a, **k: down):
+            for i in range(3):
+                os.environ["AIPB_NOW"] = str(1000000 + 1000 * i)
+                said.append(bool(self.stderr(self.mark)))
+        self.assertEqual(said, [True, True, True])
+
+
+class Config(Mirror):
+    def test_an_append_uses_the_configuration_the_command_read(self):
+        self.share()
+        seen = []
+        with mock.patch("aipb.plan_runs.mirror", lambda cfg, name, force=False: seen.append(cfg) or 0):
+            plan_runs.remember({"mine": 1})
+            try:
+                with mock.patch("aipb.config.load", side_effect=AssertionError("read again")):
+                    self.mark()
+            finally:
+                plan_runs.remember(None)
+        self.assertEqual(seen, [{"mine": 1}])
+
+    def test_the_command_hands_its_configuration_over_and_takes_it_back(self):
+        seen = []
+        with mock.patch.object(plan, "ls", lambda *a: seen.append(plan_runs.remembered()) or 0):
+            self.assertEqual(pb("ls")[0], 0)
+        self.assertEqual(len(seen), 1)
+        self.assertIsInstance(seen[0], dict)  # the command's own configuration
+        self.assertIsNone(plan_runs.remembered())  # and outside a command nothing is remembered
+        with mock.patch.object(plan, "ls", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                pb("ls")
+        self.assertIsNone(plan_runs.remembered())
+
+
 class Failing(Mirror):
     def test_a_plugin_that_is_down_costs_one_line_and_loses_nothing(self):
         self.share()
@@ -271,7 +387,7 @@ class Failing(Mirror):
         answers = [taken]
         real = self.plugin
 
-        def api(cfg, method, route, body=None, timeout=20):
+        def api(cfg, method, route, body=None, timeout=20, grace=10):
             return answers.pop(0) if answers else real(cfg, method, route, body, timeout)
         os.environ["AIPB_NOW"] = str(float(os.environ["AIPB_NOW"]) + 1000)
         with mock.patch.object(bridge, "api", api):
@@ -318,7 +434,7 @@ class LocalCommandsAreUnchanged(Shared):
         """Everything goes to the fake `aimost` as before, except the run routes, which `handler` answers."""
         real = bridge.api
 
-        def api(cfg, method, route, body=None, timeout=20):
+        def api(cfg, method, route, body=None, timeout=20, grace=10):
             return handler(cfg, method, route, body, timeout) if "/runs/" in route else real(cfg, method, route, body, timeout)
         patch = mock.patch.object(bridge, "api", api)
         patch.start()
@@ -397,4 +513,4 @@ class WithTheRealCommandLine(Mirror):
         body = json.loads(call["body"])
         self.assertEqual((body["version"], body["events"][0]["seq"], body["events"][0]["ev"]), (1, 0, "start"))
         self.assertIn("--timeout", call["args"])
-        self.assertEqual(call["args"][call["args"].index("--timeout") + 1], "5")  # a mark never waits long for the mirror
+        self.assertEqual(call["args"][call["args"].index("--timeout") + 1], "3")  # a mark never waits long for the mirror

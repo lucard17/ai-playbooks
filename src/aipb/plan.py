@@ -871,8 +871,17 @@ def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
 
 
 def main(argv: list) -> int:
-    cmd, rest = (argv[0], list(argv[1:])) if argv else ("", [])
     cfg = config.load()
+    from . import plan_runs
+    plan_runs.remember(cfg)  # the mirror of an append reads the configuration this command has already read
+    try:
+        return _main(argv, cfg)
+    finally:
+        plan_runs.remember(None)
+
+
+def _main(argv: list, cfg: dict) -> int:
+    cmd, rest = (argv[0], list(argv[1:])) if argv else ("", [])
     if cmd == "ls" and not rest:
         return ls()
     if cmd == "new" and rest:

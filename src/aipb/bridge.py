@@ -403,9 +403,10 @@ class ApiResult:
         return "the server refused: %s" % ((msg if isinstance(msg, str) and msg else last) or "no reason given")
 
 
-def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout: float = 20) -> ApiResult:
+def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout: float = 20, grace: float = 10) -> ApiResult:
     """One `aimost api` call to a route of the plugin `ai-playbooks`: `route` is the part after `/plugins/ai-playbooks`
-    (it starts with `/`); `body` goes to standard input as `--data -`. Only this plugin's routes can be reached."""
+    (it starts with `/`); `body` goes to standard input as `--data -`. Only this plugin's routes can be reached. `timeout` is what
+    `aimost api` is told for one operation; the process itself is given `grace` seconds more before it is killed."""
     if method not in METHODS or not route.startswith("/") or ".." in route or "//" in route or any(c.isspace() for c in route):
         raise ValueError("bad plugin route %s %r" % (method, route))
     exe = path(cfg)
@@ -413,7 +414,7 @@ def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout:
         return ApiResult("none")
     args = ["api", method, "/plugins/%s%s" % (PLUGIN_ID, route)] + (["--data", "-"] if body is not None else []) \
         + ["--timeout", "%d" % max(1, int(timeout))]
-    p = run(args, timeout=timeout + 10, text=body, env=post_env(cfg), exe=exe)
+    p = run(args, timeout=timeout + grace, text=body, env=post_env(cfg), exe=exe)
     if p is None:
         return ApiResult("server", err="ai-most did not answer")
     err = p.stderr or ""
