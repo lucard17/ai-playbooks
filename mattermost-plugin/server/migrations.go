@@ -63,6 +63,36 @@ CREATE TABLE IF NOT EXISTS aipb_agreement (
 	ended_why      TEXT    NOT NULL DEFAULT '',
 	PRIMARY KEY (playbook, version)
 );`},
+	{Version: 4, SQL: `
+CREATE TABLE IF NOT EXISTS aipb_run (
+	id         TEXT    PRIMARY KEY,
+	playbook   TEXT    NOT NULL,
+	version    INTEGER NOT NULL,
+	started_at BIGINT  NOT NULL,
+	started_by TEXT    NOT NULL,
+	last_at    BIGINT  NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aipb_run_playbook ON aipb_run (playbook, started_at);
+CREATE TABLE IF NOT EXISTS aipb_run_event (
+	run       TEXT             NOT NULL REFERENCES aipb_run (id),
+	seq       INTEGER          NOT NULL,
+	ts        DOUBLE PRECISION NOT NULL,
+	t         TEXT             NOT NULL,
+	ev        TEXT             NOT NULL,
+	step      TEXT             NOT NULL,
+	actor     TEXT             NOT NULL,
+	sid       TEXT             NOT NULL,
+	sha       TEXT             NOT NULL,
+	sfp       TEXT             NOT NULL,
+	via       TEXT             NOT NULL,
+	performer TEXT             NOT NULL,
+	value     TEXT             NOT NULL,
+	proof     TEXT             NOT NULL,
+	why       TEXT             NOT NULL,
+	what      TEXT             NOT NULL,
+	how       TEXT             NOT NULL,
+	PRIMARY KEY (run, seq)
+);`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

@@ -92,6 +92,17 @@ type Store interface {
 	AddAgreement(a Agreement) error
 	// Agreements lists the agreements of a playbook, oldest first, the ended ones too.
 	Agreements(playbook string) ([]Agreement, error)
+	// AddRunEvents appends a batch of a run's events (consecutive seq) in one step. A run that does not exist is made, with
+	// `by` and `at` as its starter and time; a seq below the count stored must equal the stored event (else RunConflict, nothing
+	// is stored), the next seq is stored, one beyond it is RunGap. A run of another playbook is ErrRunOther. Version is kept
+	// as the highest named. Events are never changed or removed. Returns the next seq the run expects.
+	AddRunEvents(playbook, run string, version int, by string, at int64, evs []RunEvent) (next int, err error)
+	// Run is the head of a run, or ErrNotFound.
+	Run(id string) (Run, error)
+	// Runs lists the runs of a playbook (all of them when the name is empty), newest first.
+	Runs(playbook string) ([]Run, error)
+	// RunEvents lists a run's events in seq order.
+	RunEvents(id string) ([]RunEvent, error)
 }
 
 func sortedFiles(files []FileRef) []FileRef {
@@ -121,11 +132,14 @@ type MemoryStore struct {
 	versions map[string][]Version
 	owners   map[string]string
 	agreed   map[string][]Agreement
+	runs     map[string]*Run
+	runEvs   map[string][]RunEvent
 }
 
 // NewMemoryStore returns an empty MemoryStore.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{blobs: map[string][]byte{}, versions: map[string][]Version{}, owners: map[string]string{}, agreed: map[string][]Agreement{}}
+	return &MemoryStore{blobs: map[string][]byte{}, versions: map[string][]Version{}, owners: map[string]string{}, agreed: map[string][]Agreement{},
+		runs: map[string]*Run{}, runEvs: map[string][]RunEvent{}}
 }
 
 func (m *MemoryStore) PutBlob(sha string, data []byte) error {
@@ -246,4 +260,108 @@ func (m *MemoryStore) Playbooks() ([]string, error) {
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, at int64, evs []RunEvent) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	run, exists := m.runs[id]
+	if exists && run.Playbook != playbook {
+		return 0, ErrRunOther
+	}
+	stored := m.runEvs[id]
+	fresh, _, err := planRunAppend(stored, evs)
+	if err != nil {
+		return 0, err
+	}
+	if !exists {
+		run = &Run{ID: id, Playbook: playbook, StartedAt: runStart(at, evs[0]), StartedBy: by}
+	}
+	if version > run.Version {
+		run.Version = version
+	}
+	if len(fresh) > 0 {
+		run.LastAt = at
+	}
+	m.runs[id] = run
+	m.runEvs[id] = append(stored[:len(stored):len(stored)], fresh...)
+	return len(m.runEvs[id]), nil
+}
+
+// planRunAppend decides a batch against the stored events: the events that are new, or the error. It is what both stores
+// share, so that the SQL store and the memory store refuse the same batches.
+func planRunAppend(stored, evs []RunEvent) (fresh []RunEvent, next int, err error) {
+	next = len(stored)
+	for _, e := range evs {
+		switch {
+		case e.Seq < next && e.Seq < len(stored):
+			if stored[e.Seq] != e {
+				return nil, len(stored), RunConflict{Seq: e.Seq, Next: len(stored)}
+			}
+		case e.Seq == next:
+			if next >= maxRunEvents {
+				return nil, len(stored), ErrRunFull
+			}
+			fresh = append(fresh, e)
+			next++
+		default:
+			return nil, len(stored), RunGap{Next: next}
+		}
+	}
+	return fresh, next, nil
+}
+
+func (m *MemoryStore) Run(id string) (Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.runs[id]
+	if !ok {
+		return Run{}, ErrNotFound
+	}
+	out := *r
+	out.Events = len(m.runEvs[id])
+	return out, nil
+}
+
+func (m *MemoryStore) Runs(playbook string) ([]Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Run{}
+	for id, r := range m.runs {
+		if playbook == "" || r.Playbook == playbook {
+			c := *r
+			c.Events = len(m.runEvs[id])
+			out = append(out, c)
+		}
+	}
+	sortRuns(out)
+	return out, nil
+}
+
+// sortRuns puts the newest first; the id settles runs that began in the same second.
+func sortRuns(rs []Run) {
+	sort.Slice(rs, func(i, j int) bool {
+		if rs[i].StartedAt != rs[j].StartedAt {
+			return rs[i].StartedAt > rs[j].StartedAt
+		}
+		return rs[i].ID < rs[j].ID
+	})
+}
+
+func (m *MemoryStore) RunEvents(id string) ([]RunEvent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.runs[id]; !ok {
+		return nil, ErrNotFound
+	}
+	return append([]RunEvent{}, m.runEvs[id]...), nil
+}
+
+// runStart is when a run began: the time of its first event, which the tool wrote before the mirror heard of it; a time that
+// is missing or lies after the moment the server took the event in (a wrong clock) is not believed, `at` stands.
+func runStart(at int64, first RunEvent) int64 {
+	if t := int64(first.TS); t > 0 && t < at {
+		return t
+	}
+	return at
 }

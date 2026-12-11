@@ -21,6 +21,41 @@ class ExpandedText(unittest.TestCase):
             self.assertEqual(plan_format.sha(text), v["sha256"], v["name"])
 
 
+def fold_of(plan, events, current_sha):
+    """The run `events` as the plugin carries them (every field a string, "" for a field the journal line lacks) folded by the
+    tool's own `plan_store.fold`, as the dict tests/vectors/run-fold.json holds."""
+    from aipb import plan_store
+    nums = {str(s["num"]): s["num"] for s in plan["steps"]}
+    recs = []
+    for e in events:
+        r = {k: v for k, v in e.items() if v not in ("", None) and k != "seq"}
+        if "step" in r:
+            r["step"] = nums.get(r["step"], r["step"])
+        recs.append(r)
+    f = plan_store.fold(plan, recs, current_sha)
+    key = str
+    return {"agreed_sha": (f["agreed"] or {}).get("sha") or "", "agreed": bool(f["agreed"]), "current": f["current"],
+            "marks": {key(k): v for k, v in f["marks"].items()}, "rounds": {key(k): v for k, v in f["rounds"].items()},
+            "why": {key(k): v for k, v in f["why"].items()}, "started": {key(k): float(v) for k, v in f["started"].items()},
+            "status": f["status"], "decided": {key(k): v for k, v in f["decided"].items()},
+            "holder": {key(k): {"by": v.get("by") or "", "as": v.get("as") or ""} for k, v in f["holder"].items()}}
+
+
+class RunFold(unittest.TestCase):
+    """tests/vectors/run-fold.json: runs as events and the state the tool's fold makes of them — the plugin's Go fold gives the
+    same (mattermost-plugin/server/runs_test.go). The file is made by tools/gen-run-fold-vector.py."""
+
+    def test_vectors(self):
+        with open(os.path.join(ROOT, "tests", "vectors", "run-fold.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 20)
+        self.assertGreaterEqual(len({v["fold"]["status"] for v in vectors}), 5)
+        for v in vectors:
+            plan, errors = plan_format.parse(v["text"])
+            self.assertEqual(errors, [], v["name"])
+            self.assertEqual(fold_of(plan, v["events"], v["current_sha"]), v["fold"], v["name"])
+
+
 class Assemble(unittest.TestCase):
     """tests/vectors/assemble.json: the plan text the server builds from the stored copies of the concept, the values and the
     includes (design.md, Decision 10) — the Go side runs the same cases (mattermost-plugin/server/assemble_test.go)."""

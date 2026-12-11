@@ -1,0 +1,447 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// A run is one execution of an agreed plan (design.md, Decision 14). In this slice the local journal of the tool stays the
+// authority and the plugin holds a mirror of it: every line of the journal is an event with its place (seq) in that journal;
+// the mirror is append-only, and a line that arrives again with the same place and the same content changes nothing.
+
+// RunEvent is one line of a run's journal. The fields are those of the tool's journal (plan_store); a step is a string because
+// a table step has a number and a block step a text id; Seq is the index of the line in the journal.
+type RunEvent struct {
+	Seq   int     `json:"seq"`
+	T     string  `json:"t"`
+	TS    float64 `json:"ts"`
+	Ev    string  `json:"ev"`
+	Step  string  `json:"step"`
+	By    string  `json:"by"`
+	SID   string  `json:"sid"`
+	SHA   string  `json:"sha"`
+	SFP   string  `json:"sfp"`
+	Via   string  `json:"via"`
+	As    string  `json:"as"`
+	Value string  `json:"value"`
+	Proof string  `json:"proof"`
+	Why   string  `json:"why"`
+	What  string  `json:"what"`
+	How   string  `json:"how"`
+}
+
+// Run is the head of a run: where it runs and who started it. Version is the newest version of the playbook a batch of its
+// events named; LastAt is when the server took the last event in.
+type Run struct {
+	ID        string `json:"id"`
+	Playbook  string `json:"playbook"`
+	Version   int    `json:"version"`
+	StartedAt int64  `json:"started_at"`
+	StartedBy string `json:"started_by"`
+	LastAt    int64  `json:"last_at"`
+	Events    int    `json:"events"`
+}
+
+// What AddRunEvents refuses: a run of another playbook, a run at its limit, a place that is taken with other content
+// (RunConflict) and a batch that starts after the next place the run expects (RunGap).
+var (
+	ErrRunConflict = errors.New("an event with this seq is stored with other content")
+	ErrRunOther    = errors.New("the run belongs to another playbook")
+	ErrRunFull     = errors.New("the run holds as many events as it may")
+)
+
+// RunGap carries the next seq the run expects.
+type RunGap struct{ Next int }
+
+func (g RunGap) Error() string { return "the next seq expected is " + strconv.Itoa(g.Next) }
+
+// RunConflict names the seq of the stored event that differs, and the next seq the run expects.
+type RunConflict struct{ Seq, Next int }
+
+func (c RunConflict) Error() string {
+	return ErrRunConflict.Error() + " (seq " + strconv.Itoa(c.Seq) + ")"
+}
+func (c RunConflict) Unwrap() error { return ErrRunConflict }
+
+const (
+	maxRunEvents   = 5000 // events one run holds
+	maxBatch       = 500  // events one request carries
+	maxRunField    = 200  // length of the short fields
+	maxRunLong     = 4000 // length of a proof or a reason
+	maxRunBody     = 2 << 20
+	maxRunIDLength = 64
+)
+
+// knownEvents are the lines a playbook's journal holds.
+var knownEvents = map[string]bool{"approve": true, "start": true, "done": true, "fail": true, "rolled-back": true, "stop": true,
+	"notified": true, "thread": true, "go": true, "take": true, "decide": true, "autorun-draft": true}
+
+// validRunID: a lower-case id the tool makes once per execution.
+func validRunID(id string) bool {
+	if len(id) < 8 || len(id) > maxRunIDLength {
+		return false
+	}
+	for i, c := range id {
+		ok := c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' && i > 0
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// badEvent says what is wrong with one event; "" when it is fine.
+func badEvent(e RunEvent) string {
+	if !knownEvents[e.Ev] {
+		return "unknown ev " + strconv.Quote(clip(e.Ev, 40))
+	}
+	if e.Seq < 0 {
+		return "negative seq"
+	}
+	if !(e.TS >= 0 && e.TS < 1e11) { // also false for NaN
+		return "bad ts"
+	}
+	for name, v := range map[string]string{"t": e.T, "step": e.Step, "by": e.By, "sid": e.SID, "sha": e.SHA, "sfp": e.SFP, "via": e.Via,
+		"as": e.As, "value": e.Value, "what": e.What, "how": e.How} {
+		if len(v) > maxRunField {
+			return name + " is too long"
+		}
+	}
+	if len(e.Proof) > maxRunLong || len(e.Why) > maxRunLong {
+		return "proof or why is too long"
+	}
+	return ""
+}
+
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+// ── the fold: plan_store.fold of the tool, ported (the two are kept equal by tests/vectors/run-fold.json) ──────────────────
+
+// Holder is who started or took a step that several performers share.
+type Holder struct {
+	By string `json:"by"`
+	As string `json:"as"`
+}
+
+// Fold is the state of a run's steps. Steps are keyed by their number as text.
+type Fold struct {
+	AgreedSHA string             `json:"agreed_sha"` // "" when no approve was given
+	Agreed    bool               `json:"agreed"`
+	Current   bool               `json:"current"`
+	Marks     map[string]string  `json:"marks"`
+	Rounds    map[string]int     `json:"rounds"`
+	Why       map[string]string  `json:"why"`
+	Started   map[string]float64 `json:"started"`
+	Status    string             `json:"status"`
+	Decided   map[string]string  `json:"decided"`
+	Holder    map[string]Holder  `json:"holder"`
+}
+
+func anyStr(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case int:
+		return strconv.Itoa(x)
+	}
+	return ""
+}
+
+func stepMap(s Step, key string) map[string]any {
+	m, _ := s[key].(map[string]any)
+	return m
+}
+
+// performerCount is len(plan_format.performers(who)): a name with a comma lists several performers.
+func performerCount(who string) int {
+	if strings.Contains(who, ",") {
+		return strings.Count(who, ",") + 1
+	}
+	return 1
+}
+
+func isIn(v string, list ...string) bool {
+	for _, x := range list {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+// FoldRun turns a run's events into the state of its steps, as plan_store.fold does for the journal. currentSHA is the digest
+// of the content the run is read against.
+func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
+	byNum := map[string]Step{}
+	fps := map[string]string{}
+	f := Fold{Marks: map[string]string{}, Rounds: map[string]int{}, Why: map[string]string{}, Started: map[string]float64{},
+		Decided: map[string]string{}, Holder: map[string]Holder{}}
+	for _, s := range steps {
+		n := StepNum(s)
+		byNum[n] = s
+		fps[n] = Fingerprint(s)
+		if s["kind"] == "recovery" { // a recovery step is off until a failure sends there
+			f.Marks[n] = "off"
+		} else {
+			f.Marks[n] = "wait"
+		}
+		f.Rounds[n], f.Why[n], f.Started[n] = 0, "", 0
+	}
+	var agreed *RunEvent
+	for i := range recs {
+		if recs[i].Ev == "approve" {
+			agreed = &recs[i]
+		}
+	}
+	if agreed != nil {
+		f.Agreed, f.AgreedSHA = true, agreed.SHA
+		f.Current = agreed.SHA == currentSHA
+		for _, r := range recs {
+			n, ev := r.Step, r.Ev
+			s, ok := byNum[n]
+			if !ok {
+				continue
+			}
+			if r.SHA != agreed.SHA && r.SFP != fps[n] {
+				continue // edited and re-agreed: only a step of the same text keeps its marks
+			}
+			who, _ := s["who"].(string)
+			listed := performerCount(who) > 1
+			h, held := f.Holder[n]
+			if listed && isIn(ev, "done", "fail", "stop", "rolled-back") && held && isIn(f.Marks[n], "run", "rollback") && r.As != h.As {
+				continue // a step with several performers: only its holder marks it
+			}
+			if ev == "start" && f.Marks[n] == "run" {
+				continue // the first start holds the step
+			}
+			if ev == "take" {
+				if listed && isIn(f.Marks[n], "run", "rollback") {
+					f.Holder[n] = Holder{By: r.By, As: r.As}
+					f.Started[n] = r.TS
+				}
+				continue
+			}
+			if _, done := f.Decided[n]; ev == "decide" && done {
+				continue // the first decision of a condition stands
+			}
+			switch ev {
+			case "start":
+				f.Marks[n], f.Started[n], f.Holder[n] = "run", r.TS, Holder{By: r.By, As: r.As}
+			case "done":
+				f.Marks[n], f.Why[n] = "done", r.Proof
+			case "stop":
+				f.Marks[n], f.Why[n] = "stop", r.Why
+			case "rolled-back":
+				why := r.Why
+				if why == "" {
+					why = f.Why[n]
+				}
+				f.Marks[n], f.Why[n] = "stop", "rolled back: "+why
+			case "decide":
+				f.Marks[n], f.Why[n] = "done", r.Value+": "+r.Proof
+				f.Decided[n] = r.Value
+			case "fail":
+				ifNot := stepMap(s, "if_not")
+				kind := anyStr(ifNot["kind"])
+				limit, _ := ifNot["n"].(int)
+				f.Why[n] = r.Why
+				switch kind {
+				case "run":
+					target := anyStr(ifNot["run"])
+					f.Marks[n], f.Why[n] = "stop", "failed → recovery "+target+": "+f.Why[n]
+					if f.Marks[target] == "off" {
+						f.Marks[target] = "wait"
+					}
+				case "fix":
+					f.Rounds[n]++
+					if f.Rounds[n] > limit {
+						f.Marks[n], f.Why[n] = "stop", fmt.Sprintf("%d rounds, limit %d: %s", f.Rounds[n], limit, f.Why[n])
+					} else {
+						f.Marks[n] = "wait"
+					}
+				case "rollback":
+					f.Marks[n] = "rollback"
+				default:
+					f.Marks[n] = "stop"
+				}
+			}
+		}
+	}
+	for _, s := range steps { // the branch not taken (an outer one skipped — this one too; ifs precede their bodies)
+		n := StepNum(s)
+		b, _ := s["branch"].([]any)
+		if len(b) == 2 && f.Marks[n] == "wait" {
+			ifid, side := anyStr(b[0]), anyStr(b[1])
+			want := "no"
+			if side == "then" {
+				want = "yes"
+			}
+			if d, taken := f.Decided[ifid]; f.Marks[ifid] == "skip" || (taken && d != want) {
+				f.Marks[n] = "skip"
+			}
+		}
+	}
+	anyMark := func(in ...string) bool {
+		for _, m := range f.Marks {
+			if isIn(m, in...) {
+				return true
+			}
+		}
+		return false
+	}
+	allDone := len(f.Marks) > 0
+	for _, m := range f.Marks {
+		if !isIn(m, "done", "skip", "off") {
+			allDone = false
+		}
+	}
+	switch {
+	case !f.Agreed:
+		f.Status = "draft"
+	case !f.Current:
+		f.Status = "changed"
+	case anyMark("stop"):
+		f.Status = "stopped"
+	case allDone:
+		f.Status = "done"
+	case anyMark("run", "done", "rollback", "skip"):
+		f.Status = "running"
+	default:
+		f.Status = "agreed"
+	}
+	return f
+}
+
+// ── what a page reads of a run ───────────────────────────────────────────────────────────────────────────────────
+
+// StepState is one step of a run as the page shows it.
+type StepState struct {
+	Num   string  `json:"num"`
+	What  string  `json:"what"`
+	Who   string  `json:"who"`
+	Mark  string  `json:"mark"`
+	By    string  `json:"by,omitempty"`    // who marked it last (or holds it)
+	At    float64 `json:"at,omitempty"`    // when, by the tool's clock
+	Why   string  `json:"why,omitempty"`   // the proof or the reason
+	Round int     `json:"round,omitempty"` // failed fix rounds
+}
+
+// RunView is a run with what is derived from its events: the state (running, done, stopped, failed), the step in hand and who
+// has it, and since when.
+type RunView struct {
+	Run
+	State        string  `json:"state"`
+	Status       string  `json:"status"` // the fold's own word: draft, changed, agreed, running, stopped, done
+	Current      string  `json:"current_step,omitempty"`
+	CurrentWhat  string  `json:"current_what,omitempty"`
+	CurrentWho   string  `json:"current_who,omitempty"` // who the plan names for the step
+	CurrentBy    string  `json:"current_by,omitempty"`  // who holds it when it runs
+	WaitingSince float64 `json:"waiting_since,omitempty"`
+}
+
+// RunDetail is the page of a run: the head, the steps and the events.
+type RunDetail struct {
+	RunView
+	Steps  []StepState `json:"steps"`
+	Events []RunEvent  `json:"events"`
+}
+
+// derive reads a run. steps is the plan of the version it runs on (nil when the plan cannot be read); digest is that version's
+// digest and agreement the digest the server holds an agreement of ("" when none): it stands in for the local approve
+// records, exactly as the tool's `overlay` does for a shared playbook.
+func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDetail {
+	recs := make([]RunEvent, 0, len(evs)+1)
+	if agreement != "" {
+		recs = append(recs, RunEvent{Ev: "approve", SHA: agreement, Via: "edge-card"})
+	}
+	for _, e := range evs {
+		if e.Ev != "approve" { // the agreement of a shared playbook is the server's
+			recs = append(recs, e)
+		}
+	}
+	f := FoldRun(steps, recs, digest)
+	d := RunDetail{RunView: RunView{Run: r, Status: f.Status}, Steps: []StepState{}, Events: evs}
+	last := map[string]RunEvent{} // the last event that marked each step, for who and when
+	for _, e := range evs {
+		if isIn(e.Ev, "start", "done", "fail", "stop", "rolled-back", "decide", "take") {
+			last[e.Step] = e
+		}
+	}
+	for _, s := range steps {
+		n := StepNum(s)
+		what, _ := s["what"].(string)
+		who, _ := s["who"].(string)
+		st := StepState{Num: n, What: what, Who: who, Mark: f.Marks[n], Why: f.Why[n], Round: f.Rounds[n]}
+		if e, ok := last[n]; ok && f.Marks[n] != "wait" && f.Marks[n] != "off" {
+			st.By, st.At = e.By, e.TS
+		}
+		if h, ok := f.Holder[n]; ok && f.Marks[n] == "run" && h.By != "" {
+			st.By = h.By
+		}
+		d.Steps = append(d.Steps, st)
+	}
+	d.State = "running"
+	switch f.Status {
+	case "done":
+		d.State = "done"
+	case "stopped":
+		d.State = "stopped"
+		for n, m := range f.Marks {
+			if m == "stop" && last[n].Ev == "fail" {
+				d.State = "failed"
+			}
+		}
+	}
+	// the step in hand: the one that runs, else the first that waits and has its predecessors done
+	ready := func(s Step) bool {
+		after, _ := s["after"].([]any)
+		for _, a := range after {
+			if !isIn(f.Marks[anyStr(a)], "done", "skip") {
+				return false
+			}
+		}
+		return true
+	}
+	var cur Step
+	for _, s := range steps {
+		if isIn(f.Marks[StepNum(s)], "run", "rollback") {
+			cur = s
+			break
+		}
+	}
+	if cur == nil && d.State == "running" {
+		for _, s := range steps {
+			if f.Marks[StepNum(s)] == "wait" && ready(s) {
+				cur = s
+				break
+			}
+		}
+	}
+	if cur != nil {
+		n := StepNum(cur)
+		d.Current = n
+		d.CurrentWhat, _ = cur["what"].(string)
+		d.CurrentWho, _ = cur["who"].(string)
+		if isIn(f.Marks[n], "run", "rollback") {
+			d.CurrentBy = f.Holder[n].By
+			d.WaitingSince = f.Started[n]
+		} else { // it waits since its predecessors were done, or since the run began
+			since := float64(r.StartedAt)
+			after, _ := cur["after"].([]any)
+			for _, a := range after {
+				if e, ok := last[anyStr(a)]; ok && e.TS > since && isIn(e.Ev, "done", "decide") {
+					since = e.TS
+				}
+			}
+			d.WaitingSince = since
+		}
+	}
+	return d
+}

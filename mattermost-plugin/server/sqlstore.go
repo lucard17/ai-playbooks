@@ -264,3 +264,147 @@ func isUniqueViolation(err error) bool {
 	msg := err.Error()
 	return strings.Contains(msg, "23505") || strings.Contains(msg, "duplicate key value violates unique constraint")
 }
+
+const runEventColumns = "seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how"
+
+func scanRunEvent(sc interface{ Scan(...any) error }) (RunEvent, error) {
+	var e RunEvent
+	err := sc.Scan(&e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How)
+	return e, err
+}
+
+func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at int64, evs []RunEvent) (int, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	// One writer per run: reading what is stored, comparing and appending are one step.
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_run:"+id); err != nil {
+		return 0, err
+	}
+	var other string
+	exists := true
+	switch err := tx.QueryRow("SELECT playbook FROM aipb_run WHERE id = $1", id).Scan(&other); err {
+	case nil:
+		if other != playbook {
+			return 0, ErrRunOther
+		}
+	case sql.ErrNoRows:
+		exists = false
+	default:
+		return 0, err
+	}
+	var stored []RunEvent
+	if exists {
+		rows, err := tx.Query("SELECT "+runEventColumns+" FROM aipb_run_event WHERE run = $1 AND seq >= $2 ORDER BY seq", id, evs[0].Seq)
+		if err != nil {
+			return 0, err
+		}
+		for rows.Next() {
+			e, err := scanRunEvent(rows)
+			if err != nil {
+				rows.Close()
+				return 0, err
+			}
+			stored = append(stored, e)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+	}
+	var count int
+	if exists {
+		if err := tx.QueryRow("SELECT COUNT(*) FROM aipb_run_event WHERE run = $1", id).Scan(&count); err != nil {
+			return 0, err
+		}
+	}
+	// the batch is judged against the stored events it overlaps; the places before it are not read
+	base := evs[0].Seq
+	if base > count {
+		return 0, RunGap{Next: count}
+	}
+	window := make([]RunEvent, base, count)
+	window = append(window, stored...)
+	fresh, _, err := planRunAppend(window, evs)
+	if err != nil {
+		return 0, err
+	}
+	if !exists {
+		if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at) VALUES ($1, $2, $3, $4, $5, $6)",
+			id, playbook, version, runStart(at, evs[0]), by, at); err != nil {
+			return 0, err
+		}
+	}
+	for _, e := range fresh {
+		if _, err := tx.Exec("INSERT INTO aipb_run_event (run, "+runEventColumns+") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
+			id, e.Seq, e.TS, e.T, e.Ev, e.Step, e.By, e.SID, e.SHA, e.SFP, e.Via, e.As, e.Value, e.Proof, e.Why, e.What, e.How); err != nil {
+			return 0, err
+		}
+	}
+	if len(fresh) > 0 {
+		if _, err := tx.Exec("UPDATE aipb_run SET version = GREATEST(version, $2), last_at = $3 WHERE id = $1", id, version, at); err != nil {
+			return 0, err
+		}
+	} else if _, err := tx.Exec("UPDATE aipb_run SET version = GREATEST(version, $2) WHERE id = $1", id, version); err != nil {
+		return 0, err
+	}
+	return count + len(fresh), tx.Commit()
+}
+
+const runColumns = "r.id, r.playbook, r.version, r.started_at, r.started_by, r.last_at, (SELECT COUNT(*) FROM aipb_run_event e WHERE e.run = r.id)"
+
+func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
+	var r Run
+	err := sc.Scan(&r.ID, &r.Playbook, &r.Version, &r.StartedAt, &r.StartedBy, &r.LastAt, &r.Events)
+	return r, err
+}
+
+func (s *SQLStore) Run(id string) (Run, error) {
+	r, err := scanRun(s.db.QueryRow("SELECT "+runColumns+" FROM aipb_run r WHERE r.id = $1", id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Run{}, ErrNotFound
+	}
+	return r, err
+}
+
+func (s *SQLStore) Runs(playbook string) ([]Run, error) {
+	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1) ORDER BY r.started_at DESC, r.id", playbook)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Run{}
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) RunEvents(id string) ([]RunEvent, error) {
+	var one int
+	if err := s.db.QueryRow("SELECT 1 FROM aipb_run WHERE id = $1", id).Scan(&one); errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	} else if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query("SELECT "+runEventColumns+" FROM aipb_run_event WHERE run = $1 ORDER BY seq", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RunEvent{}
+	for rows.Next() {
+		e, err := scanRunEvent(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}

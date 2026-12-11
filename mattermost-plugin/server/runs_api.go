@@ -1,0 +1,203 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+// The routes of runs (design.md, Decision 14). A write is allowed to exactly who may publish the playbook's name; a read, to any
+// logged-in account like the other read routes. Nothing here decides anything: the mirror only records and shows.
+
+type runEventsRequest struct {
+	Version int        `json:"version"`
+	Events  []RunEvent `json:"events"`
+}
+
+func runPage(id string) string { return "/plug/" + pluginID + "/run/" + id }
+
+// runEvents takes a batch of a run's events. It answers 200 with the next seq the run expects; a batch that starts after that
+// is 409 with reason "gap" and the next seq, so the client sends from there; a seq already stored with other content is 409
+// with reason "conflict".
+func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	if p.API == nil || !p.knownAccount(uid) {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	name, id := r.PathValue("name"), r.PathValue("run")
+	if !nameRe.MatchString(name) {
+		fail(w, http.StatusBadRequest, "bad playbook name")
+		return
+	}
+	if !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	owner, err := p.store.Owner(name)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if !p.mayPublish(uid, owner) {
+		fail(w, http.StatusForbidden, notYours(name))
+		return
+	}
+	var req runEventsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRunBody)).Decode(&req); err != nil {
+		fail(w, http.StatusBadRequest, "bad body")
+		return
+	}
+	if len(req.Events) == 0 || len(req.Events) > maxBatch {
+		fail(w, http.StatusBadRequest, "a batch holds 1 to 500 events")
+		return
+	}
+	for i, e := range req.Events {
+		if why := badEvent(e); why != "" {
+			fail(w, http.StatusBadRequest, "event "+strconv.Itoa(e.Seq)+": "+why)
+			return
+		}
+		if i > 0 && e.Seq != req.Events[i-1].Seq+1 {
+			fail(w, http.StatusBadRequest, "the seq of a batch must be consecutive")
+			return
+		}
+	}
+	vs, err := p.store.Versions(name)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if req.Version < 1 || req.Version > len(vs) {
+		fail(w, http.StatusBadRequest, "the version is not a published version of "+name)
+		return
+	}
+	next, err := p.store.AddRunEvents(name, id, req.Version, uid, time.Now().Unix(), req.Events)
+	var gap RunGap
+	var conflict RunConflict
+	switch {
+	case errors.As(err, &gap):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "gap", "next": gap.Next})
+	case errors.As(err, &conflict):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "conflict", "seq": conflict.Seq, "next": conflict.Next})
+	case errors.Is(err, ErrRunOther):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "other-playbook"})
+	case errors.Is(err, ErrRunFull):
+		fail(w, http.StatusRequestEntityTooLarge, err.Error())
+	case err != nil:
+		storeErr(w, err)
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"run": id, "next": next, "page": runPage(id)})
+	}
+}
+
+// runReader derives runs, reading each playbook version, its plan and its agreement once per request.
+type runReader struct {
+	p      *Plugin
+	plans  map[string]*readPlan
+	agrees map[string][]Agreement
+}
+
+type readPlan struct {
+	steps  []Step
+	digest string
+}
+
+func (p *Plugin) newRunReader() *runReader {
+	return &runReader{p: p, plans: map[string]*readPlan{}, agrees: map[string][]Agreement{}}
+}
+
+func (rr *runReader) plan(name string, n int) *readPlan {
+	key := name + "@" + strconv.Itoa(n)
+	if rp, ok := rr.plans[key]; ok {
+		return rp
+	}
+	rp := &readPlan{}
+	if v, err := rr.p.store.Version(name, n); err == nil {
+		if plan, _ := ParsePlan(v.Text); plan != nil {
+			rp.steps = plan.Steps
+		}
+		rp.digest, _ = rr.p.VersionDigest(v)
+	}
+	rr.plans[key] = rp
+	return rp
+}
+
+// agreed is the digest the server holds an agreement of for the version, ended or not ("" when it never had one).
+func (rr *runReader) agreed(name string, n int) string {
+	ags, ok := rr.agrees[name]
+	if !ok {
+		ags, _ = rr.p.store.Agreements(name)
+		rr.agrees[name] = ags
+	}
+	for _, a := range ags {
+		if a.Version == n {
+			return a.Digest
+		}
+	}
+	return ""
+}
+
+func (rr *runReader) detail(run Run) (RunDetail, error) {
+	evs, err := rr.p.store.RunEvents(run.ID)
+	if err != nil {
+		return RunDetail{}, err
+	}
+	rp := rr.plan(run.Playbook, run.Version)
+	return derive(run, rp.steps, evs, rp.digest, rr.agreed(run.Playbook, run.Version)), nil
+}
+
+const maxRunList = 500
+
+func (p *Plugin) writeRuns(w http.ResponseWriter, playbook string) {
+	runs, err := p.store.Runs(playbook)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if len(runs) > maxRunList {
+		runs = runs[:maxRunList]
+	}
+	rr := p.newRunReader()
+	out := make([]RunView, 0, len(runs))
+	for _, run := range runs {
+		d, err := rr.detail(run)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		out = append(out, d.RunView)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (p *Plugin) allRuns(w http.ResponseWriter, r *http.Request) { p.writeRuns(w, "") }
+
+func (p *Plugin) playbookRuns(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !nameRe.MatchString(name) {
+		fail(w, http.StatusBadRequest, "bad playbook name")
+		return
+	}
+	p.writeRuns(w, name)
+}
+
+func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("run")
+	if !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	run, err := p.store.Run(id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	d, err := p.newRunReader().detail(run)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
+}

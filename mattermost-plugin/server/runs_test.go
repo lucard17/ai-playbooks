@@ -1,0 +1,462 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The vectors of tests/vectors/run-fold.json are run by Python's tests/test_vectors.py too: the fold of a run's events here must be
+// the one `plan_store.fold` makes.
+func TestRunFoldVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/run-fold.json")
+	if err != nil {
+		t.Skip("the vectors are not mounted: " + err.Error())
+	}
+	var vectors []struct {
+		Name       string     `json:"name"`
+		Text       string     `json:"text"`
+		CurrentSHA string     `json:"current_sha"`
+		Events     []RunEvent `json:"events"`
+		Fold       Fold       `json:"fold"`
+	}
+	if err := json.Unmarshal(raw, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	if len(vectors) < 20 {
+		t.Fatalf("%d vectors", len(vectors))
+	}
+	statuses := map[string]bool{}
+	for _, v := range vectors {
+		plan, errs := ParsePlan(v.Text)
+		if plan == nil {
+			t.Fatalf("%s: %v", v.Name, errs)
+		}
+		got := FoldRun(plan.Steps, v.Events, v.CurrentSHA)
+		statuses[got.Status] = true
+		if !reflect.DeepEqual(got, v.Fold) {
+			t.Errorf("%s:\n got %+v\nwant %+v", v.Name, got, v.Fold)
+		}
+	}
+	if len(statuses) < 5 {
+		t.Fatalf("the vectors reach only %v", statuses)
+	}
+}
+
+func evs(from, n int) []RunEvent {
+	out := []RunEvent{}
+	for i := from; i < from+n; i++ {
+		out = append(out, RunEvent{Seq: i, T: "t", TS: float64(1000 + i), Ev: "notified", By: "alice", What: "w" + strconv.Itoa(i)})
+	}
+	return out
+}
+
+// runStoreContract is what both stores must do with a run's events; the SQL store runs it on PostgreSQL (pg_test.go).
+func runStoreContract(t *testing.T, s Store) {
+	t.Helper()
+	// a run does not start in the middle: the first seq is 0
+	if _, err := s.AddRunEvents("pb", "run-0001", 1, "u1", 100, evs(2, 1)); !reflect.DeepEqual(err, RunGap{Next: 0}) {
+		t.Fatalf("a first seq of 2: %v", err)
+	}
+	if _, err := s.Run("run-0001"); err != ErrNotFound {
+		t.Fatalf("a refused batch made a run: %v", err)
+	}
+	next, err := s.AddRunEvents("pb", "run-0001", 1, "u1", 100, evs(0, 3))
+	if err != nil || next != 3 {
+		t.Fatalf("%d %v", next, err)
+	}
+	// the same batch again, and an overlapping one: nothing is stored twice
+	if next, err = s.AddRunEvents("pb", "run-0001", 1, "u2", 200, evs(0, 3)); err != nil || next != 3 {
+		t.Fatalf("resend: %d %v", next, err)
+	}
+	if next, err = s.AddRunEvents("pb", "run-0001", 1, "u2", 300, evs(1, 4)); err != nil || next != 5 {
+		t.Fatalf("overlap: %d %v", next, err)
+	}
+	got, _ := s.RunEvents("run-0001")
+	if len(got) != 5 || !reflect.DeepEqual(got, evs(0, 5)) {
+		t.Fatalf("stored %+v", got)
+	}
+	r, _ := s.Run("run-0001")
+	if r.StartedAt != 100 || r.StartedBy != "u1" || r.LastAt != 300 || r.Events != 5 || r.Version != 1 || r.Playbook != "pb" {
+		t.Fatalf("head %+v", r)
+	}
+	// a resend that adds nothing does not move the last time
+	if _, err = s.AddRunEvents("pb", "run-0001", 1, "u2", 999, evs(0, 5)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ = s.Run("run-0001"); r.LastAt != 300 {
+		t.Fatalf("a resend moved last_at to %d", r.LastAt)
+	}
+	// a gap names the next seq; a place with other content is a conflict and the batch stores nothing, not even its new part
+	if _, err = s.AddRunEvents("pb", "run-0001", 1, "u1", 400, evs(7, 1)); !reflect.DeepEqual(err, RunGap{Next: 5}) {
+		t.Fatalf("gap: %v", err)
+	}
+	bad := evs(4, 2)
+	bad[0].What = "other"
+	if _, err = s.AddRunEvents("pb", "run-0001", 1, "u1", 400, bad); !reflect.DeepEqual(err, RunConflict{Seq: 4, Next: 5}) {
+		t.Fatalf("conflict: %v", err)
+	}
+	mixed := append(evs(5, 1), evs(3, 1)...)
+	mixed[1].Seq = 6
+	mixed[1].What = "w3"
+	_ = mixed
+	if got, _ = s.RunEvents("run-0001"); len(got) != 5 {
+		t.Fatalf("a refused batch stored %d events", len(got))
+	}
+	// the run belongs to its playbook
+	if _, err = s.AddRunEvents("other", "run-0001", 1, "u1", 400, evs(5, 1)); err != ErrRunOther {
+		t.Fatalf("another playbook: %v", err)
+	}
+	// the version only goes up
+	if _, err = s.AddRunEvents("pb", "run-0001", 3, "u1", 500, evs(5, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.AddRunEvents("pb", "run-0001", 2, "u1", 600, evs(6, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ = s.Run("run-0001"); r.Version != 3 || r.Events != 7 || r.LastAt != 600 {
+		t.Fatalf("head %+v", r)
+	}
+	// lists: newest first, by playbook
+	_, _ = s.AddRunEvents("pb", "run-0002", 1, "u1", 700, evs(0, 1))
+	_, _ = s.AddRunEvents("pb2", "run-0003", 1, "u1", 650, evs(0, 1))
+	all, _ := s.Runs("")
+	if len(all) != 3 || all[0].ID != "run-0002" || all[1].ID != "run-0003" || all[2].ID != "run-0001" {
+		t.Fatalf("all: %+v", all)
+	}
+	if one, _ := s.Runs("pb"); len(one) != 2 || one[0].ID != "run-0002" {
+		t.Fatalf("pb: %+v", one)
+	}
+	if none, err := s.Runs("nobody"); err != nil || none == nil || len(none) != 0 {
+		t.Fatalf("a playbook without runs: %v %v", none, err)
+	}
+	if _, err := s.RunEvents("run-9999"); err != ErrNotFound {
+		t.Fatalf("a missing run: %v", err)
+	}
+}
+
+func TestMemoryStoreRuns(t *testing.T) { runStoreContract(t, NewMemoryStore()) }
+
+func TestRunHoldsAtMostMaxRunEvents(t *testing.T) {
+	s := NewMemoryStore()
+	for i := 0; i < maxRunEvents; i += 500 {
+		if _, err := s.AddRunEvents("pb", "run-0001", 1, "u1", 1, evs(i, 500)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.AddRunEvents("pb", "run-0001", 1, "u1", 1, evs(maxRunEvents, 1)); err != ErrRunFull {
+		t.Fatalf("one over the limit: %v", err)
+	}
+	if got, _ := s.RunEvents("run-0001"); len(got) != maxRunEvents {
+		t.Fatalf("%d", len(got))
+	}
+}
+
+func TestPlanRunAppendJudgesWholeBatch(t *testing.T) {
+	stored := evs(0, 2)
+	bad := evs(1, 3)
+	bad[0].What = "x" // the stored event at seq 1 differs: nothing of the batch is new
+	if fresh, _, err := planRunAppend(stored, bad); err == nil || fresh != nil {
+		t.Fatalf("%v %v", fresh, err)
+	}
+	if fresh, next, err := planRunAppend(stored, evs(1, 3)); err != nil || len(fresh) != 2 || next != 4 {
+		t.Fatalf("%v %d %v", fresh, next, err)
+	}
+	if _, _, err := planRunAppend(stored, evs(3, 1)); !reflect.DeepEqual(err, RunGap{Next: 2}) {
+		t.Fatalf("%v", err)
+	}
+}
+
+// ── the routes ────────────────────────────────────────────────────────────────────────────────────────────────
+
+const runPlan = "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n" +
+	"| 1 | build | alice | | built | stop |\n| 2 | ship | bob | 1 | shipped | fix 1 |\n"
+
+func (e *env) shareRunPlan(name, user string) {
+	e.t.Helper()
+	if w := e.share(name, user, runPlan, file("plan", "plan.md", runPlan)); w.Code != http.StatusCreated {
+		e.t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func (e *env) agree(name string, version int) {
+	e.t.Helper()
+	vs, _ := e.p.store.Versions(name)
+	digest, err := e.p.VersionDigest(vs[version-1])
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.p.store.AddAgreement(Agreement{Playbook: name, Version: version, Digest: digest, AgreedBy: "u9", Record: name + strconv.Itoa(version)}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) digest(name string, version int) string {
+	vs, _ := e.p.store.Versions(name)
+	d, _ := e.p.VersionDigest(vs[version-1])
+	return d
+}
+
+func ev(seq int, kind, step string, kw ...string) map[string]any {
+	m := map[string]any{"seq": seq, "t": "2026-12-01T10:00:00+0000", "ts": 1000 + seq*10, "ev": kind, "step": step, "by": "alice", "sha": "x"}
+	for i := 0; i+1 < len(kw); i += 2 {
+		m[kw[i]] = kw[i+1]
+	}
+	return m
+}
+
+func (e *env) send(name, run, user string, version int, events ...map[string]any) *httptest.ResponseRecorder {
+	return e.do("POST", "/api/v1/playbooks/"+name+"/runs/"+run+"/events", user, map[string]any{"version": version, "events": events})
+}
+
+func TestRunEventsAreWrittenByWhoMayPublishTheName(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	first := ev(0, "notified", "")
+	for user, want := range map[string]int{"alice": 200, "bot-alice": 200, "bot-alice2": 200, "bob": 403, "bot-bob": 403, "ghost": 403} {
+		if c := e.send("delivery", "run-u-"+strings.ReplaceAll(user, "-", ""), user, 1, first).Code; c != want {
+			t.Fatalf("%s: %d, want %d", user, c, want)
+		}
+	}
+	if c := e.send("delivery", "run-nobody", "", 1, first).Code; c != 401 {
+		t.Fatalf("no header: %d", c)
+	}
+	if c := e.send("never-shared", "run-0001", "alice", 1, first).Code; c != 404 {
+		t.Fatalf("a name nobody published: %d", c)
+	}
+	// readers: any account that is logged in, bob too
+	for _, p := range []string{"/api/v1/runs", "/api/v1/playbooks/delivery/runs", "/api/v1/runs/run-u-alice"} {
+		if c := e.do("GET", p, "bob", nil).Code; c != 200 {
+			t.Fatalf("bob reads %s: %d", p, c)
+		}
+	}
+	if c := e.do("GET", "/api/v1/runs", "", nil).Code; c != 401 {
+		t.Fatalf("no header: %d", c)
+	}
+	// who started the run is the header's account, never a field of the body
+	w := e.send("delivery", "run-whose", "bot-alice", 1, ev(0, "notified", "", "started_by", "bob"))
+	if w.Code != 200 {
+		t.Fatalf("%d", w.Code)
+	}
+	if r, _ := e.p.store.Run("run-whose"); r.StartedBy != "bot-alice" {
+		t.Fatalf("started by %q", r.StartedBy)
+	}
+}
+
+func TestRunEventsAreChecked(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	ok := ev(0, "notified", "")
+	long := strings.Repeat("x", maxRunLong+1)
+	cases := map[string]struct {
+		run     string
+		version int
+		events  []map[string]any
+		want    int
+	}{
+		"short run id":            {"abc", 1, []map[string]any{ok}, 400},
+		"upper-case run id":       {"RUN-0001", 1, []map[string]any{ok}, 400},
+		"run id with a slash":     {"run%2F0001", 1, []map[string]any{ok}, 400},
+		"version 0":               {"run-0001", 0, []map[string]any{ok}, 400},
+		"a version not published": {"run-0001", 2, []map[string]any{ok}, 400},
+		"no events":               {"run-0001", 1, nil, 400},
+		"unknown ev":              {"run-0001", 1, []map[string]any{ev(0, "delete", "1")}, 400},
+		"negative seq":            {"run-0001", 1, []map[string]any{ev(-1, "start", "1")}, 400},
+		"a gap inside the batch":  {"run-0001", 1, []map[string]any{ev(0, "start", "1"), ev(2, "done", "1")}, 400},
+		"a long proof":            {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long)}, 400},
+		"a long actor":            {"run-0001", 1, []map[string]any{ev(0, "done", "1", "by", strings.Repeat("x", maxRunField+1))}, 400},
+		"a proof at the limit":    {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long[:maxRunLong])}, 200},
+		"the first seq is not 0":  {"run-0002", 1, []map[string]any{ev(3, "start", "1")}, 409},
+		"a batch of 501 events":   {"run-0003", 1, many(501), 400},
+		"a batch of 500 events":   {"run-0003", 1, many(500), 200},
+	}
+	for name, c := range cases {
+		w := e.send("delivery", c.run, "alice", c.version, c.events...)
+		if w.Code != c.want {
+			t.Errorf("%s: %d %s, want %d", name, w.Code, w.Body.String(), c.want)
+		}
+	}
+	// a body that is not JSON, or a field of a wrong type
+	r := e.do("POST", "/api/v1/playbooks/delivery/runs/run-0009/events", "alice", map[string]any{"version": "one", "events": []any{}})
+	if r.Code != 400 {
+		t.Fatalf("%d", r.Code)
+	}
+	// nothing was stored for a refused batch
+	if runs, _ := e.p.store.Runs(""); len(runs) != 2 {
+		t.Fatalf("%d runs", len(runs))
+	}
+	if r := e.do("POST", "/api/v1/playbooks/Bad_Name/runs/run-0001/events", "alice", map[string]any{"version": 1, "events": []any{ok}}); r.Code != 400 {
+		t.Fatalf("bad name: %d", r.Code)
+	}
+}
+
+func many(n int) []map[string]any {
+	out := make([]map[string]any, n)
+	for i := range out {
+		out[i] = ev(i, "notified", "")
+	}
+	return out
+}
+
+func TestRunEventsResendGapAndConflictAnswers(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	w := e.send("delivery", "run-0001", "alice", 1, ev(0, "start", "1"), ev(1, "done", "1", "proof", "built"))
+	if m := decode(t, w); w.Code != 200 || m["next"] != float64(2) || m["page"] != "/plug/ai-playbooks/run/run-0001" {
+		t.Fatalf("%d %v", w.Code, m)
+	}
+	w = e.send("delivery", "run-0001", "alice", 1, ev(1, "done", "1", "proof", "built"), ev(2, "start", "2"))
+	if m := decode(t, w); w.Code != 200 || m["next"] != float64(3) {
+		t.Fatalf("overlap: %d %v", w.Code, m)
+	}
+	w = e.send("delivery", "run-0001", "alice", 1, ev(5, "start", "2"))
+	if m := decode(t, w); w.Code != 409 || m["reason"] != "gap" || m["next"] != float64(3) {
+		t.Fatalf("gap: %d %v", w.Code, m)
+	}
+	w = e.send("delivery", "run-0001", "alice", 1, ev(1, "done", "1", "proof", "forged"))
+	if m := decode(t, w); w.Code != 409 || m["reason"] != "conflict" || m["seq"] != float64(1) || m["next"] != float64(3) {
+		t.Fatalf("conflict: %d %v", w.Code, m)
+	}
+	if got, _ := e.p.store.RunEvents("run-0001"); got[1].Proof != "built" || len(got) != 3 {
+		t.Fatalf("stored %+v", got)
+	}
+	// a run id is one playbook's
+	e.shareRunPlan("other", "alice")
+	w = e.send("other", "run-0001", "alice", 1, ev(3, "start", "2"))
+	if m := decode(t, w); w.Code != 409 || m["reason"] != "other-playbook" {
+		t.Fatalf("%d %v", w.Code, m)
+	}
+	// the routes have no way to change or remove an event
+	for _, m := range []string{"PUT", "PATCH", "DELETE"} {
+		if c := e.do(m, "/api/v1/runs/run-0001", "alice", nil).Code; c != 405 && c != 404 {
+			t.Fatalf("%s: %d", m, c)
+		}
+	}
+}
+
+func TestARunIsReadWithItsStepsAndState(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	sha := e.digest("delivery", 1)
+	e.agree("delivery", 1)
+	read := func(run string) map[string]any {
+		w := e.do("GET", "/api/v1/runs/"+run, "bob", nil)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", run, w.Code, w.Body.String())
+		}
+		return decode(t, w)
+	}
+	// nothing marked: it waits at step 1, for alice, since the run began
+	e.send("delivery", "run-wait1", "alice", 1, ev(0, "thread", "", "sha", sha))
+	m := read("run-wait1")
+	if m["state"] != "running" || m["current_step"] != "1" || m["current_who"] != "alice" || m["status"] != "agreed" || m["waiting_since"] == nil {
+		t.Fatalf("%v", m)
+	}
+	// step 1 started by a session: it runs, and the holder is named
+	e.send("delivery", "run-run1", "alice", 1, ev(0, "start", "1", "sha", sha, "by", "alice-session"))
+	m = read("run-run1")
+	if m["state"] != "running" || m["current_step"] != "1" || m["current_by"] != "alice-session" || m["waiting_since"] != float64(1000) {
+		t.Fatalf("%v", m)
+	}
+	// step 1 done: step 2 waits, for bob, since the proof
+	e.send("delivery", "run-wait2", "alice", 1, ev(0, "start", "1", "sha", sha), ev(1, "done", "1", "sha", sha, "proof", "built ok"))
+	m = read("run-wait2")
+	steps := m["steps"].([]any)
+	s1 := steps[0].(map[string]any)
+	if m["current_step"] != "2" || m["current_who"] != "bob" || m["waiting_since"] != float64(1010) || s1["mark"] != "done" || s1["why"] != "built ok" || s1["by"] != "alice" {
+		t.Fatalf("%v", m)
+	}
+	if len(m["events"].([]any)) != 2 {
+		t.Fatalf("%v", m["events"])
+	}
+	// all done
+	e.send("delivery", "run-done1", "alice", 1, ev(0, "start", "1", "sha", sha), ev(1, "done", "1", "sha", sha, "proof", "a"), ev(2, "start", "2", "sha", sha), ev(3, "done", "2", "sha", sha, "proof", "b"))
+	if m = read("run-done1"); m["state"] != "done" || m["current_step"] != nil {
+		t.Fatalf("%v", m)
+	}
+	// stopped by a person, failed by a fail with no way out
+	e.send("delivery", "run-stop01", "alice", 1, ev(0, "start", "1", "sha", sha), ev(1, "stop", "1", "sha", sha, "why", "not now"))
+	if m = read("run-stop01"); m["state"] != "stopped" {
+		t.Fatalf("%v", m)
+	}
+	e.send("delivery", "run-fail01", "alice", 1, ev(0, "start", "1", "sha", sha), ev(1, "fail", "1", "sha", sha, "why", "red"))
+	if m = read("run-fail01"); m["state"] != "failed" {
+		t.Fatalf("%v", m)
+	}
+	// a local approve line is not the agreement: the server's is
+	e.send("delivery", "run-appr01", "alice", 1, ev(0, "approve", "", "sha", "forged"), ev(1, "start", "1", "sha", sha))
+	if m = read("run-appr01"); m["status"] != "running" {
+		t.Fatalf("%v", m)
+	}
+	// a playbook with no agreement of the server: the run is shown, its marks count for nothing
+	e.shareRunPlan("loose", "alice")
+	e.send("loose", "run-loose1", "alice", 1, ev(0, "start", "1"), ev(1, "done", "1", "proof", "x"))
+	if m = read("run-loose1"); m["status"] != "draft" || m["state"] != "running" {
+		t.Fatalf("%v", m)
+	}
+	if w := e.do("GET", "/api/v1/runs/run-nothere", "bob", nil); w.Code != 404 {
+		t.Fatalf("%d", w.Code)
+	}
+	if w := e.do("GET", "/api/v1/runs/BAD", "bob", nil); w.Code != 400 {
+		t.Fatalf("%d", w.Code)
+	}
+}
+
+func TestRunListsAreNewestFirstAndPerPlaybook(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.shareRunPlan("other", "alice")
+	for i, c := range []struct{ pb, run string }{{"delivery", "run-aaaa1"}, {"other", "run-bbbb1"}, {"delivery", "run-cccc1"}} {
+		e.send(c.pb, c.run, "alice", 1, ev(0, "notified", ""))
+		ms := e.p.store.(*MemoryStore)
+		ms.runs[c.run].StartedAt = int64(100 + i)
+	}
+	var all []map[string]any
+	if err := json.Unmarshal(e.do("GET", "/api/v1/runs", "bob", nil).Body.Bytes(), &all); err != nil || len(all) != 3 {
+		t.Fatalf("%v %d", err, len(all))
+	}
+	if all[0]["id"] != "run-cccc1" || all[1]["id"] != "run-bbbb1" || all[2]["id"] != "run-aaaa1" {
+		t.Fatalf("%v", all)
+	}
+	var mine []map[string]any
+	_ = json.Unmarshal(e.do("GET", "/api/v1/playbooks/delivery/runs", "bob", nil).Body.Bytes(), &mine)
+	if len(mine) != 2 || mine[0]["id"] != "run-cccc1" || mine[0]["state"] != "running" || mine[0]["playbook"] != "delivery" {
+		t.Fatalf("%v", mine)
+	}
+	if w := e.do("GET", "/api/v1/playbooks/Bad_Name/runs", "bob", nil); w.Code != 400 {
+		t.Fatalf("%d", w.Code)
+	}
+	// a playbook with no run answers an empty list, not null
+	if w := e.do("GET", "/api/v1/playbooks/nobody/runs", "bob", nil); w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatalf("%d %q", w.Code, w.Body.String())
+	}
+}
+
+func TestARunOfAnEarlierVersionKeepsItsAgreement(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	sha1 := e.digest("delivery", 1)
+	e.agree("delivery", 1)
+	e.send("delivery", "run-old01", "alice", 1, ev(0, "start", "1", "sha", sha1), ev(1, "done", "1", "sha", sha1, "proof", "p"))
+	// a new version ends the agreement of the first; the run on the first stays what it was
+	v2 := strings.Replace(runPlan, "build", "build well", 1)
+	if w := e.share("delivery", "alice", v2, file("plan", "plan.md", v2)); w.Code != http.StatusCreated {
+		t.Fatalf("%d", w.Code)
+	}
+	m := decode(t, e.do("GET", "/api/v1/runs/run-old01", "bob", nil))
+	steps := m["steps"].([]any)
+	if m["status"] != "running" || steps[0].(map[string]any)["mark"] != "done" || m["version"] != float64(1) {
+		t.Fatalf("%v", m)
+	}
+	// the same run goes on under version 2: the version it reads against is the newest named
+	e.send("delivery", "run-old01", "alice", 2, ev(2, "start", "2", "sha", sha1))
+	m = decode(t, e.do("GET", "/api/v1/runs/run-old01", "bob", nil))
+	if m["version"] != float64(2) || m["status"] != "agreed" && m["status"] != "draft" {
+		t.Fatalf("%v", m)
+	}
+}
