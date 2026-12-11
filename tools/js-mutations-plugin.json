@@ -85,7 +85,7 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "const m = /\\/plug\\/ai-playbooks\\/([^/?#]+)\\/?$/.exec(str(pathname));",
+  "old": "const m = /\\/(?:plug\\/ai-playbooks|aipb)\\/([^/?#]+)\\/?$/.exec(str(pathname));",
   "new": "const m = /\\/([^/?#]+)\\/?$/.exec(str(pathname));",
   "why": "the page takes the last part of any address as a name"
  },
@@ -145,9 +145,9 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "const GLYPH = \"icon-book-outline\";",
+  "old": "const GLYPH = \"icon-playlist-check\";",
   "new": "const GLYPH = \"icon-clipboard-text-outline\";",
-  "why": "the app-bar glyph is one the server's font lacks"
+  "why": "the plugin's glyph is one the server's font lacks"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",

@@ -120,7 +120,7 @@ test("the module registers nothing and holds no token when loaded outside Matter
     for (const bad of ["innerHTML", "dangerouslySetInnerHTML", "Authorization", "localStorage", "eval(", "document.write"]) assert.ok(!src.includes(bad), bad);
 });
 
-test("inside Mattermost the plugin registers the page route of the share link, the panel and the dark-theme preference", () => {
+test("inside Mattermost the plugin registers the page route of the share link, no side panel and the dark-theme preference", () => {
     const path = require.resolve("../webapp/main.js");
     delete require.cache[path];
     let got = null;
