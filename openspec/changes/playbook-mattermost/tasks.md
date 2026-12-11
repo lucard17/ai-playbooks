@@ -24,8 +24,8 @@ Done 07.12: `bridge.api` (kinds ok, client, server, refused, usage, old, none) w
 - [x] 1.5 The page: README, steps, files in full, versions, the line diff; the Mattermost theme with the variable names of ai-plan; the personal dark-theme preference.
   Done 07.12: `mattermost-plugin/webapp/main.js` registers the page at `/plug/ai-playbooks/<name>` (the address the share link returns), the channel header button and the personal theme preference; it reads only the plugin's read routes with the session and puts every server text in as a React child, never as markup; no Agree and no marks.
   The line difference is the server's (`GET .../diff`).
-  Changed 09.12: the right-hand panel is gone (it took the place of the thread); the channel header button and the product menu entry open the page in the centre (`/plug/ai-playbooks/`, `/aipb`).
-  12 Node tests (`mattermost-plugin/jstest.sh`, Node in a pinned Docker image) and 16 mutations (`tools/mutate_js.py tools/js-mutations-plugin.json`), all killed.
+  Changed 09.12: the right-hand panel is gone (it took the place of the thread); the channel header button opens the page in the centre (`/plug/ai-playbooks/`), the product menu entry across the whole window (`/aipb`).
+  As of 07.12: 12 Node tests (`mattermost-plugin/jstest.sh`, Node in a pinned Docker image) and 16 mutations (`tools/mutate_js.py tools/js-mutations-plugin.json`), all killed.
 - [ ] 1.6 Tests: the vectors for the expanded text (the digest vectors come with stage 2) (`tests/vectors/`, run by Python and Go), the storage of copies once per content, the page against a local Mattermost.
   Done so far: the vectors of the expanded text (`tests/vectors/expanded-text.json`, run by `tests/test_vectors.py` and by `TestExpandedTextVectors` in Go), the copy stored once per content (`TestPublishStoresVersionsAndFilesOnce`).
   Open: the page against a local Mattermost, by the owner, with `mattermost-plugin/manual-check.md`.

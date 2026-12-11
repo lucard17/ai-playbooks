@@ -147,7 +147,7 @@
   "file": "mattermost-plugin/webapp/main.js",
   "old": "const GLYPH = \"icon-playlist-check\";",
   "new": "const GLYPH = \"icon-clipboard-text-outline\";",
-  "why": "the app-bar glyph is one the server's font lacks"
+  "why": "the plugin's glyph is one the server's font lacks"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",

@@ -229,7 +229,8 @@ The same routes, the same rules; a person's act reaches the plugin only as an ed
 
 The person sees:
 
-- The Playbooks entry of the product menu and the channel header button open the list of shared playbooks and who waits for whom in the centre, where the channel's posts are; the thread stays free in the right-hand side for the discussion.
+- The channel header button opens the list of shared playbooks and who waits for whom in the centre, where the channel's posts are; the thread stays free on the right-hand side for the discussion.
+  The Playbooks entry of the product menu opens the same list across the whole window.
   One playbook opens on a page in the centre or across the whole window (the README, the steps, the files, the versions and differences, later the marks and the journal as a timeline).
 - The page has no buttons that decide: **Agree**, the person's **ok**, **go** of a Confirm step, **yes / no** of a condition are edge cards in the plan's thread, each with a link to the page; a press writes as the presser, on a phone too.
 - A slash command `/playbook` with `list` and `show <name>`; the post it opens links to the page.
