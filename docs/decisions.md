@@ -223,6 +223,7 @@ Decided, who agrees: the approver is chosen from a set the concept permits.
 The concept says `Approvers: ${APPROVER}` and `Bounds: APPROVER in (alice, bob)`; the bound syntax is that of the `values:` of `autorun:`, and a placeholder of `Approvers:` that is not bounded by `in (…)` is a `check` problem.
 The first approver is whoever creates the case, inside the set; afterwards the values are agreed by the approvers of the last agreement, never by the ones the change names, and `set-value` of an approver is refused to anyone else.
 So a person who edits the values can never make themselves approver outside the set that the reviewed concept allows, and cannot agree their own edit.
+An agreement of the concept alone keeps the standing approvers (a concept line can only narrow them), so editing the concept file never makes anyone an approver; the approvers change only through a values agreement by the standing approvers.
 A record of before the split has no `approvers`: they are read from the agreed copy, else from the plan now (the one place where an old agreement is trusted less).
 
 Decided, the command: `aipb playbook set-value <name> NAME=value …`, all or nothing, writes `values.env` in place (comments and order stay), prints old and new and the steps whose text changes, and journals `set-value` (a name that looks like a secret is not shown or journaled).
