@@ -141,7 +141,7 @@ test("inside Mattermost the plugin registers the page route of the share link, n
         registerUserSettings: (s) => { seen.settings = s; },
     };
     got.plugin.initialize(registry, {subscribe: () => { seen.subscribed++; }, dispatch: () => {}, getState: () => ({})});
-    assert.deepStrictEqual(seen.routes, ["/:name", "/"]);   // the page lives at /plug/ai-playbooks/<name>
+    assert.deepStrictEqual(seen.routes, ["/run/:id", "/:name", "/"]);   // the page lives at /plug/ai-playbooks/<name>, a run at /plug/ai-playbooks/run/<id>
     // the page is keyed by the playbook name: another name is another component, so a version picked on one is not carried over
     globalThis.location = {pathname: "/plug/ai-playbooks/alpha"};
     globalThis.window = W;   // the page reads window at render time
@@ -157,6 +157,15 @@ test("inside Mattermost the plugin registers the page route of the share link, n
         assert.strictEqual(first.type, second.type);
         assert.deepStrictEqual([first.props.key, second.props.key, third.props.key], ["alpha", "beta", "none"]);
         assert.strictEqual(first.props.name, "alpha");
+        // a run address is a run page, keyed by the run id; the playbook of that name never opens on it
+        globalThis.location = {pathname: "/plug/ai-playbooks/run/0123456789abcdef"};
+        const run = seen.page();
+        assert.deepStrictEqual([run.props.key, run.props.id], ["run:0123456789abcdef", "0123456789abcdef"]);
+        assert.notStrictEqual(run.type, first.type);
+        globalThis.location = {pathname: "/aipb/run/0123456789abcdef"};
+        assert.strictEqual(seen.page().props.id, "0123456789abcdef");
+        globalThis.location = {pathname: "/aipb/run/Bad"};   // not a run id, not a playbook name either: the page says so
+        assert.strictEqual(seen.page().props.key, "none");
     } finally { delete globalThis.location; delete globalThis.window; }
     assert.strictEqual(seen.rhs, 0);      // no side panel: the thread of a plan keeps the right-hand side
     assert.strictEqual(seen.header, 1);   // a header button that goes to the page in the centre, not a panel
@@ -293,4 +302,118 @@ test("the agreement view explains an ended agreement and an unset edge account",
     assert.ok(texts(lib.AgreementView(h, null)).includes("loading…"));
     const bad = texts(lib.AgreementView(h, {agreed: false, approvers: [PAYLOAD], line: PAYLOAD, edge_set: true})).join("\n");
     assert.ok(bad.includes(PAYLOAD), "server text shows as text");
+});
+
+// ── runs (stage 3a) ─────────────────────────────────────────────────────────────────────────────────────────
+
+test("runIdOf reads a valid run id from the page address and nothing else", () => {
+    assert.strictEqual(lib.runIdOf("/plug/ai-playbooks/run/0123abcd-ef01"), "0123abcd-ef01");
+    assert.strictEqual(lib.runIdOf("/aipb/run/0123456789abcdef/"), "0123456789abcdef");
+    assert.strictEqual(lib.runIdOf("/team/plug/ai-playbooks/run/0123456789abcdef"), "0123456789abcdef");
+    for (const bad of ["/aipb/run/", "/aipb/run/short", "/aipb/run/UPPERCASE1234", "/aipb/run/-0123456789", "/aipb/run/../etc/passwd", "/aipb/run/a/b",
+        "/aipb/run/%E0%A4%A", "/aipb/0123456789abcdef", "/aipb", "", undefined, "/aipb/run/" + "a".repeat(65)]) {
+        assert.strictEqual(lib.runIdOf(bad), "", String(bad));
+    }
+    // a run address is not a playbook address, and a playbook named run still is one
+    assert.strictEqual(lib.nameOf("/aipb/run/0123456789abcdef"), "");
+    assert.strictEqual(lib.nameOf("/aipb/run"), "run");
+});
+
+const RUN = {id: "0123456789abcdef", playbook: "delivery", version: 2, state: "running", status: "running", started_by: "u1", started_at: 1796000000, last_at: 1796000100,
+    current_step: "2", current_what: "ship it", current_who: "bob", current_by: "", waiting_since: 1796000050};
+
+test("runRow says the state, the step in hand, who has it and since when", () => {
+    const r = lib.runRow(RUN);
+    assert.deepStrictEqual([r.state, r.bad, r.step, r.who, r.version], ["running", false, "step 2: ship it", "waits for bob", "2"]);
+    assert.strictEqual(r.since, lib.when(1796000050));
+    assert.strictEqual(lib.runRow(Object.assign({}, RUN, {current_by: "alice-session"})).who, "held by alice-session");
+    assert.strictEqual(lib.runRow(Object.assign({}, RUN, {state: "failed"})).bad, true);
+    assert.strictEqual(lib.runRow(Object.assign({}, RUN, {state: "stopped"})).bad, true);
+    assert.strictEqual(lib.runRow(Object.assign({}, RUN, {state: "done"})).bad, false);
+    const none = lib.runRow({id: "x", state: "done"});
+    assert.deepStrictEqual([none.step, none.who, none.since], ["", "", ""]);
+    // a state the page does not know is shown as unknown, never as the server's own word
+    assert.strictEqual(lib.runRow({state: "<b>x</b>"}).state, "unknown");
+});
+
+test("the marks have their glyphs and an unknown one a question mark", () => {
+    assert.deepStrictEqual(["wait", "run", "done", "stop", "rollback", "skip", "off", "nope"].map(lib.markOf), ["⏳", "▶", "✅", "⛔", "↩", "⏭", "·", "?"]);
+});
+
+test("the timeline is newest first, with proofs, and leaves the tool's own lines out", () => {
+    const t = lib.timeline([
+        {seq: 0, ev: "thread", ts: 1}, {seq: 1, ev: "start", step: "1", by: "a", ts: 1796000000},
+        {seq: 2, ev: "notified", step: "1"}, {seq: 3, ev: "done", step: "1", by: "a", ts: 1796000010, proof: "built"},
+        {seq: 4, ev: "fail", step: "2", by: "b", as: "ops", why: "red", ts: 1796000020}, {seq: 5, ev: "decide", step: "c", value: "yes", ts: 1796000030}, null, "x"]);
+    assert.deepStrictEqual(t.map((e) => e.seq), [5, 4, 3, 1]);
+    assert.deepStrictEqual([t[1].text, t[2].text, t[3].text, t[0].text], ["red", "built", "", "yes"]);
+    assert.strictEqual(t[1].as, "ops");
+    assert.deepStrictEqual(lib.timeline(null), []);
+    assert.strictEqual(lib.timeline([{seq: 1, ev: "done", t: "2026-12-01T10:00:00+0000"}])[0].when, "2026-12-01T10:00:00+0000");
+});
+
+test("the list of runs has a row for each run, its link and no button that decides", () => {
+    const opened = [];
+    const view = lib.RunsView(h, [RUN, Object.assign({}, RUN, {id: "fedcba9876543210", playbook: "other", state: "failed", current_by: "alice-session"})],
+        {withPlaybook: true, open: (id) => opened.push(["run", id]), openPlaybook: (n) => opened.push(["pb", n])});
+    const all = texts(view).join("|");
+    for (const want of ["delivery", "other", "run 01234567", "running", "failed", "step 2: ship it", "waits for bob", "held by alice-session", "waiting since ", "running since "]) {
+        assert.ok(all.includes(want), want + " in " + all);
+    }
+    const buttons = [];
+    walk(view, (n) => { if (n && n.type === "button") buttons.push(n); });
+    assert.strictEqual(buttons.length, 4);
+    buttons.forEach((b) => b.props.onClick());
+    assert.deepStrictEqual(opened, [["pb", "delivery"], ["run", "0123456789abcdef"], ["pb", "other"], ["run", "fedcba9876543210"]]);
+    // on a playbook's own page the playbook name is not repeated
+    const own = lib.RunsView(h, [RUN], {withPlaybook: false, open() {}, openPlaybook() {}});
+    assert.ok(texts(own).includes("Run 0123456789abcdef"));
+    assert.strictEqual(texts(own).includes("delivery"), false);
+    assert.ok(texts(lib.RunsView(h, [], {})).join("").includes("No run has been mirrored"));
+    assert.ok(texts(lib.RunsView(h, null, {})).join("").includes("No run has been mirrored"));
+});
+
+const DETAIL = Object.assign({}, RUN, {state: "failed", steps: [
+    {num: "1", what: "build", who: "alice", mark: "done", by: "alice-session", at: 1796000010, why: "built ok"},
+    {num: "2", what: "ship it", who: "bob", mark: "stop", by: "bob-session", at: 1796000020, why: "failed → recovery x: red", round: 1}],
+    events: [{seq: 0, ev: "start", step: "1", by: "alice-session", ts: 1796000000}, {seq: 1, ev: "done", step: "1", by: "alice-session", ts: 1796000010, proof: "built ok"}]});
+
+test("a run page shows the steps with mark, who, when and proof, and the timeline", () => {
+    const back = [];
+    const view = lib.RunPageView(h, DETAIL, {account: (id) => "name-of-" + id, openPlaybook: (n) => back.push(n)});
+    const all = texts(view).join("|");
+    for (const want of ["Run of ", "delivery", "name-of-u1", "version 2", "failed", "✅", "⛔", "Step 1", "build", "built ok", "marked by alice-session",
+        "failed → recovery x: red", "fix rounds 1", "Timeline, newest first", "done", "start", "step 2: ship it"]) {
+        assert.ok(all.includes(want), want + " in " + all);
+    }
+    const links = [];
+    walk(view, (n) => { if (n && n.type === "button") links.push(n); });
+    assert.strictEqual(links.length, 1);   // the way back to the playbook is the one control
+    links[0].props.onClick();
+    assert.deepStrictEqual(back, ["delivery"]);
+    const events = all.indexOf("Timeline");
+    assert.ok(all.indexOf("start", events) > all.indexOf("done", events), "newest first");
+    assert.ok(all.includes("a mirror of the journal"));
+});
+
+test("a run with no agreement on the server says that its marks count for nothing; one with no steps says why", () => {
+    const o = {account: (id) => id, openPlaybook() {}};
+    assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {status: "draft"}), o)).join("|").includes("no mark below counts"));
+    assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {status: "changed"}), o)).join("|").includes("changed after it was agreed"));
+    assert.strictEqual(texts(lib.RunPageView(h, DETAIL, o)).join("|").includes("no mark below counts"), false);
+    assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {steps: [], events: []}), o)).join("|").includes("could not be read"));
+    assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {steps: null, events: null}), o)).join("|").includes("No event yet"));
+});
+
+test("a run page puts every server text in as a child and builds no markup and no handler from it", () => {
+    const evil = Object.assign({}, DETAIL, {playbook: PAYLOAD, id: PAYLOAD, state: PAYLOAD, current_what: PAYLOAD, current_who: PAYLOAD, started_by: PAYLOAD,
+        steps: [{num: PAYLOAD, what: PAYLOAD, who: PAYLOAD, mark: PAYLOAD, by: PAYLOAD, why: PAYLOAD}],
+        events: [{seq: 1, ev: PAYLOAD, step: PAYLOAD, by: PAYLOAD, as: PAYLOAD, proof: PAYLOAD, t: PAYLOAD}]});
+    for (const view of [lib.RunPageView(h, evil, {account: (id) => id, openPlaybook() {}}),
+        lib.RunsView(h, [evil], {withPlaybook: true, open() {}, openPlaybook() {}})]) {
+        const names = propNames(view);
+        assert.ok(!names.includes("dangerouslySetInnerHTML"));
+        assert.ok(names.every((n) => ["style", "key", "onClick"].includes(n)), names.join());
+        assert.ok(texts(view).some((t) => t.includes(PAYLOAD)));   // shown as text
+    }
 });

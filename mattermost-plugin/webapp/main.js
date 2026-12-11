@@ -169,8 +169,79 @@
         return Note(h, (view.kind === "big" ? "Too large to show: " : "Not text: ") + humanSize(view.size) + " · sha256 " + view.sha);
     }
 
+    // ── runs (stage 3a): what the plugin mirrors of the local journals; the page reads, it decides nothing ────────────────────
+    const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;
+    const MARKS = {wait: "⏳", run: "▶", done: "✅", stop: "⛔", rollback: "↩", skip: "⏭", off: "·"};
+    const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed"};
+    const QUIET_EVENTS = {notified: true, thread: true};   // lines of the tool's own bookkeeping: kept in the mirror, not in the timeline
+
+    // The run id of a page address: /plug/ai-playbooks/run/<id> or, in the product, /aipb/run/<id>; "" when there is none.
+    function runIdOf(pathname) {
+        const m = /\/(?:plug\/ai-playbooks|aipb)\/run\/([^/?#]+)\/?$/.exec(str(pathname));
+        if (!m) return "";
+        let id = "";
+        try { id = decodeURIComponent(m[1]); } catch (e) { return ""; }
+        return RUN_ID.test(id) ? id : "";
+    }
+    const markOf = (m) => MARKS[str(m)] || "?";
+    const stateWord = (s) => STATE_WORDS[str(s)] || "unknown";
+    const stateBad = (s) => s === "failed" || s === "stopped";
+
+    // One run as a row: the step in hand, who has it, and since when (the server says when the tool's clock did).
+    function runRow(r) {
+        const step = r.current_step ? `step ${str(r.current_step)}${r.current_what ? ": " + str(r.current_what) : ""}` : "";
+        const who = r.current_by ? `held by ${str(r.current_by)}` : r.current_who ? `waits for ${str(r.current_who)}` : "";
+        return {id: str(r.id), playbook: str(r.playbook), version: str(r.version), state: stateWord(r.state), bad: stateBad(r.state), step, who,
+            since: Number(r.waiting_since) > 0 ? when(r.waiting_since) : ""};
+    }
+
+    // The timeline of a run, newest first: the marks and decisions, with the proof or the reason; the tool's bookkeeping lines are left out.
+    function timeline(events) {
+        const list = Array.isArray(events) ? events : [];
+        return list.filter((e) => e && typeof e === "object" && !QUIET_EVENTS[str(e.ev)]).sort((a, b) => Number(b.seq) - Number(a.seq)).map((e) => ({
+            seq: Number(e.seq), when: when(e.ts) || str(e.t), ev: str(e.ev), step: str(e.step), by: str(e.by), as: str(e.as),
+            text: str(e.proof || e.why || e.value || "")}));
+    }
+
+    function RunsView(h, runs, o) {
+        if (!Array.isArray(runs) || !runs.length) return Note(h, "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`.");
+        return h("div", {}, runs.map((r) => {
+            const x = runRow(r);
+            return h("div", {key: x.id, style: S.box},
+                o.withPlaybook ? h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook) : null, o.withPlaybook ? " " : null,
+                h("button", {style: S.link, onClick: () => o.open(x.id)}, o.withPlaybook ? `run ${x.id.slice(0, 8)}` : `Run ${x.id}`),
+                h("span", {style: S.muted}, ` · version ${x.version} · `), h("span", {style: x.bad ? S.warn : null}, x.state),
+                x.step ? h("div", {}, x.step, h("span", {style: S.muted}, x.who ? " — " + x.who : "")) : null,
+                x.since ? h("div", {style: S.muted}, (x.who.startsWith("held") ? "running since " : "waiting since ") + x.since) : null);
+        }));
+    }
+
+    // The page of one run: its steps with the mark, who, when and the proof, then the timeline.
+    function RunPageView(h, d, o) {
+        const x = runRow(d), steps = Array.isArray(d.steps) ? d.steps : [];
+        return h("div", {}, [
+            h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, "Run of ", h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook)),
+            h("div", {key: "m", style: S.muted}, `${x.id} · version ${x.version} · started by ${o.account(d.started_by)} · ${when(d.started_at)} · last line taken ${when(d.last_at)}`),
+            h("div", {key: "s", style: Object.assign({margin: "6px 0"}, x.bad ? S.warn : null)}, h("strong", {}, x.state),
+                x.step ? h("span", {}, " · ", x.step, x.who ? " — " + x.who : "", x.since ? " · since " + x.since : "") : null),
+            d.status === "draft" || d.status === "changed" ? h("div", {key: "w", style: S.warn},
+                d.status === "draft" ? "The server holds no agreement of this version of the playbook, so no mark below counts."
+                    : "The playbook changed after it was agreed: the marks below are of the agreed content.") : null,
+            h("div", {key: "k", style: S.muted}, "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
+            h("h2", {key: "sh", style: S.h2}, "Steps"),
+            steps.length ? steps.map((s, i) => h("div", {key: "s" + i, style: S.box},
+                h("div", {}, markOf(s.mark), " ", h("strong", {}, "Step " + str(s.num)), " — ", str(s.what)),
+                h("div", {style: S.muted}, `who: ${str(s.who)}${s.by ? " · marked by " + str(s.by) : ""}${Number(s.at) > 0 ? " · " + when(s.at) : ""}${s.round ? " · fix rounds " + str(s.round) : ""}`),
+                s.why ? h("div", {}, str(s.why)) : null)) : Note(h, "The plan of this version could not be read, so there are no steps to show."),
+            h("h2", {key: "th", style: S.h2}, "Timeline, newest first"),
+            timeline(d.events).length ? timeline(d.events).map((e) => h("div", {key: "e" + e.seq, style: S.box},
+                h("span", {style: S.muted}, `${e.when} · `), h("strong", {}, e.ev), e.step ? ` step ${e.step}` : "", h("span", {style: S.muted}, e.by ? ` · ${e.by}${e.as ? " as " + e.as : ""}` : ""),
+                e.text ? h("div", {}, e.text) : null)) : Note(h, "No event yet."),
+        ]);
+    }
+
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, stepRows, humanSize, fileView, when, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -239,9 +310,37 @@
             window.addEventListener("popstate", rerender);
             return () => { if (typeof unlisten === "function") unlisten(); window.removeEventListener("popstate", rerender); };
         }, []);
+        const runId = runIdOf(location.pathname);
+        if (runId) return h(RunPage, {key: "run:" + runId, id: runId});
         const name = nameOf(location.pathname);
         if (!name && /\/(?:aipb|plug\/ai-playbooks)\/?$/.test(location.pathname)) return h(List, null);  // the front page: the list
         return h(PageFor, {key: name || "none", name});
+    }
+
+    // A click stays in the view the page was opened in (the centre, /plug/ai-playbooks, or the full page of the product, /aipb).
+    function go(to) {
+        const bh = window.WebappUtils && window.WebappUtils.browserHistory;
+        const full = `${/\/plug\/ai-playbooks(?:\/|$)/.test(location.pathname) ? "/plug/" + ID : "/aipb"}/${to}`;
+        if (bh) bh.push(full); else location.assign(root() + full);
+    }
+    const openPlaybook = (name) => go(encodeURIComponent(name));
+    const openRun = (id) => go("run/" + encodeURIComponent(id));
+
+    // The runs under a heading: all of them (the front page) or those of one playbook.
+    function RunsSection({path, withPlaybook}) {
+        const st = useGet(path);
+        return st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true)
+            : RunsView(h, st.data, {withPlaybook, open: openRun, openPlaybook});
+    }
+
+    function RunPage({id}) {
+        const theme = useTheme();
+        useAccounts();
+        const st = useGet(`/runs/${encodeURIComponent(id)}`);
+        const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
+        if (st.loading) return box(Note(h, "loading…"));
+        if (st.error) return box(Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true));
+        return box(RunPageView(h, st.data, {account, openPlaybook}));
     }
 
     function PageFor({name}) {
@@ -281,6 +380,8 @@
                     vs.data.filter((x) => x.n !== n).map((x) => h("option", {key: x.n, value: x.n}, String(x.n)))), ` with version ${n}`) : Note(h, "Only one version so far."),
                 cmp && cmp !== n ? (diff.error ? Note(h, diff.error, true) : diff.loading ? Note(h, "loading…") : DiffView(h, diff.data)) : null,
             ] : (one.loading ? Note(h, "loading…") : null),
+            h("h2", {key: "rh", style: S.h2}, "Runs"),
+            h(RunsSection, {key: "rs", path: `/playbooks/${encodeURIComponent(name)}/runs`, withPlaybook: false}),
             h("h2", {key: "vh", style: S.h2}, "Versions"),
             VersionsView(h, vs.data, n, (x) => { setPick(x); setFrom(0); }),
         ]);
@@ -290,12 +391,12 @@
         const theme = useTheme();
         useAccounts();
         const st = useGet("/playbooks");
-        // a click stays in the view the list was opened in (the centre or the full page)
-        const go = (name) => { const bh = window.WebappUtils && window.WebappUtils.browserHistory; const to = `${/\/plug\/ai-playbooks(?:\/|$)/.test(location.pathname) ? "/plug/" + ID : "/aipb"}/${encodeURIComponent(name)}`; if (bh) bh.push(to); else location.assign(root() + to); };
+        const goTo = openPlaybook;
         return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Shared playbooks"),
             st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : !st.data.length ? Note(h, "Nothing has been shared yet. Share one with `aipb playbook share <name>`.") :
-                st.data.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => go(p.name)}, p.name),
-                    h("div", {style: S.muted}, `version ${p.version} · ${account(p.shared_by)} · ${when(p.shared_at)}`))));
+                st.data.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => goTo(p.name)}, p.name),
+                    h("div", {style: S.muted}, `version ${p.version} · ${account(p.shared_by)} · ${when(p.shared_at)}`))),
+            h("h3", {style: {margin: "20px 0 8px"}}, "Runs"), h(RunsSection, {path: "/runs", withPlaybook: true}));
     }
 
     // a glyph that exists in the compass-icons font of Mattermost 12.1.0 (clipboard-text-outline does not)
@@ -321,6 +422,7 @@
                 const bh = window.WebappUtils && window.WebappUtils.browserHistory;
                 if (bh) bh.push(`/plug/${ID}/`); else location.assign(root() + `/plug/${ID}/`);
             }, "Playbooks", "Playbooks");
+            registry.registerCustomRoute && registry.registerCustomRoute("/run/:id", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/:name", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/", Page);
             registry.registerUserSettings && registry.registerUserSettings(settings());
