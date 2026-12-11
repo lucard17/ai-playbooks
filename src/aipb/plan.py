@@ -553,6 +553,19 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
     from . import plan_cards
     spec = plan_cards.fit(spec, cfg, spread=True)  # one step's own card: its words go on as further lines, uncut
     t = ask_timeout(cfg)
+    from . import plan_handover
+    root = plan_handover.ensure_thread(cfg, name)  # the go card belongs in the plan's thread, not in a new post of its own
+    if root:
+        cand = approvers(cfg, plan)
+        p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), ",".join(cand), root, timeout=t, wait=t + 60)
+        if p is None or p.returncode != 0:
+            return False
+        who, why = agreer(cfg, plan, by or "", "chat")
+        if not who:  # a press of someone who may not give the go is not the go
+            print("aipb playbook: %s" % why, file=sys.stderr)
+            return False
+        plan_store.append(name, {"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha})
+        return True
     p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None or p.returncode != 0:
         return False

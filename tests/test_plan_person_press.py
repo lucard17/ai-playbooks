@@ -240,3 +240,50 @@ class ConfirmBy(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+GO_PLAN = """# Plan: gated
+Goal: a step that waits for the person's go.
+Curator: builder
+
+## Proposal
+**Why.** A test of the go card.
+**What changes.** Nothing.
+**What does not change.** Everything.
+**Risks.** None.
+**Rollback.** None.
+
+```plan
+step first confirm
+  who:     builder
+  do       make ship
+  ensure   `make check` exits 0
+  else     stop
+```
+"""
+
+
+class GoCardInTheThread(PlanWorld):
+    """The go card of a Confirm step is asked in the plan's thread, of the approvers — not as a post of its own."""
+
+    def setUp(self):
+        super().setUp()
+        ps.write("gated", GO_PLAN)
+        ps.append("gated", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("gated", GO_PLAN)})
+        ps.append("gated", {"ev": "thread", "root": ROOT, "sha": ps.digest("gated", GO_PLAN)})
+        self.config({"playbook": {"people": ["alice", "bob"]}}, user=True)
+        self.as_("builder")
+
+    def goes(self):
+        return [r for r in ps.journal("gated") if r.get("ev") == "go"]
+
+    def test_the_go_card_goes_into_the_plans_thread_to_the_approvers(self):
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        rc, out, err = pb("start", "gated", "first")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("--to alice,bob --thread %s --json" % ROOT, self.sent())
+        self.assertEqual([r["by"] for r in self.goes()], ["alice"])
+
+    def test_a_press_of_someone_who_may_not_approve_is_not_the_go(self):
+        self.aimost(0, confirm_json={"id": "c1", "by": "mallory"})
+        self.assertEqual(pb("start", "gated", "first")[0], 1)
+        self.assertEqual(self.goes(), [])
