@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 from typing import Dict, List, Optional, Tuple
 
 from . import plan_autorun, plan_format, plan_source, plan_store
 
 BOUNDS = re.compile(r"^Bounds:\s*(.*?)\s*$")
 APPROVERS = re.compile(r"^Approvers:\s*(.*?)\s*$")
-NEW_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 SECRET = re.compile(r"[A-Za-z0-9_]*(?:TOKEN|KEY|SECRET|PASS)[A-Za-z0-9_]*", re.I)
 
 
@@ -71,6 +71,8 @@ def bound_problems(spliced: str, values: Dict[str, str], names=None) -> List[str
             continue
         for item in ([x.strip() for x in values[n].split(",")] if n in approvers and bound[0] == "in" else [values[n]]):
             r = plan_autorun.check_value(n, item, bound)
+            if r and secret(n):  # the message names the value: a secret's is never told
+                r = "out of bounds: %s is outside its bound (the value is not shown)" % n
             if r:
                 out.append(r)
     return out
@@ -252,10 +254,16 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             return 0
         old_plan = plan if st["current"] else (agreed_plan(name, st) or plan)
         steps = changed_steps(old_plan, new_plan)
-        tmp = src["values"] + ".tmp"
-        with open(tmp, "w", encoding="utf-8", newline="") as f:
-            f.write(new_text)
-        os.replace(tmp, src["values"])
+        tmp = src["values"] + ".tmp~"  # a suffix the digest of the folder ignores
+        try:
+            with open(tmp, "w", encoding="utf-8", newline="") as f:
+                f.write(new_text)
+            shutil.copymode(src["values"], tmp)
+            os.replace(tmp, src["values"])
+        except OSError:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
         who, _, sid = P.caller()
         plan_store.append(name, {"ev": "set-value", "by": by if by != P.UNKNOWN else who, "sid": sid, "sha": sha,
                                  "changes": [{"name": n, "secret": True} if secret(n) else {"name": n, "old": o, "new": v}
@@ -265,6 +273,10 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
         print("aipb playbook: %s: %s" % (name, "%s: changed (the value is not shown)" % n if secret(n)
                                          else "%s: %s → %s" % (n, o or "-", v or "-")))
     print("aipb playbook: %s: steps changed: %s" % (name, ", ".join(str(n) for n in steps) or "none"))
+    now = P.load(name)[3]
+    if now["current"]:
+        print("aipb playbook: %s: the values are as agreed again — nothing to agree" % name)
+        return 0
     cand = P.approvers(cfg, dict(plan, approvers=prior_approvers(name, st, plan))) if st["agreed"] else []
     print("aipb playbook: %s: the values are not agreed yet — %s: /playbook agree %s (or aipb playbook ask %s); marks of the "
           "steps that do not use them stay" % (name, ("the approver (%s) agrees" % ", ".join(cand)) if cand

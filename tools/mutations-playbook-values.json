@@ -109,15 +109,15 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if st.get(\"agreed\") and \"values\" in (st.get(\"pending\") or []):\n        from . import plan_values\n        return dict(plan, approvers=plan_values.prior_approvers(name, st, plan))",
-  "new": "if False:\n        from . import plan_values\n        return dict(plan, approvers=plan_values.prior_approvers(name, st, plan))",
+  "old": "if st.get(\"agreed\") and st.get(\"pending\"):\n        from . import plan_values\n        return dict(plan",
+  "new": "if False:\n        from . import plan_values\n        return dict(plan",
   "why": "whoever the change names agrees it"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if st.get(\"agreed\") and \"values\" in (st.get(\"pending\") or []):\n        from . import plan_values\n        return dict(plan",
-  "new": "if st.get(\"agreed\") and (st.get(\"pending\") or []):\n        from . import plan_values\n        return dict(plan",
-  "why": "a change of the concept alone is agreed by the old approvers"
+  "old": "if st.get(\"agreed\") and st.get(\"pending\"):",
+  "new": "if st.get(\"agreed\") and \"values\" in (st.get(\"pending\") or []):",
+  "why": "a concept edit alone lets the plan's approvers agree"
  },
  {
   "file": "src/aipb/plan.py",
@@ -328,5 +328,77 @@
   "old": "return \"; \".join(tr(cfg, \"values.secret\", n) if secret(n) else \"%s %s→%s\" % (n, o or \"-\", v or \"-\") for n, o, v in changes)",
   "new": "return \"; \".join(\"%s %s→%s\" % (n, o or \"-\", v or \"-\") for n, o, v in changes)",
   "why": "a secret is shown on the card"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if r and secret(n):",
+  "new": "if False:",
+  "why": "a secret that breaks its bound is printed"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "tmp = src[\"values\"] + \".tmp~\"",
+  "new": "tmp = src[\"values\"] + \".tmp\"",
+  "why": "the temp file is a file of the digest"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "            shutil.copymode(src[\"values\"], tmp)\n",
+  "new": "",
+  "why": "the mode of the values file is lost"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "            if os.path.exists(tmp):\n                os.unlink(tmp)\n            raise",
+  "new": "            raise",
+  "why": "the temp file stays after an error"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    if now[\"current\"]:",
+  "new": "    if False:",
+  "why": "restored values still ask for an agreement"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if scope != \"concept\" or not st.get(\"agreed\"):\n        return now",
+  "new": "    if not st.get(\"agreed\"):\n        return now",
+  "why": "a values agreement keeps the old approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if scope != \"concept\" or not st.get(\"agreed\"):",
+  "new": "    if True:",
+  "why": "a concept agreement takes the plan's approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return kept or stood",
+  "new": "    return kept",
+  "why": "an empty narrowing drops the standing approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    kept = [a for a in stood if a.lower() in {x.lower() for x in now}] if now else stood",
+  "new": "    kept = stood",
+  "why": "a concept edit cannot narrow"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    part = {\"values\": \" The agreement of the concept stands;",
+  "new": "    part = {\"valuez\": \" The agreement of the concept stands;",
+  "why": "the text does not say which part"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if st.get(\"pending\") else tr(cfg, \"ask.keeps\"),",
+  "new": "if False else tr(cfg, \"ask.keeps\"),",
+  "why": "the card does not name the part"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    was = {k: v for k, v in ((agreed or {}).get(\"files\") or {}).items() if isinstance(v, dict)}  # a damaged entry: not kept\n    out = []\n    for k in keys(src):\n        if k not in was:\n            out.append(\"%s %s is new",
+  "new": "    was = (agreed or {}).get(\"files\") or {}\n    out = []\n    for k in keys(src):\n        if k not in was:\n            out.append(\"%s %s is new",
+  "why": "changed() crashes on a damaged entry"
  }
 ]

@@ -215,6 +215,15 @@ class Migration(World):
             f.write(json.dumps(dict(rec, files={"concept": {"path": "p", "sha": 5}})) + "\n")
         self.assertEqual(self.st()["pending"], ["concept", "values"])
 
+    def test_a_files_entry_that_is_not_a_dict_does_not_crash_load(self):
+        rec = self.old_record()
+        with open(ps.path(NAME, "journal.jsonl"), "w") as f:
+            f.write(json.dumps(dict(rec, files={"concept": "abc", "values": "abc"})) + "\n")
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        st = self.st()
+        self.assertEqual(st["pending"], ["concept", "values"])
+        self.assertIn("is new since the agreement", " ".join(st["changed_files"]))
+
     def test_a_record_without_files_holds_while_the_whole_digest_does(self):
         text = ps.read(NAME)[0]
         ps.append(NAME, {"ev": "approve", "by": "alice", "via": "terminal", "sid": "s", "sha": ps.digest(NAME, text)})
@@ -518,12 +527,34 @@ class Approver(World):
         self.assertIn("bob may not agree", self.agree("bob"))
         self.assertIn("agreed %s @" % NAME, self.agree("alice"))
 
-    def test_a_concept_that_adds_an_approver_is_agreed_by_the_approvers_it_names(self):
+    def test_a_concept_edit_does_not_make_anyone_a_standing_approver(self):
         self.agree("alice")
         self.edit_concept("Approvers: ${APPROVER}", "Approvers: ${APPROVER}, bob")
         self.assertEqual(self.st()["pending"], ["concept"])
-        self.assertIn("agreed %s @" % NAME, self.agree("bob"))
-        self.assertEqual(self.approvals()[-1]["approvers"], ["alice", "bob"])
+        self.assertIn("bob may not agree", self.agree("bob"))
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+        self.assertEqual(self.approvals()[-1]["approvers"], ["alice"])
+        self.edit_values("HOST=host-b", "HOST=host-c")  # bob is in the line now, but not a standing approver
+        self.assertIn("bob may not agree", self.agree("bob"))
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+
+    def test_a_concept_edit_may_narrow_the_standing_approvers(self):
+        self.edit_concept("Approvers: ${APPROVER}", "Approvers: ${APPROVER}, alice")
+        self.edit_values("APPROVER=alice", "APPROVER=bob")
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+        self.edit_concept("Approvers: ${APPROVER}, alice", "Approvers: ${APPROVER}")
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+        self.assertEqual(self.approvals()[-1]["approvers"], ["bob"])
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        self.assertIn("alice may not agree", self.agree("alice"))
+
+    def test_the_bound_still_applies_after_a_concept_edit(self):
+        self.agree("alice")
+        self.edit_concept("prepare the host", "prepare it")
+        self.agree("alice")
+        rc, _, err = pb("set-value", NAME, "APPROVER=carol")
+        self.assertEqual(rc, 1)
+        self.assertIn("not in (alice, bob)", err)
 
     def test_the_approvers_of_the_record_stand_without_the_agreed_copy(self):
         self.agree("alice")
@@ -663,3 +694,87 @@ class SharedWhole(Shared):
         st = cli.load("app-to-b")[3]
         self.assertTrue(st["current"])
         self.assertNotIn("pending", st)
+
+
+class Review(World):
+    """What the review of bfad1ee found."""
+
+    def secret_case(self, bound="yes"):
+        if bound:
+            self.edit_concept("Bounds: APPROVER in (alice, bob)", "Bounds: APPROVER in (alice, bob); API_TOKEN matches /[a-z0-9]{8}/")
+        self.edit_concept("| 1 | prepare the host |", "| 1 | prepare the host with ${API_TOKEN} |")
+        self.edit_values("APP=shop", "APP=shop\nAPI_TOKEN=abcd1234")
+
+    def test_check_does_not_print_a_secret_that_breaks_its_bound(self):
+        self.secret_case()
+        self.edit_values("API_TOKEN=abcd1234", "API_TOKEN=sup3rs3cret-live")
+        rc, out, err = pb("check", NAME)
+        self.assertEqual(rc, 1)
+        self.assertIn("API_TOKEN", err)
+        self.assertNotIn("sup3rs3cret", out + err)
+
+    def test_set_value_does_not_print_a_secret_that_breaks_its_bound(self):
+        self.secret_case()
+        rc, out, err = pb("set-value", NAME, "API_TOKEN=sup3rs3cret-live")
+        self.assertEqual(rc, 1)
+        self.assertIn("API_TOKEN", err)
+        self.assertNotIn("sup3rs3cret", out + err)
+
+    def test_a_refused_agreement_does_not_tell_a_secret(self):
+        self.secret_case()
+        self.edit_values("API_TOKEN=abcd1234", "API_TOKEN=sup3rs3cret-live")
+        out = self.agree()
+        self.assertIn("API_TOKEN", out)
+        self.assertNotIn("sup3rs3cret", out)
+
+    def test_a_bound_of_a_plain_value_still_shows_it(self):
+        self.edit_values("APPROVER=alice", "APPROVER=carol")
+        self.assertIn("APPROVER=carol", pb("check", NAME)[2])
+
+    def test_an_unchanged_secret_is_not_printed_either(self):
+        self.secret_case(bound="")
+        rc, out, err = pb("set-value", NAME, "API_TOKEN=abcd1234")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("abcd1234", out + err)
+
+    def test_the_temp_file_is_not_in_the_folder_digest_and_goes_on_an_error(self):
+        from unittest import mock
+        self.agree()
+        before = sorted(os.listdir(self.case))
+        with mock.patch("os.replace", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                pb("set-value", NAME, "HOST=host-c")
+        self.assertEqual(sorted(os.listdir(self.case)), before)
+        self.assertTrue(self.st()["current"])
+        self.write(self.values + ".tmp~", "half\n")  # a leftover of a killed run is not part of the agreement
+        self.assertTrue(self.st()["current"])
+
+    def test_the_mode_of_the_values_file_stays(self):
+        os.chmod(self.values, 0o600)
+        self.assertEqual(pb("set-value", NAME, "HOST=host-c")[0], 0)
+        self.assertEqual(os.stat(self.values).st_mode & 0o777, 0o600)
+
+    def test_restoring_the_agreed_values_says_nothing_is_pending(self):
+        self.agree()
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        rc, out, _ = pb("set-value", NAME, "HOST=host-b")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("not agreed yet", out)
+        self.assertIn("as agreed", out)
+
+    def test_the_success_text_says_which_part_an_edit_withdraws(self):
+        self.agree()
+        pb("set-value", NAME, "HOST=host-c")
+        out = self.agree()
+        self.assertNotIn("Any edit of the plan withdraws", out)
+        self.assertIn("The agreement of the concept stands", out)
+        self.edit_concept("prepare the host", "prepare it")
+        self.assertIn("The agreement of the values stands", self.agree())
+
+    def test_the_card_names_the_part_it_agrees(self):
+        self.agree()
+        pb("set-value", NAME, "HOST=host-c")
+        ps.append(NAME, {"ev": "thread", "root": "t" * 26, "sha": ps.digest(NAME, ps.read(NAME)[0])})
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb("ask", NAME)
+        self.assertIn("agreement of the values", self.sent().split("confirm --spec -", 1)[1])

@@ -674,7 +674,7 @@ def changed_keys(src: dict, agreed: dict) -> List[Tuple[str, str]]:
 def changed(src: dict, agreed: dict) -> List[str]:
     """Which files differ from the ones agreed (the approve record keeps their digests)."""
     now = files(src)
-    was = (agreed or {}).get("files") or {}
+    was = {k: v for k, v in ((agreed or {}).get("files") or {}).items() if isinstance(v, dict)}  # a damaged entry: not kept
     out = []
     for k in keys(src):
         if k not in was:

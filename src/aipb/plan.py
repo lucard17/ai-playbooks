@@ -1039,12 +1039,25 @@ def agreer(cfg: dict, plan: dict, by: str, via: str) -> Tuple[str, str]:
 
 
 def agree_view(name: str, plan: dict, st: dict) -> dict:
-    """The plan as far as who may agree it goes: when the values are pending after an agreement, the approvers are the ones
-    that agreement recorded — not the ones the changed values name, or whoever edits the values would agree their own edit."""
-    if st.get("agreed") and "values" in (st.get("pending") or []):
+    """The plan as far as who may agree it goes: after an agreement, whatever is pending, the approvers are the ones that
+    agreement recorded — not the ones the changed values or an edited concept line name, or whoever edits a local file would
+    make themselves an approver and agree their own edit."""
+    if st.get("agreed") and st.get("pending"):
         from . import plan_values
         return dict(plan, approvers=plan_values.prior_approvers(name, st, plan))
     return plan
+
+
+def standing_approvers(name: str, plan: dict, st: dict, scope: str) -> List[str]:
+    """The `Approvers:` in force after the agreement being recorded. The agreement of the concept alone changes nothing about
+    who may agree: it keeps the standing approvers, and a concept line can only narrow them."""
+    now = list(plan.get("approvers") or [])
+    if scope != "concept" or not st.get("agreed"):
+        return now
+    from . import plan_values
+    stood = plan_values.prior_approvers(name, st, plan)
+    kept = [a for a in stood if a.lower() in {x.lower() for x in now}] if now else stood
+    return kept or stood
 
 
 def started_by_values(name: str, plan: dict, st: dict) -> str:
@@ -1085,7 +1098,7 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
         scope = pend[0] if len(pend) == 1 else ""
         shas = plan_source.files(src)
         rec["files"] = {k: {"path": plan_source.entry_path(src, k), "sha": shas[k]} for k in plan_source.keys(src)}
-        rec["approvers"] = list(plan.get("approvers") or [])
+        rec["approvers"] = standing_approvers(name, plan, st, scope)
         if scope:
             rec["scope"] = scope
         kept = plan_source.texts(src)
@@ -1101,9 +1114,12 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
     except Exception as e:  # no thread is not a reason to undo the agreement
         _log("%s thread: %r" % (name, e))
     _after_mark(cfg, name)
+    part = {"values": " The agreement of the concept stands; an edit of the values withdraws this one.",
+            "concept": " The agreement of the values stands; an edit of the concept withdraws this one."}.get(
+        scope, " An edit of the plan withdraws the part of the agreement it touches." if src else " Any edit of the plan "
+        "withdraws this agreement.")
     return True, ("agreed %s @%s by %s. From now on its steps run without questions — including the merges and "
-                  "rollouts they name; anything not in it still asks. Any edit of the plan withdraws this agreement."
-                  % (name, sha[:8], by)) + "".join("\nHeads-up: " + w for w in heads_up(cfg, name))
+                  "rollouts they name; anything not in it still asks.%s" % (name, sha[:8], by, part)) + "".join("\nHeads-up: " + w for w in heads_up(cfg, name))
 
 
 def person_ok(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, str]:
@@ -1230,7 +1246,7 @@ def ask(cfg: dict, name: str) -> int:
                    (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else ""),
             "steps": ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))]
                                                          if values else []) + steps,
-            "keeps": tr(cfg, "ask.keeps"),
+            "keeps": tr(cfg, "ask.keeps_part", " + ".join(st["pending"])) if st.get("pending") else tr(cfg, "ask.keeps"),
             "rollback": tr(cfg, "ask.rollback", name)}
     root = plan_handover.ensure_thread(cfg, name)
     if root and shown:  # the lines go into the thread before the card: the card's description takes no code
