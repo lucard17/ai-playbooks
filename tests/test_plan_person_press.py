@@ -287,3 +287,10 @@ class GoCardInTheThread(PlanWorld):
         self.aimost(0, confirm_json={"id": "c1", "by": "mallory"})
         self.assertEqual(pb("start", "gated", "first")[0], 1)
         self.assertEqual(self.goes(), [])
+
+    def test_a_wrong_press_burns_the_card_and_a_fresh_one_goes_up_for_the_approvers(self):
+        self.aimost(0, confirm_seq=[{"id": "c1", "by": "mallory"}, {"id": "c2", "by": "bob"}])
+        rc, out, err = pb("start", "gated", "first")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.sent().count("confirm --spec -"), 2)
+        self.assertEqual([r["by"] for r in self.goes()], ["bob"])

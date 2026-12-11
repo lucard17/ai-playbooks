@@ -148,5 +148,11 @@
   "old": "        if not who:  # a press of someone who may not give the go is not the go",
   "new": "        if False:  # a press of someone who may not give the go is not the go",
   "why": "anyone's press is the go"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:\n                wrong += 1\n                bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand)), thread=root)",
+  "new": "if False:\n                wrong += 1\n                bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand)), thread=root)",
+  "why": "a press of someone who may not give the go burns the only go card"
  }
 ]
