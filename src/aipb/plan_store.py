@@ -127,7 +127,20 @@ def append(name: str, rec: dict) -> dict:
     os.makedirs(path(name), mode=0o700, exist_ok=True)
     with open(path(name, "journal.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    _mirror(name)
     return rec
+
+
+def _mirror(name: str) -> None:
+    """A line of a shared playbook's journal is also sent to the plugin (plan_runs): it only reports, and never fails or changes
+    what the caller does."""
+    try:
+        if not os.path.isfile(os.path.join(path(name), "shared.json")):
+            return
+        from . import config, plan_runs
+        plan_runs.mirror(config.load(), name)
+    except Exception as e:
+        state.log("playbook", "%s runs: %r" % (name, e))
 
 
 def keep_agreed(name: str, sha: str, files: dict) -> None:
