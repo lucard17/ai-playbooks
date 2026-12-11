@@ -265,11 +265,11 @@ func isUniqueViolation(err error) bool {
 	return strings.Contains(msg, "23505") || strings.Contains(msg, "duplicate key value violates unique constraint")
 }
 
-const runEventColumns = "seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how"
+const runEventColumns = "seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how, sent_by"
 
 func scanRunEvent(sc interface{ Scan(...any) error }) (RunEvent, error) {
 	var e RunEvent
-	err := sc.Scan(&e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How)
+	err := sc.Scan(&e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy)
 	return e, err
 }
 
@@ -338,17 +338,15 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 		}
 	}
 	for _, e := range fresh {
-		if _, err := tx.Exec("INSERT INTO aipb_run_event (run, "+runEventColumns+") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
-			id, e.Seq, e.TS, e.T, e.Ev, e.Step, e.By, e.SID, e.SHA, e.SFP, e.Via, e.As, e.Value, e.Proof, e.Why, e.What, e.How); err != nil {
+		if _, err := tx.Exec("INSERT INTO aipb_run_event (run, "+runEventColumns+") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
+			id, e.Seq, e.TS, e.T, e.Ev, e.Step, e.By, e.SID, e.SHA, e.SFP, e.Via, e.As, e.Value, e.Proof, e.Why, e.What, e.How, by); err != nil {
 			return 0, err
 		}
 	}
-	if len(fresh) > 0 {
-		if _, err := tx.Exec("UPDATE aipb_run SET version = GREATEST(version, $2), last_at = $3 WHERE id = $1", id, version, at); err != nil {
+	if len(fresh) > 0 { // the version of a run is the one it began on: it is not touched here
+		if _, err := tx.Exec("UPDATE aipb_run SET last_at = $2 WHERE id = $1", id, at); err != nil {
 			return 0, err
 		}
-	} else if _, err := tx.Exec("UPDATE aipb_run SET version = GREATEST(version, $2) WHERE id = $1", id, version); err != nil {
-		return 0, err
 	}
 	return count + len(fresh), tx.Commit()
 }
@@ -369,8 +367,8 @@ func (s *SQLStore) Run(id string) (Run, error) {
 	return r, err
 }
 
-func (s *SQLStore) Runs(playbook string) ([]Run, error) {
-	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1) ORDER BY r.started_at DESC, r.id", playbook)
+func (s *SQLStore) Runs(playbook string, limit int) ([]Run, error) {
+	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1) ORDER BY r.started_at DESC, r.id LIMIT CASE WHEN $2 > 0 THEN $2 END", playbook, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -405,6 +403,34 @@ func (s *SQLStore) RunEvents(id string) ([]RunEvent, error) {
 			return nil, err
 		}
 		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// EventsOfRuns reads the events of the runs in one query.
+func (s *SQLStore) EventsOfRuns(ids []string) (map[string][]RunEvent, error) {
+	out := map[string][]RunEvent{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	marks := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		marks[i], args[i] = "$"+strconv.Itoa(i+1), id
+		out[id] = []RunEvent{}
+	}
+	rows, err := s.db.Query("SELECT run, "+runEventColumns+" FROM aipb_run_event WHERE run IN ("+strings.Join(marks, ", ")+") ORDER BY run, seq", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var e RunEvent
+		if err := rows.Scan(&id, &e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], e)
 	}
 	return out, rows.Err()
 }

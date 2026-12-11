@@ -199,7 +199,7 @@
     function timeline(events) {
         const list = Array.isArray(events) ? events : [];
         return list.filter((e) => e && typeof e === "object" && !QUIET_EVENTS[str(e.ev)]).sort((a, b) => Number(b.seq) - Number(a.seq)).map((e) => ({
-            seq: Number(e.seq), when: when(e.ts) || str(e.t), ev: str(e.ev), step: str(e.step), by: str(e.by), as: str(e.as),
+            seq: Number(e.seq), when: when(e.ts) || str(e.t), ev: str(e.ev), step: str(e.step), by: str(e.by), as: str(e.as), sent: str(e.sent_by),
             text: str(e.proof || e.why || e.value || "")}));
     }
 
@@ -236,6 +236,7 @@
             h("h2", {key: "th", style: S.h2}, "Timeline, newest first"),
             timeline(d.events).length ? timeline(d.events).map((e) => h("div", {key: "e" + e.seq, style: S.box},
                 h("span", {style: S.muted}, `${e.when} · `), h("strong", {}, e.ev), e.step ? ` step ${e.step}` : "", h("span", {style: S.muted}, e.by ? ` · ${e.by}${e.as ? " as " + e.as : ""}` : ""),
+                e.sent ? h("span", {style: S.muted}, ` · sent by ${o.account(e.sent)}`) : null,
                 e.text ? h("div", {}, e.text) : null)) : Note(h, "No event yet."),
         ]);
     }

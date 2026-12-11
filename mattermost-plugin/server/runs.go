@@ -3,8 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // A run is one execution of an agreed plan (design.md, Decision 14). In this slice the local journal of the tool stays the
@@ -30,6 +32,9 @@ type RunEvent struct {
 	Why   string  `json:"why"`
 	What  string  `json:"what"`
 	How   string  `json:"how"`
+	// SentBy is the account that posted the line; the server sets it, a body never does, and it is not part of what makes two
+	// lines the same.
+	SentBy string `json:"sent_by"`
 }
 
 // Run is the head of a run: where it runs and who started it. Version is the newest version of the playbook a batch of its
@@ -74,9 +79,9 @@ const (
 	maxRunIDLength = 64
 )
 
-// knownEvents are the lines a playbook's journal holds.
-var knownEvents = map[string]bool{"approve": true, "start": true, "done": true, "fail": true, "rolled-back": true, "stop": true,
-	"notified": true, "thread": true, "go": true, "take": true, "decide": true, "autorun-draft": true}
+// evShape is what a journal line's ev looks like. The plugin does not list the ev values of the tool: a line it does not know is
+// kept as it is and the fold passes it by, so a newer tool never stalls the mirror.
+var evShape = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 // validRunID: a lower-case id the tool makes once per execution.
 func validRunID(id string) bool {
@@ -92,10 +97,11 @@ func validRunID(id string) bool {
 	return true
 }
 
-// badEvent says what is wrong with one event; "" when it is fine.
+// badEvent says what is wrong with one event; "" when it is fine. Lengths count characters, as the tool's cut does; a control
+// character other than a line feed or a tab is refused (PostgreSQL refuses a NUL in text, and the rest is noise).
 func badEvent(e RunEvent) string {
-	if !knownEvents[e.Ev] {
-		return "unknown ev " + strconv.Quote(clip(e.Ev, 40))
+	if !evShape.MatchString(e.Ev) {
+		return "the ev is not a word: " + strconv.Quote(clip(e.Ev, 40))
 	}
 	if e.Seq < 0 {
 		return "negative seq"
@@ -105,14 +111,29 @@ func badEvent(e RunEvent) string {
 	}
 	for name, v := range map[string]string{"t": e.T, "step": e.Step, "by": e.By, "sid": e.SID, "sha": e.SHA, "sfp": e.SFP, "via": e.Via,
 		"as": e.As, "value": e.Value, "what": e.What, "how": e.How} {
-		if len(v) > maxRunField {
+		if utf8.RuneCountInString(v) > maxRunField {
 			return name + " is too long"
 		}
+		if hasControl(v) {
+			return name + " has a control character"
+		}
 	}
-	if len(e.Proof) > maxRunLong || len(e.Why) > maxRunLong {
+	if utf8.RuneCountInString(e.Proof) > maxRunLong || utf8.RuneCountInString(e.Why) > maxRunLong {
 		return "proof or why is too long"
 	}
+	if hasControl(e.Proof) || hasControl(e.Why) {
+		return "proof or why has a control character"
+	}
 	return ""
+}
+
+func hasControl(s string) bool {
+	for _, r := range s {
+		if (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f {
+			return true
+		}
+	}
+	return false
 }
 
 func clip(s string, n int) string {
@@ -142,6 +163,16 @@ type Fold struct {
 	Status    string             `json:"status"`
 	Decided   map[string]string  `json:"decided"`
 	Holder    map[string]Holder  `json:"holder"`
+	// Marked is who made, and when, the line that set each step's mark as the fold counted it; a line the fold passed by is not
+	// here. It is a reading of this port only (the tool's fold keeps no such thing), so the vectors do not hold it.
+	Marked map[string]Mark `json:"-"`
+}
+
+// Mark is the line that set a step's mark.
+type Mark struct {
+	By string
+	TS float64
+	Ev string
 }
 
 func anyStr(v any) string {
@@ -182,7 +213,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 	byNum := map[string]Step{}
 	fps := map[string]string{}
 	f := Fold{Marks: map[string]string{}, Rounds: map[string]int{}, Why: map[string]string{}, Started: map[string]float64{},
-		Decided: map[string]string{}, Holder: map[string]Holder{}}
+		Decided: map[string]string{}, Holder: map[string]Holder{}, Marked: map[string]Mark{}}
 	for _, s := range steps {
 		n := StepNum(s)
 		byNum[n] = s
@@ -225,6 +256,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 				if listed && isIn(f.Marks[n], "run", "rollback") {
 					f.Holder[n] = Holder{By: r.By, As: r.As}
 					f.Started[n] = r.TS
+					f.Marked[n] = Mark{By: r.By, TS: r.TS, Ev: ev}
 				}
 				continue
 			}
@@ -271,6 +303,9 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 				default:
 					f.Marks[n] = "stop"
 				}
+			}
+			if isIn(ev, "start", "done", "stop", "rolled-back", "decide", "fail") {
+				f.Marked[n] = Mark{By: r.By, TS: r.TS, Ev: ev}
 			}
 		}
 	}
@@ -368,19 +403,13 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 	}
 	f := FoldRun(steps, recs, digest)
 	d := RunDetail{RunView: RunView{Run: r, Status: f.Status}, Steps: []StepState{}, Events: evs}
-	last := map[string]RunEvent{} // the last event that marked each step, for who and when
-	for _, e := range evs {
-		if isIn(e.Ev, "start", "done", "fail", "stop", "rolled-back", "decide", "take") {
-			last[e.Step] = e
-		}
-	}
 	for _, s := range steps {
 		n := StepNum(s)
 		what, _ := s["what"].(string)
 		who, _ := s["who"].(string)
 		st := StepState{Num: n, What: what, Who: who, Mark: f.Marks[n], Why: f.Why[n], Round: f.Rounds[n]}
-		if e, ok := last[n]; ok && f.Marks[n] != "wait" && f.Marks[n] != "off" {
-			st.By, st.At = e.By, e.TS
+		if m, ok := f.Marked[n]; ok && f.Marks[n] != "wait" && f.Marks[n] != "off" {
+			st.By, st.At = m.By, m.TS
 		}
 		if h, ok := f.Holder[n]; ok && f.Marks[n] == "run" && h.By != "" {
 			st.By = h.By
@@ -394,7 +423,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 	case "stopped":
 		d.State = "stopped"
 		for n, m := range f.Marks {
-			if m == "stop" && last[n].Ev == "fail" {
+			if m == "stop" && f.Marked[n].Ev == "fail" {
 				d.State = "failed"
 			}
 		}
@@ -436,8 +465,8 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 			since := float64(r.StartedAt)
 			after, _ := cur["after"].([]any)
 			for _, a := range after {
-				if e, ok := last[anyStr(a)]; ok && e.TS > since && isIn(e.Ev, "done", "decide") {
-					since = e.TS
+				if m, ok := f.Marked[anyStr(a)]; ok && m.TS > since && isIn(m.Ev, "done", "decide") {
+					since = m.TS
 				}
 			}
 			d.WaitingSince = since

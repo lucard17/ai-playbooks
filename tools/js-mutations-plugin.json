@@ -400,5 +400,17 @@
   "old": "e.text ? h(\"div\", {}, e.text) : null)) : Note(h, \"No event yet.\"),",
   "new": "null)) : Note(h, \"No event yet.\"),",
   "why": "the proof of an event is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "sent: str(e.sent_by),",
+  "new": "sent: \"\",",
+  "why": "who sent a line is not read"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "e.sent ? h(\"span\", {style: S.muted}, ` · sent by ${o.account(e.sent)}`) : null,",
+  "new": "null,",
+  "why": "who sent a line is not shown"
  }
 ]

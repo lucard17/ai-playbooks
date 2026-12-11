@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS aipb_run_event (
 	how       TEXT             NOT NULL,
 	PRIMARY KEY (run, seq)
 );`},
+	{Version: 5, SQL: `
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS sent_by TEXT NOT NULL DEFAULT '';`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

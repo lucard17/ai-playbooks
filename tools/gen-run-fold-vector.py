@@ -20,6 +20,46 @@ VEC = os.path.join(HERE, "..", "tests", "vectors")
 PLANS = {x["name"]: x["text"] for x in json.load(open(os.path.join(VEC, "plan-parse.json"), encoding="utf-8"))}
 TABLE, BLOCKS, BRANCH = PLANS["table"], PLANS["blocks"], PLANS["blocks-if-else-branches"]
 A1, A2 = "a1" * 32, "a2" * 32
+LOOP = PLANS["blocks-loop-confirm"]
+NESTED = """# Plan: t
+Goal: g
+
+```plan
+if outer: `a` exits 0
+  who: ops
+  then
+    if inner: `b` exits 0
+      who: ops
+      then
+        step deep
+          who: ops
+          ensure 1
+          else stop
+      otherwise
+        step mid
+          who: ops
+          ensure 2
+          else stop
+  otherwise
+    step shallow
+      who: ops
+      ensure 3
+      else stop
+
+step last
+  who: ops
+  after: outer
+  ensure 4
+  else stop
+```
+"""
+FIX2 = """# Plan: t
+Goal: g
+
+| # | Step | Who | After | Done when | If not |
+|---|------|-----|-------|-----------|--------|
+| 1 | try | ops | | ok | fix 2: again |
+"""
 
 
 def ev(kind, step="", **kw):
@@ -83,6 +123,25 @@ CASES = [
     case("blocks-recovery-step-is-off-until-sent-to", BLOCKS, seq([ev("start", "preflight")])),
     case("blocks-otherwise-branch", BRANCH, seq([ev("decide", "ok", value="no", proof="red"), ev("start", "n"), ev("fail", "n", why="x")])),
     case("blocks-then-branch-skips-otherwise", BRANCH, seq([ev("decide", "ok", value="yes", proof="green"), ev("start", "y"), ev("done", "y", proof="done")])),
+    case("loop-steps-run-one-by-one", LOOP, seq([ev("start", "restart[1]"), ev("done", "restart[1]", proof="r1"), ev("start", "verify[1]"),
+                                                  ev("done", "verify[1]", proof="v1"), ev("start", "restart[2]"), ev("fail", "restart[2]", why="x")])),
+    case("loop-fix-round-on-one-iteration", LOOP, seq([ev("start", "restart[3]"), ev("done", "restart[3]", proof="r"), ev("start", "verify[3]"),
+                                                       ev("fail", "verify[3]", why="a"), ev("fail", "verify[3]", why="b")])),
+    case("nested-if-no-skips-the-inner-and-its-bodies", NESTED, seq([ev("decide", "outer", value="no", proof="red")])),
+    case("nested-if-yes-then-no", NESTED, seq([ev("decide", "outer", value="yes", proof="green"), ev("decide", "inner", value="no", proof="red")])),
+    case("nested-if-yes-then-yes", NESTED, seq([ev("decide", "outer", value="yes", proof="g"), ev("decide", "inner", value="yes", proof="g"),
+                                                ev("start", "deep"), ev("done", "deep", proof="d")])),
+    case("fix-limit-two-waits-twice-then-stops", FIX2, seq([ev("start", 1), ev("fail", 1, why="a"), ev("start", 1), ev("fail", 1, why="b")])),
+    case("fix-limit-two-stops-on-the-third-failure", FIX2, seq([ev("start", 1), ev("fail", 1, why="a"), ev("start", 1), ev("fail", 1, why="b"),
+                                                                ev("start", 1), ev("fail", 1, why="c")])),
+    case("stop-by-a-non-holder-of-a-listed-step-is-passed-by", TABLE, seq([ev("start", 1), ev("done", 1, proof="a"), ev("start", 2), ev("done", 2, proof="b"),
+                                                                          ev("start", 3, by="x", **{"as": "ops"}), ev("stop", 3, by="y", why="no", **{"as": "builder"})])),
+    case("stop-by-the-holder-of-a-listed-step", TABLE, seq([ev("start", 1), ev("done", 1, proof="a"), ev("start", 2), ev("done", 2, proof="b"),
+                                                           ev("start", 3, by="x", **{"as": "ops"}), ev("stop", 3, by="x", why="no", **{"as": "ops"})])),
+    case("take-during-rollback-moves-the-holder", TABLE, seq([ev("start", 1), ev("done", 1, proof="a"), ev("start", 2), ev("done", 2, proof="b"),
+                                                              ev("start", 3, by="x", **{"as": "ops"}), ev("fail", 3, by="x", why="bad", **{"as": "ops"}),
+                                                              ev("take", 3, by="y", **{"as": "builder"}), ev("rolled-back", 3, by="x", why="x says", **{"as": "ops"}),
+                                                              ev("rolled-back", 3, by="y", why="y says", **{"as": "builder"})])),
 ]
 
 

@@ -349,6 +349,8 @@ test("the timeline is newest first, with proofs, and leaves the tool's own lines
     assert.deepStrictEqual([t[1].text, t[2].text, t[3].text, t[0].text], ["red", "built", "", "yes"]);
     assert.strictEqual(t[1].as, "ops");
     assert.deepStrictEqual(lib.timeline(null), []);
+    assert.strictEqual(lib.timeline([{seq: 1, ev: "done", sent_by: "u1"}])[0].sent, "u1");
+    assert.strictEqual(lib.timeline([{seq: 1, ev: "done"}])[0].sent, "");
     assert.strictEqual(lib.timeline([{seq: 1, ev: "done", t: "2026-12-01T10:00:00+0000"}])[0].when, "2026-12-01T10:00:00+0000");
 });
 
@@ -381,7 +383,7 @@ test("the list of runs has a row for each run, its link and no button that decid
 const DETAIL = Object.assign({}, RUN, {state: "failed", steps: [
     {num: "1", what: "build", who: "alice", mark: "done", by: "alice-session", at: 1796000010, why: "built ok"},
     {num: "2", what: "ship it", who: "bob", mark: "stop", by: "bob-session", at: 1796000020, why: "failed → recovery x: red", round: 1}],
-    events: [{seq: 0, ev: "start", step: "1", by: "alice-session", ts: 1796000000}, {seq: 1, ev: "done", step: "1", by: "alice-session", ts: 1796000400, proof: "tests are green"}]});
+    events: [{seq: 0, ev: "start", step: "1", by: "alice-session", ts: 1796000000, sent_by: "u7"}, {seq: 2, ev: "a-newer-word", step: "1", by: "x", ts: 1796000500}, {seq: 1, ev: "done", step: "1", by: "alice-session", ts: 1796000400, proof: "tests are green"}]});
 
 test("a run page shows the steps with mark, who, when and proof, and the timeline", () => {
     const back = [];
@@ -389,7 +391,7 @@ test("a run page shows the steps with mark, who, when and proof, and the timelin
     const all = texts(view).join("|");
     for (const want of ["Run of ", "delivery", "name-of-u1", "version 2", "failed", "✅", "⛔", "Step 1", "build", "built ok", "marked by alice-session",
         "failed → recovery x: red", "fix rounds 1", "Timeline, newest first", "done", "start", "step 2: ship it",
-        "tests are green", lib.when(1796000400) + " · ", "marked by alice-session · " + lib.when(1796000010)]) {
+        "sent by name-of-u7", "a-newer-word", "tests are green", lib.when(1796000400) + " · ", "marked by alice-session · " + lib.when(1796000010)]) {
         assert.ok(all.includes(want), want + " in " + all);
     }
     const links = [];

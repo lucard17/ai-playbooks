@@ -811,8 +811,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if m == \"stop\" && last[n].Ev == \"fail\" {",
-  "new": "if false && m == \"stop\" && last[n].Ev == \"fail\" {",
+  "old": "if m == \"stop\" && f.Marked[n].Ev == \"fail\" {",
+  "new": "if false && m == \"stop\" && f.Marked[n].Ev == \"fail\" {",
   "why": "a failed step is told as stopped"
  },
  {
@@ -835,9 +835,9 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if !knownEvents[e.Ev] {",
+  "old": "if !evShape.MatchString(e.Ev) {",
   "new": "if false {",
-  "why": "an unknown ev is taken"
+  "why": "an ev that is no word is taken"
  },
  {
   "file": "mattermost-plugin/server/runs.go",
@@ -847,20 +847,20 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if len(v) > maxRunField {",
-  "new": "if false && len(v) > maxRunField {",
+  "old": "if utf8.RuneCountInString(v) > maxRunField {",
+  "new": "if false && utf8.RuneCountInString(v) > maxRunField {",
   "why": "a long short field is taken"
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if len(e.Proof) > maxRunLong || len(e.Why) > maxRunLong {",
-  "new": "if len(e.Proof) > maxRunLong {",
+  "old": "if utf8.RuneCountInString(e.Proof) > maxRunLong || utf8.RuneCountInString(e.Why) > maxRunLong {",
+  "new": "if utf8.RuneCountInString(e.Proof) > maxRunLong {",
   "why": "a long reason is taken"
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if len(e.Proof) > maxRunLong || len(e.Why) > maxRunLong {",
-  "new": "if len(e.Why) > maxRunLong {",
+  "old": "if utf8.RuneCountInString(e.Proof) > maxRunLong || utf8.RuneCountInString(e.Why) > maxRunLong {",
+  "new": "if utf8.RuneCountInString(e.Why) > maxRunLong {",
   "why": "a long proof is taken"
  },
  {
@@ -955,7 +955,7 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if stored[e.Seq] != e {",
+  "old": "if !sameLine(stored[e.Seq], e) {",
   "new": "if false {",
   "why": "other content under a taken seq is stored as a no-op"
  },
@@ -979,9 +979,9 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if version > run.Version {",
-  "new": "if true {",
-  "why": "a run goes back to an earlier version"
+  "old": "\tif !exists {\n\t\trun.Version = version",
+  "new": "\tif true {\n\t\trun.Version = version",
+  "why": "a later batch moves the run to another version"
  },
  {
   "file": "mattermost-plugin/server/store.go",
@@ -1012,5 +1012,119 @@
   "old": "if playbook == \"\" || r.Playbook == playbook {",
   "new": "if true {",
   "why": "the runs of every playbook are listed under one"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if utf8.RuneCountInString(v) > maxRunField {",
+  "new": "if len(v) > maxRunField {",
+  "why": "a short field is measured in bytes, not characters"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if utf8.RuneCountInString(e.Proof) > maxRunLong || utf8.RuneCountInString(e.Why) > maxRunLong {",
+  "new": "if len(e.Proof) > maxRunLong || len(e.Why) > maxRunLong {",
+  "why": "a proof is measured in bytes, not characters"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if hasControl(v) {",
+  "new": "if false {",
+  "why": "a control character in a short field is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if hasControl(e.Proof) || hasControl(e.Why) {",
+  "new": "if hasControl(e.Proof) {",
+  "why": "a control character in a reason is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if hasControl(e.Proof) || hasControl(e.Why) {",
+  "new": "if hasControl(e.Why) {",
+  "why": "a control character in a proof is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if (r < 0x20 && r != '\\n' && r != '\\t') || r == 0x7f {",
+  "new": "if (r < 0x20 && r != '\\t') || r == 0x7f {",
+  "why": "a line feed is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if (r < 0x20 && r != '\\n' && r != '\\t') || r == 0x7f {",
+  "new": "if (r < 0x20 && r != '\\n') || r == 0x7f {",
+  "why": "a tab is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if (r < 0x20 && r != '\\n' && r != '\\t') || r == 0x7f {",
+  "new": "if r < 0x20 && r != '\\n' && r != '\\t' {",
+  "why": "a delete character is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if (r < 0x20 && r != '\\n' && r != '\\t') || r == 0x7f {",
+  "new": "if (r < 0x1f && r != '\\n' && r != '\\t') || r == 0x7f {",
+  "why": "the last control character is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "`^[a-z][a-z0-9-]{0,31}$`",
+  "new": "`^[a-z][a-z0-9-]{0,63}$`",
+  "why": "an ev of any length is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "`^[a-z][a-z0-9-]{0,31}$`",
+  "new": "`^[a-z][a-z0-9-]{0,31}$|^$`",
+  "why": "an empty ev is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\") {",
+  "new": "if true {",
+  "why": "a line the fold does not count says who marked a step"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\") {",
+  "new": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\") {",
+  "why": "who failed a step is not kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\t\t\tf.Marked[n] = Mark{By: r.By, TS: r.TS, Ev: ev}\n\t\t\t\t}\n\t\t\t\tcontinue",
+  "new": "\t\t\t\t}\n\t\t\t\tcontinue",
+  "why": "who took a step over is not kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if m, ok := f.Marked[n]; ok && f.Marks[n] != \"wait\" && f.Marks[n] != \"off\" {",
+  "new": "if m, ok := f.Marked[n]; ok {",
+  "why": "a step that waits again keeps its earlier marker"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "for i := range fresh {\n\t\tfresh[i].SentBy = by\n\t}",
+  "new": "",
+  "why": "the account that sent a line is not kept"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "a.SentBy, b.SentBy = \"\", \"\"",
+  "new": "",
+  "why": "another account that sends a line again is refused as a conflict"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "p.store.Runs(playbook, maxRunList)",
+  "new": "p.store.Runs(playbook, 0)",
+  "why": "the list of runs is cut after it is read"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "evs, err := p.store.EventsOfRuns(ids) // one read for the whole list",
+  "new": "evs, err := map[string][]RunEvent{}, error(nil)",
+  "why": "the list of runs is read without their events"
  }
 ]

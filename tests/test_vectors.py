@@ -48,7 +48,7 @@ class RunFold(unittest.TestCase):
     def test_vectors(self):
         with open(os.path.join(ROOT, "tests", "vectors", "run-fold.json"), encoding="utf-8") as f:
             vectors = json.load(f)
-        self.assertGreaterEqual(len(vectors), 20)
+        self.assertGreaterEqual(len(vectors), 30)
         self.assertGreaterEqual(len({v["fold"]["status"] for v in vectors}), 5)
         for v in vectors:
             plan, errors = plan_format.parse(v["text"])

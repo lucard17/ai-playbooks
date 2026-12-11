@@ -139,35 +139,32 @@ func (rr *runReader) agreed(name string, n int) string {
 	return ""
 }
 
-func (rr *runReader) detail(run Run) (RunDetail, error) {
-	evs, err := rr.p.store.RunEvents(run.ID)
-	if err != nil {
-		return RunDetail{}, err
-	}
+func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	rp := rr.plan(run.Playbook, run.Version)
-	return derive(run, rp.steps, evs, rp.digest, rr.agreed(run.Playbook, run.Version)), nil
+	return derive(run, rp.steps, evs, rp.digest, rr.agreed(run.Playbook, run.Version))
 }
 
 const maxRunList = 500
 
 func (p *Plugin) writeRuns(w http.ResponseWriter, playbook string) {
-	runs, err := p.store.Runs(playbook)
+	runs, err := p.store.Runs(playbook, maxRunList)
 	if err != nil {
 		storeErr(w, err)
 		return
 	}
-	if len(runs) > maxRunList {
-		runs = runs[:maxRunList]
+	ids := make([]string, len(runs))
+	for i, r := range runs {
+		ids[i] = r.ID
+	}
+	evs, err := p.store.EventsOfRuns(ids) // one read for the whole list
+	if err != nil {
+		storeErr(w, err)
+		return
 	}
 	rr := p.newRunReader()
 	out := make([]RunView, 0, len(runs))
 	for _, run := range runs {
-		d, err := rr.detail(run)
-		if err != nil {
-			storeErr(w, err)
-			return
-		}
-		out = append(out, d.RunView)
+		out = append(out, rr.detail(run, evs[run.ID]).RunView)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -194,10 +191,10 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	d, err := p.newRunReader().detail(run)
+	evs, err := p.store.RunEvents(id)
 	if err != nil {
 		storeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d)
+	writeJSON(w, http.StatusOK, p.newRunReader().detail(run, evs))
 }

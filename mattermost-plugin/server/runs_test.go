@@ -16,7 +16,7 @@ import (
 func TestRunFoldVectors(t *testing.T) {
 	raw, err := os.ReadFile("../../tests/vectors/run-fold.json")
 	if err != nil {
-		t.Skip("the vectors are not mounted: " + err.Error())
+		t.Fatalf("the vectors are not mounted (they are the parity guard): %v", err)
 	}
 	var vectors []struct {
 		Name       string     `json:"name"`
@@ -28,7 +28,7 @@ func TestRunFoldVectors(t *testing.T) {
 	if err := json.Unmarshal(raw, &vectors); err != nil {
 		t.Fatal(err)
 	}
-	if len(vectors) < 20 {
+	if len(vectors) < 30 {
 		t.Fatalf("%d vectors", len(vectors))
 	}
 	statuses := map[string]bool{}
@@ -38,6 +38,7 @@ func TestRunFoldVectors(t *testing.T) {
 			t.Fatalf("%s: %v", v.Name, errs)
 		}
 		got := FoldRun(plan.Steps, v.Events, v.CurrentSHA)
+		got.Marked = nil // a reading of this port only: the tool's fold has no such thing
 		statuses[got.Status] = true
 		if !reflect.DeepEqual(got, v.Fold) {
 			t.Errorf("%s:\n got %+v\nwant %+v", v.Name, got, v.Fold)
@@ -78,7 +79,11 @@ func runStoreContract(t *testing.T, s Store) {
 		t.Fatalf("overlap: %d %v", next, err)
 	}
 	got, _ := s.RunEvents("run-0001")
-	if len(got) != 5 || !reflect.DeepEqual(got, evs(0, 5)) {
+	want := evs(0, 5)
+	for i := range want {
+		want[i].SentBy = map[bool]string{true: "u1", false: "u2"}[i < 3] // the account that sent each line first
+	}
+	if len(got) != 5 || !reflect.DeepEqual(got, want) {
 		t.Fatalf("stored %+v", got)
 	}
 	r, _ := s.Run("run-0001")
@@ -112,27 +117,34 @@ func runStoreContract(t *testing.T, s Store) {
 	if _, err = s.AddRunEvents("other", "run-0001", 1, "u1", 400, evs(5, 1)); err != ErrRunOther {
 		t.Fatalf("another playbook: %v", err)
 	}
-	// the version only goes up
+	// the version is the one the run began on: a batch that names another is taken and does not move it
 	if _, err = s.AddRunEvents("pb", "run-0001", 3, "u1", 500, evs(5, 1)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.AddRunEvents("pb", "run-0001", 2, "u1", 600, evs(6, 1)); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ = s.Run("run-0001"); r.Version != 3 || r.Events != 7 || r.LastAt != 600 {
+	if r, _ = s.Run("run-0001"); r.Version != 1 || r.Events != 7 || r.LastAt != 600 {
 		t.Fatalf("head %+v", r)
 	}
 	// lists: newest first, by playbook
 	_, _ = s.AddRunEvents("pb", "run-0002", 1, "u1", 700, evs(0, 1))
 	_, _ = s.AddRunEvents("pb2", "run-0003", 1, "u1", 650, evs(0, 1))
-	all, _ := s.Runs("")
+	all, _ := s.Runs("", 0)
 	if len(all) != 3 || all[0].ID != "run-0002" || all[1].ID != "run-0003" || all[2].ID != "run-0001" {
 		t.Fatalf("all: %+v", all)
 	}
-	if one, _ := s.Runs("pb"); len(one) != 2 || one[0].ID != "run-0002" {
+	if one, _ := s.Runs("pb", 0); len(one) != 2 || one[0].ID != "run-0002" {
 		t.Fatalf("pb: %+v", one)
 	}
-	if none, err := s.Runs("nobody"); err != nil || none == nil || len(none) != 0 {
+	if two, _ := s.Runs("", 2); len(two) != 2 || two[0].ID != "run-0002" || two[1].ID != "run-0003" {
+		t.Fatalf("limit 2: %+v", two)
+	}
+	byRun, err := s.EventsOfRuns([]string{"run-0001", "run-0003", "run-9999"})
+	if err != nil || len(byRun["run-0001"]) != 7 || len(byRun["run-0003"]) != 1 || len(byRun["run-9999"]) != 0 || byRun["run-0001"][6].Seq != 6 {
+		t.Fatalf("events of runs: %v %v", byRun, err)
+	}
+	if none, err := s.Runs("nobody", 0); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("a playbook without runs: %v %v", none, err)
 	}
 	if _, err := s.RunEvents("run-9999"); err != ErrNotFound {
@@ -259,27 +271,42 @@ func TestRunEventsAreChecked(t *testing.T) {
 		events  []map[string]any
 		want    int
 	}{
-		"short run id":             {"abc", 1, []map[string]any{ok}, 400},
-		"upper-case run id":        {"RUN-0001", 1, []map[string]any{ok}, 400},
-		"run id with a slash":      {"run%2F0001", 1, []map[string]any{ok}, 400},
-		"leading dash run id":      {"-run00001", 1, []map[string]any{ok}, 400},
-		"a 65 character run id":    {strings.Repeat("a", 65), 1, []map[string]any{ok}, 400},
-		"a 64 character run id":    {strings.Repeat("a", 64), 1, []map[string]any{ok}, 200},
-		"a long reason":            {"run-0001", 1, []map[string]any{ev(0, "fail", "1", "why", long)}, 400},
-		"a time in the far future": {"run-0001", 1, []map[string]any{func() map[string]any { e := ev(0, "start", "1"); e["ts"] = 1e12; return e }()}, 400},
-		"a negative time":          {"run-0001", 1, []map[string]any{func() map[string]any { e := ev(0, "start", "1"); e["ts"] = -1; return e }()}, 400},
-		"version 0":                {"run-0001", 0, []map[string]any{ok}, 400},
-		"a version not published":  {"run-0001", 2, []map[string]any{ok}, 400},
-		"no events":                {"run-0001", 1, nil, 400},
-		"unknown ev":               {"run-0001", 1, []map[string]any{ev(0, "delete", "1")}, 400},
-		"negative seq":             {"run-0001", 1, []map[string]any{ev(-1, "start", "1")}, 400},
-		"a gap inside the batch":   {"run-0001", 1, []map[string]any{ev(0, "start", "1"), ev(2, "done", "1")}, 400},
-		"a long proof":             {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long)}, 400},
-		"a long actor":             {"run-0001", 1, []map[string]any{ev(0, "done", "1", "by", strings.Repeat("x", maxRunField+1))}, 400},
-		"a proof at the limit":     {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long[:maxRunLong])}, 200},
-		"the first seq is not 0":   {"run-0002", 1, []map[string]any{ev(3, "start", "1")}, 409},
-		"a batch of 501 events":    {"run-0003", 1, many(501), 400},
-		"a batch of 500 events":    {"run-0003", 1, many(500), 200},
+		"short run id":                    {"abc", 1, []map[string]any{ok}, 400},
+		"upper-case run id":               {"RUN-0001", 1, []map[string]any{ok}, 400},
+		"run id with a slash":             {"run%2F0001", 1, []map[string]any{ok}, 400},
+		"leading dash run id":             {"-run00001", 1, []map[string]any{ok}, 400},
+		"a 65 character run id":           {strings.Repeat("a", 65), 1, []map[string]any{ok}, 400},
+		"a 64 character run id":           {strings.Repeat("a", 64), 1, []map[string]any{ok}, 200},
+		"a long reason":                   {"run-0001", 1, []map[string]any{ev(0, "fail", "1", "why", long)}, 400},
+		"a time in the far future":        {"run-0001", 1, []map[string]any{func() map[string]any { e := ev(0, "start", "1"); e["ts"] = 1e12; return e }()}, 400},
+		"a negative time":                 {"run-0001", 1, []map[string]any{func() map[string]any { e := ev(0, "start", "1"); e["ts"] = -1; return e }()}, 400},
+		"version 0":                       {"run-0001", 0, []map[string]any{ok}, 400},
+		"a version not published":         {"run-0001", 2, []map[string]any{ok}, 400},
+		"no events":                       {"run-0001", 1, nil, 400},
+		"an ev the tool may learn":        {"run-0007", 1, []map[string]any{ev(0, "delete", "1")}, 200},
+		"an ev that is no word":           {"run-0001", 1, []map[string]any{ev(0, "Bad Ev", "1")}, 400},
+		"an ev of 33 characters":          {"run-0001", 1, []map[string]any{ev(0, strings.Repeat("a", 33), "1")}, 400},
+		"a NUL in a proof":                {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", "a\x00b")}, 400},
+		"a NUL in an actor":               {"run-0001", 1, []map[string]any{ev(0, "done", "1", "by", "a\x00b")}, 400},
+		"an escape in a reason":           {"run-0001", 1, []map[string]any{ev(0, "fail", "1", "why", "a\x1bb")}, 400},
+		"a delete character":              {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", "a\x7fb")}, 400},
+		"the last control character":      {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", "a\x1fb")}, 400},
+		"the first printable character":   {"run-0011", 1, []map[string]any{ev(0, "done", "1", "proof", "a b")}, 200},
+		"an empty ev":                     {"run-0001", 1, []map[string]any{ev(0, "", "1")}, 400},
+		"a carriage return":               {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", "a\rb")}, 400},
+		"lines and tabs in a proof":       {"run-0008", 1, []map[string]any{ev(0, "done", "1", "proof", "a\nb\tc")}, 200},
+		"a 4000 character Cyrillic proof": {"run-0009", 1, []map[string]any{ev(0, "done", "1", "proof", strings.Repeat("ж", maxRunLong))}, 200},
+		"a 4001 character Cyrillic proof": {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", strings.Repeat("ж", maxRunLong+1))}, 400},
+		"a 200 character Cyrillic actor":  {"run-0010", 1, []map[string]any{ev(0, "done", "1", "by", strings.Repeat("ж", maxRunField))}, 200},
+		"a 201 character Cyrillic actor":  {"run-0001", 1, []map[string]any{ev(0, "done", "1", "by", strings.Repeat("ж", maxRunField+1))}, 400},
+		"negative seq":                    {"run-0001", 1, []map[string]any{ev(-1, "start", "1")}, 400},
+		"a gap inside the batch":          {"run-0001", 1, []map[string]any{ev(0, "start", "1"), ev(2, "done", "1")}, 400},
+		"a long proof":                    {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long)}, 400},
+		"a long actor":                    {"run-0001", 1, []map[string]any{ev(0, "done", "1", "by", strings.Repeat("x", maxRunField+1))}, 400},
+		"a proof at the limit":            {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long[:maxRunLong])}, 200},
+		"the first seq is not 0":          {"run-0002", 1, []map[string]any{ev(3, "start", "1")}, 409},
+		"a batch of 501 events":           {"run-0003", 1, many(501), 400},
+		"a batch of 500 events":           {"run-0003", 1, many(500), 200},
 	}
 	for name, c := range cases {
 		w := e.send("delivery", c.run, "alice", c.version, c.events...)
@@ -294,11 +321,11 @@ func TestRunEventsAreChecked(t *testing.T) {
 	}
 	// nothing was stored for a refused batch: only the runs of the accepted ones exist
 	got := map[string]bool{}
-	runs, _ := e.p.store.Runs("")
+	runs, _ := e.p.store.Runs("", 0)
 	for _, r := range runs {
 		got[r.ID] = true
 	}
-	want := map[string]bool{"run-0001": true, "run-0003": true, strings.Repeat("a", 64): true}
+	want := map[string]bool{"run-0001": true, "run-0003": true, "run-0007": true, "run-0008": true, "run-0009": true, "run-0010": true, "run-0011": true, strings.Repeat("a", 64): true}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("runs %v", got)
 	}
@@ -465,11 +492,15 @@ func TestARunOfAnEarlierVersionKeepsItsAgreement(t *testing.T) {
 	if m["status"] != "running" || steps[0].(map[string]any)["mark"] != "done" || m["version"] != float64(1) {
 		t.Fatalf("%v", m)
 	}
-	// the same run goes on under version 2: the version it reads against is the newest named
+	// the same run goes on after version 2 was shared: the run stays on the version it began on, and keeps its agreement
 	e.send("delivery", "run-old01", "alice", 2, ev(2, "start", "2", "sha", sha1))
 	m = decode(t, e.do("GET", "/api/v1/runs/run-old01", "bob", nil))
-	if m["version"] != float64(2) || m["status"] != "draft" { // version 2 has no agreement of its own
+	steps = m["steps"].([]any)
+	if m["version"] != float64(1) || m["status"] != "running" || steps[0].(map[string]any)["mark"] != "done" || steps[1].(map[string]any)["mark"] != "run" {
 		t.Fatalf("%v", m)
+	}
+	if len(m["events"].([]any)) != 3 {
+		t.Fatalf("the batch naming version 2 was refused: %v", m["events"])
 	}
 }
 
@@ -481,7 +512,7 @@ func TestRunEventsNeedAKnownAccountEvenForTheOwner(t *testing.T) {
 	if c := e.send("ghostly", "run-0001", "ghost", 1, ev(0, "notified", "")).Code; c != 403 {
 		t.Fatalf("an unknown account that owns the name: %d", c)
 	}
-	if runs, _ := e.p.store.Runs(""); len(runs) != 0 {
+	if runs, _ := e.p.store.Runs("", 0); len(runs) != 0 {
 		t.Fatalf("%d runs", len(runs))
 	}
 }
@@ -499,5 +530,130 @@ func TestAFullRunIsAnswered413(t *testing.T) {
 	}
 	if c := e.send("delivery", "run-0001", "alice", 1, ev(0, "notified", "")).Code; c == http.StatusRequestEntityTooLarge {
 		t.Fatalf("a resend into a full run is refused as too large: %d", c)
+	}
+}
+
+func TestAStepIsMarkedByTheLineTheFoldCounted(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	sha := e.digest("delivery", 1)
+	e.agree("delivery", 1)
+	// the condition-free steps: a second `done` after a done is counted (the last proof stands), but a `take` on a done step and a
+	// line of a stale agreement and another step text are passed by, and so is who they were
+	stale := ev(5, "done", "1", "sha", "other", "sfp", "stale", "by", "mallory", "proof", "old")
+	e.send("delivery", "run-who001", "alice", 1,
+		ev(0, "start", "1", "sha", sha, "by", "alice-session"),
+		ev(1, "start", "1", "sha", sha, "by", "second-starter"),
+		ev(2, "done", "1", "sha", sha, "by", "alice-session", "proof", "built"),
+		ev(3, "take", "1", "sha", sha, "by", "taker"),
+		ev(4, "go", "1", "sha", sha, "by", "goer"),
+		stale)
+	m := decode(t, e.do("GET", "/api/v1/runs/run-who001", "bob", nil))
+	s1 := m["steps"].([]any)[0].(map[string]any)
+	if s1["by"] != "alice-session" || s1["at"] != float64(1020) || s1["why"] != "built" {
+		t.Fatalf("%v", s1)
+	}
+	// who has the step after it was started twice: the first start holds it
+	e.send("delivery", "run-who002", "alice", 1, ev(0, "start", "1", "sha", sha, "by", "first"), ev(1, "start", "1", "sha", sha, "by", "second"))
+	m = decode(t, e.do("GET", "/api/v1/runs/run-who002", "bob", nil))
+	if s := m["steps"].([]any)[0].(map[string]any); s["by"] != "first" || m["current_by"] != "first" {
+		t.Fatalf("%v", m)
+	}
+	// a failure is by the line that failed it, and the run is failed by it
+	e.send("delivery", "run-who003", "alice", 1, ev(0, "start", "1", "sha", sha, "by", "a"), ev(1, "fail", "1", "sha", sha, "by", "b", "why", "red"),
+		ev(2, "done", "1", "sha", "other", "sfp", "stale", "by", "mallory", "proof", "nope"))
+	m = decode(t, e.do("GET", "/api/v1/runs/run-who003", "bob", nil))
+	if s := m["steps"].([]any)[0].(map[string]any); s["by"] != "b" || m["state"] != "failed" {
+		t.Fatalf("%v", m)
+	}
+}
+
+func TestTheEventsAreSentByTheAccountThatPostedThem(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.send("delivery", "run-sent01", "alice", 1, ev(0, "notified", ""), ev(1, "notified", "", "sent_by", "mallory"))
+	e.send("delivery", "run-sent01", "bot-alice", 1, ev(1, "notified", ""), ev(2, "notified", ""))
+	m := decode(t, e.do("GET", "/api/v1/runs/run-sent01", "bob", nil))
+	var by []string
+	for _, x := range m["events"].([]any) {
+		by = append(by, x.(map[string]any)["sent_by"].(string))
+	}
+	if !reflect.DeepEqual(by, []string{"alice", "alice", "bot-alice"}) {
+		t.Fatalf("sent_by %v: the first account stands for a line sent again, and a body never names it", by)
+	}
+}
+
+func TestTheListIsCutInTheStoreAndReadsEventsOnce(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	for i := 0; i < 3; i++ {
+		e.send("delivery", "run-list-"+strconv.Itoa(i)+"-xx", "alice", 1, ev(0, "notified", ""))
+		e.p.store.(*MemoryStore).runs["run-list-"+strconv.Itoa(i)+"-xx"].StartedAt = int64(100 + i)
+	}
+	counting := &countingStore{Store: e.p.store}
+	e.p.store = counting
+	var all []map[string]any
+	_ = json.Unmarshal(e.do("GET", "/api/v1/runs", "bob", nil).Body.Bytes(), &all)
+	if len(all) != 3 || counting.listLimit != maxRunList || counting.eventReads != 0 || counting.bulkReads != 1 {
+		t.Fatalf("%d runs, limit %d, %d single reads, %d bulk reads", len(all), counting.listLimit, counting.eventReads, counting.bulkReads)
+	}
+}
+
+type countingStore struct {
+	Store
+	listLimit, eventReads, bulkReads int
+}
+
+func (c *countingStore) Runs(playbook string, limit int) ([]Run, error) {
+	c.listLimit = limit
+	return c.Store.Runs(playbook, limit)
+}
+func (c *countingStore) RunEvents(id string) ([]RunEvent, error) {
+	c.eventReads++
+	return c.Store.RunEvents(id)
+}
+func (c *countingStore) EventsOfRuns(ids []string) (map[string][]RunEvent, error) {
+	c.bulkReads++
+	return c.Store.EventsOfRuns(ids)
+}
+
+func TestARunIsReadAgainstTheAgreementOfItsOwnVersion(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.agree("delivery", 1)
+	v2 := strings.Replace(runPlan, "build", "build well", 1)
+	if w := e.share("delivery", "alice", v2, file("plan", "plan.md", v2)); w.Code != http.StatusCreated {
+		t.Fatalf("%d", w.Code)
+	}
+	e.agree("delivery", 2)
+	sha2 := e.digest("delivery", 2)
+	e.send("delivery", "run-onv2-01", "alice", 2, ev(0, "start", "1", "sha", sha2), ev(1, "done", "1", "sha", sha2, "proof", "p"))
+	m := decode(t, e.do("GET", "/api/v1/runs/run-onv2-01", "bob", nil))
+	if m["version"] != float64(2) || m["status"] != "running" || m["steps"].([]any)[0].(map[string]any)["mark"] != "done" {
+		t.Fatalf("a run on version 2 is read against the agreement of version 2: %v", m)
+	}
+}
+
+func TestTakeAndFixRoundsInTheMarkerOfAStep(t *testing.T) {
+	e := newEnv(t)
+	plan := strings.Replace(runPlan, "| 1 | build | alice |", "| 1 | build | alice, bob |", 1)
+	if w := e.share("listed", "alice", plan, file("plan", "plan.md", plan)); w.Code != http.StatusCreated {
+		t.Fatalf("%d", w.Code)
+	}
+	sha := e.digest("listed", 1)
+	e.agree("listed", 1)
+	e.send("listed", "run-take-01", "alice", 1, ev(0, "start", "1", "sha", sha, "by", "a", "as", "alice"), ev(1, "take", "1", "sha", sha, "by", "b", "as", "bob"))
+	m := decode(t, e.do("GET", "/api/v1/runs/run-take-01", "bob", nil))
+	s1 := m["steps"].([]any)[0].(map[string]any)
+	if s1["mark"] != "run" || s1["by"] != "b" || s1["at"] != float64(1010) || m["waiting_since"] != float64(1010) {
+		t.Fatalf("the step is the one who took it over, since then: %v %v", s1, m["waiting_since"])
+	}
+	// a step that failed into another round waits again and is nobody's
+	e.send("listed", "run-fix-001", "alice", 1, ev(0, "start", "1", "sha", sha, "by", "a", "as", "alice"), ev(1, "done", "1", "sha", sha, "by", "a", "as", "alice", "proof", "p"),
+		ev(2, "start", "2", "sha", sha, "by", "x"), ev(3, "fail", "2", "sha", sha, "by", "x", "why", "red"))
+	m = decode(t, e.do("GET", "/api/v1/runs/run-fix-001", "bob", nil))
+	s2 := m["steps"].([]any)[1].(map[string]any)
+	if s2["mark"] != "wait" || s2["by"] != nil || s2["round"] != float64(1) {
+		t.Fatalf("a step that waits again names nobody: %v", s2)
 	}
 }

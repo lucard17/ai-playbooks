@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "            st[\"failed_at\"] = 0\n            continue\n        reason",
-  "new": "            st[\"failed_at\"] = state.now()\n            continue\n        reason",
+  "old": "            st[\"failed_at\"], st[\"noted\"] = 0, \"\"\n            if not force:",
+  "new": "            st[\"failed_at\"], st[\"noted\"] = state.now(), \"\"\n            if not force:",
   "why": "a success starts a back-off"
  },
  {
@@ -121,7 +121,7 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "        plan_runs.mirror(config.load(), name)",
+  "old": "        plan_runs.mirror(plan_runs.remembered() or config.load(), name)",
   "new": "        pass",
   "why": "an append of a shared playbook is not mirrored"
  },
@@ -154,5 +154,89 @@
   "old": "        plan_runs.mirror(cfg, name, force=True)  # what",
   "new": "        pass  # what",
   "why": "watch does not send what the plugin has not taken"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "turns < (TURNS if force else 2)",
+  "new": "turns < TURNS",
+  "why": "an append sends many requests"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "turns < (TURNS if force else 2)",
+  "new": "turns < (TURNS if force else 1)",
+  "why": "an append that must recover from a gap cannot resend"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            if not force:\n                break",
+  "new": "            if False:\n                break",
+  "why": "an append sends every batch"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "timeout=TIMEOUT, grace=GRACE)",
+  "new": "timeout=TIMEOUT)",
+  "why": "the process of a mirror call gets the default grace"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        v = CONTROL.sub(\"\", v)",
+  "new": "        pass",
+  "why": "control characters are sent and refused for ever"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "CONTROL = re.compile(\"[\\x00-\\x08\\x0b-\\x1f\\x7f]\")",
+  "new": "CONTROL = re.compile(\"[\\x00-\\x08\\x0b-\\x1f]\")",
+  "why": "a delete character is sent"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "CONTROL = re.compile(\"[\\x00-\\x08\\x0b-\\x1f\\x7f]\")",
+  "new": "CONTROL = re.compile(\"[\\x00-\\x08\\x0b-\\x1e\\x7f]\")",
+  "why": "the last control character is sent"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "CONTROL = re.compile(\"[\\x00-\\x08\\x0b-\\x1f\\x7f]\")",
+  "new": "CONTROL = re.compile(\"[\\x00-\\x1f\\x7f]\")",
+  "why": "line feeds and tabs are taken out"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "plan_runs.mirror(plan_runs.remembered() or config.load(), name)",
+  "new": "plan_runs.mirror(config.load(), name)",
+  "why": "an append reads the configuration again"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        plan_runs.remember(None)",
+  "new": "        pass",
+  "why": "the configuration of a finished command is kept"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    plan_runs.remember(cfg)  # the mirror",
+  "new": "    pass  # the mirror",
+  "why": "the command does not hand its configuration over"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "if res.kind in (\"none\", \"old\") and st.get(\"noted\") == res.kind:",
+  "new": "if False:",
+  "why": "no ai-most is said at every attempt"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "st[\"failed_at\"], st[\"noted\"] = 0, \"\"",
+  "new": "st[\"failed_at\"] = 0",
+  "why": "no ai-most is not said again after the plugin was there"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "p = run(args, timeout=timeout + grace, text=body",
+  "new": "p = run(args, timeout=timeout + 10, text=body",
+  "why": "the grace of an api call is ignored"
  }
 ]

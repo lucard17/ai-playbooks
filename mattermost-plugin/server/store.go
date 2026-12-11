@@ -94,13 +94,15 @@ type Store interface {
 	Agreements(playbook string) ([]Agreement, error)
 	// AddRunEvents appends a batch of a run's events (consecutive seq) in one step. A run that does not exist is made, with
 	// `by` and `at` as its starter and time; a seq below the count stored must equal the stored event (else RunConflict, nothing
-	// is stored), the next seq is stored, one beyond it is RunGap. A run of another playbook is ErrRunOther. Version is kept
-	// as the highest named. Events are never changed or removed. Returns the next seq the run expects.
+	// is stored), the next seq is stored, one beyond it is RunGap. A run of another playbook is ErrRunOther. Version is the
+	// first batch's and never changes. Every new event carries `by` as the account that sent it. Events are never changed or removed. Returns the next seq the run expects.
 	AddRunEvents(playbook, run string, version int, by string, at int64, evs []RunEvent) (next int, err error)
 	// Run is the head of a run, or ErrNotFound.
 	Run(id string) (Run, error)
-	// Runs lists the runs of a playbook (all of them when the name is empty), newest first.
-	Runs(playbook string) ([]Run, error)
+	// Runs lists the runs of a playbook (all of them when the name is empty), newest first, at most limit of them (all when 0).
+	Runs(playbook string, limit int) ([]Run, error)
+	// EventsOfRuns lists the events of several runs at once, in seq order, keyed by run id.
+	EventsOfRuns(ids []string) (map[string][]RunEvent, error)
 	// RunEvents lists a run's events in seq order.
 	RunEvents(id string) ([]RunEvent, error)
 }
@@ -277,15 +279,24 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 	if !exists {
 		run = &Run{ID: id, Playbook: playbook, StartedAt: runStart(at, evs[0]), StartedBy: by}
 	}
-	if version > run.Version {
-		run.Version = version
+	if !exists {
+		run.Version = version // the version the run began on: a later batch naming another does not move it
 	}
 	if len(fresh) > 0 {
 		run.LastAt = at
 	}
 	m.runs[id] = run
+	for i := range fresh {
+		fresh[i].SentBy = by
+	}
 	m.runEvs[id] = append(stored[:len(stored):len(stored)], fresh...)
 	return len(m.runEvs[id]), nil
+}
+
+// sameLine: the lines are equal but for the account that sent them (a bot of the owner may send what the owner sent).
+func sameLine(a, b RunEvent) bool {
+	a.SentBy, b.SentBy = "", ""
+	return a == b
 }
 
 // planRunAppend decides a batch against the stored events: the events that are new, or the error. It is what both stores
@@ -295,7 +306,7 @@ func planRunAppend(stored, evs []RunEvent) (fresh []RunEvent, next int, err erro
 	for _, e := range evs {
 		switch {
 		case e.Seq < next && e.Seq < len(stored):
-			if stored[e.Seq] != e {
+			if !sameLine(stored[e.Seq], e) {
 				return nil, len(stored), RunConflict{Seq: e.Seq, Next: len(stored)}
 			}
 		case e.Seq == next:
@@ -323,7 +334,7 @@ func (m *MemoryStore) Run(id string) (Run, error) {
 	return out, nil
 }
 
-func (m *MemoryStore) Runs(playbook string) ([]Run, error) {
+func (m *MemoryStore) Runs(playbook string, limit int) ([]Run, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := []Run{}
@@ -335,6 +346,9 @@ func (m *MemoryStore) Runs(playbook string) ([]Run, error) {
 		}
 	}
 	sortRuns(out)
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
 	return out, nil
 }
 
@@ -364,4 +378,14 @@ func runStart(at int64, first RunEvent) int64 {
 		return t
 	}
 	return at
+}
+
+func (m *MemoryStore) EventsOfRuns(ids []string) (map[string][]RunEvent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string][]RunEvent{}
+	for _, id := range ids {
+		out[id] = append([]RunEvent{}, m.runEvs[id]...)
+	}
+	return out, nil
 }
