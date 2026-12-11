@@ -103,9 +103,9 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "rec[\"approvers\"] = list(plan.get(\"approvers\") or [])",
-  "new": "rec[\"approvers\"] = list(agree_view(name, plan, st).get(\"approvers\") or [])",
-  "why": "the record keeps the approvers that agreed, not the ones in force after it"
+  "old": "rec[\"approvers\"] = standing_approvers(name, plan, st, scope)",
+  "new": "rec[\"approvers\"] = list(plan.get(\"approvers\") or [])",
+  "why": "the record keeps the plan's approvers, not the standing ones"
  },
  {
   "file": "src/aipb/plan.py",

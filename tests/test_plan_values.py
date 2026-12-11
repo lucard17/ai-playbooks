@@ -548,6 +548,14 @@ class Approver(World):
         self.edit_values("HOST=host-b", "HOST=host-c")
         self.assertIn("alice may not agree", self.agree("alice"))
 
+    def test_a_concept_line_that_names_nobody_standing_does_not_replace_them(self):
+        self.agree("alice")
+        self.edit_concept("Goal: ${APP}", "Goal: ${APPROVER} moves ${APP}")
+        self.edit_concept("Approvers: ${APPROVER}", "Approvers: bob")
+        self.assertEqual(self.st()["pending"], ["concept"])
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+        self.assertEqual(self.approvals()[-1]["approvers"], ["alice"])
+
     def test_the_bound_still_applies_after_a_concept_edit(self):
         self.agree("alice")
         self.edit_concept("prepare the host", "prepare it")
@@ -741,9 +749,16 @@ class Review(World):
         from unittest import mock
         self.agree()
         before = sorted(os.listdir(self.case))
-        with mock.patch("os.replace", side_effect=OSError("disk")):
+        seen = []
+
+        def dies(*a):
+            seen.append(self.st()["current"])  # the temp file is there, the new values are not yet
+            raise OSError("disk")
+
+        with mock.patch("os.replace", side_effect=dies):
             with self.assertRaises(OSError):
                 pb("set-value", NAME, "HOST=host-c")
+        self.assertEqual(seen, [True])
         self.assertEqual(sorted(os.listdir(self.case)), before)
         self.assertTrue(self.st()["current"])
         self.write(self.values + ".tmp~", "half\n")  # a leftover of a killed run is not part of the agreement
