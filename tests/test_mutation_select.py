@@ -56,7 +56,7 @@ class Selector(unittest.TestCase):
         self.assertEqual(sel(["tests/test_plan_store.py"]), ["mutations-playbook-bridge.json"])
 
     def test_the_autorun_list_is_selected_by_its_module_and_its_tests(self):
-        self.assertEqual(sel(["src/aipb/plan_autorun.py"]), ["mutations-playbook-autorun.json"])
+        self.assertEqual(sel(["src/aipb/plan_autorun.py"]), ["mutations-playbook-autorun.json", "mutations-playbook-values.json"])
         self.assertIn("mutations-playbook-autorun.json", sel(["tests/test_plan_autorun.py"]))
 
     def test_the_list_file_itself_selects_its_list(self):
