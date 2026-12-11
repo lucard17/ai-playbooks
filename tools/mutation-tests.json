@@ -8,5 +8,6 @@
   "mutations-playbook-person-press.json": "test_plan_person_press.py",
   "mutations-playbook-approvers.json": "test_plan_approvers.py,test_plan_cards_contract.py",
   "mutations-playbook-shared.json": "test_plan_share.py,test_plan_shared_agree.py,test_digest_v2.py",
-  "mutations-playbook-source.json": "test_plan_blocks_run.py,test_vectors.py,test_digest_v2.py"
+  "mutations-playbook-source.json": "test_plan_blocks_run.py,test_vectors.py,test_digest_v2.py",
+  "mutations-playbook-values.json": "test_plan_values.py,test_plan_shared_agree.py"
 }

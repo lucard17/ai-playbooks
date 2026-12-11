@@ -40,6 +40,16 @@ def read_source(plans_dir: str) -> Optional[dict]:
         return None
 
 
+def is_autorun(plans_dir: str) -> bool:
+    """Was the playbook created by autorun (a case folder agreed by its concept's standing agreement)?"""
+    try:
+        with open(path(plans_dir), encoding="utf-8") as f:
+            data = json.load(f)
+        return isinstance(data, dict) and bool(data.get("autorun"))
+    except (OSError, ValueError):
+        return False
+
+
 def write_source(plans_dir: str, concept: str, values: str) -> str:
     os.makedirs(plans_dir, mode=0o700, exist_ok=True)
     p = path(plans_dir)
@@ -492,14 +502,55 @@ def texts(src: dict) -> Dict[str, str]:
     return out
 
 
-def digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
-    """The v2 digest: `digest_of_entries` of the keys of `src`, with `shas` as `files(src)` returns them."""
+def entries_of(src: dict, shas: Dict[str, Optional[str]]) -> List[dict]:
     entries = []
     for k in keys(src):
         sha, _, x = (shas.get(k) or "").partition("\t")
         entries.append({"key": k, "path": "" if k.startswith(BYTE_KEYS) else entry_path(src, k),
                         "sha256": sha, "exec": x == "x"})
-    return digest_of_entries(entries)
+    return entries
+
+
+def digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
+    """The v2 digest: `digest_of_entries` of the keys of `src`, with `shas` as `files(src)` returns them."""
+    return digest_of_entries(entries_of(src, shas))
+
+
+CONCEPT_PART, VALUES_PART = "concept", "values"
+PARTS = (CONCEPT_PART, VALUES_PART)
+
+
+def part_of(key: str) -> str:
+    """Which agreement a key belongs to: the values of the case (`values.env`, the README, the other files of the case
+    folder) or the concept (the concept, its includes, the files beside it — what a merge request reviews)."""
+    return VALUES_PART if key in ("values", "readme") or key.startswith(FILE) else CONCEPT_PART
+
+
+def part_digests(entries: List[dict]) -> Dict[str, str]:
+    """{part: the digest of the entries of that part} — the same head and order as the digest of the whole."""
+    return {p: digest_of_entries([e for e in entries if part_of(e["key"]) == p]) for p in PARTS}
+
+
+def record_entries(files) -> Optional[List[dict]]:
+    """The entries of an approve record's `files` ({key: {"path", "sha"}}); None — damaged."""
+    if not isinstance(files, dict):
+        return None
+    out = []
+    for k, v in files.items():
+        if not isinstance(v, dict) or not isinstance(v.get("sha"), (str, type(None))):
+            return None
+        sha, _, x = (v.get("sha") or "").partition("\t")
+        out.append({"key": k, "path": "" if k.startswith(BYTE_KEYS) else _was_path(v), "sha256": sha, "exec": x == "x"})
+    return out
+
+
+def record_parts(rec: dict) -> Dict[str, Optional[str]]:
+    """{part: digest} of the files of an approve record. A record whose files do not make its own digest (digest v1, or a
+    hand-made one) has none: it agrees nothing. Which parts it agreed is its `scope`, not told here."""
+    entries = record_entries(rec.get("files"))
+    if entries is None or digest_of_entries(entries) != rec.get("sha"):
+        return {p: None for p in PARTS}
+    return part_digests(entries)
 
 
 def v1_digest(src: dict, shas: Dict[str, Optional[str]]) -> str:

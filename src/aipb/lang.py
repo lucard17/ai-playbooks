@@ -26,6 +26,8 @@ T = {
     "summary.one": {"en": "plan changed: %d file (%s)%s", "ru": "план изменён, файлов: %d (%s)%s"},
     "summary.many": {"en": "plan changed: %d files (%s)%s", "ru": "план изменён, файлов: %d (%s)%s"},
     "diff.secret": {"en": "%s changed", "ru": "%s изменено"},
+    "values.changed": {"en": "values changed: %s", "ru": "значения изменены: %s"},
+    "values.secret": {"en": "%s (the value is not shown)", "ru": "%s (значение не показано)"},
     "diff.more": {"en": "… and %d more lines", "ru": "… и ещё строк: %d"},
     "fit.more": {"en": "… and %d more steps", "ru": "… и ещё шагов: %d"},
     # --- the agreement card (plan.ask) ---

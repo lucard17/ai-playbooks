@@ -11,6 +11,8 @@
   aipb playbook render (--case <dir> | [--concept <f>] --values <f>) [--name <n>] [--format md]   no local state (CI)
   aipb playbook decide <name> <if> yes|no --proof "<…>"   answer a condition (its actor; a person's: /playbook agree …)
   aipb playbook check <name>                      what keeps the playbook from being agreed (code 1) — or nothing (code 0)
+  aipb playbook set-value <name> NAME=value …     change a value of the case in place (no merge request); the concept's
+                                             agreement stands, the approver that stood agrees the values
   aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
   aipb playbook share <name>                      publish the plan and its files to the Mattermost plugin (through `aimost api`)
                                              and mark the playbook shared; the page link is printed
@@ -185,12 +187,13 @@ def load(name: str):
         raise ValueError("no playbook %r (aipb playbook new %s)%s" % (name, name, (": " + "; ".join(errors)) if errors else ""))
     if errors:
         raise ValueError("playbook %r does not parse: %s" % (name, "; ".join(errors)))
-    sha = plan_store.digest(name, text)
+    sha, parts = plan_store.digests(name, text)
     recs, shared = plan_store.journal(name), None
     from . import plan_share
     if plan_share.is_shared(name):  # the agreement of a shared playbook is the server's (playbook-mattermost, stage 2)
         recs, shared = plan_share.overlay(config.load(), name, recs)
-    st = plan_store.fold(plan, recs, sha)
+        parts = None  # one agreement of the whole version
+    st = plan_store.fold(plan, recs, sha, parts)
     if shared is not None:
         st["shared"] = shared
     src = plan_store.source(name)
@@ -249,8 +252,9 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
         out = [x for x in out if not x.startswith("Approvers:")]
     src = plan_store.source(name)
     if src and src.get("concept"):
-        from . import plan_autorun
+        from . import plan_autorun, plan_values
         out += plan_autorun.run_problems(cfg, src)
+        out += plan_values.problems(src)
     return out
 
 
@@ -282,8 +286,10 @@ def _agreement_line(st: dict) -> str:
         return "not agreed: the agreement of %s was agreed under digest v1: agree again (the files are as they were; digest v2 names them differently)" % a.get("t")
     if not st["current"]:
         what = st.get("changed_files") or []
-        return "not agreed: %s after the agreement of %s — the person agrees again" % (
-            ", ".join(what) if what else "changed", a.get("t"))
+        pend = st.get("pending") or []
+        part = " (the agreement of the %s stands)" % ("concept" if pend == ["values"] else "values") if len(pend) == 1 else ""
+        return "not agreed: %s after the agreement of %s — the person agrees again%s" % (
+            ", ".join(what) if what else "changed", a.get("t"), part)
     if a.get("via") == "autorun":
         return "agreed by autorun (standing agreement of %s @%s), started by %s · %s · @%s" % (
             a.get("standing_by"), (a.get("standing") or "")[:8], a.get("by"), a.get("t"), (a.get("sha") or "")[:8])
@@ -325,6 +331,10 @@ def show(name: str, full: bool = False) -> int:
     print("playbook %s — %s" % (name, plan["title"]))
     print("Goal: " + plan["goal"])
     print(_agreement_line(st))
+    from . import plan_values
+    changed_values = plan_values.since_agreed(name, st)
+    if changed_values:
+        print(tr(config.load(), "values.changed", plan_values.say(config.load(), changed_values)))
     d = _autorun_draft(name)
     if d and not st["current"]:
         print("autorun: created by %s as a draft — %s" % (d.get("by"), d.get("reason")))
@@ -909,6 +919,9 @@ def main(argv: list) -> int:
             print("aipb playbook: %s can be agreed — the person: /playbook agree %s (or aipb playbook ask %s)"
                   % (rest[0], rest[0], rest[0]))
         return 1 if out else 0
+    if cmd == "set-value" and len(rest) >= 2 and all(re.match(r"^[A-Z][A-Z0-9_]*=", a) for a in rest[1:]):
+        from . import plan_values
+        return plan_values.set_value(cfg, rest[0], rest[1:])
     if cmd == "verify" and len(rest) == 1:
         return verify(rest[0])
     if cmd == "share" and len(rest) == 1:
@@ -1025,6 +1038,25 @@ def agreer(cfg: dict, plan: dict, by: str, via: str) -> Tuple[str, str]:
                 "nothing is agreed" % ", ".join(cand))
 
 
+def agree_view(name: str, plan: dict, st: dict) -> dict:
+    """The plan as far as who may agree it goes: when the values are pending after an agreement, the approvers are the ones
+    that agreement recorded — not the ones the changed values name, or whoever edits the values would agree their own edit."""
+    if st.get("agreed") and "values" in (st.get("pending") or []):
+        from . import plan_values
+        return dict(plan, approvers=plan_values.prior_approvers(name, st, plan))
+    return plan
+
+
+def started_by_values(name: str, plan: dict, st: dict) -> str:
+    """Why the new values cannot be agreed: a step is started and not done, and the change reaches its text. "" — nothing."""
+    if st["agreed"] and "values" in (st.get("pending") or []):
+        from . import plan_values
+        stale = plan_values.started(name, st, plan, plan, plan_store.journal(name))
+        if stale:
+            return plan_values.refuse_started(name, stale, "the new value")
+    return ""
+
+
 def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, str]:
     """Record the person's agreement to the current content, if it passes `check`."""
     from . import plan_share
@@ -1037,16 +1069,25 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
     text, plan, sha, st = load(name)
     if st["current"]:
         return True, "%s is already agreed (@%s)" % (name, sha[:8])
-    by, why = agreer(cfg, plan, by, "chat" if via == "chat" else "terminal")
+    by, why = agreer(cfg, agree_view(name, plan, st), by, "chat" if via == "chat" else "terminal")
     if why:
         return False, "not agreed — " + why
     rec = {"ev": "approve", "by": by, "via": via, "sid": sid, "sha": sha}
     src = plan_store.source(name)
     kept = {"plan.md": text}
+    scope = ""
     if src:  # which files were read: `show` names the one that changes later
         from . import plan_source
+        pend = st.get("pending") or []
+        held = started_by_values(name, plan, st)
+        if held:
+            return False, "not agreed — " + held
+        scope = pend[0] if len(pend) == 1 else ""
         shas = plan_source.files(src)
         rec["files"] = {k: {"path": plan_source.entry_path(src, k), "sha": shas[k]} for k in plan_source.keys(src)}
+        rec["approvers"] = list(plan.get("approvers") or [])
+        if scope:
+            rec["scope"] = scope
         kept = plan_source.texts(src)
     plan_store.append(name, rec)
     try:
@@ -1172,7 +1213,13 @@ def ask(cfg: dict, name: str) -> int:
     if st["current"]:
         print("aipb playbook: %s is already agreed (@%s)" % (name, sha[:8]))
         return 0
-    cand = approvers(cfg, plan)
+    held = started_by_values(name, plan, st)
+    if held:
+        return _fail("cannot be agreed yet: " + held)
+    view = agree_view(name, plan, st)
+    cand = approvers(cfg, view)
+    from . import plan_values
+    values = plan_values.since_agreed(name, st)
     changed = plan_cards.summary(name, text, st, cfg)
     shown = plan_cards.diff(name, text, st, cfg)
     steps = [tr(cfg, "ask.step", s["num"], s["what"], s["who"], s["done"],
@@ -1181,7 +1228,8 @@ def ask(cfg: dict, name: str) -> int:
     spec = {"do": tr(cfg, "ask.do", name, sha[:8], plan["title"]),
             "why": plan["goal"] + "".join(tr(cfg, "ask.headsup") + w for w in heads_up(cfg, name)) +
                    (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else ""),
-            "steps": ([changed] if changed else []) + steps,
+            "steps": ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))]
+                                                         if values else []) + steps,
             "keeps": tr(cfg, "ask.keeps"),
             "rollback": tr(cfg, "ask.rollback", name)}
     root = plan_handover.ensure_thread(cfg, name)
@@ -1198,7 +1246,7 @@ def ask(cfg: dict, name: str) -> int:
     if p is None:
         return _fail("the bridge did not answer")
     if p.returncode == 1:
-        who, err = agreer(cfg, plan, by or "", "chat")
+        who, err = agreer(cfg, view, by or "", "chat")
         if err:  # a no of someone who may not agree declines nothing
             if root:
                 who_pressed = tr(cfg, "ask.pressed_by_other", by, ", ".join(cand)) if by and by != UNKNOWN else \
@@ -1208,7 +1256,7 @@ def ask(cfg: dict, name: str) -> int:
         return _fail("not agreed (declined%s)" % ((" by " + by) if by else ""))
     if p.returncode != 0:
         return _fail("not agreed (%s)" % ((p.stdout or p.stderr).strip() or "no answer"))
-    who, err = agreer(cfg, plan, by or "", "chat")
+    who, err = agreer(cfg, view, by or "", "chat")
     if err:
         if root:  # the thread is told, so nobody waits for an agreement that did not happen
             bridge.post(cfg, tr(cfg, "ask.pressed_err", name, by or tr(cfg, "ask.someone"), err), thread=root)
