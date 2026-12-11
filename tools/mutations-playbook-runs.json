@@ -1,0 +1,158 @@
+[
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if not mark or not isinstance(mark.get(\"version\"), int) or isinstance(mark.get(\"version\"), bool):\n        return 0",
+  "new": "    if False:\n        return 0",
+  "why": "a playbook that was never shared is mirrored"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if not mark or not isinstance(mark.get(\"version\"), int) or isinstance(mark.get(\"version\"), bool):",
+  "new": "    if not mark:",
+  "why": "a share marker without a version is mirrored"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            return 0  # another process is sending",
+  "new": "            pass",
+  "why": "two processes send the same lines at once"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "or acked > len(recs) or acked < 0:",
+  "new": "or acked < 0:",
+  "why": "a journal that was replaced by a shorter one goes on under the old run"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if not force and 0 <= state.now() - failed < BACKOFF:",
+  "new": "    if False:",
+  "why": "an append tries again at once after a failure"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if not force and 0 <= state.now() - failed < BACKOFF:",
+  "new": "    if 0 <= state.now() - failed < BACKOFF:",
+  "why": "watch and share wait out the back-off"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "min(len(recs), st[\"acked\"] + BATCH)",
+  "new": "st[\"acked\"] + BATCH",
+  "why": "a batch reads past the end of the journal"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "and reason == \"gap\"",
+  "new": "and reason == \"x\"",
+  "why": "a gap is not answered by sending from the next seq"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "reason in (\"conflict\", \"other-playbook\")",
+  "new": "reason in (\"other-playbook\",)",
+  "why": "a conflict is retried for ever instead of starting a new run"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "reason in (\"conflict\", \"other-playbook\")",
+  "new": "reason in (\"conflict\",)",
+  "why": "a run id taken by another playbook is not replaced"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        st[\"failed_at\"] = state.now()\n        break",
+  "new": "        st[\"failed_at\"] = 0\n        break",
+  "why": "a failure is not remembered"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            st[\"failed_at\"] = 0\n            continue\n        reason",
+  "new": "            st[\"failed_at\"] = state.now()\n            continue\n        reason",
+  "why": "a success starts a back-off"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "out[k] = v[:LONG] if k in (\"proof\", \"why\") else v[:SHORT]",
+  "new": "out[k] = v",
+  "why": "a long field is sent whole and refused for ever"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "out[k] = v[:LONG] if k in (\"proof\", \"why\") else v[:SHORT]",
+  "new": "out[k] = v[:SHORT]",
+  "why": "a proof is cut at the short limit"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "float(rec[\"ts\"]) if isinstance(rec.get(\"ts\"), (int, float)) else 0.0",
+  "new": "0.0",
+  "why": "the time of a line is not sent"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "v = \"\" if v is None else v if isinstance(v, str) else str(v)",
+  "new": "v = str(v)",
+  "why": "an absent field is sent as the word None"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "secrets.token_hex(8)",
+  "new": "\"0123456789abcdef\"",
+  "why": "every run has the same id"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    except Exception as e:  # the mirror never stops a local command\n        state.log(\"playbook\", \"%s runs: %r\" % (name, e))\n        try:\n            _say(\"%s was not mirrored: %r\" % (name, e))\n        except Exception:\n            pass\n        return 0",
+  "new": "    except OSError as e:\n        return 0",
+  "why": "an error inside the mirror reaches the command that marked"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    return {\"run\": secrets.token_hex(8), \"acked\": 0, \"failed_at\": 0}",
+  "new": "    return {\"run\": secrets.token_hex(8), \"acked\": 1, \"failed_at\": 0}",
+  "why": "a new run starts after its first line"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "taken += max(0, st[\"acked\"] - before)",
+  "new": "taken += 0",
+  "why": "the lines taken are not counted"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        plan_runs.mirror(config.load(), name)",
+  "new": "        pass",
+  "why": "an append of a shared playbook is not mirrored"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    except Exception as e:\n        state.log(\"playbook\", \"%s runs: %r\" % (name, e))\n\n",
+  "new": "    except OSError as e:\n        pass\n\n",
+  "why": "an error in the store's hook reaches the caller of append"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    sent = plan_runs.mirror(cfg, name, force=True)",
+  "new": "    sent = 0",
+  "why": "the journal a playbook had before its share is not sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    sent = plan_runs.mirror(cfg, name, force=True)",
+  "new": "    sent = plan_runs.mirror(cfg, name)",
+  "why": "a share waits out the back-off of an earlier failure"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "        plan_runs.mirror(cfg, name, force=True)  # what",
+  "new": "        plan_runs.mirror(cfg, name)  # what",
+  "why": "watch waits out the back-off"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "        plan_runs.mirror(cfg, name, force=True)  # what",
+  "new": "        pass  # what",
+  "why": "watch does not send what the plugin has not taken"
+ }
+]

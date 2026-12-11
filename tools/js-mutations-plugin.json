@@ -232,5 +232,173 @@
   "old": "h(\"pre\", {style: S.pre}, str(a.line))",
   "new": "null",
   "why": "the line the card must name is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;",
+  "new": "const RUN_ID = /^[a-z0-9][a-z0-9-]{7,}$/;",
+  "why": "a run id of any length is a run address"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;",
+  "new": "const RUN_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;",
+  "why": "a short run id is a run address"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;",
+  "new": "const RUN_ID = /^[a-z0-9-][a-z0-9-]{7,63}$/;",
+  "why": "a run id may begin with a dash"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return RUN_ID.test(id) ? id : \"\";",
+  "new": "return id;",
+  "why": "any text is a run id"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const m = /\\/(?:plug\\/ai-playbooks|aipb)\\/run\\/([^/?#]+)\\/?$/.exec(str(pathname));",
+  "new": "const m = /\\/run\\/([^/?#]+)\\/?$/.exec(str(pathname));",
+  "why": "a run address of any plugin is read"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const markOf = (m) => MARKS[str(m)] || \"?\";",
+  "new": "const markOf = (m) => MARKS[str(m)];",
+  "why": "an unknown mark shows nothing"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const stateWord = (s) => STATE_WORDS[str(s)] || \"unknown\";",
+  "new": "const stateWord = (s) => str(s);",
+  "why": "the server's own word is shown as the state"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const stateBad = (s) => s === \"failed\" || s === \"stopped\";",
+  "new": "const stateBad = (s) => s === \"failed\";",
+  "why": "a stopped run is not drawn as a warning"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const stateBad = (s) => s === \"failed\" || s === \"stopped\";",
+  "new": "const stateBad = (s) => s === \"stopped\";",
+  "why": "a failed run is not drawn as a warning"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const who = r.current_by ? `held by ${str(r.current_by)}` : r.current_who ? `waits for ${str(r.current_who)}` : \"\";",
+  "new": "const who = r.current_who ? `waits for ${str(r.current_who)}` : \"\";",
+  "why": "who holds the step in hand is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": ".filter((e) => e && typeof e === \"object\" && !QUIET_EVENTS[str(e.ev)])",
+  "new": ".filter((e) => e && typeof e === \"object\")",
+  "why": "the tool's bookkeeping lines are in the timeline"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": ".sort((a, b) => Number(b.seq) - Number(a.seq))",
+  "new": ".sort((a, b) => Number(a.seq) - Number(b.seq))",
+  "why": "the timeline is oldest first"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "text: str(e.proof || e.why || e.value || \"\")}));",
+  "new": "text: str(e.proof || \"\")}));",
+  "why": "a reason and a decision are not in the timeline"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "when: when(e.ts) || str(e.t),",
+  "new": "when: when(e.ts),",
+  "why": "a line without a time shows none"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "o.withPlaybook ? h(\"button\", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook) : null,",
+  "new": "h(\"button\", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook),",
+  "why": "a playbook's own page repeats its name on every run"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(x.who.startsWith(\"held\") ? \"running since \" : \"waiting since \")",
+  "new": "\"waiting since \"",
+  "why": "a running step is said to be waited for"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "h(\"span\", {style: x.bad ? S.warn : null}, x.state),",
+  "new": "h(\"span\", {style: null}, x.state),",
+  "why": "a failed run is not drawn as a warning in the list"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "d.status === \"draft\" ? \"The server holds no agreement of this version of the playbook, so no mark below counts.\"",
+  "new": "d.status === \"draft\" ? \"The playbook changed after it was agreed: the marks below are of the agreed content.\"",
+  "why": "a run without an agreement is told as changed"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "d.status === \"draft\" || d.status === \"changed\" ? h(\"div\"",
+  "new": "false ? h(\"div\"",
+  "why": "a run without an agreement is shown as normal"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "h(\"div\", {key: \"k\", style: S.muted}, \"This is a mirror of the journal",
+  "new": "null && h(\"div\", {key: \"k\", style: S.muted}, \"This is a mirror of the journal",
+  "why": "the page does not say that it is a mirror"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const runId = runIdOf(location.pathname);\n        if (runId) return",
+  "new": "const runId = \"\";\n        if (runId) return",
+  "why": "a run address opens no run page"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "registry.registerCustomRoute && registry.registerCustomRoute(\"/run/:id\", Page);",
+  "new": "",
+  "why": "the run route is not registered"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "${s.round ? \" · fix rounds \" + str(s.round) : \"\"}",
+  "new": "",
+  "why": "the fix rounds of a step are not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "${s.by ? \" · marked by \" + str(s.by) : \"\"}",
+  "new": "",
+  "why": "who marked a step is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "${Number(s.at) > 0 ? \" · \" + when(s.at) : \"\"}",
+  "new": "",
+  "why": "when a step was marked is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "s.why ? h(\"div\", {}, str(s.why)) : null",
+  "new": "null",
+  "why": "the proof of a step is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "h(\"span\", {style: S.muted}, `${e.when} · `)",
+  "new": "h(\"span\", {style: S.muted}, ``)",
+  "why": "the time of an event is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "e.text ? h(\"div\", {}, e.text) : null)) : Note(h, \"No event yet.\"),",
+  "new": "null)) : Note(h, \"No event yet.\"),",
+  "why": "the proof of an event is not shown"
  }
 ]

@@ -259,21 +259,27 @@ func TestRunEventsAreChecked(t *testing.T) {
 		events  []map[string]any
 		want    int
 	}{
-		"short run id":            {"abc", 1, []map[string]any{ok}, 400},
-		"upper-case run id":       {"RUN-0001", 1, []map[string]any{ok}, 400},
-		"run id with a slash":     {"run%2F0001", 1, []map[string]any{ok}, 400},
-		"version 0":               {"run-0001", 0, []map[string]any{ok}, 400},
-		"a version not published": {"run-0001", 2, []map[string]any{ok}, 400},
-		"no events":               {"run-0001", 1, nil, 400},
-		"unknown ev":              {"run-0001", 1, []map[string]any{ev(0, "delete", "1")}, 400},
-		"negative seq":            {"run-0001", 1, []map[string]any{ev(-1, "start", "1")}, 400},
-		"a gap inside the batch":  {"run-0001", 1, []map[string]any{ev(0, "start", "1"), ev(2, "done", "1")}, 400},
-		"a long proof":            {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long)}, 400},
-		"a long actor":            {"run-0001", 1, []map[string]any{ev(0, "done", "1", "by", strings.Repeat("x", maxRunField+1))}, 400},
-		"a proof at the limit":    {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long[:maxRunLong])}, 200},
-		"the first seq is not 0":  {"run-0002", 1, []map[string]any{ev(3, "start", "1")}, 409},
-		"a batch of 501 events":   {"run-0003", 1, many(501), 400},
-		"a batch of 500 events":   {"run-0003", 1, many(500), 200},
+		"short run id":             {"abc", 1, []map[string]any{ok}, 400},
+		"upper-case run id":        {"RUN-0001", 1, []map[string]any{ok}, 400},
+		"run id with a slash":      {"run%2F0001", 1, []map[string]any{ok}, 400},
+		"leading dash run id":      {"-run00001", 1, []map[string]any{ok}, 400},
+		"a 65 character run id":    {strings.Repeat("a", 65), 1, []map[string]any{ok}, 400},
+		"a 64 character run id":    {strings.Repeat("a", 64), 1, []map[string]any{ok}, 200},
+		"a long reason":            {"run-0001", 1, []map[string]any{ev(0, "fail", "1", "why", long)}, 400},
+		"a time in the far future": {"run-0001", 1, []map[string]any{func() map[string]any { e := ev(0, "start", "1"); e["ts"] = 1e12; return e }()}, 400},
+		"a negative time":          {"run-0001", 1, []map[string]any{func() map[string]any { e := ev(0, "start", "1"); e["ts"] = -1; return e }()}, 400},
+		"version 0":                {"run-0001", 0, []map[string]any{ok}, 400},
+		"a version not published":  {"run-0001", 2, []map[string]any{ok}, 400},
+		"no events":                {"run-0001", 1, nil, 400},
+		"unknown ev":               {"run-0001", 1, []map[string]any{ev(0, "delete", "1")}, 400},
+		"negative seq":             {"run-0001", 1, []map[string]any{ev(-1, "start", "1")}, 400},
+		"a gap inside the batch":   {"run-0001", 1, []map[string]any{ev(0, "start", "1"), ev(2, "done", "1")}, 400},
+		"a long proof":             {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long)}, 400},
+		"a long actor":             {"run-0001", 1, []map[string]any{ev(0, "done", "1", "by", strings.Repeat("x", maxRunField+1))}, 400},
+		"a proof at the limit":     {"run-0001", 1, []map[string]any{ev(0, "done", "1", "proof", long[:maxRunLong])}, 200},
+		"the first seq is not 0":   {"run-0002", 1, []map[string]any{ev(3, "start", "1")}, 409},
+		"a batch of 501 events":    {"run-0003", 1, many(501), 400},
+		"a batch of 500 events":    {"run-0003", 1, many(500), 200},
 	}
 	for name, c := range cases {
 		w := e.send("delivery", c.run, "alice", c.version, c.events...)
@@ -286,9 +292,15 @@ func TestRunEventsAreChecked(t *testing.T) {
 	if r.Code != 400 {
 		t.Fatalf("%d", r.Code)
 	}
-	// nothing was stored for a refused batch
-	if runs, _ := e.p.store.Runs(""); len(runs) != 2 {
-		t.Fatalf("%d runs", len(runs))
+	// nothing was stored for a refused batch: only the runs of the accepted ones exist
+	got := map[string]bool{}
+	runs, _ := e.p.store.Runs("")
+	for _, r := range runs {
+		got[r.ID] = true
+	}
+	want := map[string]bool{"run-0001": true, "run-0003": true, strings.Repeat("a", 64): true}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("runs %v", got)
 	}
 	if r := e.do("POST", "/api/v1/playbooks/Bad_Name/runs/run-0001/events", "alice", map[string]any{"version": 1, "events": []any{ok}}); r.Code != 400 {
 		t.Fatalf("bad name: %d", r.Code)
@@ -456,7 +468,36 @@ func TestARunOfAnEarlierVersionKeepsItsAgreement(t *testing.T) {
 	// the same run goes on under version 2: the version it reads against is the newest named
 	e.send("delivery", "run-old01", "alice", 2, ev(2, "start", "2", "sha", sha1))
 	m = decode(t, e.do("GET", "/api/v1/runs/run-old01", "bob", nil))
-	if m["version"] != float64(2) || m["status"] != "agreed" && m["status"] != "draft" {
+	if m["version"] != float64(2) || m["status"] != "draft" { // version 2 has no agreement of its own
 		t.Fatalf("%v", m)
+	}
+}
+
+// An owner the server does not know cannot write a run, though her name says she may: the account check stands on its own.
+func TestRunEventsNeedAKnownAccountEvenForTheOwner(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("ghostly", "alice")
+	e.p.store.(*MemoryStore).owners["ghostly"] = "ghost"
+	if c := e.send("ghostly", "run-0001", "ghost", 1, ev(0, "notified", "")).Code; c != 403 {
+		t.Fatalf("an unknown account that owns the name: %d", c)
+	}
+	if runs, _ := e.p.store.Runs(""); len(runs) != 0 {
+		t.Fatalf("%d runs", len(runs))
+	}
+}
+
+func TestAFullRunIsAnswered413(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	for i := 0; i < maxRunEvents; i += 500 {
+		if _, err := e.p.store.AddRunEvents("delivery", "run-0001", 1, "u1", 1, evs(i, 500)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c := e.send("delivery", "run-0001", "alice", 1, ev(maxRunEvents, "notified", "")).Code; c != http.StatusRequestEntityTooLarge {
+		t.Fatalf("%d", c)
+	}
+	if c := e.send("delivery", "run-0001", "alice", 1, ev(0, "notified", "")).Code; c == http.StatusRequestEntityTooLarge {
+		t.Fatalf("a resend into a full run is refused as too large: %d", c)
 	}
 }

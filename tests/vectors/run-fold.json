@@ -427,6 +427,95 @@
     "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
     "step": "2",
     "ts": 1030.0,
+    "why": "diff"
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {},
+   "holder": {
+    "1": {
+     "as": "",
+     "by": "alice"
+    },
+    "2": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "marks": {
+    "1": "done",
+    "2": "wait",
+    "3": "wait"
+   },
+   "rounds": {
+    "1": 0,
+    "2": 1,
+    "3": 0
+   },
+   "started": {
+    "1": 1000.0,
+    "2": 1020.0,
+    "3": 0.0
+   },
+   "status": "running",
+   "why": {
+    "1": "p",
+    "2": "diff",
+    "3": ""
+   }
+  },
+  "name": "one-failure-within-the-limit-waits-again",
+  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sfp": "ca81e08a16fbf1818470f7390d7dd515e892ae305d906428e571504210620735",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "1",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sfp": "ca81e08a16fbf1818470f7390d7dd515e892ae305d906428e571504210620735",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "1",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 2,
+    "sfp": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "2",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "fail",
+    "seq": 3,
+    "sfp": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "2",
+    "ts": 1030.0,
     "why": "a"
    },
    {
@@ -1014,6 +1103,105 @@
    }
   },
   "name": "listed-performers-the-holder-marks",
+  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sfp": "ca81e08a16fbf1818470f7390d7dd515e892ae305d906428e571504210620735",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "1",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "a",
+    "seq": 1,
+    "sfp": "ca81e08a16fbf1818470f7390d7dd515e892ae305d906428e571504210620735",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "1",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 2,
+    "sfp": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "2",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "b",
+    "seq": 3,
+    "sfp": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "2",
+    "ts": 1030.0
+   },
+   {
+    "as": "builder",
+    "by": "y",
+    "ev": "take",
+    "seq": 4,
+    "sfp": "5600d423064edead5556d992883641a53fb0be1cef2ab6d063605fd765abbd4e",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "3",
+    "ts": 1040.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {},
+   "holder": {
+    "1": {
+     "as": "",
+     "by": "alice"
+    },
+    "2": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "marks": {
+    "1": "done",
+    "2": "done",
+    "3": "wait"
+   },
+   "rounds": {
+    "1": 0,
+    "2": 0,
+    "3": 0
+   },
+   "started": {
+    "1": 1000.0,
+    "2": 1020.0,
+    "3": 0.0
+   },
+   "status": "running",
+   "why": {
+    "1": "a",
+    "2": "b",
+    "3": ""
+   }
+  },
+  "name": "take-of-a-listed-step-nobody-holds-changes-nothing",
   "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {

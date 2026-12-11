@@ -19,6 +19,7 @@ Every run is recorded and can be opened later: who did what, when, with which pr
 The presses stay cards of ai-most's edge, shown inside the run's page; the page has no button that decides, because a press must not be forgeable with a token.
 
 What exists today: the CLI and the timer on a machine carry a plan out (agreement, hand-over, reminders, a person's card), and the Mattermost plugin shows a shared playbook in full and checks the agreement on the server.
+Every run of a shared playbook is also mirrored to the plugin as it goes (the list of runs, and a page of each run with its steps, marks, proofs and timeline); the local journal still decides, and a plugin that cannot be reached costs one line on standard error and nothing else.
 Running a plan entirely in the plugin — the clocks, the cards and the journal of a run on the server — is the next stage (`openspec/changes/playbook-mattermost`, Decision 13); until then the timer of `aipb` is the working path and, later, the fallback for a person without the plugin.
 
 ## Requires ai-most

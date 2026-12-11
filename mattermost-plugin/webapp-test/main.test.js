@@ -311,7 +311,7 @@ test("runIdOf reads a valid run id from the page address and nothing else", () =
     assert.strictEqual(lib.runIdOf("/aipb/run/0123456789abcdef/"), "0123456789abcdef");
     assert.strictEqual(lib.runIdOf("/team/plug/ai-playbooks/run/0123456789abcdef"), "0123456789abcdef");
     for (const bad of ["/aipb/run/", "/aipb/run/short", "/aipb/run/UPPERCASE1234", "/aipb/run/-0123456789", "/aipb/run/../etc/passwd", "/aipb/run/a/b",
-        "/aipb/run/%E0%A4%A", "/aipb/0123456789abcdef", "/aipb", "", undefined, "/aipb/run/" + "a".repeat(65)]) {
+        "/aipb/run/%E0%A4%A", "/plug/other/run/0123456789abcdef", "/run/0123456789abcdef", "/aipb/0123456789abcdef", "/aipb", "", undefined, "/aipb/run/" + "a".repeat(65)]) {
         assert.strictEqual(lib.runIdOf(bad), "", String(bad));
     }
     // a run address is not a playbook address, and a playbook named run still is one
@@ -360,6 +360,11 @@ test("the list of runs has a row for each run, its link and no button that decid
     for (const want of ["delivery", "other", "run 01234567", "running", "failed", "step 2: ship it", "waits for bob", "held by alice-session", "waiting since ", "running since "]) {
         assert.ok(all.includes(want), want + " in " + all);
     }
+    // a failed run's state is drawn in the warning colour, a running one's is not
+    const states = {};
+    walk(view, (n) => { if (n && n.type === "span" && n.children.length === 1 && ["running", "failed"].includes(n.children[0])) states[n.children[0]] = n.props.style; });
+    assert.strictEqual(states.failed, lib.S.warn);
+    assert.strictEqual(states.running, null);
     const buttons = [];
     walk(view, (n) => { if (n && n.type === "button") buttons.push(n); });
     assert.strictEqual(buttons.length, 4);
@@ -376,14 +381,15 @@ test("the list of runs has a row for each run, its link and no button that decid
 const DETAIL = Object.assign({}, RUN, {state: "failed", steps: [
     {num: "1", what: "build", who: "alice", mark: "done", by: "alice-session", at: 1796000010, why: "built ok"},
     {num: "2", what: "ship it", who: "bob", mark: "stop", by: "bob-session", at: 1796000020, why: "failed → recovery x: red", round: 1}],
-    events: [{seq: 0, ev: "start", step: "1", by: "alice-session", ts: 1796000000}, {seq: 1, ev: "done", step: "1", by: "alice-session", ts: 1796000010, proof: "built ok"}]});
+    events: [{seq: 0, ev: "start", step: "1", by: "alice-session", ts: 1796000000}, {seq: 1, ev: "done", step: "1", by: "alice-session", ts: 1796000400, proof: "tests are green"}]});
 
 test("a run page shows the steps with mark, who, when and proof, and the timeline", () => {
     const back = [];
     const view = lib.RunPageView(h, DETAIL, {account: (id) => "name-of-" + id, openPlaybook: (n) => back.push(n)});
     const all = texts(view).join("|");
     for (const want of ["Run of ", "delivery", "name-of-u1", "version 2", "failed", "✅", "⛔", "Step 1", "build", "built ok", "marked by alice-session",
-        "failed → recovery x: red", "fix rounds 1", "Timeline, newest first", "done", "start", "step 2: ship it"]) {
+        "failed → recovery x: red", "fix rounds 1", "Timeline, newest first", "done", "start", "step 2: ship it",
+        "tests are green", lib.when(1796000400) + " · ", "marked by alice-session · " + lib.when(1796000010)]) {
         assert.ok(all.includes(want), want + " in " + all);
     }
     const links = [];

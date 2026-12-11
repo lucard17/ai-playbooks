@@ -694,5 +694,323 @@
   "old": "const maxMatches = 100000",
   "new": "const maxMatches = 10",
   "why": "a few placeholders are refused"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if p.API == nil || !p.knownAccount(uid) {",
+  "new": "if false {",
+  "why": "an account the server does not know writes a run"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if !p.mayPublish(uid, owner) {",
+  "new": "if false && !p.mayPublish(uid, owner) {",
+  "why": "an account that may not publish the name writes its runs"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if !nameRe.MatchString(name) {\n\t\tfail(w, http.StatusBadRequest, \"bad playbook name\")\n\t\treturn\n\t}\n\tif !validRunID(id) {",
+  "new": "if false {\n\t\tfail(w, http.StatusBadRequest, \"bad playbook name\")\n\t\treturn\n\t}\n\tif !validRunID(id) {",
+  "why": "any playbook name is taken in a run route"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if !validRunID(id) {\n\t\tfail(w, http.StatusBadRequest, \"bad run id\")\n\t\treturn\n\t}\n\towner, err",
+  "new": "if false {\n\t\tfail(w, http.StatusBadRequest, \"bad run id\")\n\t\treturn\n\t}\n\towner, err",
+  "why": "any run id is taken by a write"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if !validRunID(id) {\n\t\tfail(w, http.StatusBadRequest, \"bad run id\")\n\t\treturn\n\t}\n\trun, err",
+  "new": "if false {\n\t\tfail(w, http.StatusBadRequest, \"bad run id\")\n\t\treturn\n\t}\n\trun, err",
+  "why": "any run id is taken by a read"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "len(req.Events) == 0 || len(req.Events) > maxBatch",
+  "new": "len(req.Events) == 0",
+  "why": "a batch of any size is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "len(req.Events) == 0 || len(req.Events) > maxBatch",
+  "new": "len(req.Events) > maxBatch",
+  "why": "an empty batch is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if why := badEvent(e); why != \"\" {",
+  "new": "if why := badEvent(e); false && why != \"\" {",
+  "why": "an event is not checked"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if i > 0 && e.Seq != req.Events[i-1].Seq+1 {",
+  "new": "if false && i > 0 && e.Seq != req.Events[i-1].Seq+1 {",
+  "why": "a batch with a gap inside it is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "req.Version < 1 || req.Version > len(vs)",
+  "new": "req.Version < 1 || false && req.Version > len(vs)",
+  "why": "a run is on a version that was never published"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "req.Version < 1 || req.Version > len(vs)",
+  "new": "req.Version > len(vs)",
+  "why": "a run is on version 0"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\"reason\": \"gap\", \"next\": gap.Next",
+  "new": "\"reason\": \"gap\", \"next\": 0",
+  "why": "a gap does not say where to send from"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\"reason\": \"conflict\", \"seq\": conflict.Seq, \"next\": conflict.Next",
+  "new": "\"reason\": \"conflict\"",
+  "why": "a conflict does not name the place or the next seq"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "writeJSON(w, http.StatusConflict, map[string]any{\"error\": err.Error(), \"reason\": \"other-playbook\"})",
+  "new": "writeJSON(w, http.StatusOK, map[string]any{\"error\": err.Error(), \"reason\": \"other-playbook\"})",
+  "why": "a run of another playbook is answered as taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "fail(w, http.StatusRequestEntityTooLarge, err.Error())",
+  "new": "fail(w, http.StatusBadRequest, err.Error())",
+  "why": "a full run is answered as a bad request"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if a.Version == n {",
+  "new": "if true {",
+  "why": "a run reads the agreement of any version"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "rr.agreed(run.Playbook, run.Version))",
+  "new": "\"\")",
+  "why": "a run is read without the server's agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "uid, time.Now().Unix(), req.Events)",
+  "new": "\"\", time.Now().Unix(), req.Events)",
+  "why": "the account that began a run is not kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if e.Ev != \"approve\" { // the agreement of a shared playbook is the server's",
+  "new": "if true {",
+  "why": "a local approve line stands in for the agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if m == \"stop\" && last[n].Ev == \"fail\" {",
+  "new": "if false && m == \"stop\" && last[n].Ev == \"fail\" {",
+  "why": "a failed step is told as stopped"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "d.State = \"done\"",
+  "new": "d.State = \"running\"",
+  "why": "a finished run is told as running"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if !(e.TS >= 0 && e.TS < 1e11) {",
+  "new": "if false {",
+  "why": "any time is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if !(e.TS >= 0 && e.TS < 1e11) {",
+  "new": "if e.TS < 0 {",
+  "why": "a time in the far future is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if !knownEvents[e.Ev] {",
+  "new": "if false {",
+  "why": "an unknown ev is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if e.Seq < 0 {",
+  "new": "if false {",
+  "why": "a negative seq is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if len(v) > maxRunField {",
+  "new": "if false && len(v) > maxRunField {",
+  "why": "a long short field is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if len(e.Proof) > maxRunLong || len(e.Why) > maxRunLong {",
+  "new": "if len(e.Proof) > maxRunLong {",
+  "why": "a long reason is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if len(e.Proof) > maxRunLong || len(e.Why) > maxRunLong {",
+  "new": "if len(e.Why) > maxRunLong {",
+  "why": "a long proof is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if len(id) < 8 || len(id) > maxRunIDLength {",
+  "new": "if len(id) > maxRunIDLength {",
+  "why": "a short run id is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if len(id) < 8 || len(id) > maxRunIDLength {",
+  "new": "if len(id) < 8 {",
+  "why": "a long run id is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "ok := c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' && i > 0",
+  "new": "ok := c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' && i >= 0",
+  "why": "a run id may begin with a dash"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "ok := c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' && i > 0",
+  "new": "ok := c >= 'A' && c <= 'z' || c >= '0' && c <= '9' || c == '-' && i > 0",
+  "why": "an upper-case run id is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if r.SHA != agreed.SHA && r.SFP != fps[n] {",
+  "new": "if false {",
+  "why": "a mark of an edited step counts"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if ev == \"start\" && f.Marks[n] == \"run\" {",
+  "new": "if false {",
+  "why": "the second start takes the step"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if f.Rounds[n] > limit {",
+  "new": "if f.Rounds[n] >= limit {",
+  "why": "one fix round too few"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if side == \"then\" {",
+  "new": "if side != \"then\" {",
+  "why": "the branches are swapped"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "case !f.Current:",
+  "new": "case false:",
+  "why": "a changed plan is told as agreed"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if why == \"\" {",
+  "new": "if false {",
+  "why": "a rollback without a reason loses the earlier one"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "isIn(f.Marks[n], \"run\", \"rollback\") && r.As != h.As {",
+  "new": "isIn(f.Marks[n], \"run\", \"rollback\") && r.As != h.As && false {",
+  "why": "a step with several performers is marked by anyone"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if _, done := f.Decided[n]; ev == \"decide\" && done {",
+  "new": "if false {",
+  "why": "a second decision replaces the first"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if f.Marks[target] == \"off\" {",
+  "new": "if false {",
+  "why": "a failure does not open its recovery step"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "case anyMark(\"stop\"):",
+  "new": "case false:",
+  "why": "a stopped run is told as running"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if listed && isIn(f.Marks[n], \"run\", \"rollback\") {\n\t\t\t\t\tf.Holder[n]",
+  "new": "if listed {\n\t\t\t\t\tf.Holder[n]",
+  "why": "a take of a step nobody holds is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if stored[e.Seq] != e {",
+  "new": "if false {",
+  "why": "other content under a taken seq is stored as a no-op"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "case e.Seq == next:",
+  "new": "case e.Seq >= next:",
+  "why": "a gap is closed over"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if next >= maxRunEvents {",
+  "new": "if false {",
+  "why": "a run grows without a limit"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if len(fresh) > 0 {\n\t\trun.LastAt = at",
+  "new": "if true {\n\t\trun.LastAt = at",
+  "why": "a resend moves the last time"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if version > run.Version {",
+  "new": "if true {",
+  "why": "a run goes back to an earlier version"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if exists && run.Playbook != playbook {",
+  "new": "if false {",
+  "why": "a run moves to another playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if t := int64(first.TS); t > 0 && t < at {",
+  "new": "if t := int64(first.TS); false {",
+  "why": "a run begins when the server first heard of it"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "return rs[i].StartedAt > rs[j].StartedAt",
+  "new": "return rs[i].StartedAt < rs[j].StartedAt",
+  "why": "the oldest run comes first"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if playbook == \"\" || r.Playbook == playbook {",
+  "new": "if r.Playbook == playbook {",
+  "why": "the list of all runs is empty"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if playbook == \"\" || r.Playbook == playbook {",
+  "new": "if true {",
+  "why": "the runs of every playbook are listed under one"
  }
 ]

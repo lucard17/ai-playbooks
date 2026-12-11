@@ -51,9 +51,9 @@ class Mirror(PlanWorld):
     def setUp(self):
         super().setUp()
         self.plugin = Plugin()
-        patch = mock.patch.object(bridge, "api", self.plugin)
-        patch.start()
-        self.addCleanup(patch.stop)
+        self.api_patch = mock.patch.object(bridge, "api", self.plugin)
+        self.api_patch.start()
+        self.addCleanup(self.api_patch.stop)
         os.environ["AIPB_NOW"] = "1000000"
 
     def share(self, name=NAME, version=1):
@@ -77,10 +77,17 @@ class Mirror(PlanWorld):
 
 
 class Sending(Mirror):
-    def test_a_playbook_that_is_not_shared_sends_nothing_and_makes_no_run(self):
-        self.mark()
+    def test_a_playbook_that_is_not_shared_sends_nothing_says_nothing_and_makes_no_run(self):
+        self.assertEqual(self.stderr(self.mark), "")
+        self.assertEqual(plan_runs.mirror({}, NAME, force=True), 0)
         self.assertEqual(self.plugin.calls, [])
         self.assertIsNone(plan_runs.run_id(NAME))
+        self.assertFalse(os.path.exists(ps.path(NAME, "run.json")))
+        # a marker that names no version is not a share the server took
+        with open(ps.path(NAME, "shared.json"), "w") as f:
+            json.dump({"plugin": "ai-playbooks", "page": "/p"}, f)
+        self.assertEqual(self.stderr(self.mark), "")
+        self.assertEqual(self.plugin.calls, [])
 
     def test_every_line_of_a_shared_journal_goes_with_its_place(self):
         self.share()
@@ -127,6 +134,18 @@ class Sending(Mirror):
         self.assertEqual(len(self.plugin.sent_events()), 2)
         self.assertEqual(self.plugin.calls[0][2]["version"], 3)  # the version the share has just made
         self.assertIn("2 journal line(s)", out)
+
+    def test_a_share_does_not_wait_out_the_back_off_of_an_earlier_failure(self):
+        self.share()
+        self.plugin.down = True
+        self.stderr(self.mark)  # a failure a moment ago
+        self.plugin.down = False
+        shared = bridge.ApiResult("ok", json.dumps({"playbook": NAME, "version": 1, "created": False, "page": "/p"}))
+        runs = self.plugin
+        with mock.patch.object(bridge, "api", lambda cfg, m, route, *a, **k: shared if route.endswith("/versions") else runs(cfg, m, route, *a, **k)):
+            rc, out, err = pb("share", NAME)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(len(self.plugin.sent_events()), 1)
 
     def test_a_share_that_finds_no_journal_prints_nothing_about_runs(self):
         from aipb import plan_share
@@ -242,6 +261,26 @@ class Failing(Mirror):
         new = plan_runs.run_id(NAME)
         self.assertNotEqual(new, run)
         self.assertEqual([e["seq"] for e in self.plugin.runs[new]], [0, 1])
+        self.assertEqual([c for c in self.plugin.calls if new in c[1]][0][2]["events"][0]["seq"], 0)  # the new run takes the journal from its first line
+
+    def test_a_run_id_the_plugin_has_for_another_playbook_is_replaced(self):
+        self.share()
+        self.mark()
+        old = plan_runs.run_id(NAME)
+        taken = bridge.ApiResult("client", json.dumps({"error": "the run belongs to another playbook", "reason": "other-playbook"}))
+        answers = [taken]
+        real = self.plugin
+
+        def api(cfg, method, route, body=None, timeout=20):
+            return answers.pop(0) if answers else real(cfg, method, route, body, timeout)
+        os.environ["AIPB_NOW"] = str(float(os.environ["AIPB_NOW"]) + 1000)
+        with mock.patch.object(bridge, "api", api):
+            err = self.stderr(lambda: self.mark(ev="done", proof="p"))
+        self.assertEqual(len([l for l in err.splitlines() if l]), 1, err)
+        new = plan_runs.run_id(NAME)
+        self.assertNotEqual(new, old)
+        self.assertEqual([e["seq"] for e in self.plugin.runs[new]], [0, 1])  # all of the journal goes to the new run, from its first line
+        self.assertEqual([c for c in self.plugin.calls if new in c[1]][0][2]["events"][0]["seq"], 0)
 
     def test_a_journal_shorter_than_what_was_sent_is_another_run(self):
         self.share()
@@ -286,8 +325,13 @@ class LocalCommandsAreUnchanged(Shared):
         self.addCleanup(patch.stop)
 
     def attempt(self, handler):
-        """A fresh world in which a start is tried with the run routes answered by `handler`: (code, output, journal without times)."""
-        self.setUp()
+        """A start tried on a playbook whose journal and run were cleared, with the run routes answered by `handler`:
+        (code, output, errors, the journal without times)."""
+        for f in ("journal.jsonl", "run.json", ".mirror.lock"):
+            if os.path.exists(ps.path("app-to-b", f)):
+                os.remove(ps.path("app-to-b", f))
+        with open(ps.path("app-to-b", "journal.jsonl"), "w") as f:  # the plan's thread exists (written without the mirror's hook)
+            f.write(json.dumps({"ev": "thread", "root": "abcdefghijklmnopqrstuvwxyz", "sha": "x", "t": "t", "ts": 1.0}) + "\n")
         state, _, _ = self.server(agreed=True)
         self.aimost(**self.routes(state))
         self.runs_to(handler)
@@ -343,7 +387,7 @@ class WithTheRealCommandLine(Mirror):
     """The route and the body as `aimost api` receives them."""
 
     def test_the_call_that_reaches_aimost(self):
-        mock.patch.stopall()
+        self.api_patch.stop()  # this one goes to the real fake `aimost`
         self.share()
         self.aimost(api={"stdout": json.dumps({"run": "x", "next": 1})})
         self.mark()
@@ -353,4 +397,4 @@ class WithTheRealCommandLine(Mirror):
         body = json.loads(call["body"])
         self.assertEqual((body["version"], body["events"][0]["seq"], body["events"][0]["ev"]), (1, 0, "start"))
         self.assertIn("--timeout", call["args"])
-        self.assertEqual(call["args"][call["args"].index("--timeout") + 1], str(plan_runs.TIMEOUT))
+        self.assertEqual(call["args"][call["args"].index("--timeout") + 1], "5")  # a mark never waits long for the mirror
