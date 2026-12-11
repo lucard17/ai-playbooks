@@ -14,19 +14,13 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 from typing import Dict, List, Optional, Tuple
 
 from . import plan_autorun, plan_format, plan_source, plan_store
 
 BOUNDS = re.compile(r"^Bounds:\s*(.*?)\s*$")
 APPROVERS = re.compile(r"^Approvers:\s*(.*?)\s*$")
-SECRET = re.compile(r"[A-Za-z0-9_]*(?:TOKEN|KEY|SECRET|PASS)[A-Za-z0-9_]*", re.I)
-
-
-def secret(name: str) -> bool:
-    """A name that holds a secret: its value is told as changed, never shown or journaled."""
-    return bool(SECRET.fullmatch(name))
+secret = plan_autorun.secret
 
 
 def _lines(text: str, rx) -> List[str]:
@@ -71,8 +65,6 @@ def bound_problems(spliced: str, values: Dict[str, str], names=None) -> List[str
             continue
         for item in ([x.strip() for x in values[n].split(",")] if n in approvers and bound[0] == "in" else [values[n]]):
             r = plan_autorun.check_value(n, item, bound)
-            if r and secret(n):  # the message names the value: a secret's is never told
-                r = "out of bounds: %s is outside its bound (the value is not shown)" % n
             if r:
                 out.append(r)
     return out
@@ -135,6 +127,21 @@ def prior_approvers(name: str, st: dict, plan: dict) -> List[str]:
         return list(a["approvers"])
     old = agreed_plan(name, st)
     return list((old or plan).get("approvers") or [])
+
+
+def assembled_approvers(name: str, st: dict) -> Optional[List[str]]:
+    """The `Approvers:` of the agreed concept with the values now — what a change of the values alone would make them even if
+    the concept file has been edited meanwhile; None — no agreed copy was kept."""
+    a = st.get("agreed")
+    kept = plan_store.agreed_copy(name, a.get("sha"), a.get("files")) if a else {}
+    src = plan_store.source(name)
+    now = plan_source.texts(src).get("values") if src else None
+    if "concept" not in kept or now is None:
+        return None
+    includes = {k[len(plan_source.INCLUDE):]: t for k, t in kept.items() if k.startswith(plan_source.INCLUDE)}
+    text, _ = plan_source.assemble(kept["concept"], now, includes, name)
+    plan, errors = plan_format.parse(text)
+    return None if errors else list(plan.get("approvers") or [])
 
 
 def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict]) -> List[int]:
@@ -256,12 +263,14 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
         steps = changed_steps(old_plan, new_plan)
         tmp = src["values"] + ".tmp~"  # a suffix the digest of the folder ignores
         try:
-            with open(tmp, "w", encoding="utf-8", newline="") as f:
+            mode = os.stat(src["values"]).st_mode & 0o7777
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)  # the mode of the target from the start
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+                os.fchmod(f.fileno(), mode)  # not cut by the umask
                 f.write(new_text)
-            shutil.copymode(src["values"], tmp)
             os.replace(tmp, src["values"])
-        except OSError:
-            if os.path.exists(tmp):
+        except BaseException:
+            if os.path.lexists(tmp):
                 os.unlink(tmp)
             raise
         who, _, sid = P.caller()
@@ -274,7 +283,7 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
                                          else "%s: %s → %s" % (n, o or "-", v or "-")))
     print("aipb playbook: %s: steps changed: %s" % (name, ", ".join(str(n) for n in steps) or "none"))
     now = P.load(name)[3]
-    if now["current"]:
+    if "values" not in (now.get("pending") or []):
         print("aipb playbook: %s: the values are as agreed again — nothing to agree" % name)
         return 0
     cand = P.approvers(cfg, dict(plan, approvers=prior_approvers(name, st, plan))) if st["agreed"] else []

@@ -150,7 +150,7 @@
   "why": "the command is not routed"
  },
  {
-  "file": "src/aipb/plan_values.py",
+  "file": "src/aipb/plan_autorun.py",
   "old": "SECRET = re.compile(r\"[A-Za-z0-9_]*(?:TOKEN|KEY|SECRET|PASS)[A-Za-z0-9_]*\", re.I)",
   "new": "SECRET = re.compile(r\"[A-Za-z0-9_]*(?:TOKENN)[A-Za-z0-9_]*\", re.I)",
   "why": "a secret is shown"
@@ -331,45 +331,9 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "if r and secret(n):",
-  "new": "if False:",
-  "why": "a secret that breaks its bound is printed"
- },
- {
-  "file": "src/aipb/plan_values.py",
   "old": "tmp = src[\"values\"] + \".tmp~\"",
   "new": "tmp = src[\"values\"] + \".tmp\"",
   "why": "the temp file is a file of the digest"
- },
- {
-  "file": "src/aipb/plan_values.py",
-  "old": "            shutil.copymode(src[\"values\"], tmp)\n",
-  "new": "",
-  "why": "the mode of the values file is lost"
- },
- {
-  "file": "src/aipb/plan_values.py",
-  "old": "            if os.path.exists(tmp):\n                os.unlink(tmp)\n            raise",
-  "new": "            raise",
-  "why": "the temp file stays after an error"
- },
- {
-  "file": "src/aipb/plan_values.py",
-  "old": "    if now[\"current\"]:",
-  "new": "    if False:",
-  "why": "restored values still ask for an agreement"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    if scope != \"concept\" or not st.get(\"agreed\"):\n        return now",
-  "new": "    if not st.get(\"agreed\"):\n        return now",
-  "why": "a values agreement keeps the old approvers"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    if scope != \"concept\" or not st.get(\"agreed\"):",
-  "new": "    if True:",
-  "why": "a concept agreement takes the plan's approvers"
  },
  {
   "file": "src/aipb/plan.py",
@@ -390,15 +354,99 @@
   "why": "the text does not say which part"
  },
  {
-  "file": "src/aipb/plan.py",
-  "old": "if st.get(\"pending\") else tr(cfg, \"ask.keeps\"),",
-  "new": "if False else tr(cfg, \"ask.keeps\"),",
-  "why": "the card does not name the part"
- },
- {
   "file": "src/aipb/plan_source.py",
   "old": "    was = {k: v for k, v in ((agreed or {}).get(\"files\") or {}).items() if isinstance(v, dict)}  # a damaged entry: not kept\n    out = []\n    for k in keys(src):\n        if k not in was:\n            out.append(\"%s %s is new",
   "new": "    was = (agreed or {}).get(\"files\") or {}\n    out = []\n    for k in keys(src):\n        if k not in was:\n            out.append(\"%s %s is new",
   "why": "changed() crashes on a damaged entry"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "if why and secret(name) else why",
+  "new": "if False else why",
+  "why": "a secret that breaks a bound is told (check, set-value, autorun)"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "os.fchmod(f.fileno(), mode)  # not cut by the umask",
+  "new": "pass",
+  "why": "the umask cuts the mode of the temp file"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "os.O_EXCL, mode)",
+  "new": "os.O_EXCL, 0o666)",
+  "why": "the temp file is created with a loose mode"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        except BaseException:",
+  "new": "        except OSError:",
+  "why": "the temp file stays after an interruption"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "            if os.path.lexists(tmp):\n                os.unlink(tmp)\n            raise",
+  "new": "            raise",
+  "why": "the temp file stays after an error"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if \"values\" not in (now.get(\"pending\") or []):",
+  "new": "if now[\"current\"]:",
+  "why": "restored values are judged by the whole plan"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if \"values\" not in (now.get(\"pending\") or []):",
+  "new": "if False:",
+  "why": "restored values still ask for an agreement"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if scope == \"values\" or not st.get(\"agreed\"):\n        return now",
+  "new": "    if not st.get(\"agreed\"):\n        return now",
+  "why": "a values agreement keeps the old approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if scope == \"values\" or not st.get(\"agreed\"):",
+  "new": "    if True:",
+  "why": "a concept agreement takes the plan's approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if scope == \"\":  # both parts",
+  "new": "    if False:  # both parts",
+  "why": "both parts at once take the edited concept's approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if chosen is not None:\n            return chosen",
+  "new": "        if True:\n            return chosen",
+  "why": "both parts at once without an agreed copy fail"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if st.get(\"agreed\") and len(st.get(\"pending\") or []) == 1 else",
+  "new": "if len(st.get(\"pending\") or []) == 1 else",
+  "why": "the first card names a part"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if st.get(\"agreed\") and len(st.get(\"pending\") or []) == 1 else",
+  "new": "if st.get(\"agreed\") and st.get(\"pending\") else",
+  "why": "a card of both parts names one"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "tr(cfg, \"ask.keeps_part\", tr(cfg, \"part.\" + st[\"pending\"][0]))",
+  "new": "tr(cfg, \"ask.keeps_part\", st[\"pending\"][0])",
+  "why": "the part is named in English in Russian"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    if \"concept\" not in kept or now is None:\n        return None",
+  "new": "    if now is None:\n        return None",
+  "why": "assembled approvers without the agreed concept"
  }
 ]

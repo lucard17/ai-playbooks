@@ -41,8 +41,10 @@ T = {
         "en": "anything not in the plan still asks; any edit of the plan withdraws the agreement",
         "ru": "всё, чего нет в плане, по-прежнему спрашивает; любая правка плана отзывает согласие"},
     "ask.keeps_part": {
-        "en": "anything not in the plan still asks; this agrees only the agreement of the %s, an edit of it withdraws only that agreement",
-        "ru": "всё, чего нет в плане, по-прежнему спрашивает; это согласует только: %s, правка этой части отзывает только её согласие"},
+        "en": "anything not in the plan still asks; this agrees only the %s, an edit of it withdraws only that agreement",
+        "ru": "всё, чего нет в плане, по-прежнему спрашивает; это согласует только %s, правка этой части отзывает только её согласие"},
+    "part.concept": {"en": "agreement of the concept", "ru": "согласие концепта"},
+    "part.values": {"en": "agreement of the values", "ru": "согласие значений"},
     "ask.rollback": {
         "en": "stop it at any step with: aipb playbook stop %s <step>",
         "ru": "остановить можно на любом шаге: aipb playbook stop %s <step>"},

@@ -793,3 +793,102 @@ class Review(World):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         pb("ask", NAME)
         self.assertIn("agreement of the values", self.sent().split("confirm --spec -", 1)[1])
+
+
+class Third(World):
+    """What the third review found."""
+
+    def thread(self):
+        ps.append(NAME, {"ev": "thread", "root": "t" * 26, "sha": ps.digest(NAME, ps.read(NAME)[0])})
+
+    def test_a_concept_and_values_edit_together_keep_the_standing_approvers(self):
+        self.agree("alice")
+        self.edit_concept("Approvers: ${APPROVER}", "Approvers: ${APPROVER}, bob")
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        self.assertEqual(self.st()["pending"], ["concept", "values"])
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+        self.assertEqual(self.approvals()[-1]["approvers"], ["alice"])
+        self.edit_concept("Approvers: ${APPROVER}, bob", "Approvers: ${APPROVER}")
+        self.edit_values("HOST=host-c", "HOST=host-d")
+        self.assertIn("bob may not agree", self.agree("bob"))
+
+    def test_a_concept_and_values_edit_together_may_still_change_the_approver_by_value(self):
+        self.agree("alice")
+        self.edit_concept("prepare the host", "prepare it")
+        self.edit_values("APPROVER=alice", "APPROVER=bob")
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+        self.assertEqual(self.approvals()[-1]["approvers"], ["bob"])
+
+    def test_the_temp_file_has_the_mode_of_the_values_file_from_its_creation(self):
+        from unittest import mock
+        os.chmod(self.values, 0o600)
+        real, seen = os.open, []
+
+        def spy(p, flags, mode=0o777, **kw):
+            seen.append((str(p), mode))
+            return real(p, flags, mode, **kw)
+
+        with mock.patch("os.open", spy):
+            self.assertEqual(pb("set-value", NAME, "HOST=host-c")[0], 0)
+        self.assertIn(self.values + ".tmp~", [p for p, m in seen if m == 0o600])
+
+    def test_the_temp_file_goes_on_any_interruption(self):
+        from unittest import mock
+        before = sorted(os.listdir(self.case))
+        with mock.patch("os.replace", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                pb("set-value", NAME, "HOST=host-c")
+        self.assertEqual(sorted(os.listdir(self.case)), before)
+
+    def test_restored_values_are_as_agreed_even_while_the_concept_is_pending(self):
+        self.agree()
+        self.edit_concept("prepare the host", "prepare it")
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        rc, out, _ = pb("set-value", NAME, "HOST=host-b")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("not agreed yet", out)
+        self.assertIn("as agreed", out)
+
+    def test_the_first_card_says_any_edit_withdraws_the_agreement(self):
+        self.thread()
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb("ask", NAME)
+        card = self.sent().split("confirm --spec -", 1)[1]
+        self.assertIn("any edit of the plan withdraws the agreement", card)
+        self.assertNotIn("only the agreement", card)
+
+    def test_a_card_of_both_parts_after_an_agreement_is_not_a_partial_one(self):
+        self.agree()
+        self.edit_concept("prepare the host", "prepare it")
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        self.thread()
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb("ask", NAME)
+        self.assertNotIn("only the agreement", self.sent().split("confirm --spec -", 1)[1])
+
+    def test_the_russian_card_names_the_part_in_russian(self):
+        self.config({"playbook": {"lang": "ru"}}, user=True)
+        self.agree()
+        pb("set-value", NAME, "HOST=host-c")
+        self.thread()
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb("ask", NAME)
+        card = self.sent().split("confirm --spec -", 1)[1]
+        self.assertIn("значения", card)
+        self.assertNotIn("agreement of the values", card)
+        self.assertNotRegex(card.split('"keeps"')[1].split('"rollback"')[0], "values|concept")
+
+
+from test_plan_autorun import Autorun, CONCEPT as AUTORUN_CONCEPT, VALUES as AUTORUN_VALUES  # noqa: E402
+
+
+class AutorunSecret(Autorun):
+    def test_a_refused_autorun_run_never_tells_a_secret_value(self):
+        self.set_concept(AUTORUN_CONCEPT.replace("; REASON any", "; REASON any; API_TOKEN matches /[a-z0-9]{8}/")
+                         .replace("because ${REASON}", "because ${REASON} with ${API_TOKEN}"))
+        self.agree_concept()
+        case = self.case(AUTORUN_VALUES + "API_TOKEN=sup3rs3cret-live\n")
+        name, err = self.drafted(case)
+        self.assertIn("API_TOKEN", err)
+        everything = err + self.sent() + self.read(ps.path(name, "journal.jsonl"))
+        self.assertNotIn("sup3rs3cret", everything)

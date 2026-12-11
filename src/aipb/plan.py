@@ -1049,12 +1049,17 @@ def agree_view(name: str, plan: dict, st: dict) -> dict:
 
 
 def standing_approvers(name: str, plan: dict, st: dict, scope: str) -> List[str]:
-    """The `Approvers:` in force after the agreement being recorded. The agreement of the concept alone changes nothing about
-    who may agree: it keeps the standing approvers, and a concept line can only narrow them."""
+    """The `Approvers:` in force after the agreement being recorded. An agreement of the concept alone changes nothing about
+    who may agree: it keeps the standing approvers, and a concept line can only narrow them; both parts at once take the
+    values' choice under the agreed concept, so an edited concept line never names an approver."""
     now = list(plan.get("approvers") or [])
-    if scope != "concept" or not st.get("agreed"):
+    if scope == "values" or not st.get("agreed"):
         return now
     from . import plan_values
+    if scope == "":  # both parts at once: the values' choice under the concept that was agreed, never the edited concept's line
+        chosen = plan_values.assembled_approvers(name, st)
+        if chosen is not None:
+            return chosen
     stood = plan_values.prior_approvers(name, st, plan)
     kept = [a for a in stood if a.lower() in {x.lower() for x in now}] if now else stood
     return kept or stood
@@ -1246,7 +1251,8 @@ def ask(cfg: dict, name: str) -> int:
                    (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else ""),
             "steps": ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))]
                                                          if values else []) + steps,
-            "keeps": tr(cfg, "ask.keeps_part", " + ".join(st["pending"])) if st.get("pending") else tr(cfg, "ask.keeps"),
+            "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
+                      if st.get("agreed") and len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
             "rollback": tr(cfg, "ask.rollback", name)}
     root = plan_handover.ensure_thread(cfg, name)
     if root and shown:  # the lines go into the thread before the card: the card's description takes no code
