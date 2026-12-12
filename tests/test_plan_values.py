@@ -966,6 +966,16 @@ class Widening(World):
         self.edit_concept("Approvers: ${APPROVER}", "Approvers: ${APPROVER}, bob")
         self.assertEqual(self.pressed("alice"), ["alice", "bob"])
 
+    def test_a_narrowed_name_does_not_come_back_with_the_concept_line(self):
+        self.edit_concept("Approvers: ${APPROVER}", "Approvers: ${APPROVER}, alice")
+        self.edit_values("APPROVER=alice", "APPROVER=bob")
+        self.assertEqual(self.pressed("alice"), ["bob", "alice"])
+        self.edit_concept("Approvers: ${APPROVER}, alice", "Approvers: alice")
+        self.edit_concept("Goal: ${APP}", "Goal: ${APPROVER} moves ${APP}")  # the value is still used
+        self.assertEqual(self.pressed("alice"), ["alice"])
+        self.edit_concept("Approvers: alice", "Approvers: ${APPROVER}, alice")  # the value still says bob
+        self.assertEqual(self.pressed("alice"), ["alice"])
+
     def test_widening_a_bound_and_using_it_are_two_acts(self):
         self.config({"playbook": {"people": ["alice", "bob", "carol"]}}, user=True)
         self.agree("alice")
