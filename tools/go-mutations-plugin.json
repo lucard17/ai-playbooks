@@ -781,8 +781,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "fail(w, http.StatusRequestEntityTooLarge, err.Error())",
-  "new": "fail(w, http.StatusBadRequest, err.Error())",
+  "old": "writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{\"error\": err.Error(), \"reason\": \"full\"})",
+  "new": "writeJSON(w, http.StatusBadRequest, map[string]any{\"error\": err.Error(), \"reason\": \"full\"})",
   "why": "a full run is answered as a bad request"
  },
  {
@@ -1126,5 +1126,53 @@
   "old": "evs, err := p.store.EventsOfRuns(ids) // one read for the whole list",
   "new": "evs, err := map[string][]RunEvent{}, error(nil)",
   "why": "the list of runs is read without their events"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if errors.As(err, &tooBig) { // the client may send fewer lines at a time",
+  "new": "if false && errors.As(err, &tooBig) {",
+  "why": "a body over the limit is answered as a bad body"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\"reason\": \"too-big\"",
+  "new": "\"reason\": \"x\"",
+  "why": "a body over the limit gives no reason to shrink"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\"reason\": \"full\"",
+  "new": "\"reason\": \"x\"",
+  "why": "a full run gives no reason to go on in a new run"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "case errors.Is(err, ErrTooManyRuns):\n\t\twriteJSON(w, http.StatusTooManyRequests,",
+  "new": "case errors.Is(err, ErrTooManyRuns):\n\t\twriteJSON(w, http.StatusBadRequest,",
+  "why": "too many runs is answered as a bad request"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\"reason\": \"too-many-runs\"",
+  "new": "\"reason\": \"x\"",
+  "why": "too many runs gives no reason"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if n >= maxRunsOf {",
+  "new": "if n > maxRunsOf {",
+  "why": "a playbook holds one run more than it may"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if r.Playbook == playbook {\n\t\t\t\tn++",
+  "new": "if r.Playbook == playbook || true {\n\t\t\t\tn++",
+  "why": "the runs of all playbooks count against one"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "const maxRunList = 100",
+  "new": "const maxRunList = 1000",
+  "why": "the list reads ten times the runs"
  }
 ]

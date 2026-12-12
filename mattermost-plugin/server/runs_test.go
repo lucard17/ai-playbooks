@@ -137,6 +137,21 @@ func runStoreContract(t *testing.T, s Store) {
 	if one, _ := s.Runs("pb", 0); len(one) != 2 || one[0].ID != "run-0002" {
 		t.Fatalf("pb: %+v", one)
 	}
+	for i := 0; i < maxRunsOf; i++ { // a playbook holds at most maxRunsOf runs; the one that is over is refused and makes nothing
+		_, err := s.AddRunEvents("full-pb", "run-cap-"+strconv.Itoa(1000+i), 1, "u1", 5, evs(0, 1))
+		if i < maxRunsOf && err != nil {
+			t.Fatalf("run %d: %v", i, err)
+		}
+	}
+	if _, err := s.AddRunEvents("full-pb", "run-cap-over", 1, "u1", 5, evs(0, 1)); err != ErrTooManyRuns {
+		t.Fatalf("the run over the limit: %v", err)
+	}
+	if _, err := s.Run("run-cap-over"); err != ErrNotFound {
+		t.Fatalf("a refused run was made: %v", err)
+	}
+	if _, err := s.AddRunEvents("full-pb", "run-cap-1000", 1, "u1", 901, evs(1, 1)); err != nil {
+		t.Fatalf("a run it has goes on: %v", err)
+	}
 	if two, _ := s.Runs("", 2); len(two) != 2 || two[0].ID != "run-0002" || two[1].ID != "run-0003" {
 		t.Fatalf("limit 2: %+v", two)
 	}
@@ -525,8 +540,18 @@ func TestAFullRunIsAnswered413(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if c := e.send("delivery", "run-0001", "alice", 1, ev(maxRunEvents, "notified", "")).Code; c != http.StatusRequestEntityTooLarge {
-		t.Fatalf("%d", c)
+	w := e.send("delivery", "run-0001", "alice", 1, ev(maxRunEvents, "notified", ""))
+	if m := decode(t, w); w.Code != http.StatusRequestEntityTooLarge || m["reason"] != "full" {
+		t.Fatalf("%d %v: a full run says so, so that the client goes on in a new run", w.Code, m)
+	}
+	// the client's new run of the same playbook takes the rest, and both are listed
+	if w := e.send("delivery", "run-0002", "alice", 1, ev(0, "notified", "")); w.Code != 200 {
+		t.Fatalf("%d", w.Code)
+	}
+	var mine []map[string]any
+	_ = json.Unmarshal(e.do("GET", "/api/v1/playbooks/delivery/runs", "bob", nil).Body.Bytes(), &mine)
+	if len(mine) != 2 || mine[0]["events"] != float64(1) || mine[1]["events"] != float64(maxRunEvents) {
+		t.Fatalf("%v", mine)
 	}
 	if c := e.send("delivery", "run-0001", "alice", 1, ev(0, "notified", "")).Code; c == http.StatusRequestEntityTooLarge {
 		t.Fatalf("a resend into a full run is refused as too large: %d", c)
@@ -655,5 +680,66 @@ func TestTakeAndFixRoundsInTheMarkerOfAStep(t *testing.T) {
 	s2 := m["steps"].([]any)[1].(map[string]any)
 	if s2["mark"] != "wait" || s2["by"] != nil || s2["round"] != float64(1) {
 		t.Fatalf("a step that waits again names nobody: %v", s2)
+	}
+}
+
+func TestABodyOverTheLimitIsAnswered413TooBigAndASmallerOneIsTaken(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	big := func(n int) []map[string]any {
+		out := make([]map[string]any, n)
+		for i := range out {
+			out[i] = ev(i, "done", "1", "proof", strings.Repeat("ж", maxRunLong))
+		}
+		return out
+	}
+	w := e.send("delivery", "run-big-001", "alice", 1, big(maxBatch)...) // 500 proofs of 4000 two-byte characters: 4 MB
+	if m := decode(t, w); w.Code != http.StatusRequestEntityTooLarge || m["reason"] != "too-big" {
+		t.Fatalf("%d %v", w.Code, m)
+	}
+	if _, err := e.p.store.Run("run-big-001"); err != ErrNotFound {
+		t.Fatalf("a refused body made a run: %v", err)
+	}
+	if w := e.send("delivery", "run-big-001", "alice", 1, big(200)...); w.Code != 200 {
+		t.Fatalf("a smaller batch: %d %s", w.Code, w.Body.String()[:80])
+	}
+}
+
+func TestAPlaybookHoldsAtMostMaxRunsOfRuns(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.shareRunPlan("other", "alice")
+	for i := 0; i < maxRunsOf; i++ {
+		if _, err := e.p.store.AddRunEvents("delivery", "run-many-"+strconv.Itoa(1000+i), 1, "u1", 1, evs(0, 1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := e.send("delivery", "run-many-0", "alice", 1, ev(0, "notified", ""))
+	if m := decode(t, w); w.Code != http.StatusTooManyRequests || m["reason"] != "too-many-runs" {
+		t.Fatalf("%d %v", w.Code, m)
+	}
+	// a run it already has goes on; another playbook is not touched
+	if w := e.send("delivery", "run-many-1000", "alice", 1, ev(1, "notified", "")); w.Code != 200 {
+		t.Fatalf("a run of it: %d", w.Code)
+	}
+	if w := e.send("other", "run-many-0", "alice", 1, ev(0, "notified", "")); w.Code != 200 {
+		t.Fatalf("another playbook: %d", w.Code)
+	}
+}
+
+func TestTheListOfRunsHoldsAtMostMaxRunList(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	for i := 0; i < maxRunList+20; i++ {
+		if _, err := e.p.store.AddRunEvents("delivery", "run-list-"+strconv.Itoa(1000+i), 1, "u1", int64(i+1), evs(0, 1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"/api/v1/playbooks/delivery/runs", "/api/v1/runs"} {
+		var got []map[string]any
+		_ = json.Unmarshal(e.do("GET", path, "bob", nil).Body.Bytes(), &got)
+		if len(got) != maxRunList {
+			t.Fatalf("%s: %d runs", path, len(got))
+		}
 	}
 }

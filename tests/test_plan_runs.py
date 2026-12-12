@@ -19,6 +19,7 @@ class Plugin:
 
     def __init__(self):
         self.runs, self.calls, self.down, self.refuse = {}, [], False, None
+        self.cap, self.max_body, self.max_runs = None, 2 << 20, None  # events a run holds, bytes of a body, runs a playbook holds
 
     def __call__(self, cfg, method, route, body=None, timeout=20, grace=10):
         self.calls.append((method, route, json.loads(body) if body else None))
@@ -29,7 +30,13 @@ class Plugin:
         if self.refuse:
             return bridge.ApiResult("client", json.dumps({"error": self.refuse}))
         run = route.split("/")[6]
+        if len(body.encode("utf-8")) > self.max_body:
+            return bridge.ApiResult("client", json.dumps({"error": "too big", "reason": "too-big"}))
+        if run not in self.runs and self.max_runs is not None and len(self.runs) >= self.max_runs:
+            return bridge.ApiResult("client", json.dumps({"error": "too many runs", "reason": "too-many-runs"}))
         stored = self.runs.setdefault(run, [])
+        if self.cap is not None and any(e["seq"] >= self.cap for e in json.loads(body)["events"]):
+            return bridge.ApiResult("client", json.dumps({"error": "full", "reason": "full"}))
         fresh = []
         for e in json.loads(body)["events"]:
             nxt = len(stored) + len(fresh)
@@ -223,7 +230,6 @@ class Budget(Mirror):
         with mock.patch.object(bridge, "api", api):
             self.mark()
         self.assertEqual((seen["timeout"], seen["grace"]), (plan_runs.TIMEOUT, plan_runs.GRACE))
-        self.assertLessEqual(plan_runs.TIMEOUT + plan_runs.GRACE, 5)
 
     def test_the_real_call_gives_the_process_the_grace_it_is_told(self):
         self.api_patch.stop()
@@ -232,6 +238,142 @@ class Budget(Mirror):
             bridge.api({}, "GET", "/api/v1/health", timeout=3, grace=2)
             bridge.api({}, "GET", "/api/v1/health")
         self.assertEqual([c["timeout"] for c in calls], [5, 30])
+
+
+class Sizes(Mirror):
+    def journal(self, n, **kw):
+        with open(ps.path(NAME, "journal.jsonl"), "w") as f:
+            for i in range(n):
+                f.write(json.dumps(dict({"ev": "notified", "what": str(i), "t": "t", "ts": 1.0}, **kw), ensure_ascii=False) + "\n")
+
+    def test_a_journal_of_long_cyrillic_proofs_goes_in_requests_of_a_bounded_size(self):
+        self.share()
+        self.journal(200, proof="ж" * 4000)  # six bytes a character as JSON escapes: 4.8 MB in all
+        self.assertEqual(plan_runs.mirror({}, NAME, force=True), 200)
+        self.assertEqual([e["seq"] for e in self.plugin.sent_events()], list(range(200)))
+        sizes = [len(json.dumps(c[2])) for c in self.plugin.calls]
+        self.assertGreater(len(sizes), 3)
+        self.assertLessEqual(max(sizes), plan_runs.BUDGET + 200)
+        self.assertLess(max(sizes), 2 << 20)  # what the plugin takes
+
+    def test_a_line_is_always_sent_though_it_is_over_the_budget_alone(self):
+        self.share()
+        self.journal(3, proof="ж" * 4000)
+        with mock.patch.object(plan_runs, "BUDGET", 10):
+            self.assertEqual(plan_runs.mirror({}, NAME, force=True), 3)
+        self.assertEqual([len(c[2]["events"]) for c in self.plugin.calls], [1, 1, 1])
+
+    def test_a_body_the_plugin_calls_too_big_is_halved_not_sent_again(self):
+        self.share()
+        self.journal(40, proof="x" * 1000)
+        self.plugin.max_body = 12000  # about ten lines
+        with mock.patch.object(plan_runs, "BUDGET", 10 ** 8):
+            self.assertEqual(plan_runs.mirror({}, NAME, force=True), 40)
+        sizes = [len(c[2]["events"]) for c in self.plugin.calls]
+        self.assertEqual(sizes[:3], [40, 20, 10])  # a request that did not fit is not repeated
+        self.assertEqual(len(self.plugin.sent_events()), 40)
+
+    def test_one_line_the_plugin_will_not_take_is_a_failure_not_a_loop(self):
+        self.share()
+        self.journal(1, proof="x" * 1000)
+        self.plugin.max_body = 100
+        err = self.stderr(lambda: plan_runs.mirror({}, NAME, force=True))
+        self.assertEqual(len(self.plugin.calls), 1)
+        self.assertIn("will be sent again", err)
+
+
+class Rotation(Mirror):
+    def test_a_full_run_is_followed_by_a_new_run_that_counts_from_zero(self):
+        self.share()
+        self.plugin.cap = 10
+        with open(ps.path(NAME, "journal.jsonl"), "w") as f:
+            for i in range(25):
+                f.write(json.dumps({"ev": "notified", "what": str(i), "t": "t", "ts": 1.0}) + "\n")
+        with mock.patch.object(plan_runs, "BATCH", 4):
+            self.assertEqual(plan_runs.mirror({}, NAME, force=True), 25)
+        runs = list(self.plugin.runs.values())
+        self.assertEqual([len(r) for r in runs], [8, 8, 9])  # a batch that would pass the limit is not cut: it goes to the next run
+        for r in runs:
+            self.assertEqual([e["seq"] for e in r], list(range(len(r))))  # every run counts from 0
+        self.assertEqual([e["what"] for r in runs for e in r], [str(i) for i in range(25)])  # no line lost, none twice
+        self.assertEqual(plan_runs.run_id(NAME), list(self.plugin.runs)[-1])
+        with open(ps.path(NAME, "run.json")) as f:
+            self.assertEqual(json.load(f)["base"], 16)
+        # a line that comes later goes on in the last run, at its place there
+        ps.append(NAME, {"ev": "notified", "what": "25"})
+        self.assertEqual([e["seq"] for e in runs[-1]][-1], 9)
+        self.assertEqual(runs[-1][-1]["what"], "25")
+
+    def test_a_gap_in_a_later_run_is_answered_in_that_runs_places(self):
+        self.share()
+        self.plugin.cap = 4
+        with open(ps.path(NAME, "journal.jsonl"), "w") as f:
+            for i in range(9):
+                f.write(json.dumps({"ev": "notified", "what": str(i), "t": "t", "ts": 1.0}) + "\n")
+        with mock.patch.object(plan_runs, "BATCH", 2):
+            plan_runs.mirror({}, NAME, force=True)
+        last = self.plugin.runs[plan_runs.run_id(NAME)]
+        last.pop()  # the plugin lost the last line of its newest run
+        with mock.patch.object(plan_runs, "BATCH", 2):
+            ps.append(NAME, {"ev": "notified", "what": "9"})
+        self.assertEqual([e["what"] for r in self.plugin.runs.values() for e in r], [str(i) for i in range(10)])
+
+
+class Runs(Mirror):
+    def test_a_playbook_that_holds_all_the_runs_it_may_is_said_once_and_asked_again_after_the_back_off(self):
+        self.share()
+        self.plugin.max_runs = 1
+        self.plugin.runs["other-run-0001"] = [{}]
+        said = []
+        for i in range(3):
+            os.environ["AIPB_NOW"] = str(1000000 + 1000 * i)
+            said.append(self.stderr(self.mark))
+        self.assertEqual([bool(x) for x in said], [True, False, False])
+        self.assertEqual(len(self.plugin.calls), 3)  # asked after each back-off, a request at a time
+        self.assertEqual(len(self.plugin.runs), 1)  # and no run was made
+        os.environ["AIPB_NOW"] = str(1000000 + 1000 * 3 + 1)
+        self.stderr(self.mark)
+        self.assertEqual(len(self.plugin.calls), 4)
+        # inside the back-off it does not ask at all
+        self.stderr(self.mark)
+        self.assertEqual(len(self.plugin.calls), 4)
+
+
+class Deadline(Mirror):
+    def test_an_append_has_one_deadline_for_all_its_requests(self):
+        self.share()
+        for _ in range(3):
+            self.mark()
+        os.environ["AIPB_NOW"] = str(float(os.environ["AIPB_NOW"]) + 1000)
+        clock = [100.0]
+        starts, limits = [], []
+        gaps = [bridge.ApiResult("client", json.dumps({"error": "x", "reason": "gap", "next": n})) for n in (0, 1)]
+
+        def api(cfg, method, route, body=None, timeout=20, grace=10):
+            starts.append(clock[0])
+            limits.append(timeout + grace)
+            clock[0] += 1.0  # a request that took a second
+            return gaps.pop(0)
+        with mock.patch.object(bridge, "api", api), mock.patch.object(plan_runs, "_mono", lambda: clock[0]):
+            self.stderr(self.mark)
+        self.assertEqual(len(starts), 2)
+        for start, limit in zip(starts, limits):
+            self.assertLessEqual(start - 100.0 + limit, plan_runs.TIMEOUT + plan_runs.GRACE)  # none may end after the deadline
+
+    def test_no_second_request_when_the_first_used_the_time(self):
+        self.share()
+        self.mark()
+        os.environ["AIPB_NOW"] = str(float(os.environ["AIPB_NOW"]) + 1000)
+        clock = [100.0]
+        calls = []
+
+        def api(cfg, method, route, body=None, timeout=20, grace=10):
+            calls.append(1)
+            clock[0] += 3.5
+            return bridge.ApiResult("client", json.dumps({"error": "x", "reason": "gap", "next": 0}))
+        with mock.patch.object(bridge, "api", api), mock.patch.object(plan_runs, "_mono", lambda: clock[0]):
+            self.stderr(self.mark)
+        self.assertEqual(len(calls), 1)
 
 
 class Quiet(Mirror):
@@ -407,6 +549,21 @@ class Failing(Mirror):
         self.mark()
         self.assertNotEqual(plan_runs.run_id(NAME), old)
         self.assertEqual(len(self.plugin.runs[plan_runs.run_id(NAME)]), 1)
+
+    def test_a_base_that_does_not_fit_the_journal_is_another_run(self):
+        for base in (3, -1):  # after the first unsent line, or before the journal
+            self.share()
+            self.mark()
+            self.mark()
+            old = plan_runs.run_id(NAME)
+            with open(ps.path(NAME, "run.json"), "w") as f:
+                json.dump({"run": old, "base": base, "acked": 1, "failed_at": 0}, f)
+            self.mark()
+            new = plan_runs.run_id(NAME)
+            self.assertNotEqual(new, old, base)
+            self.assertEqual([e["seq"] for e in self.plugin.runs[new]], [0, 1, 2])
+            os.remove(ps.path(NAME, "journal.jsonl"))
+            os.remove(ps.path(NAME, "run.json"))
 
     def test_a_lock_held_by_another_sender_skips_without_waiting(self):
         import fcntl

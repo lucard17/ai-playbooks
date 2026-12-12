@@ -55,6 +55,8 @@ var (
 	ErrRunConflict = errors.New("an event with this seq is stored with other content")
 	ErrRunOther    = errors.New("the run belongs to another playbook")
 	ErrRunFull     = errors.New("the run holds as many events as it may")
+	// ErrTooManyRuns is what a new run is refused with when its playbook holds as many runs as it may.
+	ErrTooManyRuns = errors.New("the playbook holds as many runs as it may")
 )
 
 // RunGap carries the next seq the run expects.
@@ -72,6 +74,7 @@ func (c RunConflict) Unwrap() error { return ErrRunConflict }
 
 const (
 	maxRunEvents   = 5000 // events one run holds
+	maxRunsOf      = 200  // runs one playbook name holds
 	maxBatch       = 500  // events one request carries
 	maxRunField    = 200  // length of the short fields
 	maxRunLong     = 4000 // length of a proof or a reason

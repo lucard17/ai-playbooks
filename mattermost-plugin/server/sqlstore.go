@@ -332,6 +332,17 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 		return 0, err
 	}
 	if !exists {
+		// a new run is counted against its playbook under one lock, so two at once cannot both take the last place
+		if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_runs:"+playbook); err != nil {
+			return 0, err
+		}
+		var n int
+		if err := tx.QueryRow("SELECT COUNT(*) FROM aipb_run WHERE playbook = $1", playbook).Scan(&n); err != nil {
+			return 0, err
+		}
+		if n >= maxRunsOf {
+			return 0, ErrTooManyRuns
+		}
 		if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at) VALUES ($1, $2, $3, $4, $5, $6)",
 			id, playbook, version, runStart(at, evs[0]), by, at); err != nil {
 			return 0, err

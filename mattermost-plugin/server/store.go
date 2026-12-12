@@ -277,6 +277,15 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 		return 0, err
 	}
 	if !exists {
+		n := 0
+		for _, r := range m.runs {
+			if r.Playbook == playbook {
+				n++
+			}
+		}
+		if n >= maxRunsOf {
+			return 0, ErrTooManyRuns
+		}
 		run = &Run{ID: id, Playbook: playbook, StartedAt: runStart(at, evs[0]), StartedBy: by}
 	}
 	if !exists {

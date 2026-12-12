@@ -47,6 +47,11 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	var req runEventsRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRunBody)).Decode(&req); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) { // the client may send fewer lines at a time
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "the body is too big: send fewer events at a time", "reason": "too-big"})
+			return
+		}
 		fail(w, http.StatusBadRequest, "bad body")
 		return
 	}
@@ -83,8 +88,10 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "conflict", "seq": conflict.Seq, "next": conflict.Next})
 	case errors.Is(err, ErrRunOther):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "other-playbook"})
-	case errors.Is(err, ErrRunFull):
-		fail(w, http.StatusRequestEntityTooLarge, err.Error())
+	case errors.Is(err, ErrRunFull): // the client goes on in a new run
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error(), "reason": "full"})
+	case errors.Is(err, ErrTooManyRuns):
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error(), "reason": "too-many-runs"})
 	case err != nil:
 		storeErr(w, err)
 	default:
@@ -144,7 +151,7 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	return derive(run, rp.steps, evs, rp.digest, rr.agreed(run.Playbook, run.Version))
 }
 
-const maxRunList = 500
+const maxRunList = 100
 
 func (p *Plugin) writeRuns(w http.ResponseWriter, playbook string) {
 	runs, err := p.store.Runs(playbook, maxRunList)

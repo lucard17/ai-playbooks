@@ -19,8 +19,8 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "or acked > len(recs) or acked < 0:",
-  "new": "or acked < 0:",
+  "old": "or acked > len(recs) or acked < 0 or base < 0 or base > acked:",
+  "new": "or acked < 0 or base < 0 or base > acked:",
   "why": "a journal that was replaced by a shorter one goes on under the old run"
  },
  {
@@ -37,8 +37,8 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "min(len(recs), st[\"acked\"] + BATCH)",
-  "new": "st[\"acked\"] + BATCH",
+  "old": "for i in range(st[\"acked\"], min(len(recs), st[\"acked\"] + limit)):",
+  "new": "for i in range(st[\"acked\"], st[\"acked\"] + limit):",
   "why": "a batch reads past the end of the journal"
  },
  {
@@ -109,8 +109,8 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "    return {\"run\": secrets.token_hex(8), \"acked\": 0, \"failed_at\": 0}",
-  "new": "    return {\"run\": secrets.token_hex(8), \"acked\": 1, \"failed_at\": 0}",
+  "old": "return {\"run\": secrets.token_hex(8), \"base\": base, \"acked\": base, \"failed_at\": 0}",
+  "new": "return {\"run\": secrets.token_hex(8), \"base\": base, \"acked\": base + 1, \"failed_at\": 0}",
   "why": "a new run starts after its first line"
  },
  {
@@ -175,8 +175,8 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "timeout=TIMEOUT, grace=GRACE)",
-  "new": "timeout=TIMEOUT)",
+  "old": "timeout=timeout, grace=GRACE)",
+  "new": "timeout=timeout)",
   "why": "the process of a mirror call gets the default grace"
  },
  {
@@ -223,7 +223,7 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "if res.kind in (\"none\", \"old\") and st.get(\"noted\") == res.kind:",
+  "old": "if noted and st.get(\"noted\") == noted:",
   "new": "if False:",
   "why": "no ai-most is said at every attempt"
  },
@@ -238,5 +238,89 @@
   "old": "p = run(args, timeout=timeout + grace, text=body",
   "new": "p = run(args, timeout=timeout + 10, text=body",
   "why": "the grace of an api call is ignored"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "if out and size + n > BUDGET:",
+  "new": "if False:",
+  "why": "a request is cut by lines only"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "if out and size + n > BUDGET:",
+  "new": "if size + n > BUDGET:",
+  "why": "a line over the budget is never sent"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "limit = max(1, len(batch) // 2)",
+  "new": "limit = BATCH",
+  "why": "a body that was too big is sent again as it was"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "if res.kind == \"client\" and reason == \"too-big\" and len(batch) > 1:",
+  "new": "if res.kind == \"client\" and reason == \"too-big\":",
+  "why": "one line that is too big is halved for ever"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "if res.kind == \"client\" and reason == \"full\":",
+  "new": "if res.kind == \"client\" and reason == \"x\":",
+  "why": "a full run stalls the mirror"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "st = dict(_new_run(st[\"acked\"]), failed_at=0)",
+  "new": "st = dict(_new_run(), failed_at=0)",
+  "why": "a run that follows a full one starts again from line 0"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "w = wire(i - st[\"base\"], recs[i])",
+  "new": "w = wire(i, recs[i])",
+  "why": "a later run counts its places from the journal's start"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "max(0, min(st[\"base\"] + nxt, len(recs)))",
+  "new": "max(0, min(nxt, len(recs)))",
+  "why": "the plugin's answer is read as a place in the journal, not in the run"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "st[\"acked\"] = st[\"base\"] + nxt  # the plugin expects",
+  "new": "st[\"acked\"] = nxt  # the plugin expects",
+  "why": "a gap of a later run is read as a place in the journal"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "or base < 0 or base > acked:",
+  "new": ":",
+  "why": "a base after the first unsent line is believed"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "\"too-many-runs\" if reason == \"too-many-runs\" else \"\"",
+  "new": "\"\"",
+  "why": "a playbook with all its runs is said at every attempt"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            if timeout < 1:\n                break",
+  "new": "            if False:\n                break",
+  "why": "an append has no deadline"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "timeout = min(TIMEOUT, int(deadline - _mono() - GRACE + 0.05))",
+  "new": "timeout = TIMEOUT",
+  "why": "every request of an append gets the whole time"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "deadline = _mono() + TIMEOUT + GRACE",
+  "new": "deadline = _mono() + 10 * (TIMEOUT + GRACE)",
+  "why": "the deadline of an append is far off"
  }
 ]
