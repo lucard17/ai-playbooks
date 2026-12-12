@@ -40,6 +40,16 @@ def read_source(plans_dir: str) -> Optional[dict]:
         return None
 
 
+def is_autorun(plans_dir: str) -> bool:
+    """Was the playbook created by autorun (a case folder agreed by its concept's standing agreement)?"""
+    try:
+        with open(path(plans_dir), encoding="utf-8") as f:
+            data = json.load(f)
+        return isinstance(data, dict) and bool(data.get("autorun"))
+    except (OSError, ValueError):
+        return False
+
+
 def write_source(plans_dir: str, concept: str, values: str) -> str:
     os.makedirs(plans_dir, mode=0o700, exist_ok=True)
     p = path(plans_dir)
@@ -333,14 +343,23 @@ def splice(text: str, concept: str, read=None) -> Tuple[str, List[str]]:
     return _splice(text, fragment)
 
 
+def splice_kept(concept: str, includes: Dict[str, str]) -> str:
+    """The concept text with its includes spliced in from texts already read (by their path from the repository root)."""
+    return assemble_splice(concept, includes)[0]
+
+
+def assemble_splice(concept: str, includes: Dict[str, str]) -> Tuple[str, List[str]]:
+    # a path from the repository root has no leading slash: `/a` and `//a` are never an include (posixpath keeps `//a`, Go's path
+    # package makes it `/a`, so neither is looked up)
+    return _splice(concept, lambda rel: None if rel.startswith("/") else includes.get(posixpath.normpath(rel)))
+
+
 def assemble(concept: str, values: str, includes: Dict[str, str], name: str) -> Tuple[str, List[str]]:
     """The expanded plan text from the three kinds of text a version holds — the concept, the values and the includes by
     their path from the repository root — and the playbook's name (`${PLAN}`). (text, problems). The plugin builds the text
     this way from its own copies and takes a share only if the text sent is this one; the shared vectors
     (tests/vectors/assemble.json) keep the two implementations equal."""
-    # a path from the repository root has no leading slash: `/a` and `//a` are never an include (posixpath keeps `//a`, Go's path
-    # package makes it `/a`, so neither is looked up)
-    text, problems = _splice(concept, lambda rel: None if rel.startswith("/") else includes.get(posixpath.normpath(rel)))
+    text, problems = assemble_splice(concept, includes)
     vals, verr = parse_values(values)
     verr += ["values: %s is built in (the name of the case) — do not set it" % k for k in BUILTIN if k in vals]
     text, eproblems = expand(text, dict(vals, PLAN=name), builtin={"PLAN"})
@@ -428,7 +447,7 @@ def files(src: dict) -> Dict[str, Optional[str]]:
             with open(src[k], "rb") as f:
                 t = text_of(git_bytes(f.read()))
             out[k] = None if t is None else plan_format.sha(t)
-        except OSError:
+        except (OSError, ValueError):  # an unreadable path (a NUL in it) is a missing file, as for `texts`
             out[k] = None
     return out
 
@@ -485,21 +504,64 @@ def texts(src: dict) -> Dict[str, str]:
         if k.startswith(BYTE_KEYS):
             continue
         try:
-            with open(src[k], encoding="utf-8", newline="") as f:
-                out[k] = f.read()
+            with open(src[k], "rb") as f:
+                t = text_of(git_bytes(f.read()))  # the bytes `files` hashes: what is kept is what was agreed
         except (OSError, ValueError):
-            pass
+            continue
+        if t is not None:
+            out[k] = t
     return out
 
 
-def digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
-    """The v2 digest: `digest_of_entries` of the keys of `src`, with `shas` as `files(src)` returns them."""
+def entries_of(src: dict, shas: Dict[str, Optional[str]]) -> List[dict]:
     entries = []
     for k in keys(src):
         sha, _, x = (shas.get(k) or "").partition("\t")
         entries.append({"key": k, "path": "" if k.startswith(BYTE_KEYS) else entry_path(src, k),
                         "sha256": sha, "exec": x == "x"})
-    return digest_of_entries(entries)
+    return entries
+
+
+def digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
+    """The v2 digest: `digest_of_entries` of the keys of `src`, with `shas` as `files(src)` returns them."""
+    return digest_of_entries(entries_of(src, shas))
+
+
+CONCEPT_PART, VALUES_PART = "concept", "values"
+PARTS = (CONCEPT_PART, VALUES_PART)
+
+
+def part_of(key: str) -> str:
+    """Which agreement a key belongs to: the values of the case (`values.env`, the README, the other files of the case
+    folder) or the concept (the concept, its includes, the files beside it — what a merge request reviews)."""
+    return VALUES_PART if key in ("values", "readme") or key.startswith(FILE) else CONCEPT_PART
+
+
+def part_digests(entries: List[dict]) -> Dict[str, str]:
+    """{part: the digest of the entries of that part} — the same head and order as the digest of the whole."""
+    return {p: digest_of_entries([e for e in entries if part_of(e["key"]) == p]) for p in PARTS}
+
+
+def record_entries(files) -> Optional[List[dict]]:
+    """The entries of an approve record's `files` ({key: {"path", "sha"}}); None — damaged."""
+    if not isinstance(files, dict):
+        return None
+    out = []
+    for k, v in files.items():
+        if not isinstance(v, dict) or not isinstance(v.get("sha"), (str, type(None))):
+            return None
+        sha, _, x = (v.get("sha") or "").partition("\t")
+        out.append({"key": k, "path": "" if k.startswith(BYTE_KEYS) else _was_path(v), "sha256": sha, "exec": x == "x"})
+    return out
+
+
+def record_parts(rec: dict) -> Dict[str, Optional[str]]:
+    """{part: digest} of the files of an approve record. A record whose files do not make its own digest (digest v1, or a
+    hand-made one) has none: it agrees nothing. Which parts it agreed is its `scope`, not told here."""
+    entries = record_entries(rec.get("files"))
+    if entries is None or digest_of_entries(entries) != rec.get("sha"):
+        return {p: None for p in PARTS}
+    return part_digests(entries)
 
 
 def v1_digest(src: dict, shas: Dict[str, Optional[str]]) -> str:
@@ -623,7 +685,7 @@ def changed_keys(src: dict, agreed: dict) -> List[Tuple[str, str]]:
 def changed(src: dict, agreed: dict) -> List[str]:
     """Which files differ from the ones agreed (the approve record keeps their digests)."""
     now = files(src)
-    was = (agreed or {}).get("files") or {}
+    was = {k: v for k, v in ((agreed or {}).get("files") or {}).items() if isinstance(v, dict)}  # a damaged entry: not kept
     out = []
     for k in keys(src):
         if k not in was:

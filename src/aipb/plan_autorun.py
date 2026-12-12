@@ -139,8 +139,22 @@ def describe(bound: tuple) -> str:
     return "in (%s)" % ", ".join(arg) if kind == "in" else "matches /%s/" % arg if kind == "matches" else "any"
 
 
+SECRET = re.compile(r"[A-Za-z0-9_]*(?:TOKEN|KEY|SECRET|PASS)[A-Za-z0-9_]*", re.I)
+
+
+def secret(name: str) -> bool:
+    """A name that holds a secret: its value is told as changed, never shown or journaled."""
+    return bool(SECRET.fullmatch(name))
+
+
 def check_value(name: str, value: str, bound: tuple) -> str:
-    """"" — within the bounds; else the reason. The alphabet is the first wall, whatever the bound says."""
+    """"" — within the bounds; else the reason (a secret's value is never in it). The alphabet is the first wall, whatever
+    the bound says."""
+    why = _check_value(name, value, bound)
+    return "out of bounds: %s is outside its bound (the value is not shown)" % name if why and secret(name) else why
+
+
+def _check_value(name: str, value: str, bound: tuple) -> str:
     kind, arg = bound
     if not (SAFE if kind == "in" else SAFE_NOSPACE).fullmatch(value):
         return ("out of bounds: %s has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-]%s"

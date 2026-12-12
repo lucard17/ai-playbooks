@@ -130,5 +130,29 @@
   "old": "if press == \"no\" and not cond and not by and people(cfg) != {s[\"who\"]}:",
   "new": "if press == \"no\" and not by and people(cfg) != {s[\"who\"]}:",
   "why": "a no of an unknown presser decides a condition"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), \",\".join(cand), root, timeout=left, wait=left + 60)",
+  "new": "p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), \"\", root, timeout=left, wait=left + 60)",
+  "why": "the go card is not addressed to the approvers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if root:\n        cand = approvers(cfg, plan)",
+  "new": "    if False:\n        cand = approvers(cfg, plan)",
+  "why": "the go card is asked outside the plan's thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            if who:\n                break",
+  "new": "            if True:\n                break",
+  "why": "anyone's press is the go"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:\n                wrong += 1\n                bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand)), thread=root)",
+  "new": "if False:\n                wrong += 1\n                bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand)), thread=root)",
+  "why": "a press of someone who may not give the go burns the only go card"
  }
 ]

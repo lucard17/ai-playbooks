@@ -10,6 +10,7 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 
 ### agreement
 The person's approval of the exact content of a playbook, recorded as the digest of what was read; any edit withdraws it, and only the person can give it — in the terminal by their own prompt, or with a chat button.
+For a concept with the values of a case it is two, of the concept and of the values, and an edit withdraws only the part it touches.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### case

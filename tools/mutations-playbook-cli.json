@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if p is None or p.returncode != 0:\n        return False\n    plan_store.append(name, {\"ev\": \"go\"",
-  "new": "    if False:\n        return False\n    plan_store.append(name, {\"ev\": \"go\"",
+  "old": "            if p is None or p.returncode != 0:\n                return False\n            who, why = agreer(cfg, plan, by or \"\", \"chat\")",
+  "new": "            if False:\n                return False\n            who, why = agreer(cfg, plan, by or \"\", \"chat\")",
   "why": "a declined go counts"
  },
  {
