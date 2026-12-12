@@ -60,6 +60,14 @@ def bound_problems(spliced: str, values: Dict[str, str], names=None) -> List[str
     out += ["Bounds: %s is not a value of the concept" % n for n in sorted(set(bounds) - used)]
     out += ["Approvers: ${%s} is not bounded — the concept names the set the approver is chosen from: a line "
             "`Bounds: %s in (a, b)`" % (n, n) for n in approvers if bounds.get(n, ("",))[0] != "in"]
+    return out + value_problems(spliced, values, names)
+
+
+def value_problems(spliced: str, values: Dict[str, str], names=None) -> List[str]:
+    """The values outside the bounds of this concept text (`names` — only these are judged)."""
+    bounds, _ = bounds_of(spliced)
+    approvers = approver_names(spliced)
+    out: List[str] = []
     for n, bound in sorted(bounds.items()):
         if n not in values or (names is not None and n not in names):
             continue
@@ -70,8 +78,10 @@ def bound_problems(spliced: str, values: Dict[str, str], names=None) -> List[str
     return out
 
 
-def problems(src: Optional[dict]) -> List[str]:
-    """`check` of a case: its values against the concept's bounds."""
+def problems(src: Optional[dict], name: str = "", st: Optional[dict] = None) -> List[str]:
+    """`check` of a case: its values against the concept's bounds; while the concept part is pending, a value that names an
+    approver is also judged by the bounds of the concept that was agreed — a bound widened in the same edit is not yet the
+    reviewed set."""
     spliced = _spliced(src or {})
     if spliced is None or not (src or {}).get("values"):
         return []
@@ -80,7 +90,38 @@ def problems(src: Optional[dict]) -> List[str]:
             values, _ = plan_source.parse_values(f.read())
     except (OSError, ValueError):
         return []
-    return bound_problems(spliced, values)
+    return bound_problems(spliced, values) + agreed_bound_problems(name, st, values)
+
+
+def agreed_spliced(name: str, st: Optional[dict]) -> Optional[str]:
+    """The concept as it was agreed (from the agreed copy), includes spliced in; None — no copy was kept."""
+    a = (st or {}).get("agreed")
+    kept = plan_store.agreed_copy(name, a.get("sha"), a.get("files")) if a else {}
+    if "concept" not in kept:
+        return None
+    includes = {k[len(plan_source.INCLUDE):]: t for k, t in kept.items() if k.startswith(plan_source.INCLUDE)}
+    return plan_source.splice_kept(kept["concept"], includes)
+
+
+def agreed_bound_problems(name: str, st: Optional[dict], values: Dict[str, str], names=None) -> List[str]:
+    if "concept" not in ((st or {}).get("pending") or []):
+        return []
+    sp = agreed_spliced(name, st)
+    if sp is None:
+        return []
+    judged = set(approver_names(sp)) & (set(values) if names is None else set(names))
+    return value_problems(sp, values, judged)
+
+
+def approver_value_names(name: str, st: dict, src: dict) -> List[str]:
+    """The names an approver placeholder of the agreed concept resolves to with the values now."""
+    sp = agreed_spliced(name, st) or _spliced(src) or ""
+    try:
+        with open(src["values"], encoding="utf-8", newline="") as f:
+            values, _ = plan_source.parse_values(f.read())
+    except (OSError, ValueError):
+        return []
+    return [x.strip() for n in approver_names(sp) for x in values.get(n, "").split(",") if x.strip()]
 
 
 def value_changes(old: str, new: str) -> List[Tuple[str, str, str]]:
@@ -230,7 +271,8 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
         if new_text is None:
             return P._fail(why)
         new_values, _ = plan_source.parse_values(new_text)
-        bad = bound_problems(spliced, new_values, names=set(assigned))
+        bad = bound_problems(spliced, new_values, names=set(assigned)) + agreed_bound_problems(
+            name, st, new_values, names=set(assigned))
         if bad:
             return P._fail("not set — " + "; ".join(bad))
         body, _ = plan_source.expand(spliced, dict(new_values, PLAN=name), builtin={"PLAN"})
@@ -265,7 +307,12 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
         try:
             mode = os.stat(src["values"]).st_mode & 0o7777
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)  # the mode of the target from the start
-            with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            try:
+                handle = os.fdopen(fd, "w", encoding="utf-8", newline="")
+            except BaseException:
+                os.close(fd)
+                raise
+            with handle as f:
                 os.fchmod(f.fileno(), mode)  # not cut by the umask
                 f.write(new_text)
             os.replace(tmp, src["values"])
@@ -284,7 +331,11 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
     print("aipb playbook: %s: steps changed: %s" % (name, ", ".join(str(n) for n in steps) or "none"))
     now = P.load(name)[3]
     if "values" not in (now.get("pending") or []):
-        print("aipb playbook: %s: the values are as agreed again — nothing to agree" % name)
+        if now.get("pending"):
+            print("aipb playbook: %s: the values are as agreed again; the agreement of the %s still asks"
+                  % (name, " and the ".join(now["pending"])))
+        else:
+            print("aipb playbook: %s: the values are as agreed again — nothing to agree" % name)
         return 0
     cand = P.approvers(cfg, dict(plan, approvers=prior_approvers(name, st, plan))) if st["agreed"] else []
     print("aipb playbook: %s: the values are not agreed yet — %s: /playbook agree %s (or aipb playbook ask %s); marks of the "

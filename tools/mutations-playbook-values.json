@@ -337,18 +337,6 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    return kept or stood",
-  "new": "    return kept",
-  "why": "an empty narrowing drops the standing approvers"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    kept = [a for a in stood if a.lower() in {x.lower() for x in now}] if now else stood",
-  "new": "    kept = stood",
-  "why": "a concept edit cannot narrow"
- },
- {
-  "file": "src/aipb/plan.py",
   "old": "    part = {\"values\": \" The agreement of the concept stands;",
   "new": "    part = {\"valuez\": \" The agreement of the concept stands;",
   "why": "the text does not say which part"
@@ -379,12 +367,6 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "        except BaseException:",
-  "new": "        except OSError:",
-  "why": "the temp file stays after an interruption"
- },
- {
-  "file": "src/aipb/plan_values.py",
   "old": "            if os.path.lexists(tmp):\n                os.unlink(tmp)\n            raise",
   "new": "            raise",
   "why": "the temp file stays after an error"
@@ -403,30 +385,6 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if scope == \"values\" or not st.get(\"agreed\"):\n        return now",
-  "new": "    if not st.get(\"agreed\"):\n        return now",
-  "why": "a values agreement keeps the old approvers"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    if scope == \"values\" or not st.get(\"agreed\"):",
-  "new": "    if True:",
-  "why": "a concept agreement takes the plan's approvers"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    if scope == \"\":  # both parts",
-  "new": "    if False:  # both parts",
-  "why": "both parts at once take the edited concept's approvers"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "        if chosen is not None:\n            return chosen",
-  "new": "        if True:\n            return chosen",
-  "why": "both parts at once without an agreed copy fail"
- },
- {
-  "file": "src/aipb/plan.py",
   "old": "if len(st.get(\"pending\") or []) == 1 else tr(cfg, \"ask.keeps\")),",
   "new": "if st.get(\"pending\") else tr(cfg, \"ask.keeps\")),",
   "why": "a card of both parts names one"
@@ -442,5 +400,89 @@
   "old": "    if \"concept\" not in kept or now is None:\n        return None",
   "new": "    if now is None:\n        return None",
   "why": "assembled approvers without the agreed concept"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        except BaseException:\n            if os.path.lexists(tmp):",
+  "new": "        except OSError:\n            if os.path.lexists(tmp):",
+  "why": "the temp file stays after an interruption"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "                os.close(fd)\n                raise",
+  "new": "                raise",
+  "why": "the descriptor leaks when fdopen fails"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if now.get(\"pending\"):\n            print(\"aipb playbook: %s: the values are as agreed again;",
+  "new": "        if False:\n            print(\"aipb playbook: %s: the values are as agreed again;",
+  "why": "nothing to agree is said while the concept asks"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        bad = bound_problems(spliced, new_values, names=set(assigned)) + agreed_bound_problems(\n            name, st, new_values, names=set(assigned))",
+  "new": "        bad = bound_problems(spliced, new_values, names=set(assigned))",
+  "why": "set-value judges an approver by the edited concept's bound"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    return bound_problems(spliced, values) + agreed_bound_problems(name, st, values)",
+  "new": "    return bound_problems(spliced, values)",
+  "why": "check judges an approver by the edited concept's bound"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    sp = agreed_spliced(name, st)\n    if sp is None:\n        return []\n    judged",
+  "new": "    sp = _spliced({\"concept\": \"\"}) or \"\"\n    if sp is None:\n        return []\n    judged",
+  "why": "the agreed bound is not read"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    return [x.strip() for n in approver_names(sp) for x in values.get(n, \"\").split(\",\") if x.strip()]",
+  "new": "    return []",
+  "why": "a chosen approver is never allowed in"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if scope == \"concept\":\n        base, allowed = now, stood",
+  "new": "    if False:\n        base, allowed = now, stood",
+  "why": "a concept agreement takes the values' choice"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        base, allowed = now, stood\n",
+  "new": "        base, allowed = now, stood + now\n",
+  "why": "a concept line adds a standing approver"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))",
+  "new": "        allowed = stood + base",
+  "why": "a line of the agreed concept adds a standing approver"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))",
+  "new": "        allowed = stood",
+  "why": "a chosen approver cannot widen the standing set"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        base = now if chosen is None else chosen",
+  "new": "        base = now",
+  "why": "the agreed concept is not used for the values' choice"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return [a for a in base if a.lower() in low] or stood",
+  "new": "    return [a for a in base if a.lower() in low]",
+  "why": "nobody allowed leaves no standing approver"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return [a for a in base if a.lower() in low] or stood",
+  "new": "    return base",
+  "why": "the standing set is not applied"
  }
 ]

@@ -909,3 +909,109 @@ class AutorunSecret(Autorun):
         self.assertIn("API_TOKEN", err)
         everything = err + self.sent() + self.read(ps.path(name, "journal.jsonl"))
         self.assertNotIn("sup3rs3cret", everything)
+
+
+class Widening(World):
+    """Fourth review: the standing approvers only narrow, except by an explicit choice of the value inside the agreed bound."""
+
+    EDITS = {
+        "add bob to the line": [("concept", "Approvers: ${APPROVER}", "Approvers: ${APPROVER}, bob")],
+        "prose": [("concept", "prepare the host", "prepare it")],
+        "host": [("values", "HOST=host-b", "HOST=host-c")],
+        "line and host": [("concept", "Approvers: ${APPROVER}", "Approvers: ${APPROVER}, bob"), ("values", "HOST=host-b", "HOST=host-c")],
+        "prose and host": [("concept", "prepare the host", "prepare it"), ("values", "HOST=host-b", "HOST=host-c")],
+        "line, prose and host": [("concept", "Approvers: ${APPROVER}", "Approvers: ${APPROVER}, bob"),
+                                 ("concept", "prepare the host", "prepare it"), ("values", "HOST=host-b", "HOST=host-c")],
+    }
+
+    def apply(self, edits):
+        for what, old, new in edits:
+            path = self.concept if what == "concept" else self.values
+            text = self.read(path)
+            if new not in text and old in text:
+                self.write(path, text.replace(old, new, 1))
+            elif what == "concept" and old == "prepare the host":  # prose already edited once: edit it again
+                self.write(path, text.replace("prepare the host!", "prepare the host!!").replace("prepare it", "prepare it!"))
+            elif what == "values":
+                import re
+                self.write(path, re.sub(r"HOST=\S+", "HOST=host-%d" % len(text), text))
+
+    def pressed(self, who="alice"):
+        out = self.agree(who)
+        self.assertIn("agreed %s @" % NAME, out)
+        return self.approvals()[-1]["approvers"]
+
+    def test_no_combination_of_edits_adds_a_name_to_the_standing_set(self):
+        for history in ("agreed", "narrowed before", "old record with a copy"):
+            for label, edits in self.EDITS.items():
+                with self.subTest(history=history, edits=label):
+                    self.tearDown()
+                    self.setUp()
+                    if history == "old record with a copy":
+                        self.old_record()
+                        ps.keep_agreed(NAME, ps.digest(NAME, ps.read(NAME)[0]), plan_source.texts(ps.source(NAME)))
+                    else:
+                        self.agree("alice")
+                    if history == "narrowed before":
+                        self.apply(self.EDITS["add bob to the line"])
+                        self.assertEqual(self.pressed(), ["alice"])
+                    self.apply(edits)
+                    if not self.st()["current"]:
+                        self.assertEqual(self.pressed(), ["alice"])
+                    self.assertEqual(self.approvals()[-1]["approvers"], ["alice"])
+                    self.apply(self.EDITS["host"])  # a later change of the values alone
+                    self.assertIn("bob may not agree", self.agree("bob"))
+
+    def test_a_never_agreed_case_takes_the_approvers_its_concept_and_values_name(self):
+        self.edit_concept("Approvers: ${APPROVER}", "Approvers: ${APPROVER}, bob")
+        self.assertEqual(self.pressed("alice"), ["alice", "bob"])
+
+    def test_widening_a_bound_and_using_it_are_two_acts(self):
+        self.config({"playbook": {"people": ["alice", "bob", "carol"]}}, user=True)
+        self.agree("alice")
+        self.edit_concept("APPROVER in (alice, bob)", "APPROVER in (alice, bob, carol)")
+        self.edit_values("APPROVER=alice", "APPROVER=carol")
+        out = self.agree("alice")
+        self.assertIn("not in (alice, bob)", out)
+        self.assertEqual(len(self.approvals()), 1)
+        rc, _, err = pb("check", NAME)
+        self.assertEqual(rc, 1)
+        self.assertIn("APPROVER=carol is not in (alice, bob)", err)
+        self.edit_values("APPROVER=carol", "APPROVER=alice")
+        self.assertEqual(self.pressed("alice"), ["alice"])  # the bound is agreed on its own
+        self.assertEqual(pb("set-value", NAME, "APPROVER=carol")[0], 0)  # and now it may be used
+        self.assertEqual(self.pressed("alice"), ["carol"])
+
+    def test_set_value_judges_an_approver_by_the_agreed_bound_while_the_concept_is_pending(self):
+        self.config({"playbook": {"people": ["alice", "bob", "carol"]}}, user=True)
+        self.agree("alice")
+        self.edit_concept("APPROVER in (alice, bob)", "APPROVER in (alice, bob, carol)")
+        rc, _, err = pb("set-value", NAME, "APPROVER=carol")
+        self.assertEqual(rc, 1)
+        self.assertIn("not in (alice, bob)", err)
+
+    def test_nothing_to_agree_is_not_said_while_the_concept_asks(self):
+        self.agree()
+        self.edit_concept("prepare the host", "prepare it")
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        rc, out, _ = pb("set-value", NAME, "HOST=host-b")
+        self.assertNotIn("nothing to agree", out)
+        self.assertIn("concept still asks", out)
+
+    def test_the_descriptor_is_closed_when_fdopen_fails(self):
+        from unittest import mock
+        closed, ours = [], []
+        real_close, real_open = os.close, os.open
+
+        def spy_open(p, *a, **kw):
+            fd = real_open(p, *a, **kw)
+            if str(p).endswith(".tmp~"):
+                ours.append(fd)
+            return fd
+
+        with mock.patch("os.fdopen", side_effect=MemoryError), mock.patch("os.open", spy_open), \
+                mock.patch("os.close", lambda fd: (closed.append(fd), real_close(fd))):
+            with self.assertRaises(MemoryError):
+                pb("set-value", NAME, "HOST=host-c")
+        self.assertEqual(ours, [fd for fd in closed if fd in ours])
+        self.assertEqual(len(ours), 1)

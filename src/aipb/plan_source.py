@@ -343,14 +343,23 @@ def splice(text: str, concept: str, read=None) -> Tuple[str, List[str]]:
     return _splice(text, fragment)
 
 
+def splice_kept(concept: str, includes: Dict[str, str]) -> str:
+    """The concept text with its includes spliced in from texts already read (by their path from the repository root)."""
+    return assemble_splice(concept, includes)[0]
+
+
+def assemble_splice(concept: str, includes: Dict[str, str]) -> Tuple[str, List[str]]:
+    # a path from the repository root has no leading slash: `/a` and `//a` are never an include (posixpath keeps `//a`, Go's path
+    # package makes it `/a`, so neither is looked up)
+    return _splice(concept, lambda rel: None if rel.startswith("/") else includes.get(posixpath.normpath(rel)))
+
+
 def assemble(concept: str, values: str, includes: Dict[str, str], name: str) -> Tuple[str, List[str]]:
     """The expanded plan text from the three kinds of text a version holds — the concept, the values and the includes by
     their path from the repository root — and the playbook's name (`${PLAN}`). (text, problems). The plugin builds the text
     this way from its own copies and takes a share only if the text sent is this one; the shared vectors
     (tests/vectors/assemble.json) keep the two implementations equal."""
-    # a path from the repository root has no leading slash: `/a` and `//a` are never an include (posixpath keeps `//a`, Go's path
-    # package makes it `/a`, so neither is looked up)
-    text, problems = _splice(concept, lambda rel: None if rel.startswith("/") else includes.get(posixpath.normpath(rel)))
+    text, problems = assemble_splice(concept, includes)
     vals, verr = parse_values(values)
     verr += ["values: %s is built in (the name of the case) — do not set it" % k for k in BUILTIN if k in vals]
     text, eproblems = expand(text, dict(vals, PLAN=name), builtin={"PLAN"})

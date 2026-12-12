@@ -254,7 +254,11 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     if src and src.get("concept"):
         from . import plan_autorun, plan_values
         out += plan_autorun.run_problems(cfg, src)
-        out += plan_values.problems(src)
+        try:
+            agreed_state = load(name)[3]
+        except ValueError:
+            agreed_state = None
+        out += plan_values.problems(src, name, agreed_state)
     return out
 
 
@@ -1072,20 +1076,23 @@ def agree_view(name: str, plan: dict, st: dict) -> dict:
 
 
 def standing_approvers(name: str, plan: dict, st: dict, scope: str) -> List[str]:
-    """The `Approvers:` in force after the agreement being recorded. An agreement of the concept alone changes nothing about
-    who may agree: it keeps the standing approvers, and a concept line can only narrow them; both parts at once take the
-    values' choice under the agreed concept, so an edited concept line never names an approver."""
+    """The `Approvers:` in force after the agreement being recorded. They are only narrowed by an edit or a press: a name the
+    standing set does not hold comes in only as the value of an approver placeholder of the agreed concept (inside its
+    bound — `check` holds that), never from a concept line. A concept alone keeps the standing set narrowed by its line; a
+    values agreement takes the values' choice under the agreed concept."""
     now = list(plan.get("approvers") or [])
-    if scope == "values" or not st.get("agreed"):
+    if not st.get("agreed"):
         return now
     from . import plan_values
-    if scope == "":  # both parts at once: the values' choice under the concept that was agreed, never the edited concept's line
-        chosen = plan_values.assembled_approvers(name, st)
-        if chosen is not None:
-            return chosen
     stood = plan_values.prior_approvers(name, st, plan)
-    kept = [a for a in stood if a.lower() in {x.lower() for x in now}] if now else stood
-    return kept or stood
+    if scope == "concept":
+        base, allowed = now, stood
+    else:
+        chosen = plan_values.assembled_approvers(name, st)
+        base = now if chosen is None else chosen
+        allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))
+    low = {a.lower() for a in allowed}
+    return [a for a in base if a.lower() in low] or stood
 
 
 def started_by_values(name: str, plan: dict, st: dict) -> str:
