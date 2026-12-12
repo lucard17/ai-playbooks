@@ -56,7 +56,7 @@ What each one never does: the agents never press a card; the devops person does 
 
 ## 7. A colleague wants to know where things stand
 
-1. The colleague opens the plugin's panel (the icon in the app bar): the shared playbooks, each with its state — "waiting for the owner's agreement", "step 2, the devops person", "done".
+1. The colleague opens the plugin's list (the Playbooks entry of the product menu or the channel header button): the shared playbooks, each with its state — "waiting for the owner's agreement", "step 2, the devops person", "done".
 2. One click opens the page: the steps, the marks, the proofs, the versions.
    Reading needs no rights beyond an account on the server; pressing is possible only on cards meant for you.
 

@@ -473,25 +473,71 @@ _EXE = (r"glab|gh|git|ssh|scp|rsync|docker|podman|ansible-playbook|ansible|syste
 _LEADS = re.compile(r"(?:" + _EXE + r"|(?:[\w./~-]*/)?bin/[\w.-]+)(?=[ \t]+[^\s`])")  # a field that starts like a command
 
 
-def say(text: str, limit: int) -> str:
-    """A card field as ai-most 0.2.1 accepts it (`aimost confirm`): one line, at most `limit` characters, and nothing that
-    reads as a command — a flag such as `-a` or `--why` gets a typographic hyphen, `&&` is spelled out, and the marks that
-    start a command (a back-tick, `;`, `|`, `$(`) become plain ones. Applied to every field a plan's own words reach."""
+_URL = re.compile(r"https?://\S+")
+
+
+def _clear(text: str) -> str:
+    """The text of a card field cleared of what ai-most reads as a command, on one line, not cut."""
     t = " ".join(str(text).split())
     for a, b in (("&&", "and then"), ("`", "'"), (";", ","), ("|", "/"), ("$(", "$ (")):
         t = t.replace(a, b)
     t = _FLAG.sub(lambda m: NEUTRAL_HYPHEN * len(m.group(1)), t)  # last: the words put in above may start a flag too
     if _LEADS.match(t):  # "make the disk bigger" reads as a command at the start of a field
         t = "Task: " + t
-    return t if len(t) <= limit else t[:limit - 1].rstrip() + "…"
+    return t
 
 
-def fit(spec: dict, cfg: Optional[dict] = None) -> dict:
+def _cut(t: str, limit: int) -> str:
+    """`t` cut to `limit` characters at a word, never inside a link: a half link is a link that does not open."""
+    if len(t) <= limit:
+        return t
+    end = limit - 1
+    for m in _URL.finditer(t):
+        if m.start() < end < m.end():
+            if m.start() > 0:  # a link that starts the text and is longer than the limit is cut: nothing at all would be worse
+                end = m.start()
+            break
+    return t[:end].rstrip() + "…"
+
+
+def say(text: str, limit: int) -> str:
+    """A card field as ai-most 0.2.1 accepts it (`aimost confirm`): one line, at most `limit` characters, and nothing that
+    reads as a command — a flag such as `-a` or `--why` gets a typographic hyphen, `&&` is spelled out, and the marks that
+    start a command (a back-tick, `;`, `|`, `$(`) become plain ones. Applied to every field a plan's own words reach. A field
+    too long is cut at a word and never inside a link; the words of a step are not lost — `fit` carries them on in `steps`."""
+    return _cut(_clear(text), limit)
+
+
+def _pieces(text: str, limit: int) -> List[str]:
+    """`text` (cleared) as pieces of at most `limit` characters broken at spaces — a link is one word and stays whole."""
+    out: List[str] = []
+    cur = ""
+    for w in text.split(" "):
+        if cur and len(cur) + 1 + len(w) > limit:
+            out.append(cur)
+            cur = w
+        else:
+            cur = (cur + " " + w) if cur else w
+    if cur:
+        out.append(cur)
+    # a piece that starts like a command is refused by ai-most whatever its place in the text: it is marked like the start of a field
+    res = []
+    for x in out:
+        if _LEADS.match(x):
+            x = "Task: " + x
+        res.append(_cut(x, limit))
+    return res  # one word longer than the limit is all that is ever cut
+
+
+def fit(spec: dict, cfg: Optional[dict] = None, spread: bool = False) -> dict:
     """The card's description made acceptable to `aimost confirm`: each field cut to its limit and cleared of command-like
     text; more than 7 steps are folded into a count line."""
     limits = {"do": 160, "why": 300, "keeps": 300, "rollback": 300}
     out = {k: say(v, limits[k]) if k in limits else v for k, v in spec.items()}
-    steps = [say(x, 200) for x in spec.get("steps") or []]
+    if spread:  # one step's own card: its words are what the person reads, so a long line goes on as further lines, uncut
+        steps = [y for x in spec.get("steps") or [] for y in _pieces(_clear(x), 195)]  # room for a "Task: " mark
+    else:  # an overview of all the steps (the agreement): a line per step, cut at a word and never inside a link
+        steps = [say(x, 200) for x in spec.get("steps") or []]
     if len(steps) > 7:
         steps = steps[:6] + [tr(cfg, "fit.more", len(steps) - 6)]
     out["steps"] = steps

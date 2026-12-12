@@ -45,7 +45,7 @@ It was read for this design; what it is and what it does:
 | Server part | a **gateway**: it holds no plan data; every request under its route is proxied to an outside service with a shared key and the acting user's identity |
 | Identity | the `Mattermost-User-Id` header that the Mattermost server sets for an authenticated plugin request; for the embedded page a short-lived signed ticket; for its CLI a signed token minted by a slash command (the CLI is outside Mattermost and cannot hold a Mattermost session) |
 | Buttons | interactive-message actions pointing at the plugin's own relative URL, so the plugin receives the presser's id; before it writes it checks that the post is a bot's and that the pressed option is one the post really offered |
-| Web part | React from `window`, no bundle step; an App Bar icon, a right-hand panel and a full page; personal settings under "Plugin preferences" (kept by Mattermost as `pp_<plugin id>` preferences) |
+| Web part | React from `window`, no bundle step; a Playbooks entry in the product menu, a channel header button and a page in the centre or across the whole window; personal settings under "Plugin preferences" (kept by Mattermost as `pp_<plugin id>` preferences) |
 | Style | Mattermost's CSS variables (`--center-channel-bg`, `--center-channel-color`, `--button-bg`, `--link-color`, `--away-indicator`) are mixed into the page's own variables (`--bg`, `--panel`, `--line`, `--muted`, `--text`, `--hi`, `--accent`, `--warn`); repainted when the theme changes; a personal switch to its own dark theme |
 | Build | `build.sh`: Go tests, then `go build` for two architectures, then a tarball in which every directory has an entry (Mattermost extracts without creating missing directories); **needs Go on the host** |
 | Storage | the plugin's key-value store only (secrets, counters) |
@@ -58,7 +58,7 @@ Reused as patterns, rewritten in this repository (no file is copied or imported)
 - The tarball rule: an entry for every directory.
 - The identity rule: the plugin trusts the `Mattermost-User-Id` header and nothing in a request body.
 - The button rule: an action URL relative to the plugin, the presser read from the request, and the content of what is pressed read from the plugin's own storage, never from the button.
-- The look: the same variable names and the same mix of the Mattermost theme, so a person who opens both plugins sees one family; the App Bar icon, the right-hand panel and the full page; the personal preference for the plugin's own dark theme.
+- The look: the same variable names and the same mix of the Mattermost theme, so a person who opens both plugins sees one family; the entry in the product menu, the channel header button and the page; the personal preference for the plugin's own dark theme.
 
 Its own, because ai-plan does not have them:
 
@@ -80,7 +80,7 @@ Reasons:
 - A shared plugin would force one Go module and one webapp for two unrelated products.
 
 Nothing is shared in code.
-What the two plugins may share is what both already use: Mattermost itself (accounts, themes, the App Bar), and the ai-most CLI for posts and buttons.
+What the two plugins may share is what both already use: Mattermost itself (accounts, themes, the product menu), and the ai-most CLI for posts and buttons.
 If one day both need the same helper (the theme mixer, the tarball step), it is published as a package or a tool with its own release, and each side depends on that release — not on the other's source.
 Until then each plugin carries its own few lines; the cost is small and the drift is visible in review.
 
@@ -229,7 +229,9 @@ The same routes, the same rules; a person's act reaches the plugin only as an ed
 
 The person sees:
 
-- An App Bar icon opens the right-hand panel (the list of shared playbooks and who waits for whom) and a full page (one playbook: the README, the steps, the files, the versions and differences, later the marks and the journal as a timeline).
+- The channel header button opens the list of shared playbooks and who waits for whom in the centre, where the channel's posts are; the thread stays free on the right-hand side for the discussion.
+  The Playbooks entry of the product menu opens the same list across the whole window.
+  One playbook opens on a page in the centre or across the whole window (the README, the steps, the files, the versions and differences, later the marks and the journal as a timeline).
 - The page has no buttons that decide: **Agree**, the person's **ok**, **go** of a Confirm step, **yes / no** of a condition are edge cards in the plan's thread, each with a link to the page; a press writes as the presser, on a phone too.
 - A slash command `/playbook` with `list` and `show <name>`; the post it opens links to the page.
 - The colours of her Mattermost theme, light or dark, and a personal switch to the plugin's own dark theme.

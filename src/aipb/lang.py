@@ -84,9 +84,9 @@ T = {
     "go.rb_run": {"en": "recovery %s takes over", "ru": "дальше идёт шаг восстановления %s"},
     "go.rb_default": {"en": "stop", "ru": "остановка"},
     # --- the thread's first post (plan_handover.ensure_thread) ---
-    "thread.head": {"en": "playbook %s — %s%s\nGoal: %s\n%s", "ru": "плейбук %s — %s%s\nЦель: %s\n%s"},
-    "origin": {"en": " (agreed by autorun: standing agreement of %s @%s, run by %s)",
-               "ru": " (согласован автозапуском: постоянное согласие %s @%s, запустил %s)"},
+    "thread.head": {"en": "playbook %s — %s%s\n**Goal:** %s\n%s", "ru": "плейбук %s — %s%s\n**Цель:** %s\n%s"},
+    "origin": {"en": " (agreed by autorun: standing agreement of %s, digest %s, run by %s)",
+               "ru": " (согласован автозапуском: постоянное согласие %s, дайджест %s, запустил %s)"},
     # --- the shared playbook (plan_share) ---
     "share.pressed_other": {
         "en": "playbook %s: the agreement card was pressed by %s, who is not an approver (%s) — nothing is agreed; ask again: "
@@ -140,9 +140,9 @@ T = {
               "скажите человеку."},
     "n.default_within": {"en": "the default", "ru": "положено по умолчанию"},
     "n.autorun": {
-        "en": "playbook %s started by autorun (%s; %s) — standing agreement of %s @%s; stop it: aipb playbook stop %s "
+        "en": "playbook %s started by autorun (%s; %s) — standing agreement of %s %s; stop it: aipb playbook stop %s "
               "<step> --why \"…\"",
-        "ru": "плейбук %s запущен автозапуском (%s; %s) — постоянное согласие %s @%s; остановить: aipb playbook stop %s "
+        "ru": "плейбук %s запущен автозапуском (%s; %s) — постоянное согласие %s %s; остановить: aipb playbook stop %s "
               "<step> --why \"…\""},
     "n.draft": {
         "en": "autorun draft of concept %s: %s, created by %s, waits for you — %s. Further drafts of this concept are not "

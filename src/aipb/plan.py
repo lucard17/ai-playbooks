@@ -25,6 +25,7 @@
                                              n — the ok of a person's step, or the yes/no of a person's condition
   aipb playbook watch                             one pass: steps running longer than their Within → the curator
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
+  aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the plan's thread
 
 The person agrees in the terminal by typing `/playbook agree <name>` and gives the "ok" of a person's step by
 `/playbook agree <name> <n>` (applied by the plugin's prompt hook from the person's own prompt). No command here writes
@@ -454,6 +455,28 @@ def _after_mark(cfg: dict, name: str) -> None:
         _log("%s handover: %r" % (name, e))
 
 
+def bind_thread(cfg: dict, name: str, root: str) -> int:
+    """Make an existing chat thread (its root post id) the plan's thread: its cards and notices go there, none is created;
+    the curator and the actors follow it. A plan that already has another thread is refused (its open cards stay there)."""
+    from . import plan_handover
+    if not re.fullmatch(r"[a-z0-9]{26}", root or ""):
+        return _fail("not a thread id (the 26-character id of the root post): %r" % root)
+    try:
+        text, p, sha, st = load(name)
+    except ValueError as e:
+        return _fail(str(e))
+    with plan_store.locked(name):
+        have = plan_handover.thread_of(name)
+        if have and have != root:
+            return _fail("%s already has the thread %s; its open cards and reminders are there — nothing was changed" % (name, have))
+        if not have:
+            plan_store.append(name, {"ev": "thread", "root": root, "sha": sha})
+    if chat_bridge(cfg):
+        plan_handover.follow_thread(cfg, p, root)
+    print("aipb playbook: %s now uses the thread %s" % (name, root))
+    return 0
+
+
 def start(cfg: dict, name: str, n: str) -> int:
     with plan_store.locked(name):
         return _start(cfg, name, n)
@@ -528,8 +551,31 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
                          "run": lambda: tr(cfg, "go.rb_run", s["if_not"].get("run"))}.get(
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
     from . import plan_cards
-    spec = plan_cards.fit(spec, cfg)
+    spec = plan_cards.fit(spec, cfg, spread=True)  # one step's own card: its words go on as further lines, uncut
     t = ask_timeout(cfg)
+    from . import plan_handover
+    root = plan_handover.ensure_thread(cfg, name)  # the go card belongs in the plan's thread, not in a new post of its own
+    if root:
+        cand = approvers(cfg, plan)
+        deadline, wrong = state.now() + t, 0
+        while True:
+            left = t if not wrong else max(1.0, deadline - state.now())
+            p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), ",".join(cand), root, timeout=left, wait=left + 60)
+            if p is None or p.returncode != 0:
+                return False
+            who, why = agreer(cfg, plan, by or "", "chat")
+            if who:
+                break
+            # ai-most counts the press of any of its confirmers and then closes the card: a press of someone who may not
+            # give the go burns it, so a fresh card for the approvers goes up (as for a person's step) before the step is refused
+            if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:
+                wrong += 1
+                bridge.post(cfg, tr(cfg, "ask.wrong_press_post", name, s["num"], by, ", ".join(cand), ", ".join(cand)), thread=root)
+                continue
+            print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
+            return False
+        plan_store.append(name, {"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha})
+        return True
     p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None or p.returncode != 0:
         return False
@@ -939,6 +985,8 @@ def main(argv: list) -> int:
         for name, what, step, how in plan_handover.watch(cfg):
             print("aipb playbook: %s %s step %s → %s" % (name, what, step, how or "nowhere"))
         return 0
+    if cmd == "thread" and len(rest) == 2:  # bind a thread that already exists (a case's work thread) instead of creating one
+        return bind_thread(cfg, rest[0], rest[1])
     if cmd == "thread" and len(rest) == 1:
         from . import plan_handover
         root = plan_handover.ensure_thread(cfg, rest[0])
@@ -1235,13 +1283,13 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     cond = s.get("kind") == "if"
     spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", s["num"], name, sha[:8], s["what"]),
             "why": tr(cfg, "step.why_cond" if cond else "step.why", s["num"], s["who"], s["done"]),
-            "steps": ([tr(cfg, "step.cond_steps")] if cond else
+            "steps": ([s["what"], tr(cfg, "step.cond_steps")] if cond else
                       [s["what"], tr(cfg, "step.done_when") + s["done"],
                        tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))]),
             "keeps": tr(cfg, "step.keeps"),
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
     from . import plan_cards, plan_handover
-    spec = plan_cards.fit(spec, cfg)
+    spec = plan_cards.fit(spec, cfg, spread=True)
     root = plan_handover.ensure_thread(cfg, name)
     if not root:
         return _fail("cannot ask: no chat thread for the playbook")
