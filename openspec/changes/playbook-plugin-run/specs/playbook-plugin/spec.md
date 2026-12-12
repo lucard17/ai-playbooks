@@ -61,8 +61,9 @@ Test: NEW
 Test: NEW
 
 ### Requirement: A run is requested, never started by a page
-A request SHALL create a run in `requested`, pinned to the agreed version and digest in force, and only when that version has a current agreement.
-With the values of its case.
+A valid request SHALL create a run in `requested`, pinned to the agreed version and digest in force, with the values of its case.
+A request that is itself invalid (values outside the bounds, a window that is empty once the values are put in, an unknown plan, a role without a current standing agreement) SHALL be refused with 409 and a reason and SHALL create nothing.
+A valid request for a version that has no current agreement SHALL create the run, order no go card, and tell the approvers and the requester which part to agree; such a run SHALL NOT lapse while it waits.
 Only an approver who is a person, the bot of a role listed in the concept's `by:`, or (slice 7) the plugin for an event may request, and every other account SHALL be refused with 403 and a reason.
 For a concept with an `autorun:` block the values SHALL lie inside its bounds; a plan without the block SHALL take no values from a request.
 The Start button SHALL only make a request.
@@ -214,14 +215,20 @@ Test: NEW
 Test: NEW
 
 ### Requirement: The plan stood is a mark, not an end
-A run SHALL be `stood` when a ready step has no performer that can take it after the waiting chain, or a started step has passed `within:` and its holder's waiting chain has ended without a mark, and the curator and then the people who must decide SHALL be told outside the budget above.
+A run SHALL be `stood` when a ready step has no performer that can take it after the waiting chain, or a started step has passed `within:` and its holder's waiting chain has ended without a mark, or the window of a step has passed (`not-after:`), and the curator and then the people who must decide SHALL be told outside the budget above.
 Any later mark SHALL return it to `running`, recording how long it stood.
 The list SHALL show `stood` runs first.
-What the plugin does for an executor that is gone is Decision 26 of the design: a step not yet started with another listed performer is taken over by that performer, any other case goes to a person by an edge card, and a step may opt out with `take: never`.
+For a passed window the card SHALL offer to run now, set a new window or stop the run.
+For the other causes what the plugin does for an executor that is gone is Decision 26 of the design: a step not yet started with another listed performer is taken over by that performer, any other case goes to a person by an edge card, and a step may opt out with `take: never`.
 
 #### Scenario: the holder of a started step is gone
 - **WHEN** a step started, `within:` passed and the holder's waiting chain ended with no mark
 - **THEN** the run is `stood` and shows at the top of the list with a card for the approvers
+Test: NEW
+
+#### Scenario: a passed window gets the window card
+- **WHEN** a run stands because a window passed
+- **THEN** the card offers run now, new window or stop the run, and no executor-gone card is ordered
 Test: NEW
 
 #### Scenario: nobody takes a ready step
@@ -255,7 +262,8 @@ A valid one SHALL make the plugin fetch the tree at the pushed commit and assemb
 A changed one SHALL create the next version with its commit, end the agreement of the old version, show the difference and order an agreement card for the new one.
 Runs under way SHALL keep their version.
 A poll SHALL cover a lost webhook, and an import SHALL be all or nothing per commit.
-A commit SHALL be imported once: a redelivered webhook or a commit already imported SHALL be a no-op, a commit that is not ahead of the last imported one (a rewound or force-pushed ref) SHALL be held with the status "history rewound" and create nothing until an administrator re-imports, and no version SHALL ever be deleted by a history change.
+A commit SHALL be imported once: a redelivered webhook or a commit already imported SHALL be a no-op.
+A commit that is not `ahead` of the last imported one by the platform's compare (a rewound or force-pushed ref) SHALL be held with the status "history rewound" and create nothing until an administrator re-imports, and no version SHALL ever be deleted by a history change.
 
 #### Scenario: an unrelated merge
 - **WHEN** a merge touches other folders only

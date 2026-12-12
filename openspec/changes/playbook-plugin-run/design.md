@@ -28,7 +28,8 @@ stateDiagram-v2
   requested --> queued: a lock is held (after the go, or at once for Go none)
   requested --> running: go pressed (or Go none), the lock is free
   requested --> requested: no current agreement, or a refused press: wait, or a fresh card
-  queued --> running: the lock is free
+  queued --> running: the lock is free and the agreement is still current
+  queued --> requested: the lock is free but the agreement is no longer current
   requested --> lapsed: nobody pressed in time (never from queued)
   requested --> declined: an approver pressed no
   running --> stood: no one can take a ready step
@@ -64,8 +65,11 @@ Numbers continue those of `playbook-mattermost`.
     When the folds differ, the plugin names the first differing step, the run stays `mirror`, and nothing blocks: the local journal still decides.
     After the flip `aipb` refuses to write marks of that run locally and writes through; the old local lines stay as history.
 18. **A run is requested; a go card starts it (decided 12.12).** Anything that wants a run — a button, a role's autorun, later an event — makes a **request**: `POST /api/v1/playbooks/{name}/runs` with the values of the case and a label of the trigger.
-    The plugin checks who may ask (Decision 19), the bounds (Decision 20) and that the request rests on a **current agreement** (Decision 30), creates a run in `requested`, pins it to the agreed version now in force and its digest, and orders a **go card** in the run's thread from its own bot (Decision 15).
-    **A go card is only ever ordered for a version that has a current agreement.** When there is none (a commit just made version n+1 and its agreement card is not pressed, or the standing agreement was withdrawn, or the values part is not agreed under `playbook-values-agreement`), the run stays `requested` and no go card exists.
+    A request that is itself invalid is refused with 409 and creates nothing.
+    The plugin checks who may ask (Decision 19), the bounds (Decision 20) and, for a role's autorun, a **current standing agreement** (Decision 30), creates a run in `requested`, pins it to the agreed version now in force and its digest, and orders a **go card** in the run's thread from its own bot (Decision 15).
+    **A go card is only ever ordered for a version that has a current agreement.** A valid request for a version that has none is **created** as `requested`.
+    There is none when a commit just made version n+1 and its agreement card is not pressed, or the values part is not agreed under `playbook-values-agreement`.
+    The run stays `requested` and no go card exists; it does not lapse while it waits (the page and the list show "waits for agreement since …"), and `go-lapse` starts only when a go card is ordered.
     The plugin tells the approvers and the requester in one post which part to agree first.
     The go card is ordered as soon as the agreement is current again, for the version then in force.
     The card names the playbook, the version, the digest and the run's values in clear and in its command block (`start run <id> of <name> version <n> digest <sha> values <hash>`), is addressed (`to`) to the accounts that are on `Approvers:` **and** on `Confirmers` (so the edge never takes a press the plugin must refuse).
@@ -73,8 +77,11 @@ Numbers continue those of `playbook-mattermost`.
     A press counts under the checks of stage 2: the card is the edge's and unedited, the presser is on `Approvers:` and on `Confirmers`, and is not a bot, the record is new, and the block equals the line the plugin builds from its own row.
     **The first valid `yes` wins**; the owner and the co-owner are equals, so either one starts the run, and a `no` of an approver that came first declines it.
     When a press arrives, the run's version and digest are those pinned at the request: if the agreement changed meanwhile the plugin does not start it and closes the card as stale; it re-pins the run and orders a fresh card for the new version only if that version has a current agreement, else the run waits as above.
-    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders a fresh card, at most three times per run, then tells the requester.
-    **A pressed go, a lapse and a decline cancel the clocks `go-remind` and `go-lapse` of the run.** The card is the event; the page, the button and the route carry no start by themselves when the plan says `Go: approvers`.
+    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders **one** fresh card per run.
+    A further refusal is told to the requester by direct message, so that cards cannot take the thread to ai-most's limit (task 3.4 decides whether the thread budget must also count cards).
+    **The transition `queued` to `running` re-checks the agreement:** when the version the run was pinned to has no current agreement, the run goes back to `requested`, the lock passes to the next queued run, and the approvers are told.
+    A press given on a version that no longer stands is not carried over, and a fresh card is ordered when the agreement is current again.
+    **A pressed go and a decline cancel the clocks `go-remind` and `go-lapse` of the run.** The card is the event; the page, the button and the route carry no start by themselves when the plan says `Go: approvers`.
     **Event and time requests (slice 7, optional).** A merge webhook of a path or a time of day may make a request in the plugin's own name, only for a concept whose standing agreement lists `event` in `by:` and whose block names the path or the time.
     The values come from the event (the commit's sha) inside the same bounds, and the go card stays as the plan says.
     They are not the pilot's trigger: the pilot is requested by its role or by a button, and started by the press.
@@ -84,6 +91,7 @@ Numbers continue those of `playbook-mattermost`.
 20. **Values and bounds.** A request carries the values of its case.
     For a concept with an `autorun:` block they must lie inside the bounds the block names (the same rules as the local `new --case`: a safe alphabet, an allowed set, the `limit:` per period), and the plugin parses the block itself, with the vectors of `playbook-autorun`.
     A plan without the block takes no values from a request: the run is the agreed case as it is, and Start only runs what was agreed.
+    The plugin also refuses (409, "empty window") a request whose values make a step's `not-after:` not later than its `not-before:`, because `check` cannot compare two `${VALUE}` bounds before a case exists.
     Values never come from a page form that is not checked against the same bounds, so Start cannot introduce content nobody agreed.
 21. **The queue.** A plan may carry `Lock: <name>` (part of the agreed text): at most one run per lock is `running` or `stood` at a time.
     **A lock is honoured whatever `Go:` says.** A second run does not start while the lock is held: after its go press (`Go: approvers`) or at once (`Go: none`) it goes to `queued`, in the order of the presses or of the requests, and starts when the first one is final.
@@ -105,27 +113,30 @@ Numbers continue those of `playbook-mattermost`.
     An agent actor is woken by a mention in the thread (at most the three of `ready-wait`); a person is reminded by direct message or by the card, at most three times with doubling gaps, and by nothing once the run is final.
     **Quiet hours** are settings `QuietFrom`, `QuietTo` and `QuietZone` (default none): reminders **to people** that fall inside are held until the end; waking an agent and a window's start are never held; a notice that the plan stood while a window of the run is open is not held either.
     The go card of a request that arrives inside quiet hours is ordered at their end (the reminders and the card are held together), so a night request waits for the morning (decided 12.12, the owner: nobody is woken at night by default).
-    A plan may allow a night go with one line in its concept that names the window; its exact form is set with the tests of slice 2.
+    A plan may allow a night go with the header `Night: go`: it is a line of the plan text, so part of the agreed text and of the digest, `check` accepts only that value, and a request inside quiet hours then has its go card ordered at once.
 24. **Window, and what is not a window.** A step may carry `not-before: <time or ${VALUE}>` (a local time with its zone, or a value of the case); the step is not ready before it, and `within:` counts from the later of the start and `not-before`.
     A time already passed when the go is pressed makes the step ready at once, unless the step carries `not-after:` (a time, or a `${VALUE}`) and that time has passed too.
     Then the step is not ready, the run is `stood` with the reason "the window of step N passed", and a card asks a person to choose "run now", "new window" or "stop the run", so a go given in the morning cannot run a night window in daytime load by itself; a step with no `not-after:` runs at once, as the plan author chose.
+    The same rule holds later: the server refuses the `start` of a step after its `not-after:`, and the clock `window-close` stands the run when that time passes with the step not started; a local `aipb` refuses it too, the one rule for both sides.
+    A local run ignores `Go:`, `Lock:`, `Night:` and `take:`, because they need the plugin.
     A change of the time is a change of the run's values only before the first step starts, and only through a new request, so a window never moves under a running plan.
-25. **The plan stood.** A run is `stood` when a ready step has no performer that can take it: the `ready-wait` chain ended and nobody started the step, or the `holder-wait` chain of a started step ended after `overdue` (Decision 26 decides what then).
+25. **The plan stood.** A run is `stood` when a ready step has no performer that can take it: the `ready-wait` chain ended and nobody started the step, or the `holder-wait` chain of a started step ended after `overdue` (Decision 26 decides what then), or the window of a step passed (Decision 24, which has its own card).
     `stood` is a mark, not an end: the curator is told, then the people who must decide (a card to the approvers, outside the budget of Decision 23); any later mark returns the run to `running` and writes the time it stood.
     The list shows `stood` runs first.
-26. **The executor is gone (decided 12.12, the owner: by the situation).** A run that stands under Decision 25 is decided by the state of its step, not by one rule for all steps.
+26. **The executor is gone (decided 12.12, the owner: by the situation).** A run that stands for the first two causes of Decision 25, and not for a passed window, is decided by the state of its step, not by one rule for all steps.
     A step not yet started that lists another performer in `Who:` is taken over: the plugin's bot mentions that performer, and that one `take`s the step.
     A step already started, or one with no other listed performer, goes to a person: the plugin orders an edge card (Decision 7) naming the options "hand to <performer>", "wait" and "stop the run", and a person's press decides.
     The floor, in every case, is to stand and tell a person; nothing moves without one.
-    A step may opt out of the take-over with the line `take: never`, and then it goes to a person as a step with no other performer does.
+    A step may opt out of the take-over with the step key `take: never` (part of the plan text; `check` refuses any other value), and then it goes to a person as a step with no other performer does.
 27. **Playbooks are read from git (decided 11.12).** The plugin has one **source** in its settings: `SourceKind` (`github` or `gitlab`), `SourceBaseURL`, `SourceRepo`, `SourceRef` (default `main`), `SourceRoot` (a folder, default the root), `SourceToken` (a read token, stored as a secret) and `SourceHookSecret`.
-    The code names no platform and keeps the two in separate small files behind one interface (`List(ref)`, `Get(sha, path)`), as the OpenSpec plugin does.
+    The code names no platform and keeps the two in separate small files behind one interface (`List(ref)`, `Get(sha, path)`, `Compare(base, head)` that answers `ahead`, `identical`, `behind` or `diverged`, which both platforms give), as the OpenSpec plugin does.
     A merge to the ref reaches `POST /api/v1/hooks/git` (GitHub: the HMAC in `X-Hub-Signature-256`; GitLab: `X-Gitlab-Token`); an unsigned or wrongly signed call is refused with 401 and changes nothing.
     The plugin then fetches the tree at the pushed sha (never the ref, so a second merge cannot change what one import reads) and assembles each playbook the way `aipb playbook share` does (the concept, its includes, its `concept-file:` entries, the case folders).
     The digest v2 already names files by the path from the repository root, so the digest the plugin computes equals the digest the CLI computes from a checkout.
     A playbook's content is addressed by its digest: **a commit that changes none of its files creates no new version** and asks for no new agreement; a changed one creates version n+1 with `source_sha` and `source_path`, shows the diff, ends the agreement of the old version and orders an agreement card for the new one (Decision 15).
     **Versions go forward by commit.** The pair (playbook, commit sha) is imported once: a redelivered webhook, or a poll that meets a commit already imported, is a no-op.
-    The plugin imports a pushed commit only when the platform says it is ahead of the last imported one; when the ref was rewound or force-pushed to a commit that is not, the import is held with the status "history rewound", no version is created, no agreement ends, and an administrator's re-import decides.
+    The plugin imports a pushed commit only when `Compare(last imported, pushed)` says `ahead`, and the first import, with no last one, is the baseline.
+    When the ref was rewound or force-pushed to a commit that is not, the import is held with the status "history rewound", no version is created, no agreement ends, and an administrator's re-import decides.
     A force-push that drops commits never deletes a version: versions are the plugin's copies, and a revert commit whose content equals an earlier version's is an ordinary new version n+1 that needs its own agreement.
     A poll of the ref every 15 minutes, with `ETag` where the platform allows it, covers a lost webhook; the import is all or nothing per commit.
     **The category of a playbook is its folder** under `SourceRoot` (`ops/rollout/…` gives the category `ops/rollout`), computed at import and shown as the groups of the list.
@@ -157,9 +168,10 @@ Numbers continue those of `playbook-mattermost`.
 
 | Clock | Starts | Fires when | What happens |
 |---|---|---|---|
-| `go-remind` | the go card is ordered; cancelled by the press, a lapse or a decline | `RemindEvery` (default 1 h), doubling, at most 3 | the card's thread gets a reminder to the approvers (Decision 23) |
-| `go-lapse` | the request; cancelled by the press, a decline or a lapse | `GoWithin` (default 24 h) | the run, still `requested`, is `lapsed`, the requester is told, the card is closed |
+| `go-remind` | the go card is ordered; cancelled by the press or a decline | `RemindEvery` (default 1 h), doubling, at most 3 | the card's thread gets a reminder to the approvers (Decision 23) |
+| `go-lapse` | the go card is ordered (so quiet hours do not eat it); cancelled by the press or a decline | `GoWithin` (default 24 h) | the run, still `requested`, is `lapsed`, the requester is told, the card is closed |
 | `window` | a step's `not-before:` is set | the time given | the step is ready; the actor is mentioned (Decision 6) |
+| `window-close` | a step with `not-after:` is not started | the `not-after:` time | the run is `stood` "the window of step N passed" and a card asks a person (Decision 24) |
 | `ready-wait` | a step is ready | `ReadyWait` (default 15 min), doubling, at most 3 | the actor is mentioned again; then Decision 25 |
 | `within` | a step starts | its `within:` | the curator is told once, the mark `overdue` is written; the step is not stopped |
 | `holder-wait` | `overdue` of a started step | `ReadyWait`, doubling, at most 3 | the holder is mentioned again; when the chain ends without a mark the run is `stood` (Decision 25) |
@@ -215,9 +227,9 @@ Settings added: `RemindEvery`, `GoWithin`, `ReadyWait`, `TickSeconds`, `QuietFro
 
 ## Open questions
 
-These are the maintainer's; the design does not assume an answer.
+This is the maintainer's; the design does not assume an answer.
 
-3. **Cancelling a run.** A person's cancel of a run that is `running` is a person's act, hence a card; the design adds no cancel and leaves a run to finish, stop or stand.
+1. **Cancelling a run.** A person's cancel of a run that is `running` is a person's act, hence a card; the design adds no cancel and leaves a run to finish, stop or stand.
    Recommendation: add it as a card in slice 4 once the pilot has used runs for a week.
 
 ## Risks
