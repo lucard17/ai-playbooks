@@ -210,3 +210,24 @@ Tests: `tests/test_plan_step_card.py`.
 
 Addendum 2026-12-09: the card is ordered at the mark that makes the step ready (`plan._after_mark`), not only at the timer pass, so a person waits seconds, not up to ten minutes; the timer stays as the retry.
 
+## D29. The values of a case are agreed and changed apart from the concept — 2026-12-11
+
+One agreement covered the concept, its includes, the files beside it, the values, the README and the files of the case folder, so one wrong login in `values.env` cost a merge request, CI and a new agreement of the whole plan.
+Decided, the agreement is two: the concept part (concept, includes, `concept-file:`), which a merge request reviews, and the values part (`values.env`, README, the files of the case folder), which is written for the case.
+An approve record gets two optional fields: `scope` (`concept` or `values`; absent means both) and `approvers` (the `Approvers:` header in force after the record); every record still carries the digest of the whole and the files of everything on disk.
+A part's digest is computed from a record's `files`, with the same head and order as the whole, so no recorded digest changed: an old record counts as both agreements while the digest of its files is its own digest, which keeps a digest of version 1 at "agree again".
+A partial scope is written only when the other part is already agreed, so every record leaves the plan fully agreed and its `files` are what was agreed.
+Marks follow the existing fold rule (the record's digest, else the step's fingerprint): after a values agreement a step whose text did not change keeps its mark, a step that uses the changed value starts again.
+
+Decided, who agrees: the approver is chosen from a set the concept permits.
+The concept says `Approvers: ${APPROVER}` and `Bounds: APPROVER in (alice, bob)`; the bound syntax is that of the `values:` of `autorun:`, and a placeholder of `Approvers:` that is not bounded by `in (…)` is a `check` problem.
+The first approver is whoever creates the case, inside the set; afterwards the values are agreed by the approvers of the last agreement, never by the ones the change names, and `set-value` of an approver is refused to anyone else.
+So a person who edits the values can never make themselves approver outside the set that the reviewed concept allows, and cannot agree their own edit.
+The standing approvers only narrow: after any agreement the approvers are the plan's own line filtered by the standing set plus the names an approver placeholder of the agreed concept resolves to, so a concept edit, alone or with other edits, never adds a name.
+A name comes in only by `set-value` of the approver value by a standing approver, inside the bound of the agreed concept: while the concept part is pending, `check` and `set-value` judge an approver value by the agreed concept's bound, so widening a bound and using it are two separate acts.
+A record of before the split has no `approvers`: they are read from the agreed copy, else the one known person who agreed it stands alone, else nobody can be told and the press, `check` and `set-value` are refused; the plan or values being edited are never read for it.
+
+Decided, the command: `aipb playbook set-value <name> NAME=value …`, all or nothing, writes `values.env` in place (comments and order stay), prints old and new and the steps whose text changes, and journals `set-value` (a name that looks like a secret is not shown or journaled).
+The agreement is the existing `/playbook agree` and `aipb playbook ask`, which agree whatever is pending, and the card says "values changed: NAME old→new".
+A step started and not done whose text the change reaches blocks it (`set-value`, the agreement and the card): stop it first.
+Not done: a shared playbook (its agreement is one record of the server), the plugin, and a way to add a value without a merge request.

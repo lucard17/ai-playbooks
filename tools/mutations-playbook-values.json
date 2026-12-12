@@ -1,0 +1,548 @@
+[
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "return VALUES_PART if key in (\"values\", \"readme\") or key.startswith(FILE) else CONCEPT_PART",
+  "new": "return VALUES_PART if key in (\"values\",) or key.startswith(FILE) else CONCEPT_PART",
+  "why": "the README is of the concept part"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "return VALUES_PART if key in (\"values\", \"readme\") or key.startswith(FILE) else CONCEPT_PART",
+  "new": "return VALUES_PART if key in (\"values\", \"readme\") else CONCEPT_PART",
+  "why": "the files of the case folder are of the concept part"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "return VALUES_PART if key in (\"values\", \"readme\") or key.startswith(FILE) else CONCEPT_PART",
+  "new": "return CONCEPT_PART",
+  "why": "everything is the concept part"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "if entries is None or digest_of_entries(entries) != rec.get(\"sha\"):",
+  "new": "if entries is None:",
+  "why": "a record whose files are not its digest agrees a part"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "if not isinstance(v, dict) or not isinstance(v.get(\"sha\"), (str, type(None))):",
+  "new": "if False:",
+  "why": "a damaged files entry is read"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "out.append({\"key\": k, \"path\": \"\" if k.startswith(BYTE_KEYS) else _was_path(v), \"sha256\": sha, \"exec\": x == \"x\"})",
+  "new": "out.append({\"key\": k, \"path\": \"\" if k.startswith(BYTE_KEYS) else _was_path(v), \"sha256\": sha, \"exec\": False})",
+  "why": "the executable bit of a recorded file is dropped"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "if (r.get(\"scope\") or \"all\") in (\"all\", p):",
+  "new": "if True:",
+  "why": "a record of one part agrees both"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "if (r.get(\"scope\") or \"all\") in (\"all\", p):",
+  "new": "if (r.get(\"scope\") or \"all\") == p:",
+  "why": "a record without a scope agrees nothing"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "pending = [p for p in last if not last[p] or plan_source.record_parts(last[p])[p] != parts[p]]",
+  "new": "pending = [p for p in last if not last[p]]",
+  "why": "a part is agreed whatever its digest"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "pending = [p for p in last if not last[p] or plan_source.record_parts(last[p])[p] != parts[p]]",
+  "new": "pending = [p for p in last if plan_source.record_parts(last[p])[p] != parts[p]]",
+  "why": "a part never agreed is not pending"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "current = current or not pending",
+  "new": "current = not pending",
+  "why": "a record without files does not hold while the digest of the whole does"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "elif parts is not None:\n        pending = [\"concept\", \"values\"]",
+  "new": "elif parts is not None:\n        pending = []",
+  "why": "a plan never agreed has nothing pending"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "return plan_source.digest_of_entries(entries), plan_source.part_digests(entries)",
+  "new": "return plan_source.digest_of_entries(entries), None",
+  "why": "a pair has no parts"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "parts = None  # one agreement of the whole version",
+  "new": "pass",
+  "why": "a shared playbook is folded by parts"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "scope = pend[0] if len(pend) == 1 else \"\"",
+  "new": "scope = \"\"",
+  "why": "a part is agreed as the whole"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "scope = pend[0] if len(pend) == 1 else \"\"",
+  "new": "scope = pend[0] if pend else \"\"",
+  "why": "both parts are agreed as the first"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if scope:\n            rec[\"scope\"] = scope",
+  "new": "        if False:\n            rec[\"scope\"] = scope",
+  "why": "the record has no scope"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "rec[\"approvers\"] = standing_approvers(name, plan, st)",
+  "new": "rec[\"approvers\"] = list(plan.get(\"approvers\") or [])",
+  "why": "the record keeps the plan's approvers, not the standing ones"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if st.get(\"agreed\") and st.get(\"pending\"):\n        from . import plan_values\n        stood",
+  "new": "    if False:\n        from . import plan_values\n        stood",
+  "why": "whoever the change names agrees it"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if st.get(\"agreed\") and st.get(\"pending\"):",
+  "new": "if st.get(\"agreed\") and \"values\" in (st.get(\"pending\") or []):",
+  "why": "a concept edit alone lets the plan's approvers agree"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if st[\"agreed\"] and \"values\" in (st.get(\"pending\") or []):\n        from . import plan_values\n        stale",
+  "new": "if False:\n        from . import plan_values\n        stale",
+  "why": "a started step is not looked at when the values are agreed"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    held = started_by_values(name, plan, st)\n    if held:\n        return _fail(\"cannot be agreed yet: \" + held)",
+  "new": "",
+  "why": "the card is posted while a changed step is started"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if values else []) + steps,",
+  "new": "if False else []) + steps,",
+  "why": "the card does not name the values"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "part = \" (the agreement of the %s stands)\" % (\"concept\" if pend == [\"values\"] else \"values\") if len(pend) == 1 else \"\"",
+  "new": "part = \"\"",
+  "why": "show does not say which agreement stands"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if cmd == \"set-value\" and len(rest) >= 2 and all(",
+  "new": "if cmd == \"set-value-x\" and len(rest) >= 2 and all(",
+  "why": "the command is not routed"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "SECRET = re.compile(r\"[A-Za-z0-9_]*(?:TOKEN|KEY|SECRET|PASS)[A-Za-z0-9_]*\", re.I)",
+  "new": "SECRET = re.compile(r\"[A-Za-z0-9_]*(?:TOKENN)[A-Za-z0-9_]*\", re.I)",
+  "why": "a secret is shown"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "BOUNDS = re.compile(r\"^Bounds:\\s*(.*?)\\s*$\")",
+  "new": "BOUNDS = re.compile(r\"^Boundz:\\s*(.*?)\\s*$\")",
+  "why": "the Bounds line is not read"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if bounds.get(n, (\"\",))[0] != \"in\"]",
+  "new": "if n not in bounds]",
+  "why": "an approver placeholder may be bounded by any"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if bounds.get(n, (\"\",))[0] != \"in\"]",
+  "new": "if False]",
+  "why": "an approver placeholder need not be bounded"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "out += [\"Bounds: %s is not a value of the concept\" % n for n in sorted(set(bounds) - used)]",
+  "new": "",
+  "why": "a bound of an unused name passes"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if n not in values or (names is not None and n not in names):",
+  "new": "if n not in values:",
+  "why": "set-value judges values it does not change"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "for item in ([x.strip() for x in values[n].split(\",\")] if n in approvers and bound[0] == \"in\" else [values[n]]):",
+  "new": "for item in [values[n]]:",
+  "why": "a list of approvers is not checked item by item"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "errors = [\"Bounds: more than one line\"] if len(lines) > 1 else []",
+  "new": "errors = []",
+  "why": "two Bounds lines pass"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if isinstance(a.get(\"approvers\"), list):\n        return list(a[\"approvers\"])",
+  "new": "if False:\n        return list(a[\"approvers\"])",
+  "why": "the recorded approvers are ignored"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    if st.get(\"current\"):\n        old, marks = plan, st[\"marks\"]\n    else:\n        old = agreed_plan(name, st)\n        if old is None:\n            return []\n        marks = plan_store.fold(old, recs, (st.get(\"agreed\") or {}).get(\"sha\"))[\"marks\"]",
+  "new": "    old, marks = plan, st[\"marks\"]",
+  "why": "a started step is judged by the marks of the pending plan"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if marks.get(s[\"num\"]) in (\"run\", \"rollback\")",
+  "new": "if marks.get(s[\"num\"]) in (\"run\",)",
+  "why": "a step being rolled back is not started"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "and fps.get(s[\"num\"]) != plan_store.step_fp(s)]\n\n\ndef changed_steps",
+  "new": "]\n\n\ndef changed_steps",
+  "why": "any started step blocks, not only a changed one"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "order = [s[\"num\"] for s in old[\"steps\"]] + [n for n in now if n not in fps]",
+  "new": "order = [s[\"num\"] for s in old[\"steps\"]]",
+  "why": "a step that appears with the value is not named"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if errors or bad:",
+  "new": "if False:",
+  "why": "a value that does not read back is written"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "out.append(\"%s=%s%s\" % (k, assigned[k], line[len(body):]))",
+  "new": "out.append(\"%s=%s\\n\" % (k, assigned[k]))",
+  "why": "the line ending is not kept"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if any(c in v for v in assigned.values() for c in \"\\r\\n\\0\"):",
+  "new": "if False:",
+  "why": "a value with a line break is written"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if plan_source.is_autorun(plan_store.path(name)):",
+  "new": "if False:",
+  "why": "the values of an autorun run are changed"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if plan_share.is_shared(name):",
+  "new": "if False:",
+  "why": "the values of a shared playbook are changed"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if not src or not src.get(\"values\") or not src.get(\"concept\"):",
+  "new": "if False:",
+  "why": "a plan that is only a plan.md is given values"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "missing = [k for k in assigned if k not in old_values]",
+  "new": "missing = []",
+  "why": "a new name is added to the values"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if st[\"agreed\"] and (blind or",
+  "new": "        if False and (blind or",
+  "why": "anyone changes the approver"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if st[\"agreed\"] and (blind or",
+  "new": "        if (blind or",
+  "why": "before the first agreement the approver is already guarded by an agreement that is not there"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if by.lower() not in {c.lower() for c in cand}:",
+  "new": "if by not in cand:",
+  "why": "logins compare with case in set-value"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if by == P.UNKNOWN or not by:",
+  "new": "if False:",
+  "why": "an unknown terminal changes the approver"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "outside = [a for a in new_plan.get(\"approvers\") or [] if a.lower() not in {p.lower() for p in P.people(cfg)}]",
+  "new": "outside = []",
+  "why": "an approver outside the people is set"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if not changes:",
+  "new": "if False:",
+  "why": "the same value is journaled as a change"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "old_plan = plan if st[\"current\"] else (agreed_plan(name, st) or plan)",
+  "new": "old_plan = plan",
+  "why": "the steps named are those of the pending plan"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "\"changes\": [{\"name\": n, \"secret\": True} if secret(n) else {\"name\": n, \"old\": o, \"new\": v}",
+  "new": "\"changes\": [{\"name\": n, \"old\": o, \"new\": v}",
+  "why": "a secret is journaled"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "return \"; \".join(tr(cfg, \"values.secret\", n) if secret(n) else \"%s %s→%s\" % (n, o or \"-\", v or \"-\") for n, o, v in changes)",
+  "new": "return \"; \".join(\"%s %s→%s\" % (n, o or \"-\", v or \"-\") for n, o, v in changes)",
+  "why": "a secret is shown on the card"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "tmp = src[\"values\"] + \".tmp~\"",
+  "new": "tmp = src[\"values\"] + \".tmp\"",
+  "why": "the temp file is a file of the digest"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    part = {\"values\": \" The agreement of the concept stands;",
+  "new": "    part = {\"valuez\": \" The agreement of the concept stands;",
+  "why": "the text does not say which part"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    was = {k: v for k, v in ((agreed or {}).get(\"files\") or {}).items() if isinstance(v, dict)}  # a damaged entry: not kept\n    out = []\n    for k in keys(src):\n        if k not in was:\n            out.append(\"%s %s is new",
+  "new": "    was = (agreed or {}).get(\"files\") or {}\n    out = []\n    for k in keys(src):\n        if k not in was:\n            out.append(\"%s %s is new",
+  "why": "changed() crashes on a damaged entry"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "if why and secret(name) else why",
+  "new": "if False else why",
+  "why": "a secret that breaks a bound is told (check, set-value, autorun)"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "os.fchmod(f.fileno(), mode)  # not cut by the umask",
+  "new": "pass",
+  "why": "the umask cuts the mode of the temp file"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "os.O_EXCL, mode)",
+  "new": "os.O_EXCL, 0o666)",
+  "why": "the temp file is created with a loose mode"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "            if os.path.lexists(tmp):\n                os.unlink(tmp)\n            raise",
+  "new": "            raise",
+  "why": "the temp file stays after an error"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if \"values\" not in (now.get(\"pending\") or []):",
+  "new": "if now[\"current\"]:",
+  "why": "restored values are judged by the whole plan"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "if \"values\" not in (now.get(\"pending\") or []):",
+  "new": "if False:",
+  "why": "restored values still ask for an agreement"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if len(st.get(\"pending\") or []) == 1 else tr(cfg, \"ask.keeps\")),",
+  "new": "if st.get(\"pending\") else tr(cfg, \"ask.keeps\")),",
+  "why": "a card of both parts names one"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "tr(cfg, \"ask.keeps_part\", tr(cfg, \"part.\" + st[\"pending\"][0]))",
+  "new": "tr(cfg, \"ask.keeps_part\", st[\"pending\"][0])",
+  "why": "the part is named in English in Russian"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        except BaseException:\n            if os.path.lexists(tmp):",
+  "new": "        except OSError:\n            if os.path.lexists(tmp):",
+  "why": "the temp file stays after an interruption"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "                os.close(fd)\n                raise",
+  "new": "                raise",
+  "why": "the descriptor leaks when fdopen fails"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if now.get(\"pending\"):\n            print(\"aipb playbook: %s: the values are as agreed again;",
+  "new": "        if False:\n            print(\"aipb playbook: %s: the values are as agreed again;",
+  "why": "nothing to agree is said while the concept asks"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "bound_problems(spliced, new_values, names=set(assigned)) + agreed_bound_problems(\n            name, st, new_values, set(assigned), plan, spliced)",
+  "new": "bound_problems(spliced, new_values, names=set(assigned))",
+  "why": "set-value judges an approver by the edited concept's bound"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        + bound_problems(spliced, values) + agreed_bound_problems(name, st, values, None, plan, spliced)",
+  "new": "        + bound_problems(spliced, values)",
+  "why": "check judges an approver by the edited concept's bound"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    sp = agreed_spliced(name, st)\n    if sp is None:\n        stood",
+  "new": "    sp = None\n    if sp is None:\n        stood",
+  "why": "the agreed bound is not read (the fail-closed branch judges instead)"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    return [x.strip() for n in approver_names(sp) for x in values.get(n, \"\").split(\",\") if x.strip()]",
+  "new": "    return []",
+  "why": "a chosen approver is never allowed in"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))\n",
+  "new": "    allowed = stood + now\n",
+  "why": "a concept line adds a standing approver"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return [a for a in now if a.lower() in low] or stood",
+  "new": "    return now or stood",
+  "why": "a line of the agreed concept adds a standing approver"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))\n",
+  "new": "    allowed = stood\n",
+  "why": "a chosen approver cannot widen the standing set"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return [a for a in now if a.lower() in low] or stood",
+  "new": "    return [a for a in now if a.lower() in low]",
+  "why": "nobody allowed leaves no standing approver"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "t = text_of(git_bytes(f.read()))  # the bytes",
+  "new": "t = text_of(f.read())  # the bytes",
+  "why": "what is kept is not what is hashed (a CRLF checkout)"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    if sp is None:\n        return []  # no agreed view: no name comes in from the edited concept",
+  "new": "    if sp is None:\n        sp = _spliced(src) or \"\"",
+  "why": "the edited concept names the approvers when no agreed view exists"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "blind = concept_pending(st) and agreed_sp is None",
+  "new": "blind = False",
+  "why": "anyone changes an approver while the agreed view is missing"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": " | set(approver_names(agreed_sp or \"\"))",
+  "new": "",
+  "why": "the gate reads only the edited concept's approver names"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        return [\"%s %s not standing approver%s and the agreed copy of the concept is missing, so the bound of the agreed \"\n                \"concept cannot be read — agree the concept again first\"\n                % (\", \".join(new), \"is\" if len(new) == 1 else \"are\", \"\" if len(new) == 1 else \"s\")\n                ] if new else []",
+  "new": "        return []",
+  "why": "a missing agreed copy fails open"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "x.strip().lower() not in stood})",
+  "new": "True})",
+  "why": "a standing approver is refused without the copy"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    return [by] if by and by != \"the person\" else None",
+  "new": "    return list(plan.get(\"approvers\") or []) if plan else None",
+  "why": "an unknown agreer falls back to the edited plan's approvers"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    return [by] if by and by != \"the person\" else None",
+  "new": "    return [by] if by else None",
+  "why": "the unknown agreer stands"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    if old is not None:\n        return list(old.get(\"approvers\") or [])",
+  "new": "    if False:\n        return list(old.get(\"approvers\") or [])",
+  "why": "the agreed copy's approvers are ignored for a known agreer"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    return ([UNKNOWN_STANDING] if unknown_standing(name, st) and not (st or {}).get(\"current\") else []) \\\n",
+  "new": "    return ([]) \\\n",
+  "why": "check does not say nobody can be told"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if unknown_standing(name, st):\n            return P._fail(",
+  "new": "        if False:\n            return P._fail(",
+  "why": "set-value changes values nobody stands for"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "\"is\" if len(new) == 1 else \"are\", \"\" if len(new) == 1 else \"s\")",
+  "new": "\"is\", \"\")",
+  "why": "several newcomers are told in the singular"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        except (OSError, ValueError):  # an unreadable path (a NUL in it) is a missing file, as for `texts`",
+  "new": "        except OSError:  # an unreadable path (a NUL in it) is a missing file, as for `texts`",
+  "why": "files crashes on a NUL in a path"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        except (OSError, ValueError):\n            continue\n        if t is not None:",
+  "new": "        except OSError:\n            continue\n        if t is not None:",
+  "why": "texts crashes on a NUL in a path"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "approvers=[\"\\0nobody\"] if stood is None else stood",
+  "new": "approvers=[] if stood is None else stood",
+  "why": "nobody can be told leaves any press accepted"
+ }
+]

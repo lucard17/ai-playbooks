@@ -71,11 +71,18 @@ def locked(name: str):
 def digest(name: str, text: str) -> str:
     """What the agreement is of: for a concept + values pair the digest of its files, else the digest of plan.md as the
     one file `plan` — the same digest a server computes from the copy it holds."""
+    return digests(name, text)[0]
+
+
+def digests(name: str, text: str) -> Tuple[str, Optional[dict]]:
+    """(the digest, {part: digest} of the concept and of the values) — the files are read once. No parts for a playbook that
+    is only a plan.md: its agreement is one."""
     from . import plan_source
     src = source(name)
     if src:
-        return plan_source.digest(src, plan_source.files(src))
-    return plan_digest(text)
+        entries = plan_source.entries_of(src, plan_source.files(src))
+        return plan_source.digest_of_entries(entries), plan_source.part_digests(entries)
+    return plan_digest(text), None
 
 
 def plan_digest(text: str) -> str:
@@ -177,7 +184,21 @@ def step_fp(step: dict) -> str:
     return plan_format.sha(json.dumps(step, sort_keys=True, ensure_ascii=False))
 
 
-def fold(plan: dict, recs: List[dict], current_sha: str) -> dict:
+def agreements(recs: List[dict], parts: dict) -> Tuple[Optional[dict], Optional[dict], List[str]]:
+    """(the last record that agreed the concept, the last that agreed the values, the parts not agreed now). A record counts
+    for a part by its `scope` (none: both), the last one wins, as the last approve did; the digest of a part is read from the record's files."""
+    last = {p: None for p in ("concept", "values")}
+    for r in recs:
+        if r.get("ev") == "approve":
+            for p in last:
+                if (r.get("scope") or "all") in ("all", p):
+                    last[p] = r
+    from . import plan_source
+    pending = [p for p in last if not last[p] or plan_source.record_parts(last[p])[p] != parts[p]]
+    return last["concept"], last["values"], pending
+
+
+def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] = None) -> dict:
     """{"agreed": the last approve or None, "current": it is of the current content, "marks": {num: mark},
     "rounds": {num: failed fix rounds}, "why": {num: last reason/proof}, "status": draft|changed|agreed|running|stopped|done}.
     A record counts under the agreement of its sha; after the plan was edited and agreed again, a record of a step
@@ -196,6 +217,14 @@ def fold(plan: dict, recs: List[dict], current_sha: str) -> dict:
         if r.get("ev") == "approve":
             agreed = r
     current = bool(agreed and agreed.get("sha") == current_sha)
+    pending = None
+    held = None
+    if parts is not None and agreed:  # a concept + values pair: two agreements, a run needs both
+        rc, rv, pending = agreements(recs, parts)
+        current = current or not pending  # a record without files holds while the digest of the whole does
+        held = {"concept": rc, "values": rv}
+    elif parts is not None:
+        pending = ["concept", "values"]
     if agreed:
         for r in recs:
             n, ev = r.get("step"), r.get("ev")
@@ -266,5 +295,9 @@ def fold(plan: dict, recs: List[dict], current_sha: str) -> dict:
         status = "running"
     else:
         status = "agreed"
-    return {"agreed": agreed, "current": current, "marks": marks, "rounds": rounds, "why": why, "started": started,
-            "status": status, "decided": decided, "holder": holder}
+    out = {"agreed": agreed, "current": current, "marks": marks, "rounds": rounds, "why": why, "started": started,
+           "status": status, "decided": decided, "holder": holder}
+    if pending is not None:
+        out["pending"] = pending
+        out["agreements"] = held
+    return out

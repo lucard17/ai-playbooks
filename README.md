@@ -76,12 +76,17 @@ aipb playbook show <name>           # the plan, the marks, the agreement
 aipb playbook start <name> <n>      # an actor starts its step — only inside the agreed playbook
 aipb playbook done <name> <n> --proof "<link, number, output>"
 aipb playbook ask <name>            # ask the person for the agreement with a chat button
+aipb playbook set-value <name> NAME=value   # change a value of a case in place; the approver agrees the values
 ```
 
 When a person's step becomes ready, `aipb playbook watch` (the timer pass) orders its Done / Cannot card in the plan's thread itself, once per step and agreed content, through a detached `aipb playbook ask <name> <step>`; the plain "type /playbook agree" line stays beside it.
 ai-most counts the press of any of its confirmers, so a press by someone other than the step's person marks nothing and a fresh card for the person follows (at most three times).
 
 A plan is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [case](docs/glossary.md#case), read in place and agreed together.
+The agreement of such a plan is two: the concept (with its includes and the files beside it) and the values of the case (`values.env`, the README and the other files of the case folder); a run needs both, an edit of the values withdraws only the second, and an agreement made before the split counts as both.
+`aipb playbook set-value <name> NAME=value` changes a value of a case in place, without a merge request, and prints the old and new value and the steps whose text changes; the steps that do not use it keep their marks.
+The concept may bound a value with a header line `Bounds: NAME in (a, b)`; when `Approvers: ${APPROVER}` names a placeholder, the concept must bound it, so the approver comes from a set the reviewed concept permits.
+The changed values are agreed by the approvers that stood before the change, and a step that is started and not done and uses the changed value must be stopped first.
 The person agrees in the terminal by typing `/playbook agree <name>` — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
 A playbook shared to the Mattermost plugin (`aipb playbook share`) is agreed differently: `aipb playbook ask <name>` orders a card of ai-most's edge in the plan's thread, the person presses ✅ on it (laptop or phone), and the plugin checks that press on the server; the terminal does not agree a shared playbook.
 The server's admin may also set the plugin setting `Confirmers` (logins, comma-separated): then a press agrees only if the person is on that list **and** on the playbook's `Approvers:` line (when the playbook has no `Approvers:` line, the owner of the name), so a bot that writes an `Approvers:` line cannot widen the circle; empty means no limit of the server's own.

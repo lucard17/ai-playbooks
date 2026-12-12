@@ -24,6 +24,7 @@ jobs:
           - {list: tools/mutations-playbook-approvers.json, pattern: "test_plan_approvers.py,test_plan_cards_contract.py"}
           - {list: tools/mutations-playbook-shared.json, pattern: "test_plan_share.py,test_plan_shared_agree.py,test_digest_v2.py"}
           - {list: tools/mutations-playbook-source.json, pattern: "test_plan_blocks_run.py,test_vectors.py,test_digest_v2.py"}
+          - {list: tools/mutations-playbook-values.json, pattern: "test_plan_values.py,test_plan_shared_agree.py"}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:

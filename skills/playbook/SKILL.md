@@ -70,6 +70,10 @@ or a removed script withdraws the agreement; `result.md`, logs and bytecode are 
 A concept named `plan.md` in its own folder agrees the files beside it too (`work-plans/<plan>/scripts/`, as
 `concept-file:<path>`, `runs/` excluded): an edit, an added or a removed file withdraws the agreement of every case of it.
 A concept with another name owns no folder — `check` warns, and the neighbours are not agreed.
+The agreement is two: the concept (with its includes and the files beside it) and the values (`values.env`, README, the files of the case folder); an edit of the values withdraws only the second.
+To change a value of a case without a merge request: `aipb playbook set-value <name> NAME=value` — it prints the old and new value and the steps that change, the marks of the other steps stay, and the person (the approver that stood) agrees the values: `/playbook agree <name>` or `aipb playbook ask <name>`.
+A step that is started and not done and uses the value is refused — `aipb playbook stop` it first.
+A concept may bound values with a line `Bounds: NAME in (a, b)` (an `Approvers: ${APPROVER}` placeholder must be bounded by `in (…)`): a value outside the set is refused by `check` and `set-value`.
 A step that runs a script starts with `aipb playbook verify <case>` (read-only, exit 0 only while the files match).
 `aipb playbook show <name>` prints the expanded playbook before the agreement — show it to the person in full.
 

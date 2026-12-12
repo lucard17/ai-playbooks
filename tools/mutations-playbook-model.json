@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "    if src:\n        return plan_source.digest(src, plan_source.files(src))\n    return plan_digest(text)",
-  "new": "    if False:\n        return plan_source.digest(src, plan_source.files(src))\n    return plan_digest(text)",
+  "old": "    if src:\n        entries = plan_source.entries_of(src, plan_source.files(src))\n        return plan_source.digest_of_entries(entries), plan_source.part_digests(entries)\n    return plan_digest(text), None",
+  "new": "    return plan_digest(text), None",
   "why": "an edit of the concept keeps the agreement when it expands the same"
  },
  {
