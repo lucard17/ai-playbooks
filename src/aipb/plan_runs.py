@@ -189,6 +189,7 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
             state.log("playbook", "%s runs: %s under run %s; a new run is started" % (name, reason, st["run"]))
             _say("%s: the plugin holds other lines under this run (%s) — the rest goes to a new run" % (name, reason))
             st = dict(_new_run(), failed_at=0)
+            _write(name, st)  # on disk before any line goes to it: an interrupt must not leave the old run to be asked again
             continue
         if res.kind == "client" and reason == "full":
             # the run holds as many lines as it may: the lines not taken go to a new run, which counts from 0. The plugin says
@@ -197,6 +198,7 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
             held = max(0, min(held, len(recs)))
             state.log("playbook", "%s runs: run %s is full at line %d; the rest goes to a new run" % (name, st["run"], held))
             st = dict(_new_run(held), failed_at=0)
+            _write(name, st)  # on disk before any line goes to it: an interrupt must not leave the full run to be asked again
             continue
         if res.kind == "client" and (reason == "too-big" or (reason is None and "HTTP 413" in (res.err or ""))) and len(batch) > 1:
             # a proxy in front of the plugin answers 413 without a reason: the same, fewer lines at a time

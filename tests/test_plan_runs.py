@@ -350,6 +350,57 @@ class Rotation(Mirror):
         self.assertEqual(self.run_json()["base"], 10)
         self.assertEqual(self.run_json()["acked"], 14)
 
+    def test_a_new_run_is_on_disk_before_the_lines_go_to_it_so_an_interrupt_does_not_send_them_twice(self):
+        self.share()
+        self.plugin.cap = 10
+        with open(ps.path(NAME, "journal.jsonl"), "w") as f:
+            for i in range(14):
+                f.write(json.dumps({"ev": "notified", "what": str(i), "t": "t", "ts": 1.0}) + "\n")
+        recs = ps.journal(NAME)
+        self.plugin.runs["runa"] = [plan_runs.wire(i, recs[i]) for i in range(10)]  # run A is full
+        with open(ps.path(NAME, "run.json"), "w") as f:
+            json.dump({"run": "runa", "base": 0, "acked": 10, "failed_at": 0}, f)
+        real, n = self.plugin, [0]
+
+        def interrupted(*a, **k):
+            n[0] += 1
+            if n[0] == 3:  # A said full, B took two lines, then the process is interrupted before it writes run.json
+                raise KeyboardInterrupt()
+            return real(*a, **k)
+        with mock.patch.object(bridge, "api", interrupted), mock.patch.object(plan_runs, "BATCH", 2):
+            with self.assertRaises(KeyboardInterrupt):
+                plan_runs.mirror({}, NAME, force=True)
+        with mock.patch.object(plan_runs, "BATCH", 2):
+            plan_runs.mirror({}, NAME, force=True)
+        runs = self.plugin.runs
+        self.assertEqual(len(runs), 2)  # no run C
+        self.assertEqual([e["what"] for e in runs["runa"]], [str(i) for i in range(10)])
+        self.assertEqual([e["what"] for r in runs.values() if r is not runs["runa"] for e in r], ["10", "11", "12", "13"])
+
+    def test_a_new_run_after_a_conflict_is_on_disk_before_the_lines_go_to_it(self):
+        self.share()
+        with open(ps.path(NAME, "journal.jsonl"), "w") as f:
+            for i in range(6):
+                f.write(json.dumps({"ev": "notified", "what": str(i), "t": "t", "ts": 1.0}) + "\n")
+        self.plugin.runs["runa"] = [{"seq": 0, "ev": "other"}]  # the plugin holds other lines under this run
+        with open(ps.path(NAME, "run.json"), "w") as f:
+            json.dump({"run": "runa", "base": 0, "acked": 0, "failed_at": 0}, f)
+        real, n = self.plugin, [0]
+
+        def interrupted(*a, **k):
+            n[0] += 1
+            if n[0] == 3:  # A conflicted, B took two lines, then the process is interrupted before it writes run.json
+                raise KeyboardInterrupt()
+            return real(*a, **k)
+        with mock.patch.object(bridge, "api", interrupted), mock.patch.object(plan_runs, "BATCH", 2):
+            with self.assertRaises(KeyboardInterrupt):
+                plan_runs.mirror({}, NAME, force=True)
+        with mock.patch.object(plan_runs, "BATCH", 2):
+            plan_runs.mirror({}, NAME, force=True)
+        runs = self.plugin.runs
+        self.assertEqual(len(runs), 2)  # no third run
+        self.assertEqual([e["what"] for r in runs.values() for e in r if "what" in e], [str(i) for i in range(6)])
+
     def test_a_place_beyond_the_journal_in_the_answer_of_a_full_run_is_not_believed(self):
         self.share()
         with open(ps.path(NAME, "journal.jsonl"), "w") as f:

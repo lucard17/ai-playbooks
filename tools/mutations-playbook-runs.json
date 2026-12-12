@@ -346,5 +346,17 @@
   "old": "held = max(0, min(held, len(recs)))",
   "new": "held = max(0, held)",
   "why": "a new run may begin after the end of the journal"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            _write(name, st)  # on disk before any line goes to it: an interrupt must not leave the full run to be asked again\n",
+  "new": "",
+  "why": "a new run after a full one is only in memory: an interrupt sends its lines again to another run"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            _write(name, st)  # on disk before any line goes to it: an interrupt must not leave the old run to be asked again\n",
+  "new": "",
+  "why": "a new run after a conflict is only in memory: an interrupt leaves the old run on disk"
  }
 ]
