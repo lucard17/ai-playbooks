@@ -1126,6 +1126,16 @@ class FailClosed(World):
         self.assertEqual(pb("set-value", NAME, "HOST=host-c")[0], 0)
         self.assertIn("agreed %s @" % NAME, self.agree("alice"))
 
+    def test_no_name_comes_in_from_the_edited_concept_without_an_agreed_view(self):
+        from aipb import plan_values
+        self.state("copy lost")
+        self.edit_concept("prepare the host", "prepare it")
+        self.edit_values("APPROVER=alice", "APPROVER=carol")
+        st = self.st()
+        self.assertEqual(plan_values.approver_value_names(NAME, st, ps.source(NAME)), [])
+        self.edit_concept("prepare it", "prepare the host")  # the concept is the agreed one again: its names count
+        self.assertEqual(plan_values.approver_value_names(NAME, self.st(), ps.source(NAME)), ["carol"])
+
 
 class CrlfAttacks(FailClosed):
     """The same table on a CRLF checkout."""
