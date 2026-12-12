@@ -1147,3 +1147,83 @@ class CrlfAttacks(FailClosed):
                 t = f.read()
             with open(p, "w", newline="") as f:
                 f.write(t.replace("\r\n", "\n").replace("\n", "\r\n"))
+
+
+class Legacy(World):
+    """An agreement recorded before approvers were kept, with no agreed copy: the standing set is the one known person who
+    agreed it, else nobody can be told — never what the edited files say."""
+
+    ATTACKS = {
+        "bound widened and used": [("concept", "APPROVER in (alice, bob)", "APPROVER in (alice, bob, carol)"),
+                                   ("values", "APPROVER=alice", "APPROVER=carol")],
+        "values hand-edited to bob": [("values", "APPROVER=alice", "APPROVER=bob")],
+        "line adds bob": [("concept", "Approvers: ${APPROVER}", "Approvers: ${APPROVER}, bob")],
+        "placeholder removed": [("concept", "Approvers: ${APPROVER}", "Approvers: alice"),
+                                ("concept", "Goal: ${APP}", "Goal: ${APPROVER} moves ${APP}"),
+                                ("values", "APPROVER=alice", "APPROVER=bob")],
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.config({"playbook": {"people": ["alice", "bob", "carol"]}}, user=True)
+
+    def attack(self, edits):
+        for what, old, new in edits:
+            (self.edit_concept if what == "concept" else self.edit_values)(old, new)
+
+    def test_the_known_agreer_stands_alone_and_an_outsider_never_approves(self):
+        for label, edits in self.ATTACKS.items():
+            with self.subTest(attack=label):
+                self.tearDown()
+                self.setUp()
+                self.old_record("alice")
+                self.attack(edits)
+                for outsider in ("bob", "carol"):
+                    self.assertNotIn("agreed %s @" % NAME, self.agree(outsider))
+                self.agree("alice")
+                for rec in self.approvals()[1:]:  # the standing agreer may choose bob inside the bound; nobody else comes in
+                    self.assertEqual(rec.get("approvers"), ["bob"] if label == "values hand-edited to bob" else ["alice"])
+
+    def test_an_unknown_agreer_leaves_nobody_standing_and_the_press_is_refused(self):
+        for label, edits in self.ATTACKS.items():
+            with self.subTest(attack=label):
+                self.tearDown()
+                self.setUp()
+                self.old_record("the person")
+                self.attack(edits)
+                for who in ("alice", "bob", "carol"):
+                    out = self.agree(who)
+                    self.assertNotIn("agreed %s @" % NAME, out)
+                self.assertEqual(len(self.approvals()), 1)
+                self.assertIn("cannot be told", pb("check", NAME)[2])
+
+    def test_set_value_is_refused_when_nobody_can_be_told_to_stand(self):
+        self.old_record("the person")
+        rc, _, err = pb("set-value", NAME, "HOST=host-c")
+        self.assertEqual(rc, 1)
+        self.assertIn("cannot be told", err)
+
+    def test_the_legitimate_legacy_flow_still_works(self):
+        self.old_record("alice")
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+        self.assertEqual(self.approvals()[-1]["approvers"], ["alice"])
+
+    def test_the_agreed_copy_beats_the_known_agreer(self):
+        self.old_record("alice")
+        ps.keep_agreed(NAME, ps.digest(NAME, ps.read(NAME)[0]), plan_source.texts(ps.source(NAME)))
+        self.edit_values("APPROVER=alice", "APPROVER=bob")
+        self.assertIn("bob may not agree", self.agree("bob"))
+
+    def test_several_newcomers_are_told_in_the_plural(self):
+        from aipb import plan_values
+        self.old_record("alice")
+        self.edit_concept("APPROVER in (alice, bob)", "APPROVER in (alice, bob, carol)")
+        self.edit_values("APPROVER=alice", "APPROVER=bob, carol")
+        err = pb("check", NAME)[2]
+        self.assertIn("are not standing approvers", err)
+
+    def test_a_path_with_a_nul_does_not_crash_texts_or_files(self):
+        src = {"concept": "a\0b", "values": "c\0d", "case": ""}
+        self.assertEqual(plan_source.texts(src), {})
+        self.assertEqual(set(plan_source.files(src).values()), {None})

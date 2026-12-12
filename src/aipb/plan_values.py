@@ -90,7 +90,8 @@ def problems(src: Optional[dict], name: str = "", st: Optional[dict] = None, pla
             values, _ = plan_source.parse_values(f.read())
     except (OSError, ValueError):
         return []
-    return bound_problems(spliced, values) + agreed_bound_problems(name, st, values, None, plan, spliced)
+    return ([UNKNOWN_STANDING] if unknown_standing(name, st) and not (st or {}).get("current") else []) \
+        + bound_problems(spliced, values) + agreed_bound_problems(name, st, values, None, plan, spliced)
 
 
 def agreed_spliced(name: str, st: Optional[dict]) -> Optional[str]:
@@ -115,11 +116,13 @@ def agreed_bound_problems(name: str, st: Optional[dict], values: Dict[str, str],
         return []
     sp = agreed_spliced(name, st)
     if sp is None:
-        stood = {x.lower() for x in prior_approvers(name, st, plan or {})}
+        stood = {x.lower() for x in prior_approvers(name, st, plan) or []}
         new = sorted({x.strip() for n in approver_names(spliced or "") if names is None or n in names
                       for x in values.get(n, "").split(",") if x.strip() and x.strip().lower() not in stood})
-        return ["%s is not a standing approver and the agreed copy of the concept is missing, so the bound of the agreed "
-                "concept cannot be read — agree the concept again first" % ", ".join(new)] if new else []
+        return ["%s %s not standing approver%s and the agreed copy of the concept is missing, so the bound of the agreed "
+                "concept cannot be read — agree the concept again first"
+                % (", ".join(new), "is" if len(new) == 1 else "are", "" if len(new) == 1 else "s")
+                ] if new else []
     judged = set(approver_names(sp)) & (set(values) if names is None else set(names))
     return value_problems(sp, values, judged)
 
@@ -175,16 +178,25 @@ def agreed_plan(name: str, st: dict) -> Optional[dict]:
     return None if errors else plan
 
 
-def prior_approvers(name: str, st: dict, plan: dict) -> List[str]:
-    """The `Approvers:` of the last agreement: the record's own, else the agreed copy's, else the plan's now (the
-    fall-back of an agreement that kept neither)."""
+UNKNOWN_STANDING = ("the standing approvers cannot be told: the agreement has no recorded approvers, no agreed copy and no "
+                    "known person who agreed it — restore the agreed files, or start the case again (aipb playbook new)")
+
+
+def prior_approvers(name: str, st: dict, plan: dict = None) -> Optional[List[str]]:
+    """Who stands: the approvers the last agreement recorded, else the `Approvers:` of the agreed copy, else the one known
+    person who agreed it; None — nobody can be told. Never read from the plan or the values being edited."""
     a = st.get("agreed") or {}
     if isinstance(a.get("approvers"), list):
         return list(a["approvers"])
     old = agreed_plan(name, st)
-    if old is None and "concept" in (st.get("pending") or []) and a.get("by") and a["by"] != "the person":
-        return [a["by"]]  # no record, no copy and a concept edited since: who agreed it is the one name known to stand
-    return list((old or plan).get("approvers") or [])
+    if old is not None:
+        return list(old.get("approvers") or [])
+    by = a.get("by") or ""
+    return [by] if by and by != "the person" else None
+
+
+def unknown_standing(name: str, st: Optional[dict]) -> bool:
+    return bool((st or {}).get("agreed")) and prior_approvers(name, st) is None
 
 
 def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict]) -> List[int]:
@@ -288,6 +300,8 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
         by = P._person(cfg)
         agreed_sp = agreed_spliced(name, st)
         blind = concept_pending(st) and agreed_sp is None  # no agreed view: whoever does not stand changes nothing
+        if unknown_standing(name, st):
+            return P._fail("not set — " + UNKNOWN_STANDING)
         if st["agreed"] and (blind or set(assigned) & (set(approver_names(spliced)) | set(approver_names(agreed_sp or "")))):
             stood = prior_approvers(name, st, plan)
             cand = P.approvers(cfg, dict(plan, approvers=stood))
@@ -341,7 +355,7 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
         else:
             print("aipb playbook: %s: the values are as agreed again — nothing to agree" % name)
         return 0
-    cand = P.approvers(cfg, dict(plan, approvers=prior_approvers(name, st, plan))) if st["agreed"] else []
+    cand = P.approvers(cfg, dict(plan, approvers=prior_approvers(name, st, plan) or [])) if st["agreed"] else []
     print("aipb playbook: %s: the values are not agreed yet — %s: /playbook agree %s (or aipb playbook ask %s); marks of the "
           "steps that do not use them stay" % (name, ("the approver (%s) agrees" % ", ".join(cand)) if cand
                                                  else "the person agrees", name, name))

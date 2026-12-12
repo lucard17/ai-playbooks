@@ -36,7 +36,8 @@ The concept names the set: `Approvers: ${APPROVER}` and `Bounds: APPROVER in (al
 The first approver is whoever creates the case, inside the set.
 After that the values are agreed by the approvers recorded in the last agreement, and `set-value` of an approver name is refused to anyone else.
 Whoever edits the values can never make themselves the approver outside the set that the reviewed concept allows, and never agrees their own edit.
-An old record has no `approvers`; they are read from the agreed copy, else from the plan now.
+An old record has no `approvers`; they are read from the agreed copy, else the one known person who agreed it stands alone, else nobody can be told and `check`, `set-value` and the press are refused until the agreed files are restored or the case is started again.
+The plan or the values being edited are never read for it.
 
 ### Commands
 `set-value` is the one new command: it writes `values.env` in place and the agreement is the existing `agree` and `ask`.

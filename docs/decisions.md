@@ -225,7 +225,7 @@ The first approver is whoever creates the case, inside the set; afterwards the v
 So a person who edits the values can never make themselves approver outside the set that the reviewed concept allows, and cannot agree their own edit.
 The standing approvers only narrow: after any agreement the approvers are the plan's own line filtered by the standing set plus the names an approver placeholder of the agreed concept resolves to, so a concept edit, alone or with other edits, never adds a name.
 A name comes in only by `set-value` of the approver value by a standing approver, inside the bound of the agreed concept: while the concept part is pending, `check` and `set-value` judge an approver value by the agreed concept's bound, so widening a bound and using it are two separate acts.
-A record of before the split has no `approvers`: they are read from the agreed copy, else from the plan now (the one place where an old agreement is trusted less).
+A record of before the split has no `approvers`: they are read from the agreed copy, else the one known person who agreed it stands alone, else nobody can be told and the press, `check` and `set-value` are refused; the plan or values being edited are never read for it.
 
 Decided, the command: `aipb playbook set-value <name> NAME=value …`, all or nothing, writes `values.env` in place (comments and order stay), prints old and new and the steps whose text changes, and journals `set-value` (a name that looks like a secret is not shown or journaled).
 The agreement is the existing `/playbook agree` and `aipb playbook ask`, which agree whatever is pending, and the card says "values changed: NAME old→new".

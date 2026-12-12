@@ -1071,7 +1071,8 @@ def agree_view(name: str, plan: dict, st: dict) -> dict:
     make themselves an approver and agree their own edit."""
     if st.get("agreed") and st.get("pending"):
         from . import plan_values
-        return dict(plan, approvers=plan_values.prior_approvers(name, st, plan))
+        stood = plan_values.prior_approvers(name, st, plan)
+        return dict(plan, approvers=["\0nobody"] if stood is None else stood)  # nobody can be told: no press matches
     return plan
 
 
@@ -1083,7 +1084,7 @@ def standing_approvers(name: str, plan: dict, st: dict) -> List[str]:
     if not st.get("agreed"):
         return now
     from . import plan_values
-    stood = plan_values.prior_approvers(name, st, plan)
+    stood = plan_values.prior_approvers(name, st, plan) or []
     allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))
     low = {a.lower() for a in allowed}
     return [a for a in now if a.lower() in low] or stood

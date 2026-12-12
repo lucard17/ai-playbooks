@@ -447,7 +447,7 @@ def files(src: dict) -> Dict[str, Optional[str]]:
             with open(src[k], "rb") as f:
                 t = text_of(git_bytes(f.read()))
             out[k] = None if t is None else plan_format.sha(t)
-        except OSError:
+        except (OSError, ValueError):  # an unreadable path (a NUL in it) is a missing file, as for `texts`
             out[k] = None
     return out
 
@@ -506,7 +506,7 @@ def texts(src: dict) -> Dict[str, str]:
         try:
             with open(src[k], "rb") as f:
                 t = text_of(git_bytes(f.read()))  # the bytes `files` hashes: what is kept is what was agreed
-        except OSError:
+        except (OSError, ValueError):
             continue
         if t is not None:
             out[k] = t

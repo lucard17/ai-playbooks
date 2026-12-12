@@ -109,8 +109,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if st.get(\"agreed\") and st.get(\"pending\"):\n        from . import plan_values\n        return dict(plan",
-  "new": "if False:\n        from . import plan_values\n        return dict(plan",
+  "old": "    if st.get(\"agreed\") and st.get(\"pending\"):\n        from . import plan_values\n        stood",
+  "new": "    if False:\n        from . import plan_values\n        stood",
   "why": "whoever the change names agrees it"
  },
  {
@@ -202,12 +202,6 @@
   "old": "if isinstance(a.get(\"approvers\"), list):\n        return list(a[\"approvers\"])",
   "new": "if False:\n        return list(a[\"approvers\"])",
   "why": "the recorded approvers are ignored"
- },
- {
-  "file": "src/aipb/plan_values.py",
-  "old": "return list((old or plan).get(\"approvers\") or [])",
-  "new": "return list(plan.get(\"approvers\") or [])",
-  "why": "an old agreement's approvers are the new plan's"
  },
  {
   "file": "src/aipb/plan_values.py",
@@ -421,8 +415,8 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "    return bound_problems(spliced, values) + agreed_bound_problems(name, st, values, None, plan, spliced)",
-  "new": "    return bound_problems(spliced, values)",
+  "old": "        + bound_problems(spliced, values) + agreed_bound_problems(name, st, values, None, plan, spliced)",
+  "new": "        + bound_problems(spliced, values)",
   "why": "check judges an approver by the edited concept's bound"
  },
  {
@@ -487,7 +481,7 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "        return [\"%s is not a standing approver and the agreed copy of the concept is missing, so the bound of the agreed \"\n                \"concept cannot be read — agree the concept again first\" % \", \".join(new)] if new else []",
+  "old": "        return [\"%s %s not standing approver%s and the agreed copy of the concept is missing, so the bound of the agreed \"\n                \"concept cannot be read — agree the concept again first\"\n                % (\", \".join(new), \"is\" if len(new) == 1 else \"are\", \"\" if len(new) == 1 else \"s\")\n                ] if new else []",
   "new": "        return []",
   "why": "a missing agreed copy fails open"
  },
@@ -499,8 +493,56 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "        return [a[\"by\"]]  # no record",
-  "new": "        return list(plan.get(\"approvers\") or [])  # no record",
-  "why": "without a record or a copy the edited plan's approvers stand"
+  "old": "    return [by] if by and by != \"the person\" else None",
+  "new": "    return list(plan.get(\"approvers\") or []) if plan else None",
+  "why": "an unknown agreer falls back to the edited plan's approvers"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    return [by] if by and by != \"the person\" else None",
+  "new": "    return [by] if by else None",
+  "why": "the unknown agreer stands"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    if old is not None:\n        return list(old.get(\"approvers\") or [])",
+  "new": "    if False:\n        return list(old.get(\"approvers\") or [])",
+  "why": "the agreed copy's approvers are ignored for a known agreer"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    return ([UNKNOWN_STANDING] if unknown_standing(name, st) and not (st or {}).get(\"current\") else []) \\\n",
+  "new": "    return ([]) \\\n",
+  "why": "check does not say nobody can be told"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        if unknown_standing(name, st):\n            return P._fail(",
+  "new": "        if False:\n            return P._fail(",
+  "why": "set-value changes values nobody stands for"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "\"is\" if len(new) == 1 else \"are\", \"\" if len(new) == 1 else \"s\")",
+  "new": "\"is\", \"\")",
+  "why": "several newcomers are told in the singular"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        except (OSError, ValueError):  # an unreadable path (a NUL in it) is a missing file, as for `texts`",
+  "new": "        except OSError:  # an unreadable path (a NUL in it) is a missing file, as for `texts`",
+  "why": "files crashes on a NUL in a path"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        except (OSError, ValueError):\n            continue\n        if t is not None:",
+  "new": "        except OSError:\n            continue\n        if t is not None:",
+  "why": "texts crashes on a NUL in a path"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "approvers=[\"\\0nobody\"] if stood is None else stood",
+  "new": "approvers=[] if stood is None else stood",
+  "why": "nobody can be told leaves any press accepted"
  }
 ]
