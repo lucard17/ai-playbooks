@@ -51,6 +51,16 @@ Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k shared
 - [ ] 3.4 Mutation lists for the plugin guards and the shared client; a D-entry in `docs/decisions.md`; the README and the skill.
 Verify: `python3 tools/mutate.py tools/mutations-playbook-shared.json -p "test_plan_shared.py"` — every line KILL.
 
+## 3a. Stage 3a — runs visible
+- [x] 3a.1 The plugin keeps a mirror of each run of a shared playbook: a run (id, playbook, version, started by and when, last event) and its events keyed (run, seq), append-only in both stores; a re-sent event is a no-op, other content under a taken seq is refused (409), a gap is answered with the next seq expected.
+  The local journal stays the authority.
+- [x] 3a.2 Routes: `POST /playbooks/{name}/runs/{run}/events` (who may publish the name; run id, seq, fields, lengths, ev values and the version checked), `GET /runs`, `GET /playbooks/{name}/runs`, `GET /runs/{run}` (any logged-in account) with the derived state (running, done, stopped, failed), the step in hand, who has it and since when.
+- [x] 3a.3 The fold of the steps in Go (`FoldRun`), equal to `plan_store.fold` under the shared vectors `tests/vectors/run-fold.json` (made by `tools/gen-run-fold-vector.py`); the agreement a run is read against is the server's, as in `overlay`.
+- [x] 3a.4 `aipb` side (`plan_runs`): every journal line of a shared playbook goes through `bridge.api` with its seq; one run id per journal kept in `run.json`; a failure is one stderr line and never changes a code; the rest is sent on the next append (after a short back-off), on `watch` and on `share`.
+- [x] 3a.5 The web part: the runs on the list page and on a playbook's page, the run page at `/plug/ai-playbooks/run/<id>` and `/aipb/run/<id>` (steps with mark, who, when, proof; timeline newest first); no button that decides.
+- [x] 3a.6 Mutation lists: `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`, `tools/mutations-playbook-runs.json`; the checks of a live server in `mattermost-plugin/manual-check.md`.
+Verify: `python3 tools/mutate.py tools/mutations-playbook-runs.json -p "test_plan_runs.py,test_vectors.py"`, `python3 tools/mutate_go.py tools/go-mutations-plugin.json`, `python3 tools/mutate_js.py tools/js-mutations-plugin.json` — every line KILL.
+
 ## 4. The work Mattermost
 - [ ] 4.1 The setting `Confirmers` (Decision 12) is implemented and tested; then, by the maintainer's word only, the plugin on the work server with its list set.
 Verify: the rule that limits the agreeing accounts has its own test, red before it exists.

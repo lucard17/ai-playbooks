@@ -155,6 +155,10 @@ def share(cfg: dict, name: str) -> int:
     state.log("playbook", "%s shared as version %s (%s)" % (name, answer["version"], "new" if answer.get("created") else "unchanged"))
     print("aipb playbook: %s shared as version %d (%s), %d file(s)" % (
         name, answer["version"], "new" if answer.get("created") else "no change since the last share", len(body["files"])))
+    from . import plan_runs
+    sent = plan_runs.mirror(cfg, name, force=True)  # the journal the playbook already has is mirrored too; a failure is a line, not an error
+    if sent:
+        print("aipb playbook: %d journal line(s) of %s sent to the plugin (its runs page)" % (sent, name))
     if page:
         print("aipb playbook: page: %s (on your Mattermost server)" % page)
     return 0

@@ -48,7 +48,8 @@ class Selector(unittest.TestCase):
         # plan.py is held by seven lists; no other may run
         self.assertEqual(sorted(sel(["src/aipb/plan.py"])),
                          ["mutations-playbook-approvers.json", "mutations-playbook-autorun.json", "mutations-playbook-bridge.json", "mutations-playbook-cli.json",
-                          "mutations-playbook-person-press.json", "mutations-playbook-shared.json", "mutations-playbook-values.json"])
+                          "mutations-playbook-person-press.json", "mutations-playbook-runs.json", "mutations-playbook-shared.json",
+                          "mutations-playbook-values.json"])
 
     def test_a_test_file_selects_the_lists_whose_pattern_it_matches(self):
         self.assertEqual(sel(["tests/test_plan_blocks.py"]), ["mutations-playbook-model.json"])

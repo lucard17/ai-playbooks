@@ -21,7 +21,9 @@ Do it on a server where agents are not trusted with admin rights, or accept the 
    Expect: the text shows as text, no alert, and the page stays usable.
 8. Switch the Mattermost theme light to dark with the page open: the page repaints without a reload.
    Settings, Plugin preferences, ai-playbooks, "the plugin's own dark theme": the page uses it.
-9. Open the channel header button: the page of the plugin opens in the centre (the channel list stays, the right-hand side stays free for a thread) and lists the shared playbooks; a link opens one. The Playbooks line of the product menu opens the same page full width. There is no side panel.
+9. Open the channel header button: the page of the plugin opens in the centre (the channel list stays, the right-hand side stays free for a thread) and lists the shared playbooks; a link opens one.
+   The Playbooks line of the product menu opens the same page full width.
+   There is no side panel.
 10. Share the same name from another account or another person's bot: expect a refusal that says the name belongs to another account.
 11. Open a name that was never shared: expect "No playbook named ...
     has been shared".
@@ -50,3 +52,18 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 11. The edge posts the card as two lines: first `[@person ]🗂 for @<the bot that asked>` (the people it tells, then the bot), then `🛡 **Confirm: agree to playbook <name>, version <n>**` (ai-most's template).
     Look at a real card: both lines must read so.
     A card whose second line names another playbook or version, or whose first line names another bot than the one that asked for it, is refused with "title".
+
+## Stage 3a — runs visible (only a live server shows these)
+
+1. Share a playbook (`aipb playbook share <name>`) and mark a step (`aipb playbook start <name> <step>`, then `done`) as a session that may do it.
+   Expect: on the list page (header button, or the Playbooks line of the product menu) a "Runs" section with a row for the run: the playbook, its version, the state, the step in hand and who has it, "waiting since" or "running since".
+2. Open the run (its link): `/plug/ai-playbooks/run/<id>` (the same under `/aipb/run/<id>`).
+   Expect: every step with its mark, who marked it, when, and the proof; the timeline newest first; a link back to the playbook; no button that changes anything.
+3. Open the playbook's page: its runs are listed under "Runs".
+4. Stop the plugin (disable it), mark a step, enable it again, run `aipb playbook watch`.
+   Expect: one line on standard error at the mark, the mark itself done as always, and after the watch the run page holds the missing lines in order.
+5. Put `<script>alert(1)</script>` into a proof (`done ...
+   --proof`): the run page shows it as text.
+6. Share a playbook that already has journal lines: expect "N journal line(s) ...
+   sent to the plugin" and the run on the list.
+7. Send a run's events through `aimost api POST` as a person's bot of another account: expect 403; a batch with a gap: 409 `gap` with `next`; the same seq with other content: 409 `conflict`.

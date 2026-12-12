@@ -339,7 +339,9 @@ def watch(cfg: dict) -> list:
     curator, else to the person. Returns [(plan, what, step, how)]."""
     out = []
     default = plan_format.seconds((cfg.get("playbook") or {}).get("step_within") or "4h") or 4 * 3600
+    from . import plan_runs
     for name in plan_store.names():
+        plan_runs.mirror(cfg, name, force=True)  # what the plugin has not taken of a shared playbook's journal is sent again
         try:
             text, p, sha, st = plan.load(name)
         except ValueError:

@@ -353,6 +353,18 @@ Like Decision 3, none of them protects against a session that holds Mattermost s
     The addressees are the playbook's `Approvers:` for an agreement, the step's person for a step; the plugin still checks `Confirmers` (Decision 12) and `Approvers:` on the user id of the press it reads, because the edge does not know them.
     The permitted requesters of Decisions 7 and 12 now include the plugin bot; the local `aipb` timer posts as a role of ai-most and stays the fallback only.
 
+## Known limits
+
+Stage 3a mirrors the local journal to the plugin; the plugin bounds what it holds (a run holds 5000 events, a playbook 200 runs, a request 2 MiB), and the mirror follows these bounds as they are:
+
+- A journal of more than 5000 lines is split into several runs.
+  A run that is full answers with how many events it holds, and the next run begins after them; it counts its places from 0 and is a run of its own, with no link to the one before.
+  The page of the second run does not know the steps the first one took, so it shows those steps as not started.
+- The version of a run is the one the mirror names when the run begins, and for a run that follows a full one it is the version at the moment of the change, not the version of the first run.
+- After 200 runs of a playbook the plugin refuses a new run (429, `too-many-runs`); nothing is deleted to make room, so the playbook stops being mirrored and the mirror says so once on standard error.
+  The local journal, the marks and every local command go on as before.
+- A request that is too big (the mirror budgets 1 MiB with its envelope, the plugin takes 2 MiB, a proxy in front may take less) is halved until it passes; one line that no limit passes is reported and tried again later, not in a loop.
+
 ## Open questions
 
 These are the owner's to decide; the design does not assume an answer.

@@ -2,10 +2,13 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	_ "github.com/lib/pq"
 )
@@ -21,7 +24,7 @@ func openPG(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, tb := range []string{"aipb_agreement", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
+	for _, tb := range []string{"aipb_run_event", "aipb_run", "aipb_agreement", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
 		if _, err := db.Exec("DROP TABLE IF EXISTS " + tb + " CASCADE"); err != nil {
 			t.Fatal(err)
 		}
@@ -244,5 +247,115 @@ func TestSQLStoreOneRecordOneAgreementWhenTwoPlaybooksUseItAtOnce(t *testing.T) 
 	close(ok)
 	if len(ok) != 1 {
 		t.Fatalf("%d agreements on one record", len(ok))
+	}
+}
+
+func TestSQLStoreRuns(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	runStoreContract(t, NewSQLStore(db))
+}
+
+// Two writers that send the same batch at the same moment end with the events stored once; two that send different content for
+// one seq end with one of them refused.
+func TestSQLStoreRunsTwoWriters(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	var wg sync.WaitGroup
+	errs := make([]error, 6)
+	for i := range errs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			e := evs(0, 3)
+			if i%2 == 1 {
+				e[1].What = "other"
+			}
+			_, errs[i] = s.AddRunEvents("pb", "run-race01", 1, "u1", 10, e)
+		}(i)
+	}
+	wg.Wait()
+	ok, conflicts := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrRunConflict):
+			conflicts++
+		default:
+			t.Fatalf("%v", err)
+		}
+	}
+	got, _ := s.RunEvents("run-race01")
+	if len(got) != 3 || ok+conflicts != 6 || ok == 0 || conflicts == 0 {
+		t.Fatalf("%d events, %d ok, %d conflicts", len(got), ok, conflicts)
+	}
+	// the winner's content is whole: all three events are of one writer
+	if (got[1].What == "other") != (errs[1] == nil) && (got[1].What == "other") != (errs[3] == nil) {
+		t.Fatalf("a mixed run: %+v", got)
+	}
+}
+
+// Twenty runs begin at once when the playbook holds all but one of the runs it may: exactly one is made, the rest are refused.
+func TestSQLStoreTheLastPlaceOfAPlaybookGoesToOneOfManyNewRuns(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	for i := 0; i < maxRunsOf-1; i++ {
+		if _, err := s.AddRunEvents("capped", "run-cap-"+strconv.Itoa(1000+i), 1, "u1", 1, evs(0, 1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	afterRunCount = func() { time.Sleep(200 * time.Millisecond) } // every writer has counted before one of them makes its run
+	t.Cleanup(func() { afterRunCount = nil })
+	const writers = 20
+	errs := make([]error, writers)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, errs[i] = s.AddRunEvents("capped", "run-new-"+strconv.Itoa(100+i), 1, "u1", 2, evs(0, 1))
+		}(i)
+	}
+	wg.Wait()
+	ok, refused := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrTooManyRuns):
+			refused++
+		default:
+			t.Fatalf("%v", err)
+		}
+	}
+	runs, _ := s.Runs("capped", 0)
+	if ok != 1 || refused != writers-1 || len(runs) != maxRunsOf {
+		t.Fatalf("%d made, %d refused, %d runs held", ok, refused, len(runs))
+	}
+}
+
+// A full run says how many events it holds, and a batch that begins inside it is judged against what it overlaps.
+func TestSQLStoreAFullRunSaysHowManyEventsItHolds(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	for i := 0; i < maxRunEvents; i += 500 {
+		if _, err := s.AddRunEvents("pb", "run-full-01", 1, "u1", 1, evs(i, 500)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if next, err := s.AddRunEvents("pb", "run-full-01", 1, "u1", 1, evs(maxRunEvents-2, 4)); !errors.Is(err, ErrRunFull) || next != maxRunEvents {
+		t.Fatalf("%d %v", next, err)
 	}
 }
