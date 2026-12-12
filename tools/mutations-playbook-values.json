@@ -427,8 +427,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if st.get(\"agreed\") and len(st.get(\"pending\") or []) == 1 else",
-  "new": "if st.get(\"agreed\") and st.get(\"pending\") else",
+  "old": "if len(st.get(\"pending\") or []) == 1 else tr(cfg, \"ask.keeps\")),",
+  "new": "if st.get(\"pending\") else tr(cfg, \"ask.keeps\")),",
   "why": "a card of both parts names one"
  },
  {
