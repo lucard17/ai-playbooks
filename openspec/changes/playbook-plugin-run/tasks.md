@@ -1,0 +1,61 @@
+# Tasks — playbook-plugin-run
+
+Code starts only after the maintainer's «yes» on this proposal and design.
+Slices ship in this order, each alone; slice 6 waits for her answer to open question 1.
+
+## 0. Preconditions
+- [ ] 0.1 `playbook-mattermost` stage 2 is merged (the agreement and the edge-record check), digest v2 is on main, and the runs slice (`feat/plugin-runs`) is merged.
+- [ ] 0.2 `playbook-values-agreement` is merged or its relation is fixed: the values of a request are bounded by autorun, not by the values agreement, and `set-value` stays refused for a shared playbook.
+- [ ] 0.3 `playbook-group-actor` is merged (a step with several performers).
+Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests` ends with OK on the base of the slice.
+
+## 1. Slice 1 — authority (Decisions 16 and 17)
+- [ ] 1.1 Migration: `authority`, `state`, `origin`, `client_at`, `late`; every existing run reads `mirror`.
+- [ ] 1.2 The marks route for a `plugin` run with the stage 3 write rules and the fold in Go under the shared vectors; the mirror route refuses a `plugin` run with 409.
+- [ ] 1.3 `aipb` write-through for a `plugin` run, the outbox, the late report and its refusals; the key `(run, step, ev, sid)`.
+- [ ] 1.4 Adoption: the comparison of the two folds, the `adopt` event, a started step carried over, a mismatch naming the step.
+- [ ] 1.5 Mutation list `tools/mutations-playbook-plugin-run.json` for the guards of this slice.
+Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k plan_runs` and `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
+-run 'Authority|Late|Adopt'` — red before the slice, green after.
+
+## 2. Slice 2 — the trigger (Decisions 18 to 21)
+- [ ] 2.1 `Go:` and `Lock:` headers and the `not-before:` key in the parser of both sides, with vectors.
+- [ ] 2.2 The request route, the permission table of Decision 19, the bounds of Decision 20 with the vectors of `playbook-autorun`.
+- [ ] 2.3 The go card ordered by the plugin's bot, the press read from the card, the first valid `yes`, a `no`, a stale version, a wrong presser.
+- [ ] 2.4 The queue: `queued`, the order of presses, the start when the lock frees.
+- [ ] 2.5 `aipb playbook new --case` of a shared autorun concept makes a request (exit 0 and the "waiting for go" line); the Start button on the page.
+- [ ] 2.6 Tests against a live local Mattermost: a bot's press, a press of a non-approver, an edited card, two approvers pressing at once (one run), a request outside the bounds.
+Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
+-run 'Request|Go|Queue'` and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k request` — red before, green after.
+
+## 3. Slice 3 — the clocks (Decisions 22 to 25) — the pilot is complete here
+- [ ] 3.1 The `aipb_clock` table, the tick with `FOR UPDATE SKIP LOCKED`, one node at a time (check the cluster helper against the pinned `pluginapi`), the catch-up rule after downtime, "clocks stalled" on the page.
+- [ ] 3.2 `go-remind`, `go-lapse`, `window`, `ready-wait`, `within`, and the mark `stood`.
+- [ ] 3.3 The post budget of Decision 23 and the fall-back to a direct message or a card; quiet hours.
+- [ ] 3.4 Try against a live ai-most: whether an edge card counts toward the six posts; record the answer in `design.md` Decision 23.
+- [ ] 3.5 The pilot's concept as an example under `docs/examples/` with neutral names, and a run of it end to end on a local server.
+Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
+-run 'Clock|Budget|Quiet|Stood'` and `python3 tools/mutate.py tools/mutations-playbook-plugin-run.json -p "Clock"` — every line KILL.
+
+## 4. Slice 4 — what waits for whom (Decision 28)
+- [ ] 4.1 `GET runs?waits=me` and the list "waits for you" with the time since; the list of all runs.
+- [ ] 4.2 The ping route, its permissions and limits, the Ping button.
+- [ ] 4.3 The timeline of a run with the plugin's own events.
+Verify: `node --test mattermost-plugin/webapp-test` and the Go tests `-run 'Waits|Ping|Timeline'` — red before, green after.
+
+## 5. Slice 5 — playbooks from git (Decision 27)
+- [ ] 5.1 The source interface with a GitHub and a GitLab implementation, each tested against recorded answers of the platform.
+- [ ] 5.2 The webhook (signature checks), the poll, the import by commit, the assembly shared with `share`, the version by digest, the categories.
+- [ ] 5.3 The import status on the page, backoff, "gone from the repository", `share` refused for a git name.
+- [ ] 5.4 The new version's agreement card ordered by the plugin's bot; the runs under way keep their version.
+Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
+-run 'Source|Hook|Import|Category'` — red before, green after.
+
+## 6. Slice 6 — the executor is gone (open question 1)
+- [ ] 6.1 After the maintainer's answer: the chosen option as a requirement, with its card and its tests; the choice is recorded as Decision 26.
+Verify: the tests named by the new requirement are red before the slice and green after.
+
+## 7. Slice 7 — event and time requests (optional)
+- [ ] 7.1 A request by a merge webhook of a path and by a time of day, for a concept that lists `event` in `by:`.
+Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
+-run 'EventRequest'` — red before, green after.
