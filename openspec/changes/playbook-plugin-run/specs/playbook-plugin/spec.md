@@ -153,7 +153,7 @@ Test: NEW
 ### Requirement: The plan stood is a mark, not an end
 A run SHALL be `stood` when a ready step has no performer that can take it after the waiting chain, and the curator and then the people who must decide SHALL be told within the budget above; any later mark SHALL return it to `running`, recording how long it stood.
 The list SHALL show `stood` runs first.
-What more the plugin does for an executor that is gone is not specified here (design, open question 1).
+What the plugin does for an executor that is gone is Decision 26 of the design: a step not yet started with another listed performer is taken over by that performer, any other case goes to a person by an edge card, and a step may opt out with `take: never`.
 
 #### Scenario: nobody takes a ready step
 - **WHEN** the waiting chain of a ready step ends with no start
