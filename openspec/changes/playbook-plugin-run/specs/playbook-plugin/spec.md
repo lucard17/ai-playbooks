@@ -23,6 +23,11 @@ The plugin SHALL accept it when the account still holds the step in the same run
 A mark SHALL be keyed by `(run, step, ev, sid)`, so a resend is a no-op.
 A step of a `plugin` run SHALL NOT start while the plugin is unreachable.
 
+#### Scenario: the plugin is down at a start
+- **WHEN** a step of a `plugin` run is about to start and the plugin does not answer
+- **THEN** `start` is refused saying so, nothing is written locally as a start, and no step runs without a journal
+Test: NEW
+
 #### Scenario: done after an outage
 - **WHEN** `done` was written offline and the plugin answers again
 - **THEN** the mark is accepted with both times, once, even when sent twice
@@ -37,11 +42,17 @@ Test: NEW
 `aipb playbook adopt` SHALL make the plugin fold the lines it holds and compare the marks per step and the agreement digest with the local fold.
 When equal the plugin SHALL write an `adopt` event and flip the run to `plugin`, carrying over a started step with its holder and start time.
 When they differ it SHALL name the first differing step and leave the run `mirror`.
+A run whose plan has a `Lock:` SHALL be adopted only when no other run holds that lock; otherwise adoption SHALL be refused naming the holder.
 After the flip `aipb` SHALL refuse to write that run's marks locally.
 
 #### Scenario: equal folds, a step started
 - **WHEN** a mirrored run has one step started and not done and the folds are equal
 - **THEN** the run flips, `within:` counts from the real start, and the holder's `done` is accepted
+Test: NEW
+
+#### Scenario: adoption into a held lock
+- **WHEN** a local run of a plan with `Lock: prod` is adopted while another run holds `prod`
+- **THEN** adoption is refused naming the holder and the local journal still decides
 Test: NEW
 
 #### Scenario: different folds
@@ -50,13 +61,27 @@ Test: NEW
 Test: NEW
 
 ### Requirement: A run is requested, never started by a page
-A request SHALL create a run in `requested`, pinned to the agreed version and digest in force, with the values of its case; only an approver who is a person, the bot of a role listed in the concept's `by:`, or (slice 7) the plugin for an event may request, and every other account SHALL be refused with 403 and a reason.
+A request SHALL create a run in `requested`, pinned to the agreed version and digest in force, and only when that version has a current agreement.
+With the values of its case.
+Only an approver who is a person, the bot of a role listed in the concept's `by:`, or (slice 7) the plugin for an event may request, and every other account SHALL be refused with 403 and a reason.
 For a concept with an `autorun:` block the values SHALL lie inside its bounds; a plan without the block SHALL take no values from a request.
 The Start button SHALL only make a request.
+For a concept with an `autorun:` block a request by a role SHALL need a current standing agreement: a row kept by the plugin whose digest equals that of the concept, its includes and its files in the version in force and which is not withdrawn; an import that changes any of them SHALL withdraw it at once.
+The plugin SHALL read no agreement from any person's machine.
 
 #### Scenario: a role requests a rollout
 - **WHEN** the bot of a listed role requests a run with values inside the bounds
 - **THEN** the run is `requested`, the go card is ordered and the answer says the first actor is told at go
+Test: NEW
+
+#### Scenario: the standing agreement is withdrawn
+- **WHEN** a merge edits the concept and the listed role then requests a run before the person gives the standing agreement again
+- **THEN** the plugin refuses it with 409 "no current standing agreement" and creates nothing
+Test: NEW
+
+#### Scenario: no agreement for the new version
+- **WHEN** a plan without an autorun block has a new version whose agreement card is not pressed and an approver presses Start
+- **THEN** no go card is ordered, the run stays `requested`, and the approvers are told which part to agree first
 Test: NEW
 
 #### Scenario: outside the bounds or not listed
@@ -70,12 +95,14 @@ Test: NEW
 Test: NEW
 
 ### Requirement: The press of an approver on the go card starts the run
-For a plan with `Go: approvers` the plugin's bot SHALL order a go card in the run's thread, addressed to the playbook's approvers, whose text and command block name the playbook, the version, the digest and the values.
+For a plan with `Go: approvers` the plugin's bot SHALL order a go card in the run's thread, addressed to the accounts on both `Approvers:` and `Confirmers`, whose text and command block name the playbook, the version, the digest and the values.
 The first valid `yes` of an account on `Approvers:` and on `Confirmers`, under the checks of the agreement, SHALL start the run, and a valid `no` that came first SHALL decline it.
 The owner and the co-owner SHALL be equals.
-When the agreed version changed before the press the plugin SHALL NOT start the run, SHALL close the card as stale and order a fresh one.
+When the agreed version changed before the press the plugin SHALL NOT start the run and SHALL close the card as stale; it SHALL order a fresh card only for a version that has a current agreement, and otherwise the run SHALL stay `requested`.
+A press the plugin refuses SHALL be answered on the card and a fresh card ordered, at most three times per run.
+A pressed go, a decline and a lapse SHALL cancel the reminder and lapse clocks of the run.
 A plan with `Go: none` SHALL go from `requested` to `running` at once.
-A request with no press within `GoWithin` SHALL become `lapsed`.
+A request still `requested` after `GoWithin` SHALL become `lapsed`; a `queued` run SHALL NOT lapse.
 
 #### Scenario: either approver
 - **WHEN** the co-owner presses ✅ and the owner presses ✅ a second later
@@ -92,14 +119,34 @@ Test: NEW
 - **THEN** the old card is closed as stale, a fresh card names the new version, and nothing started
 Test: NEW
 
+#### Scenario: the agreement moved and the new version is not agreed
+- **WHEN** a merge makes version n+1 between the request and the press and nobody has agreed it
+- **THEN** the old card is closed as stale, no fresh go card is ordered, and the run stays `requested` until the agreement is current
+Test: NEW
+
+#### Scenario: an approver outside the confirmers
+- **WHEN** an approver who is not on `Confirmers` is not addressed by the card
+- **THEN** the edge takes no press from him, and a refused press of any other kind brings a fresh card
+Test: NEW
+
+#### Scenario: a pressed go cancels the clocks
+- **WHEN** the go is pressed and the run is queued behind a lock for longer than `GoWithin`
+- **THEN** the run is not lapsed and no reminder is posted
+Test: NEW
+
 #### Scenario: nobody presses
 - **WHEN** `GoWithin` passes
 - **THEN** the run is `lapsed`, the requester is told and the card is closed
 Test: NEW
 
 ### Requirement: A lock allows one run at a time
-For a plan with `Lock: <name>` at most one run per lock SHALL be `running` or `stood`; a press on the go card of another run SHALL put it in `queued`, in the order of the presses, and it SHALL start when the holder is final.
+For a plan with `Lock: <name>` at most one run per lock SHALL be `running` or `stood`; a second run SHALL NOT start while the lock is held, whatever its `Go:` says: after its go press or, for `Go: none`, at once, it SHALL be `queued` in the order of the presses or requests and SHALL start when the holder is final.
 A lock SHALL NOT expire by time.
+
+#### Scenario: a second rollout with no go
+- **WHEN** a run of a plan with `Lock: prod` and `Go: none` is running and the role requests another
+- **THEN** the second is `queued` and no step of it starts
+Test: NEW
 
 #### Scenario: a second rollout
 - **WHEN** a run is running and another run's go card is pressed
@@ -129,7 +176,12 @@ Test: NEW
 
 ### Requirement: A window delays the step, not the run
 A step with `not-before:` SHALL be ready only from that time on the server's clock, and when ready the plugin SHALL mention its actor; `within:` SHALL count from the later of the start and `not-before:`.
-A time that has already passed when the go is pressed SHALL make the step ready at once.
+A time that has already passed when the go is pressed SHALL make the step ready at once, unless the step has a `not-after:` that has passed too; then the step SHALL NOT be ready, the run SHALL be `stood` with the reason "the window passed", and a card SHALL ask a person to run now, set a new window or stop the run.
+
+#### Scenario: go after the window
+- **WHEN** the go is pressed at 08:10 for a step with `not-before: 03:00` and `not-after: 05:00`
+- **THEN** the step is not ready, the run is `stood` "the window passed", and a card offers run now, new window or stop
+Test: NEW
 
 #### Scenario: go before the window
 - **WHEN** the go is pressed at 14:00 and the step says `not-before: 22:00`
@@ -138,11 +190,22 @@ Test: NEW
 
 ### Requirement: The plugin's posts stay below the loop limit
 The plugin SHALL count the posts at the end of a run's thread since the last post of a person, and SHALL post nothing more into the thread when four are already there; what it must say then SHALL go to a person by direct message or by a card.
-A reminder to a person SHALL be sent at most three times with doubling gaps and never for a final run; quiet hours SHALL hold reminders to people, and SHALL NOT hold the waking of an agent or the start of a window.
+The budget SHALL limit the plugin's mentions and reminders only: a card ordered for a person and a direct message SHALL be outside it, because each asks a person whose reply or press resets the count.
+A reminder to a person SHALL be sent at most three times with doubling gaps and never for a final run; quiet hours SHALL hold reminders to people and the go card of a request that arrives inside them, unless the plan allows a night go, and SHALL NOT hold the waking of an agent or the start of a window.
 
 #### Scenario: four posts in a row
 - **WHEN** four posts of agents end the thread and a fifth reminder is due
 - **THEN** it goes to the requester by direct message, and the thread gets nothing
+Test: NEW
+
+#### Scenario: the decision card at four posts
+- **WHEN** four agent posts end the thread and the run stands
+- **THEN** the decision card is still ordered for the approvers
+Test: NEW
+
+#### Scenario: a night request
+- **WHEN** a role requests a run at night and the plan does not allow a night go
+- **THEN** the go card is ordered at the end of the quiet hours and nobody is woken
 Test: NEW
 
 #### Scenario: night
@@ -151,9 +214,15 @@ Test: NEW
 Test: NEW
 
 ### Requirement: The plan stood is a mark, not an end
-A run SHALL be `stood` when a ready step has no performer that can take it after the waiting chain, and the curator and then the people who must decide SHALL be told within the budget above; any later mark SHALL return it to `running`, recording how long it stood.
+A run SHALL be `stood` when a ready step has no performer that can take it after the waiting chain, or a started step has passed `within:` and its holder's waiting chain has ended without a mark, and the curator and then the people who must decide SHALL be told outside the budget above.
+Any later mark SHALL return it to `running`, recording how long it stood.
 The list SHALL show `stood` runs first.
 What the plugin does for an executor that is gone is Decision 26 of the design: a step not yet started with another listed performer is taken over by that performer, any other case goes to a person by an edge card, and a step may opt out with `take: never`.
+
+#### Scenario: the holder of a started step is gone
+- **WHEN** a step started, `within:` passed and the holder's waiting chain ended with no mark
+- **THEN** the run is `stood` and shows at the top of the list with a card for the approvers
+Test: NEW
 
 #### Scenario: nobody takes a ready step
 - **WHEN** the waiting chain of a ready step ends with no start
@@ -186,6 +255,7 @@ A valid one SHALL make the plugin fetch the tree at the pushed commit and assemb
 A changed one SHALL create the next version with its commit, end the agreement of the old version, show the difference and order an agreement card for the new one.
 Runs under way SHALL keep their version.
 A poll SHALL cover a lost webhook, and an import SHALL be all or nothing per commit.
+A commit SHALL be imported once: a redelivered webhook or a commit already imported SHALL be a no-op, a commit that is not ahead of the last imported one (a rewound or force-pushed ref) SHALL be held with the status "history rewound" and create nothing until an administrator re-imports, and no version SHALL ever be deleted by a history change.
 
 #### Scenario: an unrelated merge
 - **WHEN** a merge touches other folders only
@@ -195,6 +265,11 @@ Test: NEW
 #### Scenario: a changed script
 - **WHEN** a merge changes a script of an agreed playbook
 - **THEN** version n+1 exists with its commit, the old agreement ends, and a card is ordered; a run under way finishes on version n
+Test: NEW
+
+#### Scenario: a redelivered or rewound push
+- **WHEN** the platform redelivers yesterday's push, or the ref is force-pushed back one commit
+- **THEN** no version is created, the live agreement stays, and the status says "history rewound" for the second case
 Test: NEW
 
 #### Scenario: a forged webhook

@@ -3,9 +3,9 @@
 ## ADDED Requirements
 
 ### Requirement: A plan may ask for a go, a lock and a start time
-A plan SHALL accept a header `Go:` with the value `approvers` (the default) or `none`, a header `Lock: <name>`, and on a step a key `not-before:` with a time and its zone or a `${VALUE}` of the case.
+A plan SHALL accept a header `Go:` with the value `approvers` (the default) or `none`, a header `Lock: <name>`, and on a step keys `not-before:` and `not-after:` with a time and its zone or a `${VALUE}` of the case.
 These lines are part of the plan text, so they are part of what is agreed and of the digest.
-`check` SHALL refuse an unknown value of `Go:`, a lock name outside a safe alphabet and a `not-before:` that does not read as a time.
+`check` SHALL refuse an unknown value of `Go:`, a lock name outside a safe alphabet a `not-before:` or `not-after:` that does not read as a time, and a `not-after:` earlier than the `not-before:` of the same step.
 The local timer and a local run SHALL ignore `Go:` and `Lock:`; `not-before:` SHALL keep a local step from being ready before its time.
 
 #### Scenario: the headers are agreed text
