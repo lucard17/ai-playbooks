@@ -1227,3 +1227,23 @@ class Legacy(World):
         src = {"concept": "a\0b", "values": "c\0d", "case": ""}
         self.assertEqual(plan_source.texts(src), {})
         self.assertEqual(set(plan_source.files(src).values()), {None})
+
+    def test_a_login_outside_the_people_may_set_the_first_approver_before_any_agreement(self):
+        self.owner("dave")
+        self.assertEqual(pb("set-value", NAME, "APPROVER=bob")[0], 0)
+
+    def test_the_agreed_copy_names_more_than_the_known_agreer(self):
+        self.edit_values("APPROVER=alice", "APPROVER=alice, bob")
+        self.old_record("alice")
+        ps.keep_agreed(NAME, ps.digest(NAME, ps.read(NAME)[0]), plan_source.texts(ps.source(NAME)))
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        self.assertIn("agreed %s @" % NAME, self.agree("bob"))
+
+    def test_nobody_can_be_told_means_no_press_matches(self):
+        self.old_record("the person")
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        text, plan, sha, st = cli.load(NAME)
+        view = cli.agree_view(NAME, plan, st)
+        who, why = cli.agreer({"playbook": {"people": ["alice"]}}, view, "alice", "terminal")
+        self.assertEqual(who, "")
+        self.assertTrue(why)
