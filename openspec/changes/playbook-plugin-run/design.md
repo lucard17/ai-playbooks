@@ -92,13 +92,19 @@ Numbers continue those of `playbook-mattermost`.
     The edge's cards are posts of a bot account; whether ai-most counts them toward the six is **not known** (not read here), so they are counted as agents' posts until task 3.4 tries it against a live ai-most.
     An agent actor is woken by a mention in the thread (at most the three of `ready-wait`); a person is reminded by direct message or by the card, at most three times with doubling gaps, and by nothing once the run is final.
     **Quiet hours** are settings `QuietFrom`, `QuietTo` and `QuietZone` (default none): reminders **to people** that fall inside are held until the end; waking an agent and a window's start are never held; a notice that the plan stood while a window of the run is open is not held either.
+    The go card of a request that arrives inside quiet hours waits for their end, so a night request waits for the morning (decided 12.12, the owner: nobody is woken at night by default).
+    A plan may allow a night go with one line in its concept that names the window; its exact form is set with the tests of slice 2.
 24. **Window, and what is not a window.** A step may carry `not-before: <time or ${VALUE}>` (a local time with its zone, or a value of the case); the step is not ready before it, and `within:` counts from the later of the start and `not-before`.
     A time already passed when the go is pressed makes the step ready at once; there is no `not-after`, because a missed window is the person's call and is told as "the window of step N is open since …".
     A change of the time is a change of the run's values only before the first step starts, and only through a new request, so a window never moves under a running plan.
 25. **The plan stood.** A run is `stood` when a ready step has no performer that can take it: the `ready-wait` chain ended and nobody started the step, or the chain of a started step's holder ended after `overdue` (Decision 26 decides what then).
     `stood` is a mark, not an end: the curator is told, then the people who must decide (a card to the approvers, within the budget of Decision 23); any later mark returns the run to `running` and writes the time it stood.
     The list shows `stood` runs first.
-26. **OPEN — the executor is gone.** See "Open questions".
+26. **The executor is gone (decided 12.12, the owner: by the situation).** A run that stands under Decision 25 is decided by the state of its step, not by one rule for all steps.
+    A step not yet started that lists another performer in `Who:` is taken over: the plugin's bot mentions that performer, and that one `take`s the step.
+    A step already started, or one with no other listed performer, goes to a person: the plugin orders an edge card (Decision 7) naming the options "hand to <performer>", "wait" and "stop the run", and a person's press decides.
+    The floor, in every case, is to stand and tell a person; nothing moves without one.
+    A step may opt out of the take-over with the line `take: never`, and then it goes to a person as a step with no other performer does.
 27. **Playbooks are read from git (decided 11.12).** The plugin has one **source** in its settings: `SourceKind` (`github` or `gitlab`), `SourceBaseURL`, `SourceRepo`, `SourceRef` (default `main`), `SourceRoot` (a folder, default the root), `SourceToken` (a read token, stored as a secret) and `SourceHookSecret`.
     The code names no platform and keeps the two in separate small files behind one interface (`List(ref)`, `Get(sha, path)`), as the OpenSpec plugin does.
     A merge to the ref reaches `POST /api/v1/hooks/git` (GitHub: the HMAC in `X-Hub-Signature-256`; GitLab: `X-Gitlab-Token`); an unsigned or wrongly signed call is refused with 401 and changes nothing.
@@ -182,20 +188,6 @@ Settings added: `RemindEvery`, `GoWithin`, `ReadyWait`, `TickSeconds`, `QuietFro
 
 These are the maintainer's; the design does not assume an answer.
 
-1. **The executor is gone (blocks slice 6).** The session that holds a step, or the role that should take a ready step, does not answer after the chain of Decision 22 and the run stands.
-   Options:
-   - **A.
-     Stand and tell a person.** The plugin only reports; nothing moves without her.
-     Safe, and it needs no new rules; a night rollout waits for a person.
-   - **B.
-     Another listed performer takes it.** For a step that lists several performers in `Who:`, the plugin mentions the next one after the chain, and that one `take`s it.
-     Fits the rule that a participant who drops out never stops a run; unsafe for a step that already started, because half of its effects may exist.
-   - **C.
-     A person decides by a card.** The plugin orders a card naming the options ("hand to <performer>", "wait", "stop the run"); her press is the decision.
-     Uniform with Decision 7; slower than B at night.
-     **Recommendation:** B for a step that has not started and lists another performer, C for a step that started (and for a step with no other performer), A as the floor when nobody on the list is a person who can answer; a step may opt out of B with `take: never`.
-2. **Where the go card goes at night.** With quiet hours set, a rollout request arriving at night waits for the morning; is a rollout request allowed to wake the approvers (an exception per plan), or does it always wait?
-   Recommendation: it waits, and a plan that must not may say so in its concept; blocks only the pilot's night windows.
 3. **Cancelling a run.** A person's cancel of a run that is `running` is a person's act, hence a card; the design adds no cancel and leaves a run to finish, stop or stand.
    Recommendation: add it as a card in slice 4 once the pilot has used runs for a week.
 

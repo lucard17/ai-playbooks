@@ -1,6 +1,6 @@
 # Change (Draft): the plugin runs the plan — runs begin there, the marks and the clocks live there
 
-Status: **design only** — no code ships with this change until the maintainer's «yes» on this proposal and design, and her answer to the open question in `design.md`.
+Status: **design only** — no code ships with this change until the maintainer's «yes» on this proposal and design.
 
 ## Why
 
@@ -19,7 +19,7 @@ Seven slices, each shippable alone and in this order; the third one is enough fo
 3. **The clocks.** Wake-ups, reminders, `within:`, windows (`not-before:`), the queue (`Lock:`) and the mark "the plan stood" are run by the plugin, with a budget that keeps its posts below ai-most's loop limit and with quiet hours.
 4. **What waits for whom.** A list of runs by who must act now and since when, a Ping button, and the timeline of a run.
 5. **Playbooks from git.** A merge to the main branch of the owner's repository reaches the plugin by a webhook; the plugin fetches the files by commit and keeps them as versions; the category of a playbook is its folder.
-6. **The executor is gone.** What the plugin does when the session that holds a step is gone — **open for the maintainer** (`design.md`, Open questions).
+6. **The executor is gone.** A step not yet started with another listed performer is taken over by that performer; anything else goes to a person's edge card, and the floor is to stand and tell a person (`design.md`, Decision 26, decided 12.12).
 7. **Triggers by event or time** (optional): a merge or a clock asks for a run.
 
 Nothing here adds a button that decides: Start and Ping only ask, and every act of a person stays a press on an edge card.

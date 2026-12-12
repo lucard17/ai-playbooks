@@ -1,7 +1,7 @@
 # Tasks — playbook-plugin-run
 
 Code starts only after the maintainer's «yes» on this proposal and design.
-Slices ship in this order, each alone; slice 6 waits for her answer to open question 1.
+Slices ship in this order, each alone; slice 6 builds the take-over, the edge card and the floor of Decision 26 (decided 12.12).
 
 ## 0. Preconditions
 - [ ] 0.1 `playbook-mattermost` stage 2 is merged (the agreement and the edge-record check), digest v2 is on main, and the runs slice (`feat/plugin-runs`) is merged.
@@ -31,7 +31,7 @@ Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:
 ## 3. Slice 3 — the clocks (Decisions 22 to 25) — the pilot is complete here
 - [ ] 3.1 The `aipb_clock` table, the tick with `FOR UPDATE SKIP LOCKED`, one node at a time (check the cluster helper against the pinned `pluginapi`), the catch-up rule after downtime, "clocks stalled" on the page.
 - [ ] 3.2 `go-remind`, `go-lapse`, `window`, `ready-wait`, `within`, and the mark `stood`.
-- [ ] 3.3 The post budget of Decision 23 and the fall-back to a direct message or a card; quiet hours.
+- [ ] 3.3 The post budget of Decision 23 and the fall-back to a direct message or a card; quiet hours, with the go card of a night request held until the morning unless the concept allows a night go.
 - [ ] 3.4 Try against a live ai-most: whether an edge card counts toward the six posts; record the answer in `design.md` Decision 23.
 - [ ] 3.5 The pilot's concept as an example under `docs/examples/` with neutral names, and a run of it end to end on a local server.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
@@ -51,8 +51,8 @@ Verify: `node --test mattermost-plugin/webapp-test` and the Go tests `-run 'Wait
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Source|Hook|Import|Category'` — red before, green after.
 
-## 6. Slice 6 — the executor is gone (open question 1)
-- [ ] 6.1 After the maintainer's answer: the chosen option as a requirement, with its card and its tests; the choice is recorded as Decision 26.
+## 6. Slice 6 — the executor is gone (Decision 26)
+- [ ] 6.1 The take-over of a step not yet started that lists another performer (the plugin's bot mentions that performer, who `take`s it), the `take: never` line, the edge card for a started step or one with no other performer, and the floor (stand and tell a person), as a requirement with its card and its tests.
 Verify: the tests named by the new requirement are red before the slice and green after.
 
 ## 7. Slice 7 — event and time requests (optional)
