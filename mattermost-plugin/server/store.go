@@ -272,8 +272,11 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 		return 0, ErrRunOther
 	}
 	stored := m.runEvs[id]
-	fresh, _, err := planRunAppend(stored, evs)
+	fresh, held, err := planRunAppend(stored, evs)
 	if err != nil {
+		if errors.Is(err, ErrRunFull) {
+			return held, err // a full run says how many events it holds: the client goes on after them
+		}
 		return 0, err
 	}
 	if !exists {

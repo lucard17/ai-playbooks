@@ -131,10 +131,10 @@ def _int(v, default: int) -> int:
     return v if isinstance(v, int) and not isinstance(v, bool) else default
 
 
-def _batch(recs: List[dict], st: dict, limit: int) -> List[dict]:
-    """The next lines as the plugin takes them: at most `limit` of them and BUDGET bytes of body, and at least one (a line is
-    bounded by the field limits, so one always fits)."""
-    out, size = [], 0
+def _batch(recs: List[dict], st: dict, limit: int, version: int = 1) -> List[dict]:
+    """The next lines as the plugin takes them: at most `limit` of them and BUDGET bytes of body (the envelope
+    `{"version": n, "events": []}` counts), and at least one (a line is bounded by the field limits, so one always fits)."""
+    out, size = [], len(json.dumps({"version": version, "events": []}))
     for i in range(st["acked"], min(len(recs), st["acked"] + limit)):
         w = wire(i - st["base"], recs[i])
         n = len(json.dumps(w)) + 2
@@ -168,7 +168,7 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
             if timeout < 1:
                 break  # an append has no time left for another request
         turns += 1
-        batch = _batch(recs, st, limit)
+        batch = _batch(recs, st, limit, version)
         res = bridge.api(cfg, "POST", ROUTE % (name, st["run"]), json.dumps({"version": version, "events": batch}), timeout=timeout, grace=GRACE)
         answer = res.json()
         reason = answer.get("reason") if isinstance(answer, dict) else None
@@ -191,11 +191,15 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
             st = dict(_new_run(), failed_at=0)
             continue
         if res.kind == "client" and reason == "full":
-            # the run holds as many lines as it may: the lines not taken go to a new run, which counts from 0
-            state.log("playbook", "%s runs: run %s is full at line %d; the rest goes to a new run" % (name, st["run"], st["acked"]))
-            st = dict(_new_run(st["acked"]), failed_at=0)
+            # the run holds as many lines as it may: the lines not taken go to a new run, which counts from 0. The plugin says
+            # how many lines it holds: an answer that was lost after the lines were stored must not send them again.
+            held = st["base"] + nxt if isinstance(nxt, int) and not isinstance(nxt, bool) and nxt >= 0 else st["acked"]
+            held = max(0, min(held, len(recs)))
+            state.log("playbook", "%s runs: run %s is full at line %d; the rest goes to a new run" % (name, st["run"], held))
+            st = dict(_new_run(held), failed_at=0)
             continue
-        if res.kind == "client" and reason == "too-big" and len(batch) > 1:
+        if res.kind == "client" and (reason == "too-big" or (reason is None and "HTTP 413" in (res.err or ""))) and len(batch) > 1:
+            # a proxy in front of the plugin answers 413 without a reason: the same, fewer lines at a time
             limit = max(1, len(batch) // 2)  # the body was over the plugin's limit: fewer lines at a time
             continue
         state.log("playbook", "%s runs: %s: %s" % (name, res.kind, res.reason()))

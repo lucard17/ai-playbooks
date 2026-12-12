@@ -18,7 +18,7 @@ class Plugin:
     """The plugin's rule for a run's events (mattermost-plugin/server/store.go, planRunAppend), as a stand-in for `bridge.api`."""
 
     def __init__(self):
-        self.runs, self.calls, self.down, self.refuse = {}, [], False, None
+        self.runs, self.calls, self.down, self.refuse, self.proxy = {}, [], False, None, False
         self.cap, self.max_body, self.max_runs = None, 2 << 20, None  # events a run holds, bytes of a body, runs a playbook holds
 
     def __call__(self, cfg, method, route, body=None, timeout=20, grace=10):
@@ -31,15 +31,17 @@ class Plugin:
             return bridge.ApiResult("client", json.dumps({"error": self.refuse}))
         run = route.split("/")[6]
         if len(body.encode("utf-8")) > self.max_body:
+            if self.proxy:  # a proxy in front of the plugin: the status and a page, no reason in JSON
+                return bridge.ApiResult("client", "<html>Request Entity Too Large</html>", "aimost api: HTTP 413")
             return bridge.ApiResult("client", json.dumps({"error": "too big", "reason": "too-big"}))
         if run not in self.runs and self.max_runs is not None and len(self.runs) >= self.max_runs:
             return bridge.ApiResult("client", json.dumps({"error": "too many runs", "reason": "too-many-runs"}))
         stored = self.runs.setdefault(run, [])
-        if self.cap is not None and any(e["seq"] >= self.cap for e in json.loads(body)["events"]):
-            return bridge.ApiResult("client", json.dumps({"error": "full", "reason": "full"}))
         fresh = []
         for e in json.loads(body)["events"]:
             nxt = len(stored) + len(fresh)
+            if e["seq"] == nxt and self.cap is not None and nxt >= self.cap:  # the place after the last one it may hold
+                return bridge.ApiResult("client", json.dumps({"error": "full", "reason": "full", "next": len(stored)}))
             if e["seq"] < nxt and e["seq"] < len(stored):
                 if stored[e["seq"]] != e:
                     return bridge.ApiResult("client", json.dumps({"error": "x", "reason": "conflict", "seq": e["seq"], "next": len(stored)}))
@@ -273,6 +275,33 @@ class Sizes(Mirror):
         self.assertEqual(sizes[:3], [40, 20, 10])  # a request that did not fit is not repeated
         self.assertEqual(len(self.plugin.sent_events()), 40)
 
+    def test_the_envelope_of_a_request_is_part_of_its_budget(self):
+        self.share()
+        self.journal(8, proof="x" * 100)
+        line = len(json.dumps(plan_runs.wire(0, {"ev": "notified", "what": "0", "t": "t", "ts": 1.0, "proof": "x" * 100}))) + 2
+        with mock.patch.object(plan_runs, "BUDGET", 8 * line + 5):  # the lines alone fit, with the envelope they do not
+            self.assertEqual(plan_runs.mirror({}, NAME, force=True), 8)
+        bodies = [len(json.dumps(c[2])) for c in self.plugin.calls]
+        self.assertLessEqual(max(bodies), 8 * line + 5)
+        self.assertGreater(len(bodies), 1)
+
+    def test_a_413_without_a_reason_halves_the_request_too(self):
+        self.share()
+        self.journal(40, proof="x" * 1000)
+        self.plugin.max_body, self.plugin.proxy = 12000, True
+        with mock.patch.object(plan_runs, "BUDGET", 10 ** 8):
+            self.assertEqual(plan_runs.mirror({}, NAME, force=True), 40)
+        self.assertEqual([len(c[2]["events"]) for c in self.plugin.calls][:3], [40, 20, 10])
+        self.assertEqual(len(self.plugin.sent_events()), 40)
+
+    def test_one_line_a_proxy_will_not_take_is_a_failure_not_a_loop(self):
+        self.share()
+        self.journal(1, proof="x" * 1000)
+        self.plugin.max_body, self.plugin.proxy = 100, True
+        err = self.stderr(lambda: plan_runs.mirror({}, NAME, force=True))
+        self.assertEqual(len(self.plugin.calls), 1)
+        self.assertIn("will be sent again", err)
+
     def test_one_line_the_plugin_will_not_take_is_a_failure_not_a_loop(self):
         self.share()
         self.journal(1, proof="x" * 1000)
@@ -303,6 +332,32 @@ class Rotation(Mirror):
         ps.append(NAME, {"ev": "notified", "what": "25"})
         self.assertEqual([e["seq"] for e in runs[-1]][-1], 9)
         self.assertEqual(runs[-1][-1]["what"], "25")
+
+    def test_a_full_run_says_how_many_lines_it_holds_so_that_a_lost_answer_does_not_double_a_line(self):
+        self.share()
+        self.plugin.cap = 10
+        with open(ps.path(NAME, "journal.jsonl"), "w") as f:
+            for i in range(14):
+                f.write(json.dumps({"ev": "notified", "what": str(i), "t": "t", "ts": 1.0}) + "\n")
+        recs = ps.journal(NAME)
+        # the run took lines 8 and 9, and the answer was lost: the tool still counts 8 as sent
+        self.plugin.runs["runa"] = [plan_runs.wire(i, recs[i]) for i in range(10)]
+        with open(ps.path(NAME, "run.json"), "w") as f:
+            json.dump({"run": "runa", "base": 0, "acked": 8, "failed_at": 0}, f)
+        plan_runs.mirror({}, NAME, force=True)
+        self.assertEqual([len(r) for r in self.plugin.runs.values()], [10, 4])
+        self.assertEqual([e["what"] for r in self.plugin.runs.values() for e in r], [str(i) for i in range(14)])  # none twice
+        self.assertEqual(self.run_json()["base"], 10)
+        self.assertEqual(self.run_json()["acked"], 14)
+
+    def test_a_place_beyond_the_journal_in_the_answer_of_a_full_run_is_not_believed(self):
+        self.share()
+        with open(ps.path(NAME, "journal.jsonl"), "w") as f:
+            for i in range(14):
+                f.write(json.dumps({"ev": "notified", "what": str(i), "t": "t", "ts": 1.0}) + "\n")
+        with mock.patch.object(bridge, "api", lambda *a, **k: bridge.ApiResult("client", json.dumps({"reason": "full", "next": 99}))):
+            plan_runs.mirror({}, NAME, force=True)
+        self.assertEqual((self.run_json()["base"], self.run_json()["acked"]), (14, 14))
 
     def test_a_gap_in_a_later_run_is_answered_in_that_runs_places(self):
         self.share()

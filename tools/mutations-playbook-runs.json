@@ -259,8 +259,8 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "if res.kind == \"client\" and reason == \"too-big\" and len(batch) > 1:",
-  "new": "if res.kind == \"client\" and reason == \"too-big\":",
+  "old": "if res.kind == \"client\" and (reason == \"too-big\" or (reason is None and \"HTTP 413\" in (res.err or \"\"))) and len(batch) > 1:",
+  "new": "if res.kind == \"client\" and (reason == \"too-big\" or (reason is None and \"HTTP 413\" in (res.err or \"\"))):",
   "why": "one line that is too big is halved for ever"
  },
  {
@@ -271,7 +271,7 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "st = dict(_new_run(st[\"acked\"]), failed_at=0)",
+  "old": "st = dict(_new_run(held), failed_at=0)",
   "new": "st = dict(_new_run(), failed_at=0)",
   "why": "a run that follows a full one starts again from line 0"
  },
@@ -322,5 +322,29 @@
   "old": "deadline = _mono() + TIMEOUT + GRACE",
   "new": "deadline = _mono() + 10 * (TIMEOUT + GRACE)",
   "why": "the deadline of an append is far off"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "out, size = [], len(json.dumps({\"version\": version, \"events\": []}))",
+  "new": "out, size = [], 0",
+  "why": "the envelope of a request is not counted in its budget"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": " or (reason is None and \"HTTP 413\" in (res.err or \"\"))",
+  "new": "",
+  "why": "a 413 without a reason in JSON (a proxy) is not halved"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "held = st[\"base\"] + nxt if isinstance(nxt, int) and not isinstance(nxt, bool) and nxt >= 0 else st[\"acked\"]",
+  "new": "held = st[\"acked\"]",
+  "why": "a new run begins after the lines the client counts, not the lines the full run holds"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "held = max(0, min(held, len(recs)))",
+  "new": "held = max(0, held)",
+  "why": "a new run may begin after the end of the journal"
  }
 ]

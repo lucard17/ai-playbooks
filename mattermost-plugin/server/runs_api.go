@@ -89,7 +89,7 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrRunOther):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "other-playbook"})
 	case errors.Is(err, ErrRunFull): // the client goes on in a new run
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error(), "reason": "full"})
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error(), "reason": "full", "next": next})
 	case errors.Is(err, ErrTooManyRuns):
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error(), "reason": "too-many-runs"})
 	case err != nil:

@@ -273,6 +273,10 @@ func scanRunEvent(sc interface{ Scan(...any) error }) (RunEvent, error) {
 	return e, err
 }
 
+// afterRunCount is a pause a test puts between counting the runs of a playbook and making the new one, so that the race the
+// lock closes is certain to be there; it is nil outside tests.
+var afterRunCount func()
+
 func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at int64, evs []RunEvent) (int, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -327,8 +331,11 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 	}
 	window := make([]RunEvent, base, count)
 	window = append(window, stored...)
-	fresh, _, err := planRunAppend(window, evs)
+	fresh, held, err := planRunAppend(window, evs)
 	if err != nil {
+		if errors.Is(err, ErrRunFull) {
+			return held, err // a full run says how many events it holds: the client goes on after them
+		}
 		return 0, err
 	}
 	if !exists {
@@ -342,6 +349,9 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 		}
 		if n >= maxRunsOf {
 			return 0, ErrTooManyRuns
+		}
+		if afterRunCount != nil {
+			afterRunCount()
 		}
 		if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at) VALUES ($1, $2, $3, $4, $5, $6)",
 			id, playbook, version, runStart(at, evs[0]), by, at); err != nil {

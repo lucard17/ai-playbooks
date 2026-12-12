@@ -138,8 +138,7 @@ func runStoreContract(t *testing.T, s Store) {
 		t.Fatalf("pb: %+v", one)
 	}
 	for i := 0; i < maxRunsOf; i++ { // a playbook holds at most maxRunsOf runs; the one that is over is refused and makes nothing
-		_, err := s.AddRunEvents("full-pb", "run-cap-"+strconv.Itoa(1000+i), 1, "u1", 5, evs(0, 1))
-		if i < maxRunsOf && err != nil {
+		if _, err := s.AddRunEvents("full-pb", "run-cap-"+strconv.Itoa(1000+i), 1, "u1", 5, evs(0, 1)); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
 	}
@@ -176,8 +175,12 @@ func TestRunHoldsAtMostMaxRunEvents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.AddRunEvents("pb", "run-0001", 1, "u1", 1, evs(maxRunEvents, 1)); err != ErrRunFull {
-		t.Fatalf("one over the limit: %v", err)
+	if next, err := s.AddRunEvents("pb", "run-0001", 1, "u1", 1, evs(maxRunEvents, 1)); err != ErrRunFull || next != maxRunEvents {
+		t.Fatalf("one over the limit: %d %v (a full run says how many events it holds)", next, err)
+	}
+	// a batch whose first events are held already and whose later ones do not fit: it says how many are held
+	if next, err := s.AddRunEvents("pb", "run-0001", 1, "u1", 1, evs(maxRunEvents-2, 4)); err != ErrRunFull || next != maxRunEvents {
+		t.Fatalf("a batch across the limit: %d %v", next, err)
 	}
 	if got, _ := s.RunEvents("run-0001"); len(got) != maxRunEvents {
 		t.Fatalf("%d", len(got))
@@ -543,6 +546,8 @@ func TestAFullRunIsAnswered413(t *testing.T) {
 	w := e.send("delivery", "run-0001", "alice", 1, ev(maxRunEvents, "notified", ""))
 	if m := decode(t, w); w.Code != http.StatusRequestEntityTooLarge || m["reason"] != "full" {
 		t.Fatalf("%d %v: a full run says so, so that the client goes on in a new run", w.Code, m)
+	} else if m["next"] != float64(maxRunEvents) {
+		t.Fatalf("a full run says how many events it holds, so that a lost answer does not double a line: %v", m)
 	}
 	// the client's new run of the same playbook takes the rest, and both are listed
 	if w := e.send("delivery", "run-0002", "alice", 1, ev(0, "notified", "")); w.Code != 200 {

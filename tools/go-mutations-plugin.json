@@ -781,8 +781,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{\"error\": err.Error(), \"reason\": \"full\"})",
-  "new": "writeJSON(w, http.StatusBadRequest, map[string]any{\"error\": err.Error(), \"reason\": \"full\"})",
+  "old": "writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{\"error\": err.Error(), \"reason\": \"full\", \"next\": next})",
+  "new": "writeJSON(w, http.StatusBadRequest, map[string]any{\"error\": err.Error(), \"reason\": \"full\", \"next\": next})",
   "why": "a full run is answered as a bad request"
  },
  {
@@ -1174,5 +1174,38 @@
   "old": "const maxRunList = 100",
   "new": "const maxRunList = 1000",
   "why": "the list reads ten times the runs"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "tx.Exec(\"SELECT pg_advisory_xact_lock(hashtext($1))\", \"aipb_runs:\"+playbook)",
+  "new": "tx.Exec(\"SELECT hashtext($1)\", \"aipb_runs:\"+playbook)",
+  "why": "the runs of a playbook are counted without the lock: many new runs at once pass the limit",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "if n >= maxRunsOf {",
+  "new": "if n > maxRunsOf {",
+  "why": "a playbook may hold one run more than the limit",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "return held, err // a full run says",
+  "new": "return held * 0, err // a full run says",
+  "why": "a full run of the SQL store does not say how many events it holds",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "return held, err // a full run says",
+  "new": "return held * 0, err // a full run says",
+  "why": "a full run of the memory store does not say how many events it holds"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\"reason\": \"full\", \"next\": next})",
+  "new": "\"reason\": \"full\"})",
+  "why": "the answer of a full run does not carry how many events it holds"
  }
 ]
