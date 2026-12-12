@@ -1075,23 +1075,18 @@ def agree_view(name: str, plan: dict, st: dict) -> dict:
     return plan
 
 
-def standing_approvers(name: str, plan: dict, st: dict, scope: str) -> List[str]:
+def standing_approvers(name: str, plan: dict, st: dict) -> List[str]:
     """The `Approvers:` in force after the agreement being recorded. They are only narrowed by an edit or a press: a name the
     standing set does not hold comes in only as the value of an approver placeholder of the agreed concept (inside its
-    bound — `check` holds that), never from a concept line. A concept alone keeps the standing set narrowed by its line; a
-    values agreement takes the values' choice (a name of an approver placeholder of the agreed concept)."""
+    bound — `check` holds that), never from a concept line, so whatever is edited the plan's line is only filtered."""
     now = list(plan.get("approvers") or [])
     if not st.get("agreed"):
         return now
     from . import plan_values
     stood = plan_values.prior_approvers(name, st, plan)
-    if scope == "concept":
-        base, allowed = now, stood
-    else:
-        base = now
-        allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))
+    allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))
     low = {a.lower() for a in allowed}
-    return [a for a in base if a.lower() in low] or stood
+    return [a for a in now if a.lower() in low] or stood
 
 
 def started_by_values(name: str, plan: dict, st: dict) -> str:
@@ -1132,7 +1127,7 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
         scope = pend[0] if len(pend) == 1 else ""
         shas = plan_source.files(src)
         rec["files"] = {k: {"path": plan_source.entry_path(src, k), "sha": shas[k]} for k in plan_source.keys(src)}
-        rec["approvers"] = standing_approvers(name, plan, st, scope)
+        rec["approvers"] = standing_approvers(name, plan, st)
         if scope:
             rec["scope"] = scope
         kept = plan_source.texts(src)

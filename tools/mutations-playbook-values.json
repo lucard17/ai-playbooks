@@ -103,7 +103,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "rec[\"approvers\"] = standing_approvers(name, plan, st, scope)",
+  "old": "rec[\"approvers\"] = standing_approvers(name, plan, st)",
   "new": "rec[\"approvers\"] = list(plan.get(\"approvers\") or [])",
   "why": "the record keeps the plan's approvers, not the standing ones"
  },
@@ -439,38 +439,26 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if scope == \"concept\":\n        base, allowed = now, stood",
-  "new": "    if False:\n        base, allowed = now, stood",
-  "why": "a concept agreement takes the values' choice"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "        base, allowed = now, stood\n",
-  "new": "        base, allowed = now, stood + now\n",
+  "old": "    allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))\n",
+  "new": "    allowed = stood + now\n",
   "why": "a concept line adds a standing approver"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))",
-  "new": "        allowed = stood + base",
+  "old": "    return [a for a in now if a.lower() in low] or stood",
+  "new": "    return now or stood",
   "why": "a line of the agreed concept adds a standing approver"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))",
-  "new": "        allowed = stood",
+  "old": "    allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))\n",
+  "new": "    allowed = stood\n",
   "why": "a chosen approver cannot widen the standing set"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    return [a for a in base if a.lower() in low] or stood",
-  "new": "    return [a for a in base if a.lower() in low]",
+  "old": "    return [a for a in now if a.lower() in low] or stood",
+  "new": "    return [a for a in now if a.lower() in low]",
   "why": "nobody allowed leaves no standing approver"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    return [a for a in base if a.lower() in low] or stood",
-  "new": "    return base",
-  "why": "the standing set is not applied"
  }
 ]
