@@ -248,7 +248,7 @@ NEW. Test: `tests/test_plan_blocks_run.py` (Run.test_an_edit_reagreed_resumes_wh
 NEW. Test: `tests/test_plan_blocks_run.py` (Run.test_an_edit_reagreed_resets_the_edited_step)
 
 ### Requirement: A Confirm step asks for the go at its start
-A step with `Confirm` = `yes` SHALL start only after the person's go for this run: given in the terminal (`/playbook agree <name> <n>` on a session's step) or asked by `start` itself through the bridge's owner confirmation; without it `start` is refused with how to give it.
+A step with `Confirm` = `yes` SHALL start only after the person's go for this run: given in the terminal (`/playbook agree <name> <n>` on a session's step) or asked by `start` itself as a card in the plan's chat thread, addressed to the plan's approvers and counted only when one of them presses it (a press of anyone else is not the go and a fresh card goes up); without it `start` is refused with how to give it.
 One go — one run: after a `fail` round the next start needs a new go.
 A go belongs to the exact digest it was given for: after an edit and a fresh agreement a Confirm step needs a new go, even when its own text did not change.
 
