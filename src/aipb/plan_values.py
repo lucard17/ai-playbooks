@@ -170,21 +170,6 @@ def prior_approvers(name: str, st: dict, plan: dict) -> List[str]:
     return list((old or plan).get("approvers") or [])
 
 
-def assembled_approvers(name: str, st: dict) -> Optional[List[str]]:
-    """The `Approvers:` of the agreed concept with the values now — what a change of the values alone would make them even if
-    the concept file has been edited meanwhile; None — no agreed copy was kept."""
-    a = st.get("agreed")
-    kept = plan_store.agreed_copy(name, a.get("sha"), a.get("files")) if a else {}
-    src = plan_store.source(name)
-    now = plan_source.texts(src).get("values") if src else None
-    if "concept" not in kept or now is None:
-        return None
-    includes = {k[len(plan_source.INCLUDE):]: t for k, t in kept.items() if k.startswith(plan_source.INCLUDE)}
-    text, _ = plan_source.assemble(kept["concept"], now, includes, name)
-    plan, errors = plan_format.parse(text)
-    return None if errors else list(plan.get("approvers") or [])
-
-
 def started(name: str, st: dict, plan: dict, new: dict, recs: List[dict]) -> List[int]:
     """The steps that are started and not done in the agreed plan and whose text `new` changes."""
     if st.get("current"):

@@ -397,12 +397,6 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "    if \"concept\" not in kept or now is None:\n        return None",
-  "new": "    if now is None:\n        return None",
-  "why": "assembled approvers without the agreed concept"
- },
- {
-  "file": "src/aipb/plan_values.py",
   "old": "        except BaseException:\n            if os.path.lexists(tmp):",
   "new": "        except OSError:\n            if os.path.lexists(tmp):",
   "why": "the temp file stays after an interruption"
@@ -466,12 +460,6 @@
   "old": "        allowed = stood + plan_values.approver_value_names(name, st, plan_store.source(name))",
   "new": "        allowed = stood",
   "why": "a chosen approver cannot widen the standing set"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "        base = now if chosen is None else chosen",
-  "new": "        base = now",
-  "why": "the agreed concept is not used for the values' choice"
  },
  {
   "file": "src/aipb/plan.py",
