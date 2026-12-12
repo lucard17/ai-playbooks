@@ -78,7 +78,7 @@ def value_problems(spliced: str, values: Dict[str, str], names=None) -> List[str
     return out
 
 
-def problems(src: Optional[dict], name: str = "", st: Optional[dict] = None) -> List[str]:
+def problems(src: Optional[dict], name: str = "", st: Optional[dict] = None, plan: Optional[dict] = None) -> List[str]:
     """`check` of a case: its values against the concept's bounds; while the concept part is pending, a value that names an
     approver is also judged by the bounds of the concept that was agreed — a bound widened in the same edit is not yet the
     reviewed set."""
@@ -90,7 +90,7 @@ def problems(src: Optional[dict], name: str = "", st: Optional[dict] = None) -> 
             values, _ = plan_source.parse_values(f.read())
     except (OSError, ValueError):
         return []
-    return bound_problems(spliced, values) + agreed_bound_problems(name, st, values)
+    return bound_problems(spliced, values) + agreed_bound_problems(name, st, values, None, plan, spliced)
 
 
 def agreed_spliced(name: str, st: Optional[dict]) -> Optional[str]:
@@ -103,19 +103,34 @@ def agreed_spliced(name: str, st: Optional[dict]) -> Optional[str]:
     return plan_source.splice_kept(kept["concept"], includes)
 
 
-def agreed_bound_problems(name: str, st: Optional[dict], values: Dict[str, str], names=None) -> List[str]:
-    if "concept" not in ((st or {}).get("pending") or []):
+def concept_pending(st: Optional[dict]) -> bool:
+    return bool((st or {}).get("agreed")) and "concept" in ((st or {}).get("pending") or [])
+
+
+def agreed_bound_problems(name: str, st: Optional[dict], values: Dict[str, str], names=None, plan: Optional[dict] = None,
+                          spliced: Optional[str] = None) -> List[str]:
+    """While the concept part is pending, the approver values judged by the bounds of the agreed concept. Without the agreed
+    copy nothing is taken from the edited concept: a name that does not already stand cannot be added at all."""
+    if not concept_pending(st):
         return []
     sp = agreed_spliced(name, st)
     if sp is None:
-        return []
+        stood = {x.lower() for x in prior_approvers(name, st, plan or {})}
+        new = sorted({x.strip() for n in approver_names(spliced or "") if names is None or n in names
+                      for x in values.get(n, "").split(",") if x.strip() and x.strip().lower() not in stood})
+        return ["%s is not a standing approver and the agreed copy of the concept is missing, so the bound of the agreed "
+                "concept cannot be read — agree the concept again first" % ", ".join(new)] if new else []
     judged = set(approver_names(sp)) & (set(values) if names is None else set(names))
     return value_problems(sp, values, judged)
 
 
 def approver_value_names(name: str, st: dict, src: dict) -> List[str]:
     """The names an approver placeholder of the agreed concept resolves to with the values now."""
-    sp = agreed_spliced(name, st) or _spliced(src) or ""
+    sp = agreed_spliced(name, st)
+    if sp is None and not concept_pending(st):
+        sp = _spliced(src)  # the concept on disk is the agreed one
+    if sp is None:
+        return []  # no agreed view: no name comes in from the edited concept
     try:
         with open(src["values"], encoding="utf-8", newline="") as f:
             values, _ = plan_source.parse_values(f.read())
@@ -167,6 +182,8 @@ def prior_approvers(name: str, st: dict, plan: dict) -> List[str]:
     if isinstance(a.get("approvers"), list):
         return list(a["approvers"])
     old = agreed_plan(name, st)
+    if old is None and "concept" in (st.get("pending") or []) and a.get("by") and a["by"] != "the person":
+        return [a["by"]]  # no record, no copy and a concept edited since: who agreed it is the one name known to stand
     return list((old or plan).get("approvers") or [])
 
 
@@ -257,7 +274,7 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             return P._fail(why)
         new_values, _ = plan_source.parse_values(new_text)
         bad = bound_problems(spliced, new_values, names=set(assigned)) + agreed_bound_problems(
-            name, st, new_values, names=set(assigned))
+            name, st, new_values, set(assigned), plan, spliced)
         if bad:
             return P._fail("not set — " + "; ".join(bad))
         body, _ = plan_source.expand(spliced, dict(new_values, PLAN=name), builtin={"PLAN"})
@@ -269,7 +286,9 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             return P._fail("not set — Approvers: %s is not in playbook.people — only a listed person can be an approver"
                            % ", ".join(outside))
         by = P._person(cfg)
-        if st["agreed"] and set(assigned) & set(approver_names(spliced)):
+        agreed_sp = agreed_spliced(name, st)
+        blind = concept_pending(st) and agreed_sp is None  # no agreed view: whoever does not stand changes nothing
+        if st["agreed"] and (blind or set(assigned) & (set(approver_names(spliced)) | set(approver_names(agreed_sp or "")))):
             stood = prior_approvers(name, st, plan)
             cand = P.approvers(cfg, dict(plan, approvers=stood))
             if by == P.UNKNOWN or not by:

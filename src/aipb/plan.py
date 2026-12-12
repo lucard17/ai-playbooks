@@ -258,7 +258,7 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
             agreed_state = load(name)[3]
         except ValueError:
             agreed_state = None
-        out += plan_values.problems(src, name, agreed_state)
+        out += plan_values.problems(src, name, agreed_state, plan)
     return out
 
 

@@ -1025,3 +1025,115 @@ class Widening(World):
                 pb("set-value", NAME, "HOST=host-c")
         self.assertEqual(ours, [fd for fd in closed if fd in ours])
         self.assertEqual(len(ours), 1)
+
+
+class Crlf(World):
+    """A CRLF checkout: what is hashed and what is kept are the same text, so the agreed copy is usable."""
+
+    def setUp(self):
+        super().setUp()
+        for p in (self.concept, self.values, os.path.join(self.case, "README.md")):
+            with open(p, newline="") as f:
+                t = f.read()
+            with open(p, "w", newline="") as f:
+                f.write(t.replace("\r\n", "\n").replace("\n", "\r\n"))
+
+    def test_the_agreed_copy_matches_after_an_agreement(self):
+        self.agree()
+        st = self.st()
+        self.assertTrue(st["current"])
+        kept = ps.agreed_copy(NAME, st["agreed"]["sha"], st["agreed"]["files"])
+        self.assertIn("concept", kept)
+        self.assertIn("values", kept)
+
+    def test_show_names_the_value_that_changed(self):
+        self.agree()
+        self.assertEqual(pb("set-value", NAME, "HOST=host-c")[0], 0)
+        self.assertIn("values changed: HOST host-b→host-c", pb("show", NAME)[1])
+
+
+MISSING = ("copy present", "old record without a copy", "copy lost")
+
+
+class FailClosed(World):
+    """No agreed view is no reason to take a bound or a name from the edited concept."""
+
+    def setUp(self):
+        super().setUp()
+        self.config({"playbook": {"people": ["alice", "bob", "carol"]}}, user=True)
+
+    def state(self, how):
+        if how == "old record without a copy":
+            self.old_record("alice")
+        else:
+            self.agree("alice")
+            if how == "copy lost":
+                os.unlink(ps.path(NAME, "agreed.json"))
+
+    def refused_to_outsider(self, who):
+        out = self.agree(who)
+        self.assertNotIn("agreed %s @" % NAME, out)
+
+    def test_a_bound_widened_and_used_in_one_edit(self):
+        for how in MISSING:
+            with self.subTest(how=how):
+                self.tearDown()
+                self.setUp()
+                self.state(how)
+                self.edit_concept("APPROVER in (alice, bob)", "APPROVER in (alice, bob, carol)")
+                self.edit_values("APPROVER=alice", "APPROVER=carol")
+                self.assertEqual(pb("check", NAME)[0], 1)
+                self.agree("alice")
+                for rec in self.approvals():
+                    self.assertNotIn("carol", rec.get("approvers") or [])
+                self.refused_to_outsider("carol")
+
+    def test_set_value_of_an_approver_by_someone_who_does_not_stand(self):
+        for how in MISSING:
+            with self.subTest(how=how):
+                self.tearDown()
+                self.setUp()
+                self.state(how)
+                self.edit_concept("prepare the host", "prepare it")  # the concept is pending
+                self.owner("bob")
+                rc, _, err = pb("set-value", NAME, "APPROVER=bob")
+                self.assertEqual(rc, 1, err)
+                self.assertIn("APPROVER=alice", self.read(self.values))
+                self.refused_to_outsider("bob")
+
+    def test_the_approver_placeholder_removed_from_the_line(self):
+        for how in MISSING:
+            with self.subTest(how=how):
+                self.tearDown()
+                self.setUp()
+                self.state(how)
+                self.edit_concept("Approvers: ${APPROVER}", "Approvers: alice")
+                self.edit_concept("Goal: ${APP}", "Goal: ${APPROVER} moves ${APP}")
+                self.owner("bob")
+                rc, _, err = pb("set-value", NAME, "APPROVER=bob")
+                self.assertEqual(rc, 1, err)
+                self.assertIn("APPROVER=alice", self.read(self.values))
+                self.refused_to_outsider("bob")
+
+    def test_a_missing_copy_says_so(self):
+        self.state("copy lost")
+        self.edit_concept("APPROVER in (alice, bob)", "APPROVER in (alice, bob, carol)")
+        self.edit_values("APPROVER=alice", "APPROVER=carol")
+        self.assertIn("agreed copy", pb("check", NAME)[2])
+
+    def test_a_missing_copy_does_not_stop_a_values_change_inside_the_standing_set(self):
+        self.state("copy lost")
+        self.assertEqual(pb("set-value", NAME, "HOST=host-c")[0], 0)
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+
+
+class CrlfAttacks(FailClosed):
+    """The same table on a CRLF checkout."""
+
+    def setUp(self):
+        super().setUp()
+        for p in (self.concept, self.values, os.path.join(self.case, "README.md")):
+            with open(p, newline="") as f:
+                t = f.read()
+            with open(p, "w", newline="") as f:
+                f.write(t.replace("\r\n", "\n").replace("\n", "\r\n"))

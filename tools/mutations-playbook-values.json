@@ -277,14 +277,14 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "if st[\"agreed\"] and set(assigned) & set(approver_names(spliced)):",
-  "new": "if False:",
+  "old": "        if st[\"agreed\"] and (blind or",
+  "new": "        if False and (blind or",
   "why": "anyone changes the approver"
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "if st[\"agreed\"] and set(assigned) & set(approver_names(spliced)):",
-  "new": "if set(assigned) & set(approver_names(spliced)):",
+  "old": "        if st[\"agreed\"] and (blind or",
+  "new": "        if (blind or",
   "why": "before the first agreement the approver is already guarded by an agreement that is not there"
  },
  {
@@ -415,21 +415,21 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "        bad = bound_problems(spliced, new_values, names=set(assigned)) + agreed_bound_problems(\n            name, st, new_values, names=set(assigned))",
-  "new": "        bad = bound_problems(spliced, new_values, names=set(assigned))",
+  "old": "bound_problems(spliced, new_values, names=set(assigned)) + agreed_bound_problems(\n            name, st, new_values, set(assigned), plan, spliced)",
+  "new": "bound_problems(spliced, new_values, names=set(assigned))",
   "why": "set-value judges an approver by the edited concept's bound"
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "    return bound_problems(spliced, values) + agreed_bound_problems(name, st, values)",
+  "old": "    return bound_problems(spliced, values) + agreed_bound_problems(name, st, values, None, plan, spliced)",
   "new": "    return bound_problems(spliced, values)",
   "why": "check judges an approver by the edited concept's bound"
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "    sp = agreed_spliced(name, st)\n    if sp is None:\n        return []\n    judged",
-  "new": "    sp = _spliced({\"concept\": \"\"}) or \"\"\n    if sp is None:\n        return []\n    judged",
-  "why": "the agreed bound is not read"
+  "old": "    sp = agreed_spliced(name, st)\n    if sp is None:\n        stood",
+  "new": "    sp = None\n    if sp is None:\n        stood",
+  "why": "the agreed bound is not read (the fail-closed branch judges instead)"
  },
  {
   "file": "src/aipb/plan_values.py",
@@ -460,5 +460,47 @@
   "old": "    return [a for a in now if a.lower() in low] or stood",
   "new": "    return [a for a in now if a.lower() in low]",
   "why": "nobody allowed leaves no standing approver"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "t = text_of(git_bytes(f.read()))  # the bytes",
+  "new": "t = text_of(f.read())  # the bytes",
+  "why": "what is kept is not what is hashed (a CRLF checkout)"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "    if sp is None:\n        return []  # no agreed view: no name comes in from the edited concept",
+  "new": "    if sp is None:\n        sp = _spliced(src) or \"\"",
+  "why": "the edited concept names the approvers when no agreed view exists"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "blind = concept_pending(st) and agreed_sp is None",
+  "new": "blind = False",
+  "why": "anyone changes an approver while the agreed view is missing"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": " | set(approver_names(agreed_sp or \"\"))",
+  "new": "",
+  "why": "the gate reads only the edited concept's approver names"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        return [\"%s is not a standing approver and the agreed copy of the concept is missing, so the bound of the agreed \"\n                \"concept cannot be read — agree the concept again first\" % \", \".join(new)] if new else []",
+  "new": "        return []",
+  "why": "a missing agreed copy fails open"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "x.strip().lower() not in stood})",
+  "new": "True})",
+  "why": "a standing approver is refused without the copy"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "        return [a[\"by\"]]  # no record",
+  "new": "        return list(plan.get(\"approvers\") or [])  # no record",
+  "why": "without a record or a copy the edited plan's approvers stand"
  }
 ]

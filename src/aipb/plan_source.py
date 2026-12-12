@@ -504,10 +504,12 @@ def texts(src: dict) -> Dict[str, str]:
         if k.startswith(BYTE_KEYS):
             continue
         try:
-            with open(src[k], encoding="utf-8", newline="") as f:
-                out[k] = f.read()
-        except (OSError, ValueError):
-            pass
+            with open(src[k], "rb") as f:
+                t = text_of(git_bytes(f.read()))  # the bytes `files` hashes: what is kept is what was agreed
+        except OSError:
+            continue
+        if t is not None:
+            out[k] = t
     return out
 
 
