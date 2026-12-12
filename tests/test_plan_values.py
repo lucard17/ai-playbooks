@@ -832,6 +832,23 @@ class Third(World):
             self.assertEqual(pb("set-value", NAME, "HOST=host-c")[0], 0)
         self.assertIn(self.values + ".tmp~", [p for p, m in seen if m == 0o600])
 
+    def test_the_umask_does_not_cut_the_mode_of_the_temp_file(self):
+        os.chmod(self.values, 0o644)
+        old = os.umask(0o077)
+        try:
+            self.assertEqual(pb("set-value", NAME, "HOST=host-c")[0], 0)
+        finally:
+            os.umask(old)
+        self.assertEqual(os.stat(self.values).st_mode & 0o777, 0o644)
+
+    def test_both_parts_at_once_without_the_agreed_copy_keep_the_standing_approvers(self):
+        self.agree("alice")
+        os.unlink(ps.path(NAME, "agreed.json"))
+        self.edit_concept("Approvers: ${APPROVER}", "Approvers: ${APPROVER}, bob")
+        self.edit_values("HOST=host-b", "HOST=host-c")
+        self.assertIn("agreed %s @" % NAME, self.agree("alice"))
+        self.assertEqual(self.approvals()[-1]["approvers"], ["alice"])
+
     def test_the_temp_file_goes_on_any_interruption(self):
         from unittest import mock
         before = sorted(os.listdir(self.case))

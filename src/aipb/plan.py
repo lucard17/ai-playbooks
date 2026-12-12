@@ -1252,7 +1252,7 @@ def ask(cfg: dict, name: str) -> int:
             "steps": ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))]
                                                          if values else []) + steps,
             "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
-                      if st.get("agreed") and len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
+                      if len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
             "rollback": tr(cfg, "ask.rollback", name)}
     root = plan_handover.ensure_thread(cfg, name)
     if root and shown:  # the lines go into the thread before the card: the card's description takes no code
