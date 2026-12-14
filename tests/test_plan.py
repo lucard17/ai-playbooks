@@ -428,7 +428,10 @@ class Person(PlanWorld):
 
     def test_declined_in_the_chat(self):
         self.bridge(1)
-        self.assertEqual(pb("ask", "delivery")[0], 1)
+        ps.append("delivery", {"ev": "thread", "root": "t" * 26, "sha": ps.digest("delivery", ps.read("delivery")[0])})  # the card is asked
+        rc, _, err = pb("ask", "delivery")
+        self.assertEqual(rc, 1)
+        self.assertIn("not agreed (declined", err)  # the press, not a refusal before the card
         self.assertEqual(self.approvals(), [])
 
     def test_no_bridge(self):
