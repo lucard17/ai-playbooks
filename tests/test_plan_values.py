@@ -676,17 +676,17 @@ class Blocks(PlanWorld):
 
     def test_a_value_that_adds_or_removes_steps_names_them(self):
         self.as_("builder")
-        pb("start", "app-to-b", "preflight")
-        pb("done", "app-to-b", "preflight", "--proof", "ok")
+        pb("start", "app-to-b", "0100-preflight")
+        pb("done", "app-to-b", "0100-preflight", "--proof", "ok")
         rc, out, err = pb("set-value", "app-to-b", "GATEWAYS=gw-1 gw-2 gw-3")
         self.assertEqual(rc, 0, err)
-        self.assertEqual(out.split("steps changed: ")[1].split("\n")[0], "accept, gateway[gw-3]")  # accept waits for all of them
+        self.assertEqual(out.split("steps changed: ")[1].split("\n")[0], "0600-accept, 0500-gateway[gw-3]")  # accept waits for all of them
         rc, out, err = pb("set-value", "app-to-b", "GATEWAYS=gw-1")
         self.assertIn("gateway[gw-2]", out.split("steps changed:")[1])
         cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b", "cwd": self.project})
         st = cli.load("app-to-b")[3]
         self.assertTrue(st["current"])
-        self.assertEqual(st["marks"]["preflight"], "done")
+        self.assertEqual(st["marks"]["0100-preflight"], "done")
 
 
 from test_plan_shared_agree import Shared  # noqa: E402

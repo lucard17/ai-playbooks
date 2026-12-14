@@ -17,7 +17,8 @@ from typing import Dict, List, Optional, Tuple
 from . import ascii_re as re
 
 FENCE = re.compile(r"^```plan\s*$")
-ID = r"[a-z][a-z0-9-]*"
+ID = r"(?:[0-9]{4}-)?[a-z][a-z0-9-]*"   # what is read: `0100-compose`, and a plain `compose` of an older plan (check refuses it)
+NUMBERED = re.compile(r"^[0-9]{4}-[a-z][a-z0-9-]*$")
 STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
 IF = re.compile(r"^if\s+(%s)\s*:\s*(.+)$" % ID)
 FOR = re.compile(r"^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$")
@@ -243,6 +244,68 @@ def parse_steps(text: str) -> Tuple[Optional[dict], List[str]]:
     return {"steps": out["steps"], "noreturn": noreturn}, []
 
 
+def base_id(sid: str) -> str:
+    """The id of a step without its loop suffix: `0400-gateway[gw-1]` -> `0400-gateway`."""
+    return sid.split("[", 1)[0]
+
+
+CODE_SPAN = re.compile(r"`(?:[^`\n]|\n(?!\s*\n))*`")   # a span may run over lines, but not over a blank one
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
+
+
+def _bare(text: str, name: str) -> bool:
+    """Does `name` stand in the text as a whole word outside backticks (a code span)? A `/` before or after, a `.` before
+    or a `.` and a letter after make it part of a path or a URL, not a name."""
+    plain = CODE_SPAN.sub(" ", text)
+    return bool(re.search(r"(?<![A-Za-z0-9_./-])%s(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])" % re.escape(name), plain))
+
+
+def _proposal_text(text: str) -> str:
+    """The prose of the `## Proposal` section: its fenced code blocks (``` or ~~~) and HTML comments left out."""
+    lines = text.splitlines()
+    start = next((i for i, l in enumerate(lines) if re.match(r"^##\s+Proposal\s*$", l)), None)
+    out, code = [], False
+    for l in lines[start + 1:] if start is not None else []:
+        if re.match(r"^##\s", l) or FENCE.match(l):
+            break
+        if re.strip(l).startswith(("```", "~~~")):
+            code = not code
+        elif not code:
+            out.append(l)
+    return HTML_COMMENT.sub(" ", "\n".join(out))
+
+
+def bare_name_problems(text: str, plan: dict) -> List[str]:
+    """A step's name in the text (Proposal, require, do, ensure, rollback text,
+    an if's condition) is written in backticks: a bare one is an error."""
+    names = list(dict.fromkeys(base_id(s["num"]) for s in plan["steps"] if NUMBERED.match(base_id(s["num"]))))
+    out: List[str] = []
+    seen = set()
+
+    def scan(where: str, body: str) -> None:
+        for n in names:
+            if (where, n) not in seen and _bare(body, n):
+                seen.add((where, n))
+                out.append("%s: a bare step name %s in the text — write `%s`" % (where, n, n))
+
+    scan("proposal", _proposal_text(text))
+    for s in plan["steps"]:
+        where = "step %s" % base_id(s["num"])
+        for field, body in (("require", s.get("require")), ("do", s.get("do")),
+                            ("if" if s.get("kind") == "if" else "ensure", s.get("done")),
+                            ("else", s["if_not"].get("text") if s["if_not"].get("kind") == "rollback" else "")):
+            if body:
+                scan("%s (%s)" % (where, field), body)
+    return out
+
+
+def id_problems(plan: dict) -> List[str]:
+    """The id rule: every step id is nnnn-name (an old plan is still read, but not agreed or run as new)."""
+    return ["step %s: the id must be nnnn-name (four digits, a dash, a lowercase name: 0100-compose) — rename the steps "
+            "and agree the plan again" % x
+            for x in dict.fromkeys(base_id(s["num"]) for s in plan["steps"]) if not NUMBERED.match(x)]
+
+
 def proposal_problems(text: str) -> List[str]:
     """The `## Proposal` section with the five labels, each followed by text."""
     lines = text.splitlines()
@@ -265,7 +328,7 @@ def proposal_problems(text: str) -> List[str]:
 def check(plan: dict, people) -> List[str]:
     """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
-    out = []
+    out = id_problems(plan)
     steps = {s["num"]: s for s in plan["steps"]}
     used_rec = set()
     for s in plan["steps"]:

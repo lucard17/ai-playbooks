@@ -54,20 +54,20 @@ class Blocks(Prompt):
 
     def test_go_of_a_confirm_step(self):
         self.prompt("/playbook agree move")
-        out = self.prompt("/playbook agree move switch")
-        self.assertTrue(out.startswith("⚙️ /playbook agree: go for step switch of move"), out)
+        out = self.prompt("/playbook agree move 0400-switch")
+        self.assertTrue(out.startswith("⚙️ /playbook agree: go for step 0400-switch of move"), out)
 
     def test_a_persons_condition(self):
-        ps.write("move", RUN.replace("if carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n"
-                                     "  who:     builder", "if carried: is the window now?\n  who:     alice"))
+        ps.write("move", RUN.replace("if 0200-carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n"
+                                     "  who:     builder", "if 0200-carried: is the window now?\n  who:     alice"))
         self.prompt("/playbook agree move")
         self.as_("builder")
         from test_plan import pb
-        pb("start", "move", "preflight")
-        pb("done", "move", "preflight", "--proof", "left")
-        out = self.prompt("/playbook agree move carried no")
-        self.assertIn("carried decided no", out)
-        self.assertEqual(self.marks()["carry-opt"], "skip")
+        pb("start", "move", "0100-preflight")
+        pb("done", "move", "0100-preflight", "--proof", "left")
+        out = self.prompt("/playbook agree move 0200-carried no")
+        self.assertIn("0200-carried decided no", out)
+        self.assertEqual(self.marks()["0300-carry-opt"], "skip")
 
 
 if __name__ == "__main__":

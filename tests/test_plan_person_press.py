@@ -49,9 +49,9 @@ class PersonPress(PlanWorld):
         ps.write("lone", PERSON_IF)
         ps.append("lone", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("lone", PERSON_IF)})
         self.as_("builder")
-        pb("start", "lone", "pre"); pb("done", "lone", "pre", "--proof", "ls 0")
+        pb("start", "lone", "0100-pre"); pb("done", "lone", "0100-pre", "--proof", "ls 0")
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
-        rc, _, err = pb("ask", "lone", "carried")
+        rc, _, err = pb("ask", "lone", "0200-carried")
         self.assertEqual(rc, 0, err)
         self.assertIn("post --new-thread", self.sent())
         self.assertIn("--thread abcdefghijklmnopqrstuvwxyz --json", self.sent())
@@ -60,9 +60,9 @@ class PersonPress(PlanWorld):
         ps.write("lone", PERSON_IF)
         ps.append("lone", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("lone", PERSON_IF)})
         self.as_("builder")
-        pb("start", "lone", "pre"); pb("done", "lone", "pre", "--proof", "ls 0")
+        pb("start", "lone", "0100-pre"); pb("done", "lone", "0100-pre", "--proof", "ls 0")
         self.aimost(1)  # the thread cannot be posted
-        rc, _, err = pb("ask", "lone", "carried")
+        rc, _, err = pb("ask", "lone", "0200-carried")
         self.assertEqual(rc, 1)
         self.assertIn("cannot ask: no chat thread for the playbook", err)
         self.assertNotIn("confirm", self.sent())
@@ -186,7 +186,7 @@ class PersonPressCondition(PlanWorld):
         ps.write("ifs", PERSON_IF)
         ps.append("ifs", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("ifs", PERSON_IF)})
         self.as_("builder")
-        pb("start", "ifs", "pre"); pb("done", "ifs", "pre", "--proof", "ls 0")
+        pb("start", "ifs", "0100-pre"); pb("done", "ifs", "0100-pre", "--proof", "ls 0")
         ps.append("ifs", {"ev": "thread", "root": ROOT, "sha": ps.digest("ifs", PERSON_IF)})
 
     def decided(self):
@@ -194,7 +194,7 @@ class PersonPressCondition(PlanWorld):
 
     def test_the_right_presser_decides(self):
         self.aimost(1, confirm_json={"id": "c1", "by": "alice"})
-        rc, _, err = pb("ask", "ifs", "carried")
+        rc, _, err = pb("ask", "ifs", "0200-carried")
         self.assertEqual(rc, 0, err)
         rec = self.decided()
         self.assertEqual((len(rec), rec[0]["value"], rec[0]["by"], rec[0]["via"]), (1, "no", "alice", "chat"))
@@ -202,21 +202,21 @@ class PersonPressCondition(PlanWorld):
 
     def test_the_wrong_presser_decides_nothing(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "bob"})
-        rc, _, err = pb("ask", "ifs", "carried")
+        rc, _, err = pb("ask", "ifs", "0200-carried")
         self.assertEqual(rc, 1)
         self.assertIn("bob", err)
         self.assertEqual(self.decided(), [])
 
     def test_an_unknown_presser_with_two_people_decides_nothing(self):
         self.aimost(0, no_json_flag=True)
-        rc, _, err = pb("ask", "ifs", "carried")
+        rc, _, err = pb("ask", "ifs", "0200-carried")
         self.assertEqual(rc, 1)
         self.assertIn("update ai-most", err)
         self.assertEqual(self.decided(), [])
 
     def test_a_no_of_an_unknown_presser_decides_nothing_either(self):
         self.aimost(1, no_json_flag=True)
-        rc, _, err = pb("ask", "ifs", "carried")
+        rc, _, err = pb("ask", "ifs", "0200-carried")
         self.assertEqual(rc, 1)
         self.assertIn("update ai-most", err)
         self.assertEqual(self.decided(), [])
@@ -253,7 +253,7 @@ Curator: builder
 **Rollback.** None.
 
 ```plan
-step first confirm
+step 0100-first confirm
   who:     builder
   do       make ship
   ensure   `make check` exits 0
@@ -278,19 +278,19 @@ class GoCardInTheThread(PlanWorld):
 
     def test_the_go_card_goes_into_the_plans_thread_to_the_approvers(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
-        rc, out, err = pb("start", "gated", "first")
+        rc, out, err = pb("start", "gated", "0100-first")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("--to alice,bob --thread %s --json" % ROOT, self.sent())
         self.assertEqual([r["by"] for r in self.goes()], ["alice"])
 
     def test_a_press_of_someone_who_may_not_approve_is_not_the_go(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "mallory"})
-        self.assertEqual(pb("start", "gated", "first")[0], 1)
+        self.assertEqual(pb("start", "gated", "0100-first")[0], 1)
         self.assertEqual(self.goes(), [])
 
     def test_a_wrong_press_burns_the_card_and_a_fresh_one_goes_up_for_the_approvers(self):
         self.aimost(0, confirm_seq=[{"id": "c1", "by": "mallory"}, {"id": "c2", "by": "bob"}])
-        rc, out, err = pb("start", "gated", "first")
+        rc, out, err = pb("start", "gated", "0100-first")
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.sent().count("confirm --spec -"), 2)
         self.assertEqual([r["by"] for r in self.goes()], ["bob"])

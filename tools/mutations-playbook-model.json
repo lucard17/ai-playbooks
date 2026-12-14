@@ -172,5 +172,149 @@
   "old": "approvers = list(dict.fromkeys(re.strip(x) for x in m.group(1).split(\",\") if re.strip(x)))",
   "new": "approvers = list(dict.fromkeys(x.strip() for x in m.group(1).split(\",\") if x.strip()))",
   "why": "the Approvers line is read with Unicode white space, the plugin reads it as ASCII"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "ID = r\"(?:[0-9]{4}-)?[a-z][a-z0-9-]*\"",
+  "new": "ID = r\"[a-z][a-z0-9-]*\"",
+  "why": "a numbered id is not a statement"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    return [\"step %s: the id must be nnnn-name (four digits, a dash, a lowercase name: 0100-compose) — rename the steps \"\n            \"and agree the plan again\" % x\n            for x in dict.fromkeys(base_id(s[\"num\"]) for s in plan[\"steps\"]) if not NUMBERED.match(x)]",
+  "new": "    return []",
+  "why": "a plain step id passes check"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "(\\d+|(?:[0-9]{4}-)?[a-z][a-z0-9-]*(?:\\[",
+  "new": "(\\d+|[a-z][a-z0-9-]*(?:\\[",
+  "why": "the agree command does not take a numbered step"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    plain = CODE_SPAN.sub(\" \", text)",
+  "new": "    plain = text",
+  "why": "a name in backticks is called bare"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "(?<![A-Za-z0-9_./-])%s(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9])",
+  "new": "%s",
+  "why": "a bare name is found inside another word"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    scan(\"proposal\", _proposal_text(text))",
+  "new": "    pass",
+  "why": "the Proposal is not scanned for bare names"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "(\"require\", s.get(\"require\")), (\"do\", s.get(\"do\")),\n",
+  "new": "(\"do\", s.get(\"do\")),\n",
+  "why": "require and ensure are not scanned for bare names"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "if s[\"if_not\"].get(\"kind\") == \"rollback\" else \"\")):",
+  "new": "if False else \"\")):",
+  "why": "the rollback text is not scanned for bare names"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if re.strip(l).startswith((\"```\", \"~~~\")):\n            code = not code",
+  "new": "        if False:\n            code = not code",
+  "why": "a fenced code block in the Proposal is scanned as prose"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if bare:\n            plan[\"bare\"]",
+  "new": "        if False:\n            plan[\"bare\"]",
+  "why": "bare names are found but not kept"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        out += plan.get(\"bare\") or []",
+  "new": "        pass",
+  "why": "bare names are found but not reported"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "names = list(dict.fromkeys(base_id(s[\"num\"]) for",
+  "new": "names = list(dict.fromkeys(s[\"num\"] for",
+  "why": "a loop step name without its [..] is not looked for"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "if (where, n) not in seen and _bare(body, n):",
+  "new": "if _bare(body, n):",
+  "why": "one bare name in a loop body is told once per iteration"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    for l in lines[start + 1:] if start is not None else []:\n        if re.match(r\"^##\\s\", l) or FENCE.match(l):",
+  "new": "    for l in lines[start + 1:] if start is not None else []:\n        if FENCE.match(l):",
+  "why": "the proposal runs on into the next section"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    for l in lines[start + 1:] if start is not None else []:\n        if re.match(r\"^##\\s\", l) or FENCE.match(l):",
+  "new": "    for l in lines[start + 1:] if start is not None else []:\n        if re.match(r\"^##\\s\", l):",
+  "why": "the proposal runs on after the plan block"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        where = \"step %s\" % base_id(s[\"num\"])\n",
+  "new": "        where = \"step %s\" % s[\"num\"]\n",
+  "why": "a loop step is named with its suffix in the message"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "(?<![A-Za-z0-9_./-])",
+  "new": "(?<![A-Za-z0-9_-])",
+  "why": "a path before the name is called bare"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9])",
+  "new": "(?![A-Za-z0-9_-])",
+  "why": "a path after the name is called bare"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9])\"",
+  "new": "(?![A-Za-z0-9_/.-])\"",
+  "why": "a name at the end of a sentence is not found"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "startswith((\"```\", \"~~~\"))",
+  "new": "startswith(\"```\")",
+  "why": "a ~~~ fence of the proposal is prose"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "return HTML_COMMENT.sub(\" \", \"\\n\".join(out))",
+  "new": "return \"\\n\".join(out)",
+  "why": "a comment of the proposal is prose"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "r\"`(?:[^`\\n]|\\n(?!\\s*\\n))*`\"",
+  "new": "r\"`[^`\\n]*`\"",
+  "why": "a code span over two lines is bare"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "r\"`(?:[^`\\n]|\\n(?!\\s*\\n))*`\"",
+  "new": "r\"`[^`]*`\"",
+  "why": "a code span runs over a blank line"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "(\"if\" if s.get(\"kind\") == \"if\" else \"ensure\", s.get(\"done\"))",
+  "new": "(\"ensure\", s.get(\"done\"))",
+  "why": "the if condition is signed as an ensure"
  }
 ]

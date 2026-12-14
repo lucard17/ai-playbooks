@@ -214,6 +214,14 @@ def position_problems(text: str) -> List[str]:
     return out
 
 
+def id_problems(spliced: str) -> List[str]:
+    """The id rule for a concept: every run of it is checked as a new playbook, so a concept that breaks it is refused here."""
+    plan, _ = plan_format.parse(spliced)
+    if plan is None or plan.get("format") != "blocks":
+        return []
+    return plan_blocks.id_problems(plan) + (plan.get("bare") or [])
+
+
 def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "") -> List[str]:
     """What keeps a concept with `autorun:` from being agreed to run on its own. [] for a concept without the block."""
     from . import plan as plan_cli
@@ -242,6 +250,7 @@ def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "") -> List[
                 out.append("value ${%s} is not bounded — name it in autorun values: (NAME in (a, b) | NAME matches /re/ | "
                            "NAME any)" % n)
     out += position_problems(spliced)
+    out += id_problems(spliced)
     return out
 
 

@@ -1496,5 +1496,265 @@
    "step preflight: no ensure"
   ],
   "plan": null
+ },
+ {
+  "name": "blocks-numbered-ids",
+  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before `0400-switch` nothing changed; it has its own rollback.\n\n```plan\nstep 0100-preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif 0200-carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   0100-preflight\n  then\n    step 0300-carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep 0400-switch confirm   # the person picks the minute\n  who:     ops\n  after:   0100-preflight, 0300-carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run 0800-switch-back\n\nfor gw in gw-1, gw-2:\n  step 0500-gateway\n    who:     ops\n    after:   0400-switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn 0600-accept\nstep 0600-accept\n  who:     ops\n  after:   0500-gateway\n  ensure   `verify after` shows 0 red lines\n  else     run 0900-move-back\n\nstep 0700-report\n  who:     ops-curator\n  after:   0600-accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery 0800-switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery 0900-move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "move the app from host-a to host-b",
+   "goal": "the app runs on host-b; nothing points to 203.0.113.1",
+   "curator": "ops-curator",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-preflight",
+     "who": "ops",
+     "within": "10m",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "what": "0100-preflight: mover verify",
+     "done": "`mover verify` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "host-b is up; the app's containers there are stopped",
+     "do": "mover verify\nhost-verify before",
+     "after": []
+    },
+    {
+     "num": "0200-carried",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 22,
+     "group": "",
+     "what": "if 0200-carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "done": "`ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "kind": "if",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "0100-preflight"
+     ]
+    },
+    {
+     "num": "0300-carry-opt",
+     "who": "ops",
+     "within": "",
+     "branch": [
+      "0200-carried",
+      "then"
+     ],
+     "line": 26,
+     "group": "",
+     "what": "0300-carry-opt: rsync /opt/app from host-a to host-b",
+     "done": "`diff -r` of the two trees is empty",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "rsync /opt/app from host-a to host-b",
+     "after": [
+      "0200-carried"
+     ]
+    },
+    {
+     "num": "0400-switch",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 32,
+     "group": "",
+     "what": "0400-switch: mover go",
+     "done": "`mover check` exits 0; 203.0.113.1 in the proxy config — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "0800-switch-back"
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "mover go",
+     "after": [
+      "0100-preflight",
+      "0300-carry-opt"
+     ]
+    },
+    {
+     "num": "0500-gateway[gw-1]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "0500-gateway[gw-1]: on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-1 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "0400-switch"
+     ]
+    },
+    {
+     "num": "0500-gateway[gw-2]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "0500-gateway[gw-2]: on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-2 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "0400-switch"
+     ]
+    },
+    {
+     "num": "0600-accept",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 48,
+     "group": "",
+     "what": "0600-accept",
+     "done": "`verify after` shows 0 red lines",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "0900-move-back"
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "0500-gateway[gw-1]",
+      "0500-gateway[gw-2]"
+     ]
+    },
+    {
+     "num": "0700-report",
+     "who": "ops-curator",
+     "within": "",
+     "branch": null,
+     "line": 54,
+     "group": "",
+     "what": "0700-report",
+     "done": "a link to the post https://chat.example/p/1",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "0600-accept"
+     ]
+    },
+    {
+     "num": "0800-switch-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 60,
+     "group": "",
+     "what": "0800-switch-back: mover rollback",
+     "done": "the app answers 200 on host-a",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "mover rollback",
+     "after": []
+    },
+    {
+     "num": "0900-move-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 66,
+     "group": "",
+     "what": "0900-move-back: the same move from host-b to host-a",
+     "done": "`verify` on host-a exits 0",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "the same move from host-b to host-a",
+     "after": []
+    }
+   ],
+   "noreturn": [
+    "0600-accept"
+   ],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0100-preflight": "c169b15886123ef3201bc759b3db775473d9ce29a2a9782d58dac81a07da4156",
+   "0200-carried": "160ccb7e70278e2914025dbff53a47623b3623ea0aea0dfc4589711514164504",
+   "0300-carry-opt": "0c0f3ae368c2a93fa6fe6f35e3f48c5e347ef6ff52d4535111ca8b8d535dfd74",
+   "0400-switch": "8e3ed057716a80d75daddaa3d8c8ad59f3caaebc48cc76559d9e7eb2443f91af",
+   "0500-gateway[gw-1]": "7aa68a7d0e9865f95f013e44514c31f468cb58e83f5e1f654a79a953d467f72a",
+   "0500-gateway[gw-2]": "1b830d6a25cc35adece5f8e032224ad920bf27d5e2148e5934f538d328c26e10",
+   "0600-accept": "f58010d6ac229d0f7bcef05ab32f532757b5aa71a2abef4d4bc270d777a653f1",
+   "0700-report": "8b792d5d7bed5fd888ba36200b6bcf6bc30aa85dce80b2bf9eb0caa495822de0",
+   "0800-switch-back": "18d80f27e26385ee0d1f6b444fec05115703040a900035c8700289461508c368",
+   "0900-move-back": "7de3af2637a74f66fee2cf31cb32cc3ae33926c8c346264119540fd9a9711298"
+  }
  }
 ]

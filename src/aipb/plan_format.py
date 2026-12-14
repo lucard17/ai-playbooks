@@ -83,9 +83,13 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         errors += berr
         if errors:
             return None, errors
-        return {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes, "format": "blocks",
-                "steps": body["steps"], "noreturn": body["noreturn"],
-                "proposal": plan_blocks.proposal_problems(text)}, []
+        plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes,
+                "format": "blocks", "steps": body["steps"], "noreturn": body["noreturn"],
+                "proposal": plan_blocks.proposal_problems(text)}
+        bare = plan_blocks.bare_name_problems(text, plan)
+        if bare:
+            plan["bare"] = bare  # absent when there is none — the Go parser's vectors stay as they were
+        return plan, []
     head = None
     for i, l in enumerate(lines):
         cells = _cells(l) if re.strip(l).startswith("|") else []
@@ -232,5 +236,6 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
     if plan.get("format") == "blocks":
         from . import plan_blocks
         out += plan.get("proposal") or []
+        out += plan.get("bare") or []
         out += plan_blocks.check(plan, people)
     return out

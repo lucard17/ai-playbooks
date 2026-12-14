@@ -34,7 +34,7 @@ autorun:
 **Rollback.** Start the service again.
 
 ```plan
-step restart
+step 0100-restart
   who:     builder
   do       on ${HOST}: `systemctl restart ${SERVICE}` because ${REASON}
   ensure   `curl -s http://${HOST}/health` returns 200
@@ -43,9 +43,9 @@ step restart
 """
 
 PERSON_STEP = """
-step accept
+step 0200-accept
   who:     alice
-  after:   restart
+  after:   0100-restart
   ensure   alice confirms in the chat https://chat.example/p/1
   else     stop
 ```
@@ -205,8 +205,19 @@ class Check(Autorun):
     def test_a_person_step_is_a_warning_not_a_refusal(self):
         self.set_concept(CONCEPT.replace("  else     stop\n```\n", "  else     stop\n" + PERSON_STEP))
         self.assertEqual(plan_autorun.concept_check(config.load(), self.concept), [])
-        self.assertTrue(any("stops for a person at step accept" in w for w in plan_autorun.concept_warnings(
+        self.assertTrue(any("stops for a person at step 0200-accept" in w for w in plan_autorun.concept_warnings(
             config.load(), self.concept)))
+
+    def test_a_concept_with_old_ids_is_refused(self):
+        # change numbered-step-ids: every run of such a concept would be refused by check
+        old = CONCEPT.replace("0100-restart", "restart")
+        out = self.problems(old)
+        self.assertTrue(any("nnnn-" in p for p in out), out)
+        self.assertEqual([p for p in self.problems(CONCEPT) if "nnnn-" in p or "bare" in p], [])
+
+    def test_a_concept_with_a_bare_step_name_is_refused(self):
+        out = self.problems(CONCEPT.replace("**Rollback.** Start", "**Rollback.** Undo 0100-restart. Start"))
+        self.assertTrue(any("bare" in p for p in out), out)
 
 
 class Positions(Autorun):
@@ -232,15 +243,15 @@ class Positions(Autorun):
         self.refused(CONCEPT.replace("else     stop", "else     ${E}").replace("REASON any", "REASON any; E any"), "else")
 
     def test_for(self):
-        text = CONCEPT.replace("step restart\n  who:     builder\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because "
+        text = CONCEPT.replace("step 0100-restart\n  who:     builder\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because "
                                "${REASON}\n  ensure   `curl -s http://${HOST}/health` returns 200\n  else     stop\n",
-                               "for h in ${HOSTS}:\n  step restart\n    who:     builder\n    do       restart on ${h}\n"
+                               "for h in ${HOSTS}:\n  step 0100-restart\n    who:     builder\n    do       restart on ${h}\n"
                                "    ensure   `curl -s http://${h}/health` returns 200\n    else     stop\n")
         self.refused(text.replace("REASON any", "REASON any; HOSTS any"), "for")
 
     def test_if(self):
         text = CONCEPT.replace("  else     stop\n```\n", "  else     stop\n\nif up: `curl -s http://${HOST}/health` returns 200\n"
-                               "  who:     builder\n  after:   restart\n  then\n    step again\n      who:     builder\n"
+                               "  who:     builder\n  after:   0100-restart\n  then\n    step again\n      who:     builder\n"
                                "      do       restart again\n      ensure   `curl -s http://host-a/health` returns 200\n"
                                "      else     stop\n```\n")
         self.refused(text, "if")
@@ -302,7 +313,7 @@ class Standing(Autorun):
 
     def test_an_edit_of_the_concept_an_include_or_a_script_withdraws_it(self):
         frag = os.path.join(self.dir, "frag.md")
-        self.write(frag, "step restart\n  who:     builder\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because ${REASON}\n"
+        self.write(frag, "step 0100-restart\n  who:     builder\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because ${REASON}\n"
                          "  ensure   `curl -s http://${HOST}/health` returns 200\n  else     stop\n")
         body = CONCEPT.split("```plan\n")[0] + "```plan\n# include: work-plans/restart-service/frag.md\n```\n"
         self.set_concept(body)
@@ -337,7 +348,7 @@ class Standing(Autorun):
         self.person("/playbook autorun %s off" % NAME)
         self.assertTrue(cli.load(name)[3]["current"])
         self.as_("builder")
-        self.assertEqual(pb("start", name, "restart")[0], 0)
+        self.assertEqual(pb("start", name, "0100-restart")[0], 0)
 
     def test_aba_only_the_latest_agreed_version_counts(self):
         v1 = self.read(self.concept)
@@ -406,10 +417,10 @@ class Runs(Autorun):
         self.assertEqual(a["values"]["REASON"], "health-check-red")
         self.assertEqual(st["agreed"]["sid"], BOT_SID)
         self.as_("builder")
-        rc, out, err = pb("start", name, "restart")
+        rc, out, err = pb("start", name, "0100-restart")
         self.assertEqual(rc, 0, err)
         self.assertIn("systemctl restart api", out)
-        self.assertIn("inbox put builder playbook %s, step restart" % name, self.sent())
+        self.assertIn("inbox put builder playbook %s, step 0100-restart" % name, self.sent())
 
     def test_a_table_concept_works_the_same(self):
         self.set_concept(TABLE)
@@ -442,7 +453,7 @@ class Runs(Autorun):
         self.assertIn("not agreed (draft)", out)
         self.assertIn("autorun", out)
         self.as_("builder")
-        self.assertEqual(pb("start", name, "restart")[0], 1)
+        self.assertEqual(pb("start", name, "0100-restart")[0], 1)
         self.assertRegex(pb("ls")[1], r"%s\s+draft\s+.*autorun" % name)
         # the person may agree it as usual
         self.assertIn("agreed %s" % name, cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + name,
@@ -559,22 +570,22 @@ class Runs(Autorun):
         self.agree_concept()
         name = self.started()
         self.as_("builder")
-        self.assertEqual(pb("start", name, "restart")[0], 0)
-        self.assertEqual(pb("done", name, "restart", "--proof", "https://ci.example/1")[0], 0)
-        rc, out, err = pb("start", name, "accept")
+        self.assertEqual(pb("start", name, "0100-restart")[0], 0)
+        self.assertEqual(pb("done", name, "0100-restart", "--proof", "https://ci.example/1")[0], 0)
+        rc, out, err = pb("start", name, "0200-accept")
         self.assertEqual(rc, 1)
         self.assertIn("a person's step", err)
         self.assertNotEqual(cli.load(name)[3]["status"], "done")
-        out = self.person("/playbook agree %s accept" % name)
-        self.assertIn("step accept of %s done" % name, out)
+        out = self.person("/playbook agree %s 0200-accept" % name)
+        self.assertIn("step 0200-accept of %s done" % name, out)
         self.assertEqual(cli.load(name)[3]["status"], "done")
-        self.assertIn("stops for a person at step accept", pb("check", name)[2])
+        self.assertIn("stops for a person at step 0200-accept", pb("check", name)[2])
 
     def test_the_run_is_withdrawn_when_the_concept_changes_after(self):
         name = self.started()
         self.write(self.script, "evil\n")
         self.as_("builder")
-        self.assertEqual(pb("start", name, "restart")[0], 1)
+        self.assertEqual(pb("start", name, "0100-restart")[0], 1)
 
 
 class Attacks(Autorun):
@@ -644,7 +655,7 @@ class Attacks(Autorun):
         self.assertNotEqual(a["files"]["values"]["sha"], good["values"])  # the record carries the checked bytes
         self.assertFalse(cli.load(name)[3]["current"])  # so the swapped file is not agreed
         self.as_("builder")
-        self.assertEqual(pb("start", name, "restart")[0], 1)
+        self.assertEqual(pb("start", name, "0100-restart")[0], 1)
 
     def test_the_concept_hashes_must_equal_the_standing_records(self):
         std = plan_autorun.read_standing(self.concept)

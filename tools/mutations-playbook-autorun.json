@@ -121,8 +121,8 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "    out += position_problems(spliced)\n    return out",
-  "new": "    return out",
+  "old": "    out += position_problems(spliced)\n    out += id_problems(spliced)\n",
+  "new": "    out += id_problems(spliced)\n",
   "why": "positions: placeholders may stand anywhere"
  },
  {
@@ -448,5 +448,11 @@
   "old": "    if got is None or any(n not in got for n in names):\n        return \"\", True",
   "new": "    if got is None:\n        return \"\", True",
   "why": "resumed role: one name the answer does not cover is taken as no role"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    out += id_problems(spliced)\n",
+  "new": "",
+  "why": "a concept with old ids or a bare step name is accepted for autorun"
  }
 ]
