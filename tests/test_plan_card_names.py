@@ -185,6 +185,43 @@ class Cards(PlanWorld):
         self.assertIsNone(rules.commandish(text))
         self.assertIn("deployer", text)
 
+    def test_the_wake_warning_on_the_agreement_card_is_short_and_the_command_is_in_the_thread(self):
+        ps.write("cards", PLAN + "\n")
+        known = {"builder": {"inbox": True, "in_registry": True, "relaunch": "warn", "adapter": "claude",
+                             "has_resume_session": True, "wakes_closed": False}}
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"}, known=known)
+        pb("ask", "cards")
+        card = [b for k, b in self.bodies() if k == "confirm"][-1]
+        self.assertEqual(rules.check(card), [])
+        self.assertIn("builder will not be woken when closed (the command is in the post above)", card["why"])
+        self.assertIn("aimost wake add builder --relaunch on", self.sent().split("confirm --spec")[0])
+
+    def test_a_command_line_goes_aside_when_there_is_a_thread(self):
+        from aipb import plan
+        spec = {"do": "d", "why": "w", "steps": ["a plain line", "restart with --force now"], "keeps": "k", "rollback": "r"}
+        self.aimost(0)
+        from aipb import config
+        out = plan._commands_aside(config.load(), "cards", ROOT, spec)
+        self.assertEqual(out["steps"], ["a plain line", tr(None, "fit.commands")])
+        self.assertIn("restart with --force now", self.sent())
+        self.assertIn("post --thread " + ROOT, self.sent())
+
+    def test_a_start_of_a_command_alone_is_no_meaning(self):
+        self.assertEqual(plan_cards.short("do abc --flag", None), tr(None, "fit.commands"))
+        self.assertEqual(plan_cards.short("prepare the host --flag", None), "prepare the host")
+
+    def test_a_reminder_names_the_step_once_in_backticks(self):
+        from aipb import config, plan as cli
+        plan_ = cli.load("cards")[1]
+        text = plan_cards._text(config.load(), "cards", "step:0200-signoff", {"to": ["alice"], "asked": 0}, plan_, 7200)
+        self.assertIn("step `0200-signoff` «", text)
+        self.assertEqual(text.count("0200-signoff"), 1)
+
+    def test_the_notice_to_the_actor_names_the_step_once_in_backticks(self):
+        self.aimost(0)
+        pb("watch")
+        self.assertIn("step `0100-preflight` «mover verify»", self.sent())
+
     def test_a_reminder_and_a_notice_name_the_step_once_in_backticks(self):
         s = {"num": "0100-x", "what": "0100-x: do this", "who": "a", "done": "ok", "if_not": {}}
         text = tr(None, "remind.step", "p", plan_cards.name_of(s), plan_cards.words(s), "alice", 3)

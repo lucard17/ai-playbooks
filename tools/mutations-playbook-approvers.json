@@ -523,8 +523,8 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "tr(cfg, \"n.go\", name, plan_cards.name(s), plan_cards.words(s), name, n)",
-  "new": "tr(cfg, \"n.go\", name, n, s[\"what\"], name, n)",
+  "old": "tr(cfg, \"n.step_actor\", name, plan_cards.name(s), plan_cards.words(s), name, n, s[\"done\"])",
+  "new": "tr(cfg, \"n.step_actor\", name, n, s[\"what\"], name, n, s[\"done\"])",
   "why": "a notice names the step twice and without code marks"
  },
  {
