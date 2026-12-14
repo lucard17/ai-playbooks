@@ -285,7 +285,6 @@ A block plan SHALL have a `## Proposal` with Why, What changes, What does not ch
 - **WHEN** a block plan has `step 0400-switch confirm` with `who: ops`, `after: 0100-preflight`, an `ensure` and `else run 0800-switch-back`
 - **THEN** `check` accepts it; `show` lists `0400-switch` (ops, after 0100-preflight, Confirm, else → 0800-switch-back)
 Test: `tests/test_plan_numbered_ids.py` (Ids)
-NEW
 
 #### Scenario: a step without a result
 - **WHEN** a step has no `ensure`, or its `ensure` has no number, link, `command` or state word
