@@ -17,8 +17,8 @@ from typing import Dict, List, Optional, Tuple
 from . import ascii_re as re
 
 FENCE = re.compile(r"^```plan\s*$")
-ID = r"(?:[0-9]{4}-)?[a-z][a-z0-9-]*"   # what is read: `0100-compose`, and a plain `compose` of an older plan (check refuses it)
-NUMBERED = re.compile(r"^[0-9]{4}-[a-z][a-z0-9-]*$")
+ID = r"(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*"   # what is read: `0100-compose`, and a plain `compose` of an older plan (check refuses it)
+NUMBERED = re.compile(r"^[0-9]{4}(?:\.[0-9]{4})*-[a-z][a-z0-9-]*$")  # `0300-roll`, or nested: `0300.0100-compose`
 STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
 IF = re.compile(r"^if\s+(%s)\s*:\s*(.+)$" % ID)
 FOR = re.compile(r"^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$")

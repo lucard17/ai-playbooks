@@ -1054,7 +1054,7 @@ def _main(argv: list, cfg: dict) -> int:
 # the person ---------------------------------------------------------------------------------------------------------
 
 PROMPT = re.compile(r"^\s*/(?:(?P<plug>ai-playbooks:)?(?P<cmd>playbook\s+agree)\s+"
-                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|(?:[0-9]{4}-)?[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
+                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
 AUTORUN = re.compile(r"^\s*/(?P<plug>ai-playbooks:)?playbook\s+autorun\s+([^\s]+)(?:\s+(off))?\s*$")
 PREFIX_AUTORUN = "⚙️ /playbook autorun: "
 PREFIX = "⚙️ /playbook agree: "
