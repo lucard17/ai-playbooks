@@ -472,5 +472,65 @@
   "old": "        bridge.post(cfg, tr(cfg, \"card.commands\", name, \"\\n\".join(raw)), thread=root)\n    return dict(spec, steps=lines)",
   "new": "        pass\n    return dict(spec, steps=lines)",
   "why": "the commands are cut from the card and posted nowhere"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    line = _SENTENCE.split(line, 1)[0].rstrip(\".,:;— \")",
+  "new": "    line = line.rstrip(\".,:;— \")",
+  "why": "a card line is a whole paragraph, not the first sentence"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    line = re.sub(r\"[`\\\"«»]\", \"\", \" \".join(line.split()))",
+  "new": "    line = \" \".join(line.split())",
+  "why": "back-ticks and quotes stay in a card line"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        if len(line) < 12 or commandish(line):",
+  "new": "        if False:",
+  "why": "a command is shown on the card where only its start is a meaning"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return _cut(line, limit) if line else tr(cfg, \"fit.commands\")",
+  "new": "    return line",
+  "why": "a card line is not cut to its limit"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return any(len(t) > SHORT or \"\\n\" in t.strip() or commandish(t) for t in texts if t) ",
+  "new": "    return False",
+  "why": "the whole step text is not posted for a long step"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        bridge.post(cfg, tr(cfg, \"card.full\", name, i, len(pieces), x), thread=root)",
+  "new": "        pass",
+  "why": "the whole text of the steps is posted nowhere"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if root:  # the whole text of every step, and the commands, go into the thread",
+  "new": "    if False:  # the whole text of every step, and the commands, go into the thread",
+  "why": "the agreement card is asked without the steps in the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    headsup = ([tr(cfg, \"ask.unwoken\", \", \".join(unwoken))] if unwoken else []) + notes",
+  "new": "    headsup = notes",
+  "why": "the wake warning is missing from the agreement card"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "tr(cfg, \"n.go\", name, plan_cards.name(s), plan_cards.words(s), name, n)",
+  "new": "tr(cfg, \"n.go\", name, n, s[\"what\"], name, n)",
+  "why": "a notice names the step twice and without code marks"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "tr(cfg, \"remind.step\", name, name_of(s), words(s), who or s[\"who\"], hours)",
+  "new": "tr(cfg, \"remind.step\", name, s[\"num\"], s[\"what\"], who or s[\"who\"], hours)",
+  "why": "a reminder names the step twice and without code marks"
  }
 ]

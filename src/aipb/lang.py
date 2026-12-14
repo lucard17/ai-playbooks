@@ -35,7 +35,7 @@ T = {
                       "ru": "плейбук %s — что карточка ниже говорит командами, как написано:\n```\n%s\n```"},
     # --- the agreement card (plan.ask) ---
     "ask.do": {"en": "agree to playbook %s @%s: %s", "ru": "Согласовать плейбук %s @%s: %s"},
-    "ask.step": {"en": "%s %s — %s", "ru": "%s %s — %s"},
+    "ask.step": {"en": "%s %s — %s", "ru": "%s %s — за %s"},
     "ask.unwoken": {"en": "%s will not be woken when closed (the command is in the post above)",
                     "ru": "%s не проснётся, если закрыт (команда — в сообщении выше)"},
     "card.full": {"en": "playbook %s — the steps in full, as written (%d of %d):\n```\n%s\n```",

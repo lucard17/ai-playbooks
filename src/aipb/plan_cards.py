@@ -474,7 +474,7 @@ _LEADS = re.compile(r"(?:" + _EXE + r"|(?:[\w./~-]*/)?bin/[\w.-]+)(?=[ \t]+[^\s`
 
 
 _URL = re.compile(r"https?://\S+")
-STEP_ID = r"[0-9]{4}(?:\.[0-9]{4})*-[a-z][a-z0-9-]*(?:\[[^\]\s`]*\])?"
+STEP_ID = r"[0-9]{4}-[a-z][a-z0-9-]*(?:\[[^\]\s`]*\])?"
 _ID_CODE = re.compile(r"`(%s)`" % STEP_ID)  # a numbered step's name in code: the one back-tick ai-most leaves alone
 _CHAIN = re.compile(r"&&")
 _ANY_FLAG = re.compile(r"(?<![\w/.-])(--[a-z][\w-]+|-[a-zA-Z])(?=[\s`=]|$)")
