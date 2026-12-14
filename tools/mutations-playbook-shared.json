@@ -337,8 +337,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "(-{1,2})(?=[a-zA-Z])",
-  "new": "(-)(?=[a-zA-Z])",
+  "old": "(--(?=[a-z][\\w-]+(?:[\\s`=]|$))|",
+  "new": "(-(?=[a-z][\\w-]+(?:[\\s`=]|$))|",
   "why": "a long flag is neutralised on its first hyphen only"
  },
  {

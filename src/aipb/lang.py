@@ -40,6 +40,8 @@ T = {
                     "ru": "%s не проснётся, если закрыт (команда — в сообщении выше)"},
     "card.full": {"en": "playbook %s — the steps in full, as written (%d of %d):\n%s",
                   "ru": "плейбук %s — шаги полностью, как написано (%d из %d):\n%s"},
+    "ask.goal_aside": {"en": "(the goal holds commands — in the post above, as written)",
+                       "ru": "(цель содержит команды — в сообщении выше, как написано)"},
     "ask.headsup": {"en": " Heads-up: ", "ru": " Внимание: "},
     "ask.approvers": {
         "en": " Approvers: %s (any one may press; a press by anyone else agrees nothing).",
@@ -94,7 +96,7 @@ T = {
     "go.rb_fix": {"en": "fixed again by its actor, at most %d rounds", "ru": "исполнитель исправит снова, не больше %d раз"},
     "go.rb_rollback": {"en": "the actor rolls this step back", "ru": "исполнитель откатит этот шаг"},
     "go.rb_stop": {"en": "the plan stops", "ru": "план останавливается"},
-    "go.rb_run": {"en": "recovery %s takes over", "ru": "дальше идёт шаг восстановления %s"},
+    "go.rb_run": {"en": "recovery `%s` takes over", "ru": "дальше идёт шаг восстановления `%s`"},
     "go.rb_default": {"en": "stop", "ru": "остановка"},
     # --- the thread's first post (plan_handover.ensure_thread) ---
     "thread.head": {"en": "playbook %s — %s%s\n**Goal:** %s\n%s", "ru": "плейбук %s — %s%s\n**Цель:** %s\n%s"},

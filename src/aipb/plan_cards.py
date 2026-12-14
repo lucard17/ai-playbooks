@@ -467,7 +467,7 @@ def diff(name: str, text: str, st: dict, cfg: Optional[dict] = None) -> List[str
 
 
 NEUTRAL_HYPHEN = "\u2010"
-_FLAG = re.compile(r"(?<![\w/.-])(-{1,2})(?=[a-zA-Z])")
+_FLAG = re.compile(r"(?<![\w/.-])(--(?=[a-z][\w-]+(?:[\s`=]|$))|-(?=[a-zA-Z](?:[\s`=]|$)))")  # what ai-most calls a flag, no more
 _EXE = (r"glab|gh|git|ssh|scp|rsync|docker|podman|ansible-playbook|ansible|systemctl|journalctl|psql|mysql|curl|wget|bash|"
         r"sh|zsh|python3?|npm|npx|make|sudo|rm|mv|cp|cd|kill|pkill|terraform|tofu|kubectl|helm|jq|sed|awk|aimost|mmctl")
 _LEADS = re.compile(r"(?:" + _EXE + r"|(?:[\w./~-]*/)?bin/[\w.-]+)(?=[ \t]+[^\s`])")  # a field that starts like a command
@@ -509,6 +509,7 @@ def lead(s: dict) -> str:
 
 
 SHORT = 120
+STEP_LINE = 190  # a card line of a step: its name, the short line and who
 _SENTENCE = re.compile(r"(?<=[.!?])\s|\s[—–]\s|;\s")
 
 
@@ -557,6 +558,47 @@ def needs_full(s: dict) -> bool:
     """Is there more in the step than its short lines say (a longer text, more lines, a command)?"""
     texts = [str(s.get("what") or ""), str(s.get("done") or ""), str(s.get("do") or ""), str(s.get("require") or "")]
     return any(len(t) > SHORT or "\n" in t.strip() or commandish(t) for t in texts if t) 
+
+
+def _numbered_names(plan: dict) -> List[str]:
+    return list(dict.fromkeys(str(s["num"]).split("[", 1)[0] for s in plan["steps"]
+                              if re.fullmatch(STEP_ID, str(s["num"]).split("[", 1)[0])))
+
+
+def lint(plan: dict, spec: dict, threaded: bool = True) -> List[str]:
+    """What is wrong with a card before it is sent — each problem names the step or the field and the rule:
+    a step's name stands once in a field and in back-ticks; no `…` inside a line (only the end of a line, or of its meaning before ` — who`, may be cut); no
+    typographic hyphen where `--` was (in a thread); a line of a step is short; the raw `do` of a step is not on the card."""
+    out: List[str] = []
+    fields = [("do", spec.get("do", "")), ("why", spec.get("why", ""))] + [
+        ("steps[%d]" % i, x) for i, x in enumerate(spec.get("steps") or [], 1)]
+    for k in ("keeps", "rollback"):
+        fields.append((k, spec.get(k, "")))
+    for field, text in fields:
+        if threaded and "\u2010" in text:  # without a thread the words cannot go anywhere else and are cleared as before
+            out.append("%s: a typographic hyphen (U+2010) stands where `--` was — a card never rewrites a command" % field)
+        body = text.strip()
+        if re.search(r"…(?!\s*$|\s—\s)", body[1:]) and not body.startswith("…"):
+            out.append("%s: `…` inside the line — a line is cut only at its end, the whole text is in the thread" % field)
+    names = _numbered_names(plan)
+    for field, text in fields[:2] + [f for f in fields if f[0].startswith("steps[")]:
+        for n in names:
+            coded = text.count("`%s`" % n) + len(re.findall(r"`%s\[[^\]\s`]*\]`" % re.escape(n), text))
+            plain = re.sub(r"`[^`]*`", " ", text)
+            bare = len(re.findall(r"(?<![A-Za-z0-9_.-])%s(?![A-Za-z0-9_-])" % re.escape(n), plain))
+            if bare:
+                out.append("step %s, %s: the name stands bare — write `%s`" % (n, field, n))
+            if coded > 1:
+                out.append("step %s, %s: the name stands %d times — once" % (n, field, coded))
+    for i, x in enumerate(spec.get("steps") or [], 1):
+        if len(x) > STEP_LINE:
+            out.append("steps[%d]: %d characters, a line of a step is at most %d — the rest is in the thread" % (i, len(x), STEP_LINE))
+    every = "\n".join(t for _, t in fields)
+    for s in plan["steps"]:
+        raw = next((l.strip() for l in str(s.get("do") or "").splitlines() if l.strip()), "")
+        if len(raw) > SHORT and raw in every:
+            out.append("step %s: its raw `do` is on the card — the card says a short line, the text is in the thread" % s["num"])
+    return out
 
 
 def commandish(text: str) -> bool:

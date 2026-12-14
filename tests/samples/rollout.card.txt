@@ -1,0 +1,40 @@
+--- post in the thread ---
+playbook rollout — the steps in full, as written (1 of 1):
+```
+0100-preflight — builder
+do: Check that the control host is current and that host-a and host-b are both in the list of the stage before anything is rolled, because a host outside the list would be skipped silently.
+    `git fetch` on the control host, then `deploy-map --hosts stage` must print both hosts.
+ensure: `git rev-list --count HEAD..origin/main` prints 0 on the control host
+else: stop
+
+0200-roll — builder
+do: One run of the roll playbook for the stage with the release 1.2.3.
+    The command: `-t app -e release=1.2.3 --limit stage`.
+ensure: the run ends with 0 failed hosts and `deploy-map --hosts stage` shows the new release on both hosts
+else: run 0400-undo
+
+0300-signoff — alice
+do: Look at the dashboard of the stage and confirm that the error rate did not grow.
+ensure: "ok" from alice that the error rate is flat
+else: run 0400-undo
+
+0400-undo — builder
+do: Put the previous release back with the same playbook.
+    The command: `-e release=1.2.2 --limit stage`.
+ensure: `deploy-map --hosts stage` shows release 1.2.2 on both hosts
+else: stop
+```
+--- card ---
+{
+ "do": "agree to playbook rollout @09852d4f: roll a release to the hosts one by one",
+ "why": "every listed host runs the release, nothing else changed. Approvers: alice (any one may press, a press by anyone else agrees nothing).",
+ "steps": [
+  "`0100-preflight`: Check that the control host is current and that host-a and host-b are both in the list of the stage before anything is… — builder",
+  "`0200-roll`: One run of the roll playbook for the stage with the release 1.2.3 — builder",
+  "`0300-signoff`: Look at the dashboard of the stage and confirm that the error rate did not grow — alice",
+  "`0400-undo`: Put the previous release back with the same playbook — builder"
+ ],
+ "keeps": "anything not in the plan still asks, any edit of the plan withdraws the agreement",
+ "rollback": "stop it at any step with: aipb playbook stop rollout <step>"
+}
+--- check of the card: ok ---

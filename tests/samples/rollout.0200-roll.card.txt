@@ -1,0 +1,21 @@
+--- post in the thread ---
+playbook rollout — the steps in full, as written (1 of 1):
+```
+0200-roll — builder
+do: One run of the roll playbook for the stage with the release 1.2.3.
+    The command: `-t app -e release=1.2.3 --limit stage`.
+ensure: the run ends with 0 failed hosts and `deploy-map --hosts stage` shows the new release on both hosts
+else: run 0400-undo
+```
+--- card ---
+{
+ "do": "step `0200-roll` of playbook rollout",
+ "why": "the plan is agreed (@09852d4f), this step is marked Confirm — it needs your go now",
+ "steps": [
+  "One run of the roll playbook for the stage with the release 1.2.3",
+  "done when: (its commands are in the post above, as written)"
+ ],
+ "keeps": "the other steps of the plan",
+ "rollback": "recovery `0400-undo` takes over"
+}
+--- check of the card: ok ---
