@@ -3,7 +3,6 @@
   # Plan: <title>
   Goal: <one sentence>
   Approvers: <login>, <login>        optional: who may agree to the playbook (default: playbook.people)
-  Ids: numbered                      optional (block plans): step ids are `nnnn-name`, checked
   | # | Step | Who | After | Done when | If not |
   |---|------|-----|-------|-----------|--------|
   | 1 | …    | <actor> | <n, n> | <checkable> | fix <N> | rollback | stop [: text] |
@@ -54,7 +53,6 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     lines = (text or "").splitlines()
     title = goal = curator = ""
     approvers: List[str] = []
-    ids = ""
     modes: Dict[str, str] = {}
     for l in lines:
         m = re.match(r"^Approvers:\s*(.+?)\s*$", l)
@@ -66,9 +64,6 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
                 k, _, v = re.strip(part).partition("=")
                 if re.strip(k):
                     modes[re.strip(k)] = re.strip(v)
-        m = re.match(r"^Ids:\s*(\S+)\s*$", l)
-        if m and not ids:
-            ids = m.group(1)
         m = re.match(r"^Curator:\s*(\S+)\s*$", l)
         if m and not curator:
             curator = m.group(1)
@@ -91,11 +86,9 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes,
                 "format": "blocks", "steps": body["steps"], "noreturn": body["noreturn"],
                 "proposal": plan_blocks.proposal_problems(text)}
-        if ids:
-            plan["ids"] = ids
-            if ids == "numbered":
-                plan["bare"] = plan_blocks.bare_name_problems(text, plan)
-            # absent for plans that do not declare it — the Go parser's vectors stay as they were
+        bare = plan_blocks.bare_name_problems(text, plan)
+        if bare:
+            plan["bare"] = bare  # absent when there is none — the Go parser's vectors stay as they were
         return plan, []
     head = None
     for i, l in enumerate(lines):

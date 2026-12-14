@@ -48,7 +48,6 @@ from . import bridge, config, plan_format, plan_store, procs, session, state
 from .lang import say as tr
 
 TEMPLATE = """# Plan: <title>
-Ids: numbered
 Goal: <one sentence: what is true when the plan is done>
 
 ## Proposal
@@ -956,10 +955,6 @@ def _main(argv: list, cfg: dict) -> int:
             from . import plan_source
             for w in plan_source.warnings(plan_store.source(rest[0])):
                 print("aipb playbook: " + w, file=sys.stderr)
-            from . import plan_blocks
-            _t, _p, _e = plan_store.read(rest[0])
-            for w in (plan_blocks.id_warnings(_p) if _p else []):
-                print("aipb playbook: warning: " + w, file=sys.stderr)
             csrc = plan_store.source(rest[0])
             if csrc and csrc.get("concept"):
                 from . import plan_autorun

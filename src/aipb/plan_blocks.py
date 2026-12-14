@@ -17,9 +17,8 @@ from typing import Dict, List, Optional, Tuple
 from . import ascii_re as re
 
 FENCE = re.compile(r"^```plan\s*$")
-ID = r"(?:[0-9]{4}-)?[a-z][a-z0-9-]*"   # `compose` (old) or `0100-compose` (numbered)
+ID = r"(?:[0-9]{4}-)?[a-z][a-z0-9-]*"   # what is read: `0100-compose`, and a plain `compose` of an older plan (check refuses it)
 NUMBERED = re.compile(r"^[0-9]{4}-[a-z][a-z0-9-]*$")
-IDS_MODES = ("numbered",)
 STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
 IF = re.compile(r"^if\s+(%s)\s*:\s*(.+)$" % ID)
 FOR = re.compile(r"^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$")
@@ -250,15 +249,6 @@ def base_id(sid: str) -> str:
     return sid.split("[", 1)[0]
 
 
-def id_warnings(plan: dict) -> List[str]:
-    """A plan that does not declare `Ids: numbered` and still has plain ids: a warning, not an error."""
-    if plan.get("ids") == "numbered" or plan.get("format") != "blocks":
-        return []
-    plain = list(dict.fromkeys(base_id(s["num"]) for s in plan["steps"] if not NUMBERED.match(base_id(s["num"]))))
-    return ["step ids %s are not numbered — new playbooks declare `Ids: numbered` and name steps `nnnn-name`"
-            % ", ".join(plain)] if plain else []
-
-
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 
 
@@ -284,7 +274,7 @@ def _proposal_text(text: str) -> str:
 
 
 def bare_name_problems(text: str, plan: dict) -> List[str]:
-    """In a plan that says `Ids: numbered` a step's name in the text (Proposal, require, do, ensure, rollback text,
+    """A step's name in the text (Proposal, require, do, ensure, rollback text,
     an if's condition) is written in backticks: a bare one is an error."""
     names = list(dict.fromkeys(base_id(s["num"]) for s in plan["steps"] if NUMBERED.match(base_id(s["num"]))))
     out: List[str] = []
@@ -329,13 +319,10 @@ def check(plan: dict, people) -> List[str]:
     """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
     out = []
-    if plan.get("ids") and plan["ids"] not in IDS_MODES:
-        out.append("Ids: %s — the only mode is numbered" % plan["ids"])
-    if plan.get("ids") == "numbered":
-        for x in dict.fromkeys(base_id(s["num"]) for s in plan["steps"]):
-            if not NUMBERED.match(x):
-                out.append("step %s: the id must be nnnn-name (four digits, a dash, a name) — the plan says "
-                           "`Ids: numbered`" % x)
+    for x in dict.fromkeys(base_id(s["num"]) for s in plan["steps"]):
+        if not NUMBERED.match(x):
+            out.append("step %s: the id must be nnnn-name (four digits, a dash, a lowercase name: 0100-compose) — rename "
+                       "the steps and agree the plan again" % x)
     steps = {s["num"]: s for s in plan["steps"]}
     used_rec = set()
     for s in plan["steps"]:

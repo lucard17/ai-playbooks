@@ -44,134 +44,134 @@ class Run(PlanWorld):
 
     def test_condition_no_skips_its_branch(self):
         self.agree()
-        self.do("preflight")
+        self.do("0100-preflight")
         self.as_("builder")
-        rc, _, err = pb("start", "move", "carried")
+        rc, _, err = pb("start", "move", "0200-carried")
         self.assertEqual(rc, 1)
         self.assertIn("carried is a condition", err)
-        rc, out, err = pb("decide", "move", "carried", "no", "--proof", "test -f exits 1")
+        rc, out, err = pb("decide", "move", "0200-carried", "no", "--proof", "test -f exits 1")
         self.assertEqual(rc, 0, err)
         m = self.marks()
-        self.assertEqual((m["carried"], m["carry-opt"]), ("done", "skip"))
-        self.assertIn("switch", [s["num"] for s in cli.ready(cli.load("move")[1], cli.load("move")[3])])
+        self.assertEqual((m["0200-carried"], m["0300-carry-opt"]), ("done", "skip"))
+        self.assertIn("0400-switch", [s["num"] for s in cli.ready(cli.load("move")[1], cli.load("move")[3])])
 
     def test_condition_answered_once_by_its_actor(self):
         self.agree()
-        self.do("preflight")
+        self.do("0100-preflight")
         self.as_("ai-most")
-        rc, _, err = pb("decide", "move", "carried", "yes", "--proof", "x")
+        rc, _, err = pb("decide", "move", "0200-carried", "yes", "--proof", "x")
         self.assertEqual(rc, 1)
-        self.assertIn("condition carried is builder's", err)
+        self.assertIn("condition 0200-carried is builder's", err)
         self.as_("builder")
-        self.assertEqual(pb("decide", "move", "carried", "yes", "--proof", "exits 0")[0], 0)
-        rc, _, err = pb("decide", "move", "carried", "no", "--proof", "x")
+        self.assertEqual(pb("decide", "move", "0200-carried", "yes", "--proof", "exits 0")[0], 0)
+        rc, _, err = pb("decide", "move", "0200-carried", "no", "--proof", "x")
         self.assertEqual(rc, 1)
         self.assertIn("carried was decided yes", err)
-        self.assertEqual(self.marks()["carry-opt"], "wait")
+        self.assertEqual(self.marks()["0300-carry-opt"], "wait")
 
     def test_condition_needs_its_after_and_a_proof(self):
         self.agree()
         self.as_("builder")
-        rc, _, err = pb("decide", "move", "carried", "no", "--proof", "x")
+        rc, _, err = pb("decide", "move", "0200-carried", "no", "--proof", "x")
         self.assertEqual(rc, 1)
-        self.assertIn("waits for step preflight", err)
-        self.do("preflight")
-        rc, _, err = pb("decide", "move", "carried", "no")
+        self.assertIn("waits for step 0100-preflight", err)
+        self.do("0100-preflight")
+        rc, _, err = pb("decide", "move", "0200-carried", "no")
         self.assertEqual(rc, 1)
         self.assertIn("a proof is required", err)
 
     def test_person_decides_a_persons_condition(self):
-        ps.write("move", RUN.replace("if carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n"
-                                     "  who:     builder", "if carried: is the window now?\n  who:     alice"))
+        ps.write("move", RUN.replace("if 0200-carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n"
+                                     "  who:     builder", "if 0200-carried: is the window now?\n  who:     alice"))
         self.agree()
-        self.do("preflight")
-        out = cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree move carried no", "cwd": self.project})
-        self.assertIn("carried decided no", out)
-        self.assertEqual(self.marks()["carry-opt"], "skip")
+        self.do("0100-preflight")
+        out = cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree move 0200-carried no", "cwd": self.project})
+        self.assertIn("0200-carried decided no", out)
+        self.assertEqual(self.marks()["0300-carry-opt"], "skip")
 
     def test_confirm_step_then_failure_runs_the_recovery(self):
         self.agree()
-        self.do("preflight")
+        self.do("0100-preflight")
         self.as_("builder")
-        pb("decide", "move", "carried", "no", "--proof", "exits 1")
-        rc, _, err = pb("start", "move", "switch-back")
+        pb("decide", "move", "0200-carried", "no", "--proof", "exits 1")
+        rc, _, err = pb("start", "move", "0800-switch-back")
         self.assertEqual(rc, 1)
         self.assertIn("switch-back is a recovery", err)
-        self.assertEqual(pb("start", "move", "switch")[0], 1)  # Confirm: needs the go
-        self.assertIn("go for step switch", self.go("switch"))
-        self.assertEqual(pb("start", "move", "switch")[0], 0)
-        rc, out, _ = pb("fail", "move", "switch", "--why", "check red")
-        self.assertIn("recovery switch-back is handed", out)
+        self.assertEqual(pb("start", "move", "0400-switch")[0], 1)  # Confirm: needs the go
+        self.assertIn("go for step 0400-switch", self.go("0400-switch"))
+        self.assertEqual(pb("start", "move", "0400-switch")[0], 0)
+        rc, out, _ = pb("fail", "move", "0400-switch", "--why", "check red")
+        self.assertIn("recovery 0800-switch-back is handed", out)
         m = self.marks()
-        self.assertEqual((m["switch"], m["switch-back"]), ("stop", "wait"))
-        self.do("switch-back", "200 on host-a")
+        self.assertEqual((m["0400-switch"], m["0800-switch-back"]), ("stop", "wait"))
+        self.do("0800-switch-back", "200 on host-a")
         st = cli.load("move")[3]
         self.assertEqual(st["status"], "stopped")
-        self.assertEqual(st["why"]["switch"], "failed → recovery switch-back: check red")
+        self.assertEqual(st["why"]["0400-switch"], "failed → recovery 0800-switch-back: check red")
         # no bridge and no live actor: nowhere to say it — not recorded as notified (the next round retries), but logged
         notes = [(r["what"], r["step"]) for r in ps.journal("move") if r.get("ev") == "notified"]
-        self.assertNotIn(("recovered", "switch-back"), notes)
-        self.assertIn("move step switch-back recovered: not delivered", self.read(os.path.join(self.tmp, "state", "playbook.log")))
+        self.assertNotIn(("recovered", "0800-switch-back"), notes)
+        self.assertIn("move step 0800-switch-back recovered: not delivered", self.read(os.path.join(self.tmp, "state", "playbook.log")))
 
     def test_loop_steps_each_and_after_waits_for_all(self):
         self.agree()
-        self.do("preflight")
+        self.do("0100-preflight")
         self.as_("builder")
-        pb("decide", "move", "carried", "no", "--proof", "exits 1")
-        self.go("switch")
-        self.do("switch")
-        self.do("gateway[gw-1]")
-        self.assertEqual(pb("start", "move", "accept")[0], 1)
-        self.do("gateway[gw-2]")
-        self.do("accept")
-        self.do("report", "https://chat.example/p/1", who="ai-most")
+        pb("decide", "move", "0200-carried", "no", "--proof", "exits 1")
+        self.go("0400-switch")
+        self.do("0400-switch")
+        self.do("0500-gateway[gw-1]")
+        self.assertEqual(pb("start", "move", "0600-accept")[0], 1)
+        self.do("0500-gateway[gw-2]")
+        self.do("0600-accept")
+        self.do("0700-report", "https://chat.example/p/1", who="ai-most")
         st = cli.load("move")[3]
         self.assertEqual(st["status"], "done")  # recoveries stay off, the skipped step counts as done
-        self.assertEqual((st["marks"]["switch-back"], st["marks"]["carry-opt"]), ("off", "skip"))
+        self.assertEqual((st["marks"]["0800-switch-back"], st["marks"]["0300-carry-opt"]), ("off", "skip"))
 
     def test_one_go_for_a_confirm_loop(self):
         ps.write("move", RUN.replace("for gw in gw-1, gw-2:", "for gw in gw-1, gw-2 confirm:"))
         self.agree()
-        self.do("preflight")
+        self.do("0100-preflight")
         self.as_("builder")
-        pb("decide", "move", "carried", "no", "--proof", "exits 1")
-        self.go("switch")
-        self.do("switch")
-        self.assertEqual(pb("start", "move", "gateway[gw-1]")[0], 1)
-        self.go("gateway[gw-1]")
-        self.do("gateway[gw-1]")
-        self.assertEqual(pb("start", "move", "gateway[gw-2]")[0], 0)  # the loop's go covers it
+        pb("decide", "move", "0200-carried", "no", "--proof", "exits 1")
+        self.go("0400-switch")
+        self.do("0400-switch")
+        self.assertEqual(pb("start", "move", "0500-gateway[gw-1]")[0], 1)
+        self.go("0500-gateway[gw-1]")
+        self.do("0500-gateway[gw-1]")
+        self.assertEqual(pb("start", "move", "0500-gateway[gw-2]")[0], 0)  # the loop's go covers it
 
     def test_an_edit_reagreed_resumes_where_it_stopped(self):
         self.agree()
-        self.do("preflight")
+        self.do("0100-preflight")
         self.as_("builder")
-        pb("decide", "move", "carried", "no", "--proof", "exits 1")
-        self.go("switch")
-        self.do("switch")
-        self.do("gateway[gw-1]")
-        self.do("gateway[gw-2]")
+        pb("decide", "move", "0200-carried", "no", "--proof", "exits 1")
+        self.go("0400-switch")
+        self.do("0400-switch")
+        self.do("0500-gateway[gw-1]")
+        self.do("0500-gateway[gw-2]")
         ps.write("move", ps.read("move")[0].replace("https://chat.example/p/1", "https://chat.example/p/2"))
         self.assertEqual(cli.load("move")[3]["status"], "changed")  # until the person agrees again
         self.agree()
         st = cli.load("move")[3]
         m = st["marks"]
         # the steps the edit did not touch keep their marks and proofs; only the plan's digest moved
-        self.assertEqual((m["preflight"], m["carried"], m["carry-opt"], m["switch"]), ("done", "done", "skip", "done"))
-        self.assertEqual((m["gateway[gw-1]"], m["gateway[gw-2]"]), ("done", "done"))
-        self.assertEqual((m["accept"], m["report"]), ("wait", "wait"))
-        self.assertIn("ok", st["why"]["switch"])
+        self.assertEqual((m["0100-preflight"], m["0200-carried"], m["0300-carry-opt"], m["0400-switch"]), ("done", "done", "skip", "done"))
+        self.assertEqual((m["0500-gateway[gw-1]"], m["0500-gateway[gw-2]"]), ("done", "done"))
+        self.assertEqual((m["0600-accept"], m["0700-report"]), ("wait", "wait"))
+        self.assertIn("ok", st["why"]["0400-switch"])
         self.assertEqual(st["status"], "running")
-        self.assertEqual(pb("start", "move", "accept")[0], 0)  # the work resumes, nothing is redone
+        self.assertEqual(pb("start", "move", "0600-accept")[0], 0)  # the work resumes, nothing is redone
 
     def test_an_edit_reagreed_resets_the_edited_step(self):
         self.agree()
-        self.do("preflight")
+        self.do("0100-preflight")
         ps.write("move", ps.read("move")[0].replace("host-verify before", "host-verify before, then again"))
         self.agree()
         st = cli.load("move")[3]
-        self.assertEqual(st["marks"]["preflight"], "wait")  # its text moved, so its proof does not carry
-        self.assertEqual(st["why"]["preflight"], "")
+        self.assertEqual(st["marks"]["0100-preflight"], "wait")  # its text moved, so its proof does not carry
+        self.assertEqual(st["why"]["0100-preflight"], "")
 
 
 CONCEPT = RUN.replace("host-a", "${OLD}").replace("host-b", "${NEW}").replace("gw-1, gw-2", "${GATEWAYS}")
@@ -205,7 +205,7 @@ class Pair(PlanWorld):
         import re
         self.assertEqual(re.findall(r"\$\{[A-Z]", out.split("-" * 40)[0]), [])  # loop vars stay, values are in
         self.assertIn("concept  %s  sha256 " % self.concept, out)
-        self.assertIn("gateway[gw-2]", out)
+        self.assertIn("0500-gateway[gw-2]", out)
 
     def test_a_typo_in_the_values(self):
         self.write(self.values, VALUES.replace("NEW=", "NEWW="))
@@ -229,7 +229,7 @@ class Pair(PlanWorld):
             rc, out, _ = pb("show", n)
             self.assertIn("not agreed: concept %s changed after the agreement" % self.concept, out)
             self.as_("builder")
-            self.assertEqual(pb("start", n, "preflight")[0], 1)
+            self.assertEqual(pb("start", n, "0100-preflight")[0], 1)
 
     def test_the_digest_is_of_the_two_files(self):
         self.new()
@@ -261,7 +261,7 @@ class Pair(PlanWorld):
         self.assertEqual(rc, 0, err)
         self.assertIn("rsync /opt/app from host-a to host-b", out)
         self.assertIn("digest   ", out)
-        self.assertIn("gateway[gw-2]", out)
+        self.assertIn("0500-gateway[gw-2]", out)
         self.assertFalse(os.path.exists(os.path.join(data, "plans", "app-to-b")))
 
     def test_render_finds_the_concept_named_by_the_values(self):
@@ -272,7 +272,7 @@ class Pair(PlanWorld):
         self.assertEqual(rc, 0, err)
         self.assertIn("### Agreed playbook `app-to-b` — ✅ passes check", out)
         self.assertIn("~~~~markdown", out)
-        self.assertIn("| gateway[gw-1] | builder |", out)
+        self.assertIn("| 0500-gateway[gw-1] | builder |", out)
         self.assertIn("| values | `environments/app-to-b.env` |", out)  # as the merge request names it
         self.assertEqual(pb("new", "via-line", "--values", self.values)[0], 0)
         self.assertEqual(ps.source("via-line")["concept"], self.concept)
@@ -286,7 +286,7 @@ class Pair(PlanWorld):
         self.assertIn("unexpanded ${NEW}", err)
 
     def test_render_of_a_broken_concept_still_names_the_values_problems(self):
-        self.write(self.concept, CONCEPT.replace("step report\n", "stepp report\n"))
+        self.write(self.concept, CONCEPT.replace("step 0700-report\n", "stepp report\n"))
         self.write(self.values, VALUES + "EXTRA=1\n")
         rc, out, _ = pb("render", "--concept", self.concept, "--values", self.values, "--format", "md")
         self.assertEqual(rc, 1)
@@ -555,7 +555,7 @@ class ConceptFolder(PlanWorld):
             self.assertIn("not agreed: concept-file:scripts/move.sh", out)
             self.assertIn("changed", out)
             self.as_("builder")
-            self.assertEqual(pb("start", n, "preflight")[0], 1)
+            self.assertEqual(pb("start", n, "0100-preflight")[0], 1)
 
     def test_a_file_added_or_removed_withdraws_every_case(self):
         self.agree()
@@ -912,7 +912,7 @@ class ConceptFolder(PlanWorld):
         self.assertNotIn("(201)", err)
 
 
-FRAGMENT = """step preflight-access
+FRAGMENT = """step 0150-preflight-access
   who:     builder
   do       as ${WHO}: ssh ${OLD} true; ssh ${NEW} true
   ensure   both answer ssh as ${WHO}; ${GATE} answers from ${OLD}
@@ -931,16 +931,16 @@ Curator: ai-most
 **Rollback.** e
 
 ```plan
-step preflight
+step 0100-preflight
   who:     builder
   ensure   `mover verify` exits 0
   else     stop
 
 # include: work-plans/preflight-access.md
 
-step switch
+step 0400-switch
   who:     builder
-  after:   preflight-access
+  after:   0150-preflight-access
   ensure   `mover check` exits 0
   else     stop
 ```
@@ -969,8 +969,8 @@ class Include(PlanWorld):
     def test_the_fragment_lands_in_place_of_the_directive(self):
         self.assertEqual(pb("new", "--case", self.case)[0], 0)
         out = pb("show", "app-move")[1]
-        self.assertLess(out.index("step preflight"), out.index("as ops: ssh h1 true"))
-        self.assertLess(out.index("ssh h1 true"), out.index("step switch"))
+        self.assertLess(out.index("step 0100-preflight"), out.index("as ops: ssh h1 true"))
+        self.assertLess(out.index("ssh h1 true"), out.index("step 0400-switch"))
         self.assertNotIn("# include:", out.split("=" * 40)[1].split("-" * 40)[0])
         self.assertIn("| include:work-plans/preflight-access.md |", pb("render", "--case", self.case,
                                                                         "--format", "md")[1])
@@ -980,7 +980,7 @@ class Include(PlanWorld):
         rc, _, err = pb("check", "app-move")
         self.assertEqual(rc, 0, err)
         self.assertNotIn("is not used by the concept", err)
-        self.assertIn("preflight-access", [s["num"] for s in cli.load("app-move")[1]["steps"]])
+        self.assertIn("0150-preflight-access", [s["num"] for s in cli.load("app-move")[1]["steps"]])
 
     def test_an_unexpanded_placeholder_in_the_fragment(self):
         self.write(self.frag, FRAGMENT.replace("${GATE}", "${GATEWAY}"))
@@ -997,7 +997,7 @@ class Include(PlanWorld):
         out = pb("show", "app-move")[1]
         self.assertIn("not agreed: include:work-plans/preflight-access.md %s changed" % self.frag, out)
         self.as_("builder")
-        self.assertEqual(pb("start", "app-move", "preflight")[0], 1)
+        self.assertEqual(pb("start", "app-move", "0100-preflight")[0], 1)
 
     def test_a_missing_fragment(self):
         pb("new", "--case", self.case)
@@ -1019,7 +1019,7 @@ class Include(PlanWorld):
         """The same concept with no `# include:` line (and one step less), as its own case."""
         self.write(os.path.join(self.work, "app-move-plain.md"),
                    CONCEPT_INC.replace("# include: work-plans/preflight-access.md\n\n", "")
-                   .replace("after:   preflight-access", "after:   preflight"))
+                   .replace("after:   0150-preflight-access", "after:   0100-preflight"))
         case = os.path.join(self.work, "runs", "20261201-1300_app-plain")
         self.write(os.path.join(case, "values.env"), "# concept: work-plans/app-move-plain.md\nNEW=h2\n")
         self.write(os.path.join(case, "README.md"), README)

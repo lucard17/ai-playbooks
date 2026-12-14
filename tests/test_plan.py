@@ -532,21 +532,21 @@ PERSON_IF = """# Plan: keep or drop
 Goal: the old directory is carried to the new host or removed.
 
 ```plan
-step pre
+step 0100-pre
   who:     builder
   ensure   `ls` exits 0
   else     stop
 
-if carried: `test -f /old` exits 0
+if 0200-carried: `test -f /old` exits 0
   who:     alice
-  after:   pre
+  after:   0100-pre
   then
-    step carry
+    step 0300-carry
       who:     builder
       ensure   `test -d /opt/app` exits 0
       else     stop
   otherwise
-    step drop
+    step 0400-drop
       who:     builder
       ensure   `test ! -e /old` exits 0
       else     stop
@@ -560,7 +560,7 @@ class PersonCondition(PlanWorld):
         ps.write("ifs", PERSON_IF)
         ps.append("ifs", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("ifs", PERSON_IF)})
         self.as_("builder")
-        pb("start", "ifs", "pre"); pb("done", "ifs", "pre", "--proof", "ls 0")
+        pb("start", "ifs", "0100-pre"); pb("done", "ifs", "0100-pre", "--proof", "ls 0")
 
     def bridge(self, rc):
         ps.append("ifs", {"ev": "thread", "root": "t" * 26, "sha": pf.sha(PERSON_IF)})
@@ -571,28 +571,28 @@ class PersonCondition(PlanWorld):
 
     def test_a_persons_condition_answered_yes_in_the_chat(self):
         log = self.bridge(0)
-        rc, out, err = pb("ask", "ifs", "carried")
+        rc, out, err = pb("ask", "ifs", "0200-carried")
         self.assertEqual(rc, 0, err)
         rec = self.decided()
         self.assertEqual((len(rec), rec[0]["value"], rec[0]["by"], rec[0]["via"]), (1, "yes", "alice", "chat"))
         self.assertIn("chat: yes from alice", rec[0]["proof"])
         _, _, _, st = cli.load("ifs")
-        self.assertEqual((st["marks"]["carry"], st["marks"]["drop"]), ("wait", "skip"))
+        self.assertEqual((st["marks"]["0300-carry"], st["marks"]["0400-drop"]), ("wait", "skip"))
         self.assertIn("--timeout 86400", self.read(log))
-        self.assertIn('"do": "the answer of condition carried of playbook ifs', self.read(log))
+        self.assertIn('"do": "the answer of condition 0200-carried of playbook ifs', self.read(log))
 
     def test_a_persons_condition_answered_no_in_the_chat(self):
         self.bridge(1)
-        rc, out, err = pb("ask", "ifs", "carried")
+        rc, out, err = pb("ask", "ifs", "0200-carried")
         self.assertEqual(rc, 0, err)  # a press of "no" is an answer too — the condition is decided
         rec = self.decided()
         self.assertEqual((len(rec), rec[0]["value"]), (1, "no"))
         _, _, _, st = cli.load("ifs")
-        self.assertEqual((st["marks"]["carry"], st["marks"]["drop"]), ("skip", "wait"))
+        self.assertEqual((st["marks"]["0300-carry"], st["marks"]["0400-drop"]), ("skip", "wait"))
 
     def test_an_expired_condition_stays_open(self):
         self.bridge(2)
-        rc, _, err = pb("ask", "ifs", "carried")
+        rc, _, err = pb("ask", "ifs", "0200-carried")
         self.assertEqual(rc, 1)
         self.assertIn("no answer in time", err)
         self.assertEqual(self.decided(), [])

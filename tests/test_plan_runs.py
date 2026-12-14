@@ -716,7 +716,7 @@ class LocalCommandsAreUnchanged(Shared):
         self.runs_to(handler)
         self.as_("builder")
         os.environ["AIPB_NOW"] = str(time.time() + 100)  # past the back-off of the setup's own failed line
-        rc, out, err = pb("start", "app-to-b", "preflight")
+        rc, out, err = pb("start", "app-to-b", "0100-preflight")
         journal = [{k: v for k, v in r.items() if k not in ("t", "ts")} for r in ps.journal("app-to-b")]
         return rc, out, err, journal
 
@@ -745,14 +745,14 @@ class LocalCommandsAreUnchanged(Shared):
         self.as_ops()
         with mock.patch.object(plan_share, "server_state", side_effect=AssertionError("asked")), \
                 mock.patch.object(plan_share, "overlay", side_effect=AssertionError("asked")):
-            ps.append("app-to-b", {"ev": "start", "step": "preflight", "by": "ops", "sha": "s"})
+            ps.append("app-to-b", {"ev": "start", "step": "0100-preflight", "by": "ops", "sha": "s"})
         self.assertEqual(len(plugin.sent_events()), 2)  # the thread line of the setup and this one
 
     def test_mirroring_a_journal_that_already_exists_reads_and_writes_nothing_else(self):
         # a playbook shared in the middle of a run: the mirror sends its lines and touches neither the journal nor the agreement
         text, _, sha, _ = plan.load("app-to-b")
         ps.append("app-to-b", {"ev": "approve", "by": "alice", "via": "terminal", "sha": sha})
-        ps.append("app-to-b", {"ev": "start", "step": "preflight", "by": "ops", "sha": sha})
+        ps.append("app-to-b", {"ev": "start", "step": "0100-preflight", "by": "ops", "sha": sha})
         journal = self.read(ps.path("app-to-b", "journal.jsonl"))
         plugin = Plugin()
         self.runs_to(plugin)
