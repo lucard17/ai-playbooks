@@ -13,7 +13,7 @@ from this checkout (2026-11-28: a restart ran on a mutated restart.py while this
 (a mutation edits a file in place), at most N unittest processes at a time. The KILL/LIVE/BAD lines come out in the order of the list
 whatever finishes first, and the exit code is the same as with one job. The copies are removed after every worker is done and its
 unittest process is gone (also on Ctrl-C) — never from under a live process. Memory is the caller's to cap (systemd-run)."""
-import argparse, json, os, shutil, subprocess, sys, tempfile, threading
+import argparse, json, os, shutil, signal, subprocess, sys, tempfile, threading
 
 COPY_DIRS = ("src", "tests", "tools", ".claude-plugin")   # test_version reads the release files from the repo root — the copy must carry them
 
@@ -24,6 +24,14 @@ def make_copy(repo):
         shutil.copytree(os.path.join(repo, d), os.path.join(root, d), ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(os.path.join(repo, "pyproject.toml"), os.path.join(root, "pyproject.toml"))
     return root
+
+
+def kill_group(p):
+    """Kill the unittest process and everything it started (its own session), if it still runs."""
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 class Runner:
@@ -40,18 +48,20 @@ class Runner:
         r = None
         for pat in self.patterns:   # the first pattern that is red answers; the rest would only add the same verdict
             p = subprocess.Popen([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "tests", "-p", pat],
-                                 cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                                 cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
+                                 start_new_session=True)   # own process group: what the tests spawn dies with them
             with self.lock:
                 if self.stopping:
-                    p.kill()
+                    kill_group(p)
                 self.live.add(p)
             try:
                 out, err = p.communicate(timeout=900)
             except subprocess.TimeoutExpired:
-                p.kill()
+                kill_group(p)
                 out, err = p.communicate()
                 return subprocess.CompletedProcess(p.args, 1, out, err + "\ntimeout")
             finally:
+                kill_group(p)   # an interrupt while waiting leaves it running — never remove a tree from under it
                 with self.lock:
                     self.live.discard(p)
             r = subprocess.CompletedProcess(p.args, p.returncode, out, err)
@@ -64,7 +74,7 @@ class Runner:
             self.stopping = True
             live = list(self.live)
         for p in live:
-            p.kill()
+            kill_group(p)
 
 
 def read(path):
@@ -75,6 +85,10 @@ def read(path):
 def write(path, text):
     with open(path, "w") as f:
         f.write(text)
+
+
+def describe(m, i):
+    return (m.get("why") or m.get("file") or "mutation %d" % i) if isinstance(m, dict) else "mutation %d" % i
 
 
 def check_one(runner, root, m):
@@ -112,7 +126,12 @@ def run_all(runner, roots, muts, out):
                 if i >= len(muts):
                     return
                 state["taken"] += 1
-            res = check_one(runner, root, muts[i])
+            try:
+                res = check_one(runner, root, muts[i])
+            except Exception as e:   # a thread that dies silently would leave flush() waiting for its line for ever
+                res = ("BAD  %s: %s: %s" % (describe(muts[i], i), type(e).__name__, e), 1)
+            if runner.stopping:
+                return   # stopped by Ctrl-C: the verdict of a killed run is no verdict
             with lock:
                 results[i] = res
                 flush()
@@ -139,7 +158,10 @@ def main(argv=None, repo=None, out=None):
     ap = argparse.ArgumentParser(prog="mutate.py", description=__doc__.splitlines()[0])
     ap.add_argument("mutations")
     ap.add_argument("-p", dest="pattern", default="test*.py")
-    ap.add_argument("--jobs", type=int, default=int(os.environ.get("AIPB_MUTATE_JOBS") or 1))
+    env_jobs = os.environ.get("AIPB_MUTATE_JOBS") or "1"
+    if not env_jobs.isdigit():
+        ap.error("AIPB_MUTATE_JOBS must be a whole number, got %r" % env_jobs)
+    ap.add_argument("--jobs", type=int, default=int(env_jobs))
     a = ap.parse_args(argv)
     if a.jobs < 1:
         ap.error("--jobs must be at least 1")

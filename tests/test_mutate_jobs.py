@@ -3,6 +3,7 @@ Each test builds a tiny repository of its own and runs the real tool over it."""
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import importlib.util
 import io
@@ -30,6 +31,8 @@ FILES = {
         "        mark = os.environ.get('FAKE_MARK')\n"
         "        if mod.SLOW:\n"
         "            if mark:\n                open(mark, 'w').write(str(os.getpid()))\n"
+        "            kid = os.environ.get('FAKE_KID')\n"
+        "            if kid:\n                import subprocess\n                open(kid, 'w').write(str(subprocess.Popen(['sleep', '20']).pid))\n"
         "            time.sleep(20)\n"
         "        if mod.slow() != 3:\n            time.sleep(0.8)   # the first mutant ends last\n"
         "        self.assertEqual(mod.slow(), 3)\n\n\n"
@@ -134,19 +137,46 @@ class Jobs(unittest.TestCase):
         self.assertTrue(lines[0].startswith("baseline is red"))
         self.assertEqual(os.listdir(self.tmp), [])
 
+    def test_a_broken_mutation_entry_is_bad_and_does_not_stop_the_rest(self):
+        build(self.repo, [{"file": "src/nope.py", "old": "x", "new": "y", "why": "typo in file"}, MUTS[1], {"file": "src/mod.py", "old": "x"}, MUTS[0]])
+        for n in ("1", "2"):
+            code, lines = self.run_tool("--jobs", n)
+            self.assertEqual(code, 1, n)
+            self.assertEqual(len(lines), 4, lines)
+            self.assertTrue(lines[0].startswith("BAD  typo in file: FileNotFoundError"), lines)
+            self.assertEqual(lines[1], "LIVE b is unguarded")
+            self.assertTrue(lines[2].startswith("BAD  src/mod.py: KeyError"), lines)
+            self.assertEqual(lines[3], "KILL slow is wrong")
+
+    def test_a_bad_jobs_variable_is_an_error_not_a_traceback(self):
+        os.environ["AIPB_MUTATE_JOBS"] = "abc"
+        self.addCleanup(os.environ.pop, "AIPB_MUTATE_JOBS", None)
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()) as err:
+            self.run_tool()
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn("AIPB_MUTATE_JOBS", err.getvalue())
+
     def test_no_copy_stays_after_a_run(self):
         self.run_tool("--jobs", "3")
         self.assertEqual(os.listdir(self.tmp), [])
 
 
 class Interrupt(unittest.TestCase):
-    def test_ctrl_c_stops_the_children_and_then_removes_the_copies(self):
+    def interrupt(self, hang_in_baseline):
+        """Start the tool on a test that hangs, Ctrl-C it once the test runs; return (returncode, tmp listing, dead-or-not of the pids)."""
         with tempfile.TemporaryDirectory() as td:
-            r, tmp, mark = os.path.join(td, "repo"), os.path.join(td, "tmp"), os.path.join(td, "mark")
+            r, tmp = os.path.join(td, "repo"), os.path.join(td, "tmp")
+            mark, kid = os.path.join(td, "mark"), os.path.join(td, "kid")
             os.makedirs(tmp)
-            build(r, [{"file": "src/mod.py", "old": "SLOW = False", "new": "SLOW = True", "why": "hangs"}] * 1)
-            env = dict(os.environ, TMPDIR=tmp, FAKE_MARK=mark)
-            # run the tool of this checkout over the tiny repository: repo is taken from the tool's location, so copy the tool in
+            build(r, [{"file": "src/mod.py", "old": "SLOW = False", "new": "SLOW = True", "why": "hangs"}])
+            if hang_in_baseline:
+                path = os.path.join(r, "src/mod.py")
+                with open(path) as f:
+                    text = f.read()
+                with open(path, "w") as f:
+                    f.write(text.replace("SLOW = False", "SLOW = True"))
+            env = dict(os.environ, TMPDIR=tmp, FAKE_MARK=mark, FAKE_KID=kid)
+            # the tool takes its repository from its own location, so copy the tool into the tiny repository
             os.makedirs(os.path.join(r, "tools"), exist_ok=True)
             tool = os.path.join(r, "tools", "mutate.py")
             with open(TOOL) as src, open(tool, "w") as dst:
@@ -155,29 +185,43 @@ class Interrupt(unittest.TestCase):
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
             try:
                 for _ in range(300):
-                    if os.path.exists(mark) and open(mark).read():
+                    if os.path.exists(kid) and open(kid).read() and os.path.exists(mark) and open(mark).read():
                         break
                     time.sleep(0.1)
                 else:
                     self.fail("the hanging test never started")
-                pid = int(open(mark).read())
+                pids = [int(open(mark).read()), int(open(kid).read())]
                 p.send_signal(signal.SIGINT)
                 p.communicate(timeout=10)
             finally:
                 if p.poll() is None:
                     p.kill()
                     p.communicate()
-            self.assertNotEqual(p.returncode, 0)
-            self.assertEqual(os.listdir(tmp), [])
-            for _ in range(50):
-                try:
-                    os.kill(pid, 0)
-                except OSError:
-                    break
-                time.sleep(0.1)
-            else:
-                os.kill(pid, signal.SIGKILL)
-                self.fail("the unittest process outlived the tool")
+            gone = []
+            for pid in pids:
+                for _ in range(50):
+                    try:
+                        os.kill(pid, 0)
+                    except OSError:
+                        gone.append(True)
+                        break
+                    time.sleep(0.1)
+                else:
+                    os.kill(pid, signal.SIGKILL)
+                    gone.append(False)
+            return p.returncode, os.listdir(tmp), gone
+
+    def test_ctrl_c_in_a_mutation_run_stops_the_processes_and_removes_the_copies(self):
+        code, left, gone = self.interrupt(False)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(left, [])
+        self.assertEqual(gone, [True, True], "the unittest process and what it started must be gone")
+
+    def test_ctrl_c_in_the_baseline_stops_the_processes_and_removes_the_copies(self):
+        code, left, gone = self.interrupt(True)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(left, [])
+        self.assertEqual(gone, [True, True])
 
 
 if __name__ == "__main__":

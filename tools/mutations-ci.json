@@ -79,14 +79,14 @@
  },
  {
   "file": "tools/mutate.py",
-  "old": "    except BaseException:\n        runner.stop()\n        raise",
-  "new": "    except BaseException:\n        raise",
-  "why": "mutate Ctrl-C waits for live unittest processes instead of stopping them"
+  "old": "            except Exception as e:",
+  "new": "            except KeyError as e:",
+  "why": "mutate --jobs: a mutation that raises kills its worker, the run prints nothing and ends 0"
  },
  {
   "file": "tools/mutate.py",
-  "old": "% (m[\"why\"], src.count(m[\"old\"])), 1",
-  "new": "% (m[\"why\"], src.count(m[\"old\"])), 0",
-  "why": "mutate counts a pattern found 0 times as fine"
+  "old": "        os.killpg(p.pid, signal.SIGKILL)",
+  "new": "        p.kill()",
+  "why": "mutate kills only the unittest process, what the tests started outlives the copies"
  }
 ]
