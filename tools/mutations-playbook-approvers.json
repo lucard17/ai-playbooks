@@ -424,5 +424,53 @@
   "old": "plan_digest(kept[\"plan.md\"]) == sha",
   "new": "plan_format.sha(kept[\"plan.md\"]) == sha",
   "why": "the agreed copy of a lone plan.md is never found, so a changed plan shows no diff"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    t = _ID_CODE.sub(lambda m: ids.append(m.group(1)) or \"\\x00%d\\x00\" % (len(ids) - 1), t)",
+  "new": "    pass",
+  "why": "a step name in backticks on a card becomes quotes"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return bool(_CMD.search(text) or _ANY_FLAG.search(text) or _CHAIN.search(text))",
+  "new": "    return bool(_CMD.search(text) or _CHAIN.search(text))",
+  "why": "a flag in a card line is not taken for a command"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return bool(_CMD.search(text) or _ANY_FLAG.search(text) or _CHAIN.search(text))",
+  "new": "    return False",
+  "why": "no line of a card is moved into the thread as a command"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return \"\" if re.fullmatch(STEP_ID, str(s[\"num\"])) else \": \" + words(s)",
+  "new": "    return \": \" + words(s)",
+  "why": "a numbered step's words are repeated in the title of its card"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return name(s) + (\":\" if re.fullmatch(STEP_ID, str(s[\"num\"])) else \".\")",
+  "new": "    return str(s[\"num\"]) + \".\"",
+  "why": "the agreement card leads a numbered step with a bare name and a dot"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return re.sub(r\"^\\s*%s\\s*[:.\\-—](?:\\s+|$)\" % re.escape(str(s[\"num\"])), \"\", str(s[\"what\"]))",
+  "new": "    return str(s[\"what\"])",
+  "why": "the id at the start of a step's words is said again"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not root:\n        return spec\n    lines, raw = plan_cards.split_commands",
+  "new": "    if True:\n        return spec\n    lines, raw = plan_cards.split_commands",
+  "why": "commands stay on the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        bridge.post(cfg, tr(cfg, \"card.commands\", name, \"\\n\".join(raw)), thread=root)\n    return dict(spec, steps=lines)",
+  "new": "        pass\n    return dict(spec, steps=lines)",
+  "why": "the commands are cut from the card and posted nowhere"
  }
 ]

@@ -572,19 +572,20 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
     import json
     if not chat_bridge(cfg):
         return False
-    spec = {"do": tr(cfg, "go.do", s["num"], name, s["what"]),
+    from . import plan_cards
+    spec = {"do": tr(cfg, "go.do", plan_cards.name(s), name, plan_cards.lead(s)),
             "why": tr(cfg, "go.why", sha[:8]),
-            "steps": [s["what"], tr(cfg, "step.done_when") + s["done"]],
+            "steps": [plan_cards.words(s), tr(cfg, "step.done_when") + s["done"]],
             "keeps": tr(cfg, "go.keeps"),
             "rollback": {"fix": lambda: tr(cfg, "go.rb_fix", s["if_not"]["n"]),
                          "rollback": lambda: tr(cfg, "go.rb_rollback"), "stop": lambda: tr(cfg, "go.rb_stop"),
                          "run": lambda: tr(cfg, "go.rb_run", s["if_not"].get("run"))}.get(
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
-    from . import plan_cards
-    spec = plan_cards.fit(spec, cfg, spread=True)  # one step's own card: its words go on as further lines, uncut
-    t = ask_timeout(cfg)
     from . import plan_handover
     root = plan_handover.ensure_thread(cfg, name)  # the go card belongs in the plan's thread, not in a new post of its own
+    spec = _commands_aside(cfg, name, root, spec)
+    spec = plan_cards.fit(spec, cfg, spread=True)  # one step's own card: its words go on as further lines, uncut
+    t = ask_timeout(cfg)
     if root:
         cand = approvers(cfg, plan)
         deadline, wrong = state.now() + t, 0
@@ -1267,6 +1268,19 @@ def handle_prompt(data: dict) -> Optional[str]:
     return PREFIX + text + RELAY
 
 
+def _commands_aside(cfg: dict, name: str, root: str, spec: dict) -> dict:
+    """A card takes no command (ai-most refuses it, and neutralising it would change what the person reads): each line of the
+    card that holds one goes into the plan's thread as it is, in a code block, before the card, and the card points to it.
+    Without a thread the line stays and `fit` clears it as before."""
+    from . import plan_cards
+    if not root:
+        return spec
+    lines, raw = plan_cards.split_commands(list(spec.get("steps") or []), tr(cfg, "fit.commands"))
+    if raw:
+        bridge.post(cfg, tr(cfg, "card.commands", name, "\n".join(raw)), thread=root)
+    return dict(spec, steps=lines)
+
+
 def ask(cfg: dict, name: str) -> int:
     """Ask the approvers to agree: one card in the plan's thread addressed to all of them; the press of any one approver
     agrees, anyone else's agrees nothing (a note says so in the thread). Without a thread the card goes to the owner as
@@ -1293,7 +1307,8 @@ def ask(cfg: dict, name: str) -> int:
     values = plan_values.since_agreed(name, st)
     changed = plan_cards.summary(name, text, st, cfg)
     shown = plan_cards.diff(name, text, st, cfg)
-    steps = [tr(cfg, "ask.step", s["num"], s["what"], s["who"], s["done"],
+    from . import plan_cards
+    steps = [tr(cfg, "ask.step", plan_cards.label(s), plan_cards.words(s), s["who"], s["done"],
                 s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))
              for s in plan["steps"]]
     spec = {"do": tr(cfg, "ask.do", name, sha[:8], plan["title"]),
@@ -1307,7 +1322,7 @@ def ask(cfg: dict, name: str) -> int:
     root = plan_handover.ensure_thread(cfg, name)
     if root and shown:  # the lines go into the thread before the card: the card's description takes no code
         bridge.post(cfg, tr(cfg, "ask.changed_post", name, "\n".join(shown)), thread=root)
-    spec = plan_cards.fit(spec, cfg)
+    spec = plan_cards.fit(_commands_aside(cfg, name, root, spec), cfg)
     t = plan_cards.card_timeout(cfg)
     card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:
@@ -1378,18 +1393,18 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     if s["who"] not in people(cfg):
         return _fail("step %s is %s's, not a person's — its actor marks it" % (s["num"], s["who"]))
     cond = s.get("kind") == "if"
-    spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", s["num"], name, sha[:8], s["what"]),
-            "why": tr(cfg, "step.why_cond" if cond else "step.why", s["num"], s["who"], s["done"]),
-            "steps": ([s["what"], tr(cfg, "step.cond_steps")] if cond else
-                      [s["what"], tr(cfg, "step.done_when") + s["done"],
+    from . import plan_cards, plan_handover
+    spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), name, sha[:8], plan_cards.lead(s)),
+            "why": tr(cfg, "step.why_cond" if cond else "step.why", plan_cards.name(s), s["who"]),
+            "steps": ([plan_cards.words(s), tr(cfg, "step.cond_steps")] if cond else
+                      [plan_cards.words(s), tr(cfg, "step.done_when") + s["done"],
                        tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))]),
             "keeps": tr(cfg, "step.keeps"),
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
-    from . import plan_cards, plan_handover
-    spec = plan_cards.fit(spec, cfg, spread=True)
     root = plan_handover.ensure_thread(cfg, name)
     if not root:
         return _fail("cannot ask: no chat thread for the playbook")
+    spec = plan_cards.fit(_commands_aside(cfg, name, root, spec), cfg, spread=True)
     t, key = plan_cards.card_timeout(cfg), "step:%s" % s["num"]
     # the timer pass ordered this ask and made its record (AIPB_CARD); a hand-run ask makes its own
     key = os.environ.pop("AIPB_CARD", "") or plan_cards.open_card(name, key, sha, state.now() + t, [s["who"]])

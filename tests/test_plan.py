@@ -579,7 +579,7 @@ class PersonCondition(PlanWorld):
         _, _, _, st = cli.load("ifs")
         self.assertEqual((st["marks"]["0300-carry"], st["marks"]["0400-drop"]), ("wait", "skip"))
         self.assertIn("--timeout 86400", self.read(log))
-        self.assertIn('"do": "the answer of condition 0200-carried of playbook ifs', self.read(log))
+        self.assertIn('"do": "the answer of condition `0200-carried` of playbook ifs', self.read(log))
 
     def test_a_persons_condition_answered_no_in_the_chat(self):
         self.bridge(1)

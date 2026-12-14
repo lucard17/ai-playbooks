@@ -474,17 +474,64 @@ _LEADS = re.compile(r"(?:" + _EXE + r"|(?:[\w./~-]*/)?bin/[\w.-]+)(?=[ \t]+[^\s`
 
 
 _URL = re.compile(r"https?://\S+")
+STEP_ID = r"[0-9]{4}(?:\.[0-9]{4})*-[a-z][a-z0-9-]*(?:\[[^\]\s`]*\])?"
+_ID_CODE = re.compile(r"`(%s)`" % STEP_ID)  # a numbered step's name in code: the one back-tick ai-most leaves alone
+_CHAIN = re.compile(r"&&")
+_ANY_FLAG = re.compile(r"(?<![\w/.-])(--[a-z][\w-]+|-[a-zA-Z])(?=[\s`=]|$)")
+_CMD = re.compile(r"(?:^|[;`]\s*|&&\s*|\|\|?\s*|\$\(\s*)((?:" + _EXE + r")|(?:[\w./~-]*/)?bin/[\w.-]+)(?=[ \t]+[^\s`])")
+
+
+def words(s: dict) -> str:
+    """What a step says, without the id a block plan repeats at the start of it (`0100-x: do this` -> `do this`)."""
+    return re.sub(r"^\s*%s\s*[:.\-—](?:\s+|$)" % re.escape(str(s["num"])), "", str(s["what"]))
+
+
+def name(s: dict) -> str:
+    """The step's name on a card: a numbered id in code (`0100-x`), anything else as it is."""
+    n = str(s["num"])
+    return "`%s`" % n if re.fullmatch(STEP_ID, n) else n
+
+
+def label(s: dict) -> str:
+    """The step's name at the head of a card line, said once: a numbered id in code with a colon, a table number with a dot."""
+    return name(s) + (":" if re.fullmatch(STEP_ID, str(s["num"])) else ".")
+
+
+def lead(s: dict) -> str:
+    """What follows the name in a card's title: nothing for a numbered step (the line below says what it is), the words of a
+    table step after a colon."""
+    return "" if re.fullmatch(STEP_ID, str(s["num"])) else ": " + words(s)
+
+
+def commandish(text: str) -> bool:
+    """Would `aimost confirm` take the text for a command (an executable, a flag, `&&`) and refuse the card?"""
+    return bool(_CMD.search(text) or _ANY_FLAG.search(text) or _CHAIN.search(text))
+
+
+def split_commands(lines: List[str], pointer: str) -> Tuple[List[str], List[str]]:
+    """(the lines for a card, the lines that were commands). A card takes no commands; a line that holds one is replaced by
+    `pointer` and goes into the thread as it is, in a code block — never altered, never cut."""
+    card, raw = [], []
+    for x in lines:
+        if commandish(x):
+            raw.append(x)
+            card.append(pointer)
+        else:
+            card.append(x)
+    return card, raw
 
 
 def _clear(text: str) -> str:
     """The text of a card field cleared of what ai-most reads as a command, on one line, not cut."""
     t = " ".join(str(text).split())
+    ids = []
+    t = _ID_CODE.sub(lambda m: ids.append(m.group(1)) or "\x00%d\x00" % (len(ids) - 1), t)
     for a, b in (("&&", "and then"), ("`", "'"), (";", ","), ("|", "/"), ("$(", "$ (")):
         t = t.replace(a, b)
     t = _FLAG.sub(lambda m: NEUTRAL_HYPHEN * len(m.group(1)), t)  # last: the words put in above may start a flag too
     if _LEADS.match(t):  # "make the disk bigger" reads as a command at the start of a field
         t = "Task: " + t
-    return t
+    return re.sub(r"\x00(\d+)\x00", lambda m: "`%s`" % ids[int(m.group(1))], t)
 
 
 def _cut(t: str, limit: int) -> str:

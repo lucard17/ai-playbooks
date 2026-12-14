@@ -1,0 +1,169 @@
+"""plan spec (change numbered-step-ids) — the cards: a step's name once and in backticks, commands in the thread as written."""
+
+import json
+import re
+import unittest
+
+import ai_most_confirm_rules as rules
+import ai_most_post_rules as post_rules
+from aipb import plan_cards
+from aipb.lang import say as tr
+from aipb import plan_store as ps
+from test_plan import PlanWorld, pb
+
+ROOT = "t" * 26
+LONG = ("on host-a: pass the data over with the command `rsync -a --delete /srv/app/ host-b:/srv/app/` and then check the "
+        "result by hand; the second line explains what to look at, and it is long enough to pass the old limit of the field "
+        "of a card by a wide margin so that the old code would cut it with an ellipsis")
+PLAN = """# Plan: numbered cards
+Ids: numbered
+Goal: a card test.
+Curator: builder
+
+## Proposal
+**Why.** A test of the cards.
+**What changes.** Nothing.
+**What does not change.** Everything.
+**Risks.** None.
+**Rollback.** None.
+
+```plan
+step 0100-preflight
+  who:     builder
+  do       mover verify
+  ensure   `mover verify` exits 0
+  else     stop
+
+step 0200-signoff
+  who:     alice
+  after:   0100-preflight
+  do       %s
+  ensure   alice confirms in the chat that `rsync -a --delete` ended well
+  else     stop
+
+step 0300-ship confirm
+  who:     builder
+  after:   0200-signoff
+  do       mover go --now
+  ensure   `mover check` exits 0
+  else     stop
+```
+""" % LONG
+
+
+class Cards(PlanWorld):
+    def setUp(self):
+        super().setUp()
+        ps.write("cards", PLAN)
+        sha = ps.digest("cards", PLAN)
+        ps.append("cards", {"ev": "approve", "by": "alice", "via": "terminal", "sha": sha})
+        ps.append("cards", {"ev": "thread", "root": ROOT, "sha": sha})
+        self.config({"playbook": {"people": ["alice"]}}, user=True)
+        self.as_("builder")
+
+    def bodies(self):
+        """The card descriptions sent to `aimost confirm`, and the posts, in order."""
+        out, lines = [], self.sent().splitlines()
+        for i, l in enumerate(lines):
+            if l.startswith("confirm --spec"):
+                out.append(("confirm", json.loads(lines[i + 1])))
+            elif l.startswith("post "):
+                out.append(("post", l))
+        return out
+
+    def card(self, *args):
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb(*args)
+        cards = [b for k, b in self.bodies() if k == "confirm"]
+        self.assertTrue(cards, self.sent())
+        return cards[-1]
+
+    def start_ready(self):
+        self.as_("builder")
+        pb("start", "cards", "0100-preflight"); pb("done", "cards", "0100-preflight", "--proof", "ok")
+
+    def test_the_step_card_says_the_name_once_in_backticks(self):
+        self.start_ready()
+        card = self.card("ask", "cards", "0200-signoff")
+        self.assertEqual(rules.check(card), [])
+        self.assertIn("`0200-signoff`", card["do"])
+        self.assertNotIn("0200-signoff:", card["do"])
+        self.assertEqual(sum(x.count("0200-signoff") for x in [card["do"], card["why"]] + card["steps"]), 2)  # do and why, once each
+        self.assertFalse(any(x.startswith("0200-signoff") for x in card["steps"]))
+
+    def test_the_card_never_cuts_with_an_ellipsis_and_never_swaps_a_hyphen(self):
+        self.start_ready()
+        card = self.card("ask", "cards", "0200-signoff")
+        text = json.dumps(card, ensure_ascii=False)
+        self.assertNotIn("…", text)
+        self.assertNotIn("\u2010", text)
+
+    def test_the_commands_go_into_the_thread_as_written(self):
+        self.start_ready()
+        card = self.card("ask", "cards", "0200-signoff")
+        sent = self.sent()
+        self.assertIn("rsync -a --delete /srv/app/ host-b:/srv/app/", sent.split("confirm --spec")[0])  # posted before the card
+        self.assertIn("post --thread " + ROOT, sent)
+        self.assertTrue(any(x == tr(None, "fit.commands") for x in card["steps"]), card["steps"])
+        text = tr(None, "card.commands", "cards", "line `x` --a")
+        self.assertIsNone(post_rules.problem(text))
+
+    def test_the_agreement_card_names_each_step_once(self):
+        ps.write("cards", PLAN + "\n")  # other content: not agreed any more
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb("ask", "cards")
+        card = [b for k, b in self.bodies() if k == "confirm"][-1]
+        self.assertEqual(rules.check(card), [])
+        self.assertTrue(any(x.startswith("`0100-preflight`: ") for x in card["steps"]), card["steps"])
+        for x in card["steps"]:
+            self.assertNotRegex(x, r"^\d{4}-[a-z]+\. ")
+            self.assertLessEqual(len(re.findall(r"0\d00-[a-z]+", x)), 1, x)
+        self.assertNotIn("\u2010", json.dumps(card, ensure_ascii=False))
+
+    def test_the_go_card_says_the_name_once_in_backticks(self):
+        self.start_ready()
+        self.card("ask", "cards", "0200-signoff")  # alice presses yes: the step is done
+        card = self.card("start", "cards", "0300-ship")
+        self.assertEqual(rules.check(card), [])
+        self.assertEqual(card["do"].count("`0300-ship`"), 1)
+        self.assertEqual(card["do"].count("0300-ship"), 1)
+        self.assertNotIn("\u2010", json.dumps(card, ensure_ascii=False))
+        self.assertIn("mover go --now", self.sent().rsplit("confirm --spec", 1)[0])
+
+    def test_a_table_plan_card_keeps_its_number_and_words(self):
+        s = {"num": 4, "what": "ship it", "who": "alice", "done": "ok", "if_not": {}}
+        self.assertEqual((plan_cards.label(s), plan_cards.lead(s), plan_cards.name(s)), ("4.", ": ship it", "4"))
+        s = {"num": "0100-x", "what": "0100-x: do this", "who": "a", "done": "ok", "if_not": {}}
+        self.assertEqual((plan_cards.label(s), plan_cards.lead(s), plan_cards.words(s)), ("`0100-x`:", "", "do this"))
+
+    def test_a_flag_in_a_field_other_than_the_steps_is_still_made_harmless(self):
+        out = plan_cards.fit({"do": "restart with --force now", "why": "w -x", "steps": ["a"], "keeps": "k", "rollback": "r"}, None)
+        self.assertEqual(rules.check(out), [])
+        self.assertIn("\u2010\u2010force", out["do"])
+
+    def test_without_a_thread_a_command_line_is_cleared_as_before(self):
+        from aipb import plan
+        spec = {"do": "d", "why": "w", "steps": ["run mover --now"], "keeps": "k", "rollback": "r"}
+        out = plan._commands_aside(None, "x", "", spec)
+        self.assertEqual(out["steps"], ["run mover --now"])
+        self.assertEqual(rules.check(plan_cards.fit(out, None)), [])
+
+    def test_an_overview_line_longer_than_a_step_may_be_is_cut(self):
+        out = plan_cards.fit({"do": "d", "why": "w", "steps": ["word " * 80], "keeps": "k", "rollback": "r"}, None)
+        self.assertLessEqual(len(out["steps"][0]), 200)
+        self.assertEqual(rules.check(out), [])
+
+    def test_clear_keeps_a_step_name_in_backticks_and_nothing_else(self):
+        out = plan_cards.say("after `0100-x` run `git push` now", 200)
+        self.assertEqual(out, "after `0100-x` run 'git push' now")
+
+    def test_commandish_follows_the_rules_of_ai_most(self):
+        for yes in ("run --why now", "x && y", "ssh host-a ls", "do `git push origin`", "-f is it"):
+            self.assertTrue(plan_cards.commandish(yes), yes)
+            self.assertIsNotNone(rules.commandish(yes), yes)
+        for no in ("mover verify", "after `0100-x`", "make sure", "a plain line"):
+            self.assertEqual(plan_cards.commandish(no), rules.commandish(no) is not None, no)
+
+
+if __name__ == "__main__":
+    unittest.main()
