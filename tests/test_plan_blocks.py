@@ -1,5 +1,6 @@
 """plan spec (change plan-blocks) — block plans: parsing and check."""
 
+import re
 import unittest
 
 from aipb import plan_blocks, plan_format
@@ -18,6 +19,7 @@ Curator: ops-curator
 ```plan
 step 0100-preflight
   who:     ops
+  say:     does the work
   within:  10m
   require  host-b is up; the app's containers there are stopped
   do       mover verify
@@ -27,16 +29,19 @@ step 0100-preflight
 
 if 0200-carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0
   who:     ops
+  say:     does the work
   after:   0100-preflight
   then
     step 0300-carry-opt
       who:     ops
+      say:     does the work
       do       rsync /opt/app from host-a to host-b
       ensure   `diff -r` of the two trees is empty
       else     fix 1
 
 step 0400-switch confirm   # the person picks the minute
   who:     ops
+  say:     does the work
   after:   0100-preflight, 0300-carry-opt
   do       mover go
   ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0
@@ -45,6 +50,7 @@ step 0400-switch confirm   # the person picks the minute
 for gw in gw-1, gw-2:
   step 0500-gateway
     who:     ops
+    say:     does the work
     after:   0400-switch
     do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload
     ensure   203.0.113.1 in the file on ${gw} — 0
@@ -53,24 +59,28 @@ for gw in gw-1, gw-2:
 noreturn 0600-accept
 step 0600-accept
   who:     ops
+  say:     does the work
   after:   0500-gateway
   ensure   `verify after` shows 0 red lines
   else     run 0900-move-back
 
 step 0700-report
   who:     ops-curator
+  say:     does the work
   after:   0600-accept
   ensure   a link to the post https://chat.example/p/1
   else     fix 1
 
 recovery 0800-switch-back
   who:     ops
+  say:     does the work
   do       mover rollback
   ensure   the app answers 200 on host-a
   else     stop
 
 recovery 0900-move-back
   who:     ops
+  say:     does the work
   do       the same move from host-b to host-a
   ensure   `verify` on host-a exits 0
   else     stop
@@ -127,6 +137,7 @@ class Parse(unittest.TestCase):
 ''', '''    else     fix 2
   step 1000-probe
     who:     ops
+    say:     does the work
     after:   0500-gateway
     ensure   `curl -s ${gw}` returns 307
     else     stop
@@ -153,6 +164,98 @@ class Parse(unittest.TestCase):
         p, errors = plan_format.parse(EXAMPLE)
         self.assertEqual(errors, [])
         self.assertNotIn("format", p)
+
+
+class Say(unittest.TestCase):
+    """plan spec (change step-say) — every step says in one line what it does: `say:`."""
+
+    def with_say(self, say, first=True):
+        return BLOCKS.replace("say:     does the work", "say:     " + say, 1)
+
+    def say_problems(self, text):
+        return [x for x in problems(text) if "say" in x]
+
+    def test_the_example_says_every_step(self):
+        p = parse()[0]
+        self.assertTrue(all(s.get("say") for s in p["steps"]))
+        self.assertEqual(self.say_problems(BLOCKS), [])
+
+    def test_a_step_without_say_is_refused_with_its_line_and_a_sample(self):
+        out = self.say_problems(BLOCKS.replace("  say:     does the work\n", "", 1))
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^line \d+: step 0100-preflight: no say")
+        self.assertIn("`say:     Roll the release to both hosts`", out[0])  # a sample of the line to write
+
+    def test_an_if_and_a_recovery_say_too(self):
+        no = re.sub(r"^ *say: .*\n", "", BLOCKS, flags=re.M)
+        out = [x for x in problems(no) if "no say" in x]
+        self.assertEqual(len(out), 9, out)  # every step once; the iterations of a loop that say the same are one
+
+    def test_what_a_say_may_not_hold_and_the_message_names_the_sign(self):
+        for bad, sign in (("run `ls`", "'`'"), ("a; b", "';'"), ("a | b", "'|'"), ("pay $5", "'$'"), ("say \"hi\"", "'\"'"),
+                          ("wait…", "'…'"), ("a \u2010 b", "'\u2010'"), ("a – b", "'–'"), ("a — b", "'—'"), ("a − b", "'−'"),
+                          ("ping @all", "'@'"), ("see [x](y)", "'['"), ("a *b*", "'*'"), ("a ~b~", "'~'"), ("a <b>", "'<'"),
+                          ("a > b", "'>'"), ("# title", "'#'"), ("a \\ b", "'\\\\'"),
+                          ("pay ＄5", "'$'"), ("run ｀ls｀", "'`'"), ("a \u2011 b", "'\u2011'"), ("a ＆ b", "'&'")):  # NFKC first
+            out = self.say_problems(self.with_say(bad))
+            self.assertEqual(len(out), 1, (bad, out))
+            self.assertIn("holds the mark " + sign, out[0], bad)
+
+    def test_the_limit_the_commands_the_names_and_the_empty_lines(self):
+        for bad, word in (("x" * 101, "101 characters"), ("make the disk bigger", "reads as a command"),
+                          ("git history is cleaned", "reads as a command"), ("Run sudo rm now", "reads as a command"),
+                          ("Запустить git push origin main", "reads as a command"), ("see /--force and a?a=--force", "`--`"),
+                          ("after 0100-preflight", "names a step"), (".", "no letter or digit"), ("- - -", "no letter or digit"),
+                          ("\u200b", "invisible"), ("a\u200bb", "invisible"), ("a\u00a0b", "invisible")):
+            out = self.say_problems(self.with_say(bad))
+            self.assertEqual(len(out), 1, (bad, out))
+            self.assertIn(word, out[0], bad)
+
+    def test_a_say_of_exactly_the_limit_and_plain_words_pass(self):
+        for ok in ("x" * 100, "Roll the release to both hosts, one by one (host-a first)", "Подтвердить, что цена не выросла",
+                   "Put the tool in place and set the executable bit", "Check 1.2.3 on host-a: it must answer"):
+            self.assertEqual(self.say_problems(self.with_say(ok)), [], ok)
+
+    def test_a_say_given_twice_is_an_error_of_the_plan(self):
+        text = BLOCKS.replace("  say:     does the work\n", "  say:     one\n  say:     two\n", 1)
+        p, errors = parse(text)
+        self.assertIsNone(p)
+        self.assertTrue(any("say given twice" in e for e in errors), errors)
+
+    def test_every_iteration_of_a_loop_says_after_its_variables_are_put_in(self):
+        text = BLOCKS.replace("for gw in gw-1, gw-2:\n  step 0500-gateway\n    who:     ops\n    say:     does the work",
+                              "for gw in gw-1, @gw-2:\n  step 0500-gateway\n    who:     ops\n    say:     Reload ${gw}")
+        self.assertNotEqual(text, BLOCKS)
+        out = self.say_problems(text)
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("step 0500-gateway[@gw-2]", out[0])  # the second iteration, not the first
+        self.assertIn("holds the mark '@'", out[0])
+        again = text.replace("@gw-2", "gw-2").replace("Reload ${gw}", "Reload ${gw} after 0100-preflight")
+        out = self.say_problems(again)
+        self.assertEqual(len(out), 2, out)  # both iterations say a step name
+        self.assertTrue(all("names a step" in x for x in out))
+
+    def test_a_value_that_calls_the_channel_is_refused_and_the_plan_stays_a_draft(self):
+        text = BLOCKS.replace("say:     does the work", "say:     Restart because ${REASON}", 1).replace("${REASON}", "@all")
+        out = self.say_problems(text)
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("holds the mark '@'", out[0])
+
+    def test_table_plans_have_no_say_and_need_none(self):
+        table = ("# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n"
+                 "| 1 | drain host-a | alice | | 0 requests in 5m | stop |\n")
+        p, errors = plan_format.parse(table)
+        self.assertEqual(errors, [])
+        self.assertEqual(plan_format.check(p, {"alice"}, {"alice"}, ["requests"]), [])
+
+    def test_the_cell_of_a_table_plan_is_judged_as_the_line_of_a_card_is(self):
+        table = ("# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n"
+                 "| 1 | `curl -s http://h/x` && rm -rf /tmp/x | alice | | 0 requests in 5m | stop |\n"
+                 "| 2 | %s | alice | 1 | 0 requests in 5m | stop |\n" % ("w " * 120))
+        p, errors = plan_format.parse(table)
+        out = plan_format.check(p, {"alice"}, {"alice"}, ["requests"])
+        self.assertTrue(any("step 1: a line of the card reads as a command" in x for x in out), out)
+        self.assertTrue(any("step 2: " in x and "a line of a step is at most 200" in x for x in out), out)
 
 
 class Check(unittest.TestCase):
@@ -187,9 +290,9 @@ class Check(unittest.TestCase):
 
     def test_if_condition_must_be_checkable_unless_a_person_decides(self):
         vague = BLOCKS.replace("`ssh host-a test -f /opt/app/.deployed-after-leave` exits 0", "it seems so")
-        self.assertIn("if 0200-carried (line 22): the condition cannot be checked — give a number, a link, a command or a "
+        self.assertIn("if 0200-carried (line 23): the condition cannot be checked — give a number, a link, a command or a "
                       "state: 'it seems so'", problems(vague))
-        by_person = vague.replace("if 0200-carried: it seems so\n  who:     ops", "if 0200-carried: it seems so\n  who:     alice")
+        by_person = vague.replace("if 0200-carried: it seems so\n  who:     ops\n  say:     does the work", "if 0200-carried: it seems so\n  who:     alice\n  say:     does the work")
         self.assertEqual(problems(by_person), [])
 
     def test_bad_statement_and_field(self):

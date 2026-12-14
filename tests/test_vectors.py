@@ -90,6 +90,21 @@ class PlanParse(unittest.TestCase):
             self.assertEqual(json.loads(json.dumps(plan)), v["plan"], v["name"])
             self.assertEqual({str(s["num"]): plan_store.step_fp(s) for s in plan["steps"]}, v["fingerprints"], v["name"])
 
+    def test_the_say_of_a_step_is_not_in_its_fingerprint(self):
+        """A typo fixed in the line for the person must not reset the marks of a step (nor, in the plugin, break a carried step)."""
+        from aipb import plan_store
+        s = {"num": "0100-x", "who": "a", "say": "one", "do": "d", "kind": "step"}
+        self.assertEqual(plan_store.step_fp(s), plan_store.step_fp(dict(s, say="another line")))
+        self.assertEqual(plan_store.step_fp(s), plan_store.step_fp({k: v for k, v in s.items() if k != "say"}))
+        self.assertNotEqual(plan_store.step_fp(s), plan_store.step_fp(dict(s, do="other")))
+
+    def test_the_vectors_of_say_cover_a_value_a_loop_an_empty_line_and_a_twice(self):
+        with open(os.path.join(ROOT, "tests", "vectors", "plan-parse.json"), encoding="utf-8") as f:
+            by = {v["name"]: v for v in json.load(f)}
+        self.assertEqual([s["say"] for s in by["blocks-say-in-a-loop"]["plan"]["steps"]], ["Reload host-a", "Reload host-b"])
+        self.assertNotIn("say", by["blocks-say-empty"]["plan"]["steps"][0])  # an empty line is no line: check says "no say"
+        self.assertEqual(by["blocks-say-twice"]["errors"], ["line 16: say given twice"])
+
 
 if __name__ == "__main__":
     unittest.main()

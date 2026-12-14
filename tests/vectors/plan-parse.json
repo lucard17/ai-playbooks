@@ -1756,5 +1756,215 @@
    "0800-switch-back": "18d80f27e26385ee0d1f6b444fec05115703040a900035c8700289461508c368",
    "0900-move-back": "7de3af2637a74f66fee2cf31cb32cc3ae33926c8c346264119540fd9a9711298"
   }
+ },
+ {
+  "name": "blocks-say",
+  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-one\n  who:     ops\n  say:     Roll the release to both hosts\n  ensure   `x` exits 0\n  else     stop\n\nif 0200-cond: `y` exits 0\n  who:     ops\n  say:     Is the window open\n  after:   0100-one\n  then\n    step 0300-then\n      who:     ops\n      say:     Run it in the window\n      ensure   `z` exits 0\n      else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "say",
+   "goal": "the lines for the person.",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-one",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "say": "Roll the release to both hosts",
+     "what": "0100-one",
+     "done": "`x` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    },
+    {
+     "num": "0200-cond",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 19,
+     "group": "",
+     "say": "Is the window open",
+     "what": "if 0200-cond: `y` exits 0",
+     "done": "`y` exits 0",
+     "kind": "if",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "0100-one"
+     ]
+    },
+    {
+     "num": "0300-then",
+     "who": "ops",
+     "within": "",
+     "branch": [
+      "0200-cond",
+      "then"
+     ],
+     "line": 24,
+     "group": "",
+     "say": "Run it in the window",
+     "what": "0300-then",
+     "done": "`z` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "0200-cond"
+     ]
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0100-one": "038f32a1d267bdf13b3faf0880b42289d116a317099594b06f4a43b82bd7f9a7",
+   "0200-cond": "7ac0a045c82b3602149c85e725638b7944e579eeddbb604bb40921506e8822bd",
+   "0300-then": "89719126aed0df564922ebf4b7c184109ef66ee68aa288d82487d9057779195a"
+  }
+ },
+ {
+  "name": "blocks-say-in-a-loop",
+  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nfor h in host-a, host-b:\n  step 0100-reload\n    who:     ops\n    say:     Reload ${h}\n    ensure   `x` exits 0\n    else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "say",
+   "goal": "the lines for the person.",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-reload[host-a]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 14,
+     "group": "",
+     "say": "Reload host-a",
+     "what": "0100-reload[host-a]",
+     "done": "`x` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    },
+    {
+     "num": "0100-reload[host-b]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 14,
+     "group": "",
+     "say": "Reload host-b",
+     "what": "0100-reload[host-b]",
+     "done": "`x` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0100-reload[host-a]": "11fe33dd6619ae53279cee27e53c393a363b461ab414c52f2766cab9e247a7a0",
+   "0100-reload[host-b]": "1c3d3a4778e96f883641ae4f1cb85ad430e26d17d0d69c690364612348760fad"
+  }
+ },
+ {
+  "name": "blocks-say-empty",
+  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-one\n  who:     ops\n  say:\n  ensure   `x` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "say",
+   "goal": "the lines for the person.",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-one",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "what": "0100-one",
+     "done": "`x` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0100-one": "038f32a1d267bdf13b3faf0880b42289d116a317099594b06f4a43b82bd7f9a7"
+  }
+ },
+ {
+  "name": "blocks-say-twice",
+  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-one\n  who:     ops\n  say:     one\n  say:     two\n  ensure   `x` exits 0\n  else     stop\n```\n",
+  "errors": [
+   "line 16: say given twice"
+  ],
+  "plan": null,
+  "fingerprints": {}
  }
 ]

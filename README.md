@@ -86,7 +86,9 @@ ai-most counts the press of any of its confirmers, so a press by someone other t
 A block plan names its steps `nnnn-name` (four digits, a dash, a lowercase name: `0100-compose`; leave gaps to insert steps).
 `aipb playbook check` (and so `ask`, `agree`, a changed plan) refuses any other id, and a step's name inside a text is written in backticks too — a bare one is refused.
 A playbook already agreed or running with plain ids is read as before (`show`, `ls`, `start`, `done`, `fail`, `stop` work); only `check` fails on it, with "rename the steps and agree the plan again".
-A card names a step once, in backticks; a line of it that holds a command goes into the plan's thread as written, in a code block, and the card points to it — ai-most refuses commands in a card, and the tool no longer rewrites them.
+A step of a block plan carries `say:`, one line for the person (at most 100 characters, no command, no step name); a card is the step's name and that line as written, the same bytes for the same plan, and the whole text of the step goes into the plan's thread in a code block.
+A running plan without `say:` needs an edit and a new agreement; the marks of its steps stay, because the line is not part of a step's fingerprint.
+The Step cell of a table plan is judged by the same rule as a card's line: a cell that reads as a command, or a line over 200 characters, is refused by `check` and `ask`.
 `aipb playbook show <name> --card [<step>]` prints exactly what `ask` would send (the posts of the thread, the card and the check of the card); `ask` refuses a card that breaks a rule and says which step and which rule.
 A plan is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [case](docs/glossary.md#case), read in place and agreed together.
 The agreement of such a plan is two: the concept (with its includes and the files beside it) and the values of the case (`values.env`, the README and the other files of the case folder); a run needs both, an edit of the values withdraws only the second, and an agreement made before the split counts as both.

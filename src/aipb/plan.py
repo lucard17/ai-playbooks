@@ -61,12 +61,14 @@ Goal: <one sentence: what is true when the plan is done>
 ```plan
 step 0100-first
   who:     <session or role>
+  say:     <one line for the person: what the step does, no command, no step name>
   do       <what is done>
   ensure   <checkable: a number, a link, a `command` exits 0, CI green, merged>
   else     fix 2
 
 step 0200-second
   who:     <person>
+  say:     <one line for the person>
   after:   0100-first
   ensure   "ok" from <person>
   else     stop
@@ -125,10 +127,11 @@ class Known:
     def __iter__(self):
         return iter(self.names)
 
-    def unwoken(self, actors) -> List[str]:
-        """The actors that exist but are not woken when closed (what `warnings` words in full)."""
+    def unwoken(self, actors) -> list:
+        """[(actor, reasons)] of the actors that exist but are not woken when closed, `reasons` as ai-most says them
+        (`bridge.Role.reasons`)."""
         self._ask(actors)
-        return [a for a in sorted(actors) if self.seen.get(a) is not None and self.seen[a].exists
+        return [(a, self.seen[a].reasons) for a in sorted(actors) if self.seen.get(a) is not None and self.seen[a].exists
                 and not self.seen[a].wakes_closed]
 
     def warnings(self, actors) -> List[str]:
@@ -1327,16 +1330,6 @@ def _steps_posts(cfg: dict, name: str, steps: list, commands: Optional[list] = N
     return [(tr(cfg, "card.full", name, i, len(pieces), plan_cards.fenced(x)), True) for i, x in enumerate(pieces, 1)]
 
 
-def _aside(cfg: dict, name: str, spec: dict):
-    """A card takes no command (ai-most refuses it, and neutralising it would change what the person reads): each line of the
-    card that holds one goes as it is into the plan's thread, in a code block, before the card, and the card points to it.
-    The card's own `commands` field is not used: it is what the person's "yes" lets run, not a place for the text of a step.
-    (the posts, the spec)"""
-    from . import plan_cards
-    lines, raw = plan_cards.split_commands(list(spec.get("steps") or []), tr(cfg, "fit.commands"))
-    return ([(tr(cfg, "card.commands", name, plan_cards.fenced("\n".join(raw))), True)] if raw else []), dict(spec, steps=lines)
-
-
 def _send(cfg: dict, posts: list, root: str) -> None:
     for text, plain in posts:
         bridge.post(cfg, text, thread=root, plain=plain)
@@ -1348,37 +1341,32 @@ NO_THREAD = "cannot ask: no chat thread for the playbook — the card is not sen
 def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
     """(posts, spec, problems) of the go card of a Confirm step — what is sent, built the one way for `ask` and `show --card`."""
     from . import plan_cards
-    m1, m2 = plan_cards.meaning(plan_cards.words(s), cfg), plan_cards.meaning(s["done"], cfg)
     spec = {"do": tr(cfg, "go.do", plan_cards.name(s), name, plan_cards.lead(s)),
             "why": tr(cfg, "go.why", sha[:8]),
-            "steps": [x for x in (m1, ("" if not m2 else tr(cfg, "step.done_when") + m2)) if x],
+            "steps": [plan_cards.say_of(s)],
             "keeps": tr(cfg, "go.keeps"),
             "rollback": {"fix": lambda: tr(cfg, "go.rb_fix", s["if_not"]["n"]),
                          "rollback": lambda: tr(cfg, "go.rb_rollback"), "stop": lambda: tr(cfg, "go.rb_stop"),
                          "run": lambda: tr(cfg, "go.rb_run", plan_cards.name({"num": s["if_not"].get("run")}))}.get(
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
-    posts = _steps_posts(cfg, name, [s]) if plan_cards.needs_full(s) else []
-    more, spec = _aside(cfg, name, spec)
-    spec = plan_cards.fit(spec, cfg, spread=True)  # one step's own card: its words go on as further lines, uncut
-    return posts + more, spec, plan_cards.lint(plan, spec)
+    posts = _steps_posts(cfg, name, [s])  # the whole text of the step is in the thread, as written
+    spec = plan_cards.fit(spec, cfg)  # one step's own card: its words go on as further lines, uncut
+    return posts, spec, plan_cards.lint(plan, spec, steps=[s])
 
 
 def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
     """(posts, spec, problems) of the card of a person's step (or condition)."""
     from . import plan_cards
     cond = s.get("kind") == "if"
-    m1, m2 = plan_cards.meaning(plan_cards.words(s), cfg), plan_cards.meaning(s["done"], cfg)
     yes_no = tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))
     spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), name, sha[:8], plan_cards.lead(s)),
             "why": tr(cfg, "step.why_cond" if cond else "step.why", plan_cards.name(s), s["who"]),
-            "steps": [x for x in ([m1, tr(cfg, "step.cond_steps")] if cond else
-                                  [m1, ("" if not m2 else tr(cfg, "step.done_when") + m2), yes_no]) if x],
+            "steps": [plan_cards.say_of(s), tr(cfg, "step.cond_steps") if cond else yes_no],
             "keeps": tr(cfg, "step.keeps"),
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
-    posts = _steps_posts(cfg, name, [s]) if plan_cards.needs_full(s) else []
-    more, spec = _aside(cfg, name, spec)
-    spec = plan_cards.fit(spec, cfg, spread=True)
-    return posts + more, spec, plan_cards.lint(plan, spec)
+    posts = _steps_posts(cfg, name, [s])
+    spec = plan_cards.fit(spec, cfg)
+    return posts, spec, plan_cards.lint(plan, spec, steps=[s])
 
 
 def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, cand: list):
@@ -1390,12 +1378,13 @@ def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, 
     shown = plan_cards.diff(name, text, st, cfg)
     steps = []
     for s in plan["steps"]:
-        m = plan_cards.meaning(plan_cards.words(s), cfg)
-        steps.append(tr(cfg, "ask.step", plan_cards.label(s) if m else plan_cards.label(s).rstrip(":."), m, s["who"]))
+        steps.append(tr(cfg, "ask.step", plan_cards.label(s), plan_cards.say_of(s), s["who"]))
     unwoken = known_actors(cfg).unwoken(session_actors(cfg, plan))
-    wake = ["aimost wake add %s --relaunch on" % a for a in unwoken]
+    # the fix `aimost wake add <role> --relaunch on` is offered only where it can help: the role is in the registry and there
+    # is a session to resume; "not in the registry" is not mended by relaunch and no session to resume is not mended by it either
+    wake = ["aimost wake add %s --relaunch on" % a for a, why in unwoken if not any(k in ("registry", "resume") for k, _ in why)]
     notes = [bridge.note("known")] if bridge.note("known") else []
-    headsup = ([tr(cfg, "ask.unwoken", ", ".join(unwoken))] if unwoken else []) + notes
+    headsup = [tr(cfg, "ask.unwoken", a, ", ".join(tr(cfg, "wake." + k, v) if v else tr(cfg, "wake." + k) for k, v in why)) for a, why in unwoken] + notes
     goal, goal_post = plan["goal"], []
     if plan_cards.commandish(goal):  # a goal that holds a command goes as written into the thread
         goal = tr(cfg, "ask.goal_aside")
@@ -1403,16 +1392,16 @@ def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, 
     spec = {"do": tr(cfg, "ask.do", name, sha[:8], plan["title"]),
             "why": goal + "".join(tr(cfg, "ask.headsup") + w for w in headsup) +
                    (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else ""),
-            "steps": ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))]
-                                                         if values else []) + steps,
+            "steps": [plan_cards.say(x, plan_cards.STEP_LINE) for x in (
+                ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))] if values else []))]
+                     + steps,
             "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
                       if len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
             "rollback": tr(cfg, "ask.rollback", name)}
     posts = goal_post + ([(tr(cfg, "ask.changed_post", name, "\n".join(shown)), False)] if shown else [])
     posts += _steps_posts(cfg, name, plan["steps"], wake)
-    more, spec = _aside(cfg, name, spec)
     spec = plan_cards.fit(spec, cfg)
-    return posts + more, spec, plan_cards.lint(plan, spec, author=("do", "why"))
+    return posts, spec, plan_cards.lint(plan, spec, steps=plan["steps"], author=("do", "why"))
 
 
 def show_card(cfg: dict, name: str, n: str = "") -> int:

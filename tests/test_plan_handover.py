@@ -168,7 +168,7 @@ class Curated(Handover):
         text = ps.read("delivery")[0].replace("| 1 |", "| 1 |", 1)
         for old in [l for l in text.splitlines() if l.startswith("| 1 |")]:
             cells = old.split("|")
-            cells[2] = " " + long + " "
+            cells[2] = " " + "word " * 30 + " "  # a Step cell is a line of the card: at most a line of it
             text = text.replace(old, "|".join(cells))
         text = text.replace("Goal:", "Goal: " + long + " ", 1)
         with open(ps.path("delivery") + "/plan.md", "w") as f:

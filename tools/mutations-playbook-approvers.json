@@ -379,12 +379,6 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "say(x, 200) for x in",
-  "new": "say(x, 2000) for x in",
-  "why": "a step is longer than ai-most takes"
- },
- {
-  "file": "src/aipb/plan_cards.py",
   "old": "if kept else \"\")",
   "new": "if True else \"\")",
   "why": "counts are claimed for files without a kept copy"
@@ -445,12 +439,6 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "    return \"\" if re.fullmatch(STEP_ID, str(s[\"num\"])) else \": \" + words(s)",
-  "new": "    return \": \" + words(s)",
-  "why": "a numbered step's words are repeated in the title of its card"
- },
- {
-  "file": "src/aipb/plan_cards.py",
   "old": "    return name(s) + (\":\" if re.fullmatch(STEP_ID, str(s[\"num\"])) else \".\")",
   "new": "    return str(s[\"num\"]) + \".\"",
   "why": "the agreement card leads a numbered step with a bare name and a dot"
@@ -460,48 +448,6 @@
   "old": "    return re.sub(r\"^\\s*(?:if\\s+)?%s\\s*(?:[:.\\-—](?:\\s+|$)|$)\" % re.escape(str(s[\"num\"])), \"\", str(s[\"what\"]))",
   "new": "    return str(s[\"what\"])",
   "why": "the id at the start of a step's words is said again"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    return ([(tr(cfg, \"card.commands\"",
-  "new": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    raw = []\n    return ([(tr(cfg, \"card.commands\"",
-  "why": "commands stay on the card"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    return ([(tr(cfg, \"card.commands\", name, plan_cards.fenced(\"\\n\".join(raw))), True)] if raw else []), dict(spec, steps=lines)",
-  "new": "    return [], dict(spec, steps=lines)",
-  "why": "the commands are cut from the card and posted nowhere"
- },
- {
-  "file": "src/aipb/plan_cards.py",
-  "old": "    line = _SENTENCE.split(line, 1)[0].rstrip(\".,:;— \")",
-  "new": "    line = line.rstrip(\".,:;— \")",
-  "why": "a card line is a whole paragraph, not the first sentence"
- },
- {
-  "file": "src/aipb/plan_cards.py",
-  "old": "    line = re.sub(r\"[`\\\"«»]\", \"\", \" \".join(line.split()))",
-  "new": "    line = \" \".join(line.split())",
-  "why": "back-ticks and quotes stay in a card line"
- },
- {
-  "file": "src/aipb/plan_cards.py",
-  "old": "    if commandish(line):\n        return pointer if pointer is not None else tr(cfg, \"fit.commands\")\n",
-  "new": "    if False:\n        return pointer if pointer is not None else tr(cfg, \"fit.commands\")\n",
-  "why": "a command is shown on the card where only its start is a meaning"
- },
- {
-  "file": "src/aipb/plan_cards.py",
-  "old": "    return _cut(line, limit)\n\n\ndef meaning",
-  "new": "    return line\n\n\ndef meaning",
-  "why": "a card line is not cut to its limit"
- },
- {
-  "file": "src/aipb/plan_cards.py",
-  "old": "    return any(len(t) > SHORT or \"\\n\" in t.strip() or commandish(t) for t in texts if t) ",
-  "new": "    return False",
-  "why": "the whole step text is not posted for a long step"
  },
  {
   "file": "src/aipb/plan.py",
@@ -517,27 +463,21 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    headsup = ([tr(cfg, \"ask.unwoken\", \", \".join(unwoken))] if unwoken else []) + notes",
-  "new": "    headsup = notes",
+  "old": "    headsup = [tr(cfg, \"ask.unwoken\", a, \", \".join(",
+  "new": "    headsup = [] and [tr(cfg, \"ask.unwoken\", a, \", \".join(",
   "why": "the wake warning is missing from the agreement card"
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "tr(cfg, \"n.step_actor\", name, plan_cards.name(s), plan_cards.words(s), name, n, s[\"done\"])",
+  "old": "tr(cfg, \"n.step_actor\", name, plan_cards.name(s), plan_cards.spoken(s), name, n, s[\"done\"])",
   "new": "tr(cfg, \"n.step_actor\", name, n, s[\"what\"], name, n, s[\"done\"])",
   "why": "a notice names the step twice and without code marks"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "tr(cfg, \"remind.step\", name, name_of(s), words(s), who or s[\"who\"], hours)",
+  "old": "tr(cfg, \"remind.step\", name, name_of(s), spoken(s), who or s[\"who\"], hours)",
   "new": "tr(cfg, \"remind.step\", name, s[\"num\"], s[\"what\"], who or s[\"who\"], hours)",
   "why": "a reminder names the step twice and without code marks"
- },
- {
-  "file": "src/aipb/plan_cards.py",
-  "old": "    if not line:\n        return \"\"\n",
-  "new": "    if not line:\n        return pointer or \"\"\n",
-  "why": "a step with nothing to say points to a post that holds nothing more"
  },
  {
   "file": "src/aipb/plan_cards.py",
@@ -556,12 +496,6 @@
   "old": "        for line_group in ([x] if len(x) <= POST_CHUNK else _by_lines(x)):",
   "new": "        for line_group in [x]:",
   "why": "a step longer than a post is not cut at its lines"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "steps.append(tr(cfg, \"ask.step\", plan_cards.label(s) if m else plan_cards.label(s).rstrip(\":.\"), m, s[\"who\"]))",
-  "new": "steps.append(tr(cfg, \"ask.step\", plan_cards.label(s), m, s[\"who\"]))",
-  "why": "a step without a meaning has a dangling colon"
  },
  {
   "file": "src/aipb/bridge.py",
@@ -619,8 +553,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        if len(x) > STEP_LINE:",
-  "new": "        if False:",
+  "old": "    if len(line) > STEP_LINE:",
+  "new": "    if False:",
   "why": "a long line of a step passes the check"
  },
  {
@@ -706,5 +640,89 @@
   "old": "tr(cfg, \"go.rb_run\", plan_cards.name({\"num\": s[\"if_not\"].get(\"run\")}))",
   "new": "tr(cfg, \"go.rb_run\", s[\"if_not\"].get(\"run\"))",
   "why": "the recovery of the go card is named bare"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    if s.get(\"say\"):\n        return str(s[\"say\"])",
+  "new": "    if False:\n        return str(s[\"say\"])",
+  "why": "a card does not say the say line of a step"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return \"\" if s.get(\"line\") else \" \".join(words(s).split())",
+  "new": "    return \" \".join(words(s).split())",
+  "why": "a block step without say is said by its first do line"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return say_of(s) or words(s)",
+  "new": "    return say_of(s)",
+  "why": "a notice about a step of an older plan says nothing"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    if commandish(line):\n        out.append(\"%s: a line of the card reads as a command",
+  "new": "    if False:\n        out.append(\"%s: a line of the card reads as a command",
+  "why": "a card line that reads as a command passes the check"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    out: List[str] = [(\"step %s: no say — the card",
+  "new": "    out: List[str] = [] and [(\"step %s: no say — the card",
+  "why": "a card is built of a step without say"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    steps = list(spec.get(\"steps\") or [])\n    if len(steps) > 7:",
+  "new": "    steps = [say(x, 60) for x in spec.get(\"steps\") or []]\n    if len(steps) > 7:",
+  "why": "fit cuts the lines of the steps"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            \"steps\": [plan_cards.say_of(s), tr(cfg, \"step.cond_steps\") if cond else yes_no],",
+  "new": "            \"steps\": [plan_cards.words(s), tr(cfg, \"step.cond_steps\") if cond else yes_no],",
+  "why": "a person's step card says the first words of the do, not the say"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        steps.append(tr(cfg, \"ask.step\", plan_cards.label(s), plan_cards.say_of(s), s[\"who\"]))",
+  "new": "        steps.append(tr(cfg, \"ask.step\", plan_cards.label(s), plan_cards.words(s), s[\"who\"]))",
+  "why": "the agreement card says the first words of the do, not the say"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    wake = [\"aimost wake add %s --relaunch on\" % a for a, why in unwoken if not any(k in (\"registry\", \"resume\") for k, _ in why)]",
+  "new": "    wake = [\"aimost wake add %s --relaunch on\" % a for a, why in unwoken]",
+  "why": "the relaunch command is offered where it cannot help"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "SINGLE = (\"who\", \"after\", \"within\", \"say\")",
+  "new": "SINGLE = (\"who\", \"after\", \"within\")",
+  "why": "say is an unknown field"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if n.get(\"say\"):\n            common[\"say\"]",
+  "new": "        if False:\n            common[\"say\"]",
+  "why": "the say of a step is dropped by the parser"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        out += line_problems(x, \"steps[%d]\" % i)",
+  "new": "        pass",
+  "why": "the lines of a card are not judged"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    line = \" \".join((label(s), say_of(s), \"—\", str(s[\"who\"])))\n    return",
+  "new": "    line = \" \".join((label(s), \"\", \"—\", str(s[\"who\"])))\n    return",
+  "why": "the Step cell of a table plan is judged as an empty line"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if plan.get(\"format\") != \"blocks\":  # the Step cell",
+  "new": "    if False:  # the Step cell",
+  "why": "check and ask do not judge the Step cell of a table plan"
  }
 ]

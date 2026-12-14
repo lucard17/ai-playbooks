@@ -98,7 +98,14 @@ func StepNum(s Step) string {
 // Fingerprint is plan_store.step_fp: the sha256 of the step's content, what a mark carries across an edit of the rest of the
 // plan. The server computes it; a request never carries one.
 func Fingerprint(s Step) string {
-	sum := sha256.Sum256([]byte(pyJSON(s)))
+	// the line `say` is for the person: fixing a typo in it must not reset the marks of a step
+	own := Step{}
+	for k, v := range s {
+		if k != "say" {
+			own[k] = v
+		}
+	}
+	sum := sha256.Sum256([]byte(pyJSON(own)))
 	return hex.EncodeToString(sum[:])
 }
 

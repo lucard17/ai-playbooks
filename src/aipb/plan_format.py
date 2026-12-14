@@ -233,6 +233,10 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
     if cyc:
         out.append("After makes a cycle: " + " → ".join(str(x) for x in cyc))
     out += plan.get("source_problems") or []
+    if plan.get("format") != "blocks":  # the Step cell is the line of the card: the rule of the card of a step, not a copy of it
+        from . import plan_cards
+        for s in plan["steps"]:
+            out += plan_cards.cell_problems(s)
     if plan.get("format") == "blocks":
         from . import plan_blocks
         out += plan.get("proposal") or []

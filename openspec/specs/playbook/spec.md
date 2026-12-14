@@ -323,14 +323,38 @@ Test: `tests/test_plan_numbered_ids.py` (BareNames)
 - **THEN** `concept_check` refuses it
 Test: `tests/test_plan_autorun.py` (Check)
 
+### Requirement: A step says in one line what it does
+Every step, condition and recovery of a block plan SHALL carry `say:`, one line for the person: what the step does, at most 100 characters.
+A `say:` SHALL hold no command (an executable followed by an argument anywhere in it, a flag, `--`), no step name, no invisible or control character, and none of the marks a card, a shell or the chat reads (back-tick, quote, `;`, `|`, `$`, `&`, `<`, `>`, a backslash, `@`, `[`, `]`, `*`, `~`, `#`, `…`, a dash of the hyphen or minus kind); it SHALL have a letter or a digit, and SHALL be judged as NFKC reads it.
+`check` SHALL refuse a step without one, with two, or with a bad one — every iteration of a loop after its variables are put in — naming the line, the step and the sign, and for a step without one showing a sample line.
+A `say:` SHALL not be part of the step's fingerprint: fixing it does not reset the marks of a step.
+A running plan without `say:` needs an edit and a new agreement.
+A card (the agreement, a person's step, the go of a Confirm step) SHALL be a function of the step's name and its `say:` line alone: it SHALL say them as written, never cut, never cleared, and the same plan SHALL give the same card byte for byte whatever the order of keys, the locale or the time.
+The whole text of the step (`require`, `do`, `ensure`, `else`) SHALL go into the plan's thread as it is.
+A table plan has no `say:`: its Step cell is the line, and `check` and `ask` SHALL judge it by the rule a card's line is judged by: a cell that reads as a command or makes a line longer than 200 characters is refused.
+#### Scenario: a step without say
+- **WHEN** a block plan has a step without `say:`
+- **THEN** `check` says "line 13: step 0100-preflight: no say …" and the plan cannot be agreed
+Test: `tests/test_plan_blocks.py` (Say)
+
+#### Scenario: a say that is a command
+- **WHEN** a `say:` reads "make the disk bigger" or holds a back-tick
+- **THEN** `check` refuses it and says why
+Test: `tests/test_plan_blocks.py` (Say)
+
+#### Scenario: the card is the name and the say
+- **WHEN** the agreement card of the reference plan is built twice, with the keys of the plan in the other order
+- **THEN** the two cards are the same bytes, and each step line is its name, its `say:` and its actor
+Test: `tests/test_plan_card_names.py` (Cards)
+
 ### Requirement: A card names a step once and carries its words as written
-A card of the person (the agreement, a person's step, the go of a Confirm step) SHALL name a step once, in backticks, and say it in one short line: the first sentence of what it does, without back-ticks and quotes, cut at a word.
+A card of the person (the agreement, a person's step, the go of a Confirm step) SHALL name a step once, in backticks, and say it in one line: the step's `say:` as written.
 The whole text of the steps and every command SHALL go into the plan's thread as plain posts in code blocks whose fence is longer than any run of back-ticks in the text; a sentence that holds a command SHALL be shown on the card as a pointer to that post.
 The card's own `commands` field SHALL never be filled by the tool: it is what the person's "yes" lets run.
 Without a thread no card SHALL be built or asked, and the error says why; a step with nothing to say SHALL have no pointer, and a reminder or a notice about a step SHALL name it once, in backticks.
 #### Scenario: a step on the agreement card
 - **WHEN** a step has a long `do` with a command
-- **THEN** the card says the step's name in backticks and one short line, and the thread has the step in full before the card
+- **THEN** the card says the step's name in backticks and its `say:` line, and the thread has the step in full before the card
 Test: `tests/test_plan_card_names.py` (Cards)
 
 #### Scenario: a step with fences in its text

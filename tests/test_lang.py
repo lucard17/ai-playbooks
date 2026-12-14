@@ -100,7 +100,7 @@ class Ru(PlanWorld):
 
     def test_the_changed_plan_card_says_it_in_russian(self):
         self.assertIn("agreed delivery", self.prompt_agree())
-        ps.write("delivery", EXAMPLE.replace("roll out to the personal server", "roll out to the second server " + LONG))
+        ps.write("delivery", EXAMPLE.replace("the builder page opens", "the builder page opens " + LONG))
         self.thread()
         card = self.card()
         self.assertEqual(card["steps"][0], "план изменён, файлов: 1 (plan.md), +%d -1" % 1)
@@ -139,7 +139,7 @@ class RuPerson(PlanWorld):
         self.assertEqual(pb("ask", "delivery", "4")[0], 0)
         card = cards(self.sent())[-1]
         self.assertTrue(card["do"].startswith("Подтвердить шаг 4 плейбука delivery"), card["do"])
-        self.assertIn("Готово", card["steps"][2])
+        self.assertIn("Готово", card["steps"][1])
         self.assertEqual(rules.check(card), [])
 
     def test_the_handover_to_the_person_is_russian(self):

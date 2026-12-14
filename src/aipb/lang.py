@@ -36,8 +36,10 @@ T = {
     # --- the agreement card (plan.ask) ---
     "ask.do": {"en": "agree to playbook %s @%s: %s", "ru": "Согласовать плейбук %s @%s: %s"},
     "ask.step": {"en": "%s %s — %s", "ru": "%s %s — за %s"},
-    "ask.unwoken": {"en": "%s will not be woken when closed (the command is in the post above)",
-                    "ru": "%s не проснётся, если закрыт (команда — в сообщении выше)"},
+    "ask.unwoken": {"en": "%s will not be woken when closed: %s", "ru": "%s не проснётся, если закрыт: %s"},
+    "wake.registry": {"en": "not in the registry", "ru": "нет в реестре"},
+    "wake.relaunch": {"en": "relaunch=%s", "ru": "перезапуск=%s"},
+    "wake.resume": {"en": "no session to resume", "ru": "нет сессии, которую можно продолжить"},
     "card.full": {"en": "playbook %s — the steps in full, as written (%d of %d):\n%s",
                   "ru": "плейбук %s — шаги полностью, как написано (%d из %d):\n%s"},
     "ask.goal_aside": {"en": "(the goal holds commands — in the post above, as written)",

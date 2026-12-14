@@ -133,8 +133,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if values else []) + steps,",
-  "new": "if False else []) + steps,",
+  "old": "] if values else []))]",
+  "new": "] if False else []))]",
   "why": "the card does not name the values"
  },
  {

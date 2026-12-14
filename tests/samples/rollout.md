@@ -12,6 +12,7 @@ Curator: builder
 ```plan
 step 0100-preflight
   who:     builder
+  say:     Check that the control host is current and both hosts are in the stage
   do       Check that the control host is current and that host-a and host-b are both in the list of the stage before anything is rolled, because a host outside the list would be skipped silently.
            `git fetch` on the control host, then `deploy-map --hosts stage` must print both hosts.
   ensure   `git rev-list --count HEAD..origin/main` prints 0 on the control host
@@ -19,6 +20,7 @@ step 0100-preflight
 
 step 0200-roll confirm
   who:     builder
+  say:     Roll release 1.2.3 to both hosts of the stage
   after:   0100-preflight
   do       One run of the roll playbook for the stage with the release 1.2.3.
            The command: `-t app -e release=1.2.3 --limit stage`.
@@ -27,6 +29,7 @@ step 0200-roll confirm
 
 step 0300-signoff
   who:     alice
+  say:     Look at the dashboard and confirm the error rate did not grow
   after:   0200-roll
   do       Look at the dashboard of the stage and confirm that the error rate did not grow.
   ensure   "ok" from alice that the error rate is flat
@@ -34,6 +37,7 @@ step 0300-signoff
 
 recovery 0400-undo
   who:     builder
+  say:     Put the previous release back on the stage
   do       Put the previous release back with the same playbook.
            The command: `-e release=1.2.2 --limit stage`.
   ensure   `deploy-map --hosts stage` shows release 1.2.2 on both hosts

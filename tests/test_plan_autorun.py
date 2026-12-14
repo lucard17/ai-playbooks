@@ -36,6 +36,7 @@ autorun:
 ```plan
 step 0100-restart
   who:     builder
+  say:     does the work
   do       on ${HOST}: `systemctl restart ${SERVICE}` because ${REASON}
   ensure   `curl -s http://${HOST}/health` returns 200
   else     stop
@@ -45,6 +46,7 @@ step 0100-restart
 PERSON_STEP = """
 step 0200-accept
   who:     alice
+  say:     does the work
   after:   0100-restart
   ensure   alice confirms in the chat https://chat.example/p/1
   else     stop
@@ -243,15 +245,15 @@ class Positions(Autorun):
         self.refused(CONCEPT.replace("else     stop", "else     ${E}").replace("REASON any", "REASON any; E any"), "else")
 
     def test_for(self):
-        text = CONCEPT.replace("step 0100-restart\n  who:     builder\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because "
+        text = CONCEPT.replace("step 0100-restart\n  who:     builder\n  say:     does the work\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because "
                                "${REASON}\n  ensure   `curl -s http://${HOST}/health` returns 200\n  else     stop\n",
-                               "for h in ${HOSTS}:\n  step 0100-restart\n    who:     builder\n    do       restart on ${h}\n"
+                               "for h in ${HOSTS}:\n  step 0100-restart\n    who:     builder\n    say:     does the work\n    do       restart on ${h}\n"
                                "    ensure   `curl -s http://${h}/health` returns 200\n    else     stop\n")
         self.refused(text.replace("REASON any", "REASON any; HOSTS any"), "for")
 
     def test_if(self):
         text = CONCEPT.replace("  else     stop\n```\n", "  else     stop\n\nif up: `curl -s http://${HOST}/health` returns 200\n"
-                               "  who:     builder\n  after:   0100-restart\n  then\n    step again\n      who:     builder\n"
+                               "  who:     builder\n  after:   0100-restart\n  then\n    step again\n      who:     builder\n      say:     does the work\n"
                                "      do       restart again\n      ensure   `curl -s http://host-a/health` returns 200\n"
                                "      else     stop\n```\n")
         self.refused(text, "if")
@@ -313,7 +315,7 @@ class Standing(Autorun):
 
     def test_an_edit_of_the_concept_an_include_or_a_script_withdraws_it(self):
         frag = os.path.join(self.dir, "frag.md")
-        self.write(frag, "step 0100-restart\n  who:     builder\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because ${REASON}\n"
+        self.write(frag, "step 0100-restart\n  who:     builder\n  say:     does the work\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because ${REASON}\n"
                          "  ensure   `curl -s http://${HOST}/health` returns 200\n  else     stop\n")
         body = CONCEPT.split("```plan\n")[0] + "```plan\n# include: work-plans/restart-service/frag.md\n```\n"
         self.set_concept(body)

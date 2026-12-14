@@ -537,20 +537,24 @@ Goal: the old directory is carried to the new host or removed.
 ```plan
 step 0100-pre
   who:     builder
+  say:     does the work
   ensure   `ls` exits 0
   else     stop
 
 if 0200-carried: `test -f /old` exits 0
   who:     alice
+  say:     does the work
   after:   0100-pre
   then
     step 0300-carry
       who:     builder
+      say:     does the work
       ensure   `test -d /opt/app` exits 0
       else     stop
   otherwise
     step 0400-drop
       who:     builder
+      say:     does the work
       ensure   `test ! -e /old` exits 0
       else     stop
 ```
