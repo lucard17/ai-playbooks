@@ -103,8 +103,8 @@ class Cards(PlanWorld):
         card = self.card("ask", "cards", "0200-signoff")
         sent = self.sent()
         self.assertIn("rsync -a --delete /srv/app/ host-b:/srv/app/", sent.split("confirm --spec")[0])  # posted before the card
-        self.assertIn("post --thread " + ROOT, sent)
-        self.assertEqual(card["steps"][0], "on host-a: pass the data over with the command rsync")  # the meaning, no command
+        self.assertIn("post --plain --thread " + ROOT, sent)
+        self.assertEqual(card["steps"][0], tr(None, "fit.commands"))  # the sentence holds a command: the card points to the thread
         text = tr(None, "card.commands", "cards", "line `x` --a")
         self.assertIsNone(post_rules.problem(text))
 
@@ -141,11 +141,12 @@ class Cards(PlanWorld):
         self.assertEqual(rules.check(out), [])
         self.assertIn("\u2010\u2010force", out["do"])
 
-    def test_without_a_thread_a_command_line_is_cleared_as_before(self):
+    def test_without_a_thread_the_commands_go_into_the_commands_field_of_the_card(self):
         from aipb import plan
         spec = {"do": "d", "why": "w", "steps": ["run mover --now"], "keeps": "k", "rollback": "r"}
-        out = plan._commands_aside(None, "x", "", spec)
-        self.assertEqual(out["steps"], ["run mover --now"])
+        out = plan._commands_aside(None, "x", "", spec, ["raw first line"])
+        self.assertEqual(out["steps"], [tr(None, "fit.commands_field")])  # no thread: no post to point to
+        self.assertEqual(out["commands"], ["raw first line", "run mover --now"])
         self.assertEqual(rules.check(plan_cards.fit(out, None)), [])
 
     def test_an_overview_line_longer_than_a_step_may_be_is_cut(self):
@@ -161,7 +162,7 @@ class Cards(PlanWorld):
         self.assertLessEqual(len(long), 120)
         self.assertTrue(long.endswith("…") and not long.endswith(" …"))
         self.assertEqual(plan_cards.short("ssh h1 true now", None), tr(None, "fit.commands"))
-        self.assertEqual(plan_cards.short("one run of ansible --limit x", None), "one run of ansible")
+        self.assertEqual(plan_cards.short("one run of ansible --limit x", None), tr(None, "fit.commands"))
 
     def test_the_agreement_card_has_a_name_and_one_short_line_per_step_and_the_whole_text_is_in_the_thread(self):
         ps.write("cards", PLAN + "\n")
@@ -204,11 +205,64 @@ class Cards(PlanWorld):
         out = plan._commands_aside(config.load(), "cards", ROOT, spec)
         self.assertEqual(out["steps"], ["a plain line", tr(None, "fit.commands")])
         self.assertIn("restart with --force now", self.sent())
-        self.assertIn("post --thread " + ROOT, self.sent())
+        self.assertIn("post --plain --thread " + ROOT, self.sent())
 
     def test_a_start_of_a_command_alone_is_no_meaning(self):
         self.assertEqual(plan_cards.short("do abc --flag", None), tr(None, "fit.commands"))
-        self.assertEqual(plan_cards.short("prepare the host --flag", None), "prepare the host")
+        self.assertEqual(plan_cards.short("prepare the host --flag", None), tr(None, "fit.commands"))  # the sentence holds a command
+        self.assertEqual(plan_cards.short("", None), "")  # nothing to say: no pointer to a post that holds nothing
+        self.assertEqual(plan_cards.short("prepare the host. then --flag", None), "prepare the host")
+
+    def test_without_a_thread_the_go_card_carries_its_commands_in_the_commands_field(self):
+        from aipb import plan_handover
+        self.start_ready()
+        self.card("ask", "cards", "0200-signoff")  # alice presses yes
+        keep = plan_handover.ensure_thread
+        plan_handover.ensure_thread = lambda cfg, name: ""  # the thread cannot be made
+        try:
+            card = self.card("start", "cards", "0300-ship")
+        finally:
+            plan_handover.ensure_thread = keep
+        self.assertEqual(rules.check(card), [])
+        self.assertEqual(card["steps"][0], tr(None, "fit.commands_field"))  # no post to point to
+        self.assertIn("mover go --now", card["commands"])
+        self.assertNotIn("post above", json.dumps(card, ensure_ascii=False))
+
+    def test_words_of_an_if_and_of_a_step_without_do_have_no_id(self):
+        cond = {"num": "0200-x", "what": "if 0200-x: `test -f /a` exits 0", "who": "a", "done": "d", "if_not": {}}
+        self.assertEqual(plan_cards.words(cond), "`test -f /a` exits 0")
+        bare = {"num": "0100-x", "what": "0100-x", "who": "bob", "done": "d", "if_not": {}}
+        self.assertEqual(plan_cards.words(bare), "")
+        self.assertEqual(plan_cards.meaning("", None, True), ("", ""))
+
+    def test_a_step_without_a_meaning_is_its_name_and_who_only(self):
+        ps.write("cards", PLAN.replace("  do       mover verify\n", "") + "\n")
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb("ask", "cards")
+        card = [b for k, b in self.bodies() if k == "confirm"][-1]
+        self.assertIn("`0100-preflight` — за builder".replace("за ", ""), [x.replace("за ", "") for x in card["steps"]])
+
+    def test_the_text_of_a_step_with_fences_and_a_long_command_arrives_as_written(self):
+        from aipb import config, plan
+        do = "Run it:\n```\nrm -rf /tmp/x && echo " + "done " * 120 + "\n```\nand ````nested```` too"
+        s = {"num": "0100-x", "what": "0100-x: Run it", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": do,
+             "require": "", "kind": "step"}
+        self.aimost(0)
+        plan._post_steps(config.load(), "cards", ROOT, [s])
+        sent = self.sent()
+        self.assertIn("post --plain --thread " + ROOT, sent)  # a plain post: the text is not re-broken
+        body = plan_cards.fenced(plan_cards.full(s))
+        self.assertTrue(body.startswith("`````\n"))  # a fence longer than the longest run inside
+        self.assertIn(tr(None, "card.full", "cards", 1, 1, body), sent)  # byte for byte
+        self.assertIn(do, sent)
+
+    def test_a_long_step_is_cut_at_its_lines_and_no_line_is_lost(self):
+        from aipb import plan
+        lines = ["line %03d " % i + "x" * 90 for i in range(400)]
+        parts = plan._chunks(["\n".join(lines)])
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(len(x) <= plan.POST_CHUNK for x in parts))
+        self.assertEqual("\n".join("\n".join(x.split("\n\n")) for x in parts).split("\n"), lines)
 
     def test_a_reminder_names_the_step_once_in_backticks(self):
         from aipb import config, plan as cli

@@ -482,8 +482,9 @@ _CMD = re.compile(r"(?:^|[;`]\s*|&&\s*|\|\|?\s*|\$\(\s*)((?:" + _EXE + r")|(?:[\
 
 
 def words(s: dict) -> str:
-    """What a step says, without the id a block plan repeats at the start of it (`0100-x: do this` -> `do this`)."""
-    return re.sub(r"^\s*%s\s*[:.\-—](?:\s+|$)" % re.escape(str(s["num"])), "", str(s["what"]))
+    """What a step says, without the id a block plan repeats at the start of it (`0100-x: do this` -> `do this`, an if's
+    `if 0100-x: cond` -> `cond`, a step without a `do`: the id alone -> nothing)."""
+    return re.sub(r"^\s*(?:if\s+)?%s\s*(?:[:.\-—](?:\s+|$)|$)" % re.escape(str(s["num"])), "", str(s["what"]))
 
 
 def name_of(s: dict) -> str:
@@ -511,19 +512,33 @@ SHORT = 120
 _SENTENCE = re.compile(r"(?<=[.!?])\s|\s[—–]\s|;\s")
 
 
-def short(text: str, cfg: Optional[dict] = None, limit: int = SHORT) -> str:
+def short(text: str, cfg: Optional[dict] = None, limit: int = SHORT, pointer: Optional[str] = None) -> str:
     """One short line of what a step does for a card: the first sentence of the first line, without back-ticks and quotes,
-    cut at a word and never inside a link; a line that is a command is not shown — the card points to the post with the
-    steps in full."""
+    cut at a word and never inside a link. Nothing to say — nothing (no pointer to a post that holds nothing more); a
+    sentence that holds a command is not shown — `pointer` (the card says where the command is) stands in its place."""
     line = next((l for l in str(text).splitlines() if l.strip()), "")
     line = re.sub(r"[`\"«»]", "", " ".join(line.split()))
     line = _SENTENCE.split(line, 1)[0].rstrip(".,:;— ")
-    if commandish(line):  # keep what comes before the first command: "one run of" is a meaning, "-i inv.ini" is not
-        at = min(m.start() for m in (_CMD.search(line), _ANY_FLAG.search(line), _CHAIN.search(line)) if m)
-        line = line[:at].rstrip(".,:;—- ")
-        if len(line) < 12 or commandish(line):
-            return tr(cfg, "fit.commands")
-    return _cut(line, limit) if line else tr(cfg, "fit.commands")
+    if not line:
+        return ""
+    if commandish(line):
+        return pointer if pointer is not None else tr(cfg, "fit.commands")
+    return _cut(line, limit)
+
+
+def meaning(text: str, cfg: Optional[dict], threaded: bool) -> Tuple[str, str]:
+    """(the short line, the raw first line when the line is a pointer to a command). With a thread the pointer says "in the
+    post above"; without one the raw line goes into the card's `commands` field and the pointer says so."""
+    line = short(text, cfg, pointer=tr(cfg, "fit.commands" if threaded else "fit.commands_field"))
+    pointed = line in (tr(cfg, "fit.commands"), tr(cfg, "fit.commands_field"))
+    return line, (next((l for l in str(text).splitlines() if l.strip()), "").strip() if pointed else "")
+
+
+def fenced(text: str) -> str:
+    """`text` in a code block whose fence is longer than any run of back-ticks in it, so that nothing inside closes it."""
+    run = max([len(m) for m in re.findall(r"`+", text)] or [0])
+    fence = "`" * max(3, run + 1)
+    return "%s\n%s\n%s" % (fence, text, fence)
 
 
 def full(s: dict) -> str:
@@ -534,7 +549,7 @@ def full(s: dict) -> str:
     out = [head]
     for k, v in (("require", s.get("require")), ("do", s.get("do")), ("ensure", s.get("done"))):
         if v:
-            out.append("%s: %s" % (k, str(v).replace("\n", "\n    ")))
+            out.append("%s: %s" % (k, str(v)))
     n = s["if_not"]
     out.append("else: %s" % (n.get("kind", "") + (" %d" % n["n"] if n.get("n") else "") + (" " + n["run"] if n.get("run") else "")
                              + (" (%s)" % n["text"] if n.get("text") else "")))

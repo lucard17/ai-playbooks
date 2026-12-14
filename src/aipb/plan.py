@@ -578,20 +578,21 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
     import json
     if not chat_bridge(cfg):
         return False
-    from . import plan_cards
+    from . import plan_cards, plan_handover
+    root = plan_handover.ensure_thread(cfg, name)  # the go card belongs in the plan's thread, not in a new post of its own
+    m1, r1 = plan_cards.meaning(plan_cards.words(s), cfg, bool(root))
+    m2, r2 = plan_cards.meaning(s["done"], cfg, bool(root))
     spec = {"do": tr(cfg, "go.do", plan_cards.name(s), name, plan_cards.lead(s)),
             "why": tr(cfg, "go.why", sha[:8]),
-            "steps": [plan_cards.short(plan_cards.words(s), cfg), tr(cfg, "step.done_when") + plan_cards.short(s["done"], cfg)],
+            "steps": [x for x in (m1, ("" if not m2 else tr(cfg, "step.done_when") + m2)) if x],
             "keeps": tr(cfg, "go.keeps"),
             "rollback": {"fix": lambda: tr(cfg, "go.rb_fix", s["if_not"]["n"]),
                          "rollback": lambda: tr(cfg, "go.rb_rollback"), "stop": lambda: tr(cfg, "go.rb_stop"),
                          "run": lambda: tr(cfg, "go.rb_run", s["if_not"].get("run"))}.get(
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
-    from . import plan_handover
-    root = plan_handover.ensure_thread(cfg, name)  # the go card belongs in the plan's thread, not in a new post of its own
     if root and plan_cards.needs_full(s):
         _post_steps(cfg, name, root, [s])
-    spec = _commands_aside(cfg, name, root, spec)
+    spec = _commands_aside(cfg, name, root, spec, [r for r in (r1, r2) if r])
     spec = plan_cards.fit(spec, cfg, spread=True)  # one step's own card: its words go on as further lines, uncut
     t = ask_timeout(cfg)
     if root:
@@ -1279,34 +1280,54 @@ def handle_prompt(data: dict) -> Optional[str]:
 POST_CHUNK = 2800
 
 
+def _chunks(parts: list) -> list:
+    """`parts` joined into pieces of at most POST_CHUNK characters: a part is kept whole when it fits, a longer one is cut at
+    its line breaks (a single line is never cut)."""
+    pieces, cur = [], ""
+    for x in parts:
+        for line_group in ([x] if len(x) <= POST_CHUNK else _by_lines(x)):
+            if cur and len(cur) + len(line_group) + 2 > POST_CHUNK:
+                pieces.append(cur)
+                cur = ""
+            cur = (cur + "\n\n" + line_group) if cur else line_group
+    if cur:
+        pieces.append(cur)
+    return pieces
+
+
+def _by_lines(text: str) -> list:
+    out, cur = [], ""
+    for line in text.split("\n"):
+        if cur and len(cur) + len(line) + 1 > POST_CHUNK:
+            out.append(cur)
+            cur = line
+        else:
+            cur = (cur + "\n" + line) if cur else line
+    return out + ([cur] if cur else [])
+
+
 def _post_steps(cfg: dict, name: str, root: str, steps: list, commands: Optional[list] = None) -> None:
     """The whole text of the steps (and the commands a card cannot carry) as posts in the plan's thread, in code blocks, in
     pieces that keep a step whole where they can — before the card that names the steps and says each in one short line."""
     from . import plan_cards
-    parts = [plan_cards.full(s) for s in steps] + (["\n".join(commands)] if commands else [])
-    pieces, cur = [], ""
-    for x in parts:
-        if cur and len(cur) + len(x) + 2 > POST_CHUNK:
-            pieces.append(cur)
-            cur = ""
-        cur = (cur + "\n\n" + x) if cur else x
-    if cur:
-        pieces.append(cur)
+    pieces = _chunks([plan_cards.full(s) for s in steps] + (["\n".join(commands)] if commands else []))
     for i, x in enumerate(pieces, 1):
-        bridge.post(cfg, tr(cfg, "card.full", name, i, len(pieces), x), thread=root)
+        bridge.post(cfg, tr(cfg, "card.full", name, i, len(pieces), plan_cards.fenced(x)), thread=root, plain=True)
 
 
-def _commands_aside(cfg: dict, name: str, root: str, spec: dict) -> dict:
+def _commands_aside(cfg: dict, name: str, root: str, spec: dict, raws: Optional[list] = None) -> dict:
     """A card takes no command (ai-most refuses it, and neutralising it would change what the person reads): each line of the
-    card that holds one goes into the plan's thread as it is, in a code block, before the card, and the card points to it.
-    Without a thread the line stays and `fit` clears it as before."""
+    card that holds one goes as it is into the plan's thread, in a code block, before the card, and the card points to it.
+    Without a thread there is no post to point to: the commands go into the card's own `commands` field (with the raw
+    lines `raws` the short lines stand for) and the card points to that."""
     from . import plan_cards
-    if not root:
-        return spec
-    lines, raw = plan_cards.split_commands(list(spec.get("steps") or []), tr(cfg, "fit.commands"))
-    if raw:
-        bridge.post(cfg, tr(cfg, "card.commands", name, "\n".join(raw)), thread=root)
-    return dict(spec, steps=lines)
+    lines, raw = plan_cards.split_commands(list(spec.get("steps") or []), tr(cfg, "fit.commands" if root else "fit.commands_field"))
+    if root:
+        if raw:
+            bridge.post(cfg, tr(cfg, "card.commands", name, plan_cards.fenced("\n".join(raw))), thread=root, plain=True)
+        return dict(spec, steps=lines)
+    commands = list(raws or []) + raw
+    return dict(spec, steps=lines, **({"commands": commands} if commands else {}))
 
 
 def ask(cfg: dict, name: str) -> int:
@@ -1336,12 +1357,16 @@ def ask(cfg: dict, name: str) -> int:
     changed = plan_cards.summary(name, text, st, cfg)
     shown = plan_cards.diff(name, text, st, cfg)
     from . import plan_cards
-    steps = [tr(cfg, "ask.step", plan_cards.label(s), plan_cards.short(plan_cards.words(s), cfg), s["who"])
-             for s in plan["steps"]]
+    root = plan_handover.ensure_thread(cfg, name)
+    steps, raws = [], []
+    for s in plan["steps"]:
+        m, r = plan_cards.meaning(plan_cards.words(s), cfg, bool(root))
+        steps.append(tr(cfg, "ask.step", plan_cards.label(s) if m else plan_cards.label(s).rstrip(":."), m, s["who"]))
+        raws += [r] if r else []
     known = known_actors(cfg)
     unwoken = known.unwoken(session_actors(cfg, plan))
     notes = [bridge.note("known")] if bridge.note("known") else []
-    headsup = ([tr(cfg, "ask.unwoken", ", ".join(unwoken))] if unwoken else []) + notes
+    headsup = ([tr(cfg, "ask.unwoken" if root else "ask.unwoken_field", ", ".join(unwoken))] if unwoken else []) + notes
     spec = {"do": tr(cfg, "ask.do", name, sha[:8], plan["title"]),
             "why": plan["goal"] + "".join(tr(cfg, "ask.headsup") + w for w in headsup) +
                    (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else ""),
@@ -1350,12 +1375,12 @@ def ask(cfg: dict, name: str) -> int:
             "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
                       if len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
             "rollback": tr(cfg, "ask.rollback", name)}
-    root = plan_handover.ensure_thread(cfg, name)
     if root and shown:  # the lines go into the thread before the card: the card's description takes no code
         bridge.post(cfg, tr(cfg, "ask.changed_post", name, "\n".join(shown)), thread=root)
     if root:  # the whole text of every step, and the commands, go into the thread: the card has a name and a short line per step
         _post_steps(cfg, name, root, plan["steps"], ["aimost wake add %s --relaunch on" % a for a in unwoken])
-    spec = plan_cards.fit(_commands_aside(cfg, name, root, spec), cfg)
+    spec = plan_cards.fit(_commands_aside(cfg, name, root, spec, raws + (["aimost wake add %s --relaunch on" % a for a in unwoken]
+                                                                           if not root else [])), cfg)
     t = plan_cards.card_timeout(cfg)
     card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:
@@ -1427,16 +1452,18 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
         return _fail("step %s is %s's, not a person's — its actor marks it" % (s["num"], s["who"]))
     cond = s.get("kind") == "if"
     from . import plan_cards, plan_handover
-    spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), name, sha[:8], plan_cards.lead(s)),
-            "why": tr(cfg, "step.why_cond" if cond else "step.why", plan_cards.name(s), s["who"]),
-            "steps": ([plan_cards.short(plan_cards.words(s), cfg), tr(cfg, "step.cond_steps")] if cond else
-                      [plan_cards.short(plan_cards.words(s), cfg), tr(cfg, "step.done_when") + plan_cards.short(s["done"], cfg),
-                       tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))]),
-            "keeps": tr(cfg, "step.keeps"),
-            "rollback": tr(cfg, "step.rollback", name, s["num"])}
     root = plan_handover.ensure_thread(cfg, name)
     if not root:
         return _fail("cannot ask: no chat thread for the playbook")
+    m1, _ = plan_cards.meaning(plan_cards.words(s), cfg, True)
+    m2, _ = plan_cards.meaning(s["done"], cfg, True)
+    yes_no = tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))
+    spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), name, sha[:8], plan_cards.lead(s)),
+            "why": tr(cfg, "step.why_cond" if cond else "step.why", plan_cards.name(s), s["who"]),
+            "steps": [x for x in ([m1, tr(cfg, "step.cond_steps")] if cond else
+                                  [m1, ("" if not m2 else tr(cfg, "step.done_when") + m2), yes_no]) if x],
+            "keeps": tr(cfg, "step.keeps"),
+            "rollback": tr(cfg, "step.rollback", name, s["num"])}
     if plan_cards.needs_full(s):
         _post_steps(cfg, name, root, [s])
     spec = plan_cards.fit(_commands_aside(cfg, name, root, spec), cfg, spread=True)

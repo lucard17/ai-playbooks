@@ -323,6 +323,25 @@ Test: `tests/test_plan_numbered_ids.py` (BareNames)
 - **THEN** `concept_check` refuses it
 Test: `tests/test_plan_autorun.py` (Check)
 
+### Requirement: A card names a step once and carries its words as written
+A card of the person (the agreement, a person's step, the go of a Confirm step) SHALL name a step once, in backticks, and say it in one short line: the first sentence of what it does, without back-ticks and quotes, cut at a word.
+The whole text of the steps and every command SHALL go into the plan's thread as plain posts in code blocks whose fence is longer than any run of back-ticks in the text; a sentence that holds a command SHALL be shown on the card as a pointer to that post.
+Without a thread the commands SHALL go into the card's own `commands` field and the pointer SHALL say so; a step with nothing to say SHALL have no pointer, and a reminder or a notice about a step SHALL name it once, in backticks.
+#### Scenario: a step on the agreement card
+- **WHEN** a step has a long `do` with a command
+- **THEN** the card says the step's name in backticks and one short line, and the thread has the step in full before the card
+Test: `tests/test_plan_card_names.py` (Cards)
+
+#### Scenario: a step with fences in its text
+- **WHEN** a `do` holds a fenced block and a long command line
+- **THEN** the post carries them byte for byte in a longer fence, as a plain post
+Test: `tests/test_plan_card_names.py` (Cards)
+
+#### Scenario: no thread
+- **WHEN** the go card of a Confirm step is asked without a thread
+- **THEN** the commands are in the `commands` field of the card and no line points to a post
+Test: `tests/test_plan_card_names.py` (Cards)
+
 ### Requirement: Loops are unrolled before the agreement
 A `for <var> in <list>:` body SHALL be copied once per item before `check`, with `${<var>}` replaced; a step `<id>` in it becomes `<id>[<item>]`, each with its own marks and handover.
 `after: <id>` of a loop step means all its iterations.
