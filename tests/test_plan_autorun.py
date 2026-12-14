@@ -208,6 +208,17 @@ class Check(Autorun):
         self.assertTrue(any("stops for a person at step 0200-accept" in w for w in plan_autorun.concept_warnings(
             config.load(), self.concept)))
 
+    def test_a_concept_with_old_ids_is_refused(self):
+        # change numbered-step-ids: every run of such a concept would be refused by check
+        old = CONCEPT.replace("0100-restart", "restart")
+        out = self.problems(old)
+        self.assertTrue(any("nnnn-" in p for p in out), out)
+        self.assertEqual([p for p in self.problems(CONCEPT) if "nnnn-" in p or "bare" in p], [])
+
+    def test_a_concept_with_a_bare_step_name_is_refused(self):
+        out = self.problems(CONCEPT.replace("**Rollback.** Start", "**Rollback.** Undo 0100-restart. Start"))
+        self.assertTrue(any("bare" in p for p in out), out)
+
 
 class Positions(Autorun):
     """review attack: a value in who / after / within / else / for / if / a table cell / the title / the block changes the
