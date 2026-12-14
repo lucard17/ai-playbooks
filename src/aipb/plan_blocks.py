@@ -296,6 +296,13 @@ def bare_name_problems(text: str, plan: dict) -> List[str]:
     return out
 
 
+def id_problems(plan: dict) -> List[str]:
+    """The id rule: every step id is nnnn-name. A playbook that is already agreed or has marks keeps its old ids
+    (the caller leaves this out and shows it as a warning)."""
+    return ["step %s: the id must be nnnn-name (four digits, a dash, a lowercase name: 0100-compose)" % x
+            for x in dict.fromkeys(base_id(s["num"]) for s in plan["steps"]) if not NUMBERED.match(x)]
+
+
 def proposal_problems(text: str) -> List[str]:
     """The `## Proposal` section with the five labels, each followed by text."""
     lines = text.splitlines()
@@ -315,14 +322,11 @@ def proposal_problems(text: str) -> List[str]:
     return out
 
 
-def check(plan: dict, people) -> List[str]:
-    """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}."""
+def check(plan: dict, people, legacy: bool = False) -> List[str]:
+    """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}.
+    `legacy`: the playbook is already agreed or has journal marks — the id rule is left out (see `id_problems`)."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
-    out = []
-    for x in dict.fromkeys(base_id(s["num"]) for s in plan["steps"]):
-        if not NUMBERED.match(x):
-            out.append("step %s: the id must be nnnn-name (four digits, a dash, a lowercase name: 0100-compose) — rename "
-                       "the steps and agree the plan again" % x)
+    out = [] if legacy else id_problems(plan)
     steps = {s["num"]: s for s in plan["steps"]}
     used_rec = set()
     for s in plan["steps"]:
