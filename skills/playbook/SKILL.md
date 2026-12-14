@@ -61,6 +61,7 @@ Name every step `nnnn-name` (four digits, a dash, a lowercase name: `0100-compos
 A step's name in a text (Proposal, `require`, `do`, `ensure`, the text of a rollback) is written in backticks, as `0100-compose`; `check` refuses a bare one.
 A playbook already agreed with plain ids is still read and run; only `check` (so `ask` and a new agreement) fails on it — rename its steps and agree it again.
 A card names a step once, in backticks, and never cuts or rewrites its words: a card line that holds a command (an executable, a flag, `&&`) is posted into the plan's thread as written, in a code block, and the card points to that post.
+`aipb playbook show <name> --card [<step>]` prints exactly what `ask` would send; `ask` does not send a card that breaks a rule (a bare or repeated step name, a cut command, a typographic hyphen, a long line, the raw `do`) and names the step and the rule.
 A reusable playbook: a **concept** with `${NAME}` and the **values** of one case (`NAME=value`, `#` comments) —
 `aipb playbook new <case> --concept <file> --values <file>` (read in place: the agreement is of the two files; an edit
 of the concept withdraws every case built on it). Hosts and addresses go into the values, never into the concept.

@@ -115,8 +115,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if not root:\n        return _fail(NO_THREAD)\n    m1, m2",
-  "new": "    if False:\n        return _fail(NO_THREAD)\n    m1, m2",
+  "old": "    if not root:\n        return _fail(NO_THREAD)\n    posts, spec, bad = card_step",
+  "new": "    if False:\n        return _fail(NO_THREAD)\n    posts, spec, bad = card_step",
   "why": "a card is asked without a thread"
  },
  {

@@ -391,8 +391,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if root and shown:",
-  "new": "if False:",
+  "old": "if shown else []",
+  "new": "if False else []",
   "why": "the diff is not posted into the thread"
  },
  {
@@ -463,14 +463,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    if raw:",
-  "new": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    if False:",
+  "old": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    return ([(tr(cfg, \"card.commands\"",
+  "new": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    raw = []\n    return ([(tr(cfg, \"card.commands\"",
   "why": "commands stay on the card"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        bridge.post(cfg, tr(cfg, \"card.commands\", name, plan_cards.fenced(\"\\n\".join(raw))), thread=root, plain=True)\n    return dict(spec, steps=lines)",
-  "new": "        pass\n    return dict(spec, steps=lines)",
+  "old": "    return ([(tr(cfg, \"card.commands\", name, plan_cards.fenced(\"\\n\".join(raw))), True)] if raw else []), dict(spec, steps=lines)",
+  "new": "    return [], dict(spec, steps=lines)",
   "why": "the commands are cut from the card and posted nowhere"
  },
  {
@@ -505,14 +505,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        bridge.post(cfg, tr(cfg, \"card.full\", name, i, len(pieces), plan_cards.fenced(x)), thread=root, plain=True)",
-  "new": "        pass",
+  "old": "    return [(tr(cfg, \"card.full\", name, i, len(pieces), plan_cards.fenced(x)), True) for i, x in enumerate(pieces, 1)]",
+  "new": "    return []",
   "why": "the whole text of the steps is posted nowhere"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    _post_steps(cfg, name, root, plan[\"steps\"], [\"aimost wake add %s --relaunch on\" % a for a in unwoken])",
-  "new": "    pass",
+  "old": "    posts += _steps_posts(cfg, name, plan[\"steps\"], wake)",
+  "new": "    posts += []",
   "why": "the agreement card is asked without the steps in the thread"
  },
  {
@@ -547,8 +547,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "thread=root, plain=True)\n\n\ndef _commands_aside",
-  "new": "thread=root)\n\n\ndef _commands_aside",
+  "old": "(tr(cfg, \"card.full\", name, i, len(pieces), plan_cards.fenced(x)), True)",
+  "new": "(tr(cfg, \"card.full\", name, i, len(pieces), plan_cards.fenced(x)), False)",
   "why": "the text of the steps is re-broken by the post form"
  },
  {
@@ -571,8 +571,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if not root:\n        return _fail(NO_THREAD)\n    steps = []",
-  "new": "    steps = []",
+  "old": "    root = plan_handover.ensure_thread(cfg, name)\n    if not root:\n        return _fail(NO_THREAD)\n    posts, spec, bad = card_agree",
+  "new": "    root = plan_handover.ensure_thread(cfg, name)\n    posts, spec, bad = card_agree",
   "why": "the agreement card is built without a thread"
  },
  {
@@ -592,5 +592,119 @@
   "old": "out.append(\"%s: %s\" % (k, str(v).replace(\"\\n\", \"\\n    \")))",
   "new": "out.append(\"%s: %s\" % (k, str(v)))",
   "why": "a continuation line of a do looks like a field of the step"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        if \"\\u2010\" in text:\n            out.append(\"%s: a typographic hyphen",
+  "new": "        if False:\n            out.append(\"%s: a typographic hyphen",
+  "why": "a typographic hyphen on a card passes the check"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "            if not _ellipsis_ok(text, m.start()):",
+  "new": "            if False:",
+  "why": "an ellipsis inside a line passes the check"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "            if bare:\n",
+  "new": "            if False:\n",
+  "why": "a bare step name on a card passes the check"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "            if coded > 1:\n",
+  "new": "            if False:\n",
+  "why": "a step named twice in one field passes the check"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        if len(x) > STEP_LINE:",
+  "new": "        if False:",
+  "why": "a long line of a step passes the check"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        if len(raw) > SHORT and raw in every:",
+  "new": "        if False:",
+  "why": "the raw do of a step on a card passes the check"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "_FLAG = re.compile(r\"(?<![\\w/.-])(--(?=[a-z][\\w-]+(?:[\\s`=]|$))|-(?=[a-zA-Z](?:[\\s`=]|$)))\")",
+  "new": "_FLAG = re.compile(r\"(?<![\\w/.-])(-{1,2})(?=[a-zA-Z])\")",
+  "why": "a dash that is not a flag is turned into a typographic hyphen"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    _send(cfg, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
+  "new": "    _send(cfg, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
+  "why": "ask sends a card that fails the check"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return 1 if bad else 0\n",
+  "new": "    return 0\n",
+  "why": "show --card says nothing by its exit code about a card that fails the check"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_cards.commandish(goal):  # a goal that holds a command goes as written into the thread",
+  "new": "    if False:  # a goal that holds a command goes as written into the thread",
+  "why": "a goal that holds a command is rewritten on the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        elif s.get(\"confirm\") == \"yes\":\n            posts, spec, bad = card_go",
+  "new": "        elif False:\n            posts, spec, bad = card_go",
+  "why": "show --card has no go card"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return at == len(text) - 1 or (at > 0 and re.fullmatch(r\" — [^—]+\", text[at + 1:]) is not None)",
+  "new": "    return at == len(text) - 1 or re.search(r\" — \", text[at + 1:]) is not None",
+  "why": "an ellipsis before any later dash is allowed"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return at == len(text) - 1 or (at > 0 and re.fullmatch(r\" — [^—]+\", text[at + 1:]) is not None)",
+  "new": "    return at == len(text) - 1 or re.fullmatch(r\" — [^—]+\", text[at + 1:]) is not None",
+  "why": "a line may start with an ellipsis"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        if field in author or re.fullmatch(",
+  "new": "        if re.fullmatch(",
+  "why": "the author text of a card is checked for an ellipsis"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "(?<![A-Za-z0-9_./:-])%s(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9])",
+  "new": "(?<![A-Za-z0-9_-])%s(?![A-Za-z0-9_-])",
+  "why": "a name inside a path is called bare"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "STEP_LINE = 200 ",
+  "new": "STEP_LINE = 190 ",
+  "why": "a line of 200 characters, which ai-most takes, is refused"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not plan_handover.thread_of(name) and not chat_bridge(cfg):",
+  "new": "    if False:",
+  "why": "show --card without a thread and a bridge builds a card ask would not send"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "1 <= len([a for a in rest if not a.startswith(\"--\")]) <= 2:\n        args = [a for a in rest if not a.startswith(\"--\")]",
+  "new": "1 <= len([a for a in rest if a != \"--card\"]) <= 2:\n        args = [a for a in rest if a != \"--card\"]",
+  "why": "a flag is taken for a step name by show --card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "tr(cfg, \"go.rb_run\", plan_cards.name({\"num\": s[\"if_not\"].get(\"run\")}))",
+  "new": "tr(cfg, \"go.rb_run\", s[\"if_not\"].get(\"run\"))",
+  "why": "the recovery of the go card is named bare"
  }
 ]

@@ -343,6 +343,26 @@ Test: `tests/test_plan_card_names.py` (Cards)
 - **THEN** `ask` says "no chat thread" and sends nothing, and no card has a `commands` field
 Test: `tests/test_plan_card_names.py` (Cards)
 
+### Requirement: A card is checked before it is sent and can be shown
+`aipb playbook ask` SHALL build the card with the same functions as `aipb playbook show <name> --card [<step>]` and SHALL refuse a card that breaks a rule, naming the step or the field and the rule, before anything is posted.
+The rules: a step's name stands once in a field and in backticks; no `…` stands inside a line (only at its end, or at the end of the meaning before ` — who`); no typographic hyphen stands where `--` was; a line of a step is at most 190 characters; the raw first line of a long `do` is not on the card.
+`show --card` SHALL print the posts of the thread, the card and the result of the check, exactly what `ask` sends, and exit 1 when the check fails.
+The reference plans in `tests/samples/` SHALL have reference cards compared byte for byte.
+#### Scenario: a card that breaks a rule
+- **WHEN** a card line carries the raw words of a step
+- **THEN** `ask` says "the card is not in form, nothing is sent" with the rule and sends nothing
+Test: `tests/test_plan_card_names.py` (Lint)
+
+#### Scenario: show is what is sent
+- **WHEN** `show rollout --card` prints a card
+- **THEN** `ask rollout` sends the same card
+Test: `tests/test_plan_card_names.py` (ShowIsWhatIsSent)
+
+#### Scenario: the reference cards
+- **WHEN** the reference plans `rollout` and `cli-probe` are shown with `--card`
+- **THEN** the output equals `tests/samples/<name>.card.txt` byte for byte
+Test: `tests/test_plan_card_names.py` (ReferenceCards)
+
 ### Requirement: Loops are unrolled before the agreement
 A `for <var> in <list>:` body SHALL be copied once per item before `check`, with `${<var>}` replaced; a step `<id>` in it becomes `<id>[<item>]`, each with its own marks and handover.
 `after: <id>` of a loop step means all its iterations.

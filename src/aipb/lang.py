@@ -40,6 +40,8 @@ T = {
                     "ru": "%s не проснётся, если закрыт (команда — в сообщении выше)"},
     "card.full": {"en": "playbook %s — the steps in full, as written (%d of %d):\n%s",
                   "ru": "плейбук %s — шаги полностью, как написано (%d из %d):\n%s"},
+    "ask.goal_aside": {"en": "(the goal holds commands — in the post above, as written)",
+                       "ru": "(цель содержит команды — в сообщении выше, как написано)"},
     "ask.headsup": {"en": " Heads-up: ", "ru": " Внимание: "},
     "ask.approvers": {
         "en": " Approvers: %s (any one may press; a press by anyone else agrees nothing).",

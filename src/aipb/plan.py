@@ -7,6 +7,7 @@
                                              gets the run agreed by the standing agreement [--json] — exit 0 agreed, 3 a
                                              draft (the reason), 1 refused
   aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
+  aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
   aipb playbook render (--case <dir> | [--concept <f>] --values <f>) [--name <n>] [--format md]   no local state (CI)
   aipb playbook decide <name> <if> yes|no --proof "<…>"   answer a condition (its actor; a person's: /playbook agree …)
@@ -583,19 +584,11 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
     if not root:
         print("aipb playbook: " + NO_THREAD, file=sys.stderr)
         return False
-    m1, m2 = plan_cards.meaning(plan_cards.words(s), cfg), plan_cards.meaning(s["done"], cfg)
-    spec = {"do": tr(cfg, "go.do", plan_cards.name(s), name, plan_cards.lead(s)),
-            "why": tr(cfg, "go.why", sha[:8]),
-            "steps": [x for x in (m1, ("" if not m2 else tr(cfg, "step.done_when") + m2)) if x],
-            "keeps": tr(cfg, "go.keeps"),
-            "rollback": {"fix": lambda: tr(cfg, "go.rb_fix", s["if_not"]["n"]),
-                         "rollback": lambda: tr(cfg, "go.rb_rollback"), "stop": lambda: tr(cfg, "go.rb_stop"),
-                         "run": lambda: tr(cfg, "go.rb_run", s["if_not"].get("run"))}.get(
-                             s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
-    if plan_cards.needs_full(s):
-        _post_steps(cfg, name, root, [s])
-    spec = _commands_aside(cfg, name, root, spec)
-    spec = plan_cards.fit(spec, cfg, spread=True)  # one step's own card: its words go on as further lines, uncut
+    posts, spec, bad = card_go(cfg, name, plan, s, sha)
+    if bad:
+        print("aipb playbook: the card is not in form, nothing is sent:\n- " + "\n- ".join(bad), file=sys.stderr)
+        return False
+    _send(cfg, posts, root)
     t = ask_timeout(cfg)
     if root:
         cand = approvers(cfg, plan)
@@ -997,6 +990,9 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "show" and len(rest) == 2 and rest[0] == "concept":
         from . import plan_autorun
         return plan_autorun.show_concept(cfg, rest[1])
+    if cmd == "show" and "--card" in rest and 1 <= len([a for a in rest if not a.startswith("--")]) <= 2:
+        args = [a for a in rest if not a.startswith("--")]
+        return show_card(cfg, args[0], args[1] if len(args) > 1 else "")
     if cmd == "show" and len([a for a in rest if a != "--full"]) == 1:
         return show([a for a in rest if a != "--full"][0], "--full" in rest)
     if cmd == "render":
@@ -1322,27 +1318,134 @@ def _by_words(line: str) -> list:
     return out + ([cur] if cur else [])
 
 
-def _post_steps(cfg: dict, name: str, root: str, steps: list, commands: Optional[list] = None) -> None:
-    """The whole text of the steps (and the commands a card cannot carry) as posts in the plan's thread, in code blocks, in
-    pieces that keep a step whole where they can — before the card that names the steps and says each in one short line."""
+def _steps_posts(cfg: dict, name: str, steps: list, commands: Optional[list] = None) -> list:
+    """The whole text of the steps (and the commands a card cannot carry) as posts for the plan's thread — plain posts in a
+    code block whose fence is longer than any run of back-ticks inside — before the card that names the steps and says each
+    in one short line. [(text, plain)]"""
     from . import plan_cards
     pieces = _chunks([plan_cards.full(s) for s in steps] + (["\n".join(commands)] if commands else []))
-    for i, x in enumerate(pieces, 1):
-        bridge.post(cfg, tr(cfg, "card.full", name, i, len(pieces), plan_cards.fenced(x)), thread=root, plain=True)
+    return [(tr(cfg, "card.full", name, i, len(pieces), plan_cards.fenced(x)), True) for i, x in enumerate(pieces, 1)]
 
 
-def _commands_aside(cfg: dict, name: str, root: str, spec: dict) -> dict:
+def _aside(cfg: dict, name: str, spec: dict):
     """A card takes no command (ai-most refuses it, and neutralising it would change what the person reads): each line of the
     card that holds one goes as it is into the plan's thread, in a code block, before the card, and the card points to it.
-    The card's own `commands` field is not used: it is what the person's "yes" lets run, not a place for the text of a step."""
+    The card's own `commands` field is not used: it is what the person's "yes" lets run, not a place for the text of a step.
+    (the posts, the spec)"""
     from . import plan_cards
     lines, raw = plan_cards.split_commands(list(spec.get("steps") or []), tr(cfg, "fit.commands"))
-    if raw:
-        bridge.post(cfg, tr(cfg, "card.commands", name, plan_cards.fenced("\n".join(raw))), thread=root, plain=True)
-    return dict(spec, steps=lines)
+    return ([(tr(cfg, "card.commands", name, plan_cards.fenced("\n".join(raw))), True)] if raw else []), dict(spec, steps=lines)
+
+
+def _send(cfg: dict, posts: list, root: str) -> None:
+    for text, plain in posts:
+        bridge.post(cfg, text, thread=root, plain=plain)
 
 
 NO_THREAD = "cannot ask: no chat thread for the playbook — the card is not sent, because the commands of the steps could not be shown"
+
+
+def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
+    """(posts, spec, problems) of the go card of a Confirm step — what is sent, built the one way for `ask` and `show --card`."""
+    from . import plan_cards
+    m1, m2 = plan_cards.meaning(plan_cards.words(s), cfg), plan_cards.meaning(s["done"], cfg)
+    spec = {"do": tr(cfg, "go.do", plan_cards.name(s), name, plan_cards.lead(s)),
+            "why": tr(cfg, "go.why", sha[:8]),
+            "steps": [x for x in (m1, ("" if not m2 else tr(cfg, "step.done_when") + m2)) if x],
+            "keeps": tr(cfg, "go.keeps"),
+            "rollback": {"fix": lambda: tr(cfg, "go.rb_fix", s["if_not"]["n"]),
+                         "rollback": lambda: tr(cfg, "go.rb_rollback"), "stop": lambda: tr(cfg, "go.rb_stop"),
+                         "run": lambda: tr(cfg, "go.rb_run", plan_cards.name({"num": s["if_not"].get("run")}))}.get(
+                             s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
+    posts = _steps_posts(cfg, name, [s]) if plan_cards.needs_full(s) else []
+    more, spec = _aside(cfg, name, spec)
+    spec = plan_cards.fit(spec, cfg, spread=True)  # one step's own card: its words go on as further lines, uncut
+    return posts + more, spec, plan_cards.lint(plan, spec)
+
+
+def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
+    """(posts, spec, problems) of the card of a person's step (or condition)."""
+    from . import plan_cards
+    cond = s.get("kind") == "if"
+    m1, m2 = plan_cards.meaning(plan_cards.words(s), cfg), plan_cards.meaning(s["done"], cfg)
+    yes_no = tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))
+    spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), name, sha[:8], plan_cards.lead(s)),
+            "why": tr(cfg, "step.why_cond" if cond else "step.why", plan_cards.name(s), s["who"]),
+            "steps": [x for x in ([m1, tr(cfg, "step.cond_steps")] if cond else
+                                  [m1, ("" if not m2 else tr(cfg, "step.done_when") + m2), yes_no]) if x],
+            "keeps": tr(cfg, "step.keeps"),
+            "rollback": tr(cfg, "step.rollback", name, s["num"])}
+    posts = _steps_posts(cfg, name, [s]) if plan_cards.needs_full(s) else []
+    more, spec = _aside(cfg, name, spec)
+    spec = plan_cards.fit(spec, cfg, spread=True)
+    return posts + more, spec, plan_cards.lint(plan, spec)
+
+
+def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, cand: list):
+    """(posts, spec, problems) of the agreement card: the changes and the whole steps in the thread, a name and one short
+    line per step on the card."""
+    from . import plan_cards, plan_values
+    values = plan_values.since_agreed(name, st)
+    changed = plan_cards.summary(name, text, st, cfg)
+    shown = plan_cards.diff(name, text, st, cfg)
+    steps = []
+    for s in plan["steps"]:
+        m = plan_cards.meaning(plan_cards.words(s), cfg)
+        steps.append(tr(cfg, "ask.step", plan_cards.label(s) if m else plan_cards.label(s).rstrip(":."), m, s["who"]))
+    unwoken = known_actors(cfg).unwoken(session_actors(cfg, plan))
+    wake = ["aimost wake add %s --relaunch on" % a for a in unwoken]
+    notes = [bridge.note("known")] if bridge.note("known") else []
+    headsup = ([tr(cfg, "ask.unwoken", ", ".join(unwoken))] if unwoken else []) + notes
+    goal, goal_post = plan["goal"], []
+    if plan_cards.commandish(goal):  # a goal that holds a command goes as written into the thread
+        goal = tr(cfg, "ask.goal_aside")
+        goal_post = [(tr(cfg, "card.commands", name, plan_cards.fenced(plan["goal"])), True)]
+    spec = {"do": tr(cfg, "ask.do", name, sha[:8], plan["title"]),
+            "why": goal + "".join(tr(cfg, "ask.headsup") + w for w in headsup) +
+                   (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else ""),
+            "steps": ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))]
+                                                         if values else []) + steps,
+            "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
+                      if len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
+            "rollback": tr(cfg, "ask.rollback", name)}
+    posts = goal_post + ([(tr(cfg, "ask.changed_post", name, "\n".join(shown)), False)] if shown else [])
+    posts += _steps_posts(cfg, name, plan["steps"], wake)
+    more, spec = _aside(cfg, name, spec)
+    spec = plan_cards.fit(spec, cfg)
+    return posts + more, spec, plan_cards.lint(plan, spec, author=("do", "why"))
+
+
+def show_card(cfg: dict, name: str, n: str = "") -> int:
+    """`aipb playbook show <name> --card [<step>]` — exactly what `ask` would send, built by the same functions: the posts of
+    the thread, then the card (JSON, as `aimost confirm --spec` reads it), then what the check of the card says. Nothing is
+    sent. Without a step — the agreement card; with a person's step — its card; with a Confirm step — its go card."""
+    import json
+    from . import plan_handover
+    try:
+        text, plan, sha, st = load(name)
+    except ValueError as e:
+        return _fail(str(e))
+    if not plan_handover.thread_of(name) and not chat_bridge(cfg):  # `ask` would make the thread; with no bridge it sends nothing
+        return _fail("no thread: ask would send nothing — the card is not built, because the commands of the steps could not be shown")
+    if n:
+        s = _step(plan, n)
+        if not s:
+            return _fail("no step %s in playbook %s" % (n, name))
+        if s["who"] in people(cfg):
+            posts, spec, bad = card_step(cfg, name, plan, s, sha)
+        elif s.get("confirm") == "yes":
+            posts, spec, bad = card_go(cfg, name, plan, s, sha)
+        else:
+            return _fail("step %s is %s's and needs no go — it has no card" % (s["num"], s["who"]))
+    else:
+        posts, spec, bad = card_agree(cfg, name, plan, text, sha, st, approvers(cfg, agree_view(name, plan, st)))
+    for x, _ in posts:
+        print("--- post in the thread ---\n" + x)
+    print("--- card ---\n" + json.dumps(spec, ensure_ascii=False, indent=1, sort_keys=False))
+    print("--- check of the card: %s ---" % ("ok" if not bad else "%d problem(s)" % len(bad)))
+    for x in bad:
+        print("- " + x)
+    return 1 if bad else 0
 
 
 def ask(cfg: dict, name: str) -> int:
@@ -1367,35 +1470,13 @@ def ask(cfg: dict, name: str) -> int:
         return _fail("cannot be agreed yet: " + held)
     view = agree_view(name, plan, st)
     cand = approvers(cfg, view)
-    from . import plan_values
-    values = plan_values.since_agreed(name, st)
-    changed = plan_cards.summary(name, text, st, cfg)
-    shown = plan_cards.diff(name, text, st, cfg)
-    from . import plan_cards
     root = plan_handover.ensure_thread(cfg, name)
     if not root:
         return _fail(NO_THREAD)
-    steps = []
-    for s in plan["steps"]:
-        m = plan_cards.meaning(plan_cards.words(s), cfg)
-        steps.append(tr(cfg, "ask.step", plan_cards.label(s) if m else plan_cards.label(s).rstrip(":."), m, s["who"]))
-    known = known_actors(cfg)
-    unwoken = known.unwoken(session_actors(cfg, plan))
-    notes = [bridge.note("known")] if bridge.note("known") else []
-    headsup = ([tr(cfg, "ask.unwoken", ", ".join(unwoken))] if unwoken else []) + notes
-    spec = {"do": tr(cfg, "ask.do", name, sha[:8], plan["title"]),
-            "why": plan["goal"] + "".join(tr(cfg, "ask.headsup") + w for w in headsup) +
-                   (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else ""),
-            "steps": ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))]
-                                                         if values else []) + steps,
-            "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
-                      if len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
-            "rollback": tr(cfg, "ask.rollback", name)}
-    if root and shown:  # the lines go into the thread before the card: the card's description takes no code
-        bridge.post(cfg, tr(cfg, "ask.changed_post", name, "\n".join(shown)), thread=root)
-    # the whole text of every step, and the commands, go into the thread: the card has a name and a short line per step
-    _post_steps(cfg, name, root, plan["steps"], ["aimost wake add %s --relaunch on" % a for a in unwoken])
-    spec = plan_cards.fit(_commands_aside(cfg, name, root, spec), cfg)
+    posts, spec, bad = card_agree(cfg, name, plan, text, sha, st, cand)
+    if bad:
+        return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
+    _send(cfg, posts, root)
     t = plan_cards.card_timeout(cfg)
     card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:
@@ -1470,17 +1551,10 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     root = plan_handover.ensure_thread(cfg, name)
     if not root:
         return _fail(NO_THREAD)
-    m1, m2 = plan_cards.meaning(plan_cards.words(s), cfg), plan_cards.meaning(s["done"], cfg)
-    yes_no = tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))
-    spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), name, sha[:8], plan_cards.lead(s)),
-            "why": tr(cfg, "step.why_cond" if cond else "step.why", plan_cards.name(s), s["who"]),
-            "steps": [x for x in ([m1, tr(cfg, "step.cond_steps")] if cond else
-                                  [m1, ("" if not m2 else tr(cfg, "step.done_when") + m2), yes_no]) if x],
-            "keeps": tr(cfg, "step.keeps"),
-            "rollback": tr(cfg, "step.rollback", name, s["num"])}
-    if plan_cards.needs_full(s):
-        _post_steps(cfg, name, root, [s])
-    spec = plan_cards.fit(_commands_aside(cfg, name, root, spec), cfg, spread=True)
+    posts, spec, bad = card_step(cfg, name, plan, s, sha)
+    if bad:
+        return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
+    _send(cfg, posts, root)
     t, key = plan_cards.card_timeout(cfg), "step:%s" % s["num"]
     # the timer pass ordered this ask and made its record (AIPB_CARD); a hand-run ask makes its own
     key = os.environ.pop("AIPB_CARD", "") or plan_cards.open_card(name, key, sha, state.now() + t, [s["who"]])

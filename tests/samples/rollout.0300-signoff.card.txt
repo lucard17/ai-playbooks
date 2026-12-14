@@ -1,0 +1,13 @@
+--- card ---
+{
+ "do": "the ok of step `0300-signoff` of playbook rollout (@09852d4f)",
+ "why": "step `0300-signoff` is alice's (a person's step)",
+ "steps": [
+  "Look at the dashboard of the stage and confirm that the error rate did not grow",
+  "done when: ok from alice that the error rate is flat",
+  "yes = Done: the step is marked done by you, no = Cannot: the step is marked failed and its If not (run) runs"
+ ],
+ "keeps": "every other step of the plan stays as agreed",
+ "rollback": "stop the plan at any step with: aipb playbook stop rollout 0300-signoff"
+}
+--- check of the card: ok ---

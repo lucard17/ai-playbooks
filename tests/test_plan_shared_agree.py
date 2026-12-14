@@ -216,6 +216,12 @@ class Ask(Shared):
             card = plan_cards.fit({"do": goal, "why": "w", "keeps": "k", "rollback": "r", "steps": ["s " + goal]})
             self.assertEqual(ai_most_confirm_rules.check(card), [], goal)
 
+    def test_both_hyphens_of_a_long_flag_are_neutralised(self):
+        import ai_most_confirm_rules
+        card = plan_cards.fit({"do": "restart with --force now", "why": "w", "keeps": "k", "rollback": "r", "steps": ["s " + "x"]})
+        self.assertIn("\u2010\u2010force", card["do"])  # not "\u2010-force": the second dash would still read as a flag
+        self.assertEqual(ai_most_confirm_rules.check(card), [])
+
     def test_a_page_link_that_cannot_fit_the_card_is_said_and_asks_nothing(self):
         state = {"latest": 1, "line": "l"}
         card, why = plan_share.spec("app-to-b", state, {"goal": "g"}, "/plug/ai-playbooks/" + "p" * 400)
