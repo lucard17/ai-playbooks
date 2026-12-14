@@ -92,7 +92,10 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
                 "format": "blocks", "steps": body["steps"], "noreturn": body["noreturn"],
                 "proposal": plan_blocks.proposal_problems(text)}
         if ids:
-            plan["ids"] = ids  # absent for plans that do not declare it — the Go parser's vectors stay as they were
+            plan["ids"] = ids
+            if ids == "numbered":
+                plan["bare"] = plan_blocks.bare_name_problems(text, plan)
+            # absent for plans that do not declare it — the Go parser's vectors stay as they were
         return plan, []
     head = None
     for i, l in enumerate(lines):
@@ -240,5 +243,6 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
     if plan.get("format") == "blocks":
         from . import plan_blocks
         out += plan.get("proposal") or []
+        out += plan.get("bare") or []
         out += plan_blocks.check(plan, people)
     return out

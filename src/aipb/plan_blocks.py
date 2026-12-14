@@ -259,6 +259,53 @@ def id_warnings(plan: dict) -> List[str]:
             % ", ".join(plain)] if plain else []
 
 
+CODE_SPAN = re.compile(r"`[^`\n]*`")
+
+
+def _bare(text: str, name: str) -> bool:
+    """Does `name` stand in the text as a whole word outside backticks (a code span)?"""
+    plain = CODE_SPAN.sub(" ", text)
+    return bool(re.search(r"(?<![A-Za-z0-9_-])%s(?![A-Za-z0-9_-])" % re.escape(name), plain))
+
+
+def _proposal_text(text: str) -> str:
+    """The prose of the `## Proposal` section, its fenced code blocks left out."""
+    lines = text.splitlines()
+    start = next((i for i, l in enumerate(lines) if re.match(r"^##\s+Proposal\s*$", l)), None)
+    out, code = [], False
+    for l in lines[start + 1:] if start is not None else []:
+        if re.match(r"^##\s", l) or FENCE.match(l):
+            break
+        if re.strip(l).startswith("```"):
+            code = not code
+        elif not code:
+            out.append(l)
+    return "\n".join(out)
+
+
+def bare_name_problems(text: str, plan: dict) -> List[str]:
+    """In a plan that says `Ids: numbered` a step's name in the text (Proposal, require, do, ensure, rollback text,
+    an if's condition) is written in backticks: a bare one is an error."""
+    names = list(dict.fromkeys(base_id(s["num"]) for s in plan["steps"] if NUMBERED.match(base_id(s["num"]))))
+    out: List[str] = []
+    seen = set()
+
+    def scan(where: str, body: str) -> None:
+        for n in names:
+            if (where, n) not in seen and _bare(body, n):
+                seen.add((where, n))
+                out.append("%s: a bare step name %s in the text — write `%s`" % (where, n, n))
+
+    scan("proposal", _proposal_text(text))
+    for s in plan["steps"]:
+        where = "step %s" % base_id(s["num"])
+        for field, body in (("require", s.get("require")), ("do", s.get("do")), ("ensure", s.get("done")),
+                            ("else", s["if_not"].get("text") if s["if_not"].get("kind") == "rollback" else "")):
+            if body:
+                scan("%s (%s)" % (where, field), body)
+    return out
+
+
 def proposal_problems(text: str) -> List[str]:
     """The `## Proposal` section with the five labels, each followed by text."""
     lines = text.splitlines()

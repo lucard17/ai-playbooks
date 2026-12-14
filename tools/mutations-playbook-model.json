@@ -220,5 +220,53 @@
   "old": "Ids: numbered\nGoal: <one sentence",
   "new": "Goal: <one sentence",
   "why": "the template does not declare numbered ids"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    plain = CODE_SPAN.sub(\" \", text)",
+  "new": "    plain = text",
+  "why": "a name in backticks is called bare"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "r\"(?<![A-Za-z0-9_-])%s(?![A-Za-z0-9_-])\"",
+  "new": "r\"%s\"",
+  "why": "a bare name is found inside another word"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    scan(\"proposal\", _proposal_text(text))",
+  "new": "    pass",
+  "why": "the Proposal is not scanned for bare names"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "(\"require\", s.get(\"require\")), (\"do\", s.get(\"do\")), (\"ensure\", s.get(\"done\")),",
+  "new": "(\"do\", s.get(\"do\")),",
+  "why": "require and ensure are not scanned for bare names"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "if s[\"if_not\"].get(\"kind\") == \"rollback\" else \"\")):",
+  "new": "if False else \"\")):",
+  "why": "the rollback text is not scanned for bare names"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if re.strip(l).startswith(\"```\"):\n            code = not code\n        elif not code:",
+  "new": "        if False:\n            code = not code\n        elif not code:",
+  "why": "a fenced code block in the Proposal is scanned as prose"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "            if ids == \"numbered\":\n                plan[\"bare\"]",
+  "new": "            if False:\n                plan[\"bare\"]",
+  "why": "bare names are not looked for in a numbered plan"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        out += plan.get(\"bare\") or []",
+  "new": "        pass",
+  "why": "bare names are found but not reported"
  }
 ]

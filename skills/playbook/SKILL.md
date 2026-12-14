@@ -60,6 +60,7 @@ noreturn <step id>                past it no `else rollback` — the way back is
 Name every step `nnnn-name` (four digits, a dash, a lowercase name: `0100-compose`, `0200-switch`; leave gaps to insert steps)
 and write `Ids: numbered` in the header: `check` then refuses a plain id. A playbook without that line keeps its plain ids
 and `check` only warns. `aipb playbook new` writes the line.
+In a numbered plan a step's name in a text (Proposal, `require`, `do`, `ensure`, the text of a rollback) is written in backticks, as `0100-compose`; `check` refuses a bare one.
 A reusable playbook: a **concept** with `${NAME}` and the **values** of one case (`NAME=value`, `#` comments) —
 `aipb playbook new <case> --concept <file> --values <file>` (read in place: the agreement is of the two files; an edit
 of the concept withdraws every case built on it). Hosts and addresses go into the values, never into the concept.

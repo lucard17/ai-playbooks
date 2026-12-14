@@ -14,6 +14,7 @@ NUM = {"preflight": "0100-preflight", "carried": "0200-carried", "carry-opt": "0
 def numbered(text=BLOCKS, header=True):
     """BLOCKS with every id numbered (whole words only), plus the `Ids: numbered` header."""
     out = re.sub(r"\b(%s)\b" % "|".join(sorted(NUM, key=len, reverse=True)), lambda m: NUM[m.group(1)], text)
+    out = out.replace("Before 0300-switch nothing changed; 0300-switch has", "Before `0300-switch` nothing changed; it has")
     return out.replace("Goal:", "Ids: numbered\nGoal:", 1) if header else out
 
 
@@ -93,6 +94,52 @@ class Ids(unittest.TestCase):
         from aipb import plan
         m = plan.PROMPT.match("/playbook agree move 0100-compose yes")
         self.assertEqual((m.group(4), m.group(5)), ("0100-compose", "yes"))
+
+
+class BareNames(unittest.TestCase):
+    """A step's name in a text is written in backticks, in a plan that says `Ids: numbered`."""
+
+    def bare(self, text):
+        return [x for x in problems(text) if "bare" in x]
+
+    def test_numbered_example_has_none(self):
+        self.assertEqual(self.bare(numbered()), [])
+
+    def test_bare_name_in_do(self):
+        text = numbered().replace("rsync /opt/app", "after 0100-preflight rsync /opt/app")
+        out = self.bare(text)
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("`0100-preflight`", out[0])
+        self.assertIn("0210-carry-opt", out[0])
+
+    def test_backticked_name_is_fine(self):
+        text = numbered().replace("rsync /opt/app", "after `0100-preflight` rsync /opt/app")
+        self.assertEqual(self.bare(text), [])
+
+    def test_each_text_field_is_scanned(self):
+        for old, new in (("host-b is up;", "0100-preflight again;"),                       # require
+                         ("`diff -r` of the two trees is empty", "`diff -r` is empty after 0100-preflight"),  # ensure
+                         ("else     fix 1", "else     rollback (undo 0100-preflight)"),      # else
+                         ("**Risks.** About", "**Risks.** 0300-switch is the risk. About")):  # Proposal
+            out = self.bare(numbered().replace(old, new, 1))
+            self.assertEqual(len(out), 1, (old, out))
+
+    def test_else_run_and_after_are_references_not_text(self):
+        self.assertEqual(self.bare(numbered()), [])
+        self.assertIn("0910-switch-back", numbered())
+
+    def test_word_boundaries(self):
+        for ok in ("x0100-preflight", "0100-preflight2", "0100-preflight-b", "10100-preflight", "0100_preflight"):
+            text = numbered().replace("rsync /opt/app", "see %s and rsync /opt/app" % ok, 1)
+            self.assertEqual(self.bare(text), [], ok)
+
+    def test_name_inside_a_fenced_code_in_the_proposal_is_code(self):
+        text = numbered().replace("**Risks.**", "```\n0100-preflight\n```\n**Risks.**", 1)
+        self.assertEqual(self.bare(text), [])
+
+    def test_old_plans_are_not_checked_for_this(self):
+        text = BLOCKS.replace("rsync /opt/app", "after preflight rsync /opt/app")
+        self.assertEqual(self.bare(text), [])
 
 
 if __name__ == "__main__":
