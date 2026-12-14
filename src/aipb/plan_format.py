@@ -174,7 +174,7 @@ def performers(who: str) -> List[str]:
     return [re.strip(x) for x in (who or "").split(",")] if "," in (who or "") else [who or ""]
 
 
-def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterable[str], legacy: bool = False) -> List[str]:
+def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterable[str]) -> List[str]:
     """Problems that keep the plan from being agreed (plan spec: "A plan is checked before it can be agreed")."""
     if isinstance(known, (list, tuple)) or not hasattr(known, "__contains__"):
         known = set(known)  # anything with `in` (the CLI's lazy `Known`) is used as it is
@@ -236,7 +236,6 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
     if plan.get("format") == "blocks":
         from . import plan_blocks
         out += plan.get("proposal") or []
-        if not legacy:
-            out += plan.get("bare") or []
-        out += plan_blocks.check(plan, people, legacy)
+        out += plan.get("bare") or []
+        out += plan_blocks.check(plan, people)
     return out

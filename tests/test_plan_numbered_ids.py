@@ -1,15 +1,11 @@
-"""plan spec (change numbered-step-ids) — numbered step ids `nnnn-name`: read everywhere, required by check."""
+"""playbook spec (change numbered-step-ids, openspec/changes/numbered-step-ids) — numbered step ids `nnnn-name`: read
+everywhere, required by check."""
 
-import os
 import re
 import unittest
 
-from aipb import config, plan_blocks, plan_format
-from aipb import plan as cli
-from aipb import plan_store as ps
-from test_plan import PlanWorld, pb
+from aipb import plan_blocks, plan_format
 from test_plan_blocks import BLOCKS, KNOWN
-from test_plan_blocks_run import RUN
 
 
 def numbered(text=BLOCKS):
@@ -78,7 +74,7 @@ class Ids(unittest.TestCase):
 
 
 class BareNames(unittest.TestCase):
-    """A step's name in a text is written in backticks, ."""
+    """A step's name in a text is written in backticks; a bare one is a problem."""
 
     def bare(self, text):
         return [x for x in problems(text) if "bare" in x]
@@ -121,135 +117,6 @@ class BareNames(unittest.TestCase):
     def test_old_plans_have_no_numbered_name_to_find(self):
         text = plain().replace("rsync /opt/app", "after preflight rsync /opt/app")
         self.assertEqual(self.bare(text), [])
-
-
-class Grandfather(PlanWorld):
-    """A playbook that already has an agreement or journal marks keeps its old ids: the rule warns, it does not block."""
-
-    def setUp(self):
-        super().setUp()
-        os.environ["AIPB_AIMOST"] = "-"
-        self.cfg = config.load()
-
-    def old(self):
-        ps.write("move", plain(RUN))
-
-    def agreed_old(self):
-        """An old plan as it stood before the rule: agreed, its first step done."""
-        self.old()
-        text = ps.read("move")[0]
-        ps.append("move", {"ev": "approve", "by": "alice", "via": "terminal", "sid": "s", "sha": ps.digest("move", text)})
-        self.as_("builder")
-        self.assertEqual(pb("start", "move", "preflight")[0], 0)
-        self.assertEqual(pb("done", "move", "preflight", "--proof", "ok")[0], 0)
-
-    def agree(self):
-        return cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree move", "cwd": self.project})
-
-    def test_a_draft_with_old_ids_is_an_error(self):
-        self.old()
-        out = cli.problems(self.cfg, "move")
-        self.assertEqual(len([x for x in out if "nnnn-" in x]), 9, out)
-        self.assertNotIn("agreed move", self.agree())
-        self.assertEqual(ps.journal("move"), [])
-
-    def test_a_running_plan_with_old_ids_warns_only(self):
-        self.agreed_old()
-        self.assertEqual(cli.problems(self.cfg, "move"), [])
-        notes = cli.legacy_notes(self.cfg, "move")
-        self.assertEqual(len(notes), 9, notes)
-        self.assertTrue(all("keeps its old ids" in x and "nnnn-name" in x for x in notes), notes)
-        self.assertFalse(any("rename" in x or "agree the plan again" in x for x in notes), notes)
-
-    def test_an_edit_and_agree_keep_the_marks(self):
-        self.agreed_old()
-        self.assertEqual(cli.load("move")[3]["marks"]["preflight"], "done")
-        ps.write("move", ps.read("move")[0].replace("Goal: the app runs", "Goal: the whole app runs"))
-        self.assertIn("agreed move", self.agree())
-        st = cli.load("move")[3]
-        self.assertEqual(st["marks"]["preflight"], "done")
-        self.assertEqual(st["status"], "running")
-
-    def test_a_running_plan_with_a_bare_name_warns_only(self):
-        text = numbered(RUN).replace("rsync /opt/app", "after 0100-preflight rsync /opt/app")
-        ps.write("move", text)
-        ps.append("move", {"ev": "approve", "by": "alice", "via": "terminal", "sid": "s", "sha": ps.digest("move", text)})
-        self.assertEqual(cli.problems(self.cfg, "move"), [])
-        self.assertTrue(any("bare" in x for x in cli.legacy_notes(self.cfg, "move")))
-
-    def test_a_new_numbered_plan_is_strict(self):
-        text = numbered(RUN).replace("rsync /opt/app", "after 0100-preflight rsync /opt/app")
-        ps.write("move", text)
-        self.assertTrue(any("bare" in x for x in cli.problems(self.cfg, "move")))
-
-    def test_check_prints_the_notes_as_warnings_and_exits_0(self):
-        self.agreed_old()
-        rc, out, err = pb("check", "move")
-        self.assertEqual(rc, 0, err)
-        self.assertIn("warning:", err)
-        self.assertIn("keeps its old ids", err)
-
-    def test_the_message_of_a_draft_does_not_say_rename(self):
-        self.old()
-        out = [x for x in cli.problems(self.cfg, "move") if "nnnn-" in x]
-        self.assertFalse(any("agree the plan again" in x for x in out), out)
-
-
-OLD_CONCEPT = """# Plan: move ${APP}
-Approvers: alice
-Goal: ${APP} runs on ${HOST}
-
-## Proposal
-**Why.** The host goes to maintenance.
-**What changes.** The app runs elsewhere.
-**What does not change.** The data.
-**Risks.** A short stop.
-**Rollback.** Start it on the old host.
-
-```plan
-step prepare
-  who:     builder
-  do       prepare the host
-  ensure   `check-host` exits 0
-  else     stop
-
-step move
-  who:     builder
-  after:   prepare
-  do       move ${APP} to ${HOST}
-  ensure   `curl ${HOST}` returns 200
-  else     stop
-```
-"""
-
-
-class SetValueOnRunning(PlanWorld):
-    def test_set_value_works_on_a_running_case_with_old_ids(self):
-        import subprocess
-        from aipb import plan_source
-        os.environ["AIPB_AIMOST"] = "-"
-        self.config({"playbook": {"people": ["alice"], "owner": "alice"}}, user=True)
-        repo = os.path.join(self.tmp, "repo")
-        subprocess.run(["git", "init", "-q", repo], check=True)
-        case = os.path.join(repo, "plans", "runs", "20261130-1900_move-a")
-        self.write(os.path.join(repo, "plans", "move.md"), OLD_CONCEPT)
-        self.write(os.path.join(case, "values.env"), "# concept: plans/move.md\nAPP=shop\nHOST=host-b\n")
-        self.write(os.path.join(case, "README.md"), "# Case: move the shop\n\nWhy: maintenance.\n")
-        self.assertEqual(pb("new", "--case", case)[0], 0)
-        name = "move-a"
-        self.assertTrue(any("nnnn-" in x for x in cli.problems(config.load(), name)))   # a new case: strict
-        text = ps.read(name)[0]
-        src = ps.source(name)
-        shas = plan_source.files(src)
-        ps.append(name, {"ev": "approve", "by": "alice", "via": "terminal", "sid": "s", "sha": ps.digest(name, text),
-                         "files": {k: {"path": plan_source.entry_path(src, k), "sha": shas[k]} for k in plan_source.keys(src)}})
-        self.as_("builder")
-        self.assertEqual(pb("start", name, "prepare")[0], 0)
-        self.assertEqual(pb("done", name, "prepare", "--proof", "ok")[0], 0)
-        rc, out, err = pb("set-value", name, "HOST=host-c")
-        self.assertEqual(rc, 0, err)
-        self.assertEqual(cli.load(name)[3]["marks"]["prepare"], "done")
-        self.assertEqual(cli.problems(config.load(), name), [])
 
 
 if __name__ == "__main__":

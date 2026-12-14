@@ -253,27 +253,6 @@ def session_actors(cfg: dict, plan: dict) -> set:
     return out
 
 
-LEGACY_NOTE = " — this running playbook keeps its old ids; new playbooks need nnnn-name"
-
-
-def has_history(name: str) -> bool:
-    """Does the playbook already have an agreement or journal marks? Its ids are then what its marks hang on."""
-    try:
-        st = load(name)[3]
-    except ValueError:
-        return False
-    return bool(st["agreed"]) or any(m not in ("wait", "off") for m in st["marks"].values())
-
-
-def legacy_notes(cfg: dict, name: str) -> List[str]:
-    """Warnings, not errors: the id rule (nnnn-name, a step name in backticks) broken by a playbook that has history."""
-    text, plan, errors = plan_store.read(name)
-    if plan is None or plan.get("format") != "blocks" or not has_history(name):
-        return []
-    from . import plan_blocks
-    return [x + LEGACY_NOTE for x in plan_blocks.id_problems(plan) + (plan.get("bare") or [])]
-
-
 def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     text, plan, errors = plan_store.read(name)
     if text is None:
@@ -283,7 +262,7 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     words = (cfg.get("playbook") or {}).get("check_words") or []
     known = known or known_actors(cfg)
     known._ask(session_actors(cfg, plan))  # one question to ai-most for all of them
-    out = plan_format.check(plan, known, people(cfg), words, legacy=has_history(name))
+    out = plan_format.check(plan, known, people(cfg), words)
     from . import plan_share
     if plan_share.is_shared(name):  # who may press is the server's answer (the line, else the name's owner), not this machine's list
         out = [x for x in out if not x.startswith("Approvers:")]
@@ -981,8 +960,6 @@ def _main(argv: list, cfg: dict) -> int:
                 from . import plan_autorun
                 for w in plan_autorun.concept_warnings(cfg, csrc["concept"]):
                     print("aipb playbook: " + w, file=sys.stderr)
-        for note in legacy_notes(cfg, rest[0]):
-            print("aipb playbook: warning: " + note, file=sys.stderr)
         for note in heads_up(cfg, rest[0], known):
             print("aipb playbook: warning: " + note, file=sys.stderr)
         from . import plan_cards
