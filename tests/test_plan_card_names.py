@@ -236,13 +236,61 @@ class Cards(PlanWorld):
         s = {"num": "0100-x", "what": "0100-x: Run it", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": do,
              "require": "", "kind": "step"}
         self.aimost(0)
-        plan._send(config.load(), plan._steps_posts(config.load(), "cards", [s]), ROOT)
+        plan._send(config.load(), "cards", plan._steps_posts(config.load(), "cards", [s]), ROOT)
         sent = self.sent()
         self.assertIn("post --plain --thread " + ROOT, sent)  # a plain post: the text is not re-broken
         body = plan_cards.fenced(plan_cards.full(s))
         self.assertTrue(body.startswith("`````\n"))  # a fence longer than the longest run inside
         self.assertIn(tr(None, "card.full", "cards", 1, 1, body), sent)  # byte for byte
         self.assertIn(do.replace("\n", "\n    "), sent)  # a continuation line keeps its indent: it is not a field of the step
+
+    def test_a_nested_id_is_a_name_in_backticks_on_a_card(self):
+        s = {"num": "0300.0100-roll", "what": "0300.0100-roll: x", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "x",
+             "require": "", "kind": "step", "say": "Roll it"}
+        self.assertEqual(plan_cards.name(s), "`0300.0100-roll`")
+
+    def test_a_repeated_ask_does_not_post_the_same_steps_again(self):
+        from aipb import config, plan
+        s = {"num": "0100-x", "what": "0100-x: Run it", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "Run it",
+             "require": "", "kind": "step"}
+        t = {**s, "do": "Run it twice"}
+        self.aimost(0)
+        cfg = config.load()
+        plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), ROOT)
+        plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), ROOT)
+        self.assertEqual(self.sent().count("post --plain --thread " + ROOT), 1)  # the same text: not posted again
+        plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [t]), ROOT)
+        self.assertEqual(self.sent().count("post --plain --thread " + ROOT), 2)  # the text changed: posted
+        plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [t]), ROOT)
+        self.assertEqual(self.sent().count("post --plain --thread " + ROOT), 2)
+
+    def test_the_same_posts_into_another_thread_are_sent(self):
+        from aipb import config, plan
+        s = {"num": "0100-x", "what": "0100-x: Run it", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "Run it",
+             "require": "", "kind": "step"}
+        self.aimost(0)
+        cfg = config.load()
+        plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), ROOT)
+        plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), "u" * 26)
+        self.assertEqual(self.sent().count("post --plain --thread"), 2)
+
+    def test_a_refused_post_is_sent_again_by_the_next_ask(self):
+        from aipb import config, plan
+        s = {"num": "0100-x", "what": "0100-x: Run it", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "Run it",
+             "require": "", "kind": "step"}
+        self.aimost(1)
+        cfg = config.load()
+        plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), ROOT)
+        plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), ROOT)
+        self.assertEqual(self.sent().count("post --plain --thread " + ROOT), 2)
+
+    def test_a_cut_never_halves_a_pair_of_back_ticks(self):
+        t = "word " * 5 + "`some-long-id-0100-x` tail"
+        for limit in range(10, len(t)):
+            out = plan_cards._cut(t, limit)
+            self.assertEqual(out.count("`") % 2, 0, (limit, out))
+            self.assertLessEqual(len(out), limit)
+        self.assertEqual(plan_cards._cut("`" + "a" * 30 + "` b", 10).count("`") % 2, 1)  # a text that starts in a span has nowhere else to cut
 
     def test_a_line_longer_than_a_post_is_cut_at_its_words(self):
         from aipb import plan

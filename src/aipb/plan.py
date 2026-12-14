@@ -591,7 +591,7 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
     if bad:
         print("aipb playbook: the card is not in form, nothing is sent:\n- " + "\n- ".join(bad), file=sys.stderr)
         return False
-    _send(cfg, posts, root)
+    _send(cfg, name, posts, root)
     t = ask_timeout(cfg)
     if root:
         cand = approvers(cfg, plan)
@@ -1054,7 +1054,7 @@ def _main(argv: list, cfg: dict) -> int:
 # the person ---------------------------------------------------------------------------------------------------------
 
 PROMPT = re.compile(r"^\s*/(?:(?P<plug>ai-playbooks:)?(?P<cmd>playbook\s+agree)\s+"
-                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|(?:[0-9]{4}-)?[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
+                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
 AUTORUN = re.compile(r"^\s*/(?P<plug>ai-playbooks:)?playbook\s+autorun\s+([^\s]+)(?:\s+(off))?\s*$")
 PREFIX_AUTORUN = "⚙️ /playbook autorun: "
 PREFIX = "⚙️ /playbook agree: "
@@ -1330,9 +1330,23 @@ def _steps_posts(cfg: dict, name: str, steps: list, commands: Optional[list] = N
     return [(tr(cfg, "card.full", name, i, len(pieces), plan_cards.fenced(x)), True) for i, x in enumerate(pieces, 1)]
 
 
-def _send(cfg: dict, posts: list, root: str) -> None:
+def _send(cfg: dict, name: str, posts: list, root: str) -> None:
+    """The step posts into the plan's thread — once per text: a repeated ask whose posts are the very same as the last ones
+    sent into this thread (the hash of their text is in the journal) sends none again; the card itself is not one of them."""
+    import hashlib
+    h = hashlib.sha256("\x00".join("%s\x01%d" % (t, bool(pl)) for t, pl in posts).encode("utf-8")).hexdigest()[:16]
+    last = ""
+    for r in plan_store.journal(name):
+        if r.get("ev") == "posted" and r.get("root") == root:
+            last = r.get("h") or ""
+    if not posts or last == h:
+        return
+    done = True
     for text, plain in posts:
-        bridge.post(cfg, text, thread=root, plain=plain)
+        out = bridge.post(cfg, text, thread=root, plain=plain)
+        done = done and out is not None and out.returncode == 0
+    if done:  # a refused or lost post is sent again by the next ask
+        plan_store.append(name, {"ev": "posted", "root": root, "h": h})
 
 
 NO_THREAD = "cannot ask: no chat thread for the playbook — the card is not sent, because the commands of the steps could not be shown"
@@ -1465,7 +1479,7 @@ def ask(cfg: dict, name: str) -> int:
     posts, spec, bad = card_agree(cfg, name, plan, text, sha, st, cand)
     if bad:
         return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
-    _send(cfg, posts, root)
+    _send(cfg, name, posts, root)
     t = plan_cards.card_timeout(cfg)
     card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:
@@ -1543,7 +1557,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     posts, spec, bad = card_step(cfg, name, plan, s, sha)
     if bad:
         return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
-    _send(cfg, posts, root)
+    _send(cfg, name, posts, root)
     t, key = plan_cards.card_timeout(cfg), "step:%s" % s["num"]
     # the timer pass ordered this ask and made its record (AIPB_CARD); a hand-run ask makes its own
     key = os.environ.pop("AIPB_CARD", "") or plan_cards.open_card(name, key, sha, state.now() + t, [s["who"]])

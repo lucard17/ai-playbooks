@@ -26,9 +26,9 @@ def problems(text, people=("alice",)):
 
 class Ids(unittest.TestCase):
     def test_numbered_id_pattern(self):
-        for ok in ("0100-compose", "0001-a", "9999-x1-y"):
+        for ok in ("0100-compose", "0001-a", "9999-x1-y", "0300.0100-compose", "0300.0100.0200-x"):
             self.assertTrue(plan_blocks.NUMBERED.match(ok), ok)
-        for bad in ("compose", "100-compose", "01000-compose", "0100compose", "0100-", "0100-1a", "0100-Compose"):
+        for bad in ("compose", "100-compose", "01000-compose", "0100compose", "0100-", "0100-1a", "0100-Compose", "0300.01-x", "0300.-x", "0300.0100", ".0100-x", "0300..0100-x"):
             self.assertFalse(plan_blocks.NUMBERED.match(bad), bad)
 
     def test_numbered_plan_parses_in_every_position(self):
@@ -54,6 +54,27 @@ class Ids(unittest.TestCase):
         out = problems(plain())
         self.assertTrue(any("preflight" in x and "nnnn-" in x for x in out), out)
         self.assertEqual(len([x for x in out if "nnnn-" in x]), 9)    # once per base id, a loop is one id
+
+    def test_a_nested_id_is_read_everywhere_and_is_no_duplicate_of_its_tail(self):
+        text = numbered().replace("0100-preflight", "0300-preflight")
+        text = text.replace("step 0700-report", "step 0300.0100-preflight\n  who:     ops\n  say:     does the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0700-report")
+        p, errors = plan_format.parse(text)
+        self.assertEqual(errors, [])
+        ids = [s["num"] for s in p["steps"]]
+        self.assertIn("0300-preflight", ids)
+        self.assertIn("0300.0100-preflight", ids)
+        self.assertEqual(problems(text), [])
+
+    def test_a_repeated_full_id_is_a_duplicate(self):
+        text = numbered().replace("step 0700-report", "step 0300-x\n  who:     ops\n  say:     does the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300-x\n"
+                                  "  who:     ops\n  say:     does the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0700-report")
+        self.assertTrue(any("0300-x: the id repeats" in x for x in problems(text)))
+
+    def test_a_malformed_nested_id_is_refused_by_check(self):
+        for bad in ("0300.01-x", "0300.-x"):
+            text = numbered().replace("step 0700-report", "step %s\n  who:     ops\n  say:     does the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0700-report" % bad)
+            self.assertTrue(problems(text), bad)
+            self.assertEqual(problems(text.replace(bad, "0300.0100-x")), [], bad)  # the same step in form passes: the id is the fault
 
     def test_plain_loop_step_id_is_an_error_once(self):
         text = numbered().replace("0500-gateway", "gateway")
@@ -104,6 +125,13 @@ class BareNames(unittest.TestCase):
     def test_else_run_and_after_are_references_not_text(self):
         self.assertEqual(self.bare(numbered()), [])
         self.assertIn("0800-switch-back", numbered())
+
+    def test_the_tail_of_a_nested_id_is_not_a_bare_name(self):
+        text = numbered().replace("0100-preflight", "0100-preflight", 1)
+        text = text.replace("step 0700-report", "step 0300.0100-preflight\n  who:     ops\n  say:     does the work\n  do       see 0300.0100-preflight\n  ensure   `x` exits 0\n  else     stop\n\nstep 0700-report")
+        out = self.bare(text)
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("0300.0100-preflight", out[0])
 
     def test_word_boundaries(self):
         for ok in ("x0100-preflight", "0100-preflight2", "0100-preflight-b", "10100-preflight", "0100_preflight"):

@@ -277,7 +277,7 @@ NEW
 NEW
 
 ### Requirement: A plan may be written as blocks
-A plan file with a fenced ```` ```plan ```` block SHALL be read as a **block plan** (design: "Grammar"); a step id is `nnnn-name` (`0100-compose`, see "A step id is nnnn-name…") and the old bare ids are still read: `step <id> [confirm]` blocks with `who:`, `after:`, `within:` and the sections `require`, `do`, `ensure` (required), `else` (required: `fix <N>` — at most N rounds of fixing this same step | `rollback (<how>)` | `stop` | `run <recovery id>`), applied when `ensure` is not met; a failed `require` stops the step (nothing was done); `if <id>: <condition>` with `then` and an optional `otherwise` body; `for <var> in <list>:`; `recovery <id>`; `noreturn <step id>`.
+A plan file with a fenced ```` ```plan ```` block SHALL be read as a **block plan** (design: "Grammar"); a step id is `nnnn-name` or nested `nnnn.nnnn-name` (`0100-compose`, `0300.0100-compose`, see "A step id is nnnn-name…") and the old bare ids are still read: `step <id> [confirm]` blocks with `who:`, `after:`, `within:` and the sections `require`, `do`, `ensure` (required), `else` (required: `fix <N>` — at most N rounds of fixing this same step | `rollback (<how>)` | `stop` | `run <recovery id>`), applied when `ensure` is not met; a failed `require` stops the step (nothing was done); `if <id>: <condition>` with `then` and an optional `otherwise` body; `for <var> in <list>:`; `recovery <id>`; `noreturn <step id>`.
 A file without such a block is a table plan, read exactly as before.
 A block plan SHALL have a `## Proposal` with Why, What changes, What does not change, Risks and Rollback, each with text; it is part of the agreed content.
 
@@ -302,11 +302,19 @@ A step name written in the text of the Proposal, `require`, `do`, `ensure`, a ro
 `check` SHALL report each id that is not `nnnn-name` once (a loop is one id) and each bare name, for every block plan: a plan with old ids is not agreed.
 A concept that breaks the rule SHALL NOT be accepted for autorun.
 Old ids SHALL still be read by `show`, `ls`, `start`, `done`, `fail` and `stop`.
+A step id MAY be nested: `nnnn.nnnn-name`, with any number of four-digit parts before the dash (`0300.0100-compose`); every place that takes `nnnn-name` SHALL take it, in the tool and in the plugin's parser alike.
+A part that is not four digits (`0300.01-x`, `0300.-x`) SHALL be refused by `check`; the full id is the identity, so `0300-roll` and `0300.0100-roll` are two steps and a repeated full id is a duplicate; the tail of a nested id in a text is not a bare step name.
+What a nested id means (another playbook as a step) is not decided here.
 
 #### Scenario: a numbered plan
 - **WHEN** a block plan uses `0100-preflight` … `0500-gateway[gw-1]` in every position
 - **THEN** it parses and `check` accepts it
 Test: `tests/test_plan_numbered_ids.py` (Ids)
+
+#### Scenario: a nested id
+- **WHEN** a block plan has the steps `0300-roll` and `0300.0100-roll`, and `0300.01-roll` or `0300.-roll` in another plan
+- **THEN** the first two parse, `check` accepts them and takes them for two steps; the malformed ones are not read as a step
+Test: `tests/test_plan_numbered_ids.py` (Ids, BareNames), `tests/test_vectors.py` (PlanParse, the vectors `blocks-compound-*`), `mattermost-plugin/server/plan_parse_test.go`
 
 #### Scenario: a plan with old ids
 - **WHEN** a block plan has the id `preflight`
@@ -360,6 +368,16 @@ Test: `tests/test_plan_card_names.py` (Cards)
 #### Scenario: a step with fences in its text
 - **WHEN** a `do` holds a fenced block and a long command line
 - **THEN** the post carries them byte for byte in a longer fence, as a plain post
+Test: `tests/test_plan_card_names.py` (Cards)
+
+#### Scenario: a repeated ask
+- **WHEN** a card is asked again and the posts of the steps have the same text as the last ones sent into the thread (their hash is in the journal)
+- **THEN** the posts are not sent again, the card is; a changed text, or a post the bridge refused, is sent
+Test: `tests/test_plan_card_names.py` (Cards)
+
+#### Scenario: a say or a field cut
+- **WHEN** a field is cut at the limit inside a pair of back-ticks
+- **THEN** it is cut before the opening back-tick, so no back-tick is left unpaired
 Test: `tests/test_plan_card_names.py` (Cards)
 
 #### Scenario: no thread

@@ -175,7 +175,7 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "ID = r\"(?:[0-9]{4}-)?[a-z][a-z0-9-]*\"",
+  "old": "ID = r\"(?:[0-9]{4}(?:\\.[0-9]{4})*-)?[a-z][a-z0-9-]*\"",
   "new": "ID = r\"[a-z][a-z0-9-]*\"",
   "why": "a numbered id is not a statement"
  },
@@ -187,7 +187,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "(\\d+|(?:[0-9]{4}-)?[a-z][a-z0-9-]*(?:\\[",
+  "old": "(\\d+|(?:[0-9]{4}(?:\\.[0-9]{4})*-)?[a-z][a-z0-9-]*(?:\\[",
   "new": "(\\d+|[a-z][a-z0-9-]*(?:\\[",
   "why": "the agree command does not take a numbered step"
  },
@@ -412,5 +412,17 @@
   "old": "_EXE_ANYWHERE = re.compile(r\"(?<![\\w/.-])(?:\" + _EXE + r\")(?=[ \\t]+[^\\s`])\")",
   "new": "_EXE_ANYWHERE = re.compile(r\"^$a\")",
   "why": "a command in the middle of a say passes"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "ID = r\"(?:[0-9]{4}(?:\\.[0-9]{4})*-)?[a-z][a-z0-9-]*\"",
+  "new": "ID = r\"(?:[0-9]{4}-)?[a-z][a-z0-9-]*\"",
+  "why": "a nested id is not a statement"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "NUMBERED = re.compile(r\"^[0-9]{4}(?:\\.[0-9]{4})*-[a-z][a-z0-9-]*$\")",
+  "new": "NUMBERED = re.compile(r\"^[0-9]{4}-[a-z][a-z0-9-]*$\")",
+  "why": "check refuses a nested id"
  }
 ]

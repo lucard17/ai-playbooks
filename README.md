@@ -84,6 +84,7 @@ When a person's step becomes ready, `aipb playbook watch` (the timer pass) order
 ai-most counts the press of any of its confirmers, so a press by someone other than the step's person marks nothing and a fresh card for the person follows (at most three times).
 
 A block plan names its steps `nnnn-name` (four digits, a dash, a lowercase name: `0100-compose`; leave gaps to insert steps).
+A step id may be nested, `nnnn.nnnn-name` (`0300.0100-compose`).
 `aipb playbook check` (and so `ask`, `agree`, a changed plan) refuses any other id, and a step's name inside a text is written in backticks too — a bare one is refused.
 A playbook already agreed or running with plain ids is read as before (`show`, `ls`, `start`, `done`, `fail`, `stop` work); only `check` fails on it, with "rename the steps and agree the plan again".
 A step of a block plan carries `say:`, one line for the person (at most 100 characters, no command, no step name); a card is the step's name and that line as written, the same bytes for the same plan, and the whole text of the step goes into the plan's thread in a code block.
