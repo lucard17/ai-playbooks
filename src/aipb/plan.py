@@ -48,12 +48,29 @@ from . import bridge, config, plan_format, plan_store, procs, session, state
 from .lang import say as tr
 
 TEMPLATE = """# Plan: <title>
+Ids: numbered
 Goal: <one sentence: what is true when the plan is done>
 
-| # | Step | Who | After | Done when | If not |
-|---|------|-----|-------|-----------|--------|
-| 1 | <what is done> | <session or role> | | <checkable: a number, a link, a `command`, CI green, merged> | fix 2 |
-| 2 | <what is done> | <person> | 1 | "ok" from <person> | stop |
+## Proposal
+**Why.** <why the work is done>
+**What changes.** <what is different afterwards>
+**What does not change.** <what stays as it is>
+**Risks.** <what can go wrong>
+**Rollback.** <how to go back>
+
+```plan
+step 0100-first
+  who:     <session or role>
+  do       <what is done>
+  ensure   <checkable: a number, a link, a `command` exits 0, CI green, merged>
+  else     fix 2
+
+step 0200-second
+  who:     <person>
+  after:   0100-first
+  ensure   "ok" from <person>
+  else     stop
+```
 """
 
 
@@ -939,6 +956,10 @@ def _main(argv: list, cfg: dict) -> int:
             from . import plan_source
             for w in plan_source.warnings(plan_store.source(rest[0])):
                 print("aipb playbook: " + w, file=sys.stderr)
+            from . import plan_blocks
+            _t, _p, _e = plan_store.read(rest[0])
+            for w in (plan_blocks.id_warnings(_p) if _p else []):
+                print("aipb playbook: warning: " + w, file=sys.stderr)
             csrc = plan_store.source(rest[0])
             if csrc and csrc.get("concept"):
                 from . import plan_autorun
@@ -1027,7 +1048,7 @@ def _main(argv: list, cfg: dict) -> int:
 # the person ---------------------------------------------------------------------------------------------------------
 
 PROMPT = re.compile(r"^\s*/(?:(?P<plug>ai-playbooks:)?(?P<cmd>playbook\s+agree)\s+"
-                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
+                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|(?:[0-9]{4}-)?[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
 AUTORUN = re.compile(r"^\s*/(?P<plug>ai-playbooks:)?playbook\s+autorun\s+([^\s]+)(?:\s+(off))?\s*$")
 PREFIX_AUTORUN = "⚙️ /playbook autorun: "
 PREFIX = "⚙️ /playbook agree: "

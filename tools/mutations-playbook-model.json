@@ -172,5 +172,53 @@
   "old": "approvers = list(dict.fromkeys(re.strip(x) for x in m.group(1).split(\",\") if re.strip(x)))",
   "new": "approvers = list(dict.fromkeys(x.strip() for x in m.group(1).split(\",\") if x.strip()))",
   "why": "the Approvers line is read with Unicode white space, the plugin reads it as ASCII"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "ID = r\"(?:[0-9]{4}-)?[a-z][a-z0-9-]*\"",
+  "new": "ID = r\"[a-z][a-z0-9-]*\"",
+  "why": "a numbered id is not a statement"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if plan.get(\"ids\") == \"numbered\":\n        for x in",
+  "new": "    if False:\n        for x in",
+  "why": "a plain id in a numbered plan passes"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if plan.get(\"ids\") and plan[\"ids\"] not in IDS_MODES:",
+  "new": "    if False:",
+  "why": "an unknown Ids mode passes"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if plan.get(\"ids\") == \"numbered\" or plan.get(\"format\") != \"blocks\":",
+  "new": "    if plan.get(\"format\") != \"blocks\":",
+  "why": "a numbered plan is warned about its ids"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    plain = list(dict.fromkeys(base_id(s[\"num\"]) for s in plan[\"steps\"] if not NUMBERED.match(base_id(s[\"num\"]))))",
+  "new": "    plain = []",
+  "why": "an old plan's plain ids are not warned about"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "            ids = m.group(1)",
+  "new": "            ids = \"\"",
+  "why": "the Ids header is ignored"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "(\\d+|(?:[0-9]{4}-)?[a-z][a-z0-9-]*(?:\\[",
+  "new": "(\\d+|[a-z][a-z0-9-]*(?:\\[",
+  "why": "the agree command does not take a numbered step"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "Ids: numbered\nGoal: <one sentence",
+  "new": "Goal: <one sentence",
+  "why": "the template does not declare numbered ids"
  }
 ]

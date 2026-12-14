@@ -315,7 +315,7 @@ func pyRepr(s string) string {
 
 // ── block plans (plan_blocks) ─────────────────────────────────────────────────────────────────────────────────────────
 
-const blockID = `[a-z][a-z0-9-]*`
+const blockID = `(?:[0-9]{4}-)?[a-z][a-z0-9-]*`
 
 var (
 	reFence    = regexp.MustCompile("^```plan\\s*$")

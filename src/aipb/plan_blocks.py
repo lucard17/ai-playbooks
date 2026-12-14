@@ -17,7 +17,9 @@ from typing import Dict, List, Optional, Tuple
 from . import ascii_re as re
 
 FENCE = re.compile(r"^```plan\s*$")
-ID = r"[a-z][a-z0-9-]*"
+ID = r"(?:[0-9]{4}-)?[a-z][a-z0-9-]*"   # `compose` (old) or `0100-compose` (numbered)
+NUMBERED = re.compile(r"^[0-9]{4}-[a-z][a-z0-9-]*$")
+IDS_MODES = ("numbered",)
 STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
 IF = re.compile(r"^if\s+(%s)\s*:\s*(.+)$" % ID)
 FOR = re.compile(r"^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$")
@@ -243,6 +245,20 @@ def parse_steps(text: str) -> Tuple[Optional[dict], List[str]]:
     return {"steps": out["steps"], "noreturn": noreturn}, []
 
 
+def base_id(sid: str) -> str:
+    """The id of a step without its loop suffix: `0400-gateway[gw-1]` -> `0400-gateway`."""
+    return sid.split("[", 1)[0]
+
+
+def id_warnings(plan: dict) -> List[str]:
+    """A plan that does not declare `Ids: numbered` and still has plain ids: a warning, not an error."""
+    if plan.get("ids") == "numbered" or plan.get("format") != "blocks":
+        return []
+    plain = list(dict.fromkeys(base_id(s["num"]) for s in plan["steps"] if not NUMBERED.match(base_id(s["num"]))))
+    return ["step ids %s are not numbered — new playbooks declare `Ids: numbered` and name steps `nnnn-name`"
+            % ", ".join(plain)] if plain else []
+
+
 def proposal_problems(text: str) -> List[str]:
     """The `## Proposal` section with the five labels, each followed by text."""
     lines = text.splitlines()
@@ -266,6 +282,13 @@ def check(plan: dict, people) -> List[str]:
     """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
     out = []
+    if plan.get("ids") and plan["ids"] not in IDS_MODES:
+        out.append("Ids: %s — the only mode is numbered" % plan["ids"])
+    if plan.get("ids") == "numbered":
+        for x in dict.fromkeys(base_id(s["num"]) for s in plan["steps"]):
+            if not NUMBERED.match(x):
+                out.append("step %s: the id must be nnnn-name (four digits, a dash, a name) — the plan says "
+                           "`Ids: numbered`" % x)
     steps = {s["num"]: s for s in plan["steps"]}
     used_rec = set()
     for s in plan["steps"]:

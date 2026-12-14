@@ -83,6 +83,7 @@ aipb playbook set-value <name> NAME=value   # change a value of a case in place;
 When a person's step becomes ready, `aipb playbook watch` (the timer pass) orders its Done / Cannot card in the plan's thread itself, once per step and agreed content, through a detached `aipb playbook ask <name> <step>`; the plain "type /playbook agree" line stays beside it.
 ai-most counts the press of any of its confirmers, so a press by someone other than the step's person marks nothing and a fresh card for the person follows (at most three times).
 
+A block plan names its steps `nnnn-name` (`0100-compose`); the header line `Ids: numbered` makes `check` refuse any other id, and a plan without the line keeps working with a warning.
 A plan is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [case](docs/glossary.md#case), read in place and agreed together.
 The agreement of such a plan is two: the concept (with its includes and the files beside it) and the values of the case (`values.env`, the README and the other files of the case folder); a run needs both, an edit of the values withdraws only the second, and an agreement made before the split counts as both.
 `aipb playbook set-value <name> NAME=value` changes a value of a case in place, without a merge request, and prints the old and new value and the steps whose text changes; the steps that do not use it keep their marks.
