@@ -444,7 +444,7 @@ class Lint(LintBase):
         self.assertEqual(lint("`0100-preflight`: a cut line…"), [])
         self.assertEqual(lint("`0100-preflight`: a cut line… — builder"), [])
         for bad in ("`0100-preflight`: cut… — more — and more", "…`0100-preflight`: starts with one", "`0100-preflight`: a… b",
-                    "`0100-preflight`: cut… — more — builder"):
+                    "`0100-preflight`: cut… — more — builder", "… — builder"):
             self.assertTrue(any("`…` inside" in x for x in lint(bad)), bad)
 
     def test_a_name_inside_a_path_or_a_file_token_is_not_a_bare_name(self):
