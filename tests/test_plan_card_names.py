@@ -104,7 +104,7 @@ class Cards(PlanWorld):
         sent = self.sent()
         self.assertIn("rsync -a --delete /srv/app/ host-b:/srv/app/", sent.split("confirm --spec")[0])  # posted before the card
         self.assertIn("post --thread " + ROOT, sent)
-        self.assertTrue(any(x == tr(None, "fit.commands") for x in card["steps"]), card["steps"])
+        self.assertEqual(card["steps"][0], "on host-a: pass the data over with the command rsync")  # the meaning, no command
         text = tr(None, "card.commands", "cards", "line `x` --a")
         self.assertIsNone(post_rules.problem(text))
 
@@ -152,6 +152,46 @@ class Cards(PlanWorld):
         out = plan_cards.fit({"do": "d", "why": "w", "steps": ["word " * 80], "keeps": "k", "rollback": "r"}, None)
         self.assertLessEqual(len(out["steps"][0]), 200)
         self.assertEqual(rules.check(out), [])
+
+    def test_short_is_one_clean_line_of_meaning(self):
+        text = '"Roll" the `cli` hosts. Then check the logs, see `ssh h1 true` and more words ' + "w " * 80
+        out = plan_cards.short(text, None)
+        self.assertEqual(out, "Roll the cli hosts")
+        long = plan_cards.short("one " * 60, None)
+        self.assertLessEqual(len(long), 120)
+        self.assertTrue(long.endswith("…") and not long.endswith(" …"))
+        self.assertEqual(plan_cards.short("ssh h1 true now", None), tr(None, "fit.commands"))
+        self.assertEqual(plan_cards.short("one run of ansible --limit x", None), "one run of ansible")
+
+    def test_the_agreement_card_has_a_name_and_one_short_line_per_step_and_the_whole_text_is_in_the_thread(self):
+        ps.write("cards", PLAN + "\n")
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        pb("ask", "cards")
+        card = [b for k, b in self.bodies() if k == "confirm"][-1]
+        self.assertEqual(rules.check(card), [])
+        lines = [x for x in card["steps"] if x.startswith("`0")]
+        self.assertEqual(len(lines), 3)
+        for x in lines:
+            self.assertLessEqual(len(x), 200)
+            self.assertNotIn("done when", x)
+            self.assertNotIn("\u2010", x)
+        sent = self.sent().split("confirm --spec")[0]
+        self.assertIn("rsync -a --delete /srv/app/ host-b:/srv/app/", sent)  # the whole text, before the card
+        self.assertIn("else: stop", sent)
+
+    def test_the_wake_warning_is_short_and_its_command_is_in_the_thread(self):
+        from aipb import plan as cli
+        text = tr(None, "ask.unwoken", "deployer")
+        self.assertIsNone(rules.commandish(text))
+        self.assertIn("deployer", text)
+
+    def test_a_reminder_and_a_notice_name_the_step_once_in_backticks(self):
+        s = {"num": "0100-x", "what": "0100-x: do this", "who": "a", "done": "ok", "if_not": {}}
+        text = tr(None, "remind.step", "p", plan_cards.name_of(s), plan_cards.words(s), "alice", 3)
+        self.assertEqual(text.count("0100-x"), 1)
+        self.assertIn("`0100-x`", text)
+        text = tr(None, "n.step_actor", "p", plan_cards.name(s), plan_cards.words(s), "p", "0100-x", "ok")
+        self.assertIn("step `0100-x` «do this»", text)
 
     def test_clear_keeps_a_step_name_in_backticks_and_nothing_else(self):
         out = plan_cards.say("after `0100-x` run `git push` now", 200)

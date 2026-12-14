@@ -353,7 +353,7 @@ def _text(cfg: dict, name: str, key: str, c: dict, plan: dict, now: float) -> st
     if key == "agree":
         return tr(cfg, "remind.agree", name, who or tr(cfg, "remind.approvers"), hours)
     s = next(x for x in plan["steps"] if str(x["num"]) == key.split(":", 1)[1])
-    return tr(cfg, "remind.step", name, s["num"], s["what"], who or s["who"], hours)
+    return tr(cfg, "remind.step", name, name_of(s), words(s), who or s["who"], hours)
 
 
 def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> List[Tuple[str, str, str]]:
@@ -486,6 +486,10 @@ def words(s: dict) -> str:
     return re.sub(r"^\s*%s\s*[:.\-—](?:\s+|$)" % re.escape(str(s["num"])), "", str(s["what"]))
 
 
+def name_of(s: dict) -> str:
+    return name(s)
+
+
 def name(s: dict) -> str:
     """The step's name on a card: a numbered id in code (`0100-x`), anything else as it is."""
     n = str(s["num"])
@@ -501,6 +505,46 @@ def lead(s: dict) -> str:
     """What follows the name in a card's title: nothing for a numbered step (the line below says what it is), the words of a
     table step after a colon."""
     return "" if re.fullmatch(STEP_ID, str(s["num"])) else ": " + words(s)
+
+
+SHORT = 120
+_SENTENCE = re.compile(r"(?<=[.!?])\s|\s[—–]\s|;\s")
+
+
+def short(text: str, cfg: Optional[dict] = None, limit: int = SHORT) -> str:
+    """One short line of what a step does for a card: the first sentence of the first line, without back-ticks and quotes,
+    cut at a word and never inside a link; a line that is a command is not shown — the card points to the post with the
+    steps in full."""
+    line = next((l for l in str(text).splitlines() if l.strip()), "")
+    line = re.sub(r"[`\"«»]", "", " ".join(line.split()))
+    line = _SENTENCE.split(line, 1)[0].rstrip(".,:;— ")
+    if commandish(line):  # keep what comes before the first command: "one run of" is a meaning, "-i inv.ini" is not
+        at = min(m.start() for m in (_CMD.search(line), _ANY_FLAG.search(line), _CHAIN.search(line)) if m)
+        line = line[:at].rstrip(".,:;—- ")
+        if len(line) < 12 or commandish(line):
+            return tr(cfg, "fit.commands")
+    return _cut(line, limit) if line else tr(cfg, "fit.commands")
+
+
+def full(s: dict) -> str:
+    """The whole text of a step as written, for a post: its name, who, and require / do / ensure / else."""
+    head = "%s — %s" % (s["num"], s["who"])
+    if s.get("kind") == "if":
+        return "%s\nif: %s" % (head, s.get("done") or "")
+    out = [head]
+    for k, v in (("require", s.get("require")), ("do", s.get("do")), ("ensure", s.get("done"))):
+        if v:
+            out.append("%s: %s" % (k, str(v).replace("\n", "\n    ")))
+    n = s["if_not"]
+    out.append("else: %s" % (n.get("kind", "") + (" %d" % n["n"] if n.get("n") else "") + (" " + n["run"] if n.get("run") else "")
+                             + (" (%s)" % n["text"] if n.get("text") else "")))
+    return "\n".join(out)
+
+
+def needs_full(s: dict) -> bool:
+    """Is there more in the step than its short lines say (a longer text, more lines, a command)?"""
+    texts = [str(s.get("what") or ""), str(s.get("done") or ""), str(s.get("do") or ""), str(s.get("require") or "")]
+    return any(len(t) > SHORT or "\n" in t.strip() or commandish(t) for t in texts if t) 
 
 
 def commandish(text: str) -> bool:
