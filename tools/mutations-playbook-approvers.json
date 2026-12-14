@@ -424,5 +424,173 @@
   "old": "plan_digest(kept[\"plan.md\"]) == sha",
   "new": "plan_format.sha(kept[\"plan.md\"]) == sha",
   "why": "the agreed copy of a lone plan.md is never found, so a changed plan shows no diff"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    t = _ID_CODE.sub(lambda m: ids.append(m.group(1)) or \"\\x00%d\\x00\" % (len(ids) - 1), t)",
+  "new": "    pass",
+  "why": "a step name in backticks on a card becomes quotes"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return bool(_CMD.search(text) or _ANY_FLAG.search(text) or _CHAIN.search(text))",
+  "new": "    return bool(_CMD.search(text) or _CHAIN.search(text))",
+  "why": "a flag in a card line is not taken for a command"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return bool(_CMD.search(text) or _ANY_FLAG.search(text) or _CHAIN.search(text))",
+  "new": "    return False",
+  "why": "no line of a card is moved into the thread as a command"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return \"\" if re.fullmatch(STEP_ID, str(s[\"num\"])) else \": \" + words(s)",
+  "new": "    return \": \" + words(s)",
+  "why": "a numbered step's words are repeated in the title of its card"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return name(s) + (\":\" if re.fullmatch(STEP_ID, str(s[\"num\"])) else \".\")",
+  "new": "    return str(s[\"num\"]) + \".\"",
+  "why": "the agreement card leads a numbered step with a bare name and a dot"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return re.sub(r\"^\\s*(?:if\\s+)?%s\\s*(?:[:.\\-—](?:\\s+|$)|$)\" % re.escape(str(s[\"num\"])), \"\", str(s[\"what\"]))",
+  "new": "    return str(s[\"what\"])",
+  "why": "the id at the start of a step's words is said again"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    if raw:",
+  "new": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    if False:",
+  "why": "commands stay on the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        bridge.post(cfg, tr(cfg, \"card.commands\", name, plan_cards.fenced(\"\\n\".join(raw))), thread=root, plain=True)\n    return dict(spec, steps=lines)",
+  "new": "        pass\n    return dict(spec, steps=lines)",
+  "why": "the commands are cut from the card and posted nowhere"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    line = _SENTENCE.split(line, 1)[0].rstrip(\".,:;— \")",
+  "new": "    line = line.rstrip(\".,:;— \")",
+  "why": "a card line is a whole paragraph, not the first sentence"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    line = re.sub(r\"[`\\\"«»]\", \"\", \" \".join(line.split()))",
+  "new": "    line = \" \".join(line.split())",
+  "why": "back-ticks and quotes stay in a card line"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    if commandish(line):\n        return pointer if pointer is not None else tr(cfg, \"fit.commands\")\n",
+  "new": "    if False:\n        return pointer if pointer is not None else tr(cfg, \"fit.commands\")\n",
+  "why": "a command is shown on the card where only its start is a meaning"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return _cut(line, limit)\n\n\ndef meaning",
+  "new": "    return line\n\n\ndef meaning",
+  "why": "a card line is not cut to its limit"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return any(len(t) > SHORT or \"\\n\" in t.strip() or commandish(t) for t in texts if t) ",
+  "new": "    return False",
+  "why": "the whole step text is not posted for a long step"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        bridge.post(cfg, tr(cfg, \"card.full\", name, i, len(pieces), plan_cards.fenced(x)), thread=root, plain=True)",
+  "new": "        pass",
+  "why": "the whole text of the steps is posted nowhere"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    _post_steps(cfg, name, root, plan[\"steps\"], [\"aimost wake add %s --relaunch on\" % a for a in unwoken])",
+  "new": "    pass",
+  "why": "the agreement card is asked without the steps in the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    headsup = ([tr(cfg, \"ask.unwoken\", \", \".join(unwoken))] if unwoken else []) + notes",
+  "new": "    headsup = notes",
+  "why": "the wake warning is missing from the agreement card"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "tr(cfg, \"n.step_actor\", name, plan_cards.name(s), plan_cards.words(s), name, n, s[\"done\"])",
+  "new": "tr(cfg, \"n.step_actor\", name, n, s[\"what\"], name, n, s[\"done\"])",
+  "why": "a notice names the step twice and without code marks"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "tr(cfg, \"remind.step\", name, name_of(s), words(s), who or s[\"who\"], hours)",
+  "new": "tr(cfg, \"remind.step\", name, s[\"num\"], s[\"what\"], who or s[\"who\"], hours)",
+  "why": "a reminder names the step twice and without code marks"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    if not line:\n        return \"\"\n",
+  "new": "    if not line:\n        return pointer or \"\"\n",
+  "why": "a step with nothing to say points to a post that holds nothing more"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    fence = \"`\" * max(3, run + 1)",
+  "new": "    fence = \"```\"",
+  "why": "a fence inside a step text closes the block of its post"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "thread=root, plain=True)\n\n\ndef _commands_aside",
+  "new": "thread=root)\n\n\ndef _commands_aside",
+  "why": "the text of the steps is re-broken by the post form"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        for line_group in ([x] if len(x) <= POST_CHUNK else _by_lines(x)):",
+  "new": "        for line_group in [x]:",
+  "why": "a step longer than a post is not cut at its lines"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "steps.append(tr(cfg, \"ask.step\", plan_cards.label(s) if m else plan_cards.label(s).rstrip(\":.\"), m, s[\"who\"]))",
+  "new": "steps.append(tr(cfg, \"ask.step\", plan_cards.label(s), m, s[\"who\"]))",
+  "why": "a step without a meaning has a dangling colon"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    out = run([\"post\"] + ([\"--plain\"] if plain else []) + where",
+  "new": "    out = run([\"post\"] + where",
+  "why": "a plain post is sent without --plain"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not root:\n        return _fail(NO_THREAD)\n    steps = []",
+  "new": "    steps = []",
+  "why": "the agreement card is built without a thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not root:\n        print(\"aipb playbook: \" + NO_THREAD, file=sys.stderr)\n        return False\n",
+  "new": "",
+  "why": "the go card is built without a thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        for piece in ([line] if len(line) <= POST_CHUNK else _by_words(line)):",
+  "new": "        for piece in [line]:",
+  "why": "a line longer than a post is not cut at its words"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "out.append(\"%s: %s\" % (k, str(v).replace(\"\\n\", \"\\n    \")))",
+  "new": "out.append(\"%s: %s\" % (k, str(v)))",
+  "why": "a continuation line of a do looks like a field of the step"
  }
 ]

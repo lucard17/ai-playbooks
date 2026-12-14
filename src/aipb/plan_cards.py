@@ -353,7 +353,7 @@ def _text(cfg: dict, name: str, key: str, c: dict, plan: dict, now: float) -> st
     if key == "agree":
         return tr(cfg, "remind.agree", name, who or tr(cfg, "remind.approvers"), hours)
     s = next(x for x in plan["steps"] if str(x["num"]) == key.split(":", 1)[1])
-    return tr(cfg, "remind.step", name, s["num"], s["what"], who or s["who"], hours)
+    return tr(cfg, "remind.step", name, name_of(s), words(s), who or s["who"], hours)
 
 
 def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> List[Tuple[str, str, str]]:
@@ -474,17 +474,120 @@ _LEADS = re.compile(r"(?:" + _EXE + r"|(?:[\w./~-]*/)?bin/[\w.-]+)(?=[ \t]+[^\s`
 
 
 _URL = re.compile(r"https?://\S+")
+STEP_ID = r"[0-9]{4}-[a-z][a-z0-9-]*(?:\[[^\]\s`]*\])?"
+_ID_CODE = re.compile(r"`(%s)`" % STEP_ID)  # a numbered step's name in code: the one back-tick ai-most leaves alone
+_CHAIN = re.compile(r"&&")
+_ANY_FLAG = re.compile(r"(?<![\w/.-])(--[a-z][\w-]+|-[a-zA-Z])(?=[\s`=]|$)")
+_CMD = re.compile(r"(?:^|[;`]\s*|&&\s*|\|\|?\s*|\$\(\s*)((?:" + _EXE + r")|(?:[\w./~-]*/)?bin/[\w.-]+)(?=[ \t]+[^\s`])")
+
+
+def words(s: dict) -> str:
+    """What a step says, without the id a block plan repeats at the start of it (`0100-x: do this` -> `do this`, an if's
+    `if 0100-x: cond` -> `cond`, a step without a `do`: the id alone -> nothing)."""
+    return re.sub(r"^\s*(?:if\s+)?%s\s*(?:[:.\-—](?:\s+|$)|$)" % re.escape(str(s["num"])), "", str(s["what"]))
+
+
+def name_of(s: dict) -> str:
+    return name(s)
+
+
+def name(s: dict) -> str:
+    """The step's name on a card: a numbered id in code (`0100-x`), anything else as it is."""
+    n = str(s["num"])
+    return "`%s`" % n if re.fullmatch(STEP_ID, n) else n
+
+
+def label(s: dict) -> str:
+    """The step's name at the head of a card line, said once: a numbered id in code with a colon, a table number with a dot."""
+    return name(s) + (":" if re.fullmatch(STEP_ID, str(s["num"])) else ".")
+
+
+def lead(s: dict) -> str:
+    """What follows the name in a card's title: nothing for a numbered step (the line below says what it is), the words of a
+    table step after a colon."""
+    return "" if re.fullmatch(STEP_ID, str(s["num"])) else ": " + words(s)
+
+
+SHORT = 120
+_SENTENCE = re.compile(r"(?<=[.!?])\s|\s[—–]\s|;\s")
+
+
+def short(text: str, cfg: Optional[dict] = None, limit: int = SHORT, pointer: Optional[str] = None) -> str:
+    """One short line of what a step does for a card: the first sentence of the first line, without back-ticks and quotes,
+    cut at a word and never inside a link. Nothing to say — nothing (no pointer to a post that holds nothing more); a
+    sentence that holds a command is not shown — `pointer` (the card says where the command is) stands in its place."""
+    line = next((l for l in str(text).splitlines() if l.strip()), "")
+    line = re.sub(r"[`\"«»]", "", " ".join(line.split()))
+    line = _SENTENCE.split(line, 1)[0].rstrip(".,:;— ")
+    if not line:
+        return ""
+    if commandish(line):
+        return pointer if pointer is not None else tr(cfg, "fit.commands")
+    return _cut(line, limit)
+
+
+def meaning(text: str, cfg: Optional[dict]) -> str:
+    """The short line of a step for a card; a sentence that holds a command is the pointer to the post of the thread."""
+    return short(text, cfg, pointer=tr(cfg, "fit.commands"))
+
+
+def fenced(text: str) -> str:
+    """`text` in a code block whose fence is longer than any run of back-ticks in it, so that nothing inside closes it."""
+    run = max([len(m) for m in re.findall(r"`+", text)] or [0])
+    fence = "`" * max(3, run + 1)
+    return "%s\n%s\n%s" % (fence, text, fence)
+
+
+def full(s: dict) -> str:
+    """The whole text of a step as written, for a post: its name, who, and require / do / ensure / else."""
+    head = "%s — %s" % (s["num"], s["who"])
+    if s.get("kind") == "if":
+        return "%s\nif: %s" % (head, s.get("done") or "")
+    out = [head]
+    for k, v in (("require", s.get("require")), ("do", s.get("do")), ("ensure", s.get("done"))):
+        if v:
+            out.append("%s: %s" % (k, str(v).replace("\n", "\n    ")))
+    n = s["if_not"]
+    out.append("else: %s" % (n.get("kind", "") + (" %d" % n["n"] if n.get("n") else "") + (" " + n["run"] if n.get("run") else "")
+                             + (" (%s)" % n["text"] if n.get("text") else "")))
+    return "\n".join(out)
+
+
+def needs_full(s: dict) -> bool:
+    """Is there more in the step than its short lines say (a longer text, more lines, a command)?"""
+    texts = [str(s.get("what") or ""), str(s.get("done") or ""), str(s.get("do") or ""), str(s.get("require") or "")]
+    return any(len(t) > SHORT or "\n" in t.strip() or commandish(t) for t in texts if t) 
+
+
+def commandish(text: str) -> bool:
+    """Would `aimost confirm` take the text for a command (an executable, a flag, `&&`) and refuse the card?"""
+    return bool(_CMD.search(text) or _ANY_FLAG.search(text) or _CHAIN.search(text))
+
+
+def split_commands(lines: List[str], pointer: str) -> Tuple[List[str], List[str]]:
+    """(the lines for a card, the lines that were commands). A card takes no commands; a line that holds one is replaced by
+    `pointer` and goes into the thread as it is, in a code block — never altered, never cut."""
+    card, raw = [], []
+    for x in lines:
+        if commandish(x):
+            raw.append(x)
+            card.append(pointer)
+        else:
+            card.append(x)
+    return card, raw
 
 
 def _clear(text: str) -> str:
     """The text of a card field cleared of what ai-most reads as a command, on one line, not cut."""
     t = " ".join(str(text).split())
+    ids = []
+    t = _ID_CODE.sub(lambda m: ids.append(m.group(1)) or "\x00%d\x00" % (len(ids) - 1), t)
     for a, b in (("&&", "and then"), ("`", "'"), (";", ","), ("|", "/"), ("$(", "$ (")):
         t = t.replace(a, b)
     t = _FLAG.sub(lambda m: NEUTRAL_HYPHEN * len(m.group(1)), t)  # last: the words put in above may start a flag too
     if _LEADS.match(t):  # "make the disk bigger" reads as a command at the start of a field
         t = "Task: " + t
-    return t
+    return re.sub(r"\x00(\d+)\x00", lambda m: "`%s`" % ids[int(m.group(1))], t)
 
 
 def _cut(t: str, limit: int) -> str:

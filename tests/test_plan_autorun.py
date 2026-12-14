@@ -420,7 +420,7 @@ class Runs(Autorun):
         rc, out, err = pb("start", name, "0100-restart")
         self.assertEqual(rc, 0, err)
         self.assertIn("systemctl restart api", out)
-        self.assertIn("inbox put builder playbook %s, step 0100-restart" % name, self.sent())
+        self.assertIn("inbox put builder playbook %s, step `0100-restart`" % name, self.sent())
 
     def test_a_table_concept_works_the_same(self):
         self.set_concept(TABLE)

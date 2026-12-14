@@ -269,18 +269,19 @@ def plan_channel(cfg: dict) -> str:
     return v.lstrip("~") if re.fullmatch(r"~?[a-z0-9][a-z0-9_-]*", v) else ""
 
 
-def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30
+def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30, plain: bool = False
          ) -> Optional[subprocess.CompletedProcess]:
     """A chat post: into a thread, as a new thread (in the plans' channel when one is set), or as a direct message to the
     person."""
     exe = path(cfg)
     if not exe:
         return None
-    text = form.conform(text)  # ai-most refuses a post out of form, and a refused plan post is lost
+    if not plain:  # a plain post (`--plain`: a quote or a log) is sent as it is — its text is never re-broken
+        text = form.conform(text)  # ai-most refuses a post out of form, and a refused plan post is lost
     ch = plan_channel(cfg) if new_thread else ""
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
         else ["--thread", thread] if thread else ["--channel", "dm"]
-    out = run(["post"] + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
+    out = run(["post"] + (["--plain"] if plain else []) + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
     if ch and out is not None and out.returncode in CHANNEL_REFUSED:  # refused before anything was posted: no thread twice
         print("aipb: the channel %s did not take the thread (%s) — it opens in the direct message instead"
               % (ch, (out.stdout or out.stderr).strip()[:120]), file=sys.stderr)
