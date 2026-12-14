@@ -115,8 +115,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if not root:\n        return _fail(\"cannot ask: no chat thread for the playbook\")",
-  "new": "    if False:\n        return _fail(\"cannot ask: no chat thread for the playbook\")",
+  "old": "    if not root:\n        return _fail(NO_THREAD)\n    m1, m2",
+  "new": "    if False:\n        return _fail(NO_THREAD)\n    m1, m2",
   "why": "a card is asked without a thread"
  },
  {

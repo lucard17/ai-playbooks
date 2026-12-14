@@ -463,14 +463,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if root:\n        if raw:",
-  "new": "    if False:\n        if raw:",
+  "old": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    if raw:",
+  "new": "    lines, raw = plan_cards.split_commands(list(spec.get(\"steps\") or []), tr(cfg, \"fit.commands\"))\n    if False:",
   "why": "commands stay on the card"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "            bridge.post(cfg, tr(cfg, \"card.commands\", name, plan_cards.fenced(\"\\n\".join(raw))), thread=root, plain=True)",
-  "new": "            pass",
+  "old": "        bridge.post(cfg, tr(cfg, \"card.commands\", name, plan_cards.fenced(\"\\n\".join(raw))), thread=root, plain=True)\n    return dict(spec, steps=lines)",
+  "new": "        pass\n    return dict(spec, steps=lines)",
   "why": "the commands are cut from the card and posted nowhere"
  },
  {
@@ -511,13 +511,13 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if root:  # the whole text of every step, and the commands, go into the thread",
-  "new": "    if False:  # the whole text of every step, and the commands, go into the thread",
+  "old": "    _post_steps(cfg, name, root, plan[\"steps\"], [\"aimost wake add %s --relaunch on\" % a for a in unwoken])",
+  "new": "    pass",
   "why": "the agreement card is asked without the steps in the thread"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    headsup = ([tr(cfg, \"ask.unwoken\" if root else \"ask.unwoken_field\", \", \".join(unwoken))] if unwoken else []) + notes",
+  "old": "    headsup = ([tr(cfg, \"ask.unwoken\", \", \".join(unwoken))] if unwoken else []) + notes",
   "new": "    headsup = notes",
   "why": "the wake warning is missing from the agreement card"
  },
@@ -541,21 +541,9 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "    return line, (next((l for l in str(text).splitlines() if l.strip()), \"\").strip() if pointed else \"\")",
-  "new": "    return line, \"\"",
-  "why": "the raw line a pointer stands for is lost when there is no thread"
- },
- {
-  "file": "src/aipb/plan_cards.py",
   "old": "    fence = \"`\" * max(3, run + 1)",
   "new": "    fence = \"```\"",
   "why": "a fence inside a step text closes the block of its post"
- },
- {
-  "file": "src/aipb/plan.py",
-  "old": "    commands = list(raws or []) + raw\n",
-  "new": "    commands = []\n",
-  "why": "without a thread the commands are dropped from the card"
  },
  {
   "file": "src/aipb/plan.py",
@@ -580,5 +568,29 @@
   "old": "    out = run([\"post\"] + ([\"--plain\"] if plain else []) + where",
   "new": "    out = run([\"post\"] + where",
   "why": "a plain post is sent without --plain"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not root:\n        return _fail(NO_THREAD)\n    steps = []",
+  "new": "    steps = []",
+  "why": "the agreement card is built without a thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not root:\n        print(\"aipb playbook: \" + NO_THREAD, file=sys.stderr)\n        return False\n",
+  "new": "",
+  "why": "the go card is built without a thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        for piece in ([line] if len(line) <= POST_CHUNK else _by_words(line)):",
+  "new": "        for piece in [line]:",
+  "why": "a line longer than a post is not cut at its words"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "out.append(\"%s: %s\" % (k, str(v).replace(\"\\n\", \"\\n    \")))",
+  "new": "out.append(\"%s: %s\" % (k, str(v)))",
+  "why": "a continuation line of a do looks like a field of the step"
  }
 ]

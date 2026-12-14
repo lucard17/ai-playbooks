@@ -526,12 +526,9 @@ def short(text: str, cfg: Optional[dict] = None, limit: int = SHORT, pointer: Op
     return _cut(line, limit)
 
 
-def meaning(text: str, cfg: Optional[dict], threaded: bool) -> Tuple[str, str]:
-    """(the short line, the raw first line when the line is a pointer to a command). With a thread the pointer says "in the
-    post above"; without one the raw line goes into the card's `commands` field and the pointer says so."""
-    line = short(text, cfg, pointer=tr(cfg, "fit.commands" if threaded else "fit.commands_field"))
-    pointed = line in (tr(cfg, "fit.commands"), tr(cfg, "fit.commands_field"))
-    return line, (next((l for l in str(text).splitlines() if l.strip()), "").strip() if pointed else "")
+def meaning(text: str, cfg: Optional[dict]) -> str:
+    """The short line of a step for a card; a sentence that holds a command is the pointer to the post of the thread."""
+    return short(text, cfg, pointer=tr(cfg, "fit.commands"))
 
 
 def fenced(text: str) -> str:
@@ -549,7 +546,7 @@ def full(s: dict) -> str:
     out = [head]
     for k, v in (("require", s.get("require")), ("do", s.get("do")), ("ensure", s.get("done"))):
         if v:
-            out.append("%s: %s" % (k, str(v)))
+            out.append("%s: %s" % (k, str(v).replace("\n", "\n    ")))
     n = s["if_not"]
     out.append("else: %s" % (n.get("kind", "") + (" %d" % n["n"] if n.get("n") else "") + (" " + n["run"] if n.get("run") else "")
                              + (" (%s)" % n["text"] if n.get("text") else "")))

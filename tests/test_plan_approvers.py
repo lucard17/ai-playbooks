@@ -140,16 +140,16 @@ class Approvers(World):
         self.assertEqual(pb("ask", "delivery")[0], 0)
         self.assertEqual(self.approvals()[0]["by"], "bob")
 
-    def test_without_a_thread_the_card_goes_to_the_owner_as_before(self):
+    def test_without_a_thread_no_card_is_asked(self):
+        """The commands of the steps are shown in the thread; where there is none the card is not asked at all."""
         self.config({"playbook": {"people": ["alice"]}}, user=True)
         self.config({"playbook": {"people": ["alice"]}})
         ps.write("delivery", with_approvers("Approvers: alice\n"))
         log = self.silent_aimost()
         rc, _, err = pb("ask", "delivery")
-        self.assertEqual(rc, 0, err)
-        confirm = [l for l in self.read(log).splitlines() if l.startswith("confirm")][0]
-        self.assertNotIn("--to", confirm)
-        self.assertNotIn("--thread", confirm)
+        self.assertEqual(rc, 1)
+        self.assertIn("no chat thread for the playbook", err)
+        self.assertEqual([l for l in self.read(log).splitlines() if l.startswith("confirm")], [])
 
     def test_a_created_thread_is_used(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})

@@ -31,7 +31,6 @@ T = {
     "diff.more": {"en": "… and %d more lines", "ru": "… и ещё строк: %d"},
     "fit.more": {"en": "… and %d more steps", "ru": "… и ещё шагов: %d"},
     "fit.commands": {"en": "(its commands are in the post above, as written)", "ru": "(команды — в сообщении выше, как написано)"},
-    "fit.commands_field": {"en": "(its commands are in the commands of this card)", "ru": "(команды — в командах этой карточки)"},
     "card.commands": {"en": "playbook %s — what the card below says in commands, as written:\n%s",
                       "ru": "плейбук %s — что карточка ниже говорит командами, как написано:\n%s"},
     # --- the agreement card (plan.ask) ---
@@ -39,8 +38,6 @@ T = {
     "ask.step": {"en": "%s %s — %s", "ru": "%s %s — за %s"},
     "ask.unwoken": {"en": "%s will not be woken when closed (the command is in the post above)",
                     "ru": "%s не проснётся, если закрыт (команда — в сообщении выше)"},
-    "ask.unwoken_field": {"en": "%s will not be woken when closed (the command is in the commands of this card)",
-                          "ru": "%s не проснётся, если закрыт (команда — в командах этой карточки)"},
     "card.full": {"en": "playbook %s — the steps in full, as written (%d of %d):\n%s",
                   "ru": "плейбук %s — шаги полностью, как написано (%d из %d):\n%s"},
     "ask.headsup": {"en": " Heads-up: ", "ru": " Внимание: "},

@@ -141,14 +141,6 @@ class Cards(PlanWorld):
         self.assertEqual(rules.check(out), [])
         self.assertIn("\u2010\u2010force", out["do"])
 
-    def test_without_a_thread_the_commands_go_into_the_commands_field_of_the_card(self):
-        from aipb import plan
-        spec = {"do": "d", "why": "w", "steps": ["run mover --now"], "keeps": "k", "rollback": "r"}
-        out = plan._commands_aside(None, "x", "", spec, ["raw first line"])
-        self.assertEqual(out["steps"], [tr(None, "fit.commands_field")])  # no thread: no post to point to
-        self.assertEqual(out["commands"], ["raw first line", "run mover --now"])
-        self.assertEqual(rules.check(plan_cards.fit(out, None)), [])
-
     def test_an_overview_line_longer_than_a_step_may_be_is_cut(self):
         out = plan_cards.fit({"do": "d", "why": "w", "steps": ["word " * 80], "keeps": "k", "rollback": "r"}, None)
         self.assertLessEqual(len(out["steps"][0]), 200)
@@ -213,27 +205,47 @@ class Cards(PlanWorld):
         self.assertEqual(plan_cards.short("", None), "")  # nothing to say: no pointer to a post that holds nothing
         self.assertEqual(plan_cards.short("prepare the host. then --flag", None), "prepare the host")
 
-    def test_without_a_thread_the_go_card_carries_its_commands_in_the_commands_field(self):
+    def test_without_a_thread_no_card_is_built_and_nothing_is_sent(self):
+        """The card's `commands` field is what the person's yes lets run: aipb never fills it. A card whose commands cannot be
+        shown (no thread) is not asked at all — so nothing reaches ai-most to be refused by its deny rules."""
         from aipb import plan_handover
         self.start_ready()
         self.card("ask", "cards", "0200-signoff")  # alice presses yes
         keep = plan_handover.ensure_thread
         plan_handover.ensure_thread = lambda cfg, name: ""  # the thread cannot be made
+        asked = self.sent().count("confirm --spec")
         try:
-            card = self.card("start", "cards", "0300-ship")
+            self.aimost(0, confirm_json={"id": "c9", "by": "alice"})
+            go = pb("start", "cards", "0300-ship")
+            ps.write("cards", PLAN + "\n")
+            agree = pb("ask", "cards")
         finally:
             plan_handover.ensure_thread = keep
-        self.assertEqual(rules.check(card), [])
-        self.assertEqual(card["steps"][0], tr(None, "fit.commands_field"))  # no post to point to
-        self.assertIn("mover go --now", card["commands"])
-        self.assertNotIn("post above", json.dumps(card, ensure_ascii=False))
+        self.assertEqual(go[0], 1)
+        self.assertIn("no chat thread", go[2])
+        self.assertEqual(agree[0], 1)
+        self.assertIn("no chat thread", agree[2])
+        self.assertEqual(self.sent().count("confirm --spec"), asked)  # no card was asked
+
+    def test_the_commands_field_is_never_filled_by_aipb(self):
+        self.start_ready()
+        cards = [self.card("ask", "cards", "0200-signoff")]
+        ps.write("cards", PLAN + "\n")
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"}, known={"builder": {
+            "inbox": True, "in_registry": True, "relaunch": "warn", "adapter": "claude", "has_resume_session": True,
+            "wakes_closed": False}})
+        pb("ask", "cards")
+        cards += [b for k, b in self.bodies() if k == "confirm"]
+        self.assertTrue(len(cards) >= 2)
+        for c in cards:
+            self.assertNotIn("commands", c)
 
     def test_words_of_an_if_and_of_a_step_without_do_have_no_id(self):
         cond = {"num": "0200-x", "what": "if 0200-x: `test -f /a` exits 0", "who": "a", "done": "d", "if_not": {}}
         self.assertEqual(plan_cards.words(cond), "`test -f /a` exits 0")
         bare = {"num": "0100-x", "what": "0100-x", "who": "bob", "done": "d", "if_not": {}}
         self.assertEqual(plan_cards.words(bare), "")
-        self.assertEqual(plan_cards.meaning("", None, True), ("", ""))
+        self.assertEqual(plan_cards.meaning("", None), "")
 
     def test_a_step_without_a_meaning_is_its_name_and_who_only(self):
         ps.write("cards", PLAN.replace("  do       mover verify\n", "") + "\n")
@@ -254,7 +266,15 @@ class Cards(PlanWorld):
         body = plan_cards.fenced(plan_cards.full(s))
         self.assertTrue(body.startswith("`````\n"))  # a fence longer than the longest run inside
         self.assertIn(tr(None, "card.full", "cards", 1, 1, body), sent)  # byte for byte
-        self.assertIn(do, sent)
+        self.assertIn(do.replace("\n", "\n    "), sent)  # a continuation line keeps its indent: it is not a field of the step
+
+    def test_a_line_longer_than_a_post_is_cut_at_its_words(self):
+        from aipb import plan
+        line = " ".join("word%05d" % i for i in range(1500))  # 12000 characters
+        parts = plan._chunks([line])
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(len(x) <= plan.POST_CHUNK for x in parts))
+        self.assertEqual(" ".join(x.replace("\n", " ") for x in parts), line)
 
     def test_a_long_step_is_cut_at_its_lines_and_no_line_is_lost(self):
         from aipb import plan

@@ -338,6 +338,7 @@ class Case(PlanWorld):
         os.chmod(path, 0o755)
         os.environ["AIPB_AIMOST"] = path
         pb("new", "--case", self.case)
+        ps.append("app-to-b", {"ev": "thread", "root": "t" * 26, "sha": "x"})  # the card needs the plan's thread
         self.as_("builder")
         rc, _, err = pb("ask", "app-to-b")
         self.assertEqual(rc, 0, err)
