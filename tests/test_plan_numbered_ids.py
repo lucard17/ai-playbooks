@@ -114,6 +114,53 @@ class BareNames(unittest.TestCase):
         text = numbered().replace("**Risks.**", "```\n0100-preflight\n```\n**Risks.**", 1)
         self.assertEqual(self.bare(text), [])
 
+    # the survivors of the mutation list ------------------------------------------------------------------------------
+
+    def test_a_loop_step_name_without_its_suffix_is_bare(self):
+        out = self.bare(numbered().replace("mover go", "mover go after 0500-gateway", 1))
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("step 0400-switch (do)", out[0])
+        self.assertIn("`0500-gateway`", out[0])
+
+    def test_a_name_bare_in_a_loop_body_is_told_once(self):
+        out = self.bare(numbered().replace("reload", "reload, then 0100-preflight", 1))
+        self.assertEqual(len(out), 1, out)         # gw-1 and gw-2 are one step name
+        self.assertIn("step 0500-gateway (do)", out[0])
+
+    def test_the_proposal_ends_at_the_next_section(self):
+        text = numbered().replace("```plan\n", "## Notes\n0100-preflight was the first.\n\n```plan\n", 1)
+        self.assertEqual(self.bare(text), [])
+
+    def test_the_proposal_ends_at_the_plan_block(self):
+        text = numbered().rstrip("\n")
+        self.assertTrue(text.endswith("```"))
+        self.assertEqual(self.bare(text + "\n\nSee 0100-preflight for the first step.\n"), [])
+
+    def test_a_path_or_a_url_is_not_a_bare_name(self):
+        for ok in ("scripts/0100-preflight.sh", "https://example.test/y/0100-preflight", "0100-preflight.sh", "dir/0100-preflight/x"):
+            text = numbered().replace("rsync /opt/app", "run %s and rsync /opt/app" % ok, 1)
+            self.assertEqual(self.bare(text), [], ok)
+
+    def test_a_name_at_the_end_of_a_sentence_is_bare(self):
+        for bad in ("see 0100-preflight.", "(0100-preflight)", "0100-preflight, then"):
+            text = numbered().replace("rsync /opt/app", "%s rsync /opt/app" % bad, 1)
+            self.assertEqual(len(self.bare(text)), 1, bad)
+
+    def test_a_tilde_fence_and_a_comment_in_the_proposal(self):
+        for old in ("~~~\n0100-preflight\n~~~\n", "<!-- 0100-preflight -->\n", "<!--\n0100-preflight\n-->\n"):
+            text = numbered().replace("**Risks.**", old + "**Risks.**", 1)
+            self.assertEqual(self.bare(text), [], old)
+
+    def test_a_code_span_over_two_lines_of_a_do_is_code(self):
+        text = numbered().replace("rsync /opt/app", "rsync `/opt/app\n           0100-preflight` /opt/app", 1)
+        self.assertEqual(self.bare(text), [])
+        self.assertTrue(plan_blocks._bare("`a\n\n0100-preflight` b", "0100-preflight"))   # a blank line ends the span
+
+    def test_the_condition_of_an_if_is_signed_if(self):
+        out = self.bare(numbered().replace("exits 0\n  who:     ops\n  after:   0100-preflight\n  then", "exits 0 after 0100-preflight\n  who:     ops\n  after:   0100-preflight\n  then", 1))
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("step 0200-carried (if)", out[0])
+
     def test_old_plans_have_no_numbered_name_to_find(self):
         text = plain().replace("rsync /opt/app", "after preflight rsync /opt/app")
         self.assertEqual(self.bare(text), [])

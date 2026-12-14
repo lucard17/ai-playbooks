@@ -249,28 +249,30 @@ def base_id(sid: str) -> str:
     return sid.split("[", 1)[0]
 
 
-CODE_SPAN = re.compile(r"`[^`\n]*`")
+CODE_SPAN = re.compile(r"`(?:[^`\n]|\n(?!\s*\n))*`")   # a span may run over lines, but not over a blank one
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 
 
 def _bare(text: str, name: str) -> bool:
-    """Does `name` stand in the text as a whole word outside backticks (a code span)?"""
+    """Does `name` stand in the text as a whole word outside backticks (a code span)? A `/` before or after, a `.` before
+    or a `.` and a letter after make it part of a path or a URL, not a name."""
     plain = CODE_SPAN.sub(" ", text)
-    return bool(re.search(r"(?<![A-Za-z0-9_-])%s(?![A-Za-z0-9_-])" % re.escape(name), plain))
+    return bool(re.search(r"(?<![A-Za-z0-9_./-])%s(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])" % re.escape(name), plain))
 
 
 def _proposal_text(text: str) -> str:
-    """The prose of the `## Proposal` section, its fenced code blocks left out."""
+    """The prose of the `## Proposal` section: its fenced code blocks (``` or ~~~) and HTML comments left out."""
     lines = text.splitlines()
     start = next((i for i, l in enumerate(lines) if re.match(r"^##\s+Proposal\s*$", l)), None)
     out, code = [], False
     for l in lines[start + 1:] if start is not None else []:
         if re.match(r"^##\s", l) or FENCE.match(l):
             break
-        if re.strip(l).startswith("```"):
+        if re.strip(l).startswith(("```", "~~~")):
             code = not code
         elif not code:
             out.append(l)
-    return "\n".join(out)
+    return HTML_COMMENT.sub(" ", "\n".join(out))
 
 
 def bare_name_problems(text: str, plan: dict) -> List[str]:
@@ -289,7 +291,8 @@ def bare_name_problems(text: str, plan: dict) -> List[str]:
     scan("proposal", _proposal_text(text))
     for s in plan["steps"]:
         where = "step %s" % base_id(s["num"])
-        for field, body in (("require", s.get("require")), ("do", s.get("do")), ("ensure", s.get("done")),
+        for field, body in (("require", s.get("require")), ("do", s.get("do")),
+                            ("if" if s.get("kind") == "if" else "ensure", s.get("done")),
                             ("else", s["if_not"].get("text") if s["if_not"].get("kind") == "rollback" else "")):
             if body:
                 scan("%s (%s)" % (where, field), body)
