@@ -1966,5 +1966,199 @@
   ],
   "plan": null,
   "fingerprints": {}
+ },
+ {
+  "name": "blocks-compound-ids",
+  "text": "# Plan: compound\nGoal: nested ids.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0300-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.0100-roll\n  who:     ops\n  say:     Do the work\n  after:   0300-roll\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.0100.0200-roll\n  who:     ops\n  say:     Do the work\n  after:   0300.0100-roll\n  ensure   `x` exits 0\n  else     stop\n\nif 0400.0100-cond: `y` exits 0\n  who:     ops\n  say:     Is it ready\n  after:   0300.0100.0200-roll\n  then\n    step 0400.0200-then\n      who:     ops\n      say:     Run it\n      ensure   `z` exits 0\n      else     run 0500.0100-back\n\nrecovery 0500.0100-back\n  who:     ops\n  say:     Put it back\n  ensure   `w` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "compound",
+   "goal": "nested ids.",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0300-roll",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "say": "Do the work",
+     "what": "0300-roll",
+     "done": "`x` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    },
+    {
+     "num": "0300.0100-roll",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 19,
+     "group": "",
+     "say": "Do the work",
+     "what": "0300.0100-roll",
+     "done": "`x` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "0300-roll"
+     ]
+    },
+    {
+     "num": "0300.0100.0200-roll",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 26,
+     "group": "",
+     "say": "Do the work",
+     "what": "0300.0100.0200-roll",
+     "done": "`x` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "0300.0100-roll"
+     ]
+    },
+    {
+     "num": "0400.0100-cond",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 33,
+     "group": "",
+     "say": "Is it ready",
+     "what": "if 0400.0100-cond: `y` exits 0",
+     "done": "`y` exits 0",
+     "kind": "if",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "0300.0100.0200-roll"
+     ]
+    },
+    {
+     "num": "0400.0200-then",
+     "who": "ops",
+     "within": "",
+     "branch": [
+      "0400.0100-cond",
+      "then"
+     ],
+     "line": 38,
+     "group": "",
+     "say": "Run it",
+     "what": "0400.0200-then",
+     "done": "`z` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "0500.0100-back"
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "0400.0100-cond"
+     ]
+    },
+    {
+     "num": "0500.0100-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 44,
+     "group": "",
+     "say": "Put it back",
+     "what": "0500.0100-back",
+     "done": "`w` exits 0",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0300-roll": "336f5014560f3aacbd2f33375e91af6b372cd058d94cb3fba9bee9e3f8e54d18",
+   "0300.0100-roll": "2a207f478fbd96ab85b50e93fca05c9e9f91df22118784b7c8eb8c77d3e43613",
+   "0300.0100.0200-roll": "5e56fdd6dcfc7e8f46755c0b28d0b11ee54a898cc2c7e3a73914f0e041fe3b62",
+   "0400.0100-cond": "49f8fc6f7c58e31039ee8b61ed3485b3d834710db353a8e285925b711db700d7",
+   "0400.0200-then": "bf5ea9aa3a490d244ad61fcce5b6a7732d50d034391f67ceafb0f1acec91fb34",
+   "0500.0100-back": "0198ef6db4c8564f346d20cea20b99c8ccb10dfb263729bd689e1c73884c8c96"
+  }
+ },
+ {
+  "name": "blocks-compound-id-short-tail",
+  "text": "# Plan: compound\nGoal: nested ids.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0300-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.01-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n```\n",
+  "errors": [
+   "line 19: not a statement (step, recovery, if, for, noreturn): step 0300.01-roll",
+   "line 20: unexpected indent: who:     ops",
+   "line 21: unexpected indent: say:     Do the work",
+   "line 22: unexpected indent: ensure   `x` exits 0",
+   "line 23: unexpected indent: else     stop"
+  ],
+  "plan": null,
+  "fingerprints": null
+ },
+ {
+  "name": "blocks-compound-id-empty-tail",
+  "text": "# Plan: compound\nGoal: nested ids.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0300-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n```\n",
+  "errors": [
+   "line 19: not a statement (step, recovery, if, for, noreturn): step 0300.-roll",
+   "line 20: unexpected indent: who:     ops",
+   "line 21: unexpected indent: say:     Do the work",
+   "line 22: unexpected indent: ensure   `x` exits 0",
+   "line 23: unexpected indent: else     stop"
+  ],
+  "plan": null,
+  "fingerprints": null
  }
 ]

@@ -60,7 +60,7 @@ for <var> in <items> [confirm]:  <body>   → steps <id>[<item>]; after: <id> wa
 recovery <id>                     runs only from `else run <id>`; the playbook stops after it
 noreturn <step id>                past it no `else rollback` — the way back is a recovery
 ```
-Name every step `nnnn-name` (four digits, a dash, a lowercase name: `0100-compose`, `0200-switch`; leave gaps to insert steps): `check` refuses any other id.
+Name every step `nnnn-name` (four digits, a dash, a lowercase name: `0100-compose`, `0200-switch`; leave gaps to insert steps): `check` refuses any other id. A nested id `nnnn.nnnn-name` (`0300.0100-compose`) is read too.
 A step's name in a text (Proposal, `require`, `do`, `ensure`, the text of a rollback) is written in backticks, as `0100-compose`; `check` refuses a bare one.
 A playbook already agreed with plain ids is still read and run; only `check` (so `ask` and a new agreement) fails on it — rename its steps and agree it again.
 **How to write a step.** `say:` is the one line the person reads on a card: what the step does, in plain words, at most 100 characters, no command (an executable followed by an argument anywhere in it, a flag, `--`), no step name, no back-tick, quote, `;`, `|`, `$`, `&`, `<`, `>`, `@`, `[`, `]`, `*`, `~`, `#`, `…`, no dash of the `—` kind, an invisible character or a line without a letter or digit; checked as NFKC reads it (`check` refuses a step without one, or two, naming the sign). Every field goes on its own line. `require` is what must hold before; `do` is the whole text for the actor — hosts, files, commands, as long as it needs; `ensure` is the checkable result; `else` is what happens when it is not so. A sample:

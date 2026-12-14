@@ -474,7 +474,7 @@ _LEADS = re.compile(r"(?:" + _EXE + r"|(?:[\w./~-]*/)?bin/[\w.-]+)(?=[ \t]+[^\s`
 
 
 _URL = re.compile(r"https?://\S+")
-STEP_ID = r"[0-9]{4}-[a-z][a-z0-9-]*(?:\[[^\]\s`]*\])?"
+STEP_ID = r"[0-9]{4}(?:\.[0-9]{4})*-[a-z][a-z0-9-]*(?:\[[^\]\s`]*\])?"
 _ID_CODE = re.compile(r"`(%s)`" % STEP_ID)  # a numbered step's name in code: the one back-tick ai-most leaves alone
 _CHAIN = re.compile(r"&&")
 _ANY_FLAG = re.compile(r"(?<![\w/.-])(--[a-z][\w-]+|-[a-zA-Z])(?=[\s`=]|$)")
@@ -661,7 +661,8 @@ def _clear(text: str) -> str:
 
 
 def _cut(t: str, limit: int) -> str:
-    """`t` cut to `limit` characters at a word, never inside a link: a half link is a link that does not open."""
+    """`t` cut to `limit` characters at a word, never inside a link (a half link does not open) and never inside a pair of
+    back-ticks (an odd one is an unclosed code span in the post)."""
     if len(t) <= limit:
         return t
     end = limit - 1
@@ -670,6 +671,10 @@ def _cut(t: str, limit: int) -> str:
             if m.start() > 0:  # a link that starts the text and is longer than the limit is cut: nothing at all would be worse
                 end = m.start()
             break
+    if t.count("`", 0, end) % 2:  # the cut falls inside a code span: it ends before the span's opening back-tick
+        opening = t.rfind("`", 0, end)
+        if opening > 0:
+            end = opening
     return t[:end].rstrip() + "…"
 
 

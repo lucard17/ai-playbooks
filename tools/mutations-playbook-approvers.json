@@ -571,8 +571,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    _send(cfg, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
-  "new": "    _send(cfg, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
+  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    _send(cfg, name, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
+  "new": "    _send(cfg, name, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
   "why": "ask sends a card that fails the check"
  },
  {
@@ -724,5 +724,41 @@
   "old": "    if plan.get(\"format\") != \"blocks\":  # the Step cell",
   "new": "    if False:  # the Step cell",
   "why": "check and ask do not judge the Step cell of a table plan"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not posts or last == h:\n        return",
+  "new": "    if not posts:\n        return",
+  "why": "a repeated ask posts the same steps again"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if done:  # a refused or lost post is sent again by the next ask",
+  "new": "    if True:  # a refused or lost post is sent again by the next ask",
+  "why": "a refused post is taken for sent"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if r.get(\"ev\") == \"posted\" and r.get(\"root\") == root:",
+  "new": "if r.get(\"ev\") == \"posted\":",
+  "why": "the posts of another thread are taken for this one's"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    if t.count(\"`\", 0, end) % 2:",
+  "new": "    if False:",
+  "why": "a cut halves a pair of back-ticks"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        if opening > 0:\n            end = opening",
+  "new": "        if opening > 1000000:\n            end = opening",
+  "why": "a cut inside a span is not moved before it"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "STEP_ID = r\"[0-9]{4}(?:\\.[0-9]{4})*-",
+  "new": "STEP_ID = r\"[0-9]{4}-",
+  "why": "a nested id is not a step name on a card"
  }
 ]
