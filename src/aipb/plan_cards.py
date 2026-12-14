@@ -509,7 +509,7 @@ def lead(s: dict) -> str:
 
 
 SHORT = 120
-STEP_LINE = 190  # a card line of a step: its name, the short line and who
+STEP_LINE = 200  # ai-most's limit of a line of a step (STEP_MAX)
 _SENTENCE = re.compile(r"(?<=[.!?])\s|\s[—–]\s|;\s")
 
 
@@ -565,27 +565,41 @@ def _numbered_names(plan: dict) -> List[str]:
                               if re.fullmatch(STEP_ID, str(s["num"]).split("[", 1)[0])))
 
 
-def lint(plan: dict, spec: dict, threaded: bool = True) -> List[str]:
-    """What is wrong with a card before it is sent — each problem names the step or the field and the rule:
-    a step's name stands once in a field and in back-ticks; no `…` inside a line (only the end of a line, or of its meaning before ` — who`, may be cut); no
-    typographic hyphen where `--` was (in a thread); a line of a step is short; the raw `do` of a step is not on the card."""
-    out: List[str] = []
+def _ellipsis_ok(text: str, at: int) -> bool:
+    """A `…` the tool put in a line stands only at the very end of it, or right before the last ` — who` of a step line."""
+    return at == len(text) - 1 or (at > 0 and re.fullmatch(r" — [^—]+", text[at + 1:]) is not None)
+
+
+def lint(plan: dict, spec: dict, steps: Optional[list] = None, author: tuple = ()) -> List[str]:
+    """What is wrong with a card before it is sent — each problem names the step or the field and the rule. What the tool
+    builds (the lines of the steps, the titles of a step's card) is checked whole: a step's name stands once in a field and
+    in back-ticks and never inside a path; a `…` stands only at the end of a line (or before its last ` — who`); a line of a
+    step is at most ai-most's 200 characters. What an author wrote (the fields named in `author`: the goal, the title) is
+    checked for what the tool must never do to it: a typographic hyphen where `--` was, the raw first line of a `do`."""
+    out: List[str] = [("step %s: no say — the card says a step by its name and its `say:` line; add `say: <one line>` to the step"
+                       % s["num"]) for s in (steps or []) if not say_of(s)]
     fields = [("do", spec.get("do", "")), ("why", spec.get("why", ""))] + [
         ("steps[%d]" % i, x) for i, x in enumerate(spec.get("steps") or [], 1)]
     for k in ("keeps", "rollback"):
         fields.append((k, spec.get(k, "")))
     for field, text in fields:
-        if threaded and "\u2010" in text:  # without a thread the words cannot go anywhere else and are cleared as before
+        if "\u2010" in text:
             out.append("%s: a typographic hyphen (U+2010) stands where `--` was — a card never rewrites a command" % field)
-        body = text.strip()
-        if re.search(r"…(?!\s*$|\s—\s)", body[1:]) and not body.startswith("…"):
-            out.append("%s: `…` inside the line — a line is cut only at its end, the whole text is in the thread" % field)
+        if field in author or re.fullmatch(r"… (?:and \d+ more steps|и ещё шагов: \d+)", text):  # the tool's own "more" line
+            continue
+        for m in re.finditer("…", text):
+            if not _ellipsis_ok(text, m.start()):
+                out.append("%s: `…` inside the line — a line is cut only at its end, the whole text is in the thread" % field)
+                break
     names = _numbered_names(plan)
     for field, text in fields[:2] + [f for f in fields if f[0].startswith("steps[")]:
+        if field in author:
+            continue
         for n in names:
             coded = text.count("`%s`" % n) + len(re.findall(r"`%s\[[^\]\s`]*\]`" % re.escape(n), text))
             plain = re.sub(r"`[^`]*`", " ", text)
-            bare = len(re.findall(r"(?<![A-Za-z0-9_.-])%s(?![A-Za-z0-9_-])" % re.escape(n), plain))
+            # a name inside a path or a `file:` token is part of it, not the name of a step
+            bare = len(re.findall(r"(?<![A-Za-z0-9_./:-])%s(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])" % re.escape(n), plain))
             if bare:
                 out.append("step %s, %s: the name stands bare — write `%s`" % (n, field, n))
             if coded > 1:

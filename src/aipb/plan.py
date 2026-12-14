@@ -990,8 +990,8 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "show" and len(rest) == 2 and rest[0] == "concept":
         from . import plan_autorun
         return plan_autorun.show_concept(cfg, rest[1])
-    if cmd == "show" and "--card" in rest and 1 <= len([a for a in rest if a != "--card"]) <= 2:
-        args = [a for a in rest if a != "--card"]
+    if cmd == "show" and "--card" in rest and 1 <= len([a for a in rest if not a.startswith("--")]) <= 2:
+        args = [a for a in rest if not a.startswith("--")]
         return show_card(cfg, args[0], args[1] if len(args) > 1 else "")
     if cmd == "show" and len([a for a in rest if a != "--full"]) == 1:
         return show([a for a in rest if a != "--full"][0], "--full" in rest)
@@ -1355,7 +1355,7 @@ def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
             "keeps": tr(cfg, "go.keeps"),
             "rollback": {"fix": lambda: tr(cfg, "go.rb_fix", s["if_not"]["n"]),
                          "rollback": lambda: tr(cfg, "go.rb_rollback"), "stop": lambda: tr(cfg, "go.rb_stop"),
-                         "run": lambda: tr(cfg, "go.rb_run", s["if_not"].get("run"))}.get(
+                         "run": lambda: tr(cfg, "go.rb_run", plan_cards.name({"num": s["if_not"].get("run")}))}.get(
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
     posts = _steps_posts(cfg, name, [s]) if plan_cards.needs_full(s) else []
     more, spec = _aside(cfg, name, spec)
@@ -1412,7 +1412,7 @@ def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, 
     posts += _steps_posts(cfg, name, plan["steps"], wake)
     more, spec = _aside(cfg, name, spec)
     spec = plan_cards.fit(spec, cfg)
-    return posts + more, spec, plan_cards.lint(plan, spec)
+    return posts + more, spec, plan_cards.lint(plan, spec, author=("do", "why"))
 
 
 def show_card(cfg: dict, name: str, n: str = "") -> int:
@@ -1420,10 +1420,13 @@ def show_card(cfg: dict, name: str, n: str = "") -> int:
     the thread, then the card (JSON, as `aimost confirm --spec` reads it), then what the check of the card says. Nothing is
     sent. Without a step — the agreement card; with a person's step — its card; with a Confirm step — its go card."""
     import json
+    from . import plan_handover
     try:
         text, plan, sha, st = load(name)
     except ValueError as e:
         return _fail(str(e))
+    if not plan_handover.thread_of(name) and not chat_bridge(cfg):  # `ask` would make the thread; with no bridge it sends nothing
+        return _fail("no thread: ask would send nothing — the card is not built, because the commands of the steps could not be shown")
     if n:
         s = _step(plan, n)
         if not s:

@@ -437,6 +437,55 @@ class Lint(LintBase):
         full_raw = dict(spec, steps=["`0100-preflight`: " + raw])
         self.assertIn("step 0100-preflight: its raw `do` is on the card", "\n".join(plan_cards.lint(plan, full_raw)))
 
+    def test_the_ellipsis_rule_is_the_end_of_the_line_or_before_the_last_who(self):
+        plan = self.plan()
+        def lint(line):
+            return plan_cards.lint(plan, {"do": "d", "why": "w", "steps": [line], "keeps": "k", "rollback": "r"})
+        self.assertEqual(lint("`0100-preflight`: a cut line…"), [])
+        self.assertEqual(lint("`0100-preflight`: a cut line… — builder"), [])
+        for bad in ("`0100-preflight`: cut… — more — and more", "…`0100-preflight`: starts with one", "`0100-preflight`: a… b",
+                    "`0100-preflight`: cut… — more — builder"):
+            self.assertTrue(any("`…` inside" in x for x in lint(bad)), bad)
+
+    def test_a_name_inside_a_path_or_a_file_token_is_not_a_bare_name(self):
+        plan = self.plan()
+        spec = {"do": "d", "why": "w", "keeps": "k", "rollback": "r", "steps": [
+            "plan changed: 1 file (file:scripts/0100-preflight.sh), +1 -1", "see scripts/0100-preflight.md and 0100-preflight.md",
+            "`0100-preflight`: ok"]}
+        self.assertEqual(plan_cards.lint(plan, spec), [])
+        self.assertTrue(plan_cards.lint(plan, dict(spec, steps=["after 0100-preflight comes more"])))
+
+    def test_the_text_of_an_author_is_not_checked_for_ellipsis_and_names_but_never_for_a_hyphen(self):
+        plan = self.plan()
+        spec = {"do": "agree to playbook x: a title… with 0100-preflight", "why": "A goal… that names 0100-preflight",
+                "steps": ["`0100-preflight`: ok"], "keeps": "k", "rollback": "r"}
+        self.assertEqual(plan_cards.lint(plan, spec, author=("do", "why")), [])
+        self.assertTrue(plan_cards.lint(plan, dict(spec, why="goal ‐‐force"), author=("do", "why")))
+        self.assertTrue(plan_cards.lint(plan, spec))  # a field the tool built is checked
+
+    def test_a_long_name_and_a_long_actor_make_a_card_ai_most_takes_in_both_languages(self):
+        long_id, who = "0100-preflight-of-the-control-host-and-both-hosts", "release-builder-of-stage"
+        text = sample("rollout").replace("0100-preflight", long_id).replace("who:     builder\n  within", "who:     builder\n  within")
+        text = text.replace("builder", who)
+        for lang in ("en", "ru"):
+            self.config({"playbook": {"lang": lang, "people": ["alice"]}}, user=True)
+            ps.write("rollout", text)
+            ps.append("rollout", {"ev": "thread", "root": ROOT, "sha": ps.digest("rollout", text)})
+            self.aimost(0, known={who: ROLE})
+            rc, out, err = pb("show", "rollout", "--card")
+            self.assertEqual(rc, 0, (lang, out[-600:] + err))
+            spec = json.loads(out.split("--- card ---\n")[1].split("\n--- check")[0])
+            self.assertEqual(rules.check(spec), [], lang)
+            self.assertTrue(all(len(x) <= 200 for x in spec["steps"]), lang)
+
+    def test_the_recovery_of_a_table_plan_is_named_without_marks(self):
+        from aipb import plan as cli_plan
+        s = {"num": 3, "what": "x", "who": "alice", "done": "ok", "if_not": {"kind": "run", "n": 0, "text": "", "run": 3}}
+        s = dict(s, kind="step")
+        plan_ = {"steps": [s]}
+        posts, spec, bad = cli_plan.card_go(None, "p", plan_, dict(s, who="builder"), "0" * 40)
+        self.assertEqual(spec["rollback"], "recovery 3 takes over")
+
     def test_a_line_may_end_with_an_ellipsis_and_the_more_steps_line_may_start_with_one(self):
         plan = self.plan()
         spec = {"do": "d", "why": "w", "keeps": "k", "rollback": "r", "steps": ["`0100-preflight`: a cut line… — builder", "`0200-roll`: another cut line…", "… and 3 more steps"]}
@@ -446,28 +495,28 @@ class Lint(LintBase):
         self.put("rollout")
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"}, known={"builder": ROLE})
         keep = plan_cards.short
-        plan_cards.short = lambda t, cfg=None, limit=120, pointer=None: t  # a card that carries the raw words of a step
+        plan_cards.short = lambda *a, **k: "run \u2010\u2010limit now"  # a card that rewrites a command
         try:
             rc, out, err = pb("ask", "rollout")
         finally:
             plan_cards.short = keep
         self.assertEqual(rc, 1, out + err)
         self.assertIn("the card is not in form, nothing is sent", err)
-        self.assertIn("steps[1]", err)
+        self.assertIn("steps[1]: a typographic hyphen", err)
         self.assertNotIn("confirm --spec", self.sent())
         self.assertEqual(self.bodies(), [])
 
     def test_show_card_says_the_same_problems_and_exits_1(self):
         self.put("rollout")
         keep = plan_cards.short
-        plan_cards.short = lambda t, cfg=None, limit=120, pointer=None: t
+        plan_cards.short = lambda *a, **k: "run \u2010\u2010limit now"
         try:
             rc, out, err = self.card("rollout")
         finally:
             plan_cards.short = keep
         self.assertEqual(rc, 1)
         self.assertIn("--- check of the card:", out)
-        self.assertIn("- steps[1]", out)
+        self.assertIn("- steps[1]: a typographic hyphen", out)
 
 
 class GoalWithACommand(LintBase):
@@ -492,13 +541,49 @@ class ShowIsWhatIsSent(LintBase):
         rc, shown, _ = pb("show", "rollout", "--card")
         self.assertEqual(rc, 0)
         spec = json.loads(shown.split("--- card ---\n")[1].split("\n--- check")[0])
-        posts = [x.split("\n", 1)[1] for x in shown.split("--- post in the thread ---\n")[1:]]
+        part = shown.split("--- card ---")[0]
+        posts = [x for x in part.split("--- post in the thread ---\n")[1:]]
+        posts = [x[:-1] if x.endswith("\n") else x for x in posts]
         self.assertEqual(pb("ask", "rollout")[0], 0)
         self.assertEqual(self.bodies()[-1], spec)
-        sent = self.sent()
-        for x in posts:
-            first = x.split("\n---")[0].splitlines()[0]
-            self.assertIn(first, sent)
+        sent, at = self.sent(), 0
+        self.assertTrue(posts)
+        for x in posts:  # every post whole, in the order shown
+            i = sent.find(x, at)
+            self.assertGreaterEqual(i, 0, x[:80])
+            at = i + len(x)
+        self.assertLess(at, sent.index("confirm --spec"))  # all of them before the card
+
+    def test_show_card_without_a_thread_and_without_a_bridge_says_so_and_exits_1(self):
+        self.put("rollout")
+        keep = os.environ.get("AIPB_AIMOST")
+        os.environ["AIPB_AIMOST"] = "-"
+        try:
+            rc, out, err = pb("show", "rollout", "--card")
+        finally:
+            if keep is None:
+                os.environ.pop("AIPB_AIMOST", None)
+            else:
+                os.environ["AIPB_AIMOST"] = keep
+        # a thread exists in this fixture (put() records it), so the card is built; without one and without a bridge nothing is
+        self.assertEqual(rc, 0)
+        ps.write("probe", sample("cli-probe"))
+        os.environ["AIPB_AIMOST"] = "-"
+        try:
+            rc, out, err = pb("show", "probe", "--card")
+        finally:
+            if keep is None:
+                os.environ.pop("AIPB_AIMOST", None)
+            else:
+                os.environ["AIPB_AIMOST"] = keep
+        self.assertEqual(rc, 1)
+        self.assertIn("no thread: ask would send nothing", err)
+
+    def test_show_card_takes_a_flag_for_a_flag_not_a_step(self):
+        self.put("rollout")
+        rc, out, err = self.card("rollout", "--full")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("--- card ---", out)
 
     def test_show_card_of_a_step_that_has_no_card(self):
         self.put("rollout")
@@ -509,8 +594,11 @@ class ShowIsWhatIsSent(LintBase):
 
 def _real_confirm_spec():
     """The `confirm_spec` module of an ai-most on this machine (a checkout or the plugin's cache), or None."""
-    for pat in (os.environ.get("AIPB_AIMOST_SRC", ""),
-                *glob.glob(os.path.expanduser("~/.claude/plugins/cache/ai-most/ai-most/*/src"))):
+    def version(path):
+        return tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.-]", os.path.basename(os.path.dirname(path))))
+
+    cached = sorted(glob.glob(os.path.expanduser("~/.claude/plugins/cache/ai-most/ai-most/*/src")), key=version, reverse=True)
+    for pat in (os.environ.get("AIPB_AIMOST_SRC", ""), *cached):  # the one you name, then the newest the plugin cache has
         if pat and os.path.exists(os.path.join(pat, "aimost", "confirm_spec.py")):
             sys.path.insert(0, pat)
             try:

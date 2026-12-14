@@ -595,14 +595,14 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        if threaded and \"\\u2010\" in text:",
-  "new": "        if False:",
+  "old": "        if \"\\u2010\" in text:\n            out.append(\"%s: a typographic hyphen",
+  "new": "        if False:\n            out.append(\"%s: a typographic hyphen",
   "why": "a typographic hyphen on a card passes the check"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        if re.search(r\"…(?!\\s*$|\\s—\\s)\", body[1:]) and not body.startswith(\"…\"):",
-  "new": "        if False:",
+  "old": "            if not _ellipsis_ok(text, m.start()):",
+  "new": "            if False:",
   "why": "an ellipsis inside a line passes the check"
  },
  {
@@ -658,5 +658,53 @@
   "old": "        elif s.get(\"confirm\") == \"yes\":\n            posts, spec, bad = card_go",
   "new": "        elif False:\n            posts, spec, bad = card_go",
   "why": "show --card has no go card"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return at == len(text) - 1 or (at > 0 and re.fullmatch(r\" — [^—]+\", text[at + 1:]) is not None)",
+  "new": "    return at == len(text) - 1 or re.search(r\" — \", text[at + 1:]) is not None",
+  "why": "an ellipsis before any later dash is allowed"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return at == len(text) - 1 or (at > 0 and re.fullmatch(r\" — [^—]+\", text[at + 1:]) is not None)",
+  "new": "    return at == len(text) - 1 or re.fullmatch(r\" — [^—]+\", text[at + 1:]) is not None",
+  "why": "a line may start with an ellipsis"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        if field in author or re.fullmatch(",
+  "new": "        if re.fullmatch(",
+  "why": "the author text of a card is checked for an ellipsis"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "(?<![A-Za-z0-9_./:-])%s(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9])",
+  "new": "(?<![A-Za-z0-9_-])%s(?![A-Za-z0-9_-])",
+  "why": "a name inside a path is called bare"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "STEP_LINE = 200 ",
+  "new": "STEP_LINE = 190 ",
+  "why": "a line of 200 characters, which ai-most takes, is refused"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not plan_handover.thread_of(name) and not chat_bridge(cfg):",
+  "new": "    if False:",
+  "why": "show --card without a thread and a bridge builds a card ask would not send"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "1 <= len([a for a in rest if not a.startswith(\"--\")]) <= 2:\n        args = [a for a in rest if not a.startswith(\"--\")]",
+  "new": "1 <= len([a for a in rest if a != \"--card\"]) <= 2:\n        args = [a for a in rest if a != \"--card\"]",
+  "why": "a flag is taken for a step name by show --card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "tr(cfg, \"go.rb_run\", plan_cards.name({\"num\": s[\"if_not\"].get(\"run\")}))",
+  "new": "tr(cfg, \"go.rb_run\", s[\"if_not\"].get(\"run\"))",
+  "why": "the recovery of the go card is named bare"
  }
 ]
