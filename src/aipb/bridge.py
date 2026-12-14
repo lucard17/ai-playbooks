@@ -119,13 +119,16 @@ class Role:
         relaunch = data.get("relaunch")
         self.relaunch = "?" if relaunch is None else str(relaunch)
         text = next((data[k] for k in ("text", "message", "hint", "reason") if isinstance(data.get(k), str) and data[k]), "")
-        why = []
+        why, self.reasons = [], []   # (kind, value): registry, relaunch, resume — the card words them in its own language
         if not data.get("in_registry"):
             why.append("not in the registry")
+            self.reasons.append(("registry", ""))
         elif self.relaunch != "on":
             why.append("relaunch=%s" % self.relaunch)
+            self.reasons.append(("relaunch", self.relaunch))
         if data.get("has_resume_session") is False:
             why.append("no session to resume")
+            self.reasons.append(("resume", ""))
         self.text = text.strip() or "%s will not be woken when closed: %s — `aimost wake add %s --relaunch on`" % (
             name, ", ".join(why) or "ai-most says so", name)
 

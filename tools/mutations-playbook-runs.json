@@ -358,5 +358,11 @@
   "old": "            _write(name, st)  # on disk before any line goes to it: an interrupt must not leave the old run to be asked again\n",
   "new": "",
   "why": "a new run after a conflict is only in memory: an interrupt leaves the old run on disk"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "{k: v for k, v in step.items() if k != \"say\"}",
+  "new": "step",
+  "why": "a typo fixed in a say resets the marks of a step"
  }
 ]

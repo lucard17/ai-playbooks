@@ -34,12 +34,14 @@ Curator: builder
 ```plan
 step 0100-preflight
   who:     builder
+  say:     Check the host
   do       mover verify
   ensure   `mover verify` exits 0
   else     stop
 
 step 0200-signoff
   who:     alice
+  say:     Pass the data over and check it by hand
   after:   0100-preflight
   do       %s
   ensure   alice confirms in the chat that `rsync -a --delete` ended well
@@ -47,6 +49,7 @@ step 0200-signoff
 
 step 0300-ship confirm
   who:     builder
+  say:     Switch the app over
   after:   0200-signoff
   do       mover go --now
   ensure   `mover check` exits 0
@@ -108,7 +111,7 @@ class Cards(PlanWorld):
         sent = self.sent()
         self.assertIn("rsync -a --delete /srv/app/ host-b:/srv/app/", sent.split("confirm --spec")[0])  # posted before the card
         self.assertIn("post --plain --thread " + ROOT, sent)
-        self.assertEqual(card["steps"][0], tr(None, "fit.commands"))  # the sentence holds a command: the card points to the thread
+        self.assertEqual(card["steps"][0], "Pass the data over and check it by hand")  # the card says the `say:` line, the commands are in the thread
         text = tr(None, "card.commands", "cards", "line `x` --a")
         self.assertIsNone(post_rules.problem(text))
 
@@ -145,21 +148,6 @@ class Cards(PlanWorld):
         self.assertEqual(rules.check(out), [])
         self.assertIn("\u2010\u2010force", out["do"])
 
-    def test_an_overview_line_longer_than_a_step_may_be_is_cut(self):
-        out = plan_cards.fit({"do": "d", "why": "w", "steps": ["word " * 80], "keeps": "k", "rollback": "r"}, None)
-        self.assertLessEqual(len(out["steps"][0]), 200)
-        self.assertEqual(rules.check(out), [])
-
-    def test_short_is_one_clean_line_of_meaning(self):
-        text = '"Roll" the `cli` hosts. Then check the logs, see `ssh h1 true` and more words ' + "w " * 80
-        out = plan_cards.short(text, None)
-        self.assertEqual(out, "Roll the cli hosts")
-        long = plan_cards.short("one " * 60, None)
-        self.assertLessEqual(len(long), 120)
-        self.assertTrue(long.endswith("…") and not long.endswith(" …"))
-        self.assertEqual(plan_cards.short("ssh h1 true now", None), tr(None, "fit.commands"))
-        self.assertEqual(plan_cards.short("one run of ansible --limit x", None), tr(None, "fit.commands"))
-
     def test_the_agreement_card_has_a_name_and_one_short_line_per_step_and_the_whole_text_is_in_the_thread(self):
         ps.write("cards", PLAN + "\n")
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
@@ -176,12 +164,6 @@ class Cards(PlanWorld):
         self.assertIn("rsync -a --delete /srv/app/ host-b:/srv/app/", sent)  # the whole text, before the card
         self.assertIn("else: stop", sent)
 
-    def test_the_wake_warning_is_short_and_its_command_is_in_the_thread(self):
-        from aipb import plan as cli
-        text = tr(None, "ask.unwoken", "deployer")
-        self.assertIsNone(rules.commandish(text))
-        self.assertIn("deployer", text)
-
     def test_the_wake_warning_on_the_agreement_card_is_short_and_the_command_is_in_the_thread(self):
         ps.write("cards", PLAN + "\n")
         known = {"builder": {"inbox": True, "in_registry": True, "relaunch": "warn", "adapter": "claude",
@@ -190,25 +172,22 @@ class Cards(PlanWorld):
         pb("ask", "cards")
         card = [b for k, b in self.bodies() if k == "confirm"][-1]
         self.assertEqual(rules.check(card), [])
-        self.assertIn("builder will not be woken when closed (the command is in the post above)", card["why"])
+        self.assertIn("builder will not be woken when closed: relaunch=warn", card["why"])
         self.assertIn("aimost wake add builder --relaunch on", self.sent().split("confirm --spec")[0])
 
-    def test_a_command_line_goes_aside_when_there_is_a_thread(self):
-        from aipb import plan
-        spec = {"do": "d", "why": "w", "steps": ["a plain line", "restart with --force now"], "keeps": "k", "rollback": "r"}
-        self.aimost(0)
-        from aipb import config
-        posts, out = plan._aside(config.load(), "cards", spec)
-        self.assertEqual(out["steps"], ["a plain line", tr(None, "fit.commands")])
-        self.assertEqual(len(posts), 1)
-        self.assertIn("restart with --force now", posts[0][0])
-        self.assertTrue(posts[0][1])  # a plain post
-
-    def test_a_start_of_a_command_alone_is_no_meaning(self):
-        self.assertEqual(plan_cards.short("do abc --flag", None), tr(None, "fit.commands"))
-        self.assertEqual(plan_cards.short("prepare the host --flag", None), tr(None, "fit.commands"))  # the sentence holds a command
-        self.assertEqual(plan_cards.short("", None), "")  # nothing to say: no pointer to a post that holds nothing
-        self.assertEqual(plan_cards.short("prepare the host. then --flag", None), "prepare the host")
+    def test_the_relaunch_command_is_offered_only_where_it_can_help(self):
+        from aipb import plan as cli_plan
+        ps.write("cards", PLAN + "\n")
+        def role(**kw):
+            return dict({"inbox": True, "in_registry": True, "relaunch": "warn", "adapter": "claude", "has_resume_session": True,
+                         "wakes_closed": False}, **kw)
+        for kw, offered, word in ((dict(), True, "relaunch=warn"), (dict(in_registry=False, relaunch=None), False, "not in the registry"),
+                                  (dict(has_resume_session=False), False, "no session to resume")):
+            self.aimost(0, confirm_json={"id": "c1", "by": "alice"}, known={"builder": role(**kw)})
+            rc, out, err = pb("show", "cards", "--card")
+            self.assertEqual(rc, 0, err)
+            self.assertIn(word, out.split("--- card ---")[1], word)
+            self.assertEqual("aimost wake add builder --relaunch on" in out.split("--- card ---")[0], offered, word)
 
     def test_without_a_thread_no_card_is_built_and_nothing_is_sent(self):
         """The card's `commands` field is what the person's yes lets run: aipb never fills it. A card whose commands cannot be
@@ -250,14 +229,6 @@ class Cards(PlanWorld):
         self.assertEqual(plan_cards.words(cond), "`test -f /a` exits 0")
         bare = {"num": "0100-x", "what": "0100-x", "who": "bob", "done": "d", "if_not": {}}
         self.assertEqual(plan_cards.words(bare), "")
-        self.assertEqual(plan_cards.meaning("", None), "")
-
-    def test_a_step_without_a_meaning_is_its_name_and_who_only(self):
-        ps.write("cards", PLAN.replace("  do       mover verify\n", "") + "\n")
-        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
-        pb("ask", "cards")
-        card = [b for k, b in self.bodies() if k == "confirm"][-1]
-        self.assertIn("`0100-preflight` — за builder".replace("за ", ""), [x.replace("за ", "") for x in card["steps"]])
 
     def test_the_text_of_a_step_with_fences_and_a_long_command_arrives_as_written(self):
         from aipb import config, plan
@@ -299,7 +270,7 @@ class Cards(PlanWorld):
     def test_the_notice_to_the_actor_names_the_step_once_in_backticks(self):
         self.aimost(0)
         pb("watch")
-        self.assertIn("step `0100-preflight` «mover verify»", self.sent())
+        self.assertIn("step `0100-preflight` «Check the host»", self.sent())
 
     def test_a_reminder_and_a_notice_name_the_step_once_in_backticks(self):
         s = {"num": "0100-x", "what": "0100-x: do this", "who": "a", "done": "ok", "if_not": {}}
@@ -399,6 +370,68 @@ class ReferenceCards(LintBase):
             self.assertNotIn("‐", text)
             self.assertNotRegex(text, "…(?!\\s—\\s)")  # no command of a reference is cut: only a meaning may end with it
 
+    def test_a_card_is_a_pure_function_of_the_plan(self):
+        """The same plan gives the same card, byte for byte: whatever the order of the keys, the locale or the time."""
+        from aipb import config, plan as cli_plan
+        self.put("rollout")
+        text, plan_, sha, st = cli_plan.load("rollout")
+        cfg = config.load()
+        cand = ["alice"]
+        a = cli_plan.card_agree(cfg, "rollout", plan_, text, sha, st, cand)
+        flipped = {k: plan_[k] for k in reversed(list(plan_))}
+        flipped["steps"] = [{k: s[k] for k in reversed(list(s))} for s in reversed(plan_["steps"])][::-1]
+        old = {k: os.environ.get(k) for k in ("LC_ALL", "LANG", "TZ", "PYTHONHASHSEED")}
+        try:
+            os.environ.update(LC_ALL="tr_TR.UTF-8", LANG="tr_TR.UTF-8", TZ="Pacific/Auckland")
+            b = cli_plan.card_agree(cfg, "rollout", flipped, text, sha, st, cand)
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        self.assertEqual(json.dumps(a, ensure_ascii=False), json.dumps(b, ensure_ascii=False))
+        s = next(x for x in plan_["steps"] if x["num"] == "0300-signoff")
+        one = cli_plan.card_step(cfg, "rollout", plan_, s, sha)
+        two = cli_plan.card_step(cfg, "rollout", plan_, dict(reversed(list(s.items()))), sha)
+        self.assertEqual(json.dumps(one), json.dumps(two))
+
+    def test_a_card_line_is_the_name_and_the_say_line_as_written(self):
+        self.put("rollout")
+        plan_ = cli.load("rollout")[1]
+        for s in plan_["steps"]:
+            self.assertEqual(plan_cards.say_of(s), s["say"])  # never cut, never cleared
+        rc, out, err = self.card("rollout")
+        for s in plan_["steps"]:
+            self.assertIn("%s %s — %s" % (plan_cards.label(s), s["say"], s["who"]), out)
+
+    def test_a_dash_that_is_not_a_flag_is_left_alone_in_the_fields_the_tool_clears(self):
+        out = plan_cards.fit({"do": "reload with nginx -t, then check -- x", "why": "w", "keeps": "k", "rollback": "r", "steps": ["a"]})
+        self.assertIn("nginx -t,", out["do"])  # `-t,` is not what ai-most calls a flag
+        self.assertNotIn("\u2010", out["do"].split("nginx")[1].split("then")[0])
+
+    def test_a_line_of_exactly_200_characters_passes_and_201_does_not(self):
+        plan_ = {"steps": []}
+        ok = {"do": "d", "why": "w", "keeps": "k", "rollback": "r", "steps": ["x" * 200]}
+        self.assertEqual(plan_cards.lint(plan_, ok), [])
+        self.assertTrue(plan_cards.lint(plan_, dict(ok, steps=["x" * 201])))
+
+    def test_a_plan_whose_step_has_no_say_cannot_be_asked_or_shown(self):
+        import re
+        text = re.sub(r"^ *say: .*\n", "", sample("rollout"), count=1, flags=re.M)
+        ps.write("rollout", text)
+        ps.append("rollout", {"ev": "thread", "root": ROOT, "sha": ps.digest("rollout", text)})
+        self.aimost(0, known={"builder": ROLE})
+        rc, out, err = pb("show", "rollout", "--card")
+        self.assertEqual(rc, 1)
+        self.assertIn("step 0100-preflight: no say", out)
+        plan_ = cli.load("rollout")[1]
+        s = plan_["steps"][0]
+        self.assertEqual(plan_cards.say_of(s), "")  # not the first words of its do
+        self.assertTrue(plan_cards.spoken(s).startswith("Check that the control host"))  # a notice of an older plan still says something
+
+    def test_a_card_line_that_reads_as_a_command_is_refused(self):
+        spec = {"do": "d", "why": "w", "keeps": "k", "rollback": "r", "steps": ["make the disk bigger"]}
+        out = plan_cards.lint({"steps": []}, spec)
+        self.assertTrue(any("steps[1]: a line of the card reads as a command" in x for x in out), out)
+
     def test_two_runs_give_the_same_bytes(self):
         self.put("rollout")
         a = self.card("rollout")[1]
@@ -494,12 +527,12 @@ class Lint(LintBase):
     def test_ask_does_not_send_a_card_that_fails_the_check_and_names_the_step_and_the_rule(self):
         self.put("rollout")
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"}, known={"builder": ROLE})
-        keep = plan_cards.short
-        plan_cards.short = lambda *a, **k: "run \u2010\u2010limit now"  # a card that rewrites a command
+        keep = plan_cards.say_of
+        plan_cards.say_of = lambda s: "run \u2010\u2010limit now"  # a card that rewrites a command
         try:
             rc, out, err = pb("ask", "rollout")
         finally:
-            plan_cards.short = keep
+            plan_cards.say_of = keep
         self.assertEqual(rc, 1, out + err)
         self.assertIn("the card is not in form, nothing is sent", err)
         self.assertIn("steps[1]: a typographic hyphen", err)
@@ -508,12 +541,12 @@ class Lint(LintBase):
 
     def test_show_card_says_the_same_problems_and_exits_1(self):
         self.put("rollout")
-        keep = plan_cards.short
-        plan_cards.short = lambda *a, **k: "run \u2010\u2010limit now"
+        keep = plan_cards.say_of
+        plan_cards.say_of = lambda s: "run \u2010\u2010limit now"
         try:
             rc, out, err = self.card("rollout")
         finally:
-            plan_cards.short = keep
+            plan_cards.say_of = keep
         self.assertEqual(rc, 1)
         self.assertIn("--- check of the card:", out)
         self.assertIn("- steps[1]: a typographic hyphen", out)

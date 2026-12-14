@@ -353,7 +353,7 @@ def _text(cfg: dict, name: str, key: str, c: dict, plan: dict, now: float) -> st
     if key == "agree":
         return tr(cfg, "remind.agree", name, who or tr(cfg, "remind.approvers"), hours)
     s = next(x for x in plan["steps"] if str(x["num"]) == key.split(":", 1)[1])
-    return tr(cfg, "remind.step", name, name_of(s), words(s), who or s["who"], hours)
+    return tr(cfg, "remind.step", name, name_of(s), spoken(s), who or s["who"], hours)
 
 
 def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> List[Tuple[str, str, str]]:
@@ -487,6 +487,20 @@ def words(s: dict) -> str:
     return re.sub(r"^\s*(?:if\s+)?%s\s*(?:[:.\-—](?:\s+|$)|$)" % re.escape(str(s["num"])), "", str(s["what"]))
 
 
+def say_of(s: dict) -> str:
+    """The line for the person that a card says of a step: the step's `say:` of a block plan, as it is written (a block step
+    without one has none — the check and the card's check refuse it); in a table plan the Step cell, its whitespace made
+    one space. Never cut, never cleared: the card is a function of the name and this line."""
+    if s.get("say"):
+        return str(s["say"])
+    return "" if s.get("line") else " ".join(words(s).split())  # a block step has a line number, a table step has not
+
+
+def spoken(s: dict) -> str:
+    """What a notice or a reminder says of a step: its `say`, and for a step of an older plan without one — its first words."""
+    return say_of(s) or words(s)
+
+
 def name_of(s: dict) -> str:
     return name(s)
 
@@ -505,31 +519,11 @@ def label(s: dict) -> str:
 def lead(s: dict) -> str:
     """What follows the name in a card's title: nothing for a numbered step (the line below says what it is), the words of a
     table step after a colon."""
-    return "" if re.fullmatch(STEP_ID, str(s["num"])) else ": " + words(s)
+    return "" if re.fullmatch(STEP_ID, str(s["num"])) else ": " + say_of(s)
 
 
 SHORT = 120
 STEP_LINE = 200  # ai-most's limit of a line of a step (STEP_MAX)
-_SENTENCE = re.compile(r"(?<=[.!?])\s|\s[—–]\s|;\s")
-
-
-def short(text: str, cfg: Optional[dict] = None, limit: int = SHORT, pointer: Optional[str] = None) -> str:
-    """One short line of what a step does for a card: the first sentence of the first line, without back-ticks and quotes,
-    cut at a word and never inside a link. Nothing to say — nothing (no pointer to a post that holds nothing more); a
-    sentence that holds a command is not shown — `pointer` (the card says where the command is) stands in its place."""
-    line = next((l for l in str(text).splitlines() if l.strip()), "")
-    line = re.sub(r"[`\"«»]", "", " ".join(line.split()))
-    line = _SENTENCE.split(line, 1)[0].rstrip(".,:;— ")
-    if not line:
-        return ""
-    if commandish(line):
-        return pointer if pointer is not None else tr(cfg, "fit.commands")
-    return _cut(line, limit)
-
-
-def meaning(text: str, cfg: Optional[dict]) -> str:
-    """The short line of a step for a card; a sentence that holds a command is the pointer to the post of the thread."""
-    return short(text, cfg, pointer=tr(cfg, "fit.commands"))
 
 
 def fenced(text: str) -> str:
@@ -549,15 +543,9 @@ def full(s: dict) -> str:
         if v:
             out.append("%s: %s" % (k, str(v).replace("\n", "\n    ")))
     n = s["if_not"]
-    out.append("else: %s" % (n.get("kind", "") + (" %d" % n["n"] if n.get("n") else "") + (" " + n["run"] if n.get("run") else "")
+    out.append("else: %s" % (n.get("kind", "") + (" %d" % n["n"] if n.get("n") else "") + (" " + str(n["run"]) if n.get("run") else "")
                              + (" (%s)" % n["text"] if n.get("text") else "")))
     return "\n".join(out)
-
-
-def needs_full(s: dict) -> bool:
-    """Is there more in the step than its short lines say (a longer text, more lines, a command)?"""
-    texts = [str(s.get("what") or ""), str(s.get("done") or ""), str(s.get("do") or ""), str(s.get("require") or "")]
-    return any(len(t) > SHORT or "\n" in t.strip() or commandish(t) for t in texts if t) 
 
 
 def _numbered_names(plan: dict) -> List[str]:
@@ -576,8 +564,8 @@ def lint(plan: dict, spec: dict, steps: Optional[list] = None, author: tuple = (
     in back-ticks and never inside a path; a `…` stands only at the end of a line (or before its last ` — who`); a line of a
     step is at most ai-most's 200 characters. What an author wrote (the fields named in `author`: the goal, the title) is
     checked for what the tool must never do to it: a typographic hyphen where `--` was, the raw first line of a `do`."""
-    out: List[str] = [("step %s: no say — the card says a step by its name and its `say:` line; add `say: <one line>` to the step"
-                       % s["num"]) for s in (steps or []) if not say_of(s)]
+    out: List[str] = [("step %s: no say — the card says a step by its name and its `say:` line; add one under `who:`, for example "
+                       "`say:     Roll the release to both hosts`" % s["num"]) for s in (steps or []) if not say_of(s)]
     fields = [("do", spec.get("do", "")), ("why", spec.get("why", ""))] + [
         ("steps[%d]" % i, x) for i, x in enumerate(spec.get("steps") or [], 1)]
     for k in ("keeps", "rollback"):
@@ -605,14 +593,40 @@ def lint(plan: dict, spec: dict, steps: Optional[list] = None, author: tuple = (
             if coded > 1:
                 out.append("step %s, %s: the name stands %d times — once" % (n, field, coded))
     for i, x in enumerate(spec.get("steps") or [], 1):
-        if len(x) > STEP_LINE:
-            out.append("steps[%d]: %d characters, a line of a step is at most %d — the rest is in the thread" % (i, len(x), STEP_LINE))
+        out += line_problems(x, "steps[%d]" % i)
     every = "\n".join(t for _, t in fields)
     for s in plan["steps"]:
         raw = next((l.strip() for l in str(s.get("do") or "").splitlines() if l.strip()), "")
         if len(raw) > SHORT and raw in every:
             out.append("step %s: its raw `do` is on the card — the card says a short line, the text is in the thread" % s["num"])
     return out
+
+
+_EXE_ANYWHERE = re.compile(r"(?<![\w/.-])(?:" + _EXE + r")(?=[ \t]+[^\s`])")  # an executable and an argument, case as ai-most has it
+
+
+def commandish_anywhere(text: str) -> bool:
+    """`commandish` for a line that is only words: an executable followed by an argument counts anywhere in the line, not only
+    where a command may start ("Run sudo rm now")."""
+    return commandish(text) or bool(_EXE_ANYWHERE.search(text))
+
+
+def line_problems(line: str, where: str) -> List[str]:
+    """What keeps a line of a card from being sent as it is — one rule for a line of a step on a card and for the Step cell
+    of a table plan, which becomes such a line: it does not read as a command and is at most ai-most's STEP_LINE."""
+    out = []
+    if commandish(line):
+        out.append("%s: a line of the card reads as a command (%r) — the card says a step in words, the commands are in the "
+                   "thread" % (where, line[:40]))
+    if len(line) > STEP_LINE:
+        out.append("%s: %d characters, a line of a step is at most %d — the rest is in the thread" % (where, len(line), STEP_LINE))
+    return out
+
+
+def cell_problems(s: dict) -> List[str]:
+    """The Step cell of a table plan as the line the agreement card will carry (`line_problems` of it)."""
+    line = " ".join((label(s), say_of(s), "—", str(s["who"])))
+    return [x.replace("steps[?]", "step %s" % s["num"]) for x in line_problems(line, "steps[?]")]
 
 
 def commandish(text: str) -> bool:
@@ -688,15 +702,14 @@ def _pieces(text: str, limit: int) -> List[str]:
     return res  # one word longer than the limit is all that is ever cut
 
 
-def fit(spec: dict, cfg: Optional[dict] = None, spread: bool = False) -> dict:
-    """The card's description made acceptable to `aimost confirm`: each field cut to its limit and cleared of command-like
-    text; more than 7 steps are folded into a count line."""
+def fit(spec: dict, cfg: Optional[dict] = None) -> dict:
+    """The card's description made acceptable to `aimost confirm`: the title and the goal cut to their limits and cleared of
+    command-like text (they are an author's words); the lines of the steps are kept exactly as they were built — a name and a
+    `say:` line, which `check` already keeps free of commands and of every mark that would need clearing; more than 7 lines
+    are folded into a count line."""
     limits = {"do": 160, "why": 300, "keeps": 300, "rollback": 300}
     out = {k: say(v, limits[k]) if k in limits else v for k, v in spec.items()}
-    if spread:  # one step's own card: its words are what the person reads, so a long line goes on as further lines, uncut
-        steps = [y for x in spec.get("steps") or [] for y in _pieces(_clear(x), 195)]  # room for a "Task: " mark
-    else:  # an overview of all the steps (the agreement): a line per step, cut at a word and never inside a link
-        steps = [say(x, 200) for x in spec.get("steps") or []]
+    steps = list(spec.get("steps") or [])
     if len(steps) > 7:
         steps = steps[:6] + [tr(cfg, "fit.more", len(steps) - 6)]
     out["steps"] = steps

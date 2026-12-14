@@ -39,7 +39,7 @@ class Rules(World):
         self.assertTrue(rules.check(dict(ok, steps=["s"] * 8)))
 
     def test_a_hostile_plan_still_gets_a_card(self):
-        steps = "\n".join("| %d | step %d `curl -s http://h/x` && rm -rf /tmp/x; git push --force | builder | %s | `ls -la` returns 0 %s | stop |"
+        steps = "\n".join("| %d | step %d | builder | %s | `curl -s http://h/x` && rm -rf /tmp/x; git push --force; `ls -la` returns 0 %s | stop |"
                           % (i, i, "" if i == 1 else str(i - 1), "y" * 200, ) for i in range(1, 10))
         hostile = (EXAMPLE.split("| 1 |", 1)[0] + steps + "\n").replace("Goal:", "Approvers: alice, bob\nGoal:", 1)
         ps.write("delivery", hostile)
@@ -52,6 +52,20 @@ class Rules(World):
         self.assertEqual(len(card["steps"]), 7)
         self.assertEqual(card["steps"][-1], "… and 3 more steps")
         self.assertEqual(rules.check(card), [])
+
+    def test_a_step_cell_that_reads_as_a_command_is_refused_at_the_agreement(self):
+        cell = "step `curl -s http://h/x` && rm -rf /tmp/x; git push --force"
+        text = EXAMPLE.replace("roll out to the personal server", cell)
+        self.assertNotEqual(text, EXAMPLE)
+        ps.write("delivery", text)
+        self.thread()
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
+        rc, out, err = pb("ask", "delivery")
+        self.assertEqual(rc, 1)
+        self.assertIn("a line of the card reads as a command", err)
+        self.assertNotIn("confirm --spec", self.sent())
+        rc, out, err = pb("check", "delivery")  # the agreement is refused for the same reason `check` gives, by the same rule
+        self.assertIn("reads as a command", err)
 
     def test_the_rollback_names_the_way_without_a_flag(self):
         self.thread()
@@ -150,5 +164,5 @@ class UnknownPresser(World):
 class LeadingCommandWordTest(unittest.TestCase):
     def test_goal_starting_like_a_command_passes_the_real_rules(self):
         for goal in ("make the disk bigger", "git history is cleaned", "ssh keys are rotated", "bin/tool runs once"):
-            spec = plan_cards.fit({"do": goal, "why": goal, "keeps": goal, "rollback": goal, "steps": [goal]})
+            spec = plan_cards.fit({"do": goal, "why": goal, "keeps": goal, "rollback": goal, "steps": ["a step"]})
             self.assertEqual(rules.check(spec), [], goal)

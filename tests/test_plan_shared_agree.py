@@ -213,7 +213,7 @@ class Ask(Shared):
     def test_one_letter_long_flags_are_neutralised(self):
         import ai_most_confirm_rules
         for goal in ("--a", "--x", "run --a now", "(--q)", "--a --b -c"):
-            card = plan_cards.fit({"do": goal, "why": "w", "keeps": "k", "rollback": "r", "steps": ["s " + goal]})
+            card = plan_cards.fit({"do": goal, "why": "w", "keeps": "k", "rollback": "r", "steps": ["a step"]})
             self.assertEqual(ai_most_confirm_rules.check(card), [], goal)
 
     def test_both_hyphens_of_a_long_flag_are_neutralised(self):

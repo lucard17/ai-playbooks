@@ -330,7 +330,7 @@ var (
 	reSplitSep = regexp.MustCompile(`[\s,]+`)
 	reH2       = regexp.MustCompile(`^##\s`)
 	reProposal = regexp.MustCompile(`^##\s+Proposal\s*$`)
-	blockOne   = []string{"who", "after", "within"}
+	blockOne   = []string{"who", "after", "within", "say"}
 	blockSect  = []string{"require", "do", "ensure", "else"}
 	proposal   = []string{"Why", "What changes", "What does not change", "Risks", "Rollback"}
 )
@@ -501,6 +501,9 @@ func (p *blockParser) fields(indent int, branches *node) map[string]string {
 		}
 		switch {
 		case has(blockOne, key) && m[2] != "":
+			if _, dup := out[key]; dup && key == "say" {
+				p.err(l.no, key+" given twice")
+			}
 			out[key] = asciiTrim(m[3])
 			last = ""
 		case has(blockSect, key) && branches == nil:
@@ -582,6 +585,9 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 		}
 		common := Step{"num": sid, "who": subst(n.f["who"], env), "_after": subst(n.f["after"], env), "within": subst(n.f["within"], env),
 			"branch": br, "line": n.line, "group": group}
+		if say := subst(n.f["say"], env); say != "" { // the line for the person: only when the step has one
+			common["say"] = say
+		}
 		merge := func(extra Step) Step {
 			s := Step{}
 			for k, v := range common {

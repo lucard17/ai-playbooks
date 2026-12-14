@@ -255,6 +255,7 @@ Curator: builder
 ```plan
 step 0100-first confirm
   who:     builder
+  say:     does the work
   do       make ship
   ensure   `make check` exits 0
   else     stop

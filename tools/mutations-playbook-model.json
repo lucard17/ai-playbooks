@@ -316,5 +316,101 @@
   "old": "(\"if\" if s.get(\"kind\") == \"if\" else \"ensure\", s.get(\"done\"))",
   "new": "(\"ensure\", s.get(\"done\"))",
   "why": "the if condition is signed as an ensure"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if not say.strip():\n        return (\"no say",
+  "new": "    if False:\n        return (\"no say",
+  "why": "a step without say passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if len(norm) > SAY_MAX:",
+  "new": "    if False:",
+  "why": "a say over the limit passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if bad:\n        return \"say holds the mark",
+  "new": "    if False:\n        return \"say holds the mark",
+  "why": "a say with a back-tick or a quote passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if commandish_anywhere(norm):",
+  "new": "    if False:",
+  "why": "a say that reads as a command passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if NAME_IN_SAY.search(norm):",
+  "new": "    if False:",
+  "why": "a say that names a step passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "SAY_MAX = 100",
+  "new": "SAY_MAX = 1000",
+  "why": "the limit of a say is too wide"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    out = id_problems(plan) + say_problems(plan)",
+  "new": "    out = id_problems(plan)",
+  "why": "check does not look at say"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if (base_id(s[\"num\"]), say) in seen:\n            continue\n        seen.add((base_id(s[\"num\"]), say))",
+  "new": "        pass",
+  "why": "a loop step is said refused once for every iteration"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if \"--\" in norm:",
+  "new": "    if False:",
+  "why": "a say with two hyphens passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    norm = unicodedata.normalize(\"NFKC\", say)\n",
+  "new": "    norm = say\n",
+  "why": "a full-width mark passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    if not any(c.isalnum() for c in norm):",
+  "new": "    if False:",
+  "why": "a say of dots passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if cat in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Zl\", \"Zp\") or (cat == \"Zs\" and c != \" \"):",
+  "new": "        if False:",
+  "why": "an invisible character in a say passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "    bad = next((c for c in say + norm if c in SAY_MARKS), \"\")",
+  "new": "    bad = next((c for c in norm if c in SAY_MARKS and c != \"\\u2026\"), \"\")",
+  "why": "an ellipsis in a say passes check"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "                if key == \"say\" and key in out:\n                    self.err(no, \"say given twice\")",
+  "new": "                pass",
+  "why": "two says of a step pass"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "SAY_MARKS = set(\"`;|$&<>\\\\\\\"@[]*~#",
+  "new": "SAY_MARKS = set(\"`;|$&<>\\\\\\\"[]*~#",
+  "why": "a say may call the channel with @"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "_EXE_ANYWHERE = re.compile(r\"(?<![\\w/.-])(?:\" + _EXE + r\")(?=[ \\t]+[^\\s`])\")",
+  "new": "_EXE_ANYWHERE = re.compile(r\"^$a\")",
+  "why": "a command in the middle of a say passes"
  }
 ]

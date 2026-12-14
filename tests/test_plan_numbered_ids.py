@@ -64,7 +64,7 @@ class Ids(unittest.TestCase):
         from aipb import plan
         p, errors = plan_format.parse(plan.TEMPLATE)
         self.assertEqual(errors, [])
-        self.assertEqual(plan_blocks.check(p, set()), [])  # the template's own ids pass the rule
+        self.assertEqual(plan_blocks.id_problems(p), [])  # the template's own ids pass the rule
         self.assertEqual([s["num"] for s in p["steps"]], ["0100-first", "0200-second"])
 
     def test_agree_command_takes_a_numbered_step(self):
@@ -157,7 +157,7 @@ class BareNames(unittest.TestCase):
         self.assertTrue(plan_blocks._bare("`a\n\n0100-preflight` b", "0100-preflight"))   # a blank line ends the span
 
     def test_the_condition_of_an_if_is_signed_if(self):
-        out = self.bare(numbered().replace("exits 0\n  who:     ops\n  after:   0100-preflight\n  then", "exits 0 after 0100-preflight\n  who:     ops\n  after:   0100-preflight\n  then", 1))
+        out = self.bare(numbered().replace("exits 0\n  who:     ops\n  say:     does the work\n  after:   0100-preflight\n  then", "exits 0 after 0100-preflight\n  who:     ops\n  say:     does the work\n  after:   0100-preflight\n  then", 1))
         self.assertEqual(len(out), 1, out)
         self.assertIn("step 0200-carried (if)", out[0])
 

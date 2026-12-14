@@ -915,6 +915,7 @@ class ConceptFolder(PlanWorld):
 
 FRAGMENT = """step 0150-preflight-access
   who:     builder
+  say:     Check that both hosts answer for the user
   do       as ${WHO}: ssh ${OLD} true; ssh ${NEW} true
   ensure   both answer ssh as ${WHO}; ${GATE} answers from ${OLD}
   else     stop
@@ -934,6 +935,7 @@ Curator: ai-most
 ```plan
 step 0100-preflight
   who:     builder
+  say:     does the work
   ensure   `mover verify` exits 0
   else     stop
 
@@ -941,6 +943,7 @@ step 0100-preflight
 
 step 0400-switch
   who:     builder
+  say:     does the work
   after:   0150-preflight-access
   ensure   `mover check` exits 0
   else     stop
@@ -994,7 +997,7 @@ class Include(PlanWorld):
         pb("new", "--case", self.case)
         self.assertIn("agreed app-move", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-move",
                                                              "cwd": self.project}))
-        self.write(self.frag, FRAGMENT + "\nstep extra\n  who:     builder\n  ensure   `x` exits 0\n  else     stop\n")
+        self.write(self.frag, FRAGMENT + "\nstep extra\n  who:     builder\n  say:     does the work\n  ensure   `x` exits 0\n  else     stop\n")
         out = pb("show", "app-move")[1]
         self.assertIn("not agreed: include:work-plans/preflight-access.md %s changed" % self.frag, out)
         self.as_("builder")
@@ -1008,7 +1011,7 @@ class Include(PlanWorld):
         self.assertIn("include:work-plans/preflight-access.md %s is missing" % self.frag, err)
 
     def test_depth_is_one(self):
-        self.write(os.path.join(self.work, "more.md"), "step more\n  who:     builder\n  ensure   `y` exits 0\n")
+        self.write(os.path.join(self.work, "more.md"), "step more\n  who:     builder\n  say:     does the work\n  ensure   `y` exits 0\n")
         self.write(self.frag, "# include: work-plans/more.md\n" + FRAGMENT)
         pb("new", "--case", self.case)
         rc, _, err = pb("check", "app-move")

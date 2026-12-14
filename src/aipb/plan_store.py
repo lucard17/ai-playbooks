@@ -193,8 +193,9 @@ def journal(name: str) -> List[dict]:
 
 
 def step_fp(step: dict) -> str:
-    """The fingerprint of one step's content — what a mark carries across an edit of the rest of the plan."""
-    return plan_format.sha(json.dumps(step, sort_keys=True, ensure_ascii=False))
+    """The fingerprint of one step's content — what a mark carries across an edit of the rest of the plan. The line `say` is for
+    the person: fixing a typo in it does not reset the marks of a step."""
+    return plan_format.sha(json.dumps({k: v for k, v in step.items() if k != "say"}, sort_keys=True, ensure_ascii=False))
 
 
 def agreements(recs: List[dict], parts: dict) -> Tuple[Optional[dict], Optional[dict], List[str]]:

@@ -47,7 +47,10 @@ For work that does not fit a table row write the playbook as blocks: a `## Propo
 does not change.** **Risks.** **Rollback.**) and a fenced ```` ```plan ```` block (the fence kept its name):
 ```
 step <id> [confirm]
-  who:  <actor>          after: <ids>          within: 30m
+  who:     <actor>
+  say:     <one line for the person: what the step does>
+  after:   <ids>
+  within:  30m
   require  <check before acting — not met: aipb playbook stop <playbook> <id> --why "require: …">
   do       <hosts, files, commands>
   ensure   <checkable result: a number, a `command`, a link, a state>
@@ -60,7 +63,19 @@ noreturn <step id>                past it no `else rollback` — the way back is
 Name every step `nnnn-name` (four digits, a dash, a lowercase name: `0100-compose`, `0200-switch`; leave gaps to insert steps): `check` refuses any other id.
 A step's name in a text (Proposal, `require`, `do`, `ensure`, the text of a rollback) is written in backticks, as `0100-compose`; `check` refuses a bare one.
 A playbook already agreed with plain ids is still read and run; only `check` (so `ask` and a new agreement) fails on it — rename its steps and agree it again.
-A card names a step once, in backticks, and never cuts or rewrites its words: a card line that holds a command (an executable, a flag, `&&`) is posted into the plan's thread as written, in a code block, and the card points to that post.
+**How to write a step.** `say:` is the one line the person reads on a card: what the step does, in plain words, at most 100 characters, no command (an executable followed by an argument anywhere in it, a flag, `--`), no step name, no back-tick, quote, `;`, `|`, `$`, `&`, `<`, `>`, `@`, `[`, `]`, `*`, `~`, `#`, `…`, no dash of the `—` kind, an invisible character or a line without a letter or digit; checked as NFKC reads it (`check` refuses a step without one, or two, naming the sign). Every field goes on its own line. `require` is what must hold before; `do` is the whole text for the actor — hosts, files, commands, as long as it needs; `ensure` is the checkable result; `else` is what happens when it is not so. A sample:
+```
+step 0200-roll confirm
+  who:     builder
+  say:     Roll release 1.2.3 to both hosts of the stage
+  after:   0100-preflight
+  require  both hosts are in the list of the stage
+  do       One run of the roll playbook for the stage with the release 1.2.3.
+           The command: `-t app -e release=1.2.3 --limit stage`.
+  ensure   the run ends with 0 failed hosts and `deploy-map --hosts stage` shows the new release on both hosts
+  else     run 0400-undo
+```
+A running or agreed plan whose steps have no `say:` needs an edit and a new agreement; its marks stay with the steps, because `say` is not part of a step's fingerprint. A card is a function of the step's name and its `say:` alone: it says them as written, never cuts or rewrites them, and gives the same bytes for the same plan. The whole text of the step (`require`, `do`, `ensure`, `else`) goes into the plan's thread as written, in a code block, before the card.
 `aipb playbook show <name> --card [<step>]` prints exactly what `ask` would send; `ask` does not send a card that breaks a rule (a bare or repeated step name, a cut command, a typographic hyphen, a long line, the raw `do`) and names the step and the rule.
 A reusable playbook: a **concept** with `${NAME}` and the **values** of one case (`NAME=value`, `#` comments) —
 `aipb playbook new <case> --concept <file> --values <file>` (read in place: the agreement is of the two files; an edit

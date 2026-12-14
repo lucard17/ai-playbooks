@@ -54,7 +54,7 @@ def announce(cfg: dict, once, what: str, step, who: str, text: str) -> None:
 
 def taken(cfg: dict, name: str, plan_: dict, s: dict, previous: str, now: str, why: str) -> None:
     """After a take: the previous holder (only if its session is alive — never start a dead one) and the curator."""
-    msg = tr(cfg, "n.taken", name, plan_cards.name(s), plan_cards.words(s), now, why)
+    msg = tr(cfg, "n.taken", name, plan_cards.name(s), plan_cards.spoken(s), now, why)
     if previous and bridge.alive(cfg, previous):
         to_actor(cfg, previous, msg)
     cur = plan_.get("curator")
@@ -171,17 +171,17 @@ def notify(cfg: dict, name: str) -> list:
                 announce(cfg, once, "actor", n, s["who"], msg)
             continue
         if s["who"] in people:
-            msg = tr(cfg, "n.step_person", name, plan_cards.name(s), plan_cards.words(s), s["done"], name, n)
+            msg = tr(cfg, "n.step_person", name, plan_cards.name(s), plan_cards.spoken(s), s["done"], name, n)
             once("person", n, person(msg))
         else:
-            msg = tr(cfg, "n.step_actor", name, plan_cards.name(s), plan_cards.words(s), name, n, s["done"])
+            msg = tr(cfg, "n.step_actor", name, plan_cards.name(s), plan_cards.spoken(s), name, n, s["done"])
             if s.get("confirm") == "yes":
                 msg += tr(cfg, "n.confirm_suffix")
             announce(cfg, once, "actor", n, s["who"], msg)
             go = [r for r in recs if r.get("ev") == "go" and r.get("step") == n and r.get("sha") == sha]
             if s.get("confirm") == "yes" and go and plan.go_given(name, n, sha):
                 key = "%s:%s" % (n, go[-1].get("ts") or go[-1].get("t"))
-                gmsg = tr(cfg, "n.go", name, plan_cards.name(s), plan_cards.words(s), name, n)
+                gmsg = tr(cfg, "n.go", name, plan_cards.name(s), plan_cards.spoken(s), name, n)
                 announce(cfg, once, "go", key, s["who"], gmsg)
     for s in p["steps"]:
         n = s["num"]
@@ -194,14 +194,14 @@ def notify(cfg: dict, name: str) -> list:
         if st["marks"][n] == "stop" and s["if_not"].get("kind") == "run" and \
                 st["why"][n].startswith("failed → recovery"):
             rec = s["if_not"]["run"]
-            msg = tr(cfg, "n.stop_recovery", name, plan_cards.name(s), plan_cards.words(s), s["who"], st["why"][n], rec)
+            msg = tr(cfg, "n.stop_recovery", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], st["why"][n], rec)
             if curator:
                 once("stop", n, lambda: to_actor(cfg, curator, "[curator] " + msg))
             else:
                 once("stop", n, person(msg))
             continue
         if st["marks"][n] == "stop":
-            msg = tr(cfg, "n.stop", name, plan_cards.name(s), plan_cards.words(s), s["who"], st["why"][n], name)
+            msg = tr(cfg, "n.stop", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], st["why"][n], name)
             if curator:  # the curator looks into it and brings the person the options
                 once("stop", n, lambda: to_actor(cfg, curator, "[curator] " + msg + " Find the cause in the journal "
                                                  "(aipb playbook show %s) and bring the person the options with buttons."
@@ -374,7 +374,7 @@ def watch(cfg: dict) -> list:
             key = "%s:%s" % (n, st["started"][n])
             if ("overdue", key) in seen:
                 continue
-            msg = tr(cfg, "n.overdue", name, plan_cards.name(s), plan_cards.words(s), s["who"], s.get("within") or tr(cfg, "n.default_within"))
+            msg = tr(cfg, "n.overdue", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], s.get("within") or tr(cfg, "n.default_within"))
             if p.get("curator"):
                 how = to_actor(cfg, p["curator"], "[curator] " + msg)
             else:

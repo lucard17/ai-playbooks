@@ -1,8 +1,8 @@
 """Block plans (plan spec: "A plan may be written as blocks") — a fenced ```plan block of steps, conditions, loops and
 recovery steps, parsed into the same step dicts as the table (plan_format), with string ids for `num`.
 
-  step <id> [confirm]            who: · after: · within: · require · do · ensure · else
-  if <id>: <condition>           who: · after: · then <body> · otherwise <body>
+  step <id> [confirm]            who: · say: · after: · within: · require · do · ensure · else
+  if <id>: <condition>           who: · say: · after: · then <body> · otherwise <body>
   for <var> in <list> [confirm]: <body>          unrolled here: <id>[<item>]
   recovery <id>                  a step that runs only from `else run <id>`
   noreturn <step id>             no `else rollback` downstream of it
@@ -23,7 +23,7 @@ STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
 IF = re.compile(r"^if\s+(%s)\s*:\s*(.+)$" % ID)
 FOR = re.compile(r"^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$")
 NORETURN = re.compile(r"^noreturn\s+(%s)$" % ID)
-SINGLE = ("who", "after", "within")
+SINGLE = ("who", "after", "within", "say")
 SECTIONS = ("require", "do", "ensure", "else")
 ELSE = re.compile(r"^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(%s))\s*$" % ID, re.S)
 PROPOSAL = ("Why", "What changes", "What does not change", "Risks", "Rollback")
@@ -133,6 +133,8 @@ class _P:
             m = re.match(r"^([a-z]+)(:?)(?:\s+(.*))?$", text)
             key = m.group(1) if m else ""
             if key in SINGLE and m.group(2):
+                if key == "say" and key in out:
+                    self.err(no, "say given twice")
                 out[key] = re.strip(m.group(3) or "")
                 last = None
             elif key in SECTIONS and branches is None:
@@ -184,6 +186,8 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
         common = {"num": sid, "who": _subst(n.get("who", ""), env), "_after": _subst(n.get("after", ""), env),
                   "within": _subst(n.get("within", ""), env), "branch": branch, "line": n["line"],
                   "group": group}
+        if n.get("say"):
+            common["say"] = _subst(n["say"], env)  # the line for the person; a step without one is refused by check
         if t == "if":
             cond = _subst(n["cond"], env)
             out["steps"].append(dict(common, what="if %s: %s" % (sid, cond), done=cond, kind="if",
@@ -325,10 +329,64 @@ def proposal_problems(text: str) -> List[str]:
     return out
 
 
+SAY_MAX = 100
+# what a card, a shell or the chat would read or change in a line for the person, taken after NFKC: back-tick, quotes, `;`, `|`,
+# `$`, `&`, `<`, `>`, a backslash, a mention or a link or markup (`@`, `[`, `]`, `*`, `~`, `#`), and every dash that can pass for the
+# two hyphens of a flag or for the dash that parts a card line (hyphens of U+2010..U+2015, minus, `…`)
+SAY_MARKS = set("`;|$&<>\\\"@[]*~#\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2026")
+NAME_IN_SAY = re.compile(r"(?<![A-Za-z0-9_-])[0-9]{4}(?:\.[0-9]{4})*-[a-z]")
+
+
+def say_problem(say: str) -> str:
+    """What is wrong with a `say:` line, one sentence — or "". A line for the person: one line of plain words, at most SAY_MAX
+    characters, with a letter or a digit in it, no command (an executable and an argument anywhere, a flag, `&&`), no step name,
+    none of SAY_MARKS, no `--`, no invisible or control character. The check is of the line after NFKC, so a full-width `＄`
+    or a non-breaking hyphen is what it looks like."""
+    import unicodedata
+    from .plan_cards import commandish_anywhere
+    if not say.strip():
+        return ("no say — add one under `who:`, one line for the person of what the step does, at most %d characters, no command, "
+                "no step name, for example `say:     Roll the release to both hosts`" % SAY_MAX)
+    for c in say:
+        cat = unicodedata.category(c)
+        if cat in ("Cc", "Cf", "Cs", "Co", "Zl", "Zp") or (cat == "Zs" and c != " "):
+            return "say holds an invisible or control character (U+%04X) — plain words only" % ord(c)
+    norm = unicodedata.normalize("NFKC", say)
+    if not any(c.isalnum() for c in norm):
+        return "say has no letter or digit: %r" % say
+    if len(norm) > SAY_MAX:
+        return "say is %d characters, at most %d" % (len(norm), SAY_MAX)
+    bad = next((c for c in say + norm if c in SAY_MARKS), "")  # as written first, then as NFKC reads it
+    if bad:
+        return "say holds the mark %r (U+%04X) — plain words only: %r" % (bad, ord(bad), say)
+    if "--" in norm:
+        return "say holds `--` — plain words only: %r" % say
+    if commandish_anywhere(norm):
+        return "say reads as a command — say in words what the step does, the command is in `do`: %r" % say
+    if NAME_IN_SAY.search(norm):
+        return "say names a step — the card names it itself: %r" % say
+    return ""
+
+
+def say_problems(plan: dict) -> List[str]:
+    """Every step — every iteration of a loop, after its variables are put in — says in one line what it does (`say_problem`).
+    The card is a pure function of the step's name and this line; the text of the step (`do`) goes into the thread as it is."""
+    out, seen = [], set()
+    for s in plan["steps"]:
+        say = s.get("say") or ""
+        if (base_id(s["num"]), say) in seen:
+            continue
+        seen.add((base_id(s["num"]), say))
+        problem = say_problem(say)
+        if problem:
+            out.append("%sstep %s: %s" % ("line %d: " % s["line"] if s.get("line") else "", s["num"], problem))
+    return out
+
+
 def check(plan: dict, people) -> List[str]:
     """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
-    out = id_problems(plan)
+    out = id_problems(plan) + say_problems(plan)
     steps = {s["num"]: s for s in plan["steps"]}
     used_rec = set()
     for s in plan["steps"]:
