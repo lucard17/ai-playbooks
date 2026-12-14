@@ -58,5 +58,35 @@
   "old": "  \"mutations-playbook-cli.json\": \"test_plan_group.py,test_plan.py,test_plan_blocks_run.py,test_plan_handover.py,test_digest_v2.py\",\n",
   "new": "",
   "why": "a list can lose its pattern without the selector's test naming it"
+ },
+ {
+  "file": "tools/mutate.py",
+  "old": "                results[i] = res\n                flush()",
+  "new": "                out.write(res[0] + \"\\n\")\n                state[\"bad\"] += res[1]",
+  "why": "mutate --jobs prints lines in completion order, not list order"
+ },
+ {
+  "file": "tools/mutate.py",
+  "old": "            state[\"bad\"] += bad\n",
+  "new": "            pass\n",
+  "why": "mutate --jobs loses the count of live and bad mutants, the exit code is 0"
+ },
+ {
+  "file": "tools/mutate.py",
+  "old": "            shutil.rmtree(r, True)",
+  "new": "            pass",
+  "why": "mutate leaves the copies of the tree behind"
+ },
+ {
+  "file": "tools/mutate.py",
+  "old": "            except Exception as e:",
+  "new": "            except KeyError as e:",
+  "why": "mutate --jobs: a mutation that raises kills its worker, the run prints nothing and ends 0"
+ },
+ {
+  "file": "tools/mutate.py",
+  "old": "        os.killpg(p.pid, signal.SIGKILL)",
+  "new": "        p.kill()",
+  "why": "mutate kills only the unittest process, what the tests started outlives the copies"
  }
 ]

@@ -56,6 +56,6 @@ jobs:
           fi
           while IFS=$'\t' read -r list pattern; do
             echo "::group::$list"
-            python tools/mutate.py "$list" -p "$pattern"
+            python tools/mutate.py "$list" -p "$pattern" --jobs 4
             echo "::endgroup::"
           done < <(printf '%s\n' "$sel" | grep -v '^::')

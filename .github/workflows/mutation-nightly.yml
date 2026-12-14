@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {list: tools/mutations-ci.json, pattern: test_mutation_select.py}
+          - {list: tools/mutations-ci.json, pattern: "test_mutation_select.py,test_mutate_jobs.py"}
           - {list: tools/mutations-playbook-autorun.json, pattern: test_plan_autorun.py}
           - {list: tools/mutations-playbook-bridge.json, pattern: "test_bridge.py,test_plan_store.py,test_plan_handover.py"}
           - {list: tools/mutations-playbook-cli.json, pattern: "test_plan_group.py,test_plan.py,test_plan_blocks_run.py,test_plan_handover.py,test_digest_v2.py"}
@@ -34,7 +34,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: every mutation of the list against its feature tests
-        run: python tools/mutate.py "${{ matrix.list }}" -p "${{ matrix.pattern }}"
+        run: python tools/mutate.py "${{ matrix.list }}" -p "${{ matrix.pattern }}" --jobs 4
   plugin-go:
     # the guards of the Go plugin: tools/mutate_go.py runs the Go tests in the pinned Docker image of mattermost-plugin/build.sh
     runs-on: ubuntu-24.04
