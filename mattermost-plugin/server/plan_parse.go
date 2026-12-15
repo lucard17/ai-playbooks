@@ -19,13 +19,13 @@ type Step map[string]any
 
 // Plan is a parsed plan text.
 type Plan struct {
-	Title, Goal, Curator string
-	Approvers            []string
-	Modes                map[string]string
-	Blocks               bool
-	Steps                []Step
-	Noreturn             []string
-	Proposal             []string
+	Title, Goal, Curator, Channel string
+	Approvers                     []string
+	Modes                         map[string]string
+	Blocks                        bool
+	Steps                         []Step
+	Noreturn                      []string
+	Proposal                      []string
 }
 
 // Canon is the plan as the vectors store it (and as the tool's `parse` returns it, branch tuples as lists).
@@ -43,6 +43,9 @@ func (p *Plan) Canon() map[string]any {
 		approvers[i] = x
 	}
 	out := map[string]any{"title": p.Title, "goal": p.Goal, "curator": p.Curator, "approvers": approvers, "modes": modes, "steps": steps}
+	if p.Channel != "" { // absent when the plan names none, as in the tool
+		out["channel"] = p.Channel
+	}
 	if p.Blocks {
 		nr := make([]any, len(p.Noreturn))
 		for i, x := range p.Noreturn {
@@ -87,6 +90,7 @@ func pySplitLines(s string) []string {
 var (
 	reActors   = regexp.MustCompile(`^Actors:\s*(.+?)\s*$`)
 	reCurator  = regexp.MustCompile(`^Curator:\s*(\S+)\s*$`)
+	reChannel  = regexp.MustCompile(`^Channel:[ \t]*(\S.*?)\s*$`)
 	reTitle    = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
 	reGoal     = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
 	reApprover = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
@@ -160,6 +164,9 @@ func ParsePlan(text string) (*Plan, []string) {
 		}
 		if m := reCurator.FindStringSubmatch(l); m != nil && p.Curator == "" {
 			p.Curator = m[1]
+		}
+		if m := reChannel.FindStringSubmatch(l); m != nil && p.Channel == "" {
+			p.Channel = m[1]
 		}
 		if m := reTitle.FindStringSubmatch(l); m != nil && p.Title == "" {
 			p.Title = m[1]

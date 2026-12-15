@@ -265,23 +265,27 @@ def set_mode(cfg: dict, role: str, mode: str) -> None:
 CHANNEL_REFUSED = (2, 3, 8)  # ai-most: no such channel, a relay may not post there, the bot is not in it — nothing is posted
 
 
-def plan_channel(cfg: dict) -> str:
-    """The channel the plans' threads open in (`playbook.channel`), "" — the bot's own place (a direct message to the person)."""
-    v = (cfg.get("playbook") or {}).get("channel")
-    v = v.strip().lower() if isinstance(v, str) else ""  # people copy the name as the screen shows it, with capitals
+def channel_name(value: object) -> str:
+    """A channel name as the bridge takes it: no capitals, no leading `~`; "" — not a channel name."""
+    v = value.strip().lower() if isinstance(value, str) else ""  # people copy the name as the screen shows it, with capitals
     return v.lstrip("~") if re.fullmatch(r"~?[a-z0-9][a-z0-9_-]*", v) else ""
 
 
-def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30, plain: bool = False
-         ) -> Optional[subprocess.CompletedProcess]:
-    """A chat post: into a thread, as a new thread (in the plans' channel when one is set), or as a direct message to the
-    person."""
+def plan_channel(cfg: dict) -> str:
+    """The channel the plans' threads open in (`playbook.channel`), "" — the bot's own place (a direct message to the person)."""
+    return channel_name((cfg.get("playbook") or {}).get("channel"))
+
+
+def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30, plain: bool = False,
+         channel: str = "") -> Optional[subprocess.CompletedProcess]:
+    """A chat post: into a thread, as a new thread (in `channel` — the plan's own — else in the plans' channel when one is
+    set), or as a direct message to the person."""
     exe = path(cfg)
     if not exe:
         return None
     if not plain:  # a plain post (`--plain`: a quote or a log) is sent as it is — its text is never re-broken
         text = form.conform(text)  # ai-most refuses a post out of form, and a refused plan post is lost
-    ch = plan_channel(cfg) if new_thread else ""
+    ch = (channel_name(channel) or plan_channel(cfg)) if new_thread else ""
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
         else ["--thread", thread] if thread else ["--channel", "dm"]
     out = run(["post"] + (["--plain"] if plain else []) + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
