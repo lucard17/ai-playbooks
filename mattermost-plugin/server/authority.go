@@ -602,7 +602,7 @@ func (p *Plugin) runPlan(run Run) (steps []Step, digest string, err error) {
 			return nil, "", err
 		}
 		if text, err = vi.assemble(run.Playbook, run.Values); err != nil {
-			return nil, "", err
+			return nil, "", fmt.Errorf("%w: %v", errUnreadablePlan, err) // a conflict like any plan the server cannot read, not a failure of the server
 		}
 	}
 	plan, _ := ParsePlan(text)
