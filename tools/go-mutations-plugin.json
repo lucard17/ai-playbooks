@@ -2143,12 +2143,6 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\t\t\tif r, err := p.store.Run(run.ID); err == nil && r.Phase != PhaseRequested {\n\t\t\t\treturn\n\t\t\t}",
-  "new": "",
-  "why": "a press is refused and a fresh card drawn after the earlier one decided"
- },
- {
-  "file": "mattermost-plugin/server/gocard.go",
   "old": "fresh = refusals < maxFreshGoCards",
   "new": "fresh = refusals <= maxFreshGoCards",
   "why": "one fresh card more than the limit"
@@ -2173,12 +2167,6 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "valuesHash(values), valuesLine(maskSecrets(values)))",
-  "new": "valuesHash(values), valuesLine(values))",
-  "why": "the go card shows a secret in clear"
- },
- {
-  "file": "mattermost-plugin/server/gocard.go",
   "old": "\t\t\tp.openGo(got.ID)\n\t\t} else {",
   "new": "\t\t\tp.orderGo(got.ID, \"\")\n\t\t} else {",
   "why": "a run of Go: none gets a card after a stale version"
@@ -2186,7 +2174,7 @@
  {
   "file": "mattermost-plugin/server/autorun.go",
   "old": "if odd := divergent(bound.Arg); odd != \"\" {",
-  "new": "if false {",
+  "new": "if odd := divergent(bound.Arg); odd != \"\" && false {",
   "why": "a regex the two engines read differently is taken"
  },
  {

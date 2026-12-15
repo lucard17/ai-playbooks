@@ -1461,3 +1461,34 @@ func TestRequestAValueMayNotStandInAHeader(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestGoNoneAStaleRunIsPinnedAgainAndStartsAtOnceWithNoCardClosed(t *testing.T) {
+	e := newTrigEnv(t)
+	e.sharePlain("", "")
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.sharePlain("Go: none", "") // version 2, agreed before the run is looked at again
+	e.agreeLatest()
+	e.cards.closed = nil
+	e.p.begin(id, beginHow{by: "alice"}) // the path of Go: none, with no card behind it
+	if r := e.run(id); r.Phase != PhaseRunning || r.Version != 2 {
+		t.Fatalf("%+v", r)
+	}
+	if len(e.cards.closed) != 1 || e.cards.closed[0] != e.cards.order[0] || len(e.cards.order) != 1 {
+		t.Fatalf("the old card is closed, no card is drawn for a plan that asks for none, and no empty card is closed: closed %q, drawn %v", e.cards.closed, e.cards.order)
+	}
+}
+
+func TestGoNoneARunThatNeverHadACardClosesNoCardWhenItIsPinnedAgain(t *testing.T) {
+	e := newTrigEnv(t)
+	e.sharePlain("Go: none", "") // version 1, nobody agreed it
+	id := e.requested("alice", nil)
+	e.sharePlain("Go: none\nLock: l1", "")
+	if err := e.p.store.AddAgreement(Agreement{Playbook: "roll", Version: 2, Digest: e.digest, AgreedBy: "u9", Record: "rec-direct"}); err != nil { // not through the route, which would ask the waiting run for its go itself
+		t.Fatal(err)
+	}
+	e.p.begin(id, beginHow{by: "alice"})
+	if r := e.run(id); r.Phase != PhaseRunning || r.Version != 2 || len(e.cards.closed) != 0 {
+		t.Fatalf("%+v closed %q", r, e.cards.closed)
+	}
+}

@@ -229,6 +229,11 @@ func lockRaceContract(t *testing.T, s Store) {
 // the limit of autorun is counted where the run is made: parallel requests under `limit: 1` end with one run.
 func limitContract(t *testing.T, s Store) {
 	t.Helper()
+	first := requestRow("run-lim-person-0", "", 4900)
+	first.Playbook, first.Trigger = "pblimit", "button"
+	if err := s.CreateRequest(first, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{}); err != nil {
+		t.Fatal(err) // a person's Start in the window: it is not counted against the limit of autorun
+	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	made, over := 0, 0
