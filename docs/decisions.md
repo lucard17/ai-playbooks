@@ -50,7 +50,7 @@ The role of a copy of a session (a session named `worker-7` started as `claude -
 ## D13. Agreed plans: one agreement, no questions between steps — 2026-11-28
 
 The maintainer's idea: for important, easily checked work across several sessions (a delivery of one project into another, infrastructure work) the person agrees to the plan once — steps, who does each, how each step's success is checked, what happens when it fails — and agents then do every step written in it without asking, a merge, a rollout or a production write included when the step names it; anything not in the plan stops and asks.
-Decided with the maintainer: the plan is a Markdown file with a strict table (what is read is what is agreed — the agreement is the sha256 of the file, any edit withdraws it); the person agrees in the terminal (a command applied by the prompt hook) or with the bridge's owner button; the tool refuses a step outside the agreed plan, of another actor, before its predecessors, or without a checkable "done when", and marks done only with a proof; the tool wakes the next actor itself.
+Decided with the maintainer: the plan is a Markdown file with a strict table (what is read is what is agreed — the agreement is the sha256 of the file, any edit withdraws it); the person agrees with the bridge's owner button (since 15.12.2026 the ordinary path) or, as a fallback when the chat is unavailable, in the terminal (a command applied by the prompt hook); the tool refuses a step outside the agreed plan, of another actor, before its predecessors, or without a checkable "done when", and marks done only with a proof; the tool wakes the next actor itself.
 Not in v1: conditions on metrics, integration with a planning tool, several machines.
 Spec: `openspec/specs/playbook` (the surface was renamed to `/playbook` — D19).
 
@@ -241,3 +241,8 @@ The line is part of the plan text and so of the agreement; the parsers keep the 
 In a concept without an `autorun:` block `Channel: ${NAME}` takes its value like any placeholder, and the allowlist is the bound; in a concept with the block a placeholder may stand only in `do`, `ensure` and `require`, so `position_problems` refuses `${NAME}` in the header and the channel there is written out.
 Changing `Channel:` after the thread was opened does not move the thread (a thread is created once); a channel outside `playbook.channels` is replaced by `playbook.channel` when the thread opens, with one line on stderr, and a `playbook.channels` that is no list of channel names is a `check` error.
 Tests: `tests/test_plan_channel.py`, the vectors `table-channel`, `blocks-channel`, `table-channel-first-wins`.
+
+## D31. The chat card is the way to agree, the terminal a fallback — 2026-12-15
+The maintainer ruled: the main and ordinary path of a person's agreement (to a playbook, to a step, to a condition, to a Confirm go) is the card in the case's thread in the chat (`aipb playbook ask <name>`).
+`/playbook agree …` typed in the terminal stays, for an emergency and only when the chat is unavailable; its behaviour and what it accepts do not change.
+The skill, the tool's hints and notices, the README and the spec name the card first and the terminal last.

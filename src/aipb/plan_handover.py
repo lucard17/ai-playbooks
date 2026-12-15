@@ -170,7 +170,7 @@ def notify(cfg: dict, name: str) -> list:
         n = s["num"]
         if s.get("kind") == "if":
             if s["who"] in people:
-                msg = tr(cfg, "n.cond_person", name, n, s["done"], name, n, name, n)
+                msg = tr(cfg, "n.cond_person", name, n, s["done"], name, n, name, n, name, n)
                 once("person", n, person(msg))
             else:
                 msg = tr(cfg, "n.cond_actor", name, n, s["done"], name, n)
@@ -192,7 +192,7 @@ def notify(cfg: dict, name: str) -> list:
     for s in p["steps"]:
         n = s["num"]
         if s.get("kind") == "recovery" and st["marks"][n] == "done":  # rolled back by a recovery step
-            msg = tr(cfg, "n.recovered", name, n, st["why"][n], name)
+            msg = tr(cfg, "n.recovered", name, n, st["why"][n], name, name)
             if curator:
                 once("recovered", n, lambda: to_actor(cfg, curator, "[curator] " + msg))
             else:
@@ -207,7 +207,7 @@ def notify(cfg: dict, name: str) -> list:
                 once("stop", n, person(msg))
             continue
         if st["marks"][n] == "stop":
-            msg = tr(cfg, "n.stop", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], st["why"][n], name)
+            msg = tr(cfg, "n.stop", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], st["why"][n], name, name)
             if curator:  # the curator looks into it and brings the person the options
                 once("stop", n, lambda: to_actor(cfg, curator, "[curator] " + msg + " Find the cause in the journal "
                                                  "(aipb playbook show %s) and bring the person the options with buttons."
