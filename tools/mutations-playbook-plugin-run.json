@@ -484,5 +484,29 @@
   "old": "    if card[\"do\"] != do or (page and page not in card[\"why\"]):",
   "new": "    if card[\"do\"] != do:",
   "why": "a page link that does not fit the card is dropped"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "            odd = next((x for x in DIVERGENT if x in m.group(3)), \"\")",
+  "new": "            odd = \"\"",
+  "why": "a regex the two engines read differently is taken"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "LIMIT = re.compile(r\"^(\\d+)\\s+per\\s+(\\d+)\\s*([mhd])$\", re.ASCII)",
+  "new": "LIMIT = re.compile(r\"^(\\d+)\\s+per\\s+(\\d+)\\s*([mhd])$\")",
+  "why": "a limit in Arabic-Indic digits is read"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    return [[plan.get(\"go\"), plan.get(\"lock\"), list(plan.get(\"approvers\") or [])],\n",
+  "new": "    return [[],\n",
+  "why": "a value changes a header of the run"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    if plan_share.is_shared(shared):",
+  "new": "    if False:",
+  "why": "the prompt verb of a shared concept writes a local record"
  }
 ]

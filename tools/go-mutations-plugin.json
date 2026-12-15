@@ -661,8 +661,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "others = append(others, otherPress{o, numProp(o, \"at\")})",
-  "new": "others = append(others, otherPress{o, 0})",
+  "old": "others = append(others, otherPress{o, numProp(o, \"at\"), fmt.Sprintf(\"%s:%d\", cardID, i+1)})",
+  "new": "others = append(others, otherPress{o, 0, fmt.Sprintf(\"%s:%d\", cardID, i+1)})",
   "why": "an entry's own time is ignored: a later no declines the card"
  },
  {
@@ -1742,8 +1742,8 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "if vi.block == nil || !has(vi.block.By, u.Username) {",
-  "new": "if vi.block == nil {",
+  "old": "if vi.block == nil || !has(vi.block.By, u.Username) || !p.mayPublish(uid, owner) {",
+  "new": "if vi.block == nil || !p.mayPublish(uid, owner) {",
   "why": "a bot of a role that is not listed asks"
  },
  {
@@ -1757,30 +1757,6 @@
   "old": "if req.Trigger != \"\" && req.Trigger != trigger {",
   "new": "if false {",
   "why": "a label that disagrees is taken"
- },
- {
-  "file": "mattermost-plugin/server/request.go",
-  "old": "if n >= vi.block.Limit {",
-  "new": "if false {",
-  "why": "the limit of autorun is not held"
- },
- {
-  "file": "mattermost-plugin/server/request.go",
-  "old": "if n >= vi.block.Limit {",
-  "new": "if n > vi.block.Limit {",
-  "why": "one run over the limit is made"
- },
- {
-  "file": "mattermost-plugin/server/request.go",
-  "old": "x.StartedAt > now.Unix()-int64(vi.block.LimitSecs)",
-  "new": "true",
-  "why": "runs of any age count against the limit"
- },
- {
-  "file": "mattermost-plugin/server/request.go",
-  "old": "if x.Trigger == \"autorun\" &&",
-  "new": "if true &&",
-  "why": "a person's Start counts against the limit of autorun"
  },
  {
   "file": "mattermost-plugin/server/request.go",
@@ -1832,20 +1808,20 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\tif bad == nil {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tp.goRefused",
-  "new": "\tif false {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tp.goRefused",
+  "old": "\tif bad == nil {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier",
+  "new": "\tif false {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier",
   "why": "a press of a person who is not an approver and a confirmer starts the run"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "fresh = ordered <= maxFreshGoCards",
+  "old": "fresh = refusals < maxFreshGoCards",
   "new": "fresh = true",
   "why": "a fresh card is ordered after every refusal"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "fresh = ordered <= maxFreshGoCards",
-  "new": "fresh = ordered < maxFreshGoCards",
+  "old": "fresh = refusals < maxFreshGoCards",
+  "new": "fresh = refusals < maxFreshGoCards-1",
   "why": "one card fewer than the limit"
  },
  {
@@ -1856,8 +1832,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if how.card != \"\" && !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {",
-  "new": "if how.card != \"\" && false && !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {",
+  "old": "if !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {\n\t\t\t// the agreement moved",
+  "new": "if false && !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {\n\t\t\t// the agreement moved",
   "why": "a press on a version that no longer stands starts the run"
  },
  {
@@ -2113,5 +2089,122 @@
   "old": "\t\td.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)",
   "new": "\t\td.Steps[i].Why = hide(d.Steps[i].Why)",
   "why": "a step shows the value of a secret in its text"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if limit.Max > 0 && r.Trigger == \"autorun\" && asked >= limit.Max {",
+  "new": "if false {",
+  "why": "the limit of autorun is not counted where the run is made"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if x.Trigger == \"autorun\" && x.StartedAt > limit.Since {",
+  "new": "if x.StartedAt > limit.Since {",
+  "why": "a person's Start counts against the limit in the store"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if x.Trigger == \"autorun\" && x.StartedAt > limit.Since {",
+  "new": "if x.Trigger == \"autorun\" {",
+  "why": "runs of any age count against the limit in the store"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "AND req_trigger = 'autorun' AND started_at > $2",
+  "new": "AND started_at > $2",
+  "why": "a person's Start counts against the limit in PostgreSQL",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "if asked >= limit.Max {",
+  "new": "if asked > limit.Max {",
+  "why": "one run over the limit in PostgreSQL",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "AND req_trigger = 'autorun' AND started_at > $2\",",
+  "new": "AND req_trigger = 'autorun'\",",
+  "why": "runs of any age count against the limit in PostgreSQL",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "|| !p.mayPublish(uid, owner) {\n\t\treturn \"\", \"\", refuse(http.StatusForbidden, \"%s is a bot",
+  "new": "{\n\t\treturn \"\", \"\", refuse(http.StatusForbidden, \"%s is a bot",
+  "why": "a listed role's bot of another person asks"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if bad.earlier != \"\" && follow {",
+  "new": "if false {",
+  "why": "an earlier press the other way is not applied when the later one is read first"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\t\tif r, err := p.store.Run(run.ID); err == nil && r.Phase != PhaseRequested {\n\t\t\t\treturn\n\t\t\t}",
+  "new": "",
+  "why": "a press is refused and a fresh card drawn after the earlier one decided"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "fresh = refusals < maxFreshGoCards",
+  "new": "fresh = refusals <= maxFreshGoCards",
+  "why": "one fresh card more than the limit"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tif fresh { // past the limit nothing more goes into the thread",
+  "new": "\tif true { // past the limit nothing more goes into the thread",
+  "why": "a refusal past the limit is posted into the thread"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\tp.promote(got.Lock) // the lock may have been freed",
+  "new": "\t\t// the lock may have been freed",
+  "why": "a press that queues a run does not advance the queue"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\tif staleCard != \"\" {\n\t\t\t_ = p.orderer().Close(staleCard)\n\t\t}",
+  "new": "\t\t_ = p.orderer().Close(staleCard)",
+  "why": "an empty card is closed"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "valuesHash(values), valuesLine(maskSecrets(values)))",
+  "new": "valuesHash(values), valuesLine(values))",
+  "why": "the go card shows a secret in clear"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\t\tp.openGo(got.ID)\n\t\t} else {",
+  "new": "\t\t\tp.orderGo(got.ID, \"\")\n\t\t} else {",
+  "why": "a run of Go: none gets a card after a stale version"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "if odd := divergent(bound.Arg); odd != \"\" {",
+  "new": "if false {",
+  "why": "a regex the two engines read differently is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if reHeaderLine.MatchString(l) && strings.Contains(l, \"${\") {",
+  "new": "if false {",
+  "why": "a value stands in a header"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tagreed = \"standing-withdrawn\"\n",
+  "new": "\t\tagreed = rp.digest\n",
+  "why": "a withdrawn standing agreement is shown as standing"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tc.standingOK = standingOf(tc.Standings)",
+  "new": "\t\t\tc.standingOK = true",
+  "why": "a mark ignores the standing agreement"
  }
 ]
