@@ -1,6 +1,6 @@
 # Change (Draft): the plugin runs the plan — runs begin there, the marks and the clocks live there
 
-Status: **design only** — no code ships with this change until the maintainer's «yes» on this proposal and design.
+Status: **approved by the maintainer on 15.12.2026** (design and all slices); the code proceeds slice by slice, each slice shipping alone, in the order below.
 
 ## Why
 

@@ -1,0 +1,98 @@
+[
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if authority(name) == \"plugin\":\n        return 0  # the plugin's journal decides this run: a mirror line would be refused with 409",
+  "new": "    if False:\n        return 0",
+  "why": "a run of the plugin is mirrored too (every line is refused with 409)"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if rec[\"ev\"] in REPORTS:",
+  "new": "    if True:",
+  "why": "a start with no plugin to ask is kept in the outbox and runs without a journal"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    flush(cfg, name, curator)  # an earlier report goes first: the plugin judges a mark against the marks before it",
+  "new": "    pass",
+  "why": "a mark goes before the reports that precede it"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        if res.ok:\n            taken += 1",
+  "new": "        if res.ok:\n            taken += 0",
+  "why": "the count of marks the plugin took is wrong"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        elif res.kind == \"client\":\n            why = _reason(res)",
+  "new": "        elif res.kind == \"client\" and False:\n            why = _reason(res)",
+  "why": "a late mark the plugin refused stays in the outbox and is asked again for ever"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            if curator:\n                try:\n                    from . import plan_handover",
+  "new": "            if False:\n                try:\n                    from . import plan_handover",
+  "why": "the curator is not told of a refused late report"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if late:\n        out[\"late\"] = True",
+  "new": "    if False:\n        out[\"late\"] = True",
+  "why": "a report sent after an outage does not say it is late"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "\"client_at\": float(rec.get(\"ts\") or 0)}",
+  "new": "\"client_at\": 0.0}",
+  "why": "the plugin does not get the time the sender's own clock gave"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if _int(st.get(\"acked\"), 0) < len(recs):",
+  "new": "    if False:",
+  "why": "a run is adopted while the plugin does not hold every line of the journal"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if not st.get(\"current\"):\n        return None",
+  "new": "    if False:\n        return None",
+  "why": "a run whose agreement is not current is adopted"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "or not st.get(\"authority_known\"):",
+  "new": "or False:",
+  "why": "a plugin that cannot adopt is asked to"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        if 0 <= state.now() - failed < ADOPT_BACKOFF:",
+  "new": "        if False:",
+  "why": "a refused adoption is asked again at every write"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    st[\"authority\"], st[\"adopted_at\"] = \"plugin\", state.now()",
+  "new": "    st[\"adopted_at\"] = state.now()",
+  "why": "an adopted run is not marked as the plugin's here"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    if rec.get(\"ev\") in MARK_EVS and os.path.isfile(os.path.join(path(name), \"shared.json\")):",
+  "new": "    if False:",
+  "why": "a mark of a plugin run is written locally and never goes through the plugin"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "                return (False, str(e)) if tuple_result else _fail(str(e))",
+  "new": "                raise",
+  "why": "a refusal of the plugin is a crash"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "            plan_runs.flush(cfg, name, plan_runs.curator_of(name))",
+  "new": "            pass",
+  "why": "the timer pass does not send the outbox"
+ }
+]

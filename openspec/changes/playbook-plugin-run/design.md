@@ -192,7 +192,7 @@ New columns and tables (the plugin's migrations, `aipb_` prefix, PostgreSQL only
 | Table | Fields |
 |---|---|
 | `aipb_run` (add) | `authority`, `state`, `values_json`, `trigger` (`button`, `autorun`, `event`, `adopt`), `requested_by`, `go_card`, `go_by`, `go_at`, `lock`, `queued_at`, `stood_at`, `stood_total` |
-| `aipb_run_event` (add) | `origin` (`aipb`, `plugin`), `client_at`, `late` |
+| `aipb_run_event` (add) | `origin` (`aipb`, `plugin`), `client_at`, `late`, `record` (the edge press record a person's act rests on; one record, one act) |
 | `aipb_clock` | `id`, `run`, `kind`, `step`, `performer`, `due_at`, `n`, `fired_at` |
 | `aipb_standing` | `concept`, `digest`, `given_by`, `given_at`, `record`, `withdrawn_at`, `withdrawn_why` |
 | `aipb_ping` | `id`, `run`, `step`, `by`, `at`, `post` |

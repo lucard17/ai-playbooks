@@ -1,20 +1,20 @@
 # Tasks — playbook-plugin-run
 
-Code starts only after the maintainer's «yes» on this proposal and design.
+The maintainer approved the proposal and the design on 15.12.2026; code proceeds slice by slice.
 Slices ship in this order, each alone; slice 6 builds the take-over, the edge card and the floor of Decision 26 (decided 12.12).
 
 ## 0. Preconditions
-- [ ] 0.1 `playbook-mattermost` stage 2 is merged (the agreement and the edge-record check), digest v2 is on main, and the runs slice (`feat/plugin-runs`) is merged.
-- [ ] 0.2 `playbook-values-agreement` is merged or its relation is fixed: the values of a request are bounded by autorun, not by the values agreement, and `set-value` stays refused for a shared playbook.
-- [ ] 0.3 `playbook-group-actor` is merged (a step with several performers).
+- [x] 0.1 `playbook-mattermost` stage 2 is merged (the agreement and the edge-record check), digest v2 is on main, and the runs slice (`feat/plugin-runs`) is merged.
+- [x] 0.2 `playbook-values-agreement` is merged or its relation is fixed: the values of a request are bounded by autorun, not by the values agreement, and `set-value` stays refused for a shared playbook.
+- [x] 0.3 `playbook-group-actor` is merged (a step with several performers).
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests` ends with OK on the base of the slice.
 
 ## 1. Slice 1 — authority (Decisions 16 and 17)
-- [ ] 1.1 Migration: `authority`, `state`, `origin`, `client_at`, `late`; every existing run reads `mirror`.
-- [ ] 1.2 The marks route for a `plugin` run with the stage 3 write rules and the fold in Go under the shared vectors; the mirror route refuses a `plugin` run with 409.
-- [ ] 1.3 `aipb` write-through for a `plugin` run, the outbox, the late report and its refusals; the key `(run, step, ev, sid)`.
-- [ ] 1.4 Adoption: the comparison of the two folds, the `adopt` event, a started step carried over, a mismatch naming the step.
-- [ ] 1.5 Mutation list `tools/mutations-playbook-plugin-run.json` for the guards of this slice.
+- [x] 1.1 Migration: `authority`, `state`, `origin`, `client_at`, `late`; every existing run reads `mirror`.
+- [x] 1.2 The marks route for a `plugin` run with the stage 3 write rules and the fold in Go under the shared vectors; the mirror route refuses a `plugin` run with 409.
+- [x] 1.3 `aipb` write-through for a `plugin` run, the outbox, the late report and its refusals; the key `(run, step, ev, sid)`.
+- [x] 1.4 Adoption: the comparison of the two folds, the `adopt` event, a started step carried over, a mismatch naming the step.
+- [x] 1.5 Mutation list `tools/mutations-playbook-plugin-run.json` for the guards of this slice.
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k plan_runs` and `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Authority|Late|Adopt'` — red before the slice, green after.
 

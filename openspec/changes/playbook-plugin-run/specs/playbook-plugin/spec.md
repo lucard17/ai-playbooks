@@ -10,12 +10,12 @@ For a `mirror` run nothing SHALL change: the local journal decides and the plugi
 #### Scenario: two sources
 - **WHEN** an older client sends a mirror line for a `plugin` run
 - **THEN** the plugin answers 409 "this run is the plugin's" and stores nothing
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestAuthorityTwoSourcesNeverExist
 
 #### Scenario: a mark of a plugin run
 - **WHEN** the account that is the step's actor sends `done` with a proof
 - **THEN** the plugin writes it, folds, and answers with the fold; another account is refused
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestAuthorityTheActorsAccountWritesTheMarkAndTheServerComputesTheDigests, TestAuthorityWhoMayWriteAMark
 
 ### Requirement: A started step reports late, once
 A step that started and could not report SHALL put its mark into a local outbox and send it when the plugin is back.
@@ -26,17 +26,17 @@ A step of a `plugin` run SHALL NOT start while the plugin is unreachable.
 #### Scenario: the plugin is down at a start
 - **WHEN** a step of a `plugin` run is about to start and the plugin does not answer
 - **THEN** `start` is refused saying so, nothing is written locally as a start, and no step runs without a journal
-Test: NEW
+Test: tests/test_plan_runs_authority.py Offline.test_a_step_of_a_plugin_run_does_not_start_while_the_plugin_is_unreachable
 
 #### Scenario: done after an outage
 - **WHEN** `done` was written offline and the plugin answers again
 - **THEN** the mark is accepted with both times, once, even when sent twice
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestLateADoneAfterAnOutageIsAcceptedOnceWithBothTimes; tests/test_plan_runs_authority.py Offline.test_the_outbox_is_sent_when_the_plugin_is_back_once_even_when_the_answer_is_lost
 
 #### Scenario: taken meanwhile
 - **WHEN** another performer took the step while the first was offline and the first now sends `done`
 - **THEN** the plugin refuses it with the reason, the curator is told, and the timeline shows the refusal
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestLateARefusalSaysWhyIsRecordedOnceAndKeepsTheJournal; tests/test_plan_runs_authority.py Offline.test_a_late_mark_the_plugin_refuses_is_dropped_said_and_told_to_the_curator
 
 ### Requirement: A local run is adopted only when the folds agree
 `aipb playbook adopt` SHALL make the plugin fold the lines it holds and compare the marks per step and the agreement digest with the local fold.
@@ -48,7 +48,7 @@ After the flip `aipb` SHALL refuse to write that run's marks locally.
 #### Scenario: equal folds, a step started
 - **WHEN** a mirrored run has one step started and not done and the folds are equal
 - **THEN** the run flips, `within:` counts from the real start, and the holder's `done` is accepted
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestAdoptEqualFoldsFlipTheRunAndCarryAStartedStep; tests/test_plan_runs_authority.py Adoption.test_equal_folds_flip_the_run_and_the_next_mark_goes_through_the_plugin
 
 #### Scenario: adoption into a held lock
 - **WHEN** a local run of a plan with `Lock: prod` is adopted while another run holds `prod`
@@ -58,7 +58,7 @@ Test: NEW
 #### Scenario: different folds
 - **WHEN** the local journal has a mark the plugin does not hold
 - **THEN** adoption is refused naming the step, and the local journal still decides
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestAdoptDifferentFoldsNameTheFirstDifferingStepAndChangeNothing; tests/test_plan_runs_authority.py Adoption.test_different_folds_name_the_step_and_the_run_stays_the_local_journals
 
 ### Requirement: A run is requested, never started by a page
 A valid request SHALL create a run in `requested`, pinned to the agreed version and digest in force, with the values of its case.
