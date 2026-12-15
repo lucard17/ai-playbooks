@@ -6,6 +6,7 @@
                                              a concept with an `autorun:` block: a bot of its `by:` role inside the bounds
                                              gets the run agreed by the standing agreement [--json] — exit 0 agreed, 3 a
                                              draft (the reason), 1 refused
+  aipb playbook autorun-ask <name> [off]           a shared concept: the person's card that gives (or withdraws) its standing agreement on the server
   aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
   aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
@@ -1070,6 +1071,9 @@ def _main(argv: list, cfg: dict) -> int:
             return stop(cfg, rest[0], rest[1], why)
     if cmd == "ask" and len(rest) in (1, 2):
         return ask(cfg, rest[0]) if len(rest) == 1 else ask_step(cfg, rest[0], rest[1])
+    if cmd == "autorun-ask" and (len(rest) == 1 or (len(rest) == 2 and rest[1] == "off")):
+        from . import plan_request
+        return plan_request.ask_standing(cfg, rest[0], "off" if len(rest) == 2 else "on")
     if cmd == "adopt" and len(rest) == 1:
         with plan_store.locked(rest[0]):  # no mark is written between the fold that is sent and the flip
             ok, text = plan_runs.adopt(cfg, rest[0])

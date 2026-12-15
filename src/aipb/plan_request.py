@@ -10,9 +10,10 @@ import json
 import sys
 from typing import Optional, Tuple
 
-from . import bridge, plan_autorun, plan_share, plan_source
+from . import bridge, plan_autorun, plan_cards, plan_handover, plan_share, plan_source
 
 ROUTE = "/api/v1/playbooks/%s/runs"
+STANDING = "/api/v1/playbooks/%s/standing"
 
 
 def shared_name(concept: str) -> str:
@@ -58,3 +59,70 @@ def new_case(cfg: dict, case: str, as_json: bool = False) -> Optional[int]:
     else:
         print("aipb playbook: refused — %s" % why, file=sys.stderr)
     return 0 if answer else 1
+
+
+# ── the standing agreement of a shared concept: a card of the edge, the record to the plugin (Decision 30) ─────────────────────────
+
+STANDING_STEPS = ["Read the concept on its page: its text, its includes, the files beside it and the bounds of its autorun block.",
+                  "Press ✅ if a run inside those bounds may start on the go of an approver; press ❌ if not.",
+                  "The plugin checks your press on the server and keeps the agreement until the concept, an include or a file changes."]
+
+
+def standing_line(name: str, state: str, digest: str) -> str:
+    return "standing playbook %s %s digest %s" % (name, state, digest)
+
+
+def standing_do(name: str, state: str) -> str:
+    return ("withdraw the standing agreement of playbook " if state == "off" else "give the standing agreement to playbook ") + name
+
+
+def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
+    """`aipb playbook autorun-ask <name> [off]` of a shared concept: the edge's card in the plan's thread, the pressed record to the
+    plugin, which writes (or withdraws) the standing agreement. Nothing is written here: the plugin holds the row, and only a person's
+    press gives it — a session can order the card, never press it."""
+    if not plan_share.is_shared(name):
+        return plan_share._fail("%s was never shared: its standing agreement is given with /playbook autorun <concept>" % name)
+    res = bridge.api(cfg, "GET", STANDING % name)
+    view = res.json() if res.ok else None
+    if not isinstance(view, dict) or "status" not in view or not isinstance(view.get("digest"), str):
+        return plan_share._fail("the server could not be asked about the standing agreement of %s: %s" % (name, res.reason() if not res.ok else "its answer is not understood"))
+    if not view.get("has_block"):
+        return plan_share._fail("%s has no readable autorun block on the server: there is nothing to give a standing agreement to" % name)
+    if (state == "on") == (view["status"] == "active"):
+        print("aipb playbook: the standing agreement of %s is %s already" % (name, "given" if state == "on" else "not given"))
+        return 0
+    agreement, why = plan_share.server_state(cfg, name)
+    if agreement is None:
+        return plan_share._fail(why)
+    thread = plan_handover.ensure_thread(cfg, name)
+    if not thread:
+        return plan_share._fail("no thread for the card: the bridge did not make the plan's thread")
+    to = plan_share.approvers(agreement)
+    page = (plan_share.marker(name) or {}).get("page") or ""
+    by = ", ".join(view.get("by") or [])
+    do = standing_do(name, state)
+    card = plan_cards.fit({"do": do, "why": " ".join(["Read the concept first: %s." % (page or "the plugin's page"), "Roles that may ask for a run: %s." % by]),
+                           "steps": STANDING_STEPS,
+                           "keeps": "a run still waits for the go of an approver, and a person's step still waits for the person",
+                           "rollback": "press the card that withdraws it (aipb playbook autorun-ask %s off); an edit of the concept withdraws it by itself" % name,
+                           "commands": [standing_line(name, state, view["digest"])]})
+    if card["do"] != do or (page and page not in card["why"]):
+        return plan_share._fail("the card of %s does not fit ai-most's limits (the name or the page link is too long)" % name)
+    t = plan_cards.card_timeout(cfg)
+    p = bridge.confirm_card(cfg, json.dumps(card, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=to)
+    if p is None:
+        return plan_share._fail("the bridge did not answer")
+    try:
+        pressed = json.loads(p.stdout or "")
+    except ValueError:
+        pressed = None
+    if p.returncode != 0:
+        return plan_share._fail("not given (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])
+    record = pressed.get("record") if isinstance(pressed, dict) else None
+    if not isinstance(record, str) or not record or pressed.get("answer") != "yes":
+        return plan_share._fail("not given: ai-most did not hand over the id of the edge's press record — update ai-most (`confirm --json`)")
+    res = bridge.api(cfg, "POST", STANDING % name, json.dumps({"record": record, "state": state}), timeout=30)
+    if not res.ok:
+        return plan_share._fail("not given — %s" % res.reason())
+    print("aipb playbook: the standing agreement of %s is %s by %s — on the server" % (name, "given" if state == "on" else "withdrawn", pressed.get("by")))
+    return 0
