@@ -95,6 +95,15 @@ CREATE TABLE IF NOT EXISTS aipb_run_event (
 );`},
 	{Version: 5, SQL: `
 ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS sent_by TEXT NOT NULL DEFAULT '';`},
+	// playbook-plugin-run, slice 1: who decides the marks of a run, the state a rule put it in, and where each line was written.
+	// Every run that exists reads `mirror` and every line `aipb`: the tool's journal decided them.
+	{Version: 6, SQL: `
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS authority TEXT NOT NULL DEFAULT 'mirror';
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS state TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'aipb';
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS client_at DOUBLE PRECISION NOT NULL DEFAULT 0;
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS late BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS record TEXT NOT NULL DEFAULT '';`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

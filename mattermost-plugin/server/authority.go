@@ -1,0 +1,810 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// A run the plugin created is the plugin's (design.md, Decisions 16 and 17): its journal is the only source of the marks. `aipb`
+// sends each mark to the marks route, the plugin checks it under the rules of stage 3 — the actor's account, a person for the bots
+// she owns, a person's act only with the edge's press record, the digests computed here — folds, and answers with the fold. A mark
+// that was written while the plugin was out of reach comes late and is kept once. A run the tool began locally is adopted when the
+// two folds agree.
+
+// MarkDecision is what the rules decide for one request on a run, under the run's lock: the line to append, the state the run is
+// put in, and whether the run flips to `plugin`.
+type MarkDecision struct {
+	Event RunEvent
+	Phase string
+	Adopt bool
+}
+
+// MarkDup is returned for a mark that is already in the journal under the same key (run, step, ev, sid): the stored line comes
+// back and nothing is written. A zero Event says the run was the plugin's already (a second adoption).
+type MarkDup struct{ Event RunEvent }
+
+func (MarkDup) Error() string { return "the mark is already in the journal" }
+
+// markRefusal is a mark the rules refuse: the HTTP status, a word for the client, the words for the person and, when it is the
+// step's, the step.
+type markRefusal struct {
+	code         int
+	reason, step string
+	msg          string
+}
+
+func (r *markRefusal) Error() string { return r.msg }
+
+func refuseMark(code int, reason, step, format string, a ...any) *markRefusal {
+	return &markRefusal{code: code, reason: reason, step: step, msg: fmt.Sprintf(format, a...)}
+}
+
+func (r *markRefusal) write(w http.ResponseWriter) {
+	m := map[string]any{"error": r.msg, "reason": r.reason}
+	if r.step != "" {
+		m["step"] = r.step
+	}
+	writeJSON(w, r.code, m)
+}
+
+// markEvs are the lines that move a step; a body names one of them, nothing else is a mark.
+var markEvs = []string{"start", "done", "fail", "rolled-back", "stop", "take", "decide", "go"}
+
+// markLine is the command block of the edge card a person's act rests on: it names the run, the step and the act.
+func markLine(run, step, ev string) string {
+	return fmt.Sprintf("mark run %s step %s %s", run, step, ev)
+}
+
+// markRequest is what a body may say: the fields of the mark a sender knows. The digests, the actor and the origin are the
+// server's, and a body that carries them has them ignored.
+type markRequest struct {
+	Ev       string  `json:"ev"`
+	Step     string  `json:"step"`
+	SID      string  `json:"sid"`
+	Value    string  `json:"value"`
+	Proof    string  `json:"proof"`
+	Why      string  `json:"why"`
+	Record   string  `json:"record"`
+	ClientAt float64 `json:"client_at"`
+	Late     bool    `json:"late"`
+}
+
+func performerNames(who string) []string {
+	if !strings.Contains(who, ",") {
+		return []string{who}
+	}
+	var out []string
+	for _, x := range strings.Split(who, ",") {
+		out = append(out, asciiTrim(x))
+	}
+	return out
+}
+
+// performer is a name a step lists, as the server knows it: the account of that login, and for a bot the person who owns it.
+type performer struct {
+	name, id, owner string
+	bot             bool
+}
+
+func (p *Plugin) performersOf(who string) ([]performer, *markRefusal) {
+	var out []performer
+	for _, n := range performerNames(who) {
+		u, appErr := p.API.GetUserByUsername(n)
+		switch {
+		case appErr != nil && appErr.StatusCode != http.StatusNotFound:
+			return nil, refuseMark(http.StatusServiceUnavailable, "busy", "", "the server could not look up @%s: try again", n)
+		case appErr != nil || u == nil || !strings.EqualFold(u.Username, n):
+			out = append(out, performer{name: n})
+		default:
+			o := p.botOwner(u.Id)
+			out = append(out, performer{name: n, id: u.Id, owner: o, bot: o != ""})
+		}
+	}
+	return out, nil
+}
+
+// actor says who a mark is made as and whether it is a person's act (design.md, Stage 3): the account that is the step's actor
+// marks it; a person may mark the steps of the bots she owns; a bot never marks a person's step. A person's step, and the go of a
+// Confirm step, are a person's acts: the account that sends them only carries the edge's record of her press.
+type actorInfo struct {
+	by, as string
+	person bool
+	// presser: the accounts whose press the record may be of (the ids)
+	pressers map[string]string // id -> login the performer is listed as
+}
+
+func (p *Plugin) actorOf(uid, owner string, s Step, ev string) (actorInfo, *markRefusal) {
+	num := StepNum(s)
+	who, _ := s["who"].(string)
+	perfs, why := p.performersOf(who)
+	if why != nil {
+		return actorInfo{}, why
+	}
+	listed := len(perfs) > 1
+	senderIsBot := p.botOwner(uid) != ""
+	var matched *performer
+	for i := range perfs {
+		if perfs[i].id != "" && perfs[i].id == uid {
+			matched = &perfs[i]
+			break
+		}
+	}
+	for i := range perfs {
+		if matched == nil && perfs[i].bot && perfs[i].owner == uid && !senderIsBot {
+			matched = &perfs[i]
+		}
+	}
+	nobody := refuseMark(http.StatusForbidden, "not-actor", num, "step %s is %s's: the account that is its actor marks it (a person marks the steps of her own bots)", num, who)
+	asOf := func(pf performer) string {
+		if listed {
+			return pf.name
+		}
+		return ""
+	}
+	carrier := matched != nil || p.mayPublish(uid, owner)
+	if ev == "go" {
+		if !carrier {
+			return actorInfo{}, nobody
+		}
+		return actorInfo{person: true}, nil
+	}
+	if matched != nil && matched.bot {
+		return actorInfo{by: matched.name, as: asOf(*matched)}, nil
+	}
+	// a person's step: every performer that is an account is a person
+	people := map[string]string{}
+	for _, pf := range perfs {
+		if pf.id != "" && !pf.bot {
+			people[pf.id] = pf.name
+		}
+	}
+	if len(people) == 0 || !carrier {
+		return actorInfo{}, nobody
+	}
+	return actorInfo{person: true, pressers: people}, nil
+}
+
+// checkActRecord is the check of the edge's press record behind a person's act, as the agreement's (agree.go checkAgreement): the
+// record is the edge's, of a confirmation answered yes on an unedited card of the edge, whose command block is exactly `line`, asked
+// for by a bot that may publish the playbook, and pressed by a person. It returns the presser.
+func (p *Plugin) checkActRecord(owner, record, line string) (presserID, presserLogin string, why *markRefusal) {
+	deny := func(format string, a ...any) (string, string, *markRefusal) {
+		return "", "", refuseMark(http.StatusForbidden, "record", "", format, a...)
+	}
+	edge := p.edgeID()
+	if edge == "" {
+		return deny("the plugin does not know ai-most's edge account (the plugin setting EdgeAccount): no person's act is taken")
+	}
+	if record == "" || len(record) > 64 {
+		return deny("a person's act needs the id of the edge's press record")
+	}
+	prefix := p.settings().PropsPrefix
+	press, _, _, bad := p.pressRecord(record, edge, prefix)
+	if bad != nil {
+		return deny("%s", bad.msg)
+	}
+	if strProp(press, "kind") != "confirm" || strProp(press, "answer") != "yes" {
+		return deny("the record is not a confirmation answered yes")
+	}
+	cardID := strProp(press, "post")
+	card, appErr := p.API.GetPost(cardID)
+	if cardID == "" || appErr != nil || card == nil || card.UserId != edge || card.DeleteAt != 0 {
+		return deny("the record names no card of the edge account")
+	}
+	meta := mapProp(card, prefix+"_card")
+	requester := strProp(meta, "requester")
+	if meta == nil || requester == "" || strProp(meta, "kind") != "confirm" {
+		return deny("the pressed post is not a confirmation card of the edge")
+	}
+	if strProp(press, "author") != edge || strProp(press, "requester") != requester || strProp(press, "id") != strProp(meta, "id") {
+		return deny("the record and the card do not agree on who drew and who asked for the card")
+	}
+	if strProp(press, "hash") != cardHash(card.Message) {
+		return deny("the card's text is not what it was when it was pressed")
+	}
+	if block, _ := press["block"].([]any); len(block) != 1 || block[0] != line {
+		return deny("the card does not name this act (it names %v; this act is %q)", press["block"], line)
+	}
+	if p.botOwner(requester) == "" || !p.mayPublish(requester, owner) {
+		return deny("the card was not asked for by a bot that may publish this playbook")
+	}
+	id := strProp(press, "user_id")
+	u, appErr := p.API.GetUser(id)
+	if id == "" || appErr != nil || u == nil || u.IsBot || p.botOwner(id) != "" {
+		return deny("the press was not made by a person")
+	}
+	return id, u.Username, nil
+}
+
+// markCtx is everything one decision reads: it is built before the run's lock is taken, so that the decision itself touches no
+// storage and no chat server.
+type markCtx struct {
+	req    markRequest
+	steps  []Step
+	digest string // of the version's content; the agreement's too when it is current
+	// agreement: "" when the version is agreed and the agreement stands; else the reason it does not
+	agreement *markRefusal
+	step      Step
+	actor     actorInfo
+	by        string // the account the line is written as
+	sentBy    string // the account that sent it
+	record    string
+	pressed   string // the login of the press the record is of ("" when no record is needed)
+	now       float64
+}
+
+func (c *markCtx) refuseLate(code int, reason, format string, a ...any) *markRefusal {
+	return refuseMark(code, reason, StepNum(c.step), format, a...)
+}
+
+// lastMark is the latest line of a step that moves it.
+func lastMark(evs []RunEvent, num string) (RunEvent, bool) {
+	for i := len(evs) - 1; i >= 0; i-- {
+		if evs[i].Step == num && isIn(evs[i].Ev, markEvs...) {
+			return evs[i], true
+		}
+	}
+	return RunEvent{}, false
+}
+
+// goGiven: the person's go for the step (or, for a loop of Confirm steps, for its group) given after its last start or take — one go,
+// one start (plan.go_given and plan.group_go of the tool).
+func goGiven(steps []Step, evs []RunEvent, digest string, s Step) bool {
+	members := map[string]bool{StepNum(s): true}
+	group, _ := s["group"].(string)
+	if group != "" {
+		for _, x := range steps {
+			if g, _ := x["group"].(string); g == group {
+				members[StepNum(x)] = true
+			}
+		}
+	}
+	given := false
+	for _, e := range evs {
+		if !members[e.Step] || e.SHA != digest {
+			continue
+		}
+		switch {
+		case e.Ev == "go":
+			given = true
+		case e.Ev == "take" || (group == "" && e.Ev == "start"):
+			given = false
+		}
+	}
+	return given
+}
+
+func (c *markCtx) stateWord(f Fold, num string) string {
+	return fmt.Sprintf("step %s is %s", num, f.Marks[num])
+}
+
+// decide judges the request against the run as it stands. A refusal of a late mark is also written to the journal (the timeline shows
+// it), once.
+func (c *markCtx) decide(run Run, evs []RunEvent) (MarkDecision, error) {
+	num := StepNum(c.step)
+	if last, ok := lastMark(evs, num); ok && last.Ev == c.req.Ev && last.SID == c.req.SID {
+		return MarkDecision{}, MarkDup{Event: last}
+	}
+	refuse := func(r *markRefusal) (MarkDecision, error) {
+		if !c.req.Late {
+			return MarkDecision{}, r
+		}
+		for _, e := range evs {
+			if e.Ev == "late-refused" && e.Step == num && e.SID == c.req.SID && e.Value == c.req.Ev {
+				return MarkDecision{}, r
+			}
+		}
+		e := c.line(len(evs))
+		e.Ev, e.Value, e.Why, e.Proof, e.Record = "late-refused", c.req.Ev, clip(r.msg, maxRunLong), "", ""
+		return MarkDecision{Event: e}, r
+	}
+	if c.agreement != nil {
+		return refuse(c.agreement)
+	}
+	f := FoldRun(c.steps, foldRecords(evs, c.digest), c.digest)
+	if f.Status == "done" || f.Status == "stopped" {
+		return refuse(refuseMark(http.StatusConflict, "final", num, "the run is final (%s): it takes no more marks", f.Status))
+	}
+	if why := c.guard(f, evs); why != nil {
+		return refuse(why)
+	}
+	for _, e := range evs { // one press, one act
+		if c.record != "" && e.Record == c.record {
+			return refuse(refuseMark(http.StatusConflict, "record", num, "this press record gave an act already; one press is one act"))
+		}
+	}
+	e := c.line(len(evs))
+	after := FoldRun(c.steps, foldRecords(append(append([]RunEvent(nil), evs...), e), c.digest), c.digest)
+	return MarkDecision{Event: e, Phase: phaseOf(after)}, nil
+}
+
+// phaseOf is the state a rule puts a plugin run in after a mark.
+func phaseOf(f Fold) string {
+	switch f.Status {
+	case "done":
+		return "finished"
+	case "stopped":
+		return "stopped"
+	}
+	return "running"
+}
+
+// line is the journal line of the request, with what the server fills in.
+func (c *markCtx) line(seq int) RunEvent {
+	via := "api"
+	if c.record != "" {
+		via = "edge-card"
+	}
+	proof := c.req.Proof
+	if c.record != "" && strings.TrimSpace(proof) == "" {
+		proof = "edge-card: ok from " + c.pressed
+	}
+	return RunEvent{Seq: seq, T: time.Unix(int64(c.now), 0).Format("2006-01-02T15:04:05-0700"), TS: c.now, Ev: c.req.Ev, Step: StepNum(c.step),
+		By: c.by, SID: c.req.SID, SHA: c.digest, SFP: Fingerprint(c.step), Via: via, As: c.actor.as, Value: c.req.Value, Proof: proof, Why: c.req.Why,
+		SentBy: c.sentBy, Origin: OriginPlugin, ClientAt: c.req.ClientAt, Late: c.req.Late, Record: c.record}
+}
+
+// guard is the transition table: which mark a step may take now, the same rules the tool applies locally (plan.py `_guard`).
+func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
+	s, num, ev := c.step, StepNum(c.step), c.req.Ev
+	mark := f.Marks[num]
+	bad := func(reason, format string, a ...any) *markRefusal {
+		return refuseMark(http.StatusConflict, reason, num, format, a...)
+	}
+	if mark == "off" {
+		return bad("state", "step %s is a recovery: it runs only when a step fails into it", num)
+	}
+	if mark == "skip" {
+		return bad("state", "step %s is skipped: its branch was not taken", num)
+	}
+	who, _ := s["who"].(string)
+	listed := performerCount(who) > 1
+	kind, _ := s["kind"].(string)
+	waits := func() *markRefusal {
+		after, _ := s["after"].([]any)
+		for _, a := range after {
+			if !isIn(f.Marks[anyStr(a)], "done", "skip") {
+				return bad("waits", "step %s waits for step %s: not done yet", num, anyStr(a))
+			}
+		}
+		return nil
+	}
+	holder := func() *markRefusal { // a step with several performers: only its holder marks it
+		h, held := f.Holder[num]
+		if listed && held && isIn(mark, "run", "rollback") && h.As != c.actor.as {
+			return bad("taken", "step %s is now %s's", num, h.As)
+		}
+		return nil
+	}
+	allowed := func(marks ...string) *markRefusal {
+		if !isIn(mark, marks...) {
+			if h, held := f.Holder[num]; held && listed && isIn(mark, "run", "rollback") && isIn("wait", marks...) {
+				return bad("taken", "step %s is started by %s", num, h.As)
+			}
+			return bad("state", "%s", c.stateWord(f, num))
+		}
+		return nil
+	}
+	needs := func(field, name string) *markRefusal {
+		if strings.TrimSpace(field) == "" {
+			return refuseMark(http.StatusBadRequest, "missing", num, "%s is required for %s", name, ev)
+		}
+		return nil
+	}
+	confirm, _ := s["confirm"].(string)
+	switch ev {
+	case "start":
+		if kind == "if" {
+			return bad("state", "%s is a condition, not a step: it is decided", num)
+		}
+		if r := allowed("wait"); r != nil {
+			return r
+		}
+		if r := waits(); r != nil {
+			return r
+		}
+		if confirm == "yes" && !goGiven(c.steps, evs, c.digest, s) {
+			return bad("go", "step %s needs the person's go at its start", num)
+		}
+	case "done":
+		if r := needs(c.req.Proof, "proof"); r != nil && c.record == "" {
+			return r
+		}
+		if c.actor.person { // a person's step is not started: her press marks it from where it waits
+			if r := allowed("wait"); r != nil {
+				return r
+			}
+			return waits()
+		}
+		if r := allowed("run"); r != nil {
+			return r
+		}
+		return holder()
+	case "fail":
+		if r := needs(c.req.Why, "why"); r != nil {
+			return r
+		}
+		if c.actor.person {
+			if r := allowed("wait"); r != nil {
+				return r
+			}
+			return waits()
+		}
+		if r := allowed("run"); r != nil {
+			return r
+		}
+		return holder()
+	case "rolled-back":
+		if r := needs(c.req.Why, "why"); r != nil {
+			return r
+		}
+		if r := allowed("rollback"); r != nil {
+			return r
+		}
+		return holder()
+	case "stop":
+		if r := needs(c.req.Why, "why"); r != nil {
+			return r
+		}
+		if r := allowed("wait", "run", "rollback"); r != nil {
+			return r
+		}
+		return holder()
+	case "take":
+		if r := needs(c.req.Why, "why"); r != nil {
+			return r
+		}
+		if !listed {
+			return bad("state", "step %s has one performer: take is for a step with several", num)
+		}
+		if r := allowed("run", "rollback"); r != nil {
+			return r
+		}
+		if h := f.Holder[num]; h.As == c.actor.as {
+			return bad("state", "step %s is already yours", num)
+		}
+		if confirm == "yes" && mark == "run" && !goGiven(c.steps, evs, c.digest, s) {
+			return bad("go", "step %s is a Confirm step: the person's go is needed again for the new holder", num)
+		}
+	case "decide":
+		if kind != "if" {
+			return bad("state", "no condition %s in this playbook", num)
+		}
+		if c.req.Value != "yes" && c.req.Value != "no" {
+			return refuseMark(http.StatusBadRequest, "missing", num, "the answer is yes or no")
+		}
+		if r := needs(c.req.Proof, "proof"); r != nil && c.record == "" {
+			return r
+		}
+		if mark != "wait" {
+			return bad("state", "%s was decided", num)
+		}
+		return waits()
+	case "go":
+		if confirm != "yes" {
+			return bad("state", "step %s is not a Confirm step", num)
+		}
+		if r := allowed("wait"); r != nil {
+			return r
+		}
+		if goGiven(c.steps, evs, c.digest, s) {
+			return bad("state", "the go of step %s is given already", num)
+		}
+		return waits()
+	}
+	return nil
+}
+
+// ── the routes ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+// runContext reads what a decision needs of the run's version: its steps, its digest, and whether the agreement of it stands.
+func (p *Plugin) runContext(run Run) (steps []Step, digest string, agreement *markRefusal, err error) {
+	v, err := p.store.Version(run.Playbook, run.Version)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	plan, _ := ParsePlan(v.Text)
+	if plan == nil {
+		return nil, "", refuseMark(http.StatusConflict, "unreadable", "", "the server cannot read the plan of version %d", run.Version), nil
+	}
+	if digest, err = p.VersionDigest(v); err != nil {
+		return nil, "", nil, err
+	}
+	ags, err := p.store.Agreements(run.Playbook)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	agreement = refuseMark(http.StatusConflict, "not-agreed", "", "version %d has no agreement: a person agrees to it first", run.Version)
+	for _, a := range ags {
+		switch {
+		case a.Version != run.Version:
+		case a.EndedAt != 0:
+			agreement = refuseMark(http.StatusConflict, "agreement-ended", "", "the agreement of version %d ended: %s", run.Version, a.EndedWhy)
+		case a.Digest != digest:
+			agreement = refuseMark(http.StatusConflict, "agreement-changed", "", "the agreement of version %d is not of its content as stored", run.Version)
+		default:
+			agreement = nil
+		}
+	}
+	return plan.Steps, digest, agreement, nil
+}
+
+func (p *Plugin) writeMarkErr(w http.ResponseWriter, err error) {
+	var mr *markRefusal
+	var gap RunGap
+	switch {
+	case errors.As(err, &mr):
+		mr.write(w)
+	case errors.Is(err, ErrNotFound):
+		fail(w, http.StatusNotFound, "not found")
+	case errors.Is(err, ErrRunFull):
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error(), "reason": "full"})
+	case errors.As(err, &gap):
+		fail(w, http.StatusConflict, gap.Error())
+	default:
+		fail(w, http.StatusInternalServerError, "storage error")
+	}
+}
+
+const maxMarkBody = 64 << 10
+
+// runMark takes one mark of a `plugin` run (design.md, Decision 16).
+func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	if p.API == nil || !p.knownAccount(uid) {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	id := r.PathValue("run")
+	if !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	var req markRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMarkBody)).Decode(&req); err != nil {
+		fail(w, http.StatusBadRequest, "bad body")
+		return
+	}
+	if !isIn(req.Ev, markEvs...) {
+		fail(w, http.StatusBadRequest, "the ev is not a mark: "+strconv.Quote(clip(req.Ev, 40)))
+		return
+	}
+	if req.Step == "" || req.SID == "" {
+		fail(w, http.StatusBadRequest, "a mark names its step and its session (sid)")
+		return
+	}
+	now := float64(time.Now().UnixMilli()) / 1000
+	if why := badEvent(RunEvent{Ev: req.Ev, Step: req.Step, SID: req.SID, Value: req.Value, Proof: req.Proof, Why: req.Why, Record: req.Record, TS: now}); why != "" {
+		fail(w, http.StatusBadRequest, why)
+		return
+	}
+	if !(req.ClientAt >= 0 && req.ClientAt < 1e11) || len(req.Record) > maxRunField {
+		fail(w, http.StatusBadRequest, "bad client_at or record")
+		return
+	}
+	run, err := p.store.Run(id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if run.Authority != AuthorityPlugin {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "this run is the mirror's: the local journal decides its marks, and the plugin only records them", "reason": "mirror"})
+		return
+	}
+	owner, err := p.store.Owner(run.Playbook)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	steps, digest, agreement, err := p.runContext(run)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	var step Step
+	for _, s := range steps {
+		if StepNum(s) == req.Step {
+			step = s
+		}
+	}
+	if step == nil {
+		fail(w, http.StatusNotFound, "no step "+req.Step+" in playbook "+run.Playbook)
+		return
+	}
+	actor, why := p.actorOf(uid, owner, step, req.Ev)
+	if why != nil {
+		why.write(w)
+		return
+	}
+	ctx := &markCtx{req: req, steps: steps, digest: digest, agreement: agreement, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now}
+	if actor.person {
+		line := markLine(id, StepNum(step), req.Ev)
+		pid, login, why := p.checkActRecord(owner, req.Record, line)
+		if why != nil {
+			why.msg = "step " + StepNum(step) + " is a person's act: it needs the edge record of her press. " + why.msg
+			why.write(w)
+			return
+		}
+		if req.Ev == "go" {
+			if !p.approvers(Version{Text: p.versionText(run)}, owner)[strings.ToLower(login)] {
+				refuseMark(http.StatusForbidden, "record", StepNum(step), "%s is not among the Approvers of %s", login, run.Playbook).write(w)
+				return
+			}
+			if ids, set, bad := p.confirmerIDs(); bad != nil {
+				fail(w, bad.code, bad.msg)
+				return
+			} else if set && !ids[pid] {
+				refuseMark(http.StatusForbidden, "record", StepNum(step), "%s is not among the confirmers of this server", login).write(w)
+				return
+			}
+			ctx.by = login
+		} else {
+			name, ok := actor.pressers[pid]
+			if !ok {
+				refuseMark(http.StatusForbidden, "record", StepNum(step), "the press is not of the step's person: step %s is %s's", StepNum(step), asString(step["who"])).write(w)
+				return
+			}
+			ctx.by = login
+			if performerCount(asString(step["who"])) > 1 {
+				ctx.actor.as = name
+			}
+		}
+		ctx.pressed = login
+	}
+	got, err := p.store.AppendMark(id, int64(now), ctx.decide)
+	var dup MarkDup
+	if errors.As(err, &dup) {
+		evs, _ := p.store.RunEvents(id)
+		writeJSON(w, http.StatusOK, markAnswer(id, dup.Event, p.foldOf(run, evs), true))
+		return
+	}
+	if err != nil {
+		p.writeMarkErr(w, err)
+		return
+	}
+	evs, _ := p.store.RunEvents(id)
+	writeJSON(w, http.StatusOK, markAnswer(id, got, p.foldOf(run, evs), false))
+}
+
+func asString(v any) string { s, _ := v.(string); return s }
+
+// versionText is the plan text of the run's version ("" when it cannot be read).
+func (p *Plugin) versionText(run Run) string {
+	v, err := p.store.Version(run.Playbook, run.Version)
+	if err != nil {
+		return ""
+	}
+	return v.Text
+}
+
+// foldOf is the fold of a run read the way the marks were checked: against the agreement of its own version.
+func (p *Plugin) foldOf(run Run, evs []RunEvent) Fold {
+	steps, digest, _, err := p.runContext(run)
+	if err != nil {
+		return Fold{}
+	}
+	return FoldRun(steps, foldRecords(evs, digest), digest)
+}
+
+func markAnswer(run string, e RunEvent, f Fold, dup bool) map[string]any {
+	return map[string]any{"run": run, "seq": e.Seq, "event": e, "fold": f, "dup": dup, "page": runPage(run)}
+}
+
+type adoptRequest struct {
+	Fold struct {
+		AgreedSHA string             `json:"agreed_sha"`
+		Marks     map[string]string  `json:"marks"`
+		Holder    map[string]Holder  `json:"holder"`
+		Started   map[string]float64 `json:"started"`
+	} `json:"fold"`
+}
+
+// mismatch names the first step, in the plan's order, whose mark, holder or start time differs between the two folds; "" when equal.
+func mismatch(steps []Step, plugin Fold, local adoptRequest) (step, what string) {
+	for _, s := range steps {
+		n := StepNum(s)
+		lm, ok := local.Fold.Marks[n]
+		switch {
+		case !ok || lm != plugin.Marks[n]:
+			return n, fmt.Sprintf("the plugin holds %q for it, the local journal %q", plugin.Marks[n], lm)
+		case isIn(lm, "run", "rollback"):
+			ph, lh := plugin.Holder[n], local.Fold.Holder[n]
+			if ph.By != lh.By || ph.As != lh.As {
+				return n, fmt.Sprintf("the plugin holds %q (as %q) as its holder, the local journal %q (as %q)", ph.By, ph.As, lh.By, lh.As)
+			}
+			if math.Abs(plugin.Started[n]-local.Fold.Started[n]) > 0.001 {
+				return n, "the two journals have another start time for it"
+			}
+		}
+	}
+	return "", ""
+}
+
+// runAdopt flips a `mirror` run to `plugin` when the plugin's fold of the lines it holds equals the local fold the tool sends
+// (design.md, Decision 17).
+func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	if p.API == nil || !p.knownAccount(uid) {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	id := r.PathValue("run")
+	if !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	var req adoptRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMarkBody)).Decode(&req); err != nil {
+		fail(w, http.StatusBadRequest, "bad body")
+		return
+	}
+	run, err := p.store.Run(id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	owner, err := p.store.Owner(run.Playbook)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if !p.mayPublish(uid, owner) {
+		fail(w, http.StatusForbidden, notYours(run.Playbook))
+		return
+	}
+	if run.Authority == AuthorityPlugin {
+		writeJSON(w, http.StatusOK, map[string]any{"run": id, "authority": AuthorityPlugin, "already": true})
+		return
+	}
+	steps, digest, agreement, err := p.runContext(run)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if agreement != nil {
+		agreement.write(w)
+		return
+	}
+	u, appErr := p.API.GetUser(uid)
+	if appErr != nil || u == nil {
+		fail(w, http.StatusServiceUnavailable, "the account could not be read")
+		return
+	}
+	now := float64(time.Now().UnixMilli()) / 1000
+	decide := func(run Run, evs []RunEvent) (MarkDecision, error) {
+		if run.Authority == AuthorityPlugin {
+			return MarkDecision{}, MarkDup{}
+		}
+		f := FoldRun(steps, foldRecords(evs, digest), digest)
+		if n, what := mismatch(steps, f, req); n != "" {
+			return MarkDecision{}, refuseMark(http.StatusConflict, "mismatch", n, "the folds differ at step %s: %s; the run stays the local journal's", n, what)
+		}
+		if req.Fold.AgreedSHA != digest {
+			return MarkDecision{}, refuseMark(http.StatusConflict, "mismatch", "", "the agreement digests differ (the plugin holds %s, the local journal %s); the run stays the local journal's",
+				clip(digest, 12), clip(req.Fold.AgreedSHA, 12))
+		}
+		e := RunEvent{Seq: len(evs), T: time.Unix(int64(now), 0).Format("2006-01-02T15:04:05-0700"), TS: now, Ev: "adopt", By: u.Username, SHA: digest,
+			Via: "api", SentBy: uid, Origin: OriginPlugin}
+		return MarkDecision{Event: e, Phase: phaseOf(f), Adopt: true}, nil
+	}
+	got, err := p.store.AppendMark(id, int64(now), decide)
+	var dup MarkDup
+	if errors.As(err, &dup) {
+		writeJSON(w, http.StatusOK, map[string]any{"run": id, "authority": AuthorityPlugin, "already": true})
+		return
+	}
+	if err != nil {
+		p.writeMarkErr(w, err)
+		return
+	}
+	evs, _ := p.store.RunEvents(id)
+	m := markAnswer(id, got, p.foldOf(run, evs), false)
+	m["authority"] = AuthorityPlugin
+	writeJSON(w, http.StatusOK, m)
+}

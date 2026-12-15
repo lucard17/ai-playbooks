@@ -35,7 +35,23 @@ type RunEvent struct {
 	// SentBy is the account that posted the line; the server sets it, a body never does, and it is not part of what makes two
 	// lines the same.
 	SentBy string `json:"sent_by"`
+	// The next four are the server's facts about a line too (a body never sets them, no mirror line carries them): where it was
+	// written (`aipb` for a mirrored line, `plugin` for one the plugin wrote), the time the sender's own clock gave and whether it
+	// was reported late, and the id of the edge's press record a person's act rests on.
+	Origin   string  `json:"origin"`
+	ClientAt float64 `json:"client_at"`
+	Late     bool    `json:"late"`
+	Record   string  `json:"record"`
 }
+
+// The two authorities of a run (design.md, Decision 16): the plugin's journal decides the marks of a `plugin` run; for a `mirror`
+// run the tool's local journal decides and the plugin only records it.
+const (
+	AuthorityPlugin = "plugin"
+	AuthorityMirror = "mirror"
+	OriginMirror    = "aipb"
+	OriginPlugin    = "plugin"
+)
 
 // Run is the head of a run: where it runs and who started it. Version is the newest version of the playbook a batch of its
 // events named; LastAt is when the server took the last event in.
@@ -47,6 +63,10 @@ type Run struct {
 	StartedBy string `json:"started_by"`
 	LastAt    int64  `json:"last_at"`
 	Events    int    `json:"events"`
+	// Authority is `mirror` or `plugin`; Phase is the state a `plugin` run was last put in by a rule ("" for a mirror run, whose
+	// state is only read from its marks).
+	Authority string `json:"authority"`
+	Phase     string `json:"phase,omitempty"`
 }
 
 // What AddRunEvents refuses: a run of another playbook, a run at its limit, a place that is taken with other content
@@ -55,6 +75,8 @@ var (
 	ErrRunConflict = errors.New("an event with this seq is stored with other content")
 	ErrRunOther    = errors.New("the run belongs to another playbook")
 	ErrRunFull     = errors.New("the run holds as many events as it may")
+	// ErrRunPlugin is what the mirror route is refused with for a `plugin` run: two sources of the marks never exist.
+	ErrRunPlugin = errors.New("this run is the plugin's: its marks go to the marks route, not to the mirror")
 	// ErrTooManyRuns is what a new run is refused with when its playbook holds as many runs as it may.
 	ErrTooManyRuns = errors.New("the playbook holds as many runs as it may")
 )
@@ -391,10 +413,8 @@ type RunDetail struct {
 	Events []RunEvent  `json:"events"`
 }
 
-// derive reads a run. steps is the plan of the version it runs on (nil when the plan cannot be read); digest is that version's
-// digest and agreement the digest the server holds an agreement of ("" when none): it stands in for the local approve
-// records, exactly as the tool's `overlay` does for a shared playbook.
-func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDetail {
+// foldRecords are the lines a fold reads: the server's agreement stands in for the local approve records, which are left out.
+func foldRecords(evs []RunEvent, agreement string) []RunEvent {
 	recs := make([]RunEvent, 0, len(evs)+1)
 	if agreement != "" {
 		recs = append(recs, RunEvent{Ev: "approve", SHA: agreement, Via: "edge-card"})
@@ -404,7 +424,14 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 			recs = append(recs, e)
 		}
 	}
-	f := FoldRun(steps, recs, digest)
+	return recs
+}
+
+// derive reads a run. steps is the plan of the version it runs on (nil when the plan cannot be read); digest is that version's
+// digest and agreement the digest the server holds an agreement of ("" when none): it stands in for the local approve
+// records, exactly as the tool's `overlay` does for a shared playbook.
+func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDetail {
+	f := FoldRun(steps, foldRecords(evs, agreement), digest)
 	d := RunDetail{RunView: RunView{Run: r, Status: f.Status}, Steps: []StepState{}, Events: evs}
 	for _, s := range steps {
 		n := StepNum(s)

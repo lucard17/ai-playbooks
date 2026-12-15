@@ -265,11 +265,27 @@ func isUniqueViolation(err error) bool {
 	return strings.Contains(msg, "23505") || strings.Contains(msg, "duplicate key value violates unique constraint")
 }
 
-const runEventColumns = "seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how, sent_by"
+const runEventColumns = "seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how, sent_by, origin, client_at, late, record"
+
+// runEventInsert is the statement that stores one line of a run; its values are in runEventValues' order.
+var runEventInsert = func() string {
+	n := strings.Count(runEventColumns, ",") + 2 // the run's id and every column
+	marks := make([]string, n)
+	for i := range marks {
+		marks[i] = "$" + strconv.Itoa(i+1)
+	}
+	return "INSERT INTO aipb_run_event (run, " + runEventColumns + ") VALUES (" + strings.Join(marks, ", ") + ")"
+}()
+
+func runEventValues(id string, e RunEvent, sentBy string) []any {
+	return []any{id, e.Seq, e.TS, e.T, e.Ev, e.Step, e.By, e.SID, e.SHA, e.SFP, e.Via, e.As, e.Value, e.Proof, e.Why, e.What, e.How, sentBy,
+		e.Origin, e.ClientAt, e.Late, e.Record}
+}
 
 func scanRunEvent(sc interface{ Scan(...any) error }) (RunEvent, error) {
 	var e RunEvent
-	err := sc.Scan(&e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy)
+	err := sc.Scan(&e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy,
+		&e.Origin, &e.ClientAt, &e.Late, &e.Record)
 	return e, err
 }
 
@@ -287,12 +303,15 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_run:"+id); err != nil {
 		return 0, err
 	}
-	var other string
+	var other, authority string
 	exists := true
-	switch err := tx.QueryRow("SELECT playbook FROM aipb_run WHERE id = $1", id).Scan(&other); err {
+	switch err := tx.QueryRow("SELECT playbook, authority FROM aipb_run WHERE id = $1", id).Scan(&other, &authority); err {
 	case nil:
 		if other != playbook {
 			return 0, ErrRunOther
+		}
+		if authority == AuthorityPlugin {
+			return 0, ErrRunPlugin
 		}
 	case sql.ErrNoRows:
 		exists = false
@@ -359,8 +378,8 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 		}
 	}
 	for _, e := range fresh {
-		if _, err := tx.Exec("INSERT INTO aipb_run_event (run, "+runEventColumns+") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
-			id, e.Seq, e.TS, e.T, e.Ev, e.Step, e.By, e.SID, e.SHA, e.SFP, e.Via, e.As, e.Value, e.Proof, e.Why, e.What, e.How, by); err != nil {
+		e.Origin = OriginMirror // a line of the tool's journal; the server's other facts are none
+		if _, err := tx.Exec(runEventInsert, runEventValues(id, e, by)...); err != nil {
 			return 0, err
 		}
 	}
@@ -372,11 +391,11 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 	return count + len(fresh), tx.Commit()
 }
 
-const runColumns = "r.id, r.playbook, r.version, r.started_at, r.started_by, r.last_at, (SELECT COUNT(*) FROM aipb_run_event e WHERE e.run = r.id)"
+const runColumns = "r.id, r.playbook, r.version, r.started_at, r.started_by, r.last_at, (SELECT COUNT(*) FROM aipb_run_event e WHERE e.run = r.id), r.authority, r.state"
 
 func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
 	var r Run
-	err := sc.Scan(&r.ID, &r.Playbook, &r.Version, &r.StartedAt, &r.StartedBy, &r.LastAt, &r.Events)
+	err := sc.Scan(&r.ID, &r.Playbook, &r.Version, &r.StartedAt, &r.StartedBy, &r.LastAt, &r.Events, &r.Authority, &r.Phase)
 	return r, err
 }
 
@@ -448,10 +467,100 @@ func (s *SQLStore) EventsOfRuns(ids []string) (map[string][]RunEvent, error) {
 	for rows.Next() {
 		var id string
 		var e RunEvent
-		if err := rows.Scan(&id, &e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy); err != nil {
+		if err := rows.Scan(&id, &e.Seq, &e.TS, &e.T, &e.Ev, &e.Step, &e.By, &e.SID, &e.SHA, &e.SFP, &e.Via, &e.As, &e.Value, &e.Proof, &e.Why, &e.What, &e.How, &e.SentBy,
+			&e.Origin, &e.ClientAt, &e.Late, &e.Record); err != nil {
 			return nil, err
 		}
 		out[id] = append(out[id], e)
 	}
 	return out, rows.Err()
+}
+
+func (s *SQLStore) NewPluginRun(playbook, id string, version int, by string, at int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_runs:"+playbook); err != nil {
+		return err
+	}
+	var n int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM aipb_run WHERE playbook = $1", playbook).Scan(&n); err != nil {
+		return err
+	}
+	if n >= maxRunsOf {
+		return ErrTooManyRuns
+	}
+	if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at, authority) VALUES ($1, $2, $3, $4, $5, $4, $6)",
+		id, playbook, version, at, by, AuthorityPlugin); err != nil {
+		if isUniqueViolation(err) {
+			return ErrRunConflict
+		}
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *SQLStore) AppendMark(id string, at int64, decide func(Run, []RunEvent) (MarkDecision, error)) (RunEvent, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return RunEvent{}, err
+	}
+	defer tx.Rollback()
+	// the same lock as the mirror's: one writer per run, whichever route it came by
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_run:"+id); err != nil {
+		return RunEvent{}, err
+	}
+	run, err := scanRun(tx.QueryRow("SELECT "+runColumns+" FROM aipb_run r WHERE r.id = $1", id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return RunEvent{}, ErrNotFound
+	} else if err != nil {
+		return RunEvent{}, err
+	}
+	rows, err := tx.Query("SELECT "+runEventColumns+" FROM aipb_run_event WHERE run = $1 ORDER BY seq", id)
+	if err != nil {
+		return RunEvent{}, err
+	}
+	stored := []RunEvent{}
+	for rows.Next() {
+		e, err := scanRunEvent(rows)
+		if err != nil {
+			rows.Close()
+			return RunEvent{}, err
+		}
+		stored = append(stored, e)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return RunEvent{}, err
+	}
+	dec, derr := decide(run, stored)
+	out := dec.Event
+	if out.Ev != "" {
+		if len(stored) >= maxRunEvents {
+			return RunEvent{}, ErrRunFull
+		}
+		out.Seq = len(stored)
+		if _, err := tx.Exec(runEventInsert, runEventValues(id, out, out.SentBy)...); err != nil {
+			return RunEvent{}, err
+		}
+		if _, err := tx.Exec("UPDATE aipb_run SET last_at = $2 WHERE id = $1", id, at); err != nil {
+			return RunEvent{}, err
+		}
+	}
+	if derr == nil && dec.Phase != "" {
+		if _, err := tx.Exec("UPDATE aipb_run SET state = $2 WHERE id = $1", id, dec.Phase); err != nil {
+			return RunEvent{}, err
+		}
+	}
+	if derr == nil && dec.Adopt {
+		if _, err := tx.Exec("UPDATE aipb_run SET authority = $2 WHERE id = $1", id, AuthorityPlugin); err != nil {
+			return RunEvent{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return RunEvent{}, err
+	}
+	return out, derr
 }

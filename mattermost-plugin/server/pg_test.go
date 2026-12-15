@@ -359,3 +359,99 @@ func TestSQLStoreAFullRunSaysHowManyEventsItHolds(t *testing.T) {
 		t.Fatalf("%d %v", next, err)
 	}
 }
+
+func TestSQLStorePluginRuns(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	pluginRunContract(t, NewSQLStore(db))
+}
+
+// A run and a line that were stored before migration 6 read `mirror` and `aipb` after it: the tool's journal decided them.
+func TestSQLStoreEveryOlderRunReadsMirror(t *testing.T) {
+	db := openPG(t)
+	for _, m := range Migrations[:5] {
+		if _, err := db.Exec(m.SQL); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec("CREATE TABLE IF NOT EXISTS aipb_migration (version INTEGER PRIMARY KEY, applied_at BIGINT NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range Migrations[:5] {
+		if _, err := db.Exec("INSERT INTO aipb_migration (version, applied_at) VALUES ($1, 1)", m.Version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at) VALUES ('run-old-1', 'pb', 1, 5, 'u1', 5)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO aipb_run_event (run, seq, ts, t, ev, step, actor, sid, sha, sfp, via, performer, value, proof, why, what, how, sent_by)
+		VALUES ('run-old-1', 0, 5, 't', 'start', '1', 'a', '', '', '', '', '', '', '', '', '', '', 'u1')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	r, err := s.Run("run-old-1")
+	if err != nil || r.Authority != AuthorityMirror || r.Phase != "" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	evs, _ := s.RunEvents("run-old-1")
+	if len(evs) != 1 || evs[0].Origin != OriginMirror || evs[0].Late || evs[0].ClientAt != 0 || evs[0].Record != "" {
+		t.Fatalf("%+v", evs)
+	}
+}
+
+// A mark and the mirror's batch at the same moment: one writer per run, so a run that flips never takes a mirror line after it.
+func TestSQLStoreAMarkAndAMirrorBatchDoNotInterleave(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	if _, err := s.AddRunEvents("pb", "run-race-1", 1, "u1", 1, evs(0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_, err := s.AppendMark("run-race-1", 2, func(Run, []RunEvent) (MarkDecision, error) {
+				return MarkDecision{Event: RunEvent{T: "t", TS: 5, Ev: "adopt", Origin: OriginPlugin}, Adopt: true}, nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			if _, err := s.AddRunEvents("pb", "run-race-1", 1, "u1", 3, evs(1, 1)); err != nil && !errors.Is(err, ErrRunPlugin) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	all, _ := s.RunEvents("run-race-1")
+	mirrored := 0
+	for _, e := range all {
+		if e.Origin == OriginMirror {
+			mirrored++
+		}
+	}
+	// the mirror's line 1 is stored at most once, and no mirrored line follows an adopt line
+	seenAdopt := false
+	for _, e := range all {
+		if e.Ev == "adopt" {
+			seenAdopt = true
+		} else if seenAdopt && e.Origin == OriginMirror {
+			t.Fatalf("a mirrored line after the flip: %+v", all)
+		}
+	}
+	if mirrored > 2 {
+		t.Fatalf("%d mirrored lines: %+v", mirrored, all)
+	}
+}

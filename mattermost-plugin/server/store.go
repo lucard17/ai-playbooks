@@ -105,6 +105,14 @@ type Store interface {
 	EventsOfRuns(ids []string) (map[string][]RunEvent, error)
 	// RunEvents lists a run's events in seq order.
 	RunEvents(id string) ([]RunEvent, error)
+	// NewPluginRun makes a run that is the plugin's from its first line, with no event yet (ErrTooManyRuns at the limit, an error
+	// when the id is taken). `by` and `at` are its starter and time.
+	NewPluginRun(playbook, id string, version int, by string, at int64) error
+	// AppendMark reads a run's events and decides on them in one step: decide gets the run and its events and returns what to do
+	// (a line to append, the state the run is put in, whether the run flips to `plugin`) or an error. A line it returns is
+	// stored even when it also returns an error (the record of a refused late mark); its Seq is set here. decide must not call the
+	// store. A run that does not exist is ErrNotFound. Returns the line stored (or the error's own line, see MarkDup).
+	AppendMark(id string, at int64, decide func(Run, []RunEvent) (MarkDecision, error)) (RunEvent, error)
 }
 
 func sortedFiles(files []FileRef) []FileRef {
@@ -271,6 +279,9 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 	if exists && run.Playbook != playbook {
 		return 0, ErrRunOther
 	}
+	if exists && run.Authority == AuthorityPlugin {
+		return 0, ErrRunPlugin
+	}
 	stored := m.runEvs[id]
 	fresh, held, err := planRunAppend(stored, evs)
 	if err != nil {
@@ -289,7 +300,7 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 		if n >= maxRunsOf {
 			return 0, ErrTooManyRuns
 		}
-		run = &Run{ID: id, Playbook: playbook, StartedAt: runStart(at, evs[0]), StartedBy: by}
+		run = &Run{ID: id, Playbook: playbook, StartedAt: runStart(at, evs[0]), StartedBy: by, Authority: AuthorityMirror}
 	}
 	if !exists {
 		run.Version = version // the version the run began on: a later batch naming another does not move it
@@ -300,6 +311,7 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 	m.runs[id] = run
 	for i := range fresh {
 		fresh[i].SentBy = by
+		fresh[i].Origin = OriginMirror
 	}
 	m.runEvs[id] = append(stored[:len(stored):len(stored)], fresh...)
 	return len(m.runEvs[id]), nil
@@ -307,7 +319,9 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 
 // sameLine: the lines are equal but for the account that sent them (a bot of the owner may send what the owner sent).
 func sameLine(a, b RunEvent) bool {
-	a.SentBy, b.SentBy = "", ""
+	for _, e := range []*RunEvent{&a, &b} { // what the server sets is not part of what the tool wrote
+		e.SentBy, e.Origin, e.ClientAt, e.Late, e.Record = "", "", 0, false, ""
+	}
 	return a == b
 }
 
@@ -400,4 +414,52 @@ func (m *MemoryStore) EventsOfRuns(ids []string) (map[string][]RunEvent, error) 
 		out[id] = append([]RunEvent{}, m.runEvs[id]...)
 	}
 	return out, nil
+}
+
+func (m *MemoryStore) NewPluginRun(playbook, id string, version int, by string, at int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, taken := m.runs[id]; taken {
+		return ErrRunConflict
+	}
+	n := 0
+	for _, r := range m.runs {
+		if r.Playbook == playbook {
+			n++
+		}
+	}
+	if n >= maxRunsOf {
+		return ErrTooManyRuns
+	}
+	m.runs[id] = &Run{ID: id, Playbook: playbook, Version: version, StartedAt: at, StartedBy: by, LastAt: at, Authority: AuthorityPlugin}
+	return nil
+}
+
+func (m *MemoryStore) AppendMark(id string, at int64, decide func(Run, []RunEvent) (MarkDecision, error)) (RunEvent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	run, ok := m.runs[id]
+	if !ok {
+		return RunEvent{}, ErrNotFound
+	}
+	stored := m.runEvs[id]
+	head := *run
+	head.Events = len(stored)
+	dec, err := decide(head, append([]RunEvent(nil), stored...))
+	out := dec.Event
+	if out.Ev != "" {
+		if len(stored) >= maxRunEvents {
+			return RunEvent{}, ErrRunFull
+		}
+		out.Seq = len(stored)
+		m.runEvs[id] = append(stored[:len(stored):len(stored)], out)
+		run.LastAt = at
+	}
+	if err == nil && dec.Phase != "" {
+		run.Phase = dec.Phase
+	}
+	if err == nil && dec.Adopt {
+		run.Authority = AuthorityPlugin
+	}
+	return out, err
 }

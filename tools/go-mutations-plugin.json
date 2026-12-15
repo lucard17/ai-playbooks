@@ -1207,5 +1207,212 @@
   "old": "\"reason\": \"full\", \"next\": next})",
   "new": "\"reason\": \"full\"})",
   "why": "the answer of a full run does not carry how many events it holds"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif run.Authority != AuthorityPlugin {\n\t\twriteJSON(w, http.StatusConflict, map[string]any{\"error\": \"this run is the mirror's",
+  "new": "\tif false {\n\t\twriteJSON(w, http.StatusConflict, map[string]any{\"error\": \"this run is the mirror's",
+  "why": "the marks route takes a mark of a mirror run: two sources of the marks"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif exists && run.Authority == AuthorityPlugin {\n\t\treturn 0, ErrRunPlugin\n\t}",
+  "new": "",
+  "why": "the memory store takes a mirror line for a plugin run"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\t\tif authority == AuthorityPlugin {\n\t\t\treturn 0, ErrRunPlugin\n\t\t}",
+  "new": "",
+  "why": "the SQL store takes a mirror line for a plugin run",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif len(people) == 0 || !carrier {",
+  "new": "\tif len(people) == 0 {",
+  "why": "another person's bot carries a person's act"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif !carrier {\n\t\t\treturn actorInfo{}, nobody\n\t\t}\n\t\treturn actorInfo{person: true}, nil",
+  "new": "\t\treturn actorInfo{person: true}, nil",
+  "why": "anyone carries the go of a Confirm step"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "perfs[i].bot && perfs[i].owner == uid && !senderIsBot",
+  "new": "perfs[i].bot && !senderIsBot",
+  "why": "a person marks the steps of any bot, not only her own"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif listed && held && isIn(mark, \"run\", \"rollback\") && h.As != c.actor.as {",
+  "new": "\t\tif listed && held && isIn(mark, \"run\", \"rollback\") && h.As != c.actor.as && false {",
+  "why": "a performer that does not hold a step with several performers marks it"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif last, ok := lastMark(evs, num); ok && last.Ev == c.req.Ev && last.SID == c.req.SID {",
+  "new": "\tif last, ok := lastMark(evs, num); ok && last.Ev == c.req.Ev {",
+  "why": "a mark of another session is taken for the resend of the first"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif f.Status == \"done\" || f.Status == \"stopped\" {",
+  "new": "\tif false {",
+  "why": "a final run takes another mark"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tcase a.EndedAt != 0:",
+  "new": "\t\tcase false:",
+  "why": "a mark is taken under an agreement that ended"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif c.agreement != nil {\n\t\treturn refuse(c.agreement)",
+  "new": "\tif false {\n\t\treturn refuse(c.agreement)",
+  "why": "a mark is taken for a version nobody agreed"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif !c.req.Late {\n\t\t\treturn MarkDecision{}, r\n\t\t}",
+  "new": "\t\tif true {\n\t\t\treturn MarkDecision{}, r\n\t\t}",
+  "why": "a refused late mark leaves no line in the timeline"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif e.Ev == \"late-refused\" && e.Step == num && e.SID == c.req.SID && e.Value == c.req.Ev {",
+  "new": "\t\t\tif e.Ev == \"late-refused\" && e.Step == num && e.SID == c.req.SID && e.Value == c.req.Ev && false {",
+  "why": "the resend of a refused late mark is recorded again"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif c.record != \"\" && e.Record == c.record {",
+  "new": "\t\tif c.record != \"\" && e.Record == c.record && false {",
+  "why": "one press record gives several acts"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif strProp(press, \"hash\") != cardHash(card.Message) {",
+  "new": "\tif false {",
+  "why": "an act rests on a card that was edited after the press"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif p.botOwner(requester) == \"\" || !p.mayPublish(requester, owner) {",
+  "new": "\tif false {",
+  "why": "an act rests on a card that a stranger asked for"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif block, _ := press[\"block\"].([]any); len(block) != 1 || block[0] != line {",
+  "new": "\tif false {",
+  "why": "a press of one act counts for another"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif id == \"\" || appErr != nil || u == nil || u.IsBot || p.botOwner(id) != \"\" {",
+  "new": "\tif id == \"\" || appErr != nil || u == nil {",
+  "why": "a bot's press counts as a person's act"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tname, ok := actor.pressers[pid]\n\t\t\tif !ok {",
+  "new": "\t\t\tname, ok := actor.pressers[pid]\n\t\t\tif !ok && false {",
+  "why": "anyone's press marks a person's step"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif !p.approvers(Version{Text: p.versionText(run)}, owner)[strings.ToLower(login)] {",
+  "new": "\t\t\tif false {",
+  "why": "anyone's press gives the go of a Confirm step"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\t} else if set && !ids[pid] {",
+  "new": "\t\t\t} else if set && !ids[pid] && false {",
+  "why": "a press of a person outside the server's confirmers gives a go"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif confirm == \"yes\" && !goGiven(c.steps, evs, c.digest, s) {",
+  "new": "\t\tif false {",
+  "why": "a Confirm step starts without the person's go"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif goGiven(c.steps, evs, c.digest, s) {\n\t\t\treturn bad(\"state\", \"the go of step",
+  "new": "\t\tif false {\n\t\t\treturn bad(\"state\", \"the go of step",
+  "why": "the go of a Confirm step is given twice"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif req.Fold.AgreedSHA != digest {",
+  "new": "\t\tif false {",
+  "why": "a run is adopted although the agreement digests differ"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tcase !ok || lm != plugin.Marks[n]:",
+  "new": "\t\tcase (!ok || lm != plugin.Marks[n]) && false:",
+  "why": "a run is adopted although a mark differs"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif ph.By != lh.By || ph.As != lh.As {",
+  "new": "\t\t\tif false {",
+  "why": "a run is adopted although the holder of a started step differs"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif math.Abs(plugin.Started[n]-local.Fold.Started[n]) > 0.001 {",
+  "new": "\t\t\tif math.Abs(plugin.Started[n]-local.Fold.Started[n]) > 0.001 && false {",
+  "why": "a run is adopted although a started step has another start time"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif !p.mayPublish(uid, owner) {\n\t\tfail(w, http.StatusForbidden, notYours(run.Playbook))",
+  "new": "\tif !p.mayPublish(uid, owner) && false {\n\t\tfail(w, http.StatusForbidden, notYours(run.Playbook))",
+  "why": "anyone adopts a run"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif agreement != nil {\n\t\tagreement.write(w)",
+  "new": "\tif false {\n\t\tagreement.write(w)",
+  "why": "a run is adopted under an ended agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "req.Events[i].Origin, req.Events[i].ClientAt, req.Events[i].Late, req.Events[i].Record = OriginMirror, 0, false, \"\"",
+  "new": "req.Events[i].Origin = OriginMirror",
+  "why": "a mirror body sets the server's own facts of a line"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\"authority\": AuthorityMirror})",
+  "new": "})",
+  "why": "the mirror's answer does not name the authority, so no tool asks to adopt"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif err == nil && dec.Adopt {",
+  "new": "\tif dec.Adopt {",
+  "why": "a refused adoption flips the run (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif derr == nil && dec.Adopt {",
+  "new": "\tif dec.Adopt {",
+  "why": "a refused adoption flips the run (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif derr == nil && dec.Phase != \"\" {",
+  "new": "\tif dec.Phase != \"\" {",
+  "why": "a refused mark moves the state of the run (SQL store)",
+  "pg": true
  }
 ]

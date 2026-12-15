@@ -9,7 +9,7 @@ import (
 )
 
 // The routes of runs (design.md, Decision 14). A write is allowed to exactly who may publish the playbook's name; a read, to any
-// logged-in account like the other read routes. Nothing here decides anything: the mirror only records and shows.
+// logged-in account like the other read routes. Nothing here decides anything for a `mirror` run: the mirror only records and shows (a `plugin` run takes its marks on the marks route, authority.go).
 
 type runEventsRequest struct {
 	Version int        `json:"version"`
@@ -60,6 +60,8 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i, e := range req.Events {
+		// what the server knows of a line is the server's: a mirrored line is of the tool, on time, with no press record
+		req.Events[i].Origin, req.Events[i].ClientAt, req.Events[i].Late, req.Events[i].Record = OriginMirror, 0, false, ""
 		if why := badEvent(e); why != "" {
 			fail(w, http.StatusBadRequest, "event "+strconv.Itoa(e.Seq)+": "+why)
 			return
@@ -88,6 +90,8 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "conflict", "seq": conflict.Seq, "next": conflict.Next})
 	case errors.Is(err, ErrRunOther):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "other-playbook"})
+	case errors.Is(err, ErrRunPlugin):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "plugin"})
 	case errors.Is(err, ErrRunFull): // the client goes on in a new run
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error(), "reason": "full", "next": next})
 	case errors.Is(err, ErrTooManyRuns):
@@ -95,7 +99,8 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		storeErr(w, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{"run": id, "next": next, "page": runPage(id)})
+		// the answer names the run's authority: a client that sees it knows this plugin can adopt a mirror run
+		writeJSON(w, http.StatusOK, map[string]any{"run": id, "next": next, "page": runPage(id), "authority": AuthorityMirror})
 	}
 }
 
