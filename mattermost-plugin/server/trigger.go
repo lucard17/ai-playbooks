@@ -14,7 +14,7 @@ import (
 // `autorun:` block, the digest of the concept alone (what a standing agreement is of) and whether the version has a current
 // agreement. Everything here is computed by the plugin from its own stored copies; a request carries none of it.
 
-var reHeaderLine = regexp.MustCompile(`^(?:Go|Lock|Approvers):`)
+var reHeaderLine = regexp.MustCompile(`^(?:Go|Lock|Night|Approvers):`)
 
 // verInfo is a version as a request reads it.
 type verInfo struct {
@@ -144,7 +144,7 @@ func skeleton(p *Plan) string {
 	for i, a := range p.Approvers {
 		approvers[i] = a
 	}
-	return pyJSON([]any{[]any{p.Go, p.Lock, approvers}, steps, p.Curator, modes})
+	return pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night}, steps, p.Curator, modes})
 }
 
 // valuesPlan reads a run's plan from the values of its request: the text the concept makes with them, parsed, with the bounds and the

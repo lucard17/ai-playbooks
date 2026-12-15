@@ -349,21 +349,26 @@ def watch(cfg: dict) -> list:
         except ValueError:
             continue
         root = thread_of(name)
-        try:  # the open cards: a reminder is due, a changed plan is said once
-            out.extend((name,) + x for x in plan_cards.remind(cfg, name, p, st, sha, root))
+        owned = plan_runs.authority(name) == "plugin"  # the plugin owns every clock of its run: reminders, the handover, `within`
+        try:  # the open cards: a reminder is due (not for the plugin's run), a changed plan is said once
+            if not owned:
+                out.extend((name,) + x for x in plan_cards.remind(cfg, name, p, st, sha, root))
             out.extend((name,) + x for x in changed_note(cfg, name, text, st, sha, root))
         except Exception as e:
             _log("%s watch: cards failed: %r" % (name, e))
         if not st["current"]:
             continue
         try:  # what an earlier round could not deliver is tried again (notify is idempotent: done_before)
-            out.extend((name,) + tuple(x) for x in notify(cfg, name))
+            if not owned:
+                out.extend((name,) + tuple(x) for x in notify(cfg, name))
         except Exception as e:
             _log("%s watch: handover failed: %r" % (name, e))
         try:  # a person's ready step gets its card
             out.extend((name,) + x for x in order_cards(cfg, name, p, st, sha))
         except Exception as e:
             _log("%s watch: step card failed: %r" % (name, e))
+        if owned:
+            continue
         recs = plan_store.journal(name)
         seen = _notified(recs, sha)
         for s in p["steps"]:

@@ -315,9 +315,9 @@ def run_problems(cfg: dict, src: Optional[dict]) -> List[str]:
 
 
 def skeleton(plan: dict) -> list:
-    """What a value must never change: the headers `Go:`, `Lock:` and `Approvers:`, ids, kinds, who, after, within, confirm, else, the
+    """What a value must never change: the headers `Go:`, `Lock:`, `Night:` and `Approvers:`, ids, kinds, who, after, within, confirm, else, the
     number of steps, the curator."""
-    return [[plan.get("go"), plan.get("lock"), list(plan.get("approvers") or [])],
+    return [[plan.get("go"), plan.get("lock"), list(plan.get("approvers") or []), plan.get("night")],
             [(s["num"], s.get("kind"), s["who"], list(s["after"]), s.get("within"), s.get("confirm"),
               json.dumps(s["if_not"], sort_keys=True), json.dumps(s.get("branch")), s.get("group"))
              for s in plan["steps"]], plan.get("curator"), sorted((plan.get("modes") or {}).items())]

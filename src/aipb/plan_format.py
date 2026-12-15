@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import calendar
 import hashlib
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from . import ascii_re as re
@@ -30,6 +32,8 @@ def seconds(text: str) -> Optional[int]:
 # `Go:` and `Lock:` headers and the step keys `not-before:` / `not-after:` (change playbook-plugin-run): text of the plan, so agreed
 # and in the digest. A local run ignores `Go:` and `Lock:`; the plugin reads them.
 GO_VALUES = ("approvers", "none")
+# `Night: go` — the plan allows its go to be asked at night (outside the quiet hours of the plugin); the one value `check` accepts
+NIGHT_VALUES = ("go",)
 LOCK_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 # a time: `[YYYY-MM-DD ]HH:MM[ <zone>]`, the zone `UTC`, `Z`, `+HH:MM`, `-HH:MM` or a name like `Europe/Moscow`
 TIME = re.compile(r"^(?:([0-9]{4})-([0-9]{2})-([0-9]{2})[ ]+)?([0-9]{2}):([0-9]{2})(?:[ ]+(UTC|Z|[+-][0-9]{2}:[0-9]{2}|[A-Za-z_]+(?:/[A-Za-z0-9_+-]+)+))?$")
@@ -58,6 +62,42 @@ def window_empty(not_before: str, not_after: str) -> bool:
     return (b[0], b[1]) <= (a[0], a[1])
 
 
+def _instant(text: str, ref: float) -> Optional[float]:
+    """The moment a time of a plan is, in epoch seconds: a time with a date is that moment; one without is that clock time on the day
+    of `ref` in the time's own zone. A zone is `UTC`, `Z`, an offset or a name; none means UTC. None when the text is not a time or the
+    zone is unknown."""
+    t = time_of(text)
+    if t is None:
+        return None
+    date, hhmm, zone = t
+    try:
+        if zone in ("", "UTC", "Z"):
+            tz = timezone.utc
+        elif zone[0] in "+-":
+            sign = -1 if zone[0] == "-" else 1
+            tz = timezone(sign * timedelta(hours=int(zone[1:3]), minutes=int(zone[4:6])))
+        else:
+            tz = ZoneInfo(zone)
+        day = datetime.strptime(date, "%Y-%m-%d").date() if date else datetime.fromtimestamp(ref, tz).date()
+        return datetime(day.year, day.month, day.day, int(hhmm[:2]), int(hhmm[3:]), tzinfo=tz).timestamp()
+    except (ValueError, KeyError, OSError, OverflowError, ZoneInfoNotFoundError):
+        return None
+
+
+def window_state(not_before: str, not_after: str, now: float, ref: Optional[float] = None) -> str:
+    """Where `now` is against the window of a step: `before` (not yet `not-before`), `after` (`not-after` is not later than now: the step
+    is not started any more) or `open`. A time with no date is on the day of `ref` (the day of the go; now when none), read in the time's
+    zone. A bound that does not read as a time is not judged. The Go side runs the same cases (tests/vectors/window.json "states")."""
+    ref = now if ref is None else ref
+    lo = _instant(not_before, ref) if not_before else None
+    hi = _instant(not_after, ref) if not_after else None
+    if lo is not None and now < lo:
+        return "before"
+    if hi is not None and now >= hi:
+        return "after"
+    return "open"
+
+
 def go_of(plan: dict) -> str:
     """The `Go:` of a plan: `approvers` unless the header says `none`."""
     return plan.get("go") or "approvers"
@@ -67,6 +107,8 @@ def header_problems(plan: dict) -> List[str]:
     out: List[str] = []
     if "go" in plan and plan["go"] not in GO_VALUES:
         out.append("Go: %r — use approvers or none" % plan["go"])
+    if "night" in plan and plan["night"] not in NIGHT_VALUES:
+        out.append("Night: %r — use go" % plan["night"])
     if "lock" in plan and not LOCK_NAME.match(plan["lock"]):
         out.append("Lock: %r — a name of a-z, 0-9 and dashes, at most 64 characters, not starting with a dash" % plan["lock"])
     return out
@@ -114,7 +156,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     "done", "if_not": {"kind", "n", "text"}}."""
     errors: List[str] = []
     lines = (text or "").splitlines()
-    title = goal = curator = go = lock = ""
+    title = goal = curator = go = lock = night = ""
     approvers: List[str] = []
     modes: Dict[str, str] = {}
     for l in lines:
@@ -133,6 +175,9 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         m = re.match(r"^Lock:\s*(.+?)\s*$", l)
         if m and not lock:
             lock = m.group(1)
+        m = re.match(r"^Night:\s*(.+?)\s*$", l)
+        if m and not night:
+            night = m.group(1)
         m = re.match(r"^Curator:\s*(\S+)\s*$", l)
         if m and not curator:
             curator = m.group(1)
@@ -155,7 +200,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes,
                 "format": "blocks", "steps": body["steps"], "noreturn": body["noreturn"],
                 "proposal": plan_blocks.proposal_problems(text)}
-        for k, v in (("go", go), ("lock", lock)):
+        for k, v in (("go", go), ("lock", lock), ("night", night)):
             if v:
                 plan[k] = v  # absent when the header is: the Go parser's vectors of older plans stay as they were
         bare = plan_blocks.bare_name_problems(text, plan)
@@ -210,7 +255,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     if errors:
         return None, errors
     plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes, "steps": steps}
-    for k, v in (("go", go), ("lock", lock)):
+    for k, v in (("go", go), ("lock", lock), ("night", night)):
         if v:
             plan[k] = v
     return plan, []

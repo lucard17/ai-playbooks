@@ -23,6 +23,8 @@ type Plan struct {
 	Approvers            []string
 	// Go and Lock are the headers `Go:` and `Lock:` as written ("" when the plan has none); GoOf reads the default.
 	Go, Lock string
+	// Night is the header `Night:` as written (`go` lets the go card of a request inside the quiet hours be ordered at once); "" when none.
+	Night    string
 	Modes    map[string]string
 	Blocks   bool
 	Steps    []Step
@@ -50,6 +52,9 @@ func (p *Plan) Canon() map[string]any {
 	}
 	if p.Lock != "" {
 		out["lock"] = p.Lock
+	}
+	if p.Night != "" {
+		out["night"] = p.Night
 	}
 	if p.Blocks {
 		nr := make([]any, len(p.Noreturn))
@@ -93,14 +98,15 @@ func pySplitLines(s string) []string {
 }
 
 var (
-	reActors   = regexp.MustCompile(`^Actors:\s*(.+?)\s*$`)
-	reCurator  = regexp.MustCompile(`^Curator:\s*(\S+)\s*$`)
-	reGoHead   = regexp.MustCompile(`^Go:\s*(.+?)\s*$`)
-	reLockHead = regexp.MustCompile(`^Lock:\s*(.+?)\s*$`)
-	reTitle    = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
-	reGoal     = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
-	reApprover = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
-	reIfNot    = regexp.MustCompile(`(?i)^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$`)
+	reActors    = regexp.MustCompile(`^Actors:\s*(.+?)\s*$`)
+	reCurator   = regexp.MustCompile(`^Curator:\s*(\S+)\s*$`)
+	reGoHead    = regexp.MustCompile(`^Go:\s*(.+?)\s*$`)
+	reLockHead  = regexp.MustCompile(`^Lock:\s*(.+?)\s*$`)
+	reNightHead = regexp.MustCompile(`^Night:\s*(.+?)\s*$`)
+	reTitle     = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
+	reGoal      = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
+	reApprover  = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
+	reIfNot     = regexp.MustCompile(`(?i)^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$`)
 
 	planColumns = []string{"#", "Step", "Who", "After", "Done when", "If not"}
 )
@@ -173,6 +179,9 @@ func ParsePlan(text string) (*Plan, []string) {
 		}
 		if m := reLockHead.FindStringSubmatch(l); m != nil && p.Lock == "" {
 			p.Lock = m[1]
+		}
+		if m := reNightHead.FindStringSubmatch(l); m != nil && p.Night == "" {
+			p.Night = m[1]
 		}
 		if m := reCurator.FindStringSubmatch(l); m != nil && p.Curator == "" {
 			p.Curator = m[1]

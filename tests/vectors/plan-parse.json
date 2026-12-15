@@ -2490,5 +2490,131 @@
   "fingerprints": {
    "1": "0c49da98e338d191f9d21455e9bc2552ed724ee8e3420dfe52f70bd50d16fcc6"
   }
+ },
+ {
+  "name": "blocks-night-header",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\nNight: go\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 16,
+     "group": "",
+     "say": "Roll the release",
+     "what": "0100-roll",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [],
+   "go": "none",
+   "lock": "prod-tier",
+   "night": "go"
+  },
+  "fingerprints": {
+   "0100-roll": "e6beb5a3ff260733893f0860a4eaee7e1c6c6e42cbb9c45f74db92b31b0158ea"
+  }
+ },
+ {
+  "name": "blocks-night-first-line-stands",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nNight: go\nNight: never\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 16,
+     "group": "",
+     "say": "Roll the release",
+     "what": "0100-roll",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [],
+   "go": "none",
+   "night": "go"
+  },
+  "fingerprints": {
+   "0100-roll": "e6beb5a3ff260733893f0860a4eaee7e1c6c6e42cbb9c45f74db92b31b0158ea"
+  }
+ },
+ {
+  "name": "table-night-header",
+  "text": "# Plan: t\nGo: none\nLock: prod\nNight: go\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "approvers": [],
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ],
+   "go": "none",
+   "lock": "prod",
+   "night": "go"
+  },
+  "fingerprints": {
+   "1": "0c49da98e338d191f9d21455e9bc2552ed724ee8e3420dfe52f70bd50d16fcc6"
+  }
  }
 ]
