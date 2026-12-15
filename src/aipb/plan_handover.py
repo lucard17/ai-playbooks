@@ -100,7 +100,7 @@ def ensure_thread(cfg: dict, name: str) -> str:
     # the form ai-most accepts: the first line short, the goal a field, every step its own list item, nothing over a paragraph
     head = tr(cfg, "thread.head", name, plan_cards.say(p["title"], 90), plan.origin(st, cfg), plan_cards.say(p["goal"], 300), "\n".join(
         step_line(s) for s in p["steps"]))
-    out = bridge.post(cfg, head, new_thread=True)
+    out = bridge.post(cfg, head, new_thread=True, channel=bridge.channel_name(p.get("channel")))
     if out is None:
         return ""
     ids = re.findall(r"\b[a-z0-9]{26}\b", out.stdout or "")

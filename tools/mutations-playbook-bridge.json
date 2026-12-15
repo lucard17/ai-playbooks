@@ -256,5 +256,17 @@
   "old": "    if p is None or p.returncode != 2:\n        return None\n    m = _ONLY_BY",
   "new": "    if p is None:\n        return None\n    m = _ONLY_BY",
   "why": "the pressers text under another exit code is parsed as the refusal"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "ch = (channel_name(channel) or plan_channel(cfg)) if new_thread",
+  "new": "ch = (plan_channel(cfg) or channel_name(channel)) if new_thread",
+  "why": "the default channel wins over the plan's own"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "new_thread=True, channel=bridge.channel_name(p.get(\"channel\")))",
+  "new": "new_thread=True)",
+  "why": "a new thread ignores the plan's channel"
  }
 ]

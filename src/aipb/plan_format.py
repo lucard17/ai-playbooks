@@ -3,6 +3,7 @@
   # Plan: <title>
   Goal: <one sentence>
   Approvers: <login>, <login>        optional: who may agree to the playbook (default: playbook.people)
+  Channel: <channel>                 optional: the chat channel where the plan's thread opens (default: playbook.channel)
   | # | Step | Who | After | Done when | If not |
   |---|------|-----|-------|-----------|--------|
   | 1 | …    | <actor> | <n, n> | <checkable> | fix <N> | rollback | stop [: text] |
@@ -51,7 +52,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     "done", "if_not": {"kind", "n", "text"}}."""
     errors: List[str] = []
     lines = (text or "").splitlines()
-    title = goal = curator = ""
+    title = goal = curator = channel = ""
     approvers: List[str] = []
     modes: Dict[str, str] = {}
     for l in lines:
@@ -67,6 +68,9 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         m = re.match(r"^Curator:\s*(\S+)\s*$", l)
         if m and not curator:
             curator = m.group(1)
+        m = re.match(r"^Channel:\s*(.+?)\s*$", l)
+        if m and not channel:
+            channel = m.group(1)
         m = re.match(r"^#\s+Plan:\s*(.+?)\s*$", l)
         if m and not title:
             title = m.group(1)
@@ -89,6 +93,8 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         bare = plan_blocks.bare_name_problems(text, plan)
         if bare:
             plan["bare"] = bare  # absent when there is none — the Go parser's vectors stay as they were
+        if channel:
+            plan["channel"] = channel  # absent when the plan names none, like "bare"
         return plan, []
     head = None
     for i, l in enumerate(lines):
@@ -137,7 +143,10 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         errors.append("the step table has no steps")
     if errors:
         return None, errors
-    return {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes, "steps": steps}, []
+    plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes, "steps": steps}
+    if channel:
+        plan["channel"] = channel
+    return plan, []
 
 
 def _cycle(steps: List[dict]) -> Optional[List[int]]:
@@ -174,7 +183,22 @@ def performers(who: str) -> List[str]:
     return [re.strip(x) for x in (who or "").split(",")] if "," in (who or "") else [who or ""]
 
 
-def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterable[str]) -> List[str]:
+def channel_problems(value: Optional[str], allowed: Optional[Iterable[str]] = None) -> List[str]:
+    """`Channel:` — the form of a chat channel name, and (when `playbook.channels` lists them) one of the allowed ones."""
+    if value is None:
+        return []
+    from . import bridge
+    name = bridge.channel_name(value)
+    if not name:
+        return ["Channel: %r is not a channel name — use letters, digits, - and _, optionally after ~ (for example ~ops)" % value]
+    names = [bridge.channel_name(x) for x in allowed or [] if isinstance(x, str)]
+    if allowed is not None and names and name not in names:
+        return ["Channel: %s is not in playbook.channels — the allowed ones: %s" % (name, ", ".join(sorted(set(x for x in names if x))))]
+    return []
+
+
+def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterable[str],
+          channels: Optional[Iterable[str]] = None) -> List[str]:
     """Problems that keep the plan from being agreed (plan spec: "A plan is checked before it can be agreed")."""
     if isinstance(known, (list, tuple)) or not hasattr(known, "__contains__"):
         known = set(known)  # anything with `in` (the CLI's lazy `Known`) is used as it is
@@ -229,6 +253,7 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
             out.append("Approvers: %s is not in playbook.people — only a listed person can be an approver" % a)
     if plan.get("curator") and plan["curator"] not in known:
         out.append("unknown curator %r — not a session or role" % plan["curator"])
+    out += channel_problems(plan.get("channel"), channels)
     cyc = _cycle(plan["steps"])
     if cyc:
         out.append("After makes a cycle: " + " → ".join(str(x) for x in cyc))

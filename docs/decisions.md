@@ -231,3 +231,12 @@ Decided, the command: `aipb playbook set-value <name> NAME=value …`, all or no
 The agreement is the existing `/playbook agree` and `aipb playbook ask`, which agree whatever is pending, and the card says "values changed: NAME old→new".
 A step started and not done whose text the change reaches blocks it (`set-value`, the agreement and the card): stop it first.
 Not done: a shared playbook (its agreement is one record of the server), the plugin, and a way to add a value without a merge request.
+
+## D30. A plan chooses the channel of its thread — 2026-12-15
+
+A header line `Channel: <channel>` names the channel where the thread of the plan opens, in both formats, read like `Curator:` (the first line wins); the form is that of `playbook.channel`, normalised by one function (`bridge.channel_name`).
+Without the line `playbook.channel` stays the default, and the refusal of a channel falls back to the direct message as before.
+`playbook.channels` is an allowlist for `check`; ai-most cannot list channels, so the tool does not ask it, and with no list only the form is checked.
+The line is part of the plan text and so of the agreement; the parsers keep the key `channel` out of the plan when it is absent, so the vectors of the plans without it did not change, and the Go parser reads the same line.
+The autorun skeleton does not guard `Channel:`: a value may choose it, and the allowlist is the bound.
+Tests: `tests/test_plan_channel.py`, the vectors `table-channel`, `blocks-channel`, `table-channel-first-wins`.

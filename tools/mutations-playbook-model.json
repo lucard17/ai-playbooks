@@ -424,5 +424,23 @@
   "old": "NUMBERED = re.compile(r\"^[0-9]{4}(?:\\.[0-9]{4})*-[a-z][a-z0-9-]*$\")",
   "new": "NUMBERED = re.compile(r\"^[0-9]{4}-[a-z][a-z0-9-]*$\")",
   "why": "check refuses a nested id"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "if m and not channel:",
+  "new": "if m:",
+  "why": "the last Channel line wins instead of the first"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "if allowed is not None and names and name not in names:",
+  "new": "if False:",
+  "why": "a channel outside playbook.channels passes check"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if not name:\n        return [\"Channel:",
+  "new": "    if False:\n        return [\"Channel:",
+  "why": "a malformed channel passes check"
  }
 ]

@@ -255,6 +255,12 @@ def verify(name: str) -> int:
     return 1
 
 
+def channels(cfg: dict) -> Optional[list]:
+    """`playbook.channels` — the channels a plan may name in `Channel:`; None — no list, only the form is checked."""
+    v = (cfg.get("playbook") or {}).get("channels")
+    return v if isinstance(v, list) and v else None
+
+
 def session_actors(cfg: dict, plan: dict) -> set:
     """The sessions a playbook hands work to: every performer that is not a person, and the curator."""
     out = {x for s in plan["steps"] for x in plan_format.performers(s["who"]) if x and x not in people(cfg)}
@@ -272,7 +278,7 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     words = (cfg.get("playbook") or {}).get("check_words") or []
     known = known or known_actors(cfg)
     known._ask(session_actors(cfg, plan))  # one question to ai-most for all of them
-    out = plan_format.check(plan, known, people(cfg), words)
+    out = plan_format.check(plan, known, people(cfg), words, channels(cfg))
     from . import plan_share
     if plan_share.is_shared(name):  # who may press is the server's answer (the line, else the name's owner), not this machine's list
         out = [x for x in out if not x.startswith("Approvers:")]
@@ -360,6 +366,8 @@ def show(name: str, full: bool = False) -> int:
             print("%-8s %s  sha256 %s" % (k, src[k], shas[k] or "MISSING"))
     print("playbook %s — %s" % (name, plan["title"]))
     print("Goal: " + plan["goal"])
+    if plan.get("channel"):
+        print("Channel: " + plan["channel"])
     print(_agreement_line(st))
     from . import plan_values
     changed_values = plan_values.since_agreed(name, st)
@@ -799,7 +807,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             plan["source_problems"] = src_problems
             cfg = config.load()
             actors = {x for s in plan["steps"] for x in plan_format.performers(s["who"])} | ({plan["curator"]} if plan.get("curator") else set())
-            problems = plan_format.check(plan, actors, people(cfg), (cfg.get("playbook") or {}).get("check_words") or [])
+            problems = plan_format.check(plan, actors, people(cfg), (cfg.get("playbook") or {}).get("check_words") or [], channels(cfg))
             from . import plan_autorun
             problems += plan_autorun.run_problems(cfg, src)
     else:

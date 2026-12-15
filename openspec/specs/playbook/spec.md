@@ -25,7 +25,7 @@ Goal: <one sentence: what is true when the plan is done>
 ```
 
 - `#` — a step number, unique; `After` — numbers of steps that must be done first (empty — none); the order is the graph of `After`, steps without a path between them may run in parallel.
-- Optional header lines (part of the agreed content): `Curator: <session>` — the plan's curator; `Actors: <name>=cli|chat|auto, …` — the inbox mode of an actor while its step runs (the ai-most bridge).
+- Optional header lines (part of the agreed content): `Curator: <session>` — the plan's curator; `Channel: <channel>` — the chat channel where the plan's thread opens; `Actors: <name>=cli|chat|auto, …` — the inbox mode of an actor while its step runs (the ai-most bridge).
 - Optional columns after the six, in any order: `Within` (`30m`, `2h`, `1d` — how long the step may run; default `playbook.step_within`, 4h) and `Confirm` (`yes` — the step needs the person's go at its start).
 - `If not` — `fix <N>` (the actor fixes and checks again, at most N rounds, then stop), `rollback` (the actor undoes this step, then stop), `stop`; optional text after `:`.
 - Text before the table other than the title and `Goal:` is free (notes); it is part of the agreed content.
@@ -267,6 +267,24 @@ The curator neither agrees, nor starts or marks steps.
 - **WHEN** a curated plan's step 1 is done with proof `ci/7`
 - **THEN** the curator gets "plan delivery: step 1 done by builder: ci/7"
 NEW
+
+### Requirement: A plan chooses the channel of its thread
+A plan MAY carry a header line `Channel: <channel>` (a channel name, letters, digits, `-` and `_`, optionally after `~`, in any case); the line is part of the agreed content, so a change of it withdraws the agreement.
+A new thread of the plan SHALL open in that channel; without the line it opens in `playbook.channel`, and with neither in the bot's direct message with the person.
+A channel that refuses the thread SHALL not lose it: the thread opens in the direct message, as for `playbook.channel`.
+A thread bound with `aipb playbook thread` SHALL win over any channel (no thread is created).
+`check` SHALL refuse a value that is not a channel name and, when the configuration lists `playbook.channels`, a channel outside the list (naming the allowed ones); with no list only the form is checked.
+`Channel: ${NAME}` in a concept takes its value like any placeholder; `show` prints the channel.
+
+#### Scenario: the plan names a channel
+- **WHEN** a plan with `Channel: ~Deploy` is agreed and `playbook.channel` is `playbooks`
+- **THEN** its thread opens in `deploy`, and a plan without the line opens in `playbooks`
+
+#### Scenario: a channel outside the list
+- **WHEN** `playbook.channels` is `["ops", "deploy"]` and the plan says `Channel: other`
+- **THEN** `check` fails with "Channel: other is not in playbook.channels — the allowed ones: deploy, ops"
+
+Test: `tests/test_plan_channel.py`, `tests/test_vectors.py` (PlanParse)
 
 ### Requirement: A step that runs too long is noticed
 `aipb playbook watch` (one pass, for a timer) SHALL tell, once per run of a step, the curator — else the person — about every ▶ step running longer than its `Within` (else `playbook.step_within`).
