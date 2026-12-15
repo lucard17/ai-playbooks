@@ -90,7 +90,7 @@ func pySplitLines(s string) []string {
 var (
 	reActors   = regexp.MustCompile(`^Actors:\s*(.+?)\s*$`)
 	reCurator  = regexp.MustCompile(`^Curator:\s*(\S+)\s*$`)
-	reChannel  = regexp.MustCompile(`^Channel:\s*(.+?)\s*$`)
+	reChannel  = regexp.MustCompile(`^Channel:[ \t]*(\S.*?)\s*$`)
 	reTitle    = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
 	reGoal     = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
 	reApprover = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)

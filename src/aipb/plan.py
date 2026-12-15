@@ -255,10 +255,9 @@ def verify(name: str) -> int:
     return 1
 
 
-def channels(cfg: dict) -> Optional[list]:
-    """`playbook.channels` — the channels a plan may name in `Channel:`; None — no list, only the form is checked."""
-    v = (cfg.get("playbook") or {}).get("channels")
-    return v if isinstance(v, list) and v else None
+def channels(cfg: dict) -> object:
+    """`playbook.channels` as configured (None — absent): the channels a plan may name in `Channel:`; `check` judges it."""
+    return (cfg.get("playbook") or {}).get("channels")
 
 
 def session_actors(cfg: dict, plan: dict) -> set:
@@ -367,7 +366,7 @@ def show(name: str, full: bool = False) -> int:
     print("playbook %s — %s" % (name, plan["title"]))
     print("Goal: " + plan["goal"])
     if plan.get("channel"):
-        print("Channel: " + plan["channel"])
+        print("Channel: " + (bridge.channel_name(plan["channel"]) or plan["channel"]))
     print(_agreement_line(st))
     from . import plan_values
     changed_values = plan_values.since_agreed(name, st)

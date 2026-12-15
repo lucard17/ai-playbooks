@@ -30,6 +30,19 @@ class Header(Isolated):
         text = EXAMPLE.replace("Goal:", "Channel:\nChannel: first\nChannel: second\nGoal:", 1)
         self.assertEqual(parse(text)["channel"], "first")
 
+    def test_a_line_of_spaces_is_no_line(self):
+        for blank in ("Channel:   ", "Channel:\t ", "Channel: "):
+            text = EXAMPLE.replace("Goal:", "%s\nChannel: real\nGoal:" % blank, 1)
+            self.assertEqual(parse(text)["channel"], "real", repr(blank))
+        self.assertNotIn("channel", parse(EXAMPLE.replace("Goal:", "Channel:   \nGoal:", 1)))
+
+    def test_a_list_that_is_not_a_list_of_channels_is_a_check_error(self):
+        for bad in ("deploy", {"a": 1}, ["two words", 5, ""], 7):
+            out = plan_format.check(parse(EXAMPLE), KNOWN, PEOPLE, WORDS, bad)
+            self.assertEqual(len(out), 1, (bad, out))
+            self.assertIn("playbook.channels is not a list of channel names", out[0])
+        self.assertEqual(plan_format.check(parse(EXAMPLE), KNOWN, PEOPLE, WORDS, ["ops", 5]), [])
+
     def test_a_malformed_value_is_a_check_error(self):
         for bad in ("two words", "-lead", "a;b", "~", "~~x", "ops/alerts"):
             plan = parse(EXAMPLE.replace("Goal:", "Channel: %s\nGoal:" % bad, 1))
@@ -108,8 +121,31 @@ class Thread(PlanWorld):
         from aipb import bridge
         with mock.patch.object(bridge, "run", run):
             self.assertEqual(self.open_thread(), "abcdefghijklmnopqrstuvwxyz")
-        self.assertEqual([c[:3] for c in calls if c[0] == "post"], [["post", "--channel", "deploy"], ["post", "--new-thread", calls[1][2]]])
-        self.assertNotIn("--channel", calls[1])
+        posts = [c for c in calls if c[0] == "post"]
+        self.assertEqual(posts[0][:4], ["post", "--channel", "deploy", "--new-thread"])
+        self.assertEqual(posts[1][:2], ["post", "--new-thread"])
+        self.assertNotIn("--channel", posts[1])
+
+    def test_a_channel_outside_the_list_is_replaced_by_the_default_when_the_thread_opens(self):
+        self.config({"playbook": {"channel": "playbooks", "channels": ["ops"]}}, user=True)
+        ps.write("delivery", WITH)
+        self.agree()
+        from unittest import mock
+        import io
+        err = io.StringIO()
+        with mock.patch("sys.stderr", err):
+            self.assertTrue(self.open_thread())
+        self.assertTrue(self.posts()[0].startswith("post --channel playbooks --new-thread "), self.posts())
+        lines = [l for l in err.getvalue().splitlines() if "playbook.channels" in l]
+        self.assertEqual(len(lines), 1, err.getvalue())
+        self.assertIn("Channel: deploy", lines[0])
+
+    def test_a_listed_channel_opens_as_named(self):
+        self.config({"playbook": {"channel": "playbooks", "channels": ["~deploy"]}}, user=True)
+        ps.write("delivery", WITH)
+        self.agree()
+        self.open_thread()
+        self.assertTrue(self.posts()[0].startswith("post --channel deploy --new-thread "), self.posts())
 
     def test_a_bound_thread_wins_over_any_channel(self):
         ps.write("delivery", WITH)
@@ -137,10 +173,18 @@ class Thread(PlanWorld):
         self.assertEqual(rc, 1)
         self.assertIn("Channel: other is not in playbook.channels — the allowed ones: deploy, ops", err)
 
+    def test_check_refuses_a_list_that_is_not_a_list(self):
+        self.config({"playbook": {"channels": "deploy"}}, user=True)
+        self.aimost(known={n: {"inbox": True, "wakes_closed": True} for n in KNOWN})
+        ps.write("delivery", WITH)
+        rc, _, err = pb("check", "delivery")
+        self.assertEqual(rc, 1)
+        self.assertIn("playbook.channels is not a list of channel names", err)
+
     def test_show_prints_the_channel(self):
         self.assertNotIn("Channel:", pb("show", "delivery")[1])
         ps.write("delivery", WITH)
-        self.assertIn("Channel: ~Deploy", pb("show", "delivery")[1])
+        self.assertIn("\nChannel: deploy\n", pb("show", "delivery")[1])  # the normalised name, as the bridge takes it
 
 
 class Values(Isolated):
@@ -158,3 +202,9 @@ class Values(Isolated):
         self.assertIsNotNone(text, hard)
         self.assertIn("\nChannel: ~Deploy\n", text)
         self.assertEqual(parse(text)["channel"], "~Deploy")
+
+    def test_in_a_concept_with_autorun_the_header_may_not_hold_a_value(self):
+        from aipb import plan_autorun
+        out = plan_autorun.position_problems(EXAMPLE.replace("Goal:", "Channel: ${CHANNEL}\nGoal:", 1))
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("${CHANNEL} outside do / ensure / require", out[0])

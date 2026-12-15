@@ -68,7 +68,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         m = re.match(r"^Curator:\s*(\S+)\s*$", l)
         if m and not curator:
             curator = m.group(1)
-        m = re.match(r"^Channel:\s*(.+?)\s*$", l)
+        m = re.match(r"^Channel:[ \t]*(\S.*?)\s*$", l)
         if m and not channel:
             channel = m.group(1)
         m = re.match(r"^#\s+Plan:\s*(.+?)\s*$", l)
@@ -183,22 +183,36 @@ def performers(who: str) -> List[str]:
     return [re.strip(x) for x in (who or "").split(",")] if "," in (who or "") else [who or ""]
 
 
-def channel_problems(value: Optional[str], allowed: Optional[Iterable[str]] = None) -> List[str]:
-    """`Channel:` — the form of a chat channel name, and (when `playbook.channels` lists them) one of the allowed ones."""
-    if value is None:
-        return []
+def allowed_channels(allowed: object) -> Optional[List[str]]:
+    """The normalised names of `playbook.channels`; None — no list (absent or empty), [] — a list that names no channel."""
+    if allowed is None or allowed == []:
+        return None
     from . import bridge
+    if not isinstance(allowed, list):
+        return []
+    return sorted(set(x for x in (bridge.channel_name(v) for v in allowed) if x))
+
+
+def channel_problems(value: Optional[str], allowed: object = None) -> List[str]:
+    """`Channel:` — the form of a chat channel name, and (when `playbook.channels` lists them) one of the allowed ones;
+    a `playbook.channels` that is no list of channel names is a problem of its own."""
+    from . import bridge
+    names = allowed_channels(allowed)
+    out: List[str] = []
+    if names == []:
+        out.append("playbook.channels is not a list of channel names (letters, digits, - and _) — fix the configuration")
+    if value is None:
+        return out
     name = bridge.channel_name(value)
     if not name:
-        return ["Channel: %r is not a channel name — use letters, digits, - and _, optionally after ~ (for example ~ops)" % value]
-    names = [bridge.channel_name(x) for x in allowed or [] if isinstance(x, str)]
-    if allowed is not None and names and name not in names:
-        return ["Channel: %s is not in playbook.channels — the allowed ones: %s" % (name, ", ".join(sorted(set(x for x in names if x))))]
-    return []
+        return out + ["Channel: %r is not a channel name — use letters, digits, - and _, optionally after ~ (for example ~ops)" % value]
+    if names and name not in names:
+        out.append("Channel: %s is not in playbook.channels — the allowed ones: %s" % (name, ", ".join(names)))
+    return out
 
 
 def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterable[str],
-          channels: Optional[Iterable[str]] = None) -> List[str]:
+          channels: object = None) -> List[str]:
     """Problems that keep the plan from being agreed (plan spec: "A plan is checked before it can be agreed")."""
     if isinstance(known, (list, tuple)) or not hasattr(known, "__contains__"):
         known = set(known)  # anything with `in` (the CLI's lazy `Known`) is used as it is

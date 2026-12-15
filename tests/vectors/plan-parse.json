@@ -2579,5 +2579,84 @@
    "2": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
    "3": "5600d423064edead5556d992883641a53fb0be1cef2ab6d063605fd765abbd4e"
   }
+ },
+ {
+  "name": "table-channel-blank-lines-skipped",
+  "text": "# Plan: move the app\nGoal: the app runs on host-b\nChannel:   \nChannel: \t\nChannel: real\nChannel: later\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "errors": [],
+  "plan": {
+   "title": "move the app",
+   "goal": "the app runs on host-b",
+   "curator": "ops-curator",
+   "approvers": [],
+   "modes": {
+    "builder": "chat",
+    "ops": "auto"
+   },
+   "steps": [
+    {
+     "num": 1,
+     "what": "drain host-a",
+     "who": "builder",
+     "after": [],
+     "done": "0 requests in 5m",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    },
+    {
+     "num": 2,
+     "what": "copy `a|b`",
+     "who": "ops",
+     "after": [
+      1
+     ],
+     "done": "`diff -r` is empty",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "retry"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    },
+    {
+     "num": 3,
+     "what": "switch",
+     "who": "ops, builder",
+     "after": [
+      1,
+      2
+     ],
+     "done": "https://example.test/ok",
+     "if_not": {
+      "kind": "rollback",
+      "n": 0,
+      "text": "put it back"
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ],
+   "channel": "real"
+  },
+  "fingerprints": {
+   "1": "ca81e08a16fbf1818470f7390d7dd515e892ae305d906428e571504210620735",
+   "2": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
+   "3": "5600d423064edead5556d992883641a53fb0be1cef2ab6d063605fd765abbd4e"
+  }
  }
 ]
