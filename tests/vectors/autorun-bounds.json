@@ -1,0 +1,608 @@
+{
+ "blocks": [
+  {
+   "name": "the concept of the tests",
+   "text": "# Plan: restart a service\nGoal: the service answers again after a restart\n\nautorun:\n  by:     devops\n  values: HOST in (host-a, host-b); SERVICE in (api, worker); REASON any\n  limit:  2 per 1d\n\n## Proposal\n**Why.** A service that fails its health check is restarted by a bot.\n**What changes.** One restart of one service on one host.\n**What does not change.** Configuration and data.\n**Risks.** A second of downtime.\n**Rollback.** Start the service again.\n\n```plan\nstep 0100-restart\n  who:     builder\n  say:     does the work\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because ${REASON}\n  ensure   `curl -s http://${HOST}/health` returns 200\n  else     stop\n```\n",
+   "block": {
+    "by": [
+     "devops"
+    ],
+    "values": {
+     "HOST": [
+      "in",
+      [
+       "host-a",
+       "host-b"
+      ]
+     ],
+     "SERVICE": [
+      "in",
+      [
+       "api",
+       "worker"
+      ]
+     ],
+     "REASON": [
+      "any",
+      null
+     ]
+    },
+    "limit": [
+     2,
+     86400,
+     "2 per 1d"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "name": "no block",
+   "text": "# Plan: x\nGoal: y\n",
+   "block": null,
+   "errors": []
+  },
+  {
+   "name": "all three kinds",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by:     devops, builder\n  values: HOST in (host-a, host-b); TAG matches /[a-z]+-[0-9]+/; WHY any\n  limit:  3 per 12h\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": {
+    "by": [
+     "devops",
+     "builder"
+    ],
+    "values": {
+     "HOST": [
+      "in",
+      [
+       "host-a",
+       "host-b"
+      ]
+     ],
+     "TAG": [
+      "matches",
+      "[a-z]+-[0-9]+"
+     ],
+     "WHY": [
+      "any",
+      null
+     ]
+    },
+    "limit": [
+     3,
+     43200,
+     "3 per 12h"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "name": "a regex with a semicolon-less slash",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: PATH matches /a\\/b/ ; X any\n  limit: 1 per 5m\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": {
+    "by": [
+     "devops"
+    ],
+    "values": {
+     "PATH": [
+      "matches",
+      "a\\/b"
+     ],
+     "X": [
+      "any",
+      null
+     ]
+    },
+    "limit": [
+     1,
+     300,
+     "1 per 5m"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "name": "a regex with a slash inside up to the last one",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: P matches /a/b/\n  limit: 1 per 5m\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": {
+    "by": [
+     "devops"
+    ],
+    "values": {
+     "P": [
+      "matches",
+      "a/b"
+     ]
+    },
+    "limit": [
+     1,
+     300,
+     "1 per 5m"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "name": "no by",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  values: X any\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun: by: is required — the roles that may start a run"
+   ]
+  },
+  {
+   "name": "bad role",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: dev ops\n  values: X any\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun by: 'dev ops' is not a role name"
+   ]
+  },
+  {
+   "name": "bad limit",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X any\n  limit: lots\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun limit: is required, as '<N> per <period>' — 3 per 1d, 5 per 1h (m, h, d); got 'lots'"
+   ]
+  },
+  {
+   "name": "zero limit",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X any\n  limit: 0 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun limit: is required, as '<N> per <period>' — 3 per 1d, 5 per 1h (m, h, d); got '0 per 1d'"
+   ]
+  },
+  {
+   "name": "limit period zero",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X any\n  limit: 1 per 0d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun limit: is required, as '<N> per <period>' — 3 per 1d, 5 per 1h (m, h, d); got '1 per 0d'"
+   ]
+  },
+  {
+   "name": "no values is allowed",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": {
+    "by": [
+     "devops"
+    ],
+    "values": {},
+    "limit": [
+     1,
+     86400,
+     "1 per 1d"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "name": "a value bounded twice",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X any; X any\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: X is bounded twice"
+   ]
+  },
+  {
+   "name": "unreadable values",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X in host-a\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: cannot read 'X in host-a' — NAME in (a, b) | NAME matches /regex/ | NAME any, separated by ;"
+   ]
+  },
+  {
+   "name": "an empty item",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X in (a, , b)\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: the items of X must be non-empty, of [A-Za-z0-9._:/@=+-] and spaces: 'a, , b'"
+   ]
+  },
+  {
+   "name": "an item outside the alphabet",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X in (a;b)\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: the items of X must be non-empty, of [A-Za-z0-9._:/@=+-] and spaces: 'a;b'"
+   ]
+  },
+  {
+   "name": "a line that is not by values or limit",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  limit: 1 per 1d\n  extra: 1\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun: line 7 is not by:, values: or limit: — extra: 1"
+   ]
+  },
+  {
+   "name": "a key twice",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  by: builder\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun: by: given twice"
+   ]
+  },
+  {
+   "name": "two blocks",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  limit: 1 per 1d\nautorun:\n  by: devops\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun: more than one autorun: block"
+   ]
+  },
+  {
+   "name": "a block inside the plan fence is not a block",
+   "text": "# Plan: x\nGoal: y\n```plan\nautorun:\n  by: devops\n  limit: 1 per 1d\n```\n",
+   "block": null,
+   "errors": []
+  },
+  {
+   "name": "a regex too long",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X matches /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: the regex of X is longer than 200 characters"
+   ]
+  },
+  {
+   "name": "any with a tail",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X anything\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: cannot read 'X anything' — NAME in (a, b) | NAME matches /regex/ | NAME any, separated by ;"
+   ]
+  },
+  {
+   "name": "a lower case name",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: x any\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: cannot read 'x any' — NAME in (a, b) | NAME matches /regex/ | NAME any, separated by ;"
+   ]
+  }
+ ],
+ "values": [
+  {
+   "name": "HOST",
+   "value": "host-a",
+   "bound": [
+    "in",
+    [
+     "host-a",
+     "host-b",
+     "a b"
+    ]
+   ],
+   "reason": "",
+   "secret": false
+  },
+  {
+   "name": "HOST",
+   "value": "host-c",
+   "bound": [
+    "in",
+    [
+     "host-a",
+     "host-b",
+     "a b"
+    ]
+   ],
+   "reason": "out of bounds: HOST=host-c is not in (host-a, host-b, a b)",
+   "secret": false
+  },
+  {
+   "name": "HOST",
+   "value": "a b",
+   "bound": [
+    "in",
+    [
+     "host-a",
+     "host-b",
+     "a b"
+    ]
+   ],
+   "reason": "",
+   "secret": false
+  },
+  {
+   "name": "HOST",
+   "value": "a;b",
+   "bound": [
+    "in",
+    [
+     "host-a",
+     "host-b",
+     "a b"
+    ]
+   ],
+   "reason": "out of bounds: HOST has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-] and spaces",
+   "secret": false
+  },
+  {
+   "name": "HOST",
+   "value": "",
+   "bound": [
+    "in",
+    [
+     "host-a",
+     "host-b",
+     "a b"
+    ]
+   ],
+   "reason": "out of bounds: HOST= is not in (host-a, host-b, a b)",
+   "secret": false
+  },
+  {
+   "name": "HOST",
+   "value": "host-a ",
+   "bound": [
+    "in",
+    [
+     "host-a",
+     "host-b",
+     "a b"
+    ]
+   ],
+   "reason": "out of bounds: HOST=host-a  is not in (host-a, host-b, a b)",
+   "secret": false
+  },
+  {
+   "name": "TAG",
+   "value": "ab-12",
+   "bound": [
+    "matches",
+    "[a-z]+-[0-9]+"
+   ],
+   "reason": "",
+   "secret": false
+  },
+  {
+   "name": "TAG",
+   "value": "ab-12x",
+   "bound": [
+    "matches",
+    "[a-z]+-[0-9]+"
+   ],
+   "reason": "out of bounds: TAG=ab-12x does not match /[a-z]+-[0-9]+/",
+   "secret": false
+  },
+  {
+   "name": "TAG",
+   "value": "AB-12",
+   "bound": [
+    "matches",
+    "[a-z]+-[0-9]+"
+   ],
+   "reason": "out of bounds: TAG=AB-12 does not match /[a-z]+-[0-9]+/",
+   "secret": false
+  },
+  {
+   "name": "TAG",
+   "value": "a b",
+   "bound": [
+    "matches",
+    "[a-z]+-[0-9]+"
+   ],
+   "reason": "out of bounds: TAG has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-] (a space only in an explicit in (…) list)",
+   "secret": false
+  },
+  {
+   "name": "TAG",
+   "value": "ab-1;",
+   "bound": [
+    "matches",
+    "[a-z]+-[0-9]+"
+   ],
+   "reason": "out of bounds: TAG has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-] (a space only in an explicit in (…) list)",
+   "secret": false
+  },
+  {
+   "name": "ALT",
+   "value": "bc",
+   "bound": [
+    "matches",
+    "a|bc"
+   ],
+   "reason": "",
+   "secret": false
+  },
+  {
+   "name": "ALT",
+   "value": "abc",
+   "bound": [
+    "matches",
+    "a|bc"
+   ],
+   "reason": "out of bounds: ALT=abc does not match /a|bc/",
+   "secret": false
+  },
+  {
+   "name": "ALT",
+   "value": "a",
+   "bound": [
+    "matches",
+    "a|bc"
+   ],
+   "reason": "",
+   "secret": false
+  },
+  {
+   "name": "WHY",
+   "value": "anything goes",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "out of bounds: WHY has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-] (a space only in an explicit in (…) list)",
+   "secret": false
+  },
+  {
+   "name": "WHY",
+   "value": "x",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "",
+   "secret": false
+  },
+  {
+   "name": "WHY",
+   "value": "a-b_c",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "",
+   "secret": false
+  },
+  {
+   "name": "WHY",
+   "value": "x --force",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "out of bounds: WHY has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-] (a space only in an explicit in (…) list)",
+   "secret": false
+  },
+  {
+   "name": "WHY",
+   "value": "a`b",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "out of bounds: WHY has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-] (a space only in an explicit in (…) list)",
+   "secret": false
+  },
+  {
+   "name": "WHY",
+   "value": "a\nb",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "out of bounds: WHY has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-] (a space only in an explicit in (…) list)",
+   "secret": false
+  },
+  {
+   "name": "WHY",
+   "value": "$x",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "out of bounds: WHY has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-] (a space only in an explicit in (…) list)",
+   "secret": false
+  },
+  {
+   "name": "DEPLOY_TOKEN",
+   "value": "host-z",
+   "bound": [
+    "in",
+    [
+     "host-a",
+     "host-b",
+     "a b"
+    ]
+   ],
+   "reason": "out of bounds: DEPLOY_TOKEN is outside its bound (the value is not shown)",
+   "secret": true
+  },
+  {
+   "name": "API_KEY",
+   "value": "a b",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "out of bounds: API_KEY is outside its bound (the value is not shown)",
+   "secret": true
+  },
+  {
+   "name": "SECRETARY",
+   "value": "x;",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "out of bounds: SECRETARY is outside its bound (the value is not shown)",
+   "secret": true
+  },
+  {
+   "name": "PASSWORD",
+   "value": "zz",
+   "bound": [
+    "in",
+    [
+     "host-a",
+     "host-b",
+     "a b"
+    ]
+   ],
+   "reason": "out of bounds: PASSWORD is outside its bound (the value is not shown)",
+   "secret": true
+  },
+  {
+   "name": "X",
+   "value": "x",
+   "bound": [
+    "in",
+    [
+     "x"
+    ]
+   ],
+   "reason": "",
+   "secret": false
+  },
+  {
+   "name": "X",
+   "value": "y",
+   "bound": [
+    "in",
+    [
+     "x"
+    ]
+   ],
+   "reason": "out of bounds: X=y is not in (x)",
+   "secret": false
+  },
+  {
+   "name": "WHY",
+   "value": "é",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "out of bounds: WHY has characters outside the safe alphabet [A-Za-z0-9._:/@,=+-] (a space only in an explicit in (…) list)",
+   "secret": false
+  },
+  {
+   "name": "WHY",
+   "value": "a,b",
+   "bound": [
+    "any",
+    null
+   ],
+   "reason": "",
+   "secret": false
+  },
+  {
+   "name": "HOST",
+   "value": "a,b",
+   "bound": [
+    "in",
+    [
+     "host-a",
+     "host-b",
+     "a b"
+    ]
+   ],
+   "reason": "out of bounds: HOST=a,b is not in (host-a, host-b, a b)",
+   "secret": false
+  }
+ ]
+}

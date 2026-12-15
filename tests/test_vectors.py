@@ -148,5 +148,30 @@ class PlanParse(unittest.TestCase):
         self.assertEqual(by["blocks-say-twice"]["errors"], ["line 16: say given twice"])
 
 
+class AutorunBounds(unittest.TestCase):
+    """tests/vectors/autorun-bounds.json: the `autorun:` block a concept holds and the verdict on a value — the plugin's Go code
+    reads the same cases (mattermost-plugin/server/autorun_test.go), so a request is bounded as the local `new --case` is."""
+
+    def test_vectors(self):
+        from aipb import plan_autorun
+        with open(os.path.join(ROOT, "tests", "vectors", "autorun-bounds.json"), encoding="utf-8") as f:
+            v = json.load(f)
+        self.assertGreaterEqual(len(v["blocks"]), 15)
+        self.assertTrue(any(b["block"] is None and b["errors"] for b in v["blocks"]) and any(b["block"] for b in v["blocks"]))
+        for b in v["blocks"]:
+            block, errors = plan_autorun.parse_block(b["text"])
+            self.assertEqual(errors, b["errors"], b["name"])
+            if b["block"] is None:
+                self.assertIsNone(block, b["name"])
+                continue
+            self.assertEqual({"by": block["by"], "values": {k: list(x) for k, x in block["values"].items()},
+                              "limit": list(block["limit"])}, b["block"], b["name"])
+        self.assertGreaterEqual(len(v["values"]), 20)
+        for x in v["values"]:
+            bound = (x["bound"][0], x["bound"][1])
+            self.assertEqual(plan_autorun.check_value(x["name"], x["value"], bound), x["reason"], x)
+            self.assertEqual(plan_autorun.secret(x["name"]), x["secret"], x)
+
+
 if __name__ == "__main__":
     unittest.main()
