@@ -31,7 +31,7 @@ stateDiagram-v2
   queued --> running: the lock is free and the agreement is still current
   queued --> requested: the lock is free but the agreement is no longer current
   requested --> lapsed: nobody pressed in time (never from queued)
-  requested --> declined: an approver pressed no
+  requested --> declined: an approver pressed no, or a new version leaves the run's values outside its bounds
   running --> stood: no one can take a ready step
   stood --> running: any mark
   running --> finished: the last step is done
@@ -158,7 +158,7 @@ Numbers continue those of `playbook-mattermost`.
 | Act | Who | Why it is allowed |
 |---|---|---|
 | request (Start button) | an account on the playbook's `Approvers:` that is a person | it only creates `requested`; with `Go: approvers` nothing starts without a press |
-| request (autorun) | the bot of a role listed in the concept's `by:` | the standing agreement (`playbook-autorun`); the plugin knows the role from the bot account, a stronger check than the process tree |
+| request (autorun) | the bot of a role listed in the concept's `by:` | the standing agreement (`playbook-autorun`); the plugin knows the role from the bot account (its login is the role name, and the bot must belong to the person who owns the playbook), a stronger check than the process tree |
 | request (event, later) | the plugin itself, for a concept whose `by:` lists `event` | Decision 18, last paragraph |
 | go | a person on `Approvers:` and `Confirmers`, by a press on the card | Decision 7 |
 | ping | an approver, the account that requested the run, an actor of the run, the curator | it posts a mention; it decides nothing |

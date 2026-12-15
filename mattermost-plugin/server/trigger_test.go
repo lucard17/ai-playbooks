@@ -281,7 +281,7 @@ func TestRequestARoleRequestsARollout(t *testing.T) {
 		t.Fatalf("the card is for the approvers, in the run's thread: %+v", o)
 	}
 	line := o.Spec["commands"].([]string)[0]
-	if line != goLine(run.ID, "roll", 1, e.digest, valuesHash(okValues)) || !strings.Contains(o.Spec["do"].(string), run.ID) {
+	if line != goLine(run.ID, "roll", 1, e.digest, okValues) || !strings.Contains(o.Spec["do"].(string), run.ID) {
 		t.Fatalf("the card names the run, the version, the digest and the values: %v", o.Spec)
 	}
 	// the page of the run reads it as requested, not as running
@@ -667,6 +667,15 @@ func TestGoAtMostThreeFreshCardsThenTheRequesterIsToldByDirectMessage(t *testing
 	if len(e.cards.order) != 1+maxFreshGoCards {
 		t.Fatalf("cards: %d", len(e.cards.order))
 	}
+	inThread := 0
+	for _, p := range e.srv.sent {
+		if p.RootId == e.run(id).Thread && strings.Contains(p.Message, "That press was not taken") {
+			inThread++
+		}
+	}
+	if inThread != maxFreshGoCards {
+		t.Fatalf("a refusal past the limit posts nothing into the thread: %d answers there", inThread)
+	}
 	dm := false
 	for _, p := range e.srv.sent {
 		dm = dm || strings.HasPrefix(p.ChannelId, "dm-pbot-") && strings.Contains(p.Message, "No more cards")
@@ -731,7 +740,7 @@ func TestGoTheAgreementMovedTheCardIsStaleAndNothingStarted(t *testing.T) {
 	if r.Phase != PhaseRequested || r.Version != 2 || r.GoCard == "" || r.GoCard == first {
 		t.Fatalf("stale, re-pinned, a fresh card for version 2: %+v", r)
 	}
-	if len(e.cards.closed) == 0 || e.cards.closed[0] != first || !e.said("is stale") {
+	if len(e.cards.closed) == 0 || e.cards.closed[0] != first || !e.said("was not started: version 2") {
 		t.Fatalf("the old card is closed as stale: %v", e.cards.closed)
 	}
 	_, o := e.lastCard()
@@ -1297,7 +1306,7 @@ func TestGoACardAnotherBotAskedForIsNotTheGoCardEvenWhenTheRunNamesIt(t *testing
 	goodConcept(e, "")
 	id := e.requested("bot-alice", okValues)
 	run := e.run(id)
-	line := goLine(id, "roll", 1, run.Digest, valuesHash(run.Values))
+	line := goLine(id, "roll", 1, run.Digest, run.Values)
 	forged := e.card(cardOpts{requester: "bot-alice", block: line, text: e.headed("bot-alice", nil, "🛡 **Confirm: "+goDo(id, "roll", 1)+"**\n\n**Commands:**\n```\n"+line+"\n```")})
 	if _, _, err := e.p.store.Transit(id, "", 1, func(ctx TransitCtx) (Transition, error) {
 		next := ctx.Run
@@ -1340,9 +1349,8 @@ func TestLockAPressWhileTheLockIsFreeButARunWaitsQueuesBehindIt(t *testing.T) {
 	if e.run(c).Phase != PhaseQueued {
 		t.Fatalf("c asked later than b and must not pass it: %s", e.run(c).Phase)
 	}
-	e.p.promote("prod")
-	if e.run(b).Phase != PhaseRunning || e.run(c).Phase != PhaseQueued {
-		t.Fatalf("b %s c %s", e.run(b).Phase, e.run(c).Phase)
+	if e.run(b).Phase != PhaseRunning {
+		t.Fatalf("the press that queued c advanced the queue: b %s", e.run(b).Phase)
 	}
 }
 
@@ -1363,5 +1371,93 @@ func TestStandingAPersonsRunThatWaitedForItGetsItsCardWhenItIsGiven(t *testing.T
 	}
 	if r := e.run(id); r.GoCard == "" || len(e.cards.order) != 1 {
 		t.Fatalf("the standing agreement is given: the run asks for its go: %+v", r)
+	}
+}
+
+func TestGoTheCardShowsTheValuesInClearAndASecretMasked(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(rollConcept, "TAG matches /v[0-9]+/", "TAG matches /v[0-9]+/; API_TOKEN matches /[a-z0-9]+/", 1)
+	concept = strings.Replace(concept, "roll ${TAG} on ${HOST}", "roll ${TAG} on ${HOST} with ${API_TOKEN}", 1)
+	e.shareConceptText(fmt.Sprintf(concept, "", ""), "HOST=host-a\nTAG=v1\nAPI_TOKEN=abc\n")
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatal(w.Body.String())
+	}
+	e.requested("bot-alice", map[string]string{"HOST": "host-a", "TAG": "v2", "API_TOKEN": "s3cr3t"})
+	_, o := e.lastCard()
+	line := o.Spec["commands"].([]string)[0]
+	if !strings.HasSuffix(line, "{API_TOKEN=(secret), HOST=host-a, TAG=v2}") || strings.Contains(line, "s3cr3t") {
+		t.Fatalf("%s", line)
+	}
+}
+
+func TestGoNoneOnAVersionThatNoLongerStandsStartsNothing(t *testing.T) {
+	e := newTrigEnv(t)
+	e.sharePlain("", "")
+	e.agreeLatest()
+	id := e.requested("alice", nil) // asked for with a go card
+	e.sharePlain("Go: none", "")    // version 2, not agreed
+	e.p.begin(id, beginHow{by: "alice"})
+	if r := e.run(id); r.Phase != PhaseRequested || r.Version != 2 || r.GoCard != "" {
+		t.Fatalf("the path with no card re-checks the agreement too: %+v", r)
+	}
+	e.agreeLatest() // the agreement is current: Go none starts it
+	if r := e.run(id); r.Phase != PhaseRunning || r.Version != 2 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestRequestTheBotOfARoleMustBelongToTheOwnerOfThePlaybook(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(rollConcept, "by:     alice-builder", "by:     alice-builder, bob-builder", 1)
+	e.shareConceptText(fmt.Sprintf(concept, "", ""), "HOST=host-a\nTAG=v1\n")
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatal(w.Body.String())
+	}
+	w := e.request("bot-bob", okValues) // a listed role, another person's bot
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "owner may not publish") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestGoAStaleReorderDoesNotUseUpTheFreshCardsOfRefusals(t *testing.T) {
+	e := newTrigEnv(t)
+	e.sharePlain("", "")
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	e.sharePlain("Go: approvers", "")
+	e.agreeLatest()
+	e.pressGo(id, "carol", "yes") // stale: a fresh card for version 2
+	before := len(e.cards.order)
+	for i := 0; i < maxFreshGoCards; i++ {
+		e.pressGo(id, "mallory", "yes")
+	}
+	if len(e.cards.order) != before+maxFreshGoCards {
+		t.Fatalf("cards %d -> %d", before, len(e.cards.order))
+	}
+}
+
+func TestStandingTheRunPageSaysChangedOnceTheStandingAgreementIsWithdrawn(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none")
+	id := e.requested("bot-alice", okValues)
+	if v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil)); v["status"] != "agreed" {
+		t.Fatalf("%v", v["status"])
+	}
+	e.standingRecord("carol", "off", "yes", e.conceptDigest(), "bot-alice")
+	if v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil)); v["status"] != "changed" {
+		t.Fatalf("a withdrawn agreement is not shown as a standing one: %v", v["status"])
+	}
+}
+
+func TestRequestAValueMayNotStandInAHeader(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(rollConcept, "TAG matches /v[0-9]+/", "TAG matches /v[0-9]+/; PLACE any", 1)
+	e.shareConceptText(fmt.Sprintf(concept, "Lock: ${PLACE}", ""), "HOST=host-a\nTAG=v1\nPLACE=prod\n")
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatal(w.Body.String())
+	}
+	w := e.request("bot-alice", map[string]string{"HOST": "host-a", "TAG": "v2", "PLACE": "elsewhere"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "may not stand in a header") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

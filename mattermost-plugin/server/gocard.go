@@ -19,8 +19,10 @@ import (
 
 const maxFreshGoCards = 3 // fresh cards ordered after refused presses, per run; a further refusal goes to the requester by direct message
 
-func goLine(run, name string, version int, digest, hash string) string {
-	return fmt.Sprintf("start run %s of %s version %d digest %s values %s", run, name, version, digest, hash)
+// goLine is the one line of the go card's command block: the run, the playbook, the version, the digest and the values in clear (a
+// secret masked) after the hash that covers them all.
+func goLine(run, name string, version int, digest string, values map[string]string) string {
+	return fmt.Sprintf("start run %s of %s version %d digest %s values %s {%s}", run, name, version, digest, valuesHash(values), valuesLine(maskSecrets(values)))
 }
 
 func goDo(run, name string, version int) string {
@@ -275,7 +277,7 @@ func (p *Plugin) orderGo(runID, old string) {
 	if appErr == nil && ch != nil {
 		team = ch.TeamId
 	}
-	line := goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, valuesHash(run.Values))
+	line := goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values)
 	cid := newConfirmID()
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: cid,
 		Spec: goSpec(run, run.Playbook, run.RequestedBy, rc.plan.Goal, line), To: to, Mention: to})
@@ -339,7 +341,7 @@ func (p *Plugin) goPressFollowing(card, record string, follow bool) {
 	}
 	approvers := p.approvers(rc.version, rc.owner)
 	pid, login, _, bad := p.checkEdgeRecord(edgeCheck{record: record, answer: answer, owner: rc.owner, denied: "the go",
-		line:        goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, valuesHash(run.Values)),
+		line:        goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values),
 		titled:      func(rest string) bool { return goTitled(rest, run.ID, run.Playbook, run.Version) },
 		titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+goDo(run.ID, run.Playbook, run.Version)+"**"),
 		requesterOK: func(id string) bool { return id == bot },
@@ -365,19 +367,19 @@ func (p *Plugin) goPressFollowing(card, record string, follow bool) {
 func (p *Plugin) goRefused(run Run, record, why string) {
 	fresh := false
 	_, _, err := p.store.Transit(run.ID, "", time.Now().Unix(), func(ctx TransitCtx) (Transition, error) {
-		ordered := 0
+		refusals := 0 // the fresh cards of a run are paid for by refusals, not by the re-orders a stale version makes
 		for _, e := range ctx.Events {
 			if e.Ev == "go-refused" && e.Record == record {
 				return Transition{}, MarkDup{}
 			}
-			if e.Ev == "go-ordered" {
-				ordered++
+			if e.Ev == "go-refused" {
+				refusals++
 			}
 		}
 		if ctx.Run.Phase != PhaseRequested || ctx.Run.GoCard != run.GoCard {
 			return Transition{}, MarkDup{}
 		}
-		fresh = ordered <= maxFreshGoCards
+		fresh = refusals < maxFreshGoCards
 		next := ctx.Run
 		if fresh {
 			next.GoCard = ""
@@ -387,8 +389,8 @@ func (p *Plugin) goRefused(run Run, record, why string) {
 	if err != nil {
 		return
 	}
-	p.say(run, "That press was not taken: "+why)
-	if fresh {
+	if fresh { // past the limit nothing more goes into the thread: ai-most pauses a thread after six posts of agents in a row
+		p.say(run, "That press was not taken: "+why)
 		_ = p.orderer().Close(run.GoCard)
 		p.orderGo(run.ID, "")
 		return
@@ -440,8 +442,8 @@ func (p *Plugin) begin(runID string, how beginHow) {
 			outcome = "declined"
 			return Transition{Events: []RunEvent{pressed}, Next: &next}, nil
 		}
-		if how.card != "" && !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {
-			// the agreement moved between the request and the press: the card is stale, nothing starts
+		if !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {
+			// the agreement moved between the request and the go (a press, or the plan's own Go: none): nothing starts
 			staleCard, outcome = r.GoCard, "stale"
 			next.GoCard = ""
 			ev := stamp("go-stale", how.by, r.GoCard, fmt.Sprintf("version %d is in force, the run was pinned to %d", latest, r.Version), how.record, "")
@@ -488,14 +490,17 @@ func (p *Plugin) begin(runID string, how beginHow) {
 		p.announce(got, how.by)
 	case "queued":
 		p.say(got, fmt.Sprintf("Run %s waits for the lock %s: it starts when the run before it is final.", got.ID, got.Lock))
+		p.promote(got.Lock) // the lock may have been freed between the look and the queue: nothing else would advance it before the clocks do
 	case "declined":
 		p.say(got, fmt.Sprintf("Run %s was declined by @%s.", got.ID, how.by))
 		p.tell(got.StartedBy, fmt.Sprintf("Run %s of %s was declined.", got.ID, got.Playbook))
 	case "stale", "stale-fresh":
-		_ = p.orderer().Close(staleCard)
-		p.say(got, fmt.Sprintf("The go card of run %s is stale: version %d of %s is in force now. Nothing started.", got.ID, got.Version, got.Playbook))
+		if staleCard != "" {
+			_ = p.orderer().Close(staleCard)
+		}
+		p.say(got, fmt.Sprintf("Run %s was not started: version %d of %s is in force now, and the agreement it was asked for under is not. Nothing started.", got.ID, got.Version, got.Playbook))
 		if outcome == "stale-fresh" {
-			p.orderGo(got.ID, "")
+			p.openGo(got.ID)
 		} else {
 			p.waitsForAgreement(got)
 		}

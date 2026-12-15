@@ -26,16 +26,19 @@ import time
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
-from . import plan_blocks, plan_format, plan_source, plan_store, procs, state
+from . import ascii_re, plan_blocks, plan_format, plan_source, plan_store, procs, state
 
 SAFE = re.compile(r"[A-Za-z0-9._:/@,=+ -]*")  # the alphabet of a value of an explicit `in (…)` list: no shell, markup or separator
 SAFE_NOSPACE = re.compile(r"[A-Za-z0-9._:/@,=+-]*")  # `any` and `matches`: a space would split an argument (`x --force`)
 ITEM = re.compile(r"[A-Za-z0-9._:/@=+ -]+")  # an item of `in (…)`: the same, without the comma that separates items
-HEAD = re.compile(r"^autorun:\s*$")
-LINE = re.compile(r"^\s+(by|values|limit):\s*(.*?)\s*$")
+# the block is read as the plugin's Go code reads it: white space and digits are ASCII only (a `limit: ٣ per 1d` is no limit)
+HEAD = re.compile(r"^autorun:\s*$", re.ASCII)
+LINE = re.compile(r"^\s+(by|values|limit):\s*(.*?)\s*$", re.ASCII)
 ROLE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-ENTRY = re.compile(r"\s*([A-Z][A-Z0-9_]*)\s+(?:in\s*\(([^)]*)\)|matches\s+/(.*?)/(?=\s*(?:;|$))|(any))\s*(?:;|$)")
-LIMIT = re.compile(r"^(\d+)\s+per\s+(\d+)\s*([mhd])$")
+ENTRY = re.compile(r"\s*([A-Z][A-Z0-9_]*)\s+(?:in\s*\(([^)]*)\)|matches\s+/(.*?)/(?=\s*(?:;|$))|(any))\s*(?:;|$)", re.ASCII)
+LIMIT = re.compile(r"^(\d+)\s+per\s+(\d+)\s*([mhd])$", re.ASCII)
+# forms that Python's re and the plugin's RE2 read differently: a bound written with one is refused on both sides
+DIVERGENT = ("[[:", "{,", "\\p", "\\P", "\\z", "\\Z", "\\A", "\\Q", "\\E", "\\C")
 MAX_REGEX = 200
 PLACEHOLDER = plan_source.PLACEHOLDER
 
@@ -50,7 +53,7 @@ def _outside(text: str):
             fenced = True
             continue
         if fenced:
-            if line.strip().startswith("```"):
+            if ascii_re.strip(line).startswith("```"):
                 fenced = False
             continue
         yield no, line
@@ -72,11 +75,11 @@ def parse_block(text: str) -> Tuple[Optional[dict], List[str]]:
         errors.append("autorun: more than one autorun: block")
     got: Dict[str, str] = {}
     i = heads[0] + 1
-    while i < len(lines) and lines[i][1].strip() and lines[i][1][:1] in " \t":
+    while i < len(lines) and ascii_re.strip(lines[i][1]) and lines[i][1][:1] in " \t":
         no, l = lines[i]
         m = LINE.match(l)
         if not m:
-            errors.append("autorun: line %d is not by:, values: or limit: — %s" % (no, l.strip()))
+            errors.append("autorun: line %d is not by:, values: or limit: — %s" % (no, ascii_re.strip(l)))
         elif m.group(1) in got:
             errors.append("autorun: %s: given twice" % m.group(1))
         else:
@@ -86,7 +89,7 @@ def parse_block(text: str) -> Tuple[Optional[dict], List[str]]:
     if not got.get("by"):
         errors.append("autorun: by: is required — the roles that may start a run")
     else:
-        for r in [x.strip() for x in got["by"].split(",")]:
+        for r in [ascii_re.strip(x) for x in got["by"].split(",")]:
             if not ROLE.match(r):
                 errors.append("autorun by: %r is not a role name" % r)
             else:
@@ -104,7 +107,7 @@ def parse_block(text: str) -> Tuple[Optional[dict], List[str]]:
 
 def _values(text: str, out: dict) -> List[str]:
     errors, pos = [], 0
-    text = text.strip()
+    text = ascii_re.strip(text)
     while pos < len(text):
         m = ENTRY.match(text, pos)
         if not m:
@@ -119,13 +122,18 @@ def _values(text: str, out: dict) -> List[str]:
         elif m.group(3) is not None:
             if len(m.group(3)) > MAX_REGEX:
                 errors.append("autorun values: the regex of %s is longer than %d characters" % (name, MAX_REGEX))
-            try:
-                re.compile(m.group(3))
-            except re.error as e:
-                errors.append("autorun values: the regex of %s does not compile: %s" % (name, e))
+            odd = next((x for x in DIVERGENT if x in m.group(3)), "")
+            if odd:
+                errors.append("autorun values: the regex of %s uses %s, which Python's re and the plugin's RE2 read differently — write it another way"
+                              % (name, odd))
+            else:
+                try:
+                    re.compile(m.group(3))
+                except re.error as e:
+                    errors.append("autorun values: the regex of %s does not compile: %s" % (name, e))
             out[name] = ("matches", m.group(3))
         else:
-            items = [x.strip() for x in m.group(2).split(",")]
+            items = [ascii_re.strip(x) for x in m.group(2).split(",")]
             if not all(items) or not all(ITEM.fullmatch(x) for x in items):
                 errors.append("autorun values: the items of %s must be non-empty, of [A-Za-z0-9._:/@=+-] and spaces: %r"
                               % (name, m.group(2)))
@@ -307,8 +315,10 @@ def run_problems(cfg: dict, src: Optional[dict]) -> List[str]:
 
 
 def skeleton(plan: dict) -> list:
-    """What a value must never change: ids, kinds, who, after, within, confirm, else, the number of steps, the curator."""
-    return [[(s["num"], s.get("kind"), s["who"], list(s["after"]), s.get("within"), s.get("confirm"),
+    """What a value must never change: the headers `Go:`, `Lock:` and `Approvers:`, ids, kinds, who, after, within, confirm, else, the
+    number of steps, the curator."""
+    return [[plan.get("go"), plan.get("lock"), list(plan.get("approvers") or [])],
+            [(s["num"], s.get("kind"), s["who"], list(s["after"]), s.get("within"), s.get("confirm"),
               json.dumps(s["if_not"], sort_keys=True), json.dumps(s.get("branch")), s.get("group"))
              for s in plan["steps"]], plan.get("curator"), sorted((plan.get("modes") or {}).items())]
 

@@ -204,6 +204,10 @@ func parseBounds(text string, out map[string]*Bound) []string {
 			if len(bound.Arg) > maxRegex {
 				errs = append(errs, fmt.Sprintf("autorun values: the regex of %s is longer than %d characters", name, maxRegex))
 			}
+			if odd := divergent(bound.Arg); odd != "" {
+				errs = append(errs, "autorun values: the regex of "+name+" uses "+odd+", which Python's re and the plugin's RE2 read differently — write it another way")
+				break
+			}
 			re, err := regexp.Compile("^(?:" + bound.Arg + ")$")
 			if err != nil {
 				errs = append(errs, "autorun values: the regex of "+name+" does not compile: "+err.Error())
@@ -222,6 +226,19 @@ func parseBounds(text string, out map[string]*Bound) []string {
 		text = rest
 	}
 	return errs
+}
+
+// divergentForms are the forms that Python's re and RE2 read differently (`[[:digit:]]`, `{,3}`, `\pL`, `\z`…): a bound written with one
+// is refused on both sides, never read two ways.
+var divergentForms = []string{"[[:", "{,", `\p`, `\P`, `\z`, `\Z`, `\A`, `\Q`, `\E`, `\C`}
+
+func divergent(re string) string {
+	for _, f := range divergentForms {
+		if strings.Contains(re, f) {
+			return f
+		}
+	}
+	return ""
 }
 
 // IsSecret says a name holds a secret: its value is told as changed, never shown.

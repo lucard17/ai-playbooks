@@ -112,7 +112,7 @@ Test: mattermost-plugin/server/authority_test.go TestAdoptDifferentFoldsNameTheF
 A valid request SHALL create a run in `requested`, pinned to the agreed version and digest in force, with the values of its case.
 A request that is itself invalid (values outside the bounds, a window that is empty once the values are put in, an unknown plan, a role without a current standing agreement) SHALL be refused with 409 and a reason and SHALL create nothing.
 A valid request for a version that has no current agreement SHALL create the run, order no go card, and tell the approvers and the requester which part to agree; such a run SHALL NOT lapse while it waits.
-Only an approver who is a person, the bot of a role listed in the concept's `by:`, or (slice 7) the plugin for an event may request, and every other account SHALL be refused with 403 and a reason.
+Only an approver who is a person, the bot of a role listed in the concept's `by:` (the bot's login is the role name and the bot belongs to the person who owns the playbook), or (slice 7) the plugin for an event may request, and every other account SHALL be refused with 403 and a reason.
 For a concept with an `autorun:` block the values SHALL lie inside its bounds; a plan without the block SHALL take no values from a request.
 The Start button SHALL only make a request.
 For a concept with an `autorun:` block a request by a role SHALL need a current standing agreement: a row kept by the plugin whose digest equals that of the concept, its includes and its files in the version in force and which is not withdrawn; an import that changes any of them SHALL withdraw it at once.

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -12,6 +13,8 @@ import (
 // What a request for a run reads of a version of a playbook (design.md, Decisions 18 to 21 and 30): its plan, its concept with the
 // `autorun:` block, the digest of the concept alone (what a standing agreement is of) and whether the version has a current
 // agreement. Everything here is computed by the plugin from its own stored copies; a request carries none of it.
+
+var reHeaderLine = regexp.MustCompile(`^(?:Go|Lock|Approvers):`)
 
 // verInfo is a version as a request reads it.
 type verInfo struct {
@@ -122,7 +125,7 @@ func (vi *verInfo) assemble(name string, values map[string]string) (string, erro
 	return text, nil
 }
 
-// skeleton is what a value must never change: the steps' ids, kinds, who, after, within, confirm, else, branch and group, the curator
+// skeleton is what a value must never change: the headers Go, Lock and Approvers, the steps' ids, kinds, who, after, within, confirm, else, branch and group, the curator
 // and the actors' modes (plan_autorun.skeleton). The window of a step is a parameter, not structure: a value may stand in it.
 func skeleton(p *Plan) string {
 	steps := make([]any, len(p.Steps))
@@ -137,7 +140,11 @@ func skeleton(p *Plan) string {
 	for k, v := range p.Modes {
 		modes[k] = v
 	}
-	return pyJSON([]any{steps, p.Curator, modes})
+	approvers := make([]any, len(p.Approvers))
+	for i, a := range p.Approvers {
+		approvers[i] = a
+	}
+	return pyJSON([]any{[]any{p.Go, p.Lock, approvers}, steps, p.Curator, modes})
 }
 
 // valuesPlan reads a run's plan from the values of its request: the text the concept makes with them, parsed, with the bounds and the
@@ -157,6 +164,12 @@ func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]str
 	}
 	if len(values) > 64 {
 		return nil, "", "too many values"
+	}
+	lines, _ := outsideFence(vi.concept)
+	for _, l := range lines { // who may press, how many runs at once and whether a go is asked are never a value's to say
+		if reHeaderLine.MatchString(l) && strings.Contains(l, "${") {
+			return nil, "", "a value may not stand in a header (" + asciiTrim(l) + "): Go, Lock and Approvers are the concept's own"
+		}
 	}
 	for _, k := range sortedKeys(values) {
 		if !reValueName.MatchString(k) {

@@ -116,7 +116,8 @@ type readPlan struct {
 	steps  []Step
 	digest string
 	// byStanding: the version is a concept with an `autorun:` block, whose agreement is the standing agreement, not an agreement of the version
-	byStanding bool
+	byStanding    bool
+	conceptDigest string
 }
 
 func (p *Plugin) newRunReader() *runReader {
@@ -135,7 +136,7 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 		}
 		rp.digest, _ = rr.p.VersionDigest(v)
 		if vi, err := rr.p.verInfo(v); err == nil && vi.hasBlock {
-			rp.byStanding = true
+			rp.byStanding, rp.conceptDigest = true, vi.conceptDigest
 		}
 	}
 	rr.plans[key] = rp
@@ -161,7 +162,12 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	rp := rr.plan(run.Playbook, run.Version)
 	agreed := rr.agreed(run.Playbook, run.Version)
 	if rp.byStanding && run.Authority == AuthorityPlugin {
-		agreed = rp.digest // the run was asked for under a standing agreement: its marks are of the content it was asked for
+		// the run was asked for under a standing agreement: its marks are of the content it was asked for while that agreement stands; once it is
+		// withdrawn the page reads the run as changed after its agreement (a digest that is not the content's)
+		agreed = "standing-withdrawn"
+		if st, _ := rr.p.store.Standings(run.Playbook); standingCurrent(st, rp.conceptDigest) != nil {
+			agreed = rp.digest
+		}
 	}
 	steps := rp.steps
 	if run.Values != nil { // a run asked for with values reads the plan its values make

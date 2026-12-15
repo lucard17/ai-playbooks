@@ -313,7 +313,7 @@ type markCtx struct {
 	pressed string // the login of the press the record is of ("" when no record is needed)
 	now     float64
 	// byStanding: the run's version is a concept with an `autorun:` block, whose agreement is the standing agreement (design.md, Decision 30);
-	// standingOK is whether it is current. Both are read just before the run's lock is taken.
+	// standingOK is whether it is current, read in the step that writes.
 	byStanding, standingOK bool
 }
 
@@ -741,9 +741,10 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := &markCtx{req: req, steps: steps, digest: digest, version: run.Version, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now}
+	var standingOf func([]Standing) bool // set for a concept with an `autorun:` block: judged below, on the standing agreements the step reads
 	if vi, err := p.versionInfoOf(run.Playbook, run.Version); err == nil && vi.hasBlock {
-		st, _ := p.store.Standings(run.Playbook)
-		ctx.byStanding, ctx.standingOK = true, vi.block != nil && standingCurrent(st, vi.conceptDigest) != nil
+		ctx.byStanding = true
+		standingOf = func(st []Standing) bool { return vi.block != nil && standingCurrent(st, vi.conceptDigest) != nil }
 	}
 	if actor.person {
 		if !isIn(req.Ev, personActs...) {
@@ -787,7 +788,27 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		}
 		ctx.pressed = login
 	}
-	got, err := p.store.AppendMark(id, int64(now), ctx.decide)
+	var got RunEvent
+	_, wrote, err := p.store.Transit(id, "", int64(now), func(tc TransitCtx) (Transition, error) {
+		c := *ctx // the standing agreement is read in the step that writes, under the run's lock, with the events it judges
+		if standingOf != nil {
+			c.standingOK = standingOf(tc.Standings)
+		}
+		dec, derr := c.decide(tc.Run, tc.Events, tc.Agreements)
+		var tr Transition
+		if dec.Event.Ev != "" {
+			tr.Events = []RunEvent{dec.Event}
+		}
+		if derr == nil && dec.Phase != "" {
+			next := tc.Run
+			next.Phase = dec.Phase
+			tr.Next = &next
+		}
+		return tr, derr
+	})
+	if len(wrote) > 0 {
+		got = wrote[0]
+	}
 	if err == nil && run.Lock != "" {
 		defer p.afterMark(run.ID, run.Lock)
 	}

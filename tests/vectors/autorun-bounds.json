@@ -261,6 +261,54 @@
    "errors": [
     "autorun values: cannot read 'x any' — NAME in (a, b) | NAME matches /regex/ | NAME any, separated by ;"
    ]
+  },
+  {
+   "name": "an arabic-indic limit",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X any\n  limit: ٣ per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun limit: is required, as '<N> per <period>' — 3 per 1d, 5 per 1h (m, h, d); got '٣ per 1d'"
+   ]
+  },
+  {
+   "name": "a posix class in a regex",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X matches /[[:digit:]]+/\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: the regex of X uses [[:, which Python's re and the plugin's RE2 read differently — write it another way"
+   ]
+  },
+  {
+   "name": "an open lower bound in a regex",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X matches /a{,3}/\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: the regex of X uses {,, which Python's re and the plugin's RE2 read differently — write it another way"
+   ]
+  },
+  {
+   "name": "a unicode class in a regex",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X matches /\\pL+/\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: the regex of X uses \\p, which Python's re and the plugin's RE2 read differently — write it another way"
+   ]
+  },
+  {
+   "name": "an end anchor only one engine knows",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n  values: X matches /a\\z/\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun values: the regex of X uses \\z, which Python's re and the plugin's RE2 read differently — write it another way"
+   ]
+  },
+  {
+   "name": "a no-break space before the key",
+   "text": "# Plan: x\nGoal: y\n\nautorun:\n  by: devops\n   values: X any\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```plan\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun: line 6 is not by:, values: or limit: —  values: X any"
+   ]
   }
  ],
  "values": [

@@ -138,6 +138,26 @@ class Windows(unittest.TestCase):
         self.assertIn("unknown field: not-sooner: 03:00", errs[0])
 
 
+class Headers2(unittest.TestCase):
+    """A value never says who presses, how many runs go at once or whether a go is asked (autorun): the concept's check refuses a
+    placeholder in those headers, and what a value may not change includes them."""
+
+    def test_a_placeholder_in_go_lock_or_approvers_is_refused_in_a_concept(self):
+        from aipb import plan_autorun
+        for hdr in ("Go: ${X}", "Lock: ${X}", "Approvers: ${X}"):
+            text = plan_text(hdr + "\n").replace("Curator: ops\n", "Curator: ops\nautorun:\n  by: ops\n  values: X any\n  limit: 1 per 1d\n")
+            out = plan_autorun.position_problems(text)
+            self.assertTrue(any("${X}" in x for x in out), (hdr, out))
+
+    def test_the_skeleton_of_a_run_holds_the_headers(self):
+        from aipb import plan_autorun
+        a, _ = plan_format.parse(plan_text("Lock: a\nGo: none\n"))
+        for other in ("Lock: b\nGo: none\n", "Lock: a\nGo: approvers\n", "Lock: a\nGo: none\nApprovers: bob\n"):
+            b, _ = plan_format.parse(plan_text(other))
+            self.assertNotEqual(plan_autorun.skeleton(a), plan_autorun.skeleton(b), other)
+        self.assertEqual(plan_autorun.skeleton(a), plan_autorun.skeleton(plan_format.parse(plan_text("Lock: a\nGo: none\n"))[0]))
+
+
 class WindowVectors(unittest.TestCase):
     """tests/vectors/window.json: how a time is read and when two times make an empty window — the Go side runs the same cases
     (mattermost-plugin/server/plan_parse_test.go TestWindowVectors)."""
