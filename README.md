@@ -22,7 +22,7 @@ What exists today: the CLI and the timer on a machine carry a plan out (agreemen
 Every run of a shared playbook is also mirrored to the plugin as it goes (the list of runs, and a page of each run with its steps, marks, proofs and timeline); the local journal still decides, and a plugin that cannot be reached costs one line on standard error and nothing else.
 A run the plugin owns decides its marks there instead: `aipb playbook adopt <name>` (and the next write of a shared playbook, quietly) makes the plugin fold the lines it holds and compare them with the local fold; when they agree the run is the plugin's, `aipb` writes its marks through the plugin and the local journal is only a cache, a step does not start while the plugin does not answer, and a `done`, `fail` or `stop` written meanwhile waits in a local outbox and is sent late, once, as the account that wrote it (the timer delivers it too).
 The card that asks a person for an act of such a run names the run and the step, and the press record travels with the mark.
-Running a plan entirely in the plugin — the clocks, the cards and the journal of a run on the server — is the next stage (`openspec/changes/playbook-mattermost`, Decision 13); until then the timer of `aipb` is the working path and, later, the fallback for a person without the plugin.
+For a run the plugin owns the clocks are the plugin's too ("The plugin's clocks" below) and the timer of `aipb` does nothing for it; for a run that is still the local journal's the timer of `aipb` stays the working path, and the fallback for a person without the plugin (`openspec/changes/playbook-mattermost`, Decision 13).
 
 ## Requires ai-most
 
@@ -111,12 +111,27 @@ For a playbook shared to the plugin a run is **asked for**, not made on a laptop
 The plugin checks who asks, the bounds of the block and its `limit:`, makes the run, and its own bot orders a card of ai-most's edge in the run's thread, addressed to the approvers who are also on the server's `Confirmers`.
 The first ✅ of one of them starts the run and mentions its first actor; a ❌ that came first declines it; a card for a version that is no longer the one in force is closed as stale.
 A plan may say `Go: none` (no card) and `Lock: <name>` (one run at a time per lock: the others queue in the order of their presses, `Go: none` too, and start when the lock is free and their agreement is still current).
-A step may say `not-before:` and `not-after:` (a time such as `03:00 UTC`, or a `${VALUE}` of the case); this version reads, checks and carries them, and the clocks that use them come in the next slice.
+A step may say `not-before:` and `not-after:` (a time such as `03:00 UTC`, a date before it for a particular day, a zone after it, or a `${VALUE}` of the case): the step is not ready before the first, and it is not started after the second, by the plugin or by a local `aipb` alike.
+A time with no date is on the day of the go, read in its own zone; with no zone it is UTC.
+A plan may say `Night: go`: without it the go card of a request that comes in the plugin's quiet hours waits for their end.
+
 Set the plugin setting `RunChannel` (`<team>/<channel>`) first: the plugin's bot opens each run's thread there, and without it no run can be asked for.
 
 A concept with an `autorun:` block needs a **standing agreement kept by the plugin** before a role may ask for a run of it; the plugin never reads one from a person's machine, and does not copy the ones given under the local verb.
 Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the plan's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
 A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
+
+#### The plugin's clocks
+
+The plugin keeps the time of its runs; `aipb playbook watch` does nothing clock-like for a run of the plugin, and a closed laptop stops nothing.
+Every `TickSeconds` (30), on one node at a time, it fires what is due, once: the go card is reminded after `RemindEvery` (1 h, doubling, three times) and the run lapses after `GoWithin` (24 h) if nobody pressed; a step with a window is called at its `not-before:`; a ready step whose actor does not start it is mentioned again after `ReadyWait` (15 min, doubling, three times); a started step past its `within:` is told to the curator and its holder is asked after it; a queued run starts when its lock is free.
+After a pause of the plugin each overdue clock fires once, not once per missed period.
+When the waiting ends with nobody answering, or a window passes with its step not started, the run **stands**: a mark, not an end.
+The curator is told, a card asks the approvers (run the step now, wait once more or stop the run), the run keeps its lock, and any later mark returns it to `running`.
+The plugin keeps below ai-most's loop limit: when four posts of agents already end a run's thread it posts nothing more there and tells the person who asked for the run by direct message; cards of the edge are outside this.
+Set `QuietFrom`, `QuietTo` and `QuietZone` so that nobody is woken at night: reminders to people wait for the end of the quiet hours, agents are still called and windows still open.
+If the clocks stop ticking the page of the plugin says so.
+The example concept of a back-end rollout in a window, with its case, is in `docs/examples/backend-rollout/`.
 
 `aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`).
 Before the agreement the check, `show`, the chat button and the terminal answer each name, per actor, what ai-most says about waking it when it is closed.

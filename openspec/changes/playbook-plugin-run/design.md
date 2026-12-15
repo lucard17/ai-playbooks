@@ -32,8 +32,9 @@ stateDiagram-v2
   queued --> requested: the lock is free but the agreement is no longer current
   requested --> lapsed: nobody pressed in time (never from queued)
   requested --> declined: an approver pressed no, or a new version leaves the run's values outside its bounds
-  running --> stood: no one can take a ready step
-  stood --> running: any mark
+  running --> stood: no one can take a ready step, the holder is gone, or a window passed
+  stood --> stopped: a person presses stop on the card (or a mark stops it)
+  stood --> running: any mark, or a person's run-now / wait on the card
   running --> finished: the last step is done
   running --> stopped: a step stopped the run
 ```
@@ -100,28 +101,39 @@ Numbers continue those of `playbook-mattermost`.
 22. **The plugin's clocks.** The plugin owns every time rule; `aipb watch` is the fallback of a person without the plugin and does nothing for a `plugin` run.
     The table "Clocks" below lists them, and the data is a table `aipb_clock(id, run, kind, step, performer, due_at, n, fired_at)` read by the rule "due and not fired".
     A tick (`TickSeconds`, default 30) takes due rows with `FOR UPDATE SKIP LOCKED`, writes the event in the same transaction and marks the row fired, then posts; a post that fails is retried at the next tick and never duplicated, because the post is keyed by `(clock id, n)`.
+    What a firing has to say is kept on its row (`notice`, `posted_at`) until it is delivered; a retry looks for the post of that row in the thread before it posts, and a notice that could not be delivered for a day is given up with a log line.
+    The row n+1 of a chain is due a gap after the moment row n fired, not after the moment it was due, which is what makes the catch-up rule hold.
+    A run that is final has no clock left that has not fired, and a go card's lapse and reminders end with its press, decline or lapse.
+    The tick also looks, every five minutes, for runs that wait on a card, run or stand with no row that has not fired (runs older than the clocks, or whose rows could not be made) and makes their rows.
+    A message to the account that asked for a run goes to the owner of that account when it is a bot (the role of an autorun), so that a person reads it; a go card that could not be ordered for a day lapses its run.
+    The same tick starts a queued run whose lock is free (nothing else advances a queue that no request, press or mark touches).
     After downtime the plugin fires each overdue clock once, not once per missed period, so a restart never floods a thread.
     Only the server's time is used.
-    A server with several nodes runs the tick on one node at a time through the plugin framework's cluster helper (`cluster.Schedule` of `pluginapi`; not tried here — task 3.1 checks it against the pinned version).
+    A server with several nodes runs the tick on one node at a time through the plugin framework's cluster helper (`cluster.Schedule` of `pluginapi`: checked in slice 3 against the pinned `server/public` v0.6.1 — it exists, takes the plugin API, runs the callback on one node per interval and keeps its time in the plugin's key-value store; the row is also taken with `FOR UPDATE SKIP LOCKED`, so a second node that ticks anyway fires nothing twice).
 23. **Whom the plugin pings, and how often (the loop limit).** Known (Decision 6, ai-most's answer of 08.12 read from its code): a post of another bot reaches a role only if it mentions that role's bot; and after six posts of agents in a row in a thread with no person, ai-most pauses the thread.
     **The plugin keeps its own budget below that.** It counts the posts at the end of the run's thread since the last post of a person (a Mattermost account that is not a bot), and when four are already there it posts nothing more into the thread.
     What it must say then goes to a person: a direct message to the person who asked for the run, or a card to the approvers.
     **The budget limits the plugin's mentions and reminders in the thread; a card ordered for a person and a direct message are outside it**, because each asks a person, whose reply or press resets the count, and without this carve-out the decision card of Decisions 25 and 26 could never be ordered.
     The edge's cards are posts of a bot account.
     Whether ai-most counts them toward the six is **not known** (not read here), so they are counted as agents' posts when the plugin counts the end of the thread, and task 3.4 tries it against a live ai-most.
+    Slice 3 counts as the plugin's `agentTail`: the posts of the thread from its end back to the first post of a person, where a person is an account that is not a bot (not the plugin's own bot, not the edge account, not a role's bot) and the record of a press (a post of the edge with the press props) counts as the person's own act, because it resets ai-most's count in the same way as her reply would — that last point is a reading, not a fact, and 3.4 is where it is checked.
+    What the thread may not take goes to the person who asked for the run by direct message, whatever the notice (a reminder, the stand of the run, a nudge); the card of a decision is ordered all the same.
     If ai-most does count a card, the card of a decision is sent with its link in a direct message as well.
     An agent actor is woken by a mention in the thread (at most the three of `ready-wait`); a person is reminded by direct message or by the card, at most three times with doubling gaps, and by nothing once the run is final.
     **Quiet hours** are settings `QuietFrom`, `QuietTo` and `QuietZone` (default none): reminders **to people** that fall inside are held until the end; waking an agent and a window's start are never held; a notice that the plan stood while a window of the run is open is not held either.
     The go card of a request that arrives inside quiet hours is ordered at their end (the reminders and the card are held together), so a night request waits for the morning (decided 12.12, the owner: nobody is woken at night by default).
     A plan may allow a night go with the header `Night: go`: it is a line of the plan text, so part of the agreed text and of the digest, `check` accepts only that value, and a request inside quiet hours then has its go card ordered at once.
 24. **Window, and what is not a window.** A step may carry `not-before: <time or ${VALUE}>` (a local time with its zone, or a value of the case); the step is not ready before it, and `within:` counts from the later of the start and `not-before`.
+    A time with no date is that clock time on the day of the go (the day the run began, for a run that was never pressed), read in the time's own zone; a time with no zone is UTC; a time with a date is that moment; a local time that happens twice (the clocks go back) is its earlier moment and one that is skipped (they go forward) is read at the offset in force before the change, as Python's `fold=0` reads it (`WindowState`, run by both sides under `tests/vectors/window.json`).
     A time already passed when the go is pressed makes the step ready at once, unless the step carries `not-after:` (a time, or a `${VALUE}`) and that time has passed too.
-    Then the step is not ready, the run is `stood` with the reason "the window of step N passed", and a card asks a person to choose "run now", "new window" or "stop the run", so a go given in the morning cannot run a night window in daytime load by itself; a step with no `not-after:` runs at once, as the plan author chose.
-    The same rule holds later: the server refuses the `start` of a step after its `not-after:`, and the clock `window-close` stands the run when that time passes with the step not started; a local `aipb` refuses it too, the one rule for both sides.
+    Then the step is not ready, the run is `stood` with the reason "the window of step N passed", and a card asks a person to choose "run now", "new window" or "stop the run" (the edge's card has two answers: ✅ is run now, ❌ stops the run, and the card says that a new window is a new request, since a window never moves under a running plan), so a go given in the morning cannot run a night window in daytime load by itself; a step with no `not-after:` runs at once, as the plan author chose.
+    The same rule holds later: the server refuses the `start` of a step after its `not-after:`, and the clock `window-close` stands the run when that time passes with the step not started; a local `aipb` refuses it too, the one rule for both sides, and the server refuses a `start` before the `not-before:` as well; a person's "run now" is a line `window-override` of the step, after which the step may start.
     A local run ignores `Go:`, `Lock:`, `Night:` and `take:`, because they need the plugin.
     A change of the time is a change of the run's values only before the first step starts, and only through a new request, so a window never moves under a running plan.
 25. **The plan stood.** A run is `stood` when a ready step has no performer that can take it: the `ready-wait` chain ended and nobody started the step, or the `holder-wait` chain of a started step ended after `overdue` (Decision 26 decides what then), or the window of a step passed (Decision 24, which has its own card).
     `stood` is a mark, not an end: the curator is told, then the people who must decide (a card to the approvers, outside the budget of Decision 23); any later mark returns the run to `running` and writes the time it stood.
+    A run that stands keeps its lock, and the clocks that nag (the waiting of a ready step, of a holder) wait until it runs again.
+    Until Decision 26 is built (slice 6) the card of a run that stands for a step nobody takes has the two answers ✅ "wait once more" (the chain begins again) and ❌ "stop the run"; "hand to <performer>" comes with the take-over.
     The list shows `stood` runs first.
 26. **The executor is gone (decided 12.12, the owner: by the situation).** A run that stands for the first two causes of Decision 25, and not for a passed window, is decided by the state of its step, not by one rule for all steps.
     A step not yet started that lists another performer in `Who:` is taken over: the plugin's bot mentions that performer, and that one `take`s the step.
@@ -169,6 +181,7 @@ Numbers continue those of `playbook-mattermost`.
 | Clock | Starts | Fires when | What happens |
 |---|---|---|---|
 | `go-remind` | the go card is ordered; cancelled by the press or a decline | `RemindEvery` (default 1 h), doubling, at most 3 | the card's thread gets a reminder to the approvers (Decision 23) |
+| `go-card` | a request arrives in the quiet hours and its plan has no `Night: go` | the end of the quiet hours | the go card is ordered (its `go-remind` and `go-lapse` start then) |
 | `go-lapse` | the go card is ordered (so quiet hours do not eat it); cancelled by the press or a decline | `GoWithin` (default 24 h) | the run, still `requested`, is `lapsed`, the requester is told, the card is closed |
 | `window` | a step's `not-before:` is set | the time given | the step is ready; the actor is mentioned (Decision 6) |
 | `window-close` | a step with `not-after:` is not started | the `not-after:` time | the run is `stood` "the window of step N passed" and a card asks a person (Decision 24) |

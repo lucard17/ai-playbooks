@@ -31,16 +31,19 @@ Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k plan_r
 - [ ] 2.6 Tests against a live local Mattermost (not run: this repository has no server harness; the cases are written into `mattermost-plugin/manual-check.md`, "Slice 2 — the trigger"; the plugin's side of each is covered by the Go tests against a fake server, and the press layout is the one the agreement already reads): a bot's press, a press of a non-approver, an edited card, two approvers pressing at once (one run), a request outside the bounds.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Request|Go|Lock|Standing|Autorun'` and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k request` — red before, green after.
-Moved to slice 3: the clocks `go-remind` and `go-lapse` (the scenarios "a pressed go cancels the clocks" and "nobody presses"), `Night:`, and the refusal of a local `start` before `not-before:` or after `not-after:` (a window is read, checked and carried here); a queue that nothing advances while no request, press or mark comes is advanced by the tick there.
+Moved to slice 3 (done there): the clocks `go-remind` and `go-lapse` (the scenarios "a pressed go cancels the clocks" and "nobody presses"), `Night:`, and the refusal of a local `start` before `not-before:` or after `not-after:` (a window is read, checked and carried here); a queue that nothing advances while no request, press or mark comes is advanced by the tick there.
 
 ## 3. Slice 3 — the clocks (Decisions 22 to 25) — the pilot is complete here
-- [ ] 3.1 The `aipb_clock` table, the tick with `FOR UPDATE SKIP LOCKED`, one node at a time (check the cluster helper against the pinned `pluginapi`), the catch-up rule after downtime, "clocks stalled" on the page.
-- [ ] 3.2 `go-remind`, `go-lapse` (cancelled by the press, a decline and a lapse), `window` and `window-close` with `not-after:`, `ready-wait`, `within`, `holder-wait`, and the mark `stood`.
-- [ ] 3.3 The post budget of Decision 23 and the fall-back to a direct message or a card; quiet hours, with the go card of a night request held until the morning unless the concept allows a night go.
-- [ ] 3.4 Try against a live ai-most: whether an edge card counts toward the six posts; record the answer in `design.md` Decision 23.
-- [ ] 3.5 The pilot's concept as an example under `docs/examples/` with neutral names, and a run of it end to end on a local server.
+- [x] 3.1 The `aipb_clock` table, the tick with `FOR UPDATE SKIP LOCKED`, one node at a time (check the cluster helper against the pinned `pluginapi`), the catch-up rule after downtime, "clocks stalled" on the page.
+- [x] 3.2 `go-remind`, `go-lapse` (cancelled by the press, a decline and a lapse), `window` and `window-close` with `not-after:`, `ready-wait`, `within`, `holder-wait`, and the mark `stood`.
+- [x] 3.3 The post budget of Decision 23 and the fall-back to a direct message or a card; quiet hours, with the go card of a night request held until the morning unless the concept allows a night go.
+- [ ] 3.4 Try against a live ai-most: whether an edge card counts toward the six posts; record the answer in `design.md` Decision 23. Not done: it needs a live ai-most, which this repository has no script for.
+  The question and how to try it are in `mattermost-plugin/manual-check.md`, "Slice 3 — the clocks"; until it is answered the plugin counts the edge's cards as posts of agents (Decision 23).
+- [x] 3.5 The pilot's concept as an example under `docs/examples/` with neutral names, and a run of it end to end on a local server.
+  The repository has no local Mattermost, so the end-to-end run is a Go test through the plugin's own routes, store and tick on a fake chat server and a fake edge (`clock_example_test.go`); the same files are checked by the tool in `tests/test_examples.py`.
+  The live run is in `manual-check.md`.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
--run 'Clock|Budget|Quiet|Stood'` and `python3 tools/mutate.py tools/mutations-playbook-plugin-run.json -p "Clock"` — every line KILL.
+-run 'Clock|Budget|Quiet|Stood|Window'` and `python3 tools/mutate.py tools/mutations-playbook-plugin-run.json -p "Clock"` — every line KILL.
 
 ## 4. Slice 4 — what waits for whom (Decision 28)
 - [ ] 4.1 `GET runs?waits=me` and the list "waits for you" with the time since; the list of all runs.

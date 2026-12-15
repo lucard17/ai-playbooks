@@ -27,14 +27,34 @@ Test: slice 6, tasks.md 6.1 (`take:` is read with the take-over)
 #### Scenario: the night header is agreed text
 - **WHEN** `Night: go` is added to an agreed concept
 - **THEN** the digest changes and the agreement is withdrawn
-Test: slice 3, tasks.md 3.3 (`Night:` is read with the quiet hours)
+Test: tests/test_plan_clocks.py NightHeader; tests/vectors/plan-parse.json blocks-night-header, blocks-night-first-line-stands, table-night-header (both parsers)
 
 #### Scenario: a local step after its window
 - **WHEN** a local step has `not-after:` in the past
 - **THEN** `start` is refused saying the window passed
-Test: slice 3, tasks.md 3.2 (the windows are enforced where the clocks are; this slice reads, checks and carries them)
+Test: tests/test_plan_clocks.py LocalStart.test_after_the_window_the_step_is_not_started_and_says_so; tests/vectors/window.json states (tests/test_plan_clocks.py WindowStates)
 
 #### Scenario: a local step before its time
 - **WHEN** a local step has `not-before:` in the future
 - **THEN** `start` is refused saying when it becomes ready
-Test: slice 3, tasks.md 3.2
+Test: tests/test_plan_clocks.py LocalStart.test_before_the_window_the_step_is_not_started_and_says_when
+
+#### Scenario: a time with no date
+- **WHEN** a step says `not-before: 03:00 UTC` and its run was begun on the 20th
+- **THEN** the time is 03:00 UTC of the 20th (the day of the go, in the time's own zone; a time with no zone is UTC), and a time with a date is that moment
+Test: tests/vectors/window.json states (tests/test_plan_clocks.py WindowStates; mattermost-plugin/server/plan_window_test.go TestWindowStateVectors)
+
+#### Scenario: a local time that is ambiguous or skipped
+- **WHEN** a time falls in the hour the clocks go back or the hour they skip (`2026-10-25 02:30 Europe/Berlin`, `2026-03-29 02:30 Europe/Berlin`)
+- **THEN** a time that happens twice is its earlier moment and a skipped time is read at the offset in force before the change, on both sides
+Test: tests/vectors/window.json states (tests/test_plan_clocks.py WindowStates; mattermost-plugin/server/plan_window_test.go TestWindowStateVectors)
+
+#### Scenario: a local run that began on another day
+- **WHEN** a run was begun on the 20th and its step says `not-before: 03:00 UTC` and `not-after: 05:00 UTC`
+- **THEN** a local `start` at 04:00 on the 21st is refused, as the plugin refuses it, because the time is on the day the run began
+Test: tests/test_plan_clocks.py LocalStart.test_a_time_with_no_date_is_on_the_day_the_run_began
+
+#### Scenario: the watch of a run of the plugin
+- **WHEN** `aipb playbook watch` runs and a run is the plugin's
+- **THEN** it reminds nobody, hands nothing over and tells nobody that a step is overdue; a run of the mirror is told as before
+Test: tests/test_plan_clocks.py WatchStepsAside

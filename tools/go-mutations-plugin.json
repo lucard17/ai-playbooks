@@ -1976,8 +1976,8 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "\t\tcase PhaseRunning:\n\t\t\tholders = append(holders, c)",
-  "new": "\t\tcase PhaseRunning, PhaseRequested:\n\t\t\tholders = append(holders, c)",
+  "old": "\t\tcase PhaseRunning, PhaseStood:\n\t\t\tholders = append(holders, c)",
+  "new": "\t\tcase PhaseRunning, PhaseStood, PhaseRequested:\n\t\t\tholders = append(holders, c)",
   "why": "a run that only asked holds the lock"
  },
  {
@@ -2013,8 +2013,8 @@
  },
  {
   "file": "mattermost-plugin/server/sqlstore.go",
-  "old": "AND r.authority = $3 AND r.state IN ($4, $5) ORDER BY r.queued_at, r.started_at, r.id\",\n\t\t\tlock, id, AuthorityPlugin, PhaseRunning, PhaseQueued)",
-  "new": "AND r.authority = $3 AND r.state IN ($4, $5, 'requested') ORDER BY r.queued_at, r.started_at, r.id\",\n\t\t\tlock, id, AuthorityPlugin, PhaseRunning, PhaseQueued)",
+  "old": "AND r.authority = $3 AND r.state IN ($4, $5, $6) ORDER BY r.queued_at, r.started_at, r.id\",\n\t\t\tlock, id, AuthorityPlugin, PhaseRunning, PhaseStood, PhaseQueued)",
+  "new": "AND r.authority = $3 AND r.state IN ($4, $5, $6, 'requested') ORDER BY r.queued_at, r.started_at, r.id\",\n\t\t\tlock, id, AuthorityPlugin, PhaseRunning, PhaseStood, PhaseQueued)",
   "why": "a run that only asked is in the queue",
   "pg": true
  },
@@ -2048,8 +2048,8 @@
  },
  {
   "file": "mattermost-plugin/server/sqlstore.go",
-  "old": "\tif card == \"\" {\n\t\treturn Run{}, ErrNotFound\n\t}",
-  "new": "\tif false {\n\t\treturn Run{}, ErrNotFound\n\t}",
+  "old": "\tif card == \"\" {\n\t\treturn Run{}, ErrNotFound\n\t}\n\tr, err := scanRun(s.db.QueryRow(\"SELECT \"+runColumns+\" FROM aipb_run r WHERE r.go_card = $1\", card))",
+  "new": "\tif false {\n\t\treturn Run{}, ErrNotFound\n\t}\n\tr, err := scanRun(s.db.QueryRow(\"SELECT \"+runColumns+\" FROM aipb_run r WHERE r.go_card = $1\", card))",
   "why": "the run with no card is found by an empty card",
   "pg": true
  },
@@ -2194,5 +2194,559 @@
   "old": "\t\t\tc.standingOK = standingOf(tc.Standings)",
   "new": "\t\t\tc.standingOK = true",
   "why": "a mark ignores the standing agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "case lo != 0 && now < lo:",
+  "new": "case lo != 0 && now <= lo:",
+  "why": "the not-before is exclusive: a step is not ready at its time"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "case hi != 0 && now >= hi:",
+  "new": "case hi != 0 && now > hi:",
+  "why": "the not-after is inclusive: a step may start at the moment its window closes"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "y, mo, d := time.Unix(ref, 0).In(loc).Date()",
+  "new": "y, mo, d := time.Unix(ref, 0).UTC().Date()",
+  "why": "a time with no date is on the UTC day of the go, not the day in its own zone"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "\tif ref == 0 {\n\t\tref = now\n\t}",
+  "new": "\tif false {\n\t\tref = now\n\t}",
+  "why": "a state asked with no reference day reads the day 1970"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "in = clock >= from && clock < to",
+  "new": "in = clock > from && clock < to",
+  "why": "the quiet hours begin one minute late"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "in = clock >= from || clock < to",
+  "new": "in = clock >= from || clock <= to",
+  "why": "the quiet hours end one minute late"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "endAt = time.Date(y, mo, d+1, h, m, 0, 0, loc)",
+  "new": "endAt = time.Date(y, mo, d+2, h, m, 0, 0, loc)",
+  "why": "a night that crosses midnight ends a day late"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if !ok1 || !ok2 || from == to || loc == nil {",
+  "new": "if !ok1 || !ok2 || loc == nil {",
+  "why": "equal times make the quiet hours the whole day"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "func (p *Plan) NightGo() bool { return p.Night == \"go\" }",
+  "new": "func (p *Plan) NightGo() bool { return p.Night != \"\" }",
+  "why": "any value of Night allows a night go"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if p.Night != \"\" && p.Night != \"go\" {",
+  "new": "if false {",
+  "why": "a value of Night other than go passes check"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "d := 3 * tick",
+  "new": "d := 30 * tick",
+  "why": "the clocks are said to stall only after thirty ticks"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "if row.N < maxChain {\n\t\t\tr.ensure(Clock{Kind: ClockGoRemind",
+  "new": "if row.N < maxChain+1 {\n\t\t\tr.ensure(Clock{Kind: ClockGoRemind",
+  "why": "a go card is reminded four times"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "e.now + int64(e.set.RemindEvery/time.Second)<<row.N",
+  "new": "e.now + int64(e.set.RemindEvery/time.Second)",
+  "why": "the gap of the reminders of a go card does not double"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "if o.Kind == ClockGoLapse && o.FiredAt == 0 && o.DueAt <= e.now {",
+  "new": "if false {",
+  "why": "a reminder is posted before the lapse that is due with it after downtime"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "if run.Phase != PhaseRequested || run.GoCard != row.Performer {\n\t\t\treturn moot, nil",
+  "new": "if false {\n\t\t\treturn moot, nil",
+  "why": "a reminder of a card that is not the run's card any more is posted"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "if in, end := e.set.Quiet.At(e.now); in {\n\t\t\treturn ClockFiring{Hold: end}, nil\n\t\t}\n\t\tr.emit(e.stamp(\"go-reminded\"",
+  "new": "if false {\n\t\t\treturn ClockFiring{}, nil\n\t\t}\n\t\tr.emit(e.stamp(\"go-reminded\"",
+  "why": "a reminder to the approvers is posted in the quiet hours"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "return done(&Notice{Way: \"say\", Msg: fmt.Sprintf(\"%s — the go card of run %s of %s still waits for a press: %s\", mentions(e.approvers)",
+  "new": "return done(&Notice{Way: \"say\", Msg: fmt.Sprintf(\"%s — the go card of run %s of %s still waits for a press: %s\", \"\"",
+  "why": "the reminder mentions nobody"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "r.run.Phase = PhaseLapsed\n\t\tr.dirty = true",
+  "new": "r.run.Phase = PhaseDeclined\n\t\tr.dirty = true",
+  "why": "a run that nobody pressed is declined, not lapsed"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "return done(&Notice{Way: \"lapsed\", To: []string{run.StartedBy}",
+  "new": "return done(&Notice{Way: \"lapsed\", To: nil",
+  "why": "the requester of a lapsed run is not told"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "r.run.Phase, r.run.StoodAt = PhaseStood, r.e.now",
+  "new": "r.run.Phase, r.run.StoodAt = PhaseStood, 0",
+  "why": "a run that stands does not know since when"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "if r.run.Phase == PhaseRunning {\n\t\t\tr.stand(num, CauseWindow",
+  "new": "if false {\n\t\t\tr.stand(num, CauseWindow",
+  "why": "a go after the window runs the step instead of standing"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "r.ensure(Clock{Kind: ClockWindow, Step: num, DueAt: lo})",
+  "new": "_ = lo",
+  "why": "a step with a window ahead has no clock for it"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t\tr.readied = append(r.readied, num)\n\t}\n\tr.ensure(Clock{Kind: ClockReadyWait, Step: num, Performer: asString(s[\"who\"]), N: 1",
+  "new": "\t}\n\tr.ensure(Clock{Kind: ClockReadyWait, Step: num, Performer: asString(s[\"who\"]), N: 1",
+  "why": "a step that became ready calls nobody"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "|| overridden(evs, StepNum(s)) {\n\t\treturn \"open\"",
+  "new": "|| false {\n\t\treturn \"open\"",
+  "why": "a person's run now does not let the step start"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "if row.N > maxChain {\n\t\tif end := e.holdStand(",
+  "new": "if row.N > maxChain+1 {\n\t\tif end := e.holdStand(",
+  "why": "the waiting of a ready step ends one gap too late"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "gap := int64(e.set.ReadyWait/time.Second) << row.N",
+  "new": "gap := int64(e.set.ReadyWait/time.Second)",
+  "why": "the gap of the waiting of a step does not double"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "person := len(e.people[row.Step]) > 0 //",
+  "new": "person := false //",
+  "why": "a person is mentioned in the thread like an agent and not held in the quiet hours"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "r.ensure(Clock{Kind: ClockHolderWait, Step: row.Step, Performer: row.Performer, N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})",
+  "new": "_ = row",
+  "why": "an overdue step has no waiting for its holder"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tif notBefore > start {\n\t\tstart = notBefore\n\t}",
+  "new": "\tif false {\n\t\tstart = notBefore\n\t}",
+  "why": "within counts from the start even before the window opened"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "return n * unit",
+  "new": "return n",
+  "why": "a within of 30m is thirty seconds"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "maxAgentPosts  = 4 ",
+  "new": "maxAgentPosts  = 5 ",
+  "why": "the budget lets five posts of agents end a thread"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if p.agentTail(run) >= maxAgentPosts {",
+  "new": "if p.agentTail(run) > maxAgentPosts {",
+  "why": "the budget is reached one post late"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if post.UserId == edge && edge != \"\" && mapProp(post, prefix+\"_press\") != nil {\n\t\t\treturn true",
+  "new": "if mapProp(post, prefix+\"_press\") != nil {\n\t\t\treturn false",
+  "why": "a press of a person does not start the count of agents' posts again"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if uid == bot || uid == edge {\n\t\t\treturn false",
+  "new": "if false {\n\t\t\treturn false",
+  "why": "the plugin's own bot and the edge are counted as people"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "return posts[i].CreateAt > posts[j].CreateAt ||",
+  "new": "return posts[i].CreateAt < posts[j].CreateAt ||",
+  "why": "the thread is read from its start"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if retry && key != 0 && p.alreadyPosted(run, key) {",
+  "new": "if false {",
+  "why": "a post that was made is made again at the retry"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tif key != 0 {\n\t\tpost.AddProp(clockPostProp",
+  "new": "\tif false {\n\t\tpost.AddProp(clockPostProp",
+  "why": "a post of a clock does not carry its row, so the retry cannot find it"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if now-row.FiredAt > giveUpAfter {",
+  "new": "if false {",
+  "why": "a notice that cannot be delivered is tried for ever"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\tfor _, l := range locks {\n\t\t\tp.promote(l)",
+  "new": "\t\tfor _, l := range locks {\n\t\t\t_ = l",
+  "why": "a queue that nothing else advances is not advanced by the tick"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if err := p.store.NoteTick(now); err != nil {",
+  "new": "if err := p.store.NoteTick(0); err != nil {",
+  "why": "the time of the last tick is not kept"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "Stalled: last == 0 || p.now().Unix()-last > stalledAfter(tick)",
+  "new": "Stalled: last == 0",
+  "why": "the clocks never read as stalled once they ticked"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tif bad == nil {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier != \"\" && follow {\n\t\t\tp.standPress",
+  "new": "\tif false {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier != \"\" && follow {\n\t\t\tp.standPress",
+  "why": "a person who is not an approver decides the card of a run that stands"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\tif answer == \"no\" {\n\t\t\tstop := env.stamp(\"stop\"",
+  "new": "\t\tif answer == \"yes\" {\n\t\t\tstop := env.stamp(\"stop\"",
+  "why": "the answers of the stand card are swapped"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "next.StoodTotal += env.now - next.StoodAt",
+  "new": "next.StoodTotal += 0",
+  "why": "how long a run stood is not kept"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if cause == CauseWindow {\n\t\t\t\tevs = append(evs, env.stamp(\"window-override\"",
+  "new": "if false {\n\t\t\t\tevs = append(evs, env.stamp(\"window-override\"",
+  "why": "run now does not let the step start outside its window"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "return p.orderStand(run.ID, n.Step, n.Cause)",
+  "new": "return nil",
+  "why": "the people who decide are not asked when a run stands"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\tif n.Card != \"\" {\n\t\t\t_ = p.orderer().Close(n.Card)",
+  "new": "\t\tif false {\n\t\t\t_ = p.orderer().Close(n.Card)",
+  "why": "the card of a lapsed run stays open"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "{Kind: ClockGoLapse, DueAt: now + int64(set.GoWithin/time.Second)}",
+  "new": "{Kind: ClockGoLapse, DueAt: now + int64(set.RemindEvery/time.Second)}",
+  "why": "a go card lapses after the time of a reminder"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "goClocks := []ClockCancel{{Kind: ClockGoRemind}, {Kind: ClockGoLapse}}",
+  "new": "goClocks := []ClockCancel{{Kind: ClockGoRemind}}",
+  "why": "a pressed go does not end the lapse"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "Next: &next,\n\t\t\tCancel: []ClockCancel{{Kind: ClockGoRemind}}}, nil",
+  "new": "Next: &next}, nil",
+  "why": "the reminders of a refused card go on beside those of the fresh card"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "in && !rc.plan.NightGo()",
+  "new": "in",
+  "why": "a plan that says Night: go is held for the morning too"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "Clocks: []Clock{{Kind: ClockGoCard, DueAt: end}}",
+  "new": "Clocks: []Clock{{Kind: ClockGoCard, DueAt: end + 3600}}",
+  "why": "a night request's card comes an hour after the quiet hours end"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if env != nil { // the rows the steps need, the steps that are ready, a window that has passed",
+  "new": "if false { // the rows the steps need, the steps that are ready, a window that has passed",
+  "why": "a run that starts has no clocks"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "restrict && !isIn(n, only...)",
+  "new": "false && !isIn(n, only...)",
+  "why": "a step with a window ahead is called at the start of the run"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if runs[i].Phase == PhaseRunning || runs[i].Phase == PhaseStood {",
+  "new": "if runs[i].Phase == PhaseRunning {",
+  "why": "the queue starts a run while the one that stands holds the lock"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\t\t\tif env != nil {\n\t\t\t\t\trc := env.recon(next, append(append([]RunEvent(nil), ctx.Events...), evs...), ctx.Clocks)",
+  "new": "\t\t\t\tif false {\n\t\t\t\t\trc := env.recon(next, append(append([]RunEvent(nil), ctx.Events...), evs...), ctx.Clocks)",
+  "why": "a run that starts from the queue calls nobody"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if _, err := p.store.RunOfStandCard(card); err == nil {",
+  "new": "if false {",
+  "why": "a press on the card of a run that stands is read as a go"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "if c.where == \"before\" || c.where == \"after\" {",
+  "new": "if false {",
+  "why": "a step is started outside its window"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "c.where = windowOf(c.step, evs, run, int64(c.now))",
+  "new": "c.where = \"open\"",
+  "why": "the window of a step is not looked at"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "if tc.Run.Phase == PhaseStood { // any mark returns",
+  "new": "if false { // any mark returns",
+  "why": "a mark does not return a run that stood to running"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\t\ttr.Clocks, tr.Cancel = rc.clocks, rc.cancel\n\t\t\t\tnext, readied, stood = rc.run, rc.readied, rc.stood\n\t\t\t}\n\t\t\ttr.Next = &next",
+  "new": "\t\t\t\ttr.Clocks, tr.Cancel = nil, nil\n\t\t\t\tnext, readied, stood = rc.run, rc.readied, rc.stood\n\t\t\t}\n\t\t\ttr.Next = &next",
+  "why": "a mark leaves the clocks as they were"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\tcase PhaseRunning, PhaseStood:\n\t\t\tholders = append(holders, c)",
+  "new": "\t\tcase PhaseRunning:\n\t\t\tholders = append(holders, c)",
+  "why": "a run that stands does not hold its lock"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if at < 0 || m.clocks[at].FiredAt != 0 || m.clocks[at].DueAt > now {",
+  "new": "if at < 0 || m.clocks[at].DueAt > now {",
+  "why": "a row fires more than once"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if at < 0 || m.clocks[at].FiredAt != 0 || m.clocks[at].DueAt > now {",
+  "new": "if at < 0 || m.clocks[at].FiredAt != 0 {",
+  "why": "a row fires before it is due"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif f.Hold > 0 {\n\t\tm.clocks[at].DueAt = f.Hold",
+  "new": "\tif false {\n\t\tm.clocks[at].DueAt = f.Hold",
+  "why": "a held row fires"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "(x.FiredAt == 0 || c.Fired && (x.Notice == \"\" || x.PostedAt > 0))",
+  "new": "(true)",
+  "why": "a cancel takes the rows that fired and have not been delivered"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\tif exists {\n\t\t\tcontinue\n\t\t}",
+  "new": "\t\tif false {\n\t\t\tcontinue\n\t\t}",
+  "why": "a row that exists is made again"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "case c.FiredAt > 0 && c.Notice != \"\" && c.PostedAt == 0:",
+  "new": "case c.FiredAt > 0 && c.Notice != \"\":",
+  "why": "a notice that was delivered is delivered again"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "(c.Keep == \"\" || x.Performer != c.Keep)",
+  "new": "(true)",
+  "why": "a cancel takes the row it was told to keep"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "WHERE id = $1 AND fired_at = 0 AND due_at <= $2 FOR UPDATE SKIP LOCKED",
+  "new": "WHERE id = $1 AND due_at <= $2 FOR UPDATE SKIP LOCKED",
+  "why": "a row fires more than once",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "WHERE id = $1 AND fired_at = 0 AND due_at <= $2 FOR UPDATE SKIP LOCKED",
+  "new": "WHERE id = $1 AND fired_at = 0 FOR UPDATE SKIP LOCKED",
+  "why": "a row fires before it is due",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "ON CONFLICT (run, kind, step, performer, n) DO NOTHING",
+  "new": "",
+  "why": "a row that exists is made again",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "(fired_at > 0 AND posted_at = 0 AND notice <> '')",
+  "new": "(fired_at > 0 AND notice <> '')",
+  "why": "a notice that was delivered is delivered again",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "(fired_at = 0 OR ($5 AND (notice = '' OR posted_at > 0)))",
+  "new": "(fired_at = 0 OR $5 OR true)",
+  "why": "a cancel takes the rows that fired and have not been delivered",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "($4 = '' OR performer <> $4)",
+  "new": "($4 = '' OR performer <> $4 OR true)",
+  "why": "a cancel takes the row it was told to keep",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "if x.Phase == PhaseRunning || x.Phase == PhaseStood {",
+  "new": "if x.Phase == PhaseRunning {",
+  "why": "a run that stands does not hold its lock",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif f.Hold > 0 {\n\t\tif _, err := tx.Exec(\"UPDATE aipb_clock SET due_at",
+  "new": "\tif false {\n\t\tif _, err := tx.Exec(\"UPDATE aipb_clock SET due_at",
+  "why": "a held row fires",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "post.UserId == edge && edge != \"\" && mapProp",
+  "new": "mapProp",
+  "why": "a post of any account with the props of a press counts as a person's act"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "&& post.UserId == bot {",
+  "new": "{",
+  "why": "a post of another account with the row's prop stands for the plugin's post"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tif o := p.botOwner(userID); o != \"\" {\n\t\treturn o\n\t}",
+  "new": "\tif false {\n\t\treturn userID\n\t}",
+  "why": "what is said to the bot of a role is sent to the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if isIn(id, n.Sent...) {",
+  "new": "if false {",
+  "why": "a retry tells a recipient again"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\tif told { // the requester has it already, from the budget's fall-back\n\t\t\tn.Sent = append(n.Sent, run.StartedBy)\n\t\t}",
+  "new": "",
+  "why": "the requester is told twice of a lapse when the thread is at the limit"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "due := now-p.sweptAt >= sweepGap",
+  "new": "due := false",
+  "why": "runs that have no clocks are never looked for"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "return p.orderGoErr(run.ID, \"\", !retry)",
+  "new": "p.orderGo(run.ID, \"\"); return nil",
+  "why": "a go card that could not be ordered is not tried again"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "p.lapseNow(row.Run, \"its go card could not be ordered for a day\")",
+  "new": "_ = row",
+  "why": "a run whose go card could not be ordered for a day waits for ever"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "cancel = append(cancel, ClockCancel{Kind: ClockReadyWait, Step: step, Fired: true}) // the step is called afresh, now",
+  "new": "_ = cancel // the step is called afresh, now",
+  "why": "run now leaves the called step to be called again only after ReadyWait"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "if end := e.holdStand(r.run, ctx.Events, f); end > 0 {",
+  "new": "if false {",
+  "why": "the end of a waiting chain stands the run at night"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest)); end > 0 {",
+  "new": "if false {",
+  "why": "a closed window stands the run at night"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "&& windowOf(s, evs, run, e.now) == \"open\" {\n\t\t\treturn 0",
+  "new": "&& false {\n\t\t\treturn 0",
+  "why": "a stand is held for the morning even when a window of the run is open"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "return wall - int64(before)",
+  "new": "return wall - int64(after)",
+  "why": "a skipped local time is read at the offset after the change"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "(!found || u < best)",
+  "new": "(!found || u > best)",
+  "why": "an ambiguous local time is its later moment"
  }
 ]
