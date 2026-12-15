@@ -172,7 +172,7 @@
     // ── runs (stage 3a): what the plugin mirrors of the local journals; the page reads, it decides nothing ────────────────────
     const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;
     const MARKS = {wait: "⏳", run: "▶", done: "✅", stop: "⛔", rollback: "↩", skip: "⏭", off: "·"};
-    const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed"};
+    const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed"};
     const QUIET_EVENTS = {notified: true, thread: true};   // lines of the tool's own bookkeeping: kept in the mirror, not in the timeline
 
     // The run id of a page address: /plug/ai-playbooks/run/<id> or, in the product, /aipb/run/<id>; "" when there is none.
@@ -191,7 +191,8 @@
     function runRow(r) {
         const step = r.current_step ? `step ${str(r.current_step)}${r.current_what ? ": " + str(r.current_what) : ""}` : "";
         const who = r.current_by ? `held by ${str(r.current_by)}` : r.current_who ? `waits for ${str(r.current_who)}` : "";
-        return {id: str(r.id), playbook: str(r.playbook), version: str(r.version), state: stateWord(r.state), bad: stateBad(r.state), step, who,
+        const queue = Number(r.queue_position) > 0 ? `position ${Number(r.queue_position)} of ${Number(r.queue_length) || Number(r.queue_position)} for ${str(r.lock)}` : "";
+        return {id: str(r.id), playbook: str(r.playbook), version: str(r.version), state: stateWord(r.state), bad: stateBad(r.state), step, who, queue,
             since: Number(r.waiting_since) > 0 ? when(r.waiting_since) : ""};
     }
 
@@ -211,6 +212,7 @@
                 o.withPlaybook ? h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook) : null, o.withPlaybook ? " " : null,
                 h("button", {style: S.link, onClick: () => o.open(x.id)}, o.withPlaybook ? `run ${x.id.slice(0, 8)}` : `Run ${x.id}`),
                 h("span", {style: S.muted}, ` · version ${x.version} · `), h("span", {style: x.bad ? S.warn : null}, x.state),
+                x.queue ? h("div", {style: S.muted}, x.queue) : null,
                 x.step ? h("div", {}, x.step, h("span", {style: S.muted}, x.who ? " — " + x.who : "")) : null,
                 x.since ? h("div", {style: S.muted}, (x.who.startsWith("held") ? "running since " : "waiting since ") + x.since) : null);
         }));
@@ -227,7 +229,10 @@
             d.status === "draft" || d.status === "changed" ? h("div", {key: "w", style: S.warn},
                 d.status === "draft" ? "The server holds no agreement of this version of the playbook, so no mark below counts."
                     : "The playbook changed after it was agreed: the marks below are of the agreed content.") : null,
-            h("div", {key: "k", style: S.muted}, "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
+            x.queue ? h("div", {key: "q", style: S.muted}, x.queue) : null,
+            h("div", {key: "k", style: S.muted}, d.authority === "plugin"
+                ? "This run is kept by the plugin: its journal is here, and its go is pressed on the card in its thread. This page has no button that changes anything."
+                : "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
             h("h2", {key: "sh", style: S.h2}, "Steps"),
             steps.length ? steps.map((s, i) => h("div", {key: "s" + i, style: S.box},
                 h("div", {}, markOf(s.mark), " ", h("strong", {}, "Step " + str(s.num)), " — ", str(s.what)),
@@ -241,8 +246,48 @@
         ]);
     }
 
+    // ── Start (slice 2): the page only asks for a run; the plugin checks who asks and the bounds, and a go card decides ───────────────
+    const VALUE_NAME = /^[A-Z][A-Z0-9_]*$/;
+
+    // The values a person types, one NAME=value per line (a line that starts with # is a note); {values, error}. The plugin checks them
+    // against the bounds of the concept again: this only reads the lines.
+    function parseValuesText(text) {
+        const values = {};
+        for (const raw of str(text).split(/\r\n|\r|\n/)) {
+            const line = raw.trim();
+            if (!line || line[0] === "#") continue;
+            const i = line.indexOf("=");
+            const name = i < 0 ? "" : line.slice(0, i).trim();
+            if (!VALUE_NAME.test(name)) return {values: {}, error: `"${line.slice(0, 40)}" is not NAME=value`};
+            if (Object.prototype.hasOwnProperty.call(values, name)) return {values: {}, error: `${name} is given twice`};
+            values[name] = line.slice(i + 1).trim();
+        }
+        return {values, error: ""};
+    }
+
+    // POST of a route of the plugin with the person's session: the marker header, the CSRF token Mattermost asks for, and a JSON body; no token
+    // of the person is held here. The answer is the JSON of the route, or an Error that says what the plugin said.
+    function makePost(fetchFn, base, csrf) {
+        return (path, body) => fetchFn(base + path, {method: "POST", credentials: "same-origin",
+            headers: {"X-Requested-With": "XMLHttpRequest", "Content-Type": "application/json", "X-CSRF-Token": str(csrf())}, body: JSON.stringify(body)})
+            .then((r) => r.json().catch(() => ({})).then((b) => { if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`); return b; }));
+    }
+
+    // The Start box of a playbook's page: one button that asks, and (for a concept with an `autorun:` block) the values it asks with. It
+    // decides nothing: the run it makes waits for its go, which an approver presses on a card in the run's thread.
+    function StartView(h, st, o) {
+        return h("div", {style: S.box},
+            h("strong", {}, "Start a run"),
+            h("div", {style: S.muted}, "Start only asks. The plugin checks who you are and the bounds, makes the run and orders its go card in the run's thread; an approver presses the go there. Nothing starts from this page."),
+            st.hasBlock ? h("div", {}, h("div", {style: S.muted}, "Values, one NAME=value per line — checked again on the server against the bounds of the concept"),
+                h("textarea", {value: str(st.text), rows: 4, style: S.pre, onChange: (e) => o.onText(e.target.value)})) : null,
+            h("button", {disabled: !!st.busy, onClick: o.onStart}, st.busy ? "asking…" : "Start"),
+            st.error ? Note(h, str(st.error), true) : null,
+            st.result ? h("div", {}, str(st.result.message), " ", h("button", {style: S.link, onClick: () => o.open(str(st.result.run))}, "Run " + str(st.result.run))) : null);
+    }
+
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -254,6 +299,8 @@
     const API = () => `${root()}/plugins/${ID}/api/v1`;
     const get = makeGet((url, init) => fetch(url, init), "");
     const api = (path, as) => get(API() + path, as);
+    const csrfToken = () => { const m = /(?:^|;\s*)MMCSRF=([^;]*)/.exec(document.cookie || ""); return m ? decodeURIComponent(m[1]) : ""; };
+    const postApi = (path, body) => makePost((url, init) => fetch(url, init), API(), csrfToken)(path, body);
 
     let mmStore = null;
     const pref = (name, d) => { const p = mmStore && mmStore.getState().entities.preferences.myPreferences[`pp_${ID}--${name}`]; return (p && p.value) || d; };
@@ -344,6 +391,24 @@
         return box(RunPageView(h, st.data, {account, openPlaybook}));
     }
 
+    // Start: the one new button of the page. It posts a request; the answer says the run waits for its go (or for an agreement).
+    function StartBox({name}) {
+        const info = useGet(`/playbooks/${encodeURIComponent(name)}/standing`);
+        const [text, setText] = React.useState("");
+        const [busy, setBusy] = React.useState(false);
+        const [result, setResult] = React.useState(null);
+        const [error, setError] = React.useState("");
+        const start = () => {
+            const parsed = parseValuesText(text);
+            setResult(null);
+            if (parsed.error) { setError(parsed.error); return; }
+            setBusy(true); setError("");
+            postApi(`/playbooks/${encodeURIComponent(name)}/runs`, {values: parsed.values})
+                .then((r) => { setResult(r); setBusy(false); }, (e) => { setError(e.message); setBusy(false); });
+        };
+        return StartView(h, {hasBlock: !!(info.data && info.data.has_block), text, busy, result, error}, {onText: setText, onStart: start, open: openRun});
+    }
+
     function PageFor({name}) {
         const theme = useTheme();
         useAccounts();
@@ -368,6 +433,7 @@
             h("div", {key: "m", style: S.muted}, v ? `Version ${v.n} · shared by ${account(v.shared_by)} · ${when(v.shared_at)}` : ""),
             one.error ? Note(h, one.error, true) : null,
             agr.error ? Note(h, agr.error, true) : h("div", {key: "ag"}, h("h2", {style: S.h2}, "Agreement"), AgreementView(h, agr.data)),
+            h("div", {key: "st"}, h("h2", {style: S.h2}, "Runs of this playbook"), h(StartBox, {name, key: "start:" + name})),
             v ? [
                 readme ? h("div", {key: "r"}, h("h2", {style: S.h2}, "README"), h(FileBox, {name, n: v.n, f: readme, open0: true, key: v.n + "readme"})) : null,
                 h("h2", {key: "sh", style: S.h2}, "Steps"),

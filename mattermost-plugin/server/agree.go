@@ -39,6 +39,7 @@ type settings struct {
 	EdgeAccount string
 	PropsPrefix string
 	Confirmers  string // logins, comma-separated: the people whose press may agree on this server; empty — no limit
+	RunChannel  string // `<team>/<channel>`: where the threads of runs live (the go card, the mentions of the actors)
 }
 
 func (p *Plugin) settings() settings {
@@ -321,6 +322,7 @@ func (p *Plugin) agree(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		storeErr(w, err)
 	default:
+		p.resumeWaiting(name) // a run that waited for this agreement asks for its go now
 		writeJSON(w, http.StatusCreated, map[string]any{"playbook": name, "version": n, "digest": a.Digest, "agreed_by": a.AgreedByName, "agreed_at": a.AgreedAt})
 	}
 }
@@ -412,25 +414,9 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	} else if set && !ids[presserID] {
 		return none, refuse(http.StatusForbidden, "%s is not among the confirmers of this server (the plugin setting Confirmers): the Approvers line of a plan does not widen it", presser.Username)
 	}
-	thread, appErr := p.API.GetPostThread(cardID)
-	if appErr != nil || thread == nil {
-		return none, refuse(http.StatusServiceUnavailable, "the card's thread could not be read")
-	}
-	// the other presses on this card, whichever shape the edge wrote them in: a post of the thread, or an entry of the card's own list
-	type other struct {
-		press map[string]any
-		at    int64
-	}
-	var others []other
-	for _, x := range thread.Posts {
-		if o := mapProp(x, prefix+"_press"); x.UserId == edge && x.DeleteAt == 0 && o != nil && x.Id != record && strProp(o, "post") == cardID {
-			others = append(others, other{o, x.CreateAt})
-		}
-	}
-	for i, e := range cardPresses(card, prefix) {
-		if o, _ := e.(map[string]any); o != nil && (listed == 0 || i != listed-1) && strProp(o, "post") == cardID {
-			others = append(others, other{o, numProp(o, "at")})
-		}
+	others, why := p.otherPresses(card, cardID, record, listed, prefix, edge)
+	if why != nil {
+		return none, why
 	}
 	for _, x := range others { // a "no" of an approver on this card that came first makes the card declined
 		o := x.press
@@ -444,6 +430,34 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	copy(entries, v.Files)
 	return Agreement{Playbook: name, Version: n, Digest: digest, Entries: entries, TextSHA: v.TextSHA, AgreedBy: presserID,
 		AgreedByName: presser.Username, AgreedAt: time.Now().Unix(), Via: via, Record: record, Card: card.Id, Requester: requester}, nil
+}
+
+// otherPress is another press on the same card, whichever shape the edge wrote it in.
+type otherPress struct {
+	press map[string]any
+	at    int64
+	rec   string // the id of the record, as a record is named (a post, or `<card>:<n>`)
+}
+
+// otherPresses are the other presses on a card: posts of the edge in the card's thread, and entries of the card's own list
+// (EDGE_PRESS_POSTS=off). `record` is the one being judged, `listed` its place in the card's list (0 for a post).
+func (p *Plugin) otherPresses(card *model.Post, cardID, record string, listed int, prefix, edge string) ([]otherPress, *refusal) {
+	thread, appErr := p.API.GetPostThread(cardID)
+	if appErr != nil || thread == nil {
+		return nil, refuse(http.StatusServiceUnavailable, "the card's thread could not be read")
+	}
+	var others []otherPress
+	for _, x := range thread.Posts {
+		if o := mapProp(x, prefix+"_press"); x.UserId == edge && x.DeleteAt == 0 && o != nil && x.Id != record && strProp(o, "post") == cardID {
+			others = append(others, otherPress{o, x.CreateAt, x.Id})
+		}
+	}
+	for i, e := range cardPresses(card, prefix) {
+		if o, _ := e.(map[string]any); o != nil && (listed == 0 || i != listed-1) && strProp(o, "post") == cardID {
+			others = append(others, otherPress{o, numProp(o, "at"), fmt.Sprintf("%s:%d", cardID, i+1)})
+		}
+	}
+	return others, nil
 }
 
 // agreementView is what the page, `aipb playbook verify` and a shared `start` read: whether the playbook is agreed now, by whom,

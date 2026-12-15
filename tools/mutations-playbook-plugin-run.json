@@ -1,0 +1,512 @@
+[
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if authority(name) == \"plugin\":\n        return 0  # the plugin's journal decides this run: a mirror line would be refused with 409",
+  "new": "    if False:\n        return 0",
+  "why": "a run of the plugin is mirrored too (every line is refused with 409)"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if rec[\"ev\"] in REPORTS:",
+  "new": "    if True:",
+  "why": "a start with no plugin to ask is kept in the outbox and runs without a journal"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    flush(cfg, name, curator)  # an earlier report goes first: the plugin judges a mark against the marks before it",
+  "new": "    pass",
+  "why": "a mark goes before the reports that precede it"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "                taken += 1\n                continue",
+  "new": "                taken += 0\n                continue",
+  "why": "the count of marks the plugin took is wrong"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "                if curator:\n                    try:\n                        from . import plan_handover",
+  "new": "                if False:\n                    try:\n                        from . import plan_handover",
+  "why": "the curator is not told of a refused late report"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if late:\n        out[\"late\"] = True",
+  "new": "    if False:\n        out[\"late\"] = True",
+  "why": "a report sent after an outage does not say it is late"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "\"client_at\": float(rec.get(\"ts\") or 0)}",
+  "new": "\"client_at\": 0.0}",
+  "why": "the plugin does not get the time the sender's own clock gave"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if _int(st.get(\"acked\"), 0) < len(recs):",
+  "new": "    if False:",
+  "why": "a run is adopted while the plugin does not hold every line of the journal"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if not st.get(\"current\"):\n        return None",
+  "new": "    if False:\n        return None",
+  "why": "a run whose agreement is not current is adopted"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "or not st.get(\"authority_known\"):",
+  "new": "or False:",
+  "why": "a plugin that cannot adopt is asked to"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        if 0 <= state.now() - failed < ADOPT_BACKOFF:",
+  "new": "        if False:",
+  "why": "a refused adoption is asked again at every write"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    st[\"authority\"], st[\"adopted_at\"] = \"plugin\", state.now()",
+  "new": "    st[\"adopted_at\"] = state.now()",
+  "why": "an adopted run is not marked as the plugin's here"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    if rec.get(\"ev\") in MARK_EVS and os.path.isfile(os.path.join(path(name), \"shared.json\")):",
+  "new": "    if False:",
+  "why": "a mark of a plugin run is written locally and never goes through the plugin"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "                return (False, str(e)) if tuple_result else _fail(str(e))",
+  "new": "                raise",
+  "why": "a refusal of the plugin is a crash"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "            plan_runs.flush(cfg, name, plan_runs.curator_of(name))",
+  "new": "            pass",
+  "why": "the timer pass does not send the outbox"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_runs.authority(name) != \"plugin\" or not plan_runs.run_id(name):\n        return spec",
+  "new": "    if False:\n        return spec",
+  "why": "the card of a mirror run carries the act's command block and title"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            record = bridge.confirm_record(p)\n",
+  "new": "            record = \"\"\n",
+  "why": "the press record of a person's step does not travel with the mark"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return posts, _act_card(name, s, spec, \"go\"), problems",
+  "new": "    return posts, spec, problems",
+  "why": "the go card of a plugin run does not name the go"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    if ev == \"fail\":\n        return \"done\", \"no\"",
+  "new": "    if ev == \"fail\":\n        return \"fail\", \"no\"",
+  "why": "a Cannot rests on a card that asks for its own fail"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        line = dict(_mark_body(rec, late=True), run=run, sender=bridge.sender(cfg))",
+  "new": "        line = dict(_mark_body(rec, late=True), run=run)",
+  "why": "the outbox does not remember who wrote a line"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    with _outbox_locked(name):\n        held = _outbox(name)",
+  "new": "    if True:\n        held = _outbox(name)",
+  "why": "the outbox is sent and rewritten with no lock"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    refused = {(str(r.get(\"step\")), r.get(\"value\"), r.get(\"sid\")) for r in recs if r.get(\"ev\") == \"late-refused\"}",
+  "new": "    refused = set()",
+  "why": "a refused late report stays a done in the tool's own reading"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "    waiting = {(str(x.get(\"step\")), x.get(\"ev\"), x.get(\"sid\")) for x in _outbox(name)}",
+  "new": "    waiting = set()",
+  "why": "a report that waits in the outbox is followed by the tool's own reading"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        if res.kind == \"client\" and reason == \"plugin\":",
+  "new": "        if res.kind == \"client\" and reason == \"plugin-never\":",
+  "why": "a mirror line the plugin refuses as its run's is a silent failure"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "\"rounds\": {str(k): v for k, v in st[\"rounds\"].items()}, \"decided\": {str(k): v for k, v in st[\"decided\"].items()}}",
+  "new": "\"rounds\": {}, \"decided\": {}}",
+  "why": "the adoption does not send the fix rounds and the answers"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        with plan_store.locked(rest[0]):  # no mark is written between the fold that is sent and the flip",
+  "new": "        if True:  # no mark is written between the fold that is sent and the flip",
+  "why": "adopt runs without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            with _acting_as(who):",
+  "new": "            if True:",
+  "why": "a line of the outbox is sent as the account that runs the pass, not as the one that wrote it"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            if res.kind == \"refused\":  # ai-most knows no such identity here: this line waits for a machine that does\n                if not line.get(\"noted\"):",
+  "new": "            if res.kind == \"refused\":  # ai-most knows no such identity here: this line waits for a machine that does\n                if True:",
+  "why": "a sender with no identity here is said at every pass"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    why = plan_guard.state_refusal(st, s, ev, _matched(cfg, s))",
+  "new": "    why = \"\"",
+  "why": "the local commands do not read the transition table"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "    if ev == \"take\":\n        return allowed(\"run\", \"rollback\")",
+  "new": "    if ev == \"take\":\n        return \"\"",
+  "why": "the table lets a step nobody started be taken over"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "        return \"waits\" if any(st[\"marks\"].get(a) not in (\"done\", \"skip\") for a in s[\"after\"]) else \"\"",
+  "new": "        return \"\"",
+  "why": "the table starts a step before its predecessors are done"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            if go_given(name, s[\"num\"], sha) or group_go(plan, name, s, sha):  # one go, one start",
+  "new": "            if False:  # one go, one start",
+  "why": "the go of a Confirm step is written twice"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return \"edge:%s\" % record if record else \"%s:%s\" % (via, by)",
+  "new": "    return \"\"",
+  "why": "a person's act has no session of its own and the plugin refuses it with 400"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "(by, \"\", _edge_sid(via, by, record))",
+  "new": "(by, \"\", \"\")",
+  "why": "the answer to a condition is sent with no sid"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"sid\": _edge_sid(\"chat\", who, record)}",
+  "new": "\"sid\": \"\"}",
+  "why": "the go of a Confirm step is sent with no sid"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"via\": via, \"sha\": sha, \"sid\": _edge_sid(via, by, record),\n                                  \"sfp\"",
+  "new": "\"via\": via, \"sha\": sha, \"sid\": \"\",\n                                  \"sfp\"",
+  "why": "a person's ok is sent with no sid"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"sid\": _edge_sid(via, by, record), \"why\": \"%s: cannot",
+  "new": "\"sid\": \"\", \"why\": \"%s: cannot",
+  "why": "a person's Cannot is sent with no sid"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):  # the check and the write are one step, also when the write adopts the run\n        try:",
+  "new": "    if True:\n        try:",
+  "why": "done writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"rolled-back\" if rolled_back else \"fail\")",
+  "new": "    if True:\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"rolled-back\" if rolled_back else \"fail\")",
+  "why": "fail writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"stop\")",
+  "new": "    if True:\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"stop\")",
+  "why": "stop writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):  # the check and the write are one step, also when the write adopts the run\n        ok, msg, wrote = _person_ok(",
+  "new": "    if True:\n        ok, msg, wrote = _person_ok(",
+  "why": "a person's ok writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):\n        ok, msg, wrote = _person_cannot(",
+  "new": "    if True:\n        ok, msg, wrote = _person_cannot(",
+  "why": "a person's Cannot writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            elif isinstance(body, dict) and body.get(\"recorded\") is True:",
+  "new": "            elif True:",
+  "why": "a refusal the plugin did not write down drops the line"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            elif isinstance(body, dict) and body.get(\"recorded\") is True:",
+  "new": "            elif False:",
+  "why": "a refusal the plugin wrote down keeps the line for ever"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            if not who:\n",
+  "new": "            if False:\n",
+  "why": "a line with no sender is sent as whoever runs the pass"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            if down or key in blocked:",
+  "new": "            if down:",
+  "why": "a line goes ahead of an earlier line of its step that stays"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "                keep.append(line)\n                blocked.add(key)\n            elif res.kind != \"client\":",
+  "new": "                keep.append(line)\n            elif res.kind != \"client\":",
+  "why": "a line whose sender has no identity does not hold back the later lines of its step"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        recs = [r for i, r in enumerate(recs) if i not in unsent]",
+  "new": "        pass",
+  "why": "the lines a refused mirror never delivered are followed by the local reading"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            st[\"unsent\"] = [i for i in range(st[\"acked\"], len(recs)) if recs[i].get(\"ev\") in MARK_EVS]",
+  "new": "            st[\"unsent\"] = []",
+  "why": "the lines a refused mirror never delivered are not remembered"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if \"go\" in plan and plan[\"go\"] not in GO_VALUES:",
+  "new": "    if False:",
+  "why": "a Go header with a word nobody knows passes check"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if \"lock\" in plan and not LOCK_NAME.match(plan[\"lock\"]):",
+  "new": "    if False:",
+  "why": "a lock name outside the safe alphabet passes check"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "            if v is not None and not v.startswith(\"${\") and time_of(v) is None:",
+  "new": "            if False:",
+  "why": "a window that does not read as a time passes check"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "            if v is not None and not v.startswith(\"${\") and time_of(v) is None:",
+  "new": "            if v is not None and time_of(v) is None:",
+  "why": "a placeholder in a window is refused by check before a case expands it"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "            if a[2] == b[2] and bool(a[0]) == bool(b[0]) and (b[0], b[1]) < (a[0], a[1]):",
+  "new": "            if False:",
+  "why": "a window that ends before it starts passes check"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "            if a[2] == b[2] and bool(a[0]) == bool(b[0]) and (b[0], b[1]) < (a[0], a[1]):",
+  "new": "            if (b[0], b[1]) < (a[0], a[1]):",
+  "why": "two times in different zones are put side by side as if they were in one"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if int(h) > 23 or int(mi) > 59:",
+  "new": "    if int(h) > 24 or int(mi) > 59:",
+  "why": "24:00 reads as a time"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if int(h) > 23 or int(mi) > 59:",
+  "new": "    if int(h) > 23:",
+  "why": "03:60 reads as a time"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if y is not None and not (1 <= int(mo) <= 12 and 1 <= int(d) <= calendar.monthrange(int(y), int(mo))[1]):",
+  "new": "    if y is not None and not (1 <= int(mo) <= 12 and 1 <= int(d) <= 31):",
+  "why": "the 30th of February reads as a date"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    return (b[0], b[1]) <= (a[0], a[1])",
+  "new": "    return (b[0], b[1]) < (a[0], a[1])",
+  "why": "a request whose window is not later than its start is not an empty window"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if a is None or b is None or a[2] != b[2] or bool(a[0]) != bool(b[0]):\n        return False",
+  "new": "    if a is None or b is None:\n        return False",
+  "why": "a window in two zones is judged empty by its clock faces"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if m and not go:\n            go = m.group(1)",
+  "new": "        if m:\n            go = m.group(1)",
+  "why": "the last Go header stands, not the first"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if m and not lock:\n            lock = m.group(1)",
+  "new": "        if m:\n            lock = m.group(1)",
+  "why": "the last Lock header stands, not the first"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    return plan.get(\"go\") or \"approvers\"",
+  "new": "    return plan.get(\"go\") or \"none\"",
+  "why": "a plan with no Go header asks for no go"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    out += header_problems(plan)\n",
+  "new": "",
+  "why": "check does not look at the headers"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        out += window_problems(plan)\n",
+  "new": "",
+  "why": "check does not look at the windows"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "            if n.get(key):\n                common[key.replace(\"-\", \"_\")] = _subst(n[key], env)",
+  "new": "            common[key.replace(\"-\", \"_\")] = _subst(n.get(key, \"\"), env)",
+  "why": "every step carries an empty window and the fingerprints of older plans change"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "SINGLE = (\"who\", \"after\", \"within\", \"say\", \"not-before\", \"not-after\")",
+  "new": "SINGLE = (\"who\", \"after\", \"within\", \"say\")",
+  "why": "the window keys are unknown fields"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "for field in (\"who\", \"done\", \"do\", \"require\", \"within\", \"not_before\", \"not_after\"):",
+  "new": "for field in (\"who\", \"done\", \"do\", \"require\", \"within\"):",
+  "why": "a window value nobody gave goes unnoticed in a run"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    return name if name and plan_share.is_shared(name) else \"\"",
+  "new": "    return name",
+  "why": "a concept nobody shared is asked of the plugin"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if not playbook:\n        return None",
+  "new": "    if not playbook:\n        return 1",
+  "why": "a concept that is not shared refuses the local run"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    return 0 if answer else 1",
+  "new": "    return 0",
+  "why": "a request the plugin refused exits 0"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    answer, why = (None, \"values.env: \" + \"; \".join(errors)) if errors else ask(cfg, playbook, values)",
+  "new": "    answer, why = ask(cfg, playbook, values)",
+  "why": "values that cannot be read are sent"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if not isinstance(answer, dict) or not isinstance(answer.get(\"run\"), str):\n        return None, \"the server's answer is not understood: %.200s\" % res.out.strip()",
+  "new": "",
+  "why": "an answer with no run is taken for a request"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            if asked is not None:\n                return asked\n",
+  "new": "",
+  "why": "a role of a shared concept makes a local run"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if (state == \"on\") == (view[\"status\"] == \"active\"):",
+  "new": "    if False:",
+  "why": "a standing agreement that is given is asked again"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if not view.get(\"has_block\"):",
+  "new": "    if False:",
+  "why": "a card for a standing agreement is ordered for a plan with no block"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if not isinstance(record, str) or not record or pressed.get(\"answer\") != \"yes\":",
+  "new": "    if not isinstance(record, str) or not record:",
+  "why": "a record of a no is sent as a standing agreement"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if p.returncode != 0:\n        return plan_share._fail(\"not given (",
+  "new": "    if False:\n        return plan_share._fail(\"not given (",
+  "why": "a card that was declined is sent as a standing agreement"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "json.dumps({\"record\": record, \"state\": state})",
+  "new": "json.dumps({\"record\": record, \"state\": \"on\"})",
+  "why": "a withdrawal is sent as a give"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if not plan_share.is_shared(name):\n        return plan_share._fail(\"%s was never shared",
+  "new": "    if False:\n        return plan_share._fail(\"%s was never shared",
+  "why": "a card is ordered for a playbook that was never shared"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if card[\"do\"] != do or (page and page not in card[\"why\"]):",
+  "new": "    if card[\"do\"] != do:",
+  "why": "a page link that does not fit the card is dropped"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "            odd = next((x for x in DIVERGENT if x in m.group(3)), \"\")",
+  "new": "            odd = \"\"",
+  "why": "a regex the two engines read differently is taken"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "LIMIT = re.compile(r\"^(\\d+)\\s+per\\s+(\\d+)\\s*([mhd])$\", re.ASCII)",
+  "new": "LIMIT = re.compile(r\"^(\\d+)\\s+per\\s+(\\d+)\\s*([mhd])$\")",
+  "why": "a limit in Arabic-Indic digits is read"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    return [[plan.get(\"go\"), plan.get(\"lock\"), list(plan.get(\"approvers\") or [])],\n",
+  "new": "    return [[],\n",
+  "why": "a value changes a header of the run"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    if plan_share.is_shared(shared):",
+  "new": "    if False:",
+  "why": "the prompt verb of a shared concept writes a local record"
+ }
+]

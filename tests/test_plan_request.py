@@ -1,0 +1,236 @@
+"""playbook-plugin-run, slice 2 (the trigger): `aipb playbook new --case` of a concept the plugin holds asks the plugin for a run — it
+does not make a local one — and prints that the run waits for its go; a refusal of the plugin is the reason and exit 1."""
+
+import json
+import os
+from unittest import mock
+
+from aipb import bridge, plan_request
+from aipb import plan_store as ps
+from test_plan_autorun import NAME, Autorun
+
+
+class Server:
+    """The route of a request as the client depends on it. The account it is made as is the call's (bridge.api, tested there): the plugin
+    knows the role from that account, never from the body."""
+
+    def __init__(self):
+        self.calls = []
+        self.answer = None
+
+    def __call__(self, cfg, method, route, body=None, timeout=20, grace=10):
+        self.calls.append((method, route, json.loads(body) if body else None))
+        if self.answer:
+            kind, ans = self.answer
+            return bridge.ApiResult(kind, json.dumps(ans))
+        return bridge.ApiResult("ok", json.dumps({"run": "run-0123456789ab", "state": "requested", "waiting": "go", "go": "approvers",
+                                                  "message": "waiting for go; the first actor is told at go", "page": "/plug/ai-playbooks/run/run-0123456789ab"}))
+
+
+class Request(Autorun):
+    def setUp(self):
+        super().setUp()
+        self.server = Server()
+        patch = mock.patch.object(bridge, "api", self.server)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def share(self, name=NAME):
+        os.makedirs(ps.path(name), exist_ok=True)
+        with open(ps.path(name, "shared.json"), "w", encoding="utf-8") as f:
+            json.dump({"plugin": "ai-playbooks", "version": 1, "page": "/plug/ai-playbooks/" + name}, f)
+
+    def test_a_role_asks_for_a_run_of_a_shared_concept_and_the_plugin_waits_for_the_go(self):
+        self.share()
+        case = self.case()
+        rc, out, err = self.new(case)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("waiting for go", out)
+        self.assertIn("run-0123456789ab", out)
+        (method, route, body), = self.server.calls
+        self.assertEqual((method, route), ("POST", "/api/v1/playbooks/%s/runs" % NAME))
+        self.assertEqual(body, {"values": {"HOST": "host-a", "SERVICE": "api", "REASON": "health-check-red"}})
+
+    def test_nothing_is_made_on_this_machine(self):
+        self.share()
+        case = self.case()
+        rc, out, err = self.new(case)
+        self.assertEqual(rc, 0, err)
+        self.assertFalse(os.path.exists(ps.path(os.path.basename(case).split("_", 1)[1])), "no local run, no journal, no agreement")
+        self.assertEqual(self.approvals(plan_request.plan_source.case_name(case)), [])
+        self.assertEqual(plan_request.shared_name(self.concept), NAME)
+
+    def test_json_says_requested(self):
+        self.share()
+        rc, out, err = self.new(self.case(), "--json")
+        self.assertEqual(rc, 0, err)
+        got = json.loads(out)
+        self.assertEqual((got["outcome"], got["run"], got["playbook"], got["waiting"]), ("requested", "run-0123456789ab", NAME, "go"))
+
+    def test_a_run_that_waits_for_an_agreement_says_so_and_is_still_a_run(self):
+        self.share()
+        self.server.answer = ("ok", {"run": "run-0123456789ab", "state": "requested", "waiting": "agreement",
+                                     "message": "waiting for agreement; the approvers are told which part to agree first"})
+        rc, out, err = self.new(self.case())
+        self.assertEqual(rc, 0, err)
+        self.assertIn("waiting for agreement", out)
+
+    def test_a_refusal_is_the_reason_and_exit_1(self):
+        self.share()
+        self.server.answer = ("client", {"error": "no current standing agreement for restart-service: the person gives it on its card"})
+        rc, out, err = self.new(self.case())
+        self.assertEqual(rc, 1)
+        self.assertIn("refused — the server refused: no current standing agreement", err)
+        rc, out, err = self.new(self.case(label="again"), "--json")
+        self.assertEqual(rc, 1)
+        self.assertEqual(json.loads(out)["outcome"], "refused")
+
+    def test_an_answer_that_names_no_run_is_not_a_request(self):
+        self.share()
+        self.server.answer = ("ok", {"message": "fine"})
+        rc, out, err = self.new(self.case())
+        self.assertEqual(rc, 1)
+        self.assertIn("answer is not understood", err)
+
+    def test_a_plugin_that_does_not_answer_is_no_fallback_to_a_local_run(self):
+        self.share()
+        self.server.answer = ("server", {})
+        case = self.case()
+        rc, out, err = self.new(case)
+        self.assertEqual(rc, 1)
+        self.assertIn("refused", err)
+        self.assertIsNone(ps.read(plan_request.plan_source.case_name(case))[0])
+
+    def test_the_person_verb_of_a_shared_concept_points_to_the_card_and_writes_nothing(self):
+        self.share()
+        for text in ("/playbook autorun " + NAME, "/playbook autorun " + NAME + " off"):
+            out = self.person(text)
+            self.assertIn("aipb playbook autorun-ask " + NAME, out)
+            self.assertNotIn("autorun agreed", out)
+        self.assertIsNone(plan_request.plan_autorun.read_standing(self.concept), "no local record that the plugin would never read")
+
+    def test_a_concept_that_was_not_shared_is_a_local_run_as_before(self):
+        self.agree_concept()
+        case = self.case()
+        rc, out, err = self.new(case)
+        self.assertEqual((rc, self.server.calls), (0, []), err)
+        self.assertEqual(len(self.approvals(plan_request.plan_source.case_name(case))), 1)
+
+    def test_a_person_or_a_role_that_is_not_listed_is_not_asked_for_here(self):
+        self.share()
+        rc, out, err = self.new(self.case(), who=None)  # no named session: the ordinary case, nothing asked of the plugin
+        self.assertEqual(self.server.calls, [])
+        self.as_("builder")
+        rc, out, err = pb_new(self, self.case(label="b"))
+        self.assertEqual(self.server.calls, [])
+
+    def test_values_that_cannot_be_read_are_not_sent(self):
+        self.share()
+        case = self.case(values="# concept: work-plans/restart-service/plan.md\nnot a value\n")
+        rc, out, err = self.new(case)
+        self.assertEqual(rc, 1)
+        self.assertIn("values.env", err)
+        self.assertEqual(self.server.calls, [])
+
+
+def pb_new(world, case):
+    from test_plan import pb
+    return pb("new", "--case", case)
+
+
+# ── the standing agreement of a shared concept (Decision 30): a card the person presses, its record to the plugin ──────────────────────
+
+from test_plan import pb  # noqa: E402
+from test_plan_shared_agree import RECORD, Shared  # noqa: E402  (the shared playbook `app-to-b` with its thread, and the fake ai-most)
+
+STANDING = "GET /plugins/ai-playbooks/api/v1/playbooks/app-to-b/standing"
+POST_STANDING = "POST /plugins/ai-playbooks/api/v1/playbooks/app-to-b/standing"
+DIGEST = "c" * 64
+
+
+class AskStanding(Shared):
+    def view(self, status="none", has_block=True):
+        return {"playbook": "app-to-b", "has_block": has_block, "digest": DIGEST, "status": status, "by": ["devops", "builder"]}
+
+    def routes_for(self, view, post=None, **over):
+        state, _, _ = self.server()
+        r = {STANDING: {"stdout": json.dumps(view)}, "GET /plugins/ai-playbooks/api/v1/playbooks/app-to-b/agreement": {"stdout": json.dumps(state)}}
+        if post is not None:
+            r[POST_STANDING] = post
+        return dict(api={"routes": r}, **over)
+
+    def test_the_card_names_the_concept_the_state_and_the_digest_and_the_record_goes_to_the_plugin(self):
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active", "digest": DIGEST})}
+        self.aimost(**self.routes_for(self.view(), ok, confirm_stdout=self.pressed()))
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual(rc, 0, err)
+        (confirm,) = self.asked()
+        self.assertIn("--thread abcdefghijklmnopqrstuvwxyz", confirm)
+        self.assertIn("--to alice", confirm)
+        spec = json.loads(self.sent().split(confirm + "\n", 1)[1].splitlines()[0])
+        self.assertEqual(spec["do"], "give the standing agreement to playbook app-to-b")  # the title the plugin reads
+        self.assertEqual(spec["commands"], ["standing playbook app-to-b on digest " + DIGEST])
+        self.assertIn("devops, builder", spec["why"])
+        (post,) = self.posts()
+        self.assertEqual(json.loads(post["body"]), {"record": RECORD, "state": "on"})
+        self.assertIn("given by alice", out)
+        self.assertEqual([r for r in ps.journal("app-to-b") if r.get("ev") == "approve"], [], "nothing is written here: the plugin holds the row")
+
+    def test_the_description_passes_ai_mosts_own_rules(self):
+        import ai_most_confirm_rules
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active"})}
+        self.aimost(**self.routes_for(self.view(), ok, confirm_stdout=self.pressed()))
+        pb("autorun-ask", "app-to-b")
+        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+        self.assertEqual(ai_most_confirm_rules.check(spec), [])
+
+    def test_off_asks_for_the_withdrawal_and_a_given_agreement_is_not_asked_again(self):
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "withdrawn", "withdrawn": 1})}
+        self.aimost(**self.routes_for(self.view("active"), ok, confirm_stdout=self.pressed()))
+        self.assertEqual(pb("autorun-ask", "app-to-b", "off")[0], 0)
+        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+        self.assertEqual((spec["do"], spec["commands"]), ("withdraw the standing agreement of playbook app-to-b", ["standing playbook app-to-b off digest " + DIGEST]))
+        self.assertEqual(json.loads(self.posts()[0]["body"])["state"], "off")
+        asked = len(self.asked())
+        self.aimost(**self.routes_for(self.view("active")))
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual((rc, len(self.asked())), (0, asked))
+        self.assertIn("given already", out)
+
+    def test_a_no_a_missing_record_and_a_plugin_that_refuses_give_nothing(self):
+        self.aimost(rc=1, **self.routes_for(self.view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice", "user_id": "u1"})))
+        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 1)
+        self.aimost(**self.routes_for(self.view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "yes", "by": "alice", "user_id": "u1"})))
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("did not hand over the id of the edge's press record", err)
+        refused = {"rc": 1, "stdout": json.dumps({"error": "mallory is not among the approvers of this playbook"})}
+        self.aimost(**self.routes_for(self.view(), refused, confirm_stdout=self.pressed()))
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("not given — the server refused: mallory is not among the approvers", err)
+
+    def test_an_answer_that_is_not_a_yes_and_a_declined_card_send_no_record(self):
+        for rc, answer in ((0, "no"), (1, "no")):
+            self.aimost(rc=rc, **self.routes_for(self.view(), {"stdout": "{}"}, confirm_stdout=self.pressed(answer=answer)))
+            code, out, err = pb("autorun-ask", "app-to-b")
+            self.assertEqual(code, 1, (rc, answer))
+            self.assertIn("not given (" if rc else "not given:", err)  # a declined card is said as declined, a yes with no record as that
+        self.assertEqual(self.posts(), [], "a press that is not a yes sends nothing to the plugin")
+
+    def test_a_page_link_that_cannot_fit_the_card_asks_nothing(self):
+        self.write(self.marker, json.dumps({"plugin": "ai-playbooks", "version": 1, "page": "/plug/ai-playbooks/" + "x" * 500}))
+        self.aimost(**self.routes_for(self.view(), {"stdout": "{}"}, confirm_stdout=self.pressed()))
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual((rc, self.asked(), self.posts()), (1, [], []))
+        self.assertIn("does not fit ai-most's limits", err)
+
+    def test_a_plan_with_no_block_a_playbook_never_shared_and_a_silent_server_ask_nothing(self):
+        self.aimost(**self.routes_for(self.view(has_block=False)))
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("no readable autorun block", err)
+        os.remove(self.marker)
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("never shared", err)

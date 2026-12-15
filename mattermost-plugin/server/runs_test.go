@@ -82,12 +82,13 @@ func runStoreContract(t *testing.T, s Store) {
 	want := evs(0, 5)
 	for i := range want {
 		want[i].SentBy = map[bool]string{true: "u1", false: "u2"}[i < 3] // the account that sent each line first
+		want[i].Origin = OriginMirror
 	}
 	if len(got) != 5 || !reflect.DeepEqual(got, want) {
 		t.Fatalf("stored %+v", got)
 	}
 	r, _ := s.Run("run-0001")
-	if r.StartedAt != 100 || r.StartedBy != "u1" || r.LastAt != 300 || r.Events != 5 || r.Version != 1 || r.Playbook != "pb" {
+	if r.StartedAt != 100 || r.StartedBy != "u1" || r.LastAt != 300 || r.Events != 5 || r.Version != 1 || r.Playbook != "pb" || r.Authority != AuthorityMirror {
 		t.Fatalf("head %+v", r)
 	}
 	// a resend that adds nothing does not move the last time

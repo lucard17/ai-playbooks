@@ -1,34 +1,37 @@
 # Tasks — playbook-plugin-run
 
-Code starts only after the maintainer's «yes» on this proposal and design.
+The maintainer approved the proposal and the design on 15.12.2026; code proceeds slice by slice.
 Slices ship in this order, each alone; slice 6 builds the take-over, the edge card and the floor of Decision 26 (decided 12.12).
 
 ## 0. Preconditions
-- [ ] 0.1 `playbook-mattermost` stage 2 is merged (the agreement and the edge-record check), digest v2 is on main, and the runs slice (`feat/plugin-runs`) is merged.
-- [ ] 0.2 `playbook-values-agreement` is merged or its relation is fixed: the values of a request are bounded by autorun, not by the values agreement, and `set-value` stays refused for a shared playbook.
-- [ ] 0.3 `playbook-group-actor` is merged (a step with several performers).
+- [x] 0.1 `playbook-mattermost` stage 2 is merged (the agreement and the edge-record check), digest v2 is on main, and the runs slice (`feat/plugin-runs`) is merged.
+- [x] 0.2 `playbook-values-agreement` is merged or its relation is fixed: the values of a request are bounded by autorun, not by the values agreement, and `set-value` stays refused for a shared playbook.
+- [x] 0.3 `playbook-group-actor` is merged (a step with several performers).
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests` ends with OK on the base of the slice.
 
 ## 1. Slice 1 — authority (Decisions 16 and 17)
-- [ ] 1.1 Migration: `authority`, `state`, `origin`, `client_at`, `late`; every existing run reads `mirror`.
-- [ ] 1.2 The marks route for a `plugin` run with the stage 3 write rules and the fold in Go under the shared vectors; the mirror route refuses a `plugin` run with 409.
-- [ ] 1.3 `aipb` write-through for a `plugin` run, the outbox, the late report and its refusals; the key `(run, step, ev, sid)`.
-- [ ] 1.4 Adoption: the comparison of the two folds, the `adopt` event, a started step carried over, a mismatch naming the step.
-- [ ] 1.5 Mutation list `tools/mutations-playbook-plugin-run.json` for the guards of this slice.
+- [x] 1.1 Migration: `authority`, `state`, `origin`, `client_at`, `late`; every existing run reads `mirror`.
+- [x] 1.2 The marks route for a `plugin` run with the stage 3 write rules and the fold in Go under the shared vectors; the mirror route refuses a `plugin` run with 409.
+- [x] 1.3 `aipb` write-through for a `plugin` run, the outbox, the late report and its refusals; the key `(run, step, ev, sid)`.
+- [x] 1.4 Adoption: the comparison of the two folds, the `adopt` event, a started step carried over, a mismatch naming the step.
+  The held-lock part of adoption was left to slice 2 because the parser knew no `Lock:` yet; slice 2 built it (2.4: adoption goes through the lock and is refused into a held one), and the route that makes a `plugin` run is its request (2.2; `CreateRequest` of the store).
+- [x] 1.5 Mutation list `tools/mutations-playbook-plugin-run.json` for the guards of this slice.
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k plan_runs` and `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Authority|Late|Adopt'` — red before the slice, green after.
 
 ## 2. Slice 2 — the trigger (Decisions 18 to 21)
-- [ ] 2.1 `Go:` and `Lock:` headers and the `not-before:` and `not-after:` keys in the parser of both sides, with vectors.
-- [ ] 2.1a The standing agreement row `aipb_standing`, written on the press of its card and withdrawn by an import; the request needs a current agreement of the version in force (Decision 30), else the run is created and waits with the post to the approvers; the queue re-checks the agreement at the start.
-- [ ] 2.1b No automatic backfill of standing agreements given under stage 2 (a local record the plugin cannot verify): before slice 2 ships, list the concepts that have one (`aipb playbook concepts`), and the person gives each again on its card; a role's request without it is refused with 409 naming the card.
-- [ ] 2.2 The request route, the permission table of Decision 19, the bounds of Decision 20 with the vectors of `playbook-autorun`.
-- [ ] 2.3 The go card ordered by the plugin's bot, the press read from the card, the first valid `yes`, a `no`, a stale version, a wrong presser.
-- [ ] 2.4 The queue: `queued`, the order of presses or requests, honoured for `Go: none` too, the start when the lock frees; adoption refused into a held lock.
-- [ ] 2.5 `aipb playbook new --case` of a shared autorun concept makes a request (exit 0 and the "waiting for go" line); the Start button on the page.
-- [ ] 2.6 Tests against a live local Mattermost: a bot's press, a press of a non-approver, an edited card, two approvers pressing at once (one run), a request outside the bounds.
+- [x] 2.1 `Go:` and `Lock:` headers and the `not-before:` and `not-after:` keys in the parser of both sides, with vectors.
+- [x] 2.1a The standing agreement row `aipb_standing`, written on the press of its card and withdrawn by an import; the request needs a current agreement of the version in force (Decision 30), else the run is created and waits with the post to the approvers; the queue re-checks the agreement at the start.
+- [x] 2.1b No automatic backfill of standing agreements given under stage 2 (a local record the plugin cannot verify): before slice 2 ships, list the concepts that have one (`aipb playbook concepts`), and the person gives each again on its card (`aipb playbook autorun-ask <name>` orders the card, the person presses it); a role's request without it is refused with 409 naming the card.
+  The operator step is in the README, "A run asked for from Mattermost".
+- [x] 2.2 The request route, the permission table of Decision 19, the bounds of Decision 20 with the vectors of `playbook-autorun`.
+- [x] 2.3 The go card ordered by the plugin's bot, the press read from the card, the first valid `yes`, a `no`, a stale version, a wrong presser.
+- [x] 2.4 The queue: `queued`, the order of presses or requests, honoured for `Go: none` too, the start when the lock frees; adoption refused into a held lock.
+- [x] 2.5 `aipb playbook new --case` of a shared autorun concept makes a request (exit 0 and the "waiting for go" line); the Start button on the page.
+- [ ] 2.6 Tests against a live local Mattermost (not run: this repository has no server harness; the cases are written into `mattermost-plugin/manual-check.md`, "Slice 2 — the trigger"; the plugin's side of each is covered by the Go tests against a fake server, and the press layout is the one the agreement already reads): a bot's press, a press of a non-approver, an edited card, two approvers pressing at once (one run), a request outside the bounds.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
--run 'Request|Go|Queue'` and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k request` — red before, green after.
+-run 'Request|Go|Lock|Standing|Autorun'` and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k request` — red before, green after.
+Moved to slice 3: the clocks `go-remind` and `go-lapse` (the scenarios "a pressed go cancels the clocks" and "nobody presses"), `Night:`, and the refusal of a local `start` before `not-before:` or after `not-after:` (a window is read, checked and carried here); a queue that nothing advances while no request, press or mark comes is advanced by the tick there.
 
 ## 3. Slice 3 — the clocks (Decisions 22 to 25) — the pilot is complete here
 - [ ] 3.1 The `aipb_clock` table, the tick with `FOR UPDATE SKIP LOCKED`, one node at a time (check the cluster helper against the pinned `pluginapi`), the catch-up rule after downtime, "clocks stalled" on the page.

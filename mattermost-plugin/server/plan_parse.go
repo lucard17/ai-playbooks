@@ -21,11 +21,13 @@ type Step map[string]any
 type Plan struct {
 	Title, Goal, Curator, Channel string
 	Approvers                     []string
-	Modes                         map[string]string
-	Blocks                        bool
-	Steps                         []Step
-	Noreturn                      []string
-	Proposal                      []string
+	// Go and Lock are the headers `Go:` and `Lock:` as written ("" when the plan has none); GoOf reads the default.
+	Go, Lock string
+	Modes    map[string]string
+	Blocks   bool
+	Steps    []Step
+	Noreturn []string
+	Proposal []string
 }
 
 // Canon is the plan as the vectors store it (and as the tool's `parse` returns it, branch tuples as lists).
@@ -43,6 +45,12 @@ func (p *Plan) Canon() map[string]any {
 		approvers[i] = x
 	}
 	out := map[string]any{"title": p.Title, "goal": p.Goal, "curator": p.Curator, "approvers": approvers, "modes": modes, "steps": steps}
+	if p.Go != "" { // absent when the header is: the vectors of older plans stay as they were
+		out["go"] = p.Go
+	}
+	if p.Lock != "" {
+		out["lock"] = p.Lock
+	}
 	if p.Channel != "" { // absent when the plan names none, as in the tool
 		out["channel"] = p.Channel
 	}
@@ -90,6 +98,8 @@ func pySplitLines(s string) []string {
 var (
 	reActors   = regexp.MustCompile(`^Actors:\s*(.+?)\s*$`)
 	reCurator  = regexp.MustCompile(`^Curator:\s*(\S+)\s*$`)
+	reGoHead   = regexp.MustCompile(`^Go:\s*(.+?)\s*$`)
+	reLockHead = regexp.MustCompile(`^Lock:\s*(.+?)\s*$`)
 	reChannel  = regexp.MustCompile(`^Channel:[ \t]*(\S.*?)\s*$`)
 	reTitle    = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
 	reGoal     = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
@@ -161,6 +171,12 @@ func ParsePlan(text string) (*Plan, []string) {
 					p.Modes[k] = asciiTrim(v)
 				}
 			}
+		}
+		if m := reGoHead.FindStringSubmatch(l); m != nil && p.Go == "" {
+			p.Go = m[1]
+		}
+		if m := reLockHead.FindStringSubmatch(l); m != nil && p.Lock == "" {
+			p.Lock = m[1]
 		}
 		if m := reCurator.FindStringSubmatch(l); m != nil && p.Curator == "" {
 			p.Curator = m[1]
@@ -331,13 +347,13 @@ var (
 	reFor      = regexp.MustCompile(`^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$`)
 	reNoreturn = regexp.MustCompile(`^noreturn\s+(` + blockID + `)$`)
 	reElse     = regexp.MustCompile(`(?s)^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(` + blockID + `))\s*$`)
-	reField    = regexp.MustCompile(`^([a-z]+)(:?)(?:\s+(.*))?$`)
+	reField    = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)?)(:?)(?:\s+(.*))?$`)
 	reComment  = regexp.MustCompile(`\s+#.*$`)
 	reLoopVar  = regexp.MustCompile(`\$\{([a-z][a-z0-9_]*)\}`)
 	reSplitSep = regexp.MustCompile(`[\s,]+`)
 	reH2       = regexp.MustCompile(`^##\s`)
 	reProposal = regexp.MustCompile(`^##\s+Proposal\s*$`)
-	blockOne   = []string{"who", "after", "within", "say"}
+	blockOne   = []string{"who", "after", "within", "say", "not-before", "not-after"}
 	blockSect  = []string{"require", "do", "ensure", "else"}
 	proposal   = []string{"Why", "What changes", "What does not change", "Risks", "Rollback"}
 )
@@ -594,6 +610,11 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 			"branch": br, "line": n.line, "group": group}
 		if say := subst(n.f["say"], env); say != "" { // the line for the person: only when the step has one
 			common["say"] = say
+		}
+		for _, key := range []string{"not-before", "not-after"} { // the window of a step: only when the step has one
+			if v := subst(n.f[key], env); n.f[key] != "" {
+				common[strings.ReplaceAll(key, "-", "_")] = v
+			}
 		}
 		merge := func(extra Step) Step {
 			s := Step{}

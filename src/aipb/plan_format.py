@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import calendar
 import hashlib
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -27,6 +28,68 @@ DURATION = re.compile(r"^(\d+)\s*([mhd])$")
 def seconds(text: str) -> Optional[int]:
     m = DURATION.match(re.strip((text or "")))
     return int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400}[m.group(2)] if m else None
+# `Go:` and `Lock:` headers and the step keys `not-before:` / `not-after:` (change playbook-plugin-run): text of the plan, so agreed
+# and in the digest. A local run ignores `Go:` and `Lock:`; the plugin reads them.
+GO_VALUES = ("approvers", "none")
+LOCK_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+# a time: `[YYYY-MM-DD ]HH:MM[ <zone>]`, the zone `UTC`, `Z`, `+HH:MM`, `-HH:MM` or a name like `Europe/Moscow`
+TIME = re.compile(r"^(?:([0-9]{4})-([0-9]{2})-([0-9]{2})[ ]+)?([0-9]{2}):([0-9]{2})(?:[ ]+(UTC|Z|[+-][0-9]{2}:[0-9]{2}|[A-Za-z_]+(?:/[A-Za-z0-9_+-]+)+))?$")
+
+
+def time_of(text: str) -> Optional[Tuple[str, str, str]]:
+    """(date, "HH:MM", zone) of a time as the plan writes it — the date and the zone may be empty — or None when it does not read as one."""
+    m = TIME.match(re.strip(text or ""))
+    if not m:
+        return None
+    y, mo, d, h, mi, zone = m.groups()
+    if int(h) > 23 or int(mi) > 59:
+        return None
+    if y is not None and not (1 <= int(mo) <= 12 and 1 <= int(d) <= calendar.monthrange(int(y), int(mo))[1]):
+        return None
+    return ("%s-%s-%s" % (y, mo, d) if y is not None else "", "%s:%s" % (h, mi), zone or "")
+
+
+def window_empty(not_before: str, not_after: str) -> bool:
+    """True when the window is certainly empty: both read, are written in the same zone (or none) and both with a date or both without,
+    and `not-after` is not later than `not-before`. Two times that cannot be put side by side here (another zone, a date on one only)
+    are not judged: the plugin puts them side by side at the time of a run."""
+    a, b = time_of(not_before), time_of(not_after)
+    if a is None or b is None or a[2] != b[2] or bool(a[0]) != bool(b[0]):
+        return False
+    return (b[0], b[1]) <= (a[0], a[1])
+
+
+def go_of(plan: dict) -> str:
+    """The `Go:` of a plan: `approvers` unless the header says `none`."""
+    return plan.get("go") or "approvers"
+
+
+def header_problems(plan: dict) -> List[str]:
+    out: List[str] = []
+    if "go" in plan and plan["go"] not in GO_VALUES:
+        out.append("Go: %r — use approvers or none" % plan["go"])
+    if "lock" in plan and not LOCK_NAME.match(plan["lock"]):
+        out.append("Lock: %r — a name of a-z, 0-9 and dashes, at most 64 characters, not starting with a dash" % plan["lock"])
+    return out
+
+
+def window_problems(plan: dict) -> List[str]:
+    out: List[str] = []
+    for s in plan["steps"]:
+        line = "line %d: " % s["line"] if s.get("line") else ""
+        for key in ("not_before", "not_after"):
+            v = s.get(key)
+            if v is not None and not v.startswith("${") and time_of(v) is None:
+                out.append("%sstep %s: %s %r does not read as a time (HH:MM, a date YYYY-MM-DD before it, a zone after it, or a ${VALUE})"
+                           % (line, s["num"], key.replace("_", "-"), v))
+        nb, na = s.get("not_before"), s.get("not_after")
+        if nb and na and time_of(nb) and time_of(na):
+            a, b = time_of(nb), time_of(na)
+            if a[2] == b[2] and bool(a[0]) == bool(b[0]) and (b[0], b[1]) < (a[0], a[1]):
+                out.append("%sstep %s: not-after %r is earlier than not-before %r" % (line, s["num"], na, nb))
+    return out
+
+
 IF_NOT = re.compile(r"^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$", re.I)
 CHECKABLE = re.compile(r"\d|https?://|`[^`]+`")
 UNCHECKABLE = "step %s: 'Done when' cannot be checked — give a number, a link, a command or a state"
@@ -52,7 +115,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     "done", "if_not": {"kind", "n", "text"}}."""
     errors: List[str] = []
     lines = (text or "").splitlines()
-    title = goal = curator = channel = ""
+    title = goal = curator = channel = go = lock = ""
     approvers: List[str] = []
     modes: Dict[str, str] = {}
     for l in lines:
@@ -65,6 +128,12 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
                 k, _, v = re.strip(part).partition("=")
                 if re.strip(k):
                     modes[re.strip(k)] = re.strip(v)
+        m = re.match(r"^Go:\s*(.+?)\s*$", l)
+        if m and not go:
+            go = m.group(1)
+        m = re.match(r"^Lock:\s*(.+?)\s*$", l)
+        if m and not lock:
+            lock = m.group(1)
         m = re.match(r"^Curator:\s*(\S+)\s*$", l)
         if m and not curator:
             curator = m.group(1)
@@ -90,6 +159,9 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes,
                 "format": "blocks", "steps": body["steps"], "noreturn": body["noreturn"],
                 "proposal": plan_blocks.proposal_problems(text)}
+        for k, v in (("go", go), ("lock", lock)):
+            if v:
+                plan[k] = v  # absent when the header is: the Go parser's vectors of older plans stay as they were
         bare = plan_blocks.bare_name_problems(text, plan)
         if bare:
             plan["bare"] = bare  # absent when there is none — the Go parser's vectors stay as they were
@@ -144,6 +216,9 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     if errors:
         return None, errors
     plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes, "steps": steps}
+    for k, v in (("go", go), ("lock", lock)):
+        if v:
+            plan[k] = v
     if channel:
         plan["channel"] = channel
     return plan, []
@@ -271,6 +346,7 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
     cyc = _cycle(plan["steps"])
     if cyc:
         out.append("After makes a cycle: " + " → ".join(str(x) for x in cyc))
+    out += header_problems(plan)
     out += plan.get("source_problems") or []
     if plan.get("format") != "blocks":  # the Step cell is the line of the card: the rule of the card of a step, not a copy of it
         from . import plan_cards
@@ -281,4 +357,5 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
         out += plan.get("proposal") or []
         out += plan.get("bare") or []
         out += plan_blocks.check(plan, people)
+        out += window_problems(plan)
     return out

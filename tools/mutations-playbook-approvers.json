@@ -91,8 +91,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "plan_store.append(name, {\"ev\": \"fail\", \"step\": s[\"num\"], \"by\": by, \"via\": via,",
-  "new": "plan_store.append(name, {\"ev\": \"stop\", \"step\": s[\"num\"], \"by\": by, \"via\": via,",
+  "old": "plan_store.append(name, dict({\"ev\": \"fail\", \"step\": s[\"num\"], \"by\": by, \"via\": via,",
+  "new": "plan_store.append(name, dict({\"ev\": \"stop\", \"step\": s[\"num\"], \"by\": by, \"via\": via,",
   "why": "Cannot does not fail the step"
  },
  {
@@ -697,8 +697,8 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "SINGLE = (\"who\", \"after\", \"within\", \"say\")",
-  "new": "SINGLE = (\"who\", \"after\", \"within\")",
+  "old": "SINGLE = (\"who\", \"after\", \"within\", \"say\", \"not-before\", \"not-after\")",
+  "new": "SINGLE = (\"who\", \"after\", \"within\", \"not-before\", \"not-after\")",
   "why": "say is an unknown field"
  },
  {

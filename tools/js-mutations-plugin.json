@@ -127,8 +127,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "credentials: \"same-origin\"",
-  "new": "credentials: \"include\"",
+  "old": "return (path, as) => fetchFn(base + path, {credentials: \"same-origin\"",
+  "new": "return (path, as) => fetchFn(base + path, {credentials: \"include\"",
   "why": "the session cookie is sent to other origins"
  },
  {
@@ -349,8 +349,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "h(\"div\", {key: \"k\", style: S.muted}, \"This is a mirror of the journal",
-  "new": "null && h(\"div\", {key: \"k\", style: S.muted}, \"This is a mirror of the journal",
+  "old": "            h(\"div\", {key: \"k\", style: S.muted}, d.authority === \"plugin\"",
+  "new": "            null && h(\"div\", {key: \"k\", style: S.muted}, d.authority === \"plugin\"",
   "why": "the page does not say that it is a mirror"
  },
  {
@@ -412,5 +412,89 @@
   "old": "e.sent ? h(\"span\", {style: S.muted}, ` · sent by ${o.account(e.sent)}`) : null,",
   "new": "null,",
   "why": "who sent a line is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!VALUE_NAME.test(name)) return {values: {}, error:",
+  "new": "if (false) return {values: {}, error:",
+  "why": "a line that is not NAME=value is sent"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (Object.prototype.hasOwnProperty.call(values, name)) return",
+  "new": "if (false) return",
+  "why": "a value given twice is sent"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!line || line[0] === \"#\") continue;",
+  "new": "if (!line) continue;",
+  "why": "a note is read as a value"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "values[name] = line.slice(i + 1).trim();",
+  "new": "values[name] = line.slice(i + 1);",
+  "why": "a value is sent with the spaces around it"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return (path, body) => fetchFn(base + path, {method: \"POST\",",
+  "new": "return (path, body) => fetchFn(base + path, {method: \"PUT\",",
+  "why": "Start does not post"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "\"X-CSRF-Token\": str(csrf())",
+  "new": "\"X-CSRF-Token\": \"\"",
+  "why": "the CSRF token is not sent"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": ".then((b) => { if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`); return b; }));\n    }\n\n    // The Start box",
+  "new": ".then((b) => b));\n    }\n\n    // The Start box",
+  "why": "a refusal of the plugin is read as a request"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "st.hasBlock ? h(\"div\", {}, h(\"div\", {style: S.muted}, \"Values, one NAME=value",
+  "new": "true ? h(\"div\", {}, h(\"div\", {style: S.muted}, \"Values, one NAME=value",
+  "why": "a plan with no autorun block shows a values form"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "h(\"button\", {disabled: !!st.busy, onClick: o.onStart}",
+  "new": "h(\"button\", {onClick: o.onStart}",
+  "why": "Start can be pressed again while it asks"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "st.result ? h(\"div\", {}, str(st.result.message), \" \", h(\"button\", {style: S.link, onClick: () => o.open(str(st.result.run))}",
+  "new": "st.result ? h(\"div\", {}, str(st.result.message), \" \", h(\"button\", {style: S.link, onClick: () => o.open(\"\")}",
+  "why": "the answer links to no run"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "requested: \"requested\", queued: \"queued\", declined: \"declined\", lapsed: \"lapsed\"};",
+  "new": "requested: \"requested\"};",
+  "why": "a queued run reads as unknown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const queue = Number(r.queue_position) > 0 ?",
+  "new": "const queue = false ?",
+  "why": "the place in the queue is not shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "d.authority === \"plugin\"\n                ?",
+  "new": "false\n                ?",
+  "why": "a run of the plugin says it is a mirror"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "method: \"POST\", credentials: \"same-origin\",",
+  "new": "method: \"POST\", credentials: \"include\",",
+  "why": "the session cookie of a request is sent to other origins"
  }
 ]

@@ -5,11 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // The routes of runs (design.md, Decision 14). A write is allowed to exactly who may publish the playbook's name; a read, to any
-// logged-in account like the other read routes. Nothing here decides anything: the mirror only records and shows.
+// logged-in account like the other read routes. Nothing here decides anything for a `mirror` run: the mirror only records and shows (a `plugin` run takes its marks on the marks route, authority.go).
 
 type runEventsRequest struct {
 	Version int        `json:"version"`
@@ -60,6 +61,8 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i, e := range req.Events {
+		// what the server knows of a line is the server's: a mirrored line is of the tool, on time, with no press record
+		req.Events[i].Origin, req.Events[i].ClientAt, req.Events[i].Late, req.Events[i].Record = OriginMirror, 0, false, ""
 		if why := badEvent(e); why != "" {
 			fail(w, http.StatusBadRequest, "event "+strconv.Itoa(e.Seq)+": "+why)
 			return
@@ -88,6 +91,8 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "conflict", "seq": conflict.Seq, "next": conflict.Next})
 	case errors.Is(err, ErrRunOther):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "other-playbook"})
+	case errors.Is(err, ErrRunPlugin):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "reason": "plugin"})
 	case errors.Is(err, ErrRunFull): // the client goes on in a new run
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": err.Error(), "reason": "full", "next": next})
 	case errors.Is(err, ErrTooManyRuns):
@@ -95,7 +100,8 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		storeErr(w, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{"run": id, "next": next, "page": runPage(id)})
+		// the answer names the run's authority: a client that sees it knows this plugin can adopt a mirror run
+		writeJSON(w, http.StatusOK, map[string]any{"run": id, "next": next, "page": runPage(id), "authority": AuthorityMirror})
 	}
 }
 
@@ -109,6 +115,9 @@ type runReader struct {
 type readPlan struct {
 	steps  []Step
 	digest string
+	// byStanding: the version is a concept with an `autorun:` block, whose agreement is the standing agreement, not an agreement of the version
+	byStanding    bool
+	conceptDigest string
 }
 
 func (p *Plugin) newRunReader() *runReader {
@@ -126,6 +135,9 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 			rp.steps = plan.Steps
 		}
 		rp.digest, _ = rr.p.VersionDigest(v)
+		if vi, err := rr.p.verInfo(v); err == nil && vi.hasBlock {
+			rp.byStanding, rp.conceptDigest = true, vi.conceptDigest
+		}
 	}
 	rr.plans[key] = rp
 	return rp
@@ -148,7 +160,29 @@ func (rr *runReader) agreed(name string, n int) string {
 
 func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	rp := rr.plan(run.Playbook, run.Version)
-	return derive(run, rp.steps, evs, rp.digest, rr.agreed(run.Playbook, run.Version))
+	agreed := rr.agreed(run.Playbook, run.Version)
+	if rp.byStanding && run.Authority == AuthorityPlugin {
+		// the run was asked for under a standing agreement: its marks are of the content it was asked for while that agreement stands; once it is
+		// withdrawn the page reads the run as changed after its agreement (a digest that is not the content's)
+		agreed = "standing-withdrawn"
+		if st, _ := rr.p.store.Standings(run.Playbook); standingCurrent(st, rp.conceptDigest) != nil {
+			agreed = rp.digest
+		}
+	}
+	steps := rp.steps
+	if run.Values != nil { // a run asked for with values reads the plan its values make
+		if s, _, err := rr.p.runPlan(run); err == nil {
+			steps = s
+		}
+	}
+	d := derive(run, steps, evs, rp.digest, agreed)
+	d.Values = maskSecrets(run.Values) // the page of a run is read by every account: the value of a secret is not shown
+	hide := secretHider(run.Values)
+	d.CurrentWhat = hide(d.CurrentWhat)
+	for i := range d.Steps {
+		d.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)
+	}
+	return d
 }
 
 const maxRunList = 100
@@ -171,7 +205,9 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, playbook string) {
 	rr := p.newRunReader()
 	out := make([]RunView, 0, len(runs))
 	for _, run := range runs {
-		out = append(out, rr.detail(run, evs[run.ID]).RunView)
+		v := rr.detail(run, evs[run.ID]).RunView
+		p.withQueue(&v)
+		out = append(out, v)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -203,5 +239,58 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, p.newRunReader().detail(run, evs))
+	d := p.newRunReader().detail(run, evs)
+	p.withQueue(&d.RunView)
+	writeJSON(w, http.StatusOK, d)
+}
+
+// withQueue puts the place of a run that waits for its lock into its view.
+func (p *Plugin) withQueue(v *RunView) {
+	if v.Phase != PhaseQueued || v.Lock == "" {
+		return
+	}
+	runs, err := p.store.LockRuns(v.Lock)
+	if err != nil {
+		return
+	}
+	n := 0
+	for _, r := range runs {
+		if r.Phase != PhaseQueued {
+			continue
+		}
+		n++
+		if r.ID == v.ID {
+			v.QueuePosition = n
+		}
+	}
+	v.QueueLength = n
+}
+
+// maskSecrets is the values of a run as a page shows them: the value of a name that holds a secret (TOKEN, KEY, SECRET, PASS) is not.
+func maskSecrets(values map[string]string) map[string]string {
+	if values == nil {
+		return nil
+	}
+	out := make(map[string]string, len(values))
+	for k, v := range values {
+		if IsSecret(k) {
+			v = "(secret)"
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// secretHider puts "(secret)" in place of the value of a secret wherever the text of a step would show it (`do` names a value).
+func secretHider(values map[string]string) func(string) string {
+	var pairs []string
+	for k, v := range values {
+		if IsSecret(k) && v != "" {
+			pairs = append(pairs, v, "(secret)")
+		}
+	}
+	if len(pairs) == 0 {
+		return func(s string) string { return s }
+	}
+	return strings.NewReplacer(pairs...).Replace
 }

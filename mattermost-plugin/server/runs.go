@@ -35,7 +35,23 @@ type RunEvent struct {
 	// SentBy is the account that posted the line; the server sets it, a body never does, and it is not part of what makes two
 	// lines the same.
 	SentBy string `json:"sent_by"`
+	// The next four are the server's facts about a line too (a body never sets them, no mirror line carries them): where it was
+	// written (`aipb` for a mirrored line, `plugin` for one the plugin wrote), the time the sender's own clock gave and whether it
+	// was reported late, and the id of the edge's press record a person's act rests on.
+	Origin   string  `json:"origin"`
+	ClientAt float64 `json:"client_at"`
+	Late     bool    `json:"late"`
+	Record   string  `json:"record"`
 }
+
+// The two authorities of a run (design.md, Decision 16): the plugin's journal decides the marks of a `plugin` run; for a `mirror`
+// run the tool's local journal decides and the plugin only records it.
+const (
+	AuthorityPlugin = "plugin"
+	AuthorityMirror = "mirror"
+	OriginMirror    = "aipb"
+	OriginPlugin    = "plugin"
+)
 
 // Run is the head of a run: where it runs and who started it. Version is the newest version of the playbook a batch of its
 // events named; LastAt is when the server took the last event in.
@@ -47,6 +63,38 @@ type Run struct {
 	StartedBy string `json:"started_by"`
 	LastAt    int64  `json:"last_at"`
 	Events    int    `json:"events"`
+	// Authority is `mirror` or `plugin`; Phase is the state a `plugin` run was last put in by a rule ("" for a mirror run, whose
+	// state is only read from its marks).
+	Authority string `json:"authority"`
+	Phase     string `json:"phase,omitempty"`
+	// What a request gives a run (design.md, Decisions 18 to 21): who asked and how, the values of its case, the digest of the version
+	// it is pinned to (Version is that version), the lock its plan names, the go card and who pressed it, when it joined the queue,
+	// and the thread of the chat where its cards and mentions go.
+	Values      map[string]string `json:"values,omitempty"`
+	Trigger     string            `json:"trigger,omitempty"`
+	RequestedBy string            `json:"requested_by,omitempty"`
+	Digest      string            `json:"digest,omitempty"`
+	Lock        string            `json:"lock,omitempty"`
+	GoCard      string            `json:"go_card,omitempty"`
+	GoBy        string            `json:"go_by,omitempty"`
+	GoAt        int64             `json:"go_at,omitempty"`
+	QueuedAt    int64             `json:"queued_at,omitempty"`
+	Thread      string            `json:"thread,omitempty"`
+	Channel     string            `json:"channel,omitempty"`
+}
+
+// The states a rule puts a `plugin` run in (design.md, "The runs of a plan"); `finished` and `stopped` come from the fold.
+const (
+	PhaseRequested = "requested"
+	PhaseQueued    = "queued"
+	PhaseRunning   = "running"
+	PhaseLapsed    = "lapsed"
+	PhaseDeclined  = "declined"
+)
+
+// notStarted says the run has not begun: no mark moves a step of it.
+func notStarted(phase string) bool {
+	return isIn(phase, PhaseRequested, PhaseQueued, PhaseLapsed, PhaseDeclined)
 }
 
 // What AddRunEvents refuses: a run of another playbook, a run at its limit, a place that is taken with other content
@@ -55,6 +103,8 @@ var (
 	ErrRunConflict = errors.New("an event with this seq is stored with other content")
 	ErrRunOther    = errors.New("the run belongs to another playbook")
 	ErrRunFull     = errors.New("the run holds as many events as it may")
+	// ErrRunPlugin is what the mirror route is refused with for a `plugin` run: two sources of the marks never exist.
+	ErrRunPlugin = errors.New("this run is the plugin's: its marks go to the marks route, not to the mirror")
 	// ErrTooManyRuns is what a new run is refused with when its playbook holds as many runs as it may.
 	ErrTooManyRuns = errors.New("the playbook holds as many runs as it may")
 )
@@ -139,11 +189,15 @@ func hasControl(s string) bool {
 	return false
 }
 
+// clip cuts s to at most n bytes, never inside a character (a text cut inside one is not text PostgreSQL stores).
 func clip(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
+	if len(s) <= n {
+		return s
 	}
-	return s
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // ── the fold: plan_store.fold of the tool, ported (the two are kept equal by tests/vectors/run-fold.json) ──────────────────
@@ -382,6 +436,9 @@ type RunView struct {
 	CurrentWho   string  `json:"current_who,omitempty"` // who the plan names for the step
 	CurrentBy    string  `json:"current_by,omitempty"`  // who holds it when it runs
 	WaitingSince float64 `json:"waiting_since,omitempty"`
+	// QueuePosition and QueueLength say "position 2 of 3 for <lock>" of a run that waits for its lock (design.md, Decision 21).
+	QueuePosition int `json:"queue_position,omitempty"`
+	QueueLength   int `json:"queue_length,omitempty"`
 }
 
 // RunDetail is the page of a run: the head, the steps and the events.
@@ -391,10 +448,8 @@ type RunDetail struct {
 	Events []RunEvent  `json:"events"`
 }
 
-// derive reads a run. steps is the plan of the version it runs on (nil when the plan cannot be read); digest is that version's
-// digest and agreement the digest the server holds an agreement of ("" when none): it stands in for the local approve
-// records, exactly as the tool's `overlay` does for a shared playbook.
-func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDetail {
+// foldRecords are the lines a fold reads: the server's agreement stands in for the local approve records, which are left out.
+func foldRecords(evs []RunEvent, agreement string) []RunEvent {
 	recs := make([]RunEvent, 0, len(evs)+1)
 	if agreement != "" {
 		recs = append(recs, RunEvent{Ev: "approve", SHA: agreement, Via: "edge-card"})
@@ -404,7 +459,14 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 			recs = append(recs, e)
 		}
 	}
-	f := FoldRun(steps, recs, digest)
+	return recs
+}
+
+// derive reads a run. steps is the plan of the version it runs on (nil when the plan cannot be read); digest is that version's
+// digest and agreement the digest the server holds an agreement of ("" when none): it stands in for the local approve
+// records, exactly as the tool's `overlay` does for a shared playbook.
+func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDetail {
+	f := FoldRun(steps, foldRecords(evs, agreement), digest)
 	d := RunDetail{RunView: RunView{Run: r, Status: f.Status}, Steps: []StepState{}, Events: evs}
 	for _, s := range steps {
 		n := StepNum(s)
@@ -420,6 +482,9 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 		d.Steps = append(d.Steps, st)
 	}
 	d.State = "running"
+	if notStarted(r.Phase) { // a run that has not begun is what its rule put it in: the fold of its marks says nothing yet
+		d.State = r.Phase
+	}
 	switch f.Status {
 	case "done":
 		d.State = "done"
@@ -448,7 +513,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 			break
 		}
 	}
-	if cur == nil && d.State == "running" {
+	if cur == nil && d.State == "running" && !notStarted(r.Phase) {
 		for _, s := range steps {
 			if f.Marks[StepNum(s)] == "wait" && ready(s) {
 				cur = s

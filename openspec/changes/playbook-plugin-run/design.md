@@ -31,7 +31,7 @@ stateDiagram-v2
   queued --> running: the lock is free and the agreement is still current
   queued --> requested: the lock is free but the agreement is no longer current
   requested --> lapsed: nobody pressed in time (never from queued)
-  requested --> declined: an approver pressed no
+  requested --> declined: an approver pressed no, or a new version leaves the run's values outside its bounds
   running --> stood: no one can take a ready step
   stood --> running: any mark
   running --> finished: the last step is done
@@ -57,7 +57,7 @@ Numbers continue those of `playbook-mattermost`.
     A step that already started and cannot report puts its `done`, `fail` or `stop` into a local outbox (`outbox.jsonl` beside the run's state, one line each, with the run, the step, the sid and the local time) and sends it when the plugin is back.
     The plugin accepts a late mark when the account still holds that step in the same run and agreement; it records it with the local time and `late: true`, and the page shows both times.
     It refuses it with 409 and the reason when another performer took the step, the run is final, or the agreement ended; `aipb` prints the reason and tells the curator, and the plugin records the refusal in the run's timeline.
-    A line is sent at most once as a mark: its key is `(run, step, ev, sid)`, so a resend after a lost answer is a no-op.
+    A line is sent at most once as a mark: its key is `(run, step, ev, sid)` among the latest mark of its step, so a resend after a lost answer is a no-op while a step that starts again in a fix round is a new mark; only a `done`, `fail`, `stop` or `rolled-back` waits in the outbox, a line is sent as the account that wrote it, by whichever pass runs (the plugin judges a mark by its sender), and a report that waits or was refused is not a mark in the tool's own reading.
     **Adoption.** A `mirror` run is adopted by `aipb playbook adopt <name>` (and by the next write of `aipb` on a shared playbook, which asks the plugin first).
     The plugin folds the lines it holds and `aipb` folds its journal; when the marks per step and the agreement digest are equal the plugin writes an `adopt` event and flips the run to `plugin`.
     A run whose plan has a `Lock:` is adopted only when no other run holds that lock; otherwise adoption is refused naming the holder, the run stays `mirror`, and a local run ignores `Lock:` as before.
@@ -77,7 +77,7 @@ Numbers continue those of `playbook-mattermost`.
     A press counts under the checks of stage 2: the card is the edge's and unedited, the presser is on `Approvers:` and on `Confirmers`, and is not a bot, the record is new, and the block equals the line the plugin builds from its own row.
     **The first valid `yes` wins**; the owner and the co-owner are equals, so either one starts the run, and a `no` of an approver that came first declines it.
     When a press arrives, the run's version and digest are those pinned at the request: if the agreement changed meanwhile the plugin does not start it and closes the card as stale; it re-pins the run and orders a fresh card for the new version only if that version has a current agreement, else the run waits as above.
-    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders **one** fresh card per run.
+    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders a fresh card, at most **three** times per run (the budget of Decision 23 counts them).
     A further refusal is told to the requester by direct message, so that cards cannot take the thread to ai-most's limit (task 3.4 decides whether the thread budget must also count cards).
     **The transition `queued` to `running` re-checks the agreement:** when the version the run was pinned to has no current agreement, the run goes back to `requested`, the lock passes to the next queued run, and the approvers are told.
     A press given on a version that no longer stands is not carried over, and a fresh card is ordered when the agreement is current again.
@@ -158,7 +158,7 @@ Numbers continue those of `playbook-mattermost`.
 | Act | Who | Why it is allowed |
 |---|---|---|
 | request (Start button) | an account on the playbook's `Approvers:` that is a person | it only creates `requested`; with `Go: approvers` nothing starts without a press |
-| request (autorun) | the bot of a role listed in the concept's `by:` | the standing agreement (`playbook-autorun`); the plugin knows the role from the bot account, a stronger check than the process tree |
+| request (autorun) | the bot of a role listed in the concept's `by:` | the standing agreement (`playbook-autorun`); the plugin knows the role from the bot account (its login is the role name, and the bot must belong to the person who owns the playbook), a stronger check than the process tree |
 | request (event, later) | the plugin itself, for a concept whose `by:` lists `event` | Decision 18, last paragraph |
 | go | a person on `Approvers:` and `Confirmers`, by a press on the card | Decision 7 |
 | ping | an approver, the account that requested the run, an actor of the run, the curator | it posts a mention; it decides nothing |
@@ -181,7 +181,8 @@ Numbers continue those of `playbook-mattermost`.
 30. **A request needs a current agreement, and the plugin holds the standing agreement (decided here, 12.12 review).** For a concept with an `autorun:` block the request needs a **current standing agreement**: a row in `aipb_standing` whose digest equals the digest of the concept, its includes and its files in the version in force.
     It is not withdrawn.
     The row is written by the plugin when the edge card of the standing agreement is pressed under the checks of stage 2 (task 2.6 of `playbook-mattermost`).
-    For a shared concept the CLI verb `/playbook autorun` sends the same record to the plugin, so the plugin's row is the state and the CLI one is its copy, as the journal is for runs (Decision 13).
+    For a shared concept the person's prompt verb `/playbook autorun <concept> [off]` cannot wait for a press, so it refuses and points to `aipb playbook autorun-ask <name> [off]` (a verb added by slice 2): a session orders the card, the person presses it, and the verb sends the pressed record to the plugin, which writes or withdraws the row.
+    The plugin's row is the only state; a local record of a shared concept is never read by it.
     An import of a new version that changes the concept, an include or a file withdraws the row at once (Decision 27), and a role's request is then refused with 409 "no current standing agreement"; the plugin never reads any state from a person's machine.
     For a plan with no `autorun:` block the agreement of the version in force is current when every part is agreed (the concept part and the values part of `playbook-values-agreement`).
 
@@ -192,7 +193,7 @@ New columns and tables (the plugin's migrations, `aipb_` prefix, PostgreSQL only
 | Table | Fields |
 |---|---|
 | `aipb_run` (add) | `authority`, `state`, `values_json`, `trigger` (`button`, `autorun`, `event`, `adopt`), `requested_by`, `go_card`, `go_by`, `go_at`, `lock`, `queued_at`, `stood_at`, `stood_total` |
-| `aipb_run_event` (add) | `origin` (`aipb`, `plugin`), `client_at`, `late` |
+| `aipb_run_event` (add) | `origin` (`aipb`, `plugin`), `client_at`, `late`, `record` (the edge press record a person's act rests on; one record, one act) |
 | `aipb_clock` | `id`, `run`, `kind`, `step`, `performer`, `due_at`, `n`, `fired_at` |
 | `aipb_standing` | `concept`, `digest`, `given_by`, `given_at`, `record`, `withdrawn_at`, `withdrawn_why` |
 | `aipb_ping` | `id`, `run`, `step`, `by`, `at`, `post` |
@@ -205,6 +206,7 @@ Routes (all under `/plugins/ai-playbooks/api/v1/`):
 | Route | Use |
 |---|---|
 | `POST playbooks/{name}/runs` | a request |
+| `POST playbooks/{name}/standing`, `GET playbooks/{name}/standing` | the standing agreement of a concept: its card's record (`on` or `off`), and its status |
 | `POST runs/{run}/marks` | a mark of a `plugin` run |
 | `POST runs/{run}/adopt` | adoption |
 | `POST runs/{run}/ping` | a ping |
@@ -213,7 +215,7 @@ Routes (all under `/plugins/ai-playbooks/api/v1/`):
 | `POST hooks/git` | the webhook |
 | `POST sources/import` | an administrator's re-import |
 
-Settings added: `RemindEvery`, `GoWithin`, `ReadyWait`, `TickSeconds`, `QuietFrom`, `QuietTo`, `QuietZone`, and the source settings of Decision 27.
+Settings added: `RunChannel` (`<team>/<channel>`, where the threads of runs open; slice 2), `RemindEvery`, `GoWithin`, `ReadyWait`, `TickSeconds`, `QuietFrom`, `QuietTo`, `QuietZone`, and the source settings of Decision 27.
 
 ## What this contradicts or changes in earlier decisions
 

@@ -10,33 +10,81 @@ For a `mirror` run nothing SHALL change: the local journal decides and the plugi
 #### Scenario: two sources
 - **WHEN** an older client sends a mirror line for a `plugin` run
 - **THEN** the plugin answers 409 "this run is the plugin's" and stores nothing
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestAuthorityTwoSourcesNeverExist
+
+#### Scenario: the transition table is the tool's
+- **WHEN** a mark is asked for in any state of a run
+- **THEN** the plugin gives the same word (`state`, `waits`, `taken`, `go`, `missing` or none) as the tool's own table
+Test: mattermost-plugin/server/authority_test.go TestMarkGuardVectors; tests/test_vectors.py MarkGuard; tests/test_plan_guard_cli.py (the tool's own commands give the same word)
 
 #### Scenario: a mark of a plugin run
 - **WHEN** the account that is the step's actor sends `done` with a proof
 - **THEN** the plugin writes it, folds, and answers with the fold; another account is refused
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestAuthorityTheActorsAccountWritesTheMarkAndTheServerComputesTheDigests, TestAuthorityWhoMayWriteAMark
 
 ### Requirement: A started step reports late, once
 A step that started and could not report SHALL put its mark into a local outbox and send it when the plugin is back.
 The plugin SHALL accept it when the account still holds the step in the same run and agreement, record it with the local time and `late`, and refuse it with 409 and the reason when another performer took the step, the run is final or the agreement ended.
-A mark SHALL be keyed by `(run, step, ev, sid)`, so a resend is a no-op.
-A step of a `plugin` run SHALL NOT start while the plugin is unreachable.
+A mark SHALL be keyed by `(run, step, ev, sid)` among the latest mark of its step: a resend of that mark is a no-op, and a step that starts again after a failed fix round, in the same session, is a new mark.
+Only a `done`, `fail`, `stop` or `rolled-back` SHALL be reported late; any other mark with `late` SHALL be refused with 400, and a step of a `plugin` run SHALL NOT start while the plugin is unreachable.
+A line of the outbox SHALL be sent as the account that wrote it (any pass, the timer's too, sends it under that account), because the plugin judges a mark by its sender; a line whose sender has no identity on the machine SHALL stay, be said once, and hold back no other line; the plugin SHALL say in the body of a refusal of a late mark that it wrote the refusal into the run's timeline (`recorded`), and a client SHALL drop a line if and only if the refusal says so, whatever its reason; any other refusal, a sender with no identity or none recorded, and no answer SHALL keep the line and hold back the later lines of the same run and step.
+A report that waits in the outbox, and one the plugin refused, SHALL NOT count in the tool's own reading of the run.
 
 #### Scenario: the plugin is down at a start
 - **WHEN** a step of a `plugin` run is about to start and the plugin does not answer
 - **THEN** `start` is refused saying so, nothing is written locally as a start, and no step runs without a journal
-Test: NEW
+Test: tests/test_plan_runs_authority.py Offline.test_a_step_of_a_plugin_run_does_not_start_while_the_plugin_is_unreachable
 
 #### Scenario: done after an outage
 - **WHEN** `done` was written offline and the plugin answers again
 - **THEN** the mark is accepted with both times, once, even when sent twice
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestLateADoneAfterAnOutageIsAcceptedOnceWithBothTimes; tests/test_plan_runs_authority.py Offline.test_the_outbox_is_sent_when_the_plugin_is_back_once_even_when_the_answer_is_lost
+
+#### Scenario: a store that fails
+- **WHEN** the store fails while the plugin judges a report
+- **THEN** the answer is a server error and the client keeps its report in the outbox; only a plan that cannot be read is a conflict
+Test: mattermost-plugin/server/authority_test.go TestAStoreErrorIsNotAConflict, TestAnUnreadablePlanIsAConflict
+
+#### Scenario: a session that is gone
+- **WHEN** a session wrote a `done` offline and never wrote again, and the plugin is back
+- **THEN** the timer's pass delivers it as that session's account and the line goes; a line whose sender has no identity here stays, said once
+Test: tests/test_plan_runs_authority.py Offline.test_a_session_that_wrote_a_done_and_never_wrote_again_has_it_delivered_by_the_timer_as_that_session, Offline.test_a_line_whose_sender_has_no_identity_here_stays_and_is_said_once, Offline.test_a_refusal_that_is_not_about_the_step_keeps_the_line
+
+#### Scenario: a report in the outbox is not a mark here
+- **WHEN** a `done` waits in the outbox, or the plugin refused it
+- **THEN** the local reading of the run does not follow it
+Test: tests/test_plan_runs_authority.py Cache.test_a_report_in_the_outbox_is_not_followed_locally_until_the_plugin_has_it, Cache.test_a_late_report_the_plugin_refused_never_becomes_a_done_here
+
+#### Scenario: only a report is late
+- **WHEN** a `start`, `take`, `go` or `decide` is sent with `late`
+- **THEN** it is refused with 400
+Test: mattermost-plugin/server/authority_test.go TestLateOnlyAReportCanBeLate
 
 #### Scenario: taken meanwhile
 - **WHEN** another performer took the step while the first was offline and the first now sends `done`
 - **THEN** the plugin refuses it with the reason, the curator is told, and the timeline shows the refusal
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestLateARefusalSaysWhyIsRecordedOnceAndKeepsTheJournal; tests/test_plan_runs_authority.py Offline.test_a_late_mark_the_plugin_refuses_is_dropped_said_and_told_to_the_curator
+
+### Requirement: A person's act on a plugin run rests on the edge's press record of that act
+For a `plugin` run the card that asks a person for an act (the ok of her step, her answer to a condition, the go of a Confirm step) SHALL carry as its one command block `mark run <run> step <step> <act>` and end its title with ` — run <run>, step <step>`; the press record that ai-most hands back SHALL travel with the mark, and the plugin SHALL take the act only when the record is the edge's, of an unedited card of that title and block, asked for by a bot that may publish the playbook, pressed by a person who may give the act, and no one who may give it pressed the other way first.
+A step's Cannot SHALL be the answer no to the card that asks for its `done`; a condition's answer SHALL be the press itself, and the `value` of a mark SHALL equal it.
+One record SHALL give one act; a person's step SHALL take no mark but her ok, her Cannot and her answer.
+A person's act has no session of hers, so the tool SHALL give it one of its own, the press (`edge:<record>`), and the plugin SHALL refuse a mark with no session with 400 before it reads the record.
+
+#### Scenario: the ok of a person's step
+- **WHEN** the person presses yes on the card of her step in a `plugin` run
+- **THEN** the card named the act and the run, and the mark went to the plugin with the record
+Test: tests/test_plan_runs_authority.py PersonActs.test_the_ok_of_a_person_step_names_the_act_and_its_record_goes_with_the_mark, ConditionAnswer.test_a_persons_answer_to_a_condition_is_a_mark_with_the_record_and_a_sid_of_its_own, StubIsAsStrictAsTheRoute (the bodies of tests/vectors/mark-body.json), PersonActs.test_the_cannot_of_a_person_step_is_her_no_to_the_card_that_asks_for_the_done; mattermost-plugin/server/authority_test.go TestMarkActVectors, TestAuthorityABotNeverMarksAPersonsStepAndAPersonsActNeedsAnEdgeRecord
+
+#### Scenario: the go of a Confirm step
+- **WHEN** an approver presses yes on the go card of a `plugin` run
+- **THEN** the go carries the record and the step may start
+Test: tests/test_plan_runs_authority.py ConfirmGo.test_the_go_card_of_a_confirm_step_names_the_go_and_its_record_goes_with_the_mark; mattermost-plugin/server/authority_test.go TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover
+
+#### Scenario: a card that does not name the act
+- **WHEN** the title of the card does not name the run and the step, or a person who may give the act pressed the other way first
+- **THEN** the plugin refuses the act
+Test: mattermost-plugin/server/authority_test.go TestAuthorityTheTitleOfAnActCardNamesTheRunAndTheStep, TestAuthorityTheFirstPressOfAnEligiblePersonDecidesTheCard, TestAuthorityAPersonsAnswerToAConditionIsThePressItself
 
 ### Requirement: A local run is adopted only when the folds agree
 `aipb playbook adopt` SHALL make the plugin fold the lines it holds and compare the marks per step and the agreement digest with the local fold.
@@ -48,23 +96,23 @@ After the flip `aipb` SHALL refuse to write that run's marks locally.
 #### Scenario: equal folds, a step started
 - **WHEN** a mirrored run has one step started and not done and the folds are equal
 - **THEN** the run flips, `within:` counts from the real start, and the holder's `done` is accepted
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestAdoptEqualFoldsFlipTheRunAndCarryAStartedStep; tests/test_plan_runs_authority.py Adoption.test_equal_folds_flip_the_run_and_the_next_mark_goes_through_the_plugin
 
 #### Scenario: adoption into a held lock
 - **WHEN** a local run of a plan with `Lock: prod` is adopted while another run holds `prod`
 - **THEN** adoption is refused naming the holder and the local journal still decides
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestLockAdoptionIsRefusedIntoAHeldLock
 
 #### Scenario: different folds
 - **WHEN** the local journal has a mark the plugin does not hold
 - **THEN** adoption is refused naming the step, and the local journal still decides
-Test: NEW
+Test: mattermost-plugin/server/authority_test.go TestAdoptDifferentFoldsNameTheFirstDifferingStepAndChangeNothing; tests/test_plan_runs_authority.py Adoption.test_different_folds_name_the_step_and_the_run_stays_the_local_journals
 
 ### Requirement: A run is requested, never started by a page
 A valid request SHALL create a run in `requested`, pinned to the agreed version and digest in force, with the values of its case.
 A request that is itself invalid (values outside the bounds, a window that is empty once the values are put in, an unknown plan, a role without a current standing agreement) SHALL be refused with 409 and a reason and SHALL create nothing.
 A valid request for a version that has no current agreement SHALL create the run, order no go card, and tell the approvers and the requester which part to agree; such a run SHALL NOT lapse while it waits.
-Only an approver who is a person, the bot of a role listed in the concept's `by:`, or (slice 7) the plugin for an event may request, and every other account SHALL be refused with 403 and a reason.
+Only an approver who is a person, the bot of a role listed in the concept's `by:` (the bot's login is the role name and the bot belongs to the person who owns the playbook), or (slice 7) the plugin for an event may request, and every other account SHALL be refused with 403 and a reason.
 For a concept with an `autorun:` block the values SHALL lie inside its bounds; a plan without the block SHALL take no values from a request.
 The Start button SHALL only make a request.
 For a concept with an `autorun:` block a request by a role SHALL need a current standing agreement: a row kept by the plugin whose digest equals that of the concept, its includes and its files in the version in force and which is not withdrawn; an import that changes any of them SHALL withdraw it at once.
@@ -73,27 +121,27 @@ The plugin SHALL read no agreement from any person's machine.
 #### Scenario: a role requests a rollout
 - **WHEN** the bot of a listed role requests a run with values inside the bounds
 - **THEN** the run is `requested`, the go card is ordered and the answer says the first actor is told at go
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestRequestARoleRequestsARollout; tests/test_plan_request.py Request.test_a_role_asks_for_a_run_of_a_shared_concept_and_the_plugin_waits_for_the_go
 
 #### Scenario: the standing agreement is withdrawn
 - **WHEN** a merge edits the concept and the listed role then requests a run before the person gives the standing agreement again
 - **THEN** the plugin refuses it with 409 "no current standing agreement" and creates nothing
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestStandingIsWithdrawnByAMergeThatEditsTheConcept, TestStandingTheAgreementIsTheCardsPressAndNoRoleRequestsWithoutIt, TestStandingNeedsAPersonsPressOfAnApproverOnACardThatNamesTheDigest; tests/test_plan_request.py AskStanding
 
 #### Scenario: no agreement for the new version
 - **WHEN** a plan without an autorun block has a new version whose agreement card is not pressed and an approver presses Start
 - **THEN** no go card is ordered, the run stays `requested`, and the approvers are told which part to agree first
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestRequestNoAgreementForTheNewVersionTheRunWaitsAndNoCardIsOrdered
 
 #### Scenario: outside the bounds or not listed
 - **WHEN** a value is outside the bounds, or the requester is a bot of a role that is not listed
 - **THEN** the plugin refuses it and creates nothing
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestRequestOutsideTheBoundsOrNotListed, TestRequestAPersonStartsOnlyAsAnApprover, TestRequestTheLimitOfAutorunHolds, TestRequestAnEmptyWindowIsRefusedOnceTheValuesAreIn; mattermost-plugin/server/autorun_test.go TestAutorunBlockVectors, TestAutorunValueVectors; tests/test_vectors.py AutorunBounds
 
 #### Scenario: Start for a plan with no autorun block
 - **WHEN** an approver presses Start on a plan that has no `autorun:` block and sends values
 - **THEN** the values are refused and the run, if any, is the agreed case as it is
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestRequestStartForAPlanWithNoAutorunBlockTakesNoValues; mattermost-plugin/webapp-test/main.test.js the Start box asks and decides nothing
 
 ### Requirement: The press of an approver on the go card starts the run
 For a plan with `Go: approvers` the plugin's bot SHALL order a go card in the run's thread, addressed to the accounts on both `Approvers:` and `Confirmers`, whose text and command block name the playbook, the version, the digest and the values.
@@ -108,37 +156,37 @@ A request still `requested` after `GoWithin` SHALL become `lapsed`; a `queued` r
 #### Scenario: either approver
 - **WHEN** the co-owner presses ✅ and the owner presses ✅ a second later
 - **THEN** one run starts, the first press is recorded as the go, and the second is a no-op
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoEitherApproverStartsTheRunOnceAndTheSecondPressIsANoOp
 
 #### Scenario: a press by a bot or a stranger
 - **WHEN** a bot, or a person not on `Approvers:`, presses or sends a record
 - **THEN** the run stays `requested`
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoABotOrAStrangerStartsNothingAndTheRefusalBringsAFreshCard, TestGoAtMostThreeFreshCardsThenTheRequesterIsToldByDirectMessage, TestGoTheCardMustBeTheOneTheRunOrdered
 
 #### Scenario: the agreement moved
 - **WHEN** a new version is agreed between the request and the press
 - **THEN** the old card is closed as stale, a fresh card names the new version, and nothing started
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoTheAgreementMovedTheCardIsStaleAndNothingStarted, TestGoTheValuesThatLeftTheBoundsOfANewVersionDeclineTheRun
 
 #### Scenario: the agreement moved and the new version is not agreed
 - **WHEN** a merge makes version n+1 between the request and the press and nobody has agreed it
 - **THEN** the old card is closed as stale, no fresh go card is ordered, and the run stays `requested` until the agreement is current
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoTheAgreementMovedAndTheNewVersionIsNotAgreedNoFreshCardIsOrdered
 
 #### Scenario: an approver outside the confirmers
 - **WHEN** an approver who is not on `Confirmers` is not addressed by the card
 - **THEN** the edge takes no press from him, and a refused press of any other kind brings a fresh card
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoAnApproverOutsideTheConfirmersIsNotAddressed
 
 #### Scenario: a pressed go cancels the clocks
 - **WHEN** the go is pressed and the run is queued behind a lock for longer than `GoWithin`
 - **THEN** the run is not lapsed and no reminder is posted
-Test: NEW
+Test: slice 3, tasks.md 3.2 (the clocks `go-remind` and `go-lapse` are the plugin's later slice; this slice orders the card and reads the press)
 
 #### Scenario: nobody presses
 - **WHEN** `GoWithin` passes
 - **THEN** the run is `lapsed`, the requester is told and the card is closed
-Test: NEW
+Test: slice 3, tasks.md 3.2 (`go-lapse`)
 
 ### Requirement: A lock allows one run at a time
 For a plan with `Lock: <name>` at most one run per lock SHALL be `running` or `stood`; a second run SHALL NOT start while the lock is held, whatever its `Go:` says: after its go press or, for `Go: none`, at once, it SHALL be `queued` in the order of the presses or requests and SHALL start when the holder is final.
@@ -147,12 +195,12 @@ A lock SHALL NOT expire by time.
 #### Scenario: a second rollout with no go
 - **WHEN** a run of a plan with `Lock: prod` and `Go: none` is running and the role requests another
 - **THEN** the second is `queued` and no step of it starts
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestLockASecondRolloutWithNoGoWaitsInTheQueueAndStartsWhenTheFirstIsFinal, TestGoNoneStartsAtOnceAndAsksNoOne
 
 #### Scenario: a second rollout
 - **WHEN** a run is running and another run's go card is pressed
 - **THEN** the second is queued at position 1, and starts when the first finishes
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestLockASecondRolloutBehindItsGoStartsInTheOrderOfThePresses, TestLockTheQueueRechecksTheAgreementAtTheStart; mattermost-plugin/server/store_trigger_test.go lockRaceContract (memory and PostgreSQL)
 
 ### Requirement: The plugin owns the clocks
 For a `plugin` run the reminders of the go card, `GoWithin`, the start of a window, the waiting of a ready step, `within:` and the mark "the plan stood" SHALL be run by the plugin on the server's time, from a table of due clocks.

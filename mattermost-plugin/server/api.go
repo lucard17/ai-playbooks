@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"path"
 	"regexp"
@@ -53,7 +54,12 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/v1/playbooks/{name}/agreement", p.agreement)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/versions/{n}/agreement", p.agree)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/runs/{run}/events", p.runEvents)
+	m.HandleFunc("POST /api/v1/runs/{run}/marks", p.runMark)
+	m.HandleFunc("POST /api/v1/runs/{run}/adopt", p.runAdopt)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/runs", p.playbookRuns)
+	m.HandleFunc("POST /api/v1/playbooks/{name}/runs", p.requestRun)
+	m.HandleFunc("POST /api/v1/playbooks/{name}/standing", p.standing)
+	m.HandleFunc("GET /api/v1/playbooks/{name}/standing", p.standingState)
 	m.HandleFunc("GET /api/v1/runs", p.allRuns)
 	m.HandleFunc("GET /api/v1/runs/{run}", p.oneRun)
 	return m
@@ -179,6 +185,7 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 	code := http.StatusOK
 	if created {
 		code = http.StatusCreated
+		p.withdrawStanding(name, n)
 	}
 	writeJSON(w, code, map[string]any{"playbook": name, "version": n, "created": created, "page": page(name)})
 }
@@ -434,4 +441,17 @@ func (p *Plugin) diff(w http.ResponseWriter, r *http.Request) {
 		files = append(files, d)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"from": a, "to": b, "text": textDiff, "files": files})
+}
+
+// withdrawStanding withdraws the standing agreements of a playbook that the new version n does not keep: one is of the digest of the
+// concept, its includes and its files, so a version that changes any of them (or has no concept) ends it at once (design.md, Decision 30).
+func (p *Plugin) withdrawStanding(name string, n int) {
+	vi, err := p.versionInfoOf(name, n)
+	if err != nil {
+		p.logf("%s: the standing agreement was not looked at after version %d: %v", name, n, err)
+		return
+	}
+	if _, err := p.store.WithdrawStandings(name, vi.conceptDigest, time.Now().Unix(), fmt.Sprintf("version %d changed the concept, an include or a file", n)); err != nil {
+		p.logf("%s: the standing agreement was not withdrawn: %v", name, err)
+	}
 }

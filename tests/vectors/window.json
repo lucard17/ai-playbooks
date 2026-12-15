@@ -1,0 +1,293 @@
+{
+ "times": [
+  {
+   "text": "03:00",
+   "read": [
+    "",
+    "03:00",
+    ""
+   ]
+  },
+  {
+   "text": "03:00 UTC",
+   "read": [
+    "",
+    "03:00",
+    "UTC"
+   ]
+  },
+  {
+   "text": "03:00 Z",
+   "read": [
+    "",
+    "03:00",
+    "Z"
+   ]
+  },
+  {
+   "text": "03:00 +03:00",
+   "read": [
+    "",
+    "03:00",
+    "+03:00"
+   ]
+  },
+  {
+   "text": "03:00 -05:30",
+   "read": [
+    "",
+    "03:00",
+    "-05:30"
+   ]
+  },
+  {
+   "text": "03:00 Europe/Moscow",
+   "read": [
+    "",
+    "03:00",
+    "Europe/Moscow"
+   ]
+  },
+  {
+   "text": "2026-12-20 03:00",
+   "read": [
+    "2026-12-20",
+    "03:00",
+    ""
+   ]
+  },
+  {
+   "text": "2026-12-20 03:00 America/Argentina/Buenos_Aires",
+   "read": [
+    "2026-12-20",
+    "03:00",
+    "America/Argentina/Buenos_Aires"
+   ]
+  },
+  {
+   "text": "23:59",
+   "read": [
+    "",
+    "23:59",
+    ""
+   ]
+  },
+  {
+   "text": "00:00",
+   "read": [
+    "",
+    "00:00",
+    ""
+   ]
+  },
+  {
+   "text": "24:00",
+   "read": null
+  },
+  {
+   "text": "25:00",
+   "read": null
+  },
+  {
+   "text": "03:60",
+   "read": null
+  },
+  {
+   "text": "3:00",
+   "read": null
+  },
+  {
+   "text": "03:0",
+   "read": null
+  },
+  {
+   "text": "2026-13-01 03:00",
+   "read": null
+  },
+  {
+   "text": "2026-02-30 03:00",
+   "read": null
+  },
+  {
+   "text": "2028-02-29 03:00",
+   "read": [
+    "2028-02-29",
+    "03:00",
+    ""
+   ]
+  },
+  {
+   "text": "2027-02-29 03:00",
+   "read": null
+  },
+  {
+   "text": "03:00 mars",
+   "read": null
+  },
+  {
+   "text": "03:00 +3",
+   "read": null
+  },
+  {
+   "text": "03:00  UTC",
+   "read": [
+    "",
+    "03:00",
+    "UTC"
+   ]
+  },
+  {
+   "text": " 03:00 ",
+   "read": [
+    "",
+    "03:00",
+    ""
+   ]
+  },
+  {
+   "text": " 03:00 UTC\t",
+   "read": [
+    "",
+    "03:00",
+    "UTC"
+   ]
+  },
+  {
+   "text": "03:00 utc",
+   "read": null
+  },
+  {
+   "text": "03:00 Europe/",
+   "read": null
+  },
+  {
+   "text": "03:00 Europe/Mos cow",
+   "read": null
+  },
+  {
+   "text": "tomorrow-ish",
+   "read": null
+  },
+  {
+   "text": "",
+   "read": null
+  },
+  {
+   "text": "${FROM}",
+   "read": null
+  },
+  {
+   "text": "٠٣:00",
+   "read": null
+  },
+  {
+   "text": "03:00 UTC",
+   "read": null
+  },
+  {
+   "text": "2026-12-20  03:00",
+   "read": [
+    "2026-12-20",
+    "03:00",
+    ""
+   ]
+  },
+  {
+   "text": "2026-12-20T03:00",
+   "read": null
+  },
+  {
+   "text": "1900-02-29 03:00",
+   "read": null
+  },
+  {
+   "text": "2000-02-29 03:00",
+   "read": [
+    "2000-02-29",
+    "03:00",
+    ""
+   ]
+  },
+  {
+   "text": "2100-02-29 03:00",
+   "read": null
+  },
+  {
+   "text": "2024-02-29 23:59",
+   "read": [
+    "2024-02-29",
+    "23:59",
+    ""
+   ]
+  },
+  {
+   "text": "2026-04-31 03:00",
+   "read": null
+  },
+  {
+   "text": "2026-12-31 00:00",
+   "read": [
+    "2026-12-31",
+    "00:00",
+    ""
+   ]
+  }
+ ],
+ "pairs": [
+  {
+   "not_before": "05:00 UTC",
+   "not_after": "03:00 UTC",
+   "empty": true
+  },
+  {
+   "not_before": "05:00 UTC",
+   "not_after": "05:00 UTC",
+   "empty": true
+  },
+  {
+   "not_before": "03:00 UTC",
+   "not_after": "05:00 UTC",
+   "empty": false
+  },
+  {
+   "not_before": "05:00 UTC",
+   "not_after": "03:00 Europe/Moscow",
+   "empty": false
+  },
+  {
+   "not_before": "2026-12-20 05:00",
+   "not_after": "03:00",
+   "empty": false
+  },
+  {
+   "not_before": "2026-12-20 05:00",
+   "not_after": "2026-12-19 23:00",
+   "empty": true
+  },
+  {
+   "not_before": "2026-12-20 05:00",
+   "not_after": "2026-12-20 05:01",
+   "empty": false
+  },
+  {
+   "not_before": "x",
+   "not_after": "03:00",
+   "empty": false
+  },
+  {
+   "not_before": "03:00",
+   "not_after": "x",
+   "empty": false
+  },
+  {
+   "not_before": "22:00",
+   "not_after": "02:00",
+   "empty": true
+  },
+  {
+   "not_before": "03:00",
+   "not_after": "03:00",
+   "empty": true
+  }
+ ]
+}

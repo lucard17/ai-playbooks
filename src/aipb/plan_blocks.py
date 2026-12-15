@@ -23,7 +23,7 @@ STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
 IF = re.compile(r"^if\s+(%s)\s*:\s*(.+)$" % ID)
 FOR = re.compile(r"^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$")
 NORETURN = re.compile(r"^noreturn\s+(%s)$" % ID)
-SINGLE = ("who", "after", "within", "say")
+SINGLE = ("who", "after", "within", "say", "not-before", "not-after")
 SECTIONS = ("require", "do", "ensure", "else")
 ELSE = re.compile(r"^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(%s))\s*$" % ID, re.S)
 PROPOSAL = ("Why", "What changes", "What does not change", "Risks", "Rollback")
@@ -130,7 +130,7 @@ class _P:
                     self.err(no, "%s without a body" % text)
                 last = None
                 continue
-            m = re.match(r"^([a-z]+)(:?)(?:\s+(.*))?$", text)
+            m = re.match(r"^([a-z]+(?:-[a-z]+)?)(:?)(?:\s+(.*))?$", text)
             key = m.group(1) if m else ""
             if key in SINGLE and m.group(2):
                 if key == "say" and key in out:
@@ -188,6 +188,9 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
                   "group": group}
         if n.get("say"):
             common["say"] = _subst(n["say"], env)  # the line for the person; a step without one is refused by check
+        for key in ("not-before", "not-after"):  # the window of a step: only when the step has one
+            if n.get(key):
+                common[key.replace("-", "_")] = _subst(n[key], env)
         if t == "if":
             cond = _subst(n["cond"], env)
             out["steps"].append(dict(common, what="if %s: %s" % (sid, cond), done=cond, kind="if",
@@ -395,7 +398,7 @@ def check(plan: dict, people) -> List[str]:
             if r not in steps or steps[r]["kind"] != "recovery":
                 out.append("step %s: else run %s — no such recovery" % (s["num"], r))
             used_rec.add(r)
-        for field in ("who", "done", "do", "require", "within"):
+        for field in ("who", "done", "do", "require", "within", "not_before", "not_after"):
             for m in re.finditer(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", s.get(field) or ""):
                 out.append("step %s: unexpanded ${%s}" % (s["num"], m.group(1)))
     for s in plan["steps"]:

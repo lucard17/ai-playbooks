@@ -1,3 +1,4 @@
 dist/
 server/dist/
 .bundle/
+server/server

@@ -661,8 +661,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "others = append(others, other{o, numProp(o, \"at\")})",
-  "new": "others = append(others, other{o, 0})",
+  "old": "others = append(others, otherPress{o, numProp(o, \"at\"), fmt.Sprintf(\"%s:%d\", cardID, i+1)})",
+  "new": "others = append(others, otherPress{o, 0, fmt.Sprintf(\"%s:%d\", cardID, i+1)})",
   "why": "an entry's own time is ignored: a later no declines the card"
  },
  {
@@ -793,8 +793,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "rr.agreed(run.Playbook, run.Version))",
-  "new": "\"\")",
+  "old": "\tagreed := rr.agreed(run.Playbook, run.Version)",
+  "new": "\tagreed := \"\"",
   "why": "a run is read without the server's agreement"
  },
  {
@@ -1105,14 +1105,14 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "for i := range fresh {\n\t\tfresh[i].SentBy = by\n\t}",
-  "new": "",
+  "old": "fresh[i].SentBy = by\n\t\tfresh[i].Origin = OriginMirror",
+  "new": "fresh[i].Origin = OriginMirror",
   "why": "the account that sent a line is not kept"
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "a.SentBy, b.SentBy = \"\", \"\"",
-  "new": "",
+  "old": "e.SentBy, e.Origin, e.ClientAt, e.Late, e.Record = \"\", \"\", 0, false, \"\"",
+  "new": "e.Origin, e.ClientAt, e.Late, e.Record = \"\", 0, false, \"\"",
   "why": "another account that sends a line again is refused as a conflict"
  },
  {
@@ -1159,8 +1159,8 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if n >= maxRunsOf {",
-  "new": "if n > maxRunsOf {",
+  "old": "if n >= maxRunsOf {\n\t\t\treturn 0, ErrTooManyRuns",
+  "new": "if n > maxRunsOf {\n\t\t\treturn 0, ErrTooManyRuns",
   "why": "a playbook holds one run more than it may"
  },
  {
@@ -1177,15 +1177,15 @@
  },
  {
   "file": "mattermost-plugin/server/sqlstore.go",
-  "old": "tx.Exec(\"SELECT pg_advisory_xact_lock(hashtext($1))\", \"aipb_runs:\"+playbook)",
-  "new": "tx.Exec(\"SELECT hashtext($1)\", \"aipb_runs:\"+playbook)",
+  "old": "tx.Exec(\"SELECT pg_advisory_xact_lock(hashtext($1))\", \"aipb_runs:\"+playbook); err != nil {\n\t\t\treturn 0, err",
+  "new": "tx.Exec(\"SELECT hashtext($1)\", \"aipb_runs:\"+playbook); err != nil {\n\t\t\treturn 0, err",
   "why": "the runs of a playbook are counted without the lock: many new runs at once pass the limit",
   "pg": true
  },
  {
   "file": "mattermost-plugin/server/sqlstore.go",
-  "old": "if n >= maxRunsOf {",
-  "new": "if n > maxRunsOf {",
+  "old": "if n >= maxRunsOf {\n\t\t\treturn 0, ErrTooManyRuns",
+  "new": "if n > maxRunsOf {\n\t\t\treturn 0, ErrTooManyRuns",
   "why": "a playbook may hold one run more than the limit",
   "pg": true
  },
@@ -1207,5 +1207,992 @@
   "old": "\"reason\": \"full\", \"next\": next})",
   "new": "\"reason\": \"full\"})",
   "why": "the answer of a full run does not carry how many events it holds"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif run.Authority != AuthorityPlugin {\n\t\twriteJSON(w, http.StatusConflict, map[string]any{\"error\": \"this run is the mirror's",
+  "new": "\tif false {\n\t\twriteJSON(w, http.StatusConflict, map[string]any{\"error\": \"this run is the mirror's",
+  "why": "the marks route takes a mark of a mirror run: two sources of the marks"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif exists && run.Authority == AuthorityPlugin {\n\t\treturn 0, ErrRunPlugin\n\t}",
+  "new": "",
+  "why": "the memory store takes a mirror line for a plugin run"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\t\tif authority == AuthorityPlugin {\n\t\t\treturn 0, ErrRunPlugin\n\t\t}",
+  "new": "",
+  "why": "the SQL store takes a mirror line for a plugin run",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif len(people) == 0 || !carrier {",
+  "new": "\tif len(people) == 0 {",
+  "why": "another person's bot carries a person's act"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif !carrier {\n\t\t\treturn actorInfo{}, nobody\n\t\t}\n\t\treturn actorInfo{person: true}, nil",
+  "new": "\t\treturn actorInfo{person: true}, nil",
+  "why": "anyone carries the go of a Confirm step"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "perfs[i].bot && perfs[i].owner == uid && !senderIsBot",
+  "new": "perfs[i].bot && !senderIsBot",
+  "why": "a person marks the steps of any bot, not only her own"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif listed && held && isIn(mark, \"run\", \"rollback\") && h.As != c.actor.as {",
+  "new": "\t\tif listed && held && isIn(mark, \"run\", \"rollback\") && h.As != c.actor.as && false {",
+  "why": "a performer that does not hold a step with several performers marks it"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif last, ok := lastMark(evs, num); ok && last.Ev == c.req.Ev && last.SID == c.req.SID {",
+  "new": "\tif last, ok := lastMark(evs, num); ok && last.Ev == c.req.Ev {",
+  "why": "a mark of another session is taken for the resend of the first"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif f.Status == \"done\" || f.Status == \"stopped\" {",
+  "new": "\tif false {",
+  "why": "a final run takes another mark"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tcase a.EndedAt != 0:",
+  "new": "\t\tcase false:",
+  "why": "a mark is taken under an agreement that ended"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\twhy := refuseMark(http.StatusConflict, \"not-agreed\", \"\", \"version %d has no agreement: a person agrees to it first\", version)",
+  "new": "\tvar why *markRefusal",
+  "why": "a mark is taken for a version nobody agreed"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif !c.req.Late {\n\t\t\treturn MarkDecision{}, r\n\t\t}",
+  "new": "\t\tif true {\n\t\t\treturn MarkDecision{}, r\n\t\t}",
+  "why": "a refused late mark leaves no line in the timeline"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif e.Ev == \"late-refused\" && e.Step == num && e.SID == c.req.SID && e.Value == c.req.Ev {",
+  "new": "\t\t\tif e.Ev == \"late-refused\" && e.Step == num && e.SID == c.req.SID && e.Value == c.req.Ev && false {",
+  "why": "the resend of a refused late mark is recorded again"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif c.record != \"\" && e.Record == c.record {",
+  "new": "\t\tif c.record != \"\" && e.Record == c.record && false {",
+  "why": "one press record gives several acts"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif strProp(press, \"hash\") != cardHash(card.Message) {",
+  "new": "\tif false {",
+  "why": "an act rests on a card that was edited after the press"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif !requesterOK(requester) {",
+  "new": "\tif false {",
+  "why": "an act rests on a card that a stranger asked for"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif block, _ := press[\"block\"].([]any); len(block) != 1 || block[0] != c.line {",
+  "new": "\tif false {",
+  "why": "a press of one act counts for another"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif id == \"\" || appErr != nil || u == nil || u.IsBot || p.botOwner(id) != \"\" {",
+  "new": "\tif id == \"\" || appErr != nil || u == nil {",
+  "why": "a bot's press counts as a person's act"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tname, ok := actor.pressers[pid]\n\t\t\tif !ok {",
+  "new": "\t\t\tname, ok := actor.pressers[pid]\n\t\t\tif !ok && false {",
+  "why": "anyone's press marks a person's step"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif !approvers[strings.ToLower(login)] {",
+  "new": "\t\t\tif false {",
+  "why": "anyone's press gives the go of a Confirm step"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\t} else if set && !ids[pid] {",
+  "new": "\t\t\t} else if set && !ids[pid] && false {",
+  "why": "a press of a person outside the server's confirmers gives a go"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif confirm == \"yes\" && !goGiven(c.steps, evs, c.digest, s) {",
+  "new": "\t\tif false {",
+  "why": "a Confirm step starts without the person's go"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif goGiven(c.steps, evs, c.digest, s) {\n\t\t\treturn bad(\"state\", \"the go of step",
+  "new": "\t\tif false {\n\t\t\treturn bad(\"state\", \"the go of step",
+  "why": "the go of a Confirm step is given twice"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif req.Fold.AgreedSHA != digest {",
+  "new": "\t\tif false {",
+  "why": "a run is adopted although the agreement digests differ"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tcase !ok || lm != plugin.Marks[n]:",
+  "new": "\t\tcase (!ok || lm != plugin.Marks[n]) && false:",
+  "why": "a run is adopted although a mark differs"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif ph.By != lh.By || ph.As != lh.As {",
+  "new": "\t\t\tif false {",
+  "why": "a run is adopted although the holder of a started step differs"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tif math.Abs(plugin.Started[n]-local.Fold.Started[n]) > 0.001 {",
+  "new": "\t\t\tif math.Abs(plugin.Started[n]-local.Fold.Started[n]) > 0.001 && false {",
+  "why": "a run is adopted although a started step has another start time"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif !p.mayPublish(uid, owner) {\n\t\tfail(w, http.StatusForbidden, notYours(run.Playbook))",
+  "new": "\tif !p.mayPublish(uid, owner) && false {\n\t\tfail(w, http.StatusForbidden, notYours(run.Playbook))",
+  "why": "anyone adopts a run"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "req.Events[i].Origin, req.Events[i].ClientAt, req.Events[i].Late, req.Events[i].Record = OriginMirror, 0, false, \"\"",
+  "new": "req.Events[i].Origin = OriginMirror",
+  "why": "a mirror body sets the server's own facts of a line"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\"authority\": AuthorityMirror})",
+  "new": "})",
+  "why": "the mirror's answer does not name the authority, so no tool asks to adopt"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif err == nil && dec.Adopt {",
+  "new": "\tif dec.Adopt {",
+  "why": "a refused adoption flips the run (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif derr == nil && dec.Adopt {",
+  "new": "\tif dec.Adopt {",
+  "why": "a refused adoption flips the run (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif derr == nil && dec.Phase != \"\" {",
+  "new": "\tif dec.Phase != \"\" {",
+  "why": "a refused mark moves the state of the run (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "strProp(press, \"kind\") != \"confirm\" || strProp(press, \"answer\") != c.answer {",
+  "new": "strProp(press, \"kind\") != \"confirm\" {",
+  "why": "a person's act rests on a press with the wrong answer"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tcase \"fail\":\n\t\treturn \"done\", \"no\"",
+  "new": "\tcase \"fail\":\n\t\treturn \"fail\", \"no\"",
+  "why": "a Cannot rests on a card that asks for its own fail"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "strings.HasSuffix(title, markTitleSuffix(run, step)+\"**\")",
+  "new": "true",
+  "why": "a card of any run and step gives an act"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "strings.HasPrefix(title, \"🛡 **Confirm: \") && ",
+  "new": "",
+  "why": "a title that is not a Confirm title gives an act"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif !isIn(req.Ev, personActs...) {",
+  "new": "\t\tif false {",
+  "why": "a person's step takes any mark but her own"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "strProp(x.press, \"answer\") != c.answer &&",
+  "new": "false &&",
+  "why": "an earlier press the other way does not decide the card"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "e == nil && who != nil && c.eligible(who.Id, who.Username) && x.at <= recAt {",
+  "new": "e == nil && who != nil && x.at <= recAt {",
+  "why": "a press of someone who may not give the act decides the card"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif req.Late && !isIn(req.Ev, \"done\", \"fail\", \"stop\", \"rolled-back\") {",
+  "new": "\tif false {",
+  "why": "a start, take, go or decide can be reported late"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t} else if why := agreementOf(ags, c.version, c.digest); why != nil {",
+  "new": "\t} else if why := agreementOf(ags, c.version, c.digest); why != nil && false {",
+  "why": "a mark is judged by an agreement read before the lock"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t} else if why := agreementOf(ctx.Agreements, run.Version, digest); why != nil {",
+  "new": "\t} else if why := agreementOf(ctx.Agreements, run.Version, digest); why != nil && false {",
+  "why": "a run is adopted under an agreement read before the lock"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "append([]Agreement(nil), m.agreed[run.Playbook]...))",
+  "new": "nil)",
+  "why": "the memory store gives the decision no agreements"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tags, err := agreementsOf(tx, run.Playbook)\n\tif err != nil {\n\t\treturn RunEvent{}, err\n\t}",
+  "new": "\tvar ags []Agreement",
+  "why": "the SQL store gives the decision no agreements",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\t\tif err != nil {\n\t\t\t\treturn RunEvent{}, err // a refusal of a full run",
+  "new": "\t\t\tif false {\n\t\t\t\treturn RunEvent{}, err // a refusal of a full run",
+  "why": "a refusal of a full run loses its reason"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif local.Fold.Rounds != nil && local.Fold.Rounds[n] != plugin.Rounds[n] {",
+  "new": "\t\tif false {",
+  "why": "a run is adopted although the fix rounds differ"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif local.Fold.Decided != nil && local.Fold.Decided[n] != plugin.Decided[n] {",
+  "new": "\t\tif false {",
+  "why": "a run is adopted although the answer of a condition differs"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tr.recorded = true // the refusal of a late mark is in the timeline: this one, or the line an earlier try wrote\n",
+  "new": "",
+  "why": "a late refusal does not say it was written down"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif r.recorded {\n\t\tm[\"recorded\"] = true\n\t}",
+  "new": "\tif false {\n\t\tm[\"recorded\"] = true\n\t}",
+  "why": "the body of a refusal never carries the recorded flag"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif req.Step == \"\" || req.SID == \"\" {\n\t\treturn \"a mark names its step",
+  "new": "\tif req.Step == \"\" {\n\t\treturn \"a mark names its step",
+  "why": "a mark with no sid is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif req.Late && !isIn(req.Ev, \"done\", \"fail\", \"stop\", \"rolled-back\") { // only a report",
+  "new": "\tif false { // only a report",
+  "why": "a late start is taken (the shared body vectors)"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif errors.Is(err, errUnreadablePlan) {\n\t\tfail(w, http.StatusConflict, err.Error())\n\t\treturn\n\t}\n\tstoreErr(w, err)",
+  "new": "\tfail(w, http.StatusConflict, err.Error())",
+  "why": "a failing store is answered as a conflict, and a client loses its report"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif plan == nil {\n\t\treturn nil, \"\", errUnreadablePlan\n\t}",
+  "new": "\tif plan == nil {\n\t\treturn nil, \"\", ErrNotFound\n\t}",
+  "why": "an unreadable plan is answered as a missing one"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif !(req.ClientAt >= 0 && req.ClientAt < 1e11) || len(req.Record) > maxRunField {",
+  "new": "\tif len(req.Record) > maxRunField {",
+  "why": "a client time out of range is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if h > 23 || mi > 59 {",
+  "new": "if h > 24 || mi > 59 {",
+  "why": "24:00 reads as a time"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if h > 23 || mi > 59 {",
+  "new": "if h > 23 || mi > 99 {",
+  "why": "03:60 reads as a time"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if mo < 1 || mo > 12 || d < 1 || d > daysIn(y, mo) {",
+  "new": "if mo < 1 || mo > 12 || d < 1 || d > daysIn(y, mo)+2 {",
+  "why": "the 30th of February reads as a date"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if y%4 == 0 && (y%100 != 0 || y%400 == 0) {",
+  "new": "if y%4 == 0 {",
+  "why": "1900 is a leap year"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if !aok || !bok || az != bz || (ad != \"\") != (bd != \"\") {",
+  "new": "if !aok || !bok || (az != bz && false) || ((ad != \"\") != (bd != \"\") && false) {",
+  "why": "two times in different zones are put side by side as if they were in one"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "return bd+\" \"+bc <= ad+\" \"+ac",
+  "new": "return bd+\" \"+bc < ad+\" \"+ac",
+  "why": "a window that is not later than its start is not an empty window"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if p.Go == \"\" {\n\t\treturn \"approvers\"\n\t}",
+  "new": "if p.Go == \"\" {\n\t\treturn \"none\"\n\t}",
+  "why": "a plan with no Go header asks for no go"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if p.Go != \"\" && p.Go != \"approvers\" && p.Go != \"none\" {",
+  "new": "if false {",
+  "why": "an unknown Go is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "if p.Lock != \"\" && !reLockName.MatchString(p.Lock) {",
+  "new": "if false {",
+  "why": "a lock name outside the safe alphabet is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "if m := reGoHead.FindStringSubmatch(l); m != nil && p.Go == \"\" {",
+  "new": "if m := reGoHead.FindStringSubmatch(l); m != nil {",
+  "why": "the last Go header stands, not the first"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "if m := reLockHead.FindStringSubmatch(l); m != nil && p.Lock == \"\" {",
+  "new": "if m := reLockHead.FindStringSubmatch(l); m != nil {",
+  "why": "the last Lock header stands, not the first"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "if v := subst(n.f[key], env); n.f[key] != \"\" {",
+  "new": "if v := subst(n.f[key], env); true {",
+  "why": "every step carries a window and the fingerprints of older plans change"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "if m == nil || n < 1 || per < 1 {",
+  "new": "if m == nil {",
+  "why": "a limit of none per period is read"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "\tif len(heads) > 1 {",
+  "new": "\tif false {",
+  "why": "two autorun blocks are read as one"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "if len(bound.Arg) > maxRegex {",
+  "new": "if false {",
+  "why": "a regex of any length is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "bad = bad || x == \"\" || !reItem.MatchString(x)",
+  "new": "bad = bad || x == \"\"",
+  "why": "an item outside the alphabet is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "if _, dup := out[name]; dup {",
+  "new": "if false {",
+  "why": "a value bounded twice is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "\tif b.Kind == \"in\" {\n\t\tsafe = reSafe\n\t}",
+  "new": "\tif false {\n\t\tsafe = reSafe\n\t}",
+  "why": "a space in a value of a list is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "if b.Kind == \"in\" && !has(b.Items, value) {",
+  "new": "if false {",
+  "why": "a value outside the list is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "if b.Kind == \"matches\" && (b.re == nil || !b.re.MatchString(value)) {",
+  "new": "if b.Kind == \"matches\" && b.re == nil {",
+  "why": "a value that does not match its regex is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "if why != \"\" && IsSecret(name) {",
+  "new": "if false {",
+  "why": "the value of a secret is shown in the refusal"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "if r = asciiTrim(r); !reRole.MatchString(r) {",
+  "new": "if r = asciiTrim(r); false {",
+  "why": "a role name with a space is read"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if skeleton(base) != skeleton(plan) {",
+  "new": "if false {",
+  "why": "a value that changes who does a step is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if len(values) > 64 {",
+  "new": "if false {",
+  "why": "any number of values is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif b == nil {\n\t\t\treturn nil, \"\", \"out of bounds: \" + k",
+  "new": "\t\tif false {\n\t\t\treturn nil, \"\", \"out of bounds: \" + k",
+  "why": "a value nobody bounded is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif len(values) > 0 {\n\t\t\treturn nil, \"\", \"this playbook takes no values",
+  "new": "\t\tif false {\n\t\t\treturn nil, \"\", \"this playbook takes no values",
+  "why": "a plan with no autorun block takes values from a request"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if vi.hasBlock && vi.block == nil {\n\t\treturn nil, \"\", \"the concept",
+  "new": "if false {\n\t\treturn nil, \"\", \"the concept",
+  "why": "an autorun block that cannot be read is read as none"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if st[i].Digest == digest && st[i].WithdrawnAt == 0 {",
+  "new": "if st[i].Digest == digest {",
+  "why": "a withdrawn standing agreement is current"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "return vi.block != nil && standingCurrent(st, vi.conceptDigest) != nil",
+  "new": "return true",
+  "why": "a concept with no standing agreement is current"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if nb != \"\" && na != \"\" && WindowEmpty(nb, na) {",
+  "new": "if false {",
+  "why": "an empty window is asked for"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if _, _, _, ok := TimeOf(w.v); !ok {",
+  "new": "if false {",
+  "why": "a window that is not a time is asked for"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if hp := plan.HeaderProblems(); len(hp) > 0 {",
+  "new": "if hp := plan.HeaderProblems(); len(hp) > 0 && false {",
+  "why": "a plan with a bad header is asked for"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if !p.approvers(vi.v, owner)[strings.ToLower(u.Username)] {",
+  "new": "if false {",
+  "why": "a person who is not an approver asks"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if vi.block == nil || !has(vi.block.By, u.Username) || !p.mayPublish(uid, owner) {",
+  "new": "if vi.block == nil || !p.mayPublish(uid, owner) {",
+  "why": "a bot of a role that is not listed asks"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if bot, _ := p.botUserID(); bot != \"\" && uid == bot {",
+  "new": "if false {",
+  "why": "the plugin's own bot asks"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if req.Trigger != \"\" && req.Trigger != trigger {",
+  "new": "if false {",
+  "why": "a label that disagrees is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if !current && trigger == \"autorun\" && vi.hasBlock {",
+  "new": "if false {",
+  "why": "a role asks without a standing agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if plan.GoOf() == \"approvers\" && current {",
+  "new": "if false {",
+  "why": "a go card nobody may press is ordered"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tcase plan.GoOf() == \"none\":",
+  "new": "\tcase false:",
+  "why": "a plan with Go none asks for a card"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tcase !current:",
+  "new": "\tcase false:",
+  "why": "a run that waits for an agreement is not told to anyone"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tif vi.block != nil {\n\t\trun.Values = req.Values",
+  "new": "\tif false {\n\t\trun.Values = req.Values",
+  "why": "the values of a request are not kept with the run"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if answer != \"yes\" && answer != \"no\" {",
+  "new": "if false {",
+  "why": "an answer that is neither yes nor no is read"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "requesterOK: func(id string) bool { return id == bot },",
+  "new": "requesterOK: func(id string) bool { return id == bot || true },",
+  "why": "a card another bot asked for is taken as the go card"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }})",
+  "new": "eligible:    func(id, l string) bool { return false }})",
+  "why": "an earlier press of another approver is not looked at"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tif bad == nil {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier",
+  "new": "\tif false {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier",
+  "why": "a press of a person who is not an approver and a confirmer starts the run"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "fresh = refusals < maxFreshGoCards",
+  "new": "fresh = true",
+  "why": "a fresh card is ordered after every refusal"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "fresh = refusals < maxFreshGoCards",
+  "new": "fresh = refusals < maxFreshGoCards-1",
+  "why": "one card fewer than the limit"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if how.answer == \"no\" {",
+  "new": "if false {",
+  "why": "a no does not decline"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {\n\t\t\t// the agreement moved",
+  "new": "if false && !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {\n\t\t\t// the agreement moved",
+  "why": "a press on a version that no longer stands starts the run"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if newest.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
+  "new": "if true {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
+  "why": "a fresh card is ordered for a version that has no agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if r.Lock != \"\" && (len(ctx.Holders) > 0 || len(ctx.Queue) > 0) {",
+  "new": "if r.Lock != \"\" && len(ctx.Holders) > 0 {",
+  "why": "a run starts ahead of the queue"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if r.Lock != \"\" && (len(ctx.Holders) > 0 || len(ctx.Queue) > 0) {",
+  "new": "if false {",
+  "why": "a lock is not held"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if q.QueuedAt >= at {\n\t\t\tat = q.QueuedAt + 1",
+  "new": "if false {\n\t\t\tat = q.QueuedAt + 1",
+  "why": "two presses in one millisecond are queued in no order"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "new": "if r.Version == latest && (pinned.current(latest, ctx.Agreements, ctx.Standings) || true) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "why": "the queue does not look at the agreement again"
+ },
+ {
+  "file": "mattermost-plugin/server/standing.go",
+  "old": "if p.API == nil || p.botOwner(uid) == \"\" {",
+  "new": "if p.API == nil {",
+  "why": "a person sends a standing agreement herself"
+ },
+ {
+  "file": "mattermost-plugin/server/standing.go",
+  "old": "if !p.mayPublish(uid, owner) {\n\t\tfail(w, http.StatusForbidden, notYours(name))\n\t\treturn\n\t}\n\tvs, err := p.store.Versions(name)",
+  "new": "if false {\n\t\tfail(w, http.StatusForbidden, notYours(name))\n\t\treturn\n\t}\n\tvs, err := p.store.Versions(name)",
+  "why": "a bot of another person gives a standing agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/standing.go",
+  "old": "if !vi.hasBlock || vi.block == nil {",
+  "new": "if false {",
+  "why": "a standing agreement is given to a plan with no block"
+ },
+ {
+  "file": "mattermost-plugin/server/standing.go",
+  "old": "\tif why == nil {\n\t\twhy = p.mayGive(approvers, pid, login)\n\t}",
+  "new": "\tif false {\n\t\twhy = p.mayGive(approvers, pid, login)\n\t}",
+  "why": "a press of a person who is not an approver gives a standing agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/standing.go",
+  "old": "(req.State != \"on\" && req.State != \"off\")",
+  "new": "false",
+  "why": "any word is a state"
+ },
+ {
+  "file": "mattermost-plugin/server/standing.go",
+  "old": "\t\tp.resumeWaiting(name)\n\t\twriteJSON(w, http.StatusCreated, map[string]any{\"playbook\": name, \"standing\"",
+  "new": "\t\twriteJSON(w, http.StatusCreated, map[string]any{\"playbook\": name, \"standing\"",
+  "why": "a run that waited for the standing agreement is not asked for its go"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif notStarted(run.Phase) { // a run that was asked for",
+  "new": "\tif false { // a run that was asked for",
+  "why": "a step of a run that has not started is marked"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif !c.standingOK {",
+  "new": "\t\tif false {",
+  "why": "a step of a run is marked after its standing agreement was withdrawn"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "if lock != \"\" && len(ctx.Holders) > 0 {",
+  "new": "if false {",
+  "why": "a run is adopted into a held lock"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "next.Authority, next.Phase, next.Lock = AuthorityPlugin, phaseOf(f), lock",
+  "new": "next.Authority, next.Phase = AuthorityPlugin, phaseOf(f)",
+  "why": "an adopted run holds no lock"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif err == nil && run.Lock != \"\" {\n\t\tdefer p.afterMark(run.ID, run.Lock)",
+  "new": "\tif false {\n\t\tdefer p.afterMark(run.ID, run.Lock)",
+  "why": "a run that ends does not free its lock"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "isIn(r.Phase, \"finished\", \"stopped\")",
+  "new": "isIn(r.Phase, \"finished\")",
+  "why": "a run that stops does not free its lock"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif run.Values != nil { // a run asked for with values is the plan",
+  "new": "\tif false { // a run asked for with values is the plan",
+  "why": "a run asked for with values reads the plan of the default values"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\t\tp.withdrawStanding(name, n)",
+  "new": "",
+  "why": "a version that changes the concept keeps the standing agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\t\tp.resumeWaiting(name) // a run that waited",
+  "new": "\t\t// a run that waited",
+  "why": "a run that waited for an agreement is not asked for its go"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tif notStarted(r.Phase) { // a run that has not begun",
+  "new": "\tif false { // a run that has not begun",
+  "why": "a run that has not begun reads as running"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\tif v.Phase != PhaseQueued || v.Lock == \"\" {",
+  "new": "\tif v.Phase != PhaseRequested || v.Lock == \"\" {",
+  "why": "the place in the queue is not told"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\tif rp.byStanding && run.Authority == AuthorityPlugin {",
+  "new": "\tif false {",
+  "why": "the marks of a run under a standing agreement read as of no agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\tcase PhaseRunning:\n\t\t\tholders = append(holders, c)",
+  "new": "\t\tcase PhaseRunning, PhaseRequested:\n\t\t\tholders = append(holders, c)",
+  "why": "a run that only asked holds the lock"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if err == nil && tr.Next != nil {",
+  "new": "if tr.Next != nil {",
+  "why": "a refused decision changes the run"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if x.Digest == s.Digest && x.WithdrawnAt == 0 {",
+  "new": "if x.Digest == s.Digest {",
+  "why": "a standing agreement cannot be given again after it was withdrawn"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if x := &m.standing[playbook][i]; x.WithdrawnAt == 0 && (keep == \"\" || x.Digest != keep) {",
+  "new": "if x := &m.standing[playbook][i]; x.WithdrawnAt == 0 {",
+  "why": "a standing agreement of the kept digest is withdrawn"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if card != \"\" && r.GoCard == card {",
+  "new": "if r.GoCard == card {",
+  "why": "the run with no card is found by an empty card"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif lock != \"\" {\n\t\tif _, err := tx.Exec(\"SELECT pg_advisory_xact_lock(hashtext($1))\", \"aipb_lock:\"+lock); err != nil {",
+  "new": "\tif false {\n\t\tif _, err := tx.Exec(\"SELECT pg_advisory_xact_lock(hashtext($1))\", \"aipb_lock:\"+lock); err != nil {",
+  "why": "two runs of a lock find it free at once",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "AND r.authority = $3 AND r.state IN ($4, $5) ORDER BY r.queued_at, r.started_at, r.id\",\n\t\t\tlock, id, AuthorityPlugin, PhaseRunning, PhaseQueued)",
+  "new": "AND r.authority = $3 AND r.state IN ($4, $5, 'requested') ORDER BY r.queued_at, r.started_at, r.id\",\n\t\t\tlock, id, AuthorityPlugin, PhaseRunning, PhaseQueued)",
+  "why": "a run that only asked is in the queue",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "if derr == nil && tr.Next != nil {",
+  "new": "if tr.Next != nil {",
+  "why": "a refused decision changes the run",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "if err := tx.QueryRow(\"SELECT 1 FROM aipb_standing WHERE playbook = $1 AND digest = $2 AND withdrawn_at = 0\", x.Playbook, x.Digest).Scan(&one); err == nil {",
+  "new": "if err := tx.QueryRow(\"SELECT 1 FROM aipb_standing WHERE playbook = $1 AND digest = $2\", x.Playbook, x.Digest).Scan(&one); err == nil {",
+  "why": "a standing agreement cannot be given again after it was withdrawn",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "AND ($4 = '' OR digest <> $4)\"",
+  "new": "AND ('' = '' OR digest <> $4)\"",
+  "why": "a standing agreement of the kept digest is withdrawn",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "if err := tx.QueryRow(\"SELECT 1 FROM aipb_standing WHERE record = $1\", x.Record).Scan(&one); err == nil {",
+  "new": "if false {",
+  "why": "one record gives two standing agreements",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif card == \"\" {\n\t\treturn Run{}, ErrNotFound\n\t}",
+  "new": "\tif false {\n\t\treturn Run{}, ErrNotFound\n\t}",
+  "why": "the run with no card is found by an empty card",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif r.Values != nil { // an empty map",
+  "new": "\tif len(r.Values) > 0 { // an empty map",
+  "why": "a request that carried no value is read as one of a plan with no block",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tif IsSecret(k) {\n\t\t\tv = \"(secret)\"",
+  "new": "\t\tif false {\n\t\t\tv = \"(secret)\"",
+  "why": "the value of a secret is on the page of the run"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tif IsSecret(k) && v != \"\" {",
+  "new": "\t\tif (IsSecret(k) || true) && v != \"\" {",
+  "why": "a value that is not a secret is hidden in the text of a step"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\td.Values = maskSecrets(run.Values)",
+  "new": "\td.Values = run.Values",
+  "why": "the values of a run are shown as they were asked for"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\td.CurrentWhat = hide(d.CurrentWhat)\n",
+  "new": "",
+  "why": "the step in hand shows the value of a secret"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\td.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)",
+  "new": "\t\td.Steps[i].Why = hide(d.Steps[i].Why)",
+  "why": "a step shows the value of a secret in its text"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if limit.Max > 0 && r.Trigger == \"autorun\" && asked >= limit.Max {",
+  "new": "if false {",
+  "why": "the limit of autorun is not counted where the run is made"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if x.Trigger == \"autorun\" && x.StartedAt > limit.Since {",
+  "new": "if x.StartedAt > limit.Since {",
+  "why": "a person's Start counts against the limit in the store"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if x.Trigger == \"autorun\" && x.StartedAt > limit.Since {",
+  "new": "if x.Trigger == \"autorun\" {",
+  "why": "runs of any age count against the limit in the store"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "AND req_trigger = 'autorun' AND started_at > $2",
+  "new": "AND started_at > $2",
+  "why": "a person's Start counts against the limit in PostgreSQL",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "if asked >= limit.Max {",
+  "new": "if asked > limit.Max {",
+  "why": "one run over the limit in PostgreSQL",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "AND req_trigger = 'autorun' AND started_at > $2\",",
+  "new": "AND req_trigger = 'autorun'\",",
+  "why": "runs of any age count against the limit in PostgreSQL",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "|| !p.mayPublish(uid, owner) {\n\t\treturn \"\", \"\", refuse(http.StatusForbidden, \"%s is a bot",
+  "new": "{\n\t\treturn \"\", \"\", refuse(http.StatusForbidden, \"%s is a bot",
+  "why": "a listed role's bot of another person asks"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if bad.earlier != \"\" && follow {",
+  "new": "if false {",
+  "why": "an earlier press the other way is not applied when the later one is read first"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "fresh = refusals < maxFreshGoCards",
+  "new": "fresh = refusals <= maxFreshGoCards",
+  "why": "one fresh card more than the limit"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tif fresh { // past the limit nothing more goes into the thread",
+  "new": "\tif true { // past the limit nothing more goes into the thread",
+  "why": "a refusal past the limit is posted into the thread"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\tp.promote(got.Lock) // the lock may have been freed",
+  "new": "\t\t// the lock may have been freed",
+  "why": "a press that queues a run does not advance the queue"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\tif staleCard != \"\" {\n\t\t\t_ = p.orderer().Close(staleCard)\n\t\t}",
+  "new": "\t\t_ = p.orderer().Close(staleCard)",
+  "why": "an empty card is closed"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\t\tp.openGo(got.ID)\n\t\t} else {",
+  "new": "\t\t\tp.orderGo(got.ID, \"\")\n\t\t} else {",
+  "why": "a run of Go: none gets a card after a stale version"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "if odd := divergent(bound.Arg); odd != \"\" {",
+  "new": "if odd := divergent(bound.Arg); odd != \"\" && false {",
+  "why": "a regex the two engines read differently is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if reHeaderLine.MatchString(l) && strings.Contains(l, \"${\") {",
+  "new": "if false {",
+  "why": "a value stands in a header"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tagreed = \"standing-withdrawn\"\n",
+  "new": "\t\tagreed = rp.digest\n",
+  "why": "a withdrawn standing agreement is shown as standing"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\t\tc.standingOK = standingOf(tc.Standings)",
+  "new": "\t\t\tc.standingOK = true",
+  "why": "a mark ignores the standing agreement"
  }
 ]

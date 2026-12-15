@@ -66,6 +66,54 @@ type Agreement struct {
 	EndedWhy     string    `json:"ended_why,omitempty"`
 }
 
+// Standing is the standing agreement of a concept: the person's press on the edge card that gives it, for the digest of the concept,
+// its includes and its files (design.md, Decision 30). It is withdrawn by a version that changes any of them, or by an `off` card.
+type Standing struct {
+	Playbook     string `json:"playbook"`
+	Digest       string `json:"digest"`
+	GivenBy      string `json:"given_by"` // the login of the person who pressed
+	GivenAt      int64  `json:"given_at"`
+	Record       string `json:"record"`
+	Card         string `json:"card"`
+	WithdrawnAt  int64  `json:"withdrawn_at,omitempty"`
+	WithdrawnWhy string `json:"withdrawn_why,omitempty"`
+}
+
+// ErrStandingGiven is what AddStanding returns for a digest that has an active standing agreement already.
+var ErrStandingGiven = errors.New("the standing agreement is given already")
+
+// RequestLimit is the limit of autorun runs per period (design.md, Decision 20), judged where the run is made so that parallel requests
+// cannot pass it together.
+type RequestLimit struct {
+	Max   int
+	Since int64
+}
+
+// LimitError is what CreateRequest returns when the limit is reached: N runs are in the window.
+type LimitError struct{ N int }
+
+func (e LimitError) Error() string { return "the limit of runs per period is reached" }
+
+// TransitCtx is everything one decision of a run's state reads, as it stands in the step that writes: the run, its events, the
+// agreements and standing agreements of its playbook and, for a run that names a lock, the other runs on that lock — those that hold
+// it (running) and those that wait for it (queued, in the order of the presses or requests).
+type TransitCtx struct {
+	Run        Run
+	Events     []RunEvent
+	Agreements []Agreement
+	Standings  []Standing
+	Holders    []Run
+	Queue      []Run
+}
+
+// Transition is what a decision gives: lines to append to the run's journal (their Seq is set by the store; they are stored even
+// when the decision also returns an error, as the record of a refusal) and the run as it is to be after it (nil: unchanged; only
+// its state, version, digest, lock, go card, press, queue time, thread and authority are taken).
+type Transition struct {
+	Events []RunEvent
+	Next   *Run
+}
+
 // Store is everything the plugin needs from storage. The production implementation is SQL on the plugin API's database
 // handle; the plugin key-value store is the fallback. Contents are kept once per sha256.
 type Store interface {
@@ -105,6 +153,33 @@ type Store interface {
 	EventsOfRuns(ids []string) (map[string][]RunEvent, error)
 	// RunEvents lists a run's events in seq order.
 	RunEvents(id string) ([]RunEvent, error)
+	// NewPluginRun makes a run that is the plugin's from its first line, with no event yet (ErrTooManyRuns at the limit, an error
+	// when the id is taken). `by` and `at` are its starter and time.
+	NewPluginRun(playbook, id string, version int, by string, at int64) error
+	// AppendMark reads a run's events and decides on them in one step: decide gets the run and its events and returns what to do
+	// (a line to append, the state the run is put in, whether the run flips to `plugin`) or an error. A line it returns is
+	// stored even when it also returns an error (the record of a refused late mark); its Seq is set here. decide gets the agreements
+	// of the run's playbook as they are in the same step, and must not call the store. A run that does not exist is ErrNotFound. Returns the line stored (or the error's own line, see MarkDup).
+	AppendMark(id string, at int64, decide func(Run, []RunEvent, []Agreement) (MarkDecision, error)) (RunEvent, error)
+	// CreateRequest makes a run in the state its row says (`requested`), with its first line, the request: it is the plugin's from its
+	// first line. ErrTooManyRuns at the limit, ErrRunConflict when the id is taken.
+	// `limit` is counted in the same step as the insert (under the playbook's lock): at most limit.Max runs of trigger `autorun` of the
+	// playbook began after limit.Since, else ErrLimit (zero Max: no limit).
+	CreateRequest(r Run, first RunEvent, limit RequestLimit) error
+	// Transit decides a change of a run's state in one step, like AppendMark but with the lock's other runs in view; `lock` is the
+	// lock the decision is about ("" for none): one writer per lock name, so two runs never both find it free. Returns the run as it
+	// is after the decision and the lines stored. A run that does not exist is ErrNotFound.
+	Transit(id, lock string, at int64, decide func(TransitCtx) (Transition, error)) (Run, []RunEvent, error)
+	// LockRuns lists the runs that hold or wait for a lock (running or queued), the holders first, the queue in its order.
+	LockRuns(lock string) ([]Run, error)
+	// RunOfGoCard is the run whose go card is the post, or ErrNotFound.
+	RunOfGoCard(card string) (Run, error)
+	// AddStanding stores a standing agreement (ErrStandingGiven when the digest has one, ErrRecordUsed for a record that gave one before);
+	// Standings lists those of a playbook, oldest first, the withdrawn ones too; WithdrawStandings withdraws the active ones whose digest
+	// is not keep ("" keeps none), and says how many it withdrew.
+	AddStanding(s Standing) error
+	Standings(playbook string) ([]Standing, error)
+	WithdrawStandings(playbook, keep string, at int64, why string) (int, error)
 }
 
 func sortedFiles(files []FileRef) []FileRef {
@@ -136,12 +211,13 @@ type MemoryStore struct {
 	agreed   map[string][]Agreement
 	runs     map[string]*Run
 	runEvs   map[string][]RunEvent
+	standing map[string][]Standing
 }
 
 // NewMemoryStore returns an empty MemoryStore.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{blobs: map[string][]byte{}, versions: map[string][]Version{}, owners: map[string]string{}, agreed: map[string][]Agreement{},
-		runs: map[string]*Run{}, runEvs: map[string][]RunEvent{}}
+		runs: map[string]*Run{}, runEvs: map[string][]RunEvent{}, standing: map[string][]Standing{}}
 }
 
 func (m *MemoryStore) PutBlob(sha string, data []byte) error {
@@ -271,6 +347,9 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 	if exists && run.Playbook != playbook {
 		return 0, ErrRunOther
 	}
+	if exists && run.Authority == AuthorityPlugin {
+		return 0, ErrRunPlugin
+	}
 	stored := m.runEvs[id]
 	fresh, held, err := planRunAppend(stored, evs)
 	if err != nil {
@@ -289,7 +368,7 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 		if n >= maxRunsOf {
 			return 0, ErrTooManyRuns
 		}
-		run = &Run{ID: id, Playbook: playbook, StartedAt: runStart(at, evs[0]), StartedBy: by}
+		run = &Run{ID: id, Playbook: playbook, StartedAt: runStart(at, evs[0]), StartedBy: by, Authority: AuthorityMirror}
 	}
 	if !exists {
 		run.Version = version // the version the run began on: a later batch naming another does not move it
@@ -300,6 +379,7 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 	m.runs[id] = run
 	for i := range fresh {
 		fresh[i].SentBy = by
+		fresh[i].Origin = OriginMirror
 	}
 	m.runEvs[id] = append(stored[:len(stored):len(stored)], fresh...)
 	return len(m.runEvs[id]), nil
@@ -307,7 +387,9 @@ func (m *MemoryStore) AddRunEvents(playbook, id string, version int, by string, 
 
 // sameLine: the lines are equal but for the account that sent them (a bot of the owner may send what the owner sent).
 func sameLine(a, b RunEvent) bool {
-	a.SentBy, b.SentBy = "", ""
+	for _, e := range []*RunEvent{&a, &b} { // what the server sets is not part of what the tool wrote
+		e.SentBy, e.Origin, e.ClientAt, e.Late, e.Record = "", "", 0, false, ""
+	}
 	return a == b
 }
 
@@ -400,4 +482,205 @@ func (m *MemoryStore) EventsOfRuns(ids []string) (map[string][]RunEvent, error) 
 		out[id] = append([]RunEvent{}, m.runEvs[id]...)
 	}
 	return out, nil
+}
+
+func (m *MemoryStore) NewPluginRun(playbook, id string, version int, by string, at int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, taken := m.runs[id]; taken {
+		return ErrRunConflict
+	}
+	n := 0
+	for _, r := range m.runs {
+		if r.Playbook == playbook {
+			n++
+		}
+	}
+	if n >= maxRunsOf {
+		return ErrTooManyRuns
+	}
+	m.runs[id] = &Run{ID: id, Playbook: playbook, Version: version, StartedAt: at, StartedBy: by, LastAt: at, Authority: AuthorityPlugin}
+	return nil
+}
+
+func (m *MemoryStore) AppendMark(id string, at int64, decide func(Run, []RunEvent, []Agreement) (MarkDecision, error)) (RunEvent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	run, ok := m.runs[id]
+	if !ok {
+		return RunEvent{}, ErrNotFound
+	}
+	stored := m.runEvs[id]
+	head := *run
+	head.Events = len(stored)
+	dec, err := decide(head, append([]RunEvent(nil), stored...), append([]Agreement(nil), m.agreed[run.Playbook]...))
+	out := dec.Event
+	if out.Ev != "" {
+		if len(stored) >= maxRunEvents {
+			if err != nil {
+				return RunEvent{}, err // a refusal of a full run says why it was refused, not that there is no room to say so
+			}
+			return RunEvent{}, ErrRunFull
+		}
+		out.Seq = len(stored)
+		m.runEvs[id] = append(stored[:len(stored):len(stored)], out)
+		run.LastAt = at
+	}
+	if err == nil && dec.Phase != "" {
+		run.Phase = dec.Phase
+	}
+	if err == nil && dec.Adopt {
+		run.Authority = AuthorityPlugin
+	}
+	return out, err
+}
+
+func (m *MemoryStore) CreateRequest(r Run, first RunEvent, limit RequestLimit) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, taken := m.runs[r.ID]; taken {
+		return ErrRunConflict
+	}
+	n, asked := 0, 0
+	for _, x := range m.runs {
+		if x.Playbook == r.Playbook {
+			n++
+			if x.Trigger == "autorun" && x.StartedAt > limit.Since {
+				asked++
+			}
+		}
+	}
+	if n >= maxRunsOf {
+		return ErrTooManyRuns
+	}
+	if limit.Max > 0 && r.Trigger == "autorun" && asked >= limit.Max {
+		return LimitError{asked}
+	}
+	r.Authority, r.LastAt = AuthorityPlugin, r.StartedAt
+	first.Seq = 0
+	m.runs[r.ID] = &r
+	m.runEvs[r.ID] = []RunEvent{first}
+	return nil
+}
+
+// lockRuns are the other runs of a lock: the holders in the order they began, the queue in the order of its presses.
+func (m *MemoryStore) lockRuns(lock, except string) (holders, queue []Run) {
+	if lock == "" {
+		return nil, nil
+	}
+	for id, r := range m.runs {
+		if id == except || r.Lock != lock || r.Authority != AuthorityPlugin {
+			continue
+		}
+		c := *r
+		c.Events = len(m.runEvs[id])
+		switch r.Phase {
+		case PhaseRunning:
+			holders = append(holders, c)
+		case PhaseQueued:
+			queue = append(queue, c)
+		}
+	}
+	sort.Slice(holders, func(i, j int) bool {
+		return holders[i].StartedAt < holders[j].StartedAt || holders[i].StartedAt == holders[j].StartedAt && holders[i].ID < holders[j].ID
+	})
+	sort.Slice(queue, func(i, j int) bool {
+		return queue[i].QueuedAt < queue[j].QueuedAt || queue[i].QueuedAt == queue[j].QueuedAt && queue[i].ID < queue[j].ID
+	})
+	return holders, queue
+}
+
+func (m *MemoryStore) Transit(id, lock string, at int64, decide func(TransitCtx) (Transition, error)) (Run, []RunEvent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	run, ok := m.runs[id]
+	if !ok {
+		return Run{}, nil, ErrNotFound
+	}
+	stored := m.runEvs[id]
+	head := *run
+	head.Events = len(stored)
+	ctx := TransitCtx{Run: head, Events: append([]RunEvent(nil), stored...), Agreements: append([]Agreement(nil), m.agreed[run.Playbook]...),
+		Standings: append([]Standing(nil), m.standing[run.Playbook]...)}
+	ctx.Holders, ctx.Queue = m.lockRuns(lock, id)
+	tr, err := decide(ctx)
+	var wrote []RunEvent
+	for _, e := range tr.Events {
+		if len(m.runEvs[id]) >= maxRunEvents {
+			if err != nil {
+				return Run{}, nil, err
+			}
+			return Run{}, nil, ErrRunFull
+		}
+		e.Seq = len(m.runEvs[id])
+		m.runEvs[id] = append(m.runEvs[id][:len(m.runEvs[id]):len(m.runEvs[id])], e)
+		wrote = append(wrote, e)
+		run.LastAt = at
+	}
+	if err == nil && tr.Next != nil {
+		n := tr.Next
+		run.Phase, run.Version, run.Digest, run.Lock, run.GoCard, run.GoBy, run.GoAt, run.QueuedAt, run.Thread, run.Channel, run.Authority =
+			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
+	}
+	out := *run
+	out.Events = len(m.runEvs[id])
+	return out, wrote, err
+}
+
+func (m *MemoryStore) LockRuns(lock string) ([]Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	h, q := m.lockRuns(lock, "")
+	return append(h, q...), nil
+}
+
+func (m *MemoryStore) RunOfGoCard(card string) (Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, r := range m.runs {
+		if card != "" && r.GoCard == card {
+			out := *r
+			out.Events = len(m.runEvs[id])
+			return out, nil
+		}
+	}
+	return Run{}, ErrNotFound
+}
+
+func (m *MemoryStore) AddStanding(s Standing) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, list := range m.standing {
+		for _, x := range list {
+			if x.Record == s.Record {
+				return ErrRecordUsed
+			}
+		}
+	}
+	for _, x := range m.standing[s.Playbook] {
+		if x.Digest == s.Digest && x.WithdrawnAt == 0 {
+			return ErrStandingGiven
+		}
+	}
+	m.standing[s.Playbook] = append(m.standing[s.Playbook], s)
+	return nil
+}
+
+func (m *MemoryStore) Standings(playbook string) ([]Standing, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]Standing(nil), m.standing[playbook]...), nil
+}
+
+func (m *MemoryStore) WithdrawStandings(playbook, keep string, at int64, why string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for i := range m.standing[playbook] {
+		if x := &m.standing[playbook][i]; x.WithdrawnAt == 0 && (keep == "" || x.Digest != keep) {
+			x.WithdrawnAt, x.WithdrawnWhy = at, why
+			n++
+		}
+	}
+	return n, nil
 }

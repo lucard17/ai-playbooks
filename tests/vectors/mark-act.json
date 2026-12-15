@@ -1,0 +1,79 @@
+[
+ {
+  "answer": "yes",
+  "card_ev": "done",
+  "ev": "done",
+  "line": "mark run ab12cd34ef56ab12 step 3 done",
+  "name": "a step done",
+  "run": "ab12cd34ef56ab12",
+  "step": "3",
+  "suffix": " — run ab12cd34ef56ab12, step 3",
+  "value": ""
+ },
+ {
+  "answer": "no",
+  "card_ev": "done",
+  "ev": "fail",
+  "line": "mark run ab12cd34ef56ab12 step 3 done",
+  "name": "a step cannot",
+  "run": "ab12cd34ef56ab12",
+  "step": "3",
+  "suffix": " — run ab12cd34ef56ab12, step 3",
+  "value": ""
+ },
+ {
+  "answer": "yes",
+  "card_ev": "decide",
+  "ev": "decide",
+  "line": "mark run ab12cd34ef56ab12 step ok decide",
+  "name": "a condition yes",
+  "run": "ab12cd34ef56ab12",
+  "step": "ok",
+  "suffix": " — run ab12cd34ef56ab12, step ok",
+  "value": "yes"
+ },
+ {
+  "answer": "no",
+  "card_ev": "decide",
+  "ev": "decide",
+  "line": "mark run ab12cd34ef56ab12 step ok decide",
+  "name": "a condition no",
+  "run": "ab12cd34ef56ab12",
+  "step": "ok",
+  "suffix": " — run ab12cd34ef56ab12, step ok",
+  "value": "no"
+ },
+ {
+  "answer": "yes",
+  "card_ev": "go",
+  "ev": "go",
+  "line": "mark run ab12cd34ef56ab12 step 1 go",
+  "name": "a go",
+  "run": "ab12cd34ef56ab12",
+  "step": "1",
+  "suffix": " — run ab12cd34ef56ab12, step 1",
+  "value": ""
+ },
+ {
+  "answer": "yes",
+  "card_ev": "done",
+  "ev": "done",
+  "line": "mark run ab12cd34ef56ab12 step restart[2] done",
+  "name": "a block step id",
+  "run": "ab12cd34ef56ab12",
+  "step": "restart[2]",
+  "suffix": " — run ab12cd34ef56ab12, step restart[2]",
+  "value": ""
+ },
+ {
+  "answer": "yes",
+  "card_ev": "done",
+  "ev": "done",
+  "line": "mark run ab12cd34ef56ab12 step 0001.0002-build done",
+  "name": "a compound id",
+  "run": "ab12cd34ef56ab12",
+  "step": "0001.0002-build",
+  "suffix": " — run ab12cd34ef56ab12, step 0001.0002-build",
+  "value": ""
+ }
+]

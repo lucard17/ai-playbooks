@@ -242,6 +242,13 @@ def post_env(cfg: dict) -> dict:
     return env
 
 
+def sender(cfg: dict) -> str:
+    """The account a call of `aimost api` is made as: the role it runs under, else the session's own name, else `playbook.bot`
+    (the timer and the hook) — the account the plugin sees as the sender of a mark."""
+    env = post_env(cfg)
+    return env.get("AIMOST_ROLE") or own_name(env.get("CLAUDE_CODE_SESSION_ID", ""), cfg)
+
+
 def put(cfg: dict, actor: str, text: str) -> bool:
     """Deliver `text` to the actor's inbox; ai-most wakes the actor (a live idle session is nudged, a closed one is
     resumed only if its registry entry says so — otherwise the owner is told "nobody to wake"). No `--via`."""
@@ -318,6 +325,18 @@ def confirm_by(p: Optional[subprocess.CompletedProcess]) -> Optional[str]:
         return None
     by = data.get("by") if isinstance(data, dict) else None
     return by.strip() if isinstance(by, str) and by.strip() else None
+
+
+def confirm_record(p: Optional[subprocess.CompletedProcess]) -> str:
+    """The id of the edge's press record, from the stdout of `aimost confirm --json` ("" — an ai-most that gives none)."""
+    if p is None:
+        return ""
+    try:
+        data = json.loads(p.stdout or "")
+    except ValueError:
+        return ""
+    rec = data.get("record") if isinstance(data, dict) else None
+    return rec.strip() if isinstance(rec, str) else ""
 
 
 def confirm_person(cfg: dict, spec_json: str, to: str, thread: str, timeout: Optional[float] = None, wait: float = 3600

@@ -2658,5 +2658,335 @@
    "2": "197072f0bdd7be6f9f87b61a795c429d77ce3a28581094b9f4d8ad05cc33a9c8",
    "3": "5600d423064edead5556d992883641a53fb0be1cef2ab6d063605fd765abbd4e"
   }
+ },
+ {
+  "name": "blocks-go-lock-headers",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 15,
+     "group": "",
+     "say": "Roll the release",
+     "what": "0100-roll",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [],
+   "go": "none",
+   "lock": "prod-tier"
+  },
+  "fingerprints": {
+   "0100-roll": "122be38304af9a8c7e074015ff4af1be529ac9298eba5ca1690475f07f97c48c"
+  }
+ },
+ {
+  "name": "blocks-headers-first-line-stands",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: approvers\nGo: none\nLock: a\nLock: b\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 17,
+     "group": "",
+     "say": "Roll the release",
+     "what": "0100-roll",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [],
+   "go": "approvers",
+   "lock": "a"
+  },
+  "fingerprints": {
+   "0100-roll": "faaa14e141dbd898d6ebea2701517fcdd14cbeeaf3e44112a7cb6ab9c8925cf2"
+  }
+ },
+ {
+  "name": "blocks-windows",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-before: 2026-12-20 03:00 Europe/Moscow\n  not-after:  05:00 UTC\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "say": "Roll the release",
+     "not_before": "2026-12-20 03:00 Europe/Moscow",
+     "not_after": "05:00 UTC",
+     "what": "0100-roll",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0100-roll": "f7549436c6be3022fad102652c88d407a7c5ec017a3794bd04e21ef33fe83b48"
+  }
+ },
+ {
+  "name": "blocks-window-values",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-before: ${FROM}\n  not-after: ${TO}\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "say": "Roll the release",
+     "not_before": "${FROM}",
+     "not_after": "${TO}",
+     "what": "0100-roll",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0100-roll": "f9e107fea4e1d5ac674e833c0c97142e482468777aa358dd8af13d63d8178070"
+  }
+ },
+ {
+  "name": "blocks-window-twice-is-the-last",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-before: 03:00\n  not-before: 04:00\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "say": "Roll the release",
+     "not_before": "04:00",
+     "what": "0100-roll",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0100-roll": "7e9f1ee5b086263dfcf96e97d79e0c5e0b9bf8c2f6f847ca45e71c8996625ab9"
+  }
+ },
+ {
+  "name": "blocks-window-unknown-key",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-sooner: 03:00\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [
+   "line 16: unknown field: not-sooner: 03:00"
+  ],
+  "plan": null
+ },
+ {
+  "name": "blocks-window-in-a-loop",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nfor h in host-a, host-b:\n  step 0100-roll\n    who:     builder\n    say:     Roll ${h}\n    not-before: 03:00 ${h}\n    ensure   `check` exits 0\n    else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll[host-a]",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 14,
+     "group": "",
+     "say": "Roll host-a",
+     "not_before": "03:00 host-a",
+     "what": "0100-roll[host-a]",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    },
+    {
+     "num": "0100-roll[host-b]",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 14,
+     "group": "",
+     "say": "Roll host-b",
+     "not_before": "03:00 host-b",
+     "what": "0100-roll[host-b]",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0100-roll[host-a]": "b729e4210422e6f40d63fc124f3e73f468efa33fba9a1eb20b579a55cc52ad20",
+   "0100-roll[host-b]": "e702818dd9f90354fe67c385bfae9a29ea1b5d17c9c9b5a9a1832bc49478303d"
+  }
+ },
+ {
+  "name": "table-go-lock-headers",
+  "text": "# Plan: t\nGo: none\nLock: prod\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "approvers": [],
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ],
+   "go": "none",
+   "lock": "prod"
+  },
+  "fingerprints": {
+   "1": "0c49da98e338d191f9d21455e9bc2552ed724ee8e3420dfe52f70bd50d16fcc6"
+  }
  }
 ]

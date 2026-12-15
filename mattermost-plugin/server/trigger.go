@@ -1,0 +1,239 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// What a request for a run reads of a version of a playbook (design.md, Decisions 18 to 21 and 30): its plan, its concept with the
+// `autorun:` block, the digest of the concept alone (what a standing agreement is of) and whether the version has a current
+// agreement. Everything here is computed by the plugin from its own stored copies; a request carries none of it.
+
+var reHeaderLine = regexp.MustCompile(`^(?:Go|Lock|Approvers):`)
+
+// verInfo is a version as a request reads it.
+type verInfo struct {
+	v             Version
+	digest        string // of the version's files: what the agreement of the version is of
+	conceptDigest string // of the concept, its includes and its `concept-file:` entries: what a standing agreement is of
+	concept       string // the stored concept ("" for a playbook that is only a plan)
+	includes      map[string]string
+	block         *Autorun // nil when the concept has no readable block
+	blockErrs     []string // why a block that is there cannot be read
+	hasBlock      bool
+	plan          *Plan
+}
+
+func (p *Plugin) verInfo(v Version) (*verInfo, error) {
+	vi := &verInfo{v: v, includes: map[string]string{}}
+	var err error
+	if vi.digest, err = p.VersionDigest(v); err != nil {
+		return nil, err
+	}
+	var kept []FileRef
+	for _, f := range v.Files {
+		switch {
+		case f.Key == "concept":
+			b, err := p.store.Blob(f.SHA256)
+			if err != nil {
+				return nil, err
+			}
+			vi.concept = string(b)
+			kept = append(kept, f)
+		case strings.HasPrefix(f.Key, "include:"):
+			b, err := p.store.Blob(f.SHA256)
+			if err != nil {
+				return nil, err
+			}
+			vi.includes[strings.TrimPrefix(f.Key, "include:")] = string(b)
+			kept = append(kept, f)
+		case strings.HasPrefix(f.Key, "concept-file:"):
+			kept = append(kept, f)
+		}
+	}
+	if vi.concept != "" {
+		vi.conceptDigest = DigestOf(kept, vi.concept)
+		if vi.hasBlock = HasAutorun(vi.concept); vi.hasBlock {
+			vi.block, vi.blockErrs = ParseAutorun(vi.concept)
+		}
+	}
+	vi.plan, _ = ParsePlan(v.Text)
+	return vi, nil
+}
+
+// standingCurrent: a standing agreement of the concept's digest that is not withdrawn.
+func standingCurrent(st []Standing, digest string) *Standing {
+	for i := range st {
+		if st[i].Digest == digest && st[i].WithdrawnAt == 0 {
+			return &st[i]
+		}
+	}
+	return nil
+}
+
+// current says whether the version has a current agreement (design.md, Decision 30): for a concept with an `autorun:` block, a standing
+// agreement of its digest that is not withdrawn; for any other plan, the agreement of the version, when it is the latest one.
+func (vi *verInfo) current(latest int, ags []Agreement, st []Standing) bool {
+	if vi.hasBlock {
+		return vi.block != nil && standingCurrent(st, vi.conceptDigest) != nil
+	}
+	return vi.v.N == latest && agreementOf(ags, vi.v.N, vi.digest) == nil
+}
+
+// waitsFor names the card that has to be pressed before a run of this version can ask for its go.
+func (vi *verInfo) waitsFor(name string) string {
+	if vi.hasBlock {
+		return "the standing agreement of " + name + ": " + standingLine(name, "on", vi.conceptDigest)
+	}
+	return "the agreement of " + name + ", version " + fmt.Sprint(vi.v.N) + ": " + agreementLine(name, vi.v.N, vi.digest)
+}
+
+// valuesEnv is the values of a request as the `values` file the assembly reads: NAME=value lines in the order of the names.
+func valuesEnv(values map[string]string) string {
+	names := make([]string, 0, len(values))
+	for k := range values {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	for _, k := range names {
+		b.WriteString(k + "=" + values[k] + "\n")
+	}
+	return b.String()
+}
+
+// valuesHash is what a go card names of the values: the first 16 hexadecimal digits of the sha256 of valuesEnv.
+func valuesHash(values map[string]string) string {
+	sum := sha256.Sum256([]byte(valuesEnv(values)))
+	return hex.EncodeToString(sum[:])[:16]
+}
+
+// assemble is the plan text of a run of this version with the values of its request.
+func (vi *verInfo) assemble(name string, values map[string]string) (string, error) {
+	if vi.concept == "" {
+		return "", fmt.Errorf("this playbook is a plan with no concept: it takes no values")
+	}
+	text, ok := Assemble(vi.concept, valuesEnv(values), vi.includes, name)
+	if !ok {
+		return "", fmt.Errorf("the values do not make a plan: a value the concept uses is missing, or one it does not use is given")
+	}
+	return text, nil
+}
+
+// skeleton is what a value must never change: the headers Go, Lock and Approvers, the steps' ids, kinds, who, after, within, confirm, else, branch and group, the curator
+// and the actors' modes (plan_autorun.skeleton). The window of a step is a parameter, not structure: a value may stand in it.
+func skeleton(p *Plan) string {
+	steps := make([]any, len(p.Steps))
+	for i, s := range p.Steps {
+		row := make([]any, 0, 9)
+		for _, k := range []string{"num", "kind", "who", "after", "within", "confirm", "if_not", "branch", "group"} {
+			row = append(row, s[k])
+		}
+		steps[i] = row
+	}
+	modes := map[string]any{}
+	for k, v := range p.Modes {
+		modes[k] = v
+	}
+	approvers := make([]any, len(p.Approvers))
+	for i, a := range p.Approvers {
+		approvers[i] = a
+	}
+	return pyJSON([]any{[]any{p.Go, p.Lock, approvers}, steps, p.Curator, modes})
+}
+
+// valuesPlan reads a run's plan from the values of its request: the text the concept makes with them, parsed, with the bounds and the
+// structure checked (design.md, Decision 20). It returns the plan and its text, or the reason a request with these values is refused.
+func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]string) (*Plan, string, string) {
+	if vi.hasBlock && vi.block == nil {
+		return nil, "", "the concept's autorun block cannot be read here: " + strings.Join(vi.blockErrs, "; ")
+	}
+	if vi.block == nil {
+		if len(values) > 0 {
+			return nil, "", "this playbook takes no values from a request (it has no autorun block): Start runs the agreed case as it is"
+		}
+		if vi.plan == nil {
+			return nil, "", "the plugin cannot read the plan of version " + fmt.Sprint(vi.v.N)
+		}
+		return vi.plan, vi.v.Text, ""
+	}
+	if len(values) > 64 {
+		return nil, "", "too many values"
+	}
+	lines, _ := outsideFence(vi.concept)
+	for _, l := range lines { // who may press, how many runs at once and whether a go is asked are never a value's to say
+		if reHeaderLine.MatchString(l) && strings.Contains(l, "${") {
+			return nil, "", "a value may not stand in a header (" + asciiTrim(l) + "): Go, Lock and Approvers are the concept's own"
+		}
+	}
+	for _, k := range sortedKeys(values) {
+		if !reValueName.MatchString(k) {
+			return nil, "", "out of bounds: " + pyRepr(k) + " is not a value name"
+		}
+		b := vi.block.Values[k]
+		if b == nil {
+			return nil, "", "out of bounds: " + k + " is not bounded by the concept's autorun values"
+		}
+		if why := CheckValue(k, values[k], b); why != "" {
+			return nil, "", why
+		}
+	}
+	text, err := vi.assemble(name, values)
+	if err != nil {
+		return nil, "", err.Error()
+	}
+	plan, perrs := ParsePlan(text)
+	if plan == nil {
+		return nil, "", "the run does not parse: " + strings.Join(perrs, "; ")
+	}
+	spliced, _, _ := splice(vi.concept, func(rel string) (string, bool) { b, ok := vi.includes[rel]; return b, ok }, -1)
+	base, perrs := ParsePlan(spliced)
+	if base == nil {
+		return nil, "", "the concept does not parse with its placeholders in place: " + strings.Join(perrs, "; ")
+	}
+	if skeleton(base) != skeleton(plan) {
+		return nil, "", "out of bounds: the run's structure (steps, who, after, within, confirm, else) differs from the concept's"
+	}
+	return plan, text, ""
+}
+
+// planProblems are what keeps a plan of a run from being asked for: its headers and the windows of its steps (a window that does not
+// read as a time, or that is empty once the values are put in — `check` cannot compare two values before a case exists).
+func planProblems(plan *Plan) string {
+	if hp := plan.HeaderProblems(); len(hp) > 0 {
+		return hp[0]
+	}
+	for _, s := range plan.Steps {
+		nb, _ := s["not_before"].(string)
+		na, _ := s["not_after"].(string)
+		for _, w := range []struct{ key, v string }{{"not-before", nb}, {"not-after", na}} {
+			if w.v == "" {
+				continue
+			}
+			if _, _, _, ok := TimeOf(w.v); !ok {
+				return fmt.Sprintf("step %s: %s %s does not read as a time", StepNum(s), w.key, pyRepr(w.v))
+			}
+		}
+		if nb != "" && na != "" && WindowEmpty(nb, na) {
+			return fmt.Sprintf("empty window: step %s has not-after %s that is not later than its not-before %s", StepNum(s), pyRepr(na), pyRepr(nb))
+		}
+	}
+	return ""
+}
+
+func sortedKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// refusal409 is a request that is itself invalid: nothing is created.
+func refusal409(format string, a ...any) *refusal { return refuse(http.StatusConflict, format, a...) }

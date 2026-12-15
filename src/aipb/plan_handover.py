@@ -348,6 +348,8 @@ def watch(cfg: dict) -> list:
     from . import plan_runs
     for name in plan_store.names():
         plan_runs.mirror(cfg, name, force=True)  # what the plugin has not taken of a shared playbook's journal is sent again
+        if plan_runs.authority(name) == "plugin":  # the reports a step could not make while the plugin was out of reach
+            plan_runs.flush(cfg, name, plan_runs.curator_of(name))
         try:
             text, p, sha, st = plan.load(name)
         except ValueError:
