@@ -1,11 +1,15 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/mattermost/mattermost/server/public/model"
 )
 
 // Slice 1 of playbook-plugin-run, "authority": a run is `plugin` or `mirror`; for a `plugin` run the plugin's journal is the only
@@ -72,6 +76,17 @@ func (a *authEnv) step1() {
 	a.t.Helper()
 	a.must(a.mark("bot-alice", map[string]any{"ev": "start", "step": "1", "sid": "s1"}), 200, "")
 	a.must(a.mark("bot-alice", map[string]any{"ev": "done", "step": "1", "sid": "s1", "proof": "built"}), 200, "")
+}
+
+// actCard is the card of the edge that asks a person for an act: its title names the run and the step, its command block is the act's line.
+func (a *authEnv) actCard(run, step, ev string, requester ...string) *model.Post {
+	by := "bot-alice"
+	if len(requester) > 0 {
+		by = requester[0]
+	}
+	line := markLine(run, step, ev)
+	text := a.headed(by, nil, "🛡 **Confirm: do the step"+markTitleSuffix(run, step)+"**\nRead the plan: /plug/ai-playbooks/retire\n\n**Commands:**\n```\n"+line+"\n```")
+	return a.card(cardOpts{block: line, text: text, requester: by})
 }
 
 // ── 1.1 the columns ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -186,12 +201,11 @@ func TestAuthorityABotNeverMarksAPersonsStepAndAPersonsActNeedsAnEdgeRecord(t *t
 	n := len(a.events())
 
 	line := markLine(a.run, "3", "done")
-	card := a.card(cardOpts{block: line})
-	press := func(o pressOpts) string {
+	press := func(o pressOpts) string { // every press on a card of its own: the first press on a card decides it
 		if o.block == nil {
 			o.block = []any{line}
 		}
-		return a.press(card, o).Id
+		return a.press(a.actCard(a.run, "3", "done"), o).Id
 	}
 	// a press by another person, a press that names another act, a press that said no: none counts
 	with := func(rec string) map[string]any {
@@ -226,7 +240,7 @@ func TestAuthorityOnePressRecordGivesOneAct(t *testing.T) {
 	a.must(a.mark("bot-alice", map[string]any{"ev": "start", "step": "2", "sid": "s2"}), 200, "")
 	a.must(a.mark("bot-alice", map[string]any{"ev": "done", "step": "2", "sid": "s2", "proof": "shipped"}), 200, "")
 	line := markLine(a.run, "3", "done")
-	rec := a.press(a.card(cardOpts{block: line}), pressOpts{block: []any{line}}).Id
+	rec := a.press(a.actCard(a.run, "3", "done"), pressOpts{block: []any{line}}).Id
 	body := map[string]any{"ev": "done", "step": "3", "sid": "s3", "proof": "looked", "record": rec}
 	a.must(a.mark("bot-alice", body), 200, "")
 	// the same record again for the same act is the resend that changes nothing; it is not another act
@@ -252,7 +266,7 @@ func TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover(t *testing.T) {
 	start := map[string]any{"ev": "start", "step": "1", "sid": "s1"}
 	a.must(a.mark("bot-alice", start), 409, "go")
 	line := markLine(a.run, "1", "go")
-	card := a.card(cardOpts{block: line})
+	card := a.actCard(a.run, "1", "go")
 	rec := func(sid string, o pressOpts) map[string]any {
 		o.block = []any{line}
 		return map[string]any{"ev": "go", "step": "1", "sid": sid, "record": a.press(card, o).Id}
@@ -424,7 +438,7 @@ func TestLateADoneAfterAnOutageIsAcceptedOnceWithBothTimes(t *testing.T) {
 	}
 }
 
-func TestLateAMarkThatIsNotLateCarriesNoClientTime(t *testing.T) {
+func TestAMarkThatIsNotLateKeepsTheClientsTimeAndIsNotLate(t *testing.T) {
 	a := newAuthEnv(t)
 	a.must(a.mark("bot-alice", map[string]any{"ev": "start", "step": "1", "sid": "s1", "client_at": 1}), 200, "")
 	if e := a.events()[0]; e.Late || e.ClientAt != 1 {
@@ -633,9 +647,25 @@ func pluginRunContract(t *testing.T, s Store) {
 	if _, err := s.AddRunEvents("pb", "run-plug-1", 2, "u1", 101, evs(0, 1)); !errors.Is(err, ErrRunPlugin) {
 		t.Fatalf("the mirror on a plugin run: %v", err)
 	}
+	// the decision reads the agreements of the run's playbook in the same step
+	if _, _, err := s.AddVersion(Version{Playbook: "pb", Text: "t", TextSHA: "x", SharedBy: "u1", SharedAt: 1}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddAgreement(Agreement{Playbook: "pb", Version: 1, Digest: "d1", Entries: []FileRef{}, AgreedBy: "u1", Record: "rec-contract"}); err != nil {
+		t.Fatal(err)
+	}
+	var seenAgreements []Agreement
+	if _, err := s.AppendMark("run-plug-1", 150, func(_ Run, _ []RunEvent, ags []Agreement) (MarkDecision, error) {
+		seenAgreements = ags
+		return MarkDecision{}, nil
+	}); err != nil || len(seenAgreements) != 1 || seenAgreements[0].Digest != "d1" {
+		t.Fatalf("decide saw %v: %v", seenAgreements, err)
+	}
 	line := RunEvent{T: "t", TS: 1500, Ev: "start", Step: "1", By: "builder", SID: "s1", SentBy: "u1", Origin: OriginPlugin, ClientAt: 7.5, Late: true, Record: "rec1"}
-	put := func(e RunEvent, phase string) func(Run, []RunEvent) (MarkDecision, error) {
-		return func(Run, []RunEvent) (MarkDecision, error) { return MarkDecision{Event: e, Phase: phase}, nil }
+	put := func(e RunEvent, phase string) func(Run, []RunEvent, []Agreement) (MarkDecision, error) {
+		return func(Run, []RunEvent, []Agreement) (MarkDecision, error) {
+			return MarkDecision{Event: e, Phase: phase}, nil
+		}
 	}
 	got, err := s.AppendMark("run-plug-1", 200, put(line, "running"))
 	if err != nil || got.Seq != 0 {
@@ -655,7 +685,7 @@ func pluginRunContract(t *testing.T, s Store) {
 	// decide sees the run and its events, under the lock; a refusal with a line stores the line and keeps the state
 	var seen []RunEvent
 	refuse := errors.New("no")
-	_, err = s.AppendMark("run-plug-1", 400, func(r Run, e []RunEvent) (MarkDecision, error) {
+	_, err = s.AppendMark("run-plug-1", 400, func(r Run, e []RunEvent, _ []Agreement) (MarkDecision, error) {
 		seen = e
 		if r.Authority != AuthorityPlugin || r.Events != 2 {
 			t.Errorf("decide saw %+v", r)
@@ -669,7 +699,7 @@ func pluginRunContract(t *testing.T, s Store) {
 		t.Fatalf("a refusal moves no state: %+v", r)
 	}
 	// nothing to store, a duplicate: the run is not touched
-	if _, err = s.AppendMark("run-plug-1", 500, func(Run, []RunEvent) (MarkDecision, error) { return MarkDecision{}, MarkDup{} }); !errors.As(err, new(MarkDup)) {
+	if _, err = s.AppendMark("run-plug-1", 500, func(Run, []RunEvent, []Agreement) (MarkDecision, error) { return MarkDecision{}, MarkDup{} }); !errors.As(err, new(MarkDup)) {
 		t.Fatalf("%v", err)
 	}
 	if r, _ = s.Run("run-plug-1"); r.LastAt != 400 || r.Events != 3 {
@@ -683,7 +713,7 @@ func pluginRunContract(t *testing.T, s Store) {
 		t.Fatal(err)
 	}
 	// a refused adoption flips nothing, whatever the decision said
-	if _, err = s.AppendMark("run-mirr-1", 550, func(Run, []RunEvent) (MarkDecision, error) {
+	if _, err = s.AppendMark("run-mirr-1", 550, func(Run, []RunEvent, []Agreement) (MarkDecision, error) {
 		return MarkDecision{Phase: "stopped", Adopt: true}, refuse
 	}); err != refuse {
 		t.Fatalf("%v", err)
@@ -692,7 +722,7 @@ func pluginRunContract(t *testing.T, s Store) {
 		t.Fatalf("a refusal flipped the run: %+v", r)
 	}
 	flip := RunEvent{T: "t", TS: 1700, Ev: "adopt", Origin: OriginPlugin, SentBy: "u1"}
-	if got, err = s.AppendMark("run-mirr-1", 600, func(r Run, _ []RunEvent) (MarkDecision, error) {
+	if got, err = s.AppendMark("run-mirr-1", 600, func(r Run, _ []RunEvent, _ []Agreement) (MarkDecision, error) {
 		return MarkDecision{Event: flip, Phase: "running", Adopt: true}, nil
 	}); err != nil || got.Seq != 1 {
 		t.Fatalf("%+v %v", got, err)
@@ -712,3 +742,277 @@ func pluginRunContract(t *testing.T, s Store) {
 func evs0(n int) []RunEvent { return evs(0, n) }
 
 func TestMemoryStorePluginRuns(t *testing.T) { pluginRunContract(t, NewMemoryStore()) }
+
+func TestAuthorityTheTitleOfAnActCardNamesTheRunAndTheStep(t *testing.T) {
+	a := newAuthEnv(t)
+	a.step1()
+	a.must(a.mark("bot-alice", map[string]any{"ev": "start", "step": "2", "sid": "s2"}), 200, "")
+	a.must(a.mark("bot-alice", map[string]any{"ev": "done", "step": "2", "sid": "s2", "proof": "x"}), 200, "")
+	line := markLine(a.run, "3", "done")
+	// the title of an agreement card, or of a card of another step or another run: not this act's
+	for name, title := range map[string]string{"another title": "agree to playbook retire, version 2", "another step": "do the step" + markTitleSuffix(a.run, "2"),
+		"another run": "do the step" + markTitleSuffix("run-other-9", "3"), "no suffix": "do the step"} {
+		text := a.headed("bot-alice", nil, "🛡 **Confirm: "+title+"**\nRead\n\n**Commands:**\n```\n"+line+"\n```")
+		card := a.card(cardOpts{block: line, text: text})
+		rec := a.press(card, pressOpts{block: []any{line}}).Id
+		w := a.mark("bot-alice", map[string]any{"ev": "done", "step": "3", "sid": "s3", "proof": "x", "record": rec})
+		if w.Code != 403 || !strings.Contains(w.Body.String(), "title") {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	// a card whose title line is not a Confirm title at all, though it ends as one should
+	text := a.headed("bot-alice", nil, "do the step"+markTitleSuffix(a.run, "3")+"**\nRead\n\n**Commands:**\n```\n"+line+"\n```")
+	rec := a.press(a.card(cardOpts{block: line, text: text}), pressOpts{block: []any{line}}).Id
+	if w := a.mark("bot-alice", map[string]any{"ev": "done", "step": "3", "sid": "s3", "proof": "x", "record": rec}); w.Code != 403 || !strings.Contains(w.Body.String(), "title") {
+		t.Fatalf("a title that is not a Confirm title: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestAuthorityCannotIsTheAnswerNoToTheCardThatAsksForTheDone(t *testing.T) {
+	a := newAuthEnv(t)
+	a.step1()
+	a.must(a.mark("bot-alice", map[string]any{"ev": "start", "step": "2", "sid": "s2"}), 200, "")
+	a.must(a.mark("bot-alice", map[string]any{"ev": "done", "step": "2", "sid": "s2", "proof": "x"}), 200, "")
+	card := a.actCard(a.run, "3", "done")
+	line := []any{markLine(a.run, "3", "done")}
+	fail := func(sid, rec string) map[string]any {
+		return map[string]any{"ev": "fail", "step": "3", "sid": sid, "why": "cannot", "record": rec}
+	}
+	yes := a.press(card, pressOpts{block: line}).Id
+	a.must(a.mark("bot-alice", fail("s3", yes)), 403, "answered no") // a yes is not a Cannot
+	no := a.press(card, pressOpts{block: line, answer: "no"}).Id
+	a.must(a.mark("bot-alice", map[string]any{"ev": "done", "step": "3", "sid": "s3", "proof": "x", "record": no}), 403, "answered yes")
+	// a no that came after a yes of the same person on the same card does not count: the first press decides
+	a.must(a.mark("bot-alice", fail("s3", no)), 403, "earlier press")
+	card2 := a.actCard(a.run, "3", "done")
+	only := a.press(card2, pressOpts{block: line, answer: "no"}).Id
+	a.must(a.mark("bot-alice", fail("s4", only)), 200, "")
+	if e := a.events()[len(a.events())-1]; e.Ev != "fail" || e.By != "alice" || e.Via != "edge-card" || e.Record != only {
+		t.Fatalf("%+v", e)
+	}
+}
+
+func TestAuthorityTheFirstPressOfAnEligiblePersonDecidesTheCard(t *testing.T) {
+	a := newAuthEnv(t)
+	a.step1()
+	a.must(a.mark("bot-alice", map[string]any{"ev": "start", "step": "2", "sid": "s2"}), 200, "")
+	a.must(a.mark("bot-alice", map[string]any{"ev": "done", "step": "2", "sid": "s2", "proof": "x"}), 200, "")
+	card := a.actCard(a.run, "3", "done")
+	line := []any{markLine(a.run, "3", "done")}
+	// someone who may not give the act pressed no first: it does not stop her
+	a.press(card, pressOpts{block: line, answer: "no", user: "carol", at: 1500})
+	ok := a.press(card, pressOpts{block: line, at: 2000}).Id
+	a.must(a.mark("bot-alice", map[string]any{"ev": "done", "step": "3", "sid": "s3", "proof": "x", "record": ok}), 200, "")
+	// but her own no that came first does
+	b := newAuthEnv(t)
+	b.step1()
+	b.must(b.mark("bot-alice", map[string]any{"ev": "start", "step": "2", "sid": "s2"}), 200, "")
+	b.must(b.mark("bot-alice", map[string]any{"ev": "done", "step": "2", "sid": "s2", "proof": "x"}), 200, "")
+	c2 := b.actCard(b.run, "3", "done")
+	l2 := []any{markLine(b.run, "3", "done")}
+	b.press(c2, pressOpts{block: l2, answer: "no", at: 1500})
+	late := b.press(c2, pressOpts{block: l2, at: 2000}).Id
+	b.must(b.mark("bot-alice", map[string]any{"ev": "done", "step": "3", "sid": "s3", "proof": "x", "record": late}), 403, "earlier press")
+}
+
+const decidePlan = "# Plan: t\nGoal: g\nApprovers: alice\n\n```plan\nif ok: `t` exits 0\n  who: alice\n  then\n    step y\n      who: alice-builder\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: alice-builder\n      ensure 2\n      else stop\n```\n"
+
+func TestAuthorityAPersonsAnswerToAConditionIsThePressItself(t *testing.T) {
+	a := newAuthEnv(t)
+	a.share(decidePlan)
+	a.agreePress()
+	a.run = "run-auth-4"
+	if err := a.p.store.NewPluginRun(a.name, a.run, a.n, "bot-alice", 1000); err != nil {
+		t.Fatal(err)
+	}
+	card := a.actCard(a.run, "ok", "decide")
+	line := []any{markLine(a.run, "ok", "decide")}
+	no := a.press(card, pressOpts{block: line, answer: "no"}).Id
+	yes := a.press(a.actCard(a.run, "ok", "decide"), pressOpts{block: line}).Id
+	body := func(v, rec string) map[string]any {
+		return map[string]any{"ev": "decide", "step": "ok", "sid": "d1", "value": v, "record": rec}
+	}
+	a.must(a.mark("bot-alice", body("yes", no)), 403, "answered yes") // the value is the press
+	a.must(a.mark("bot-alice", body("no", yes)), 403, "answered no")
+	a.must(a.mark("bot-alice", body("yes", yes)), 200, "")
+	if v := a.runView(); v["current_step"] != "y" {
+		t.Fatalf("the then branch runs: %v", v)
+	}
+	// a person does not start, take or stop her own step with a press: only her answer
+	a.must(a.mark("alice", map[string]any{"ev": "stop", "step": "ok", "sid": "d2", "why": "x"}), 403, "ok, her Cannot")
+}
+
+func TestLateOnlyAReportCanBeLate(t *testing.T) {
+	a := newAuthEnv(t)
+	for _, ev := range []string{"start", "take", "go", "decide"} {
+		w := a.mark("bot-alice", map[string]any{"ev": ev, "step": "1", "sid": "s1", "why": "x", "late": true})
+		if w.Code != 400 || !strings.Contains(w.Body.String(), "needs the plugin now") {
+			t.Fatalf("%s: %d %s", ev, w.Code, w.Body.String())
+		}
+	}
+	if len(a.events()) != 0 {
+		t.Fatalf("%v", a.events())
+	}
+	a.must(a.mark("bot-alice", map[string]any{"ev": "start", "step": "1", "sid": "s1"}), 200, "")
+	a.must(a.mark("bot-alice", map[string]any{"ev": "fail", "step": "1", "sid": "s1", "why": "red", "late": true}), 200, "")
+}
+
+// The agreement is read inside the locked decision, with the events it judges: an agreement that ends between the first read and
+// the append is seen by the decision.
+func TestAuthorityTheAgreementIsReadInsideTheDecision(t *testing.T) {
+	a := newAuthEnv(t)
+	a.must(a.mark("bot-alice", map[string]any{"ev": "start", "step": "1", "sid": "s1"}), 200, "")
+	ms := a.p.store.(*MemoryStore)
+	seen := 0
+	_, err := ms.AppendMark(a.run, 5, func(r Run, evs []RunEvent, ags []Agreement) (MarkDecision, error) {
+		seen = len(ags)
+		return MarkDecision{}, nil
+	})
+	if err != nil || seen == 0 {
+		t.Fatalf("decide saw %d agreements: %v", seen, err)
+	}
+	// the end of the agreement lands after the handler read the run and before the append: the mark is still refused
+	steps, digest, _ := a.p.runPlan(Run{Playbook: a.name, Version: a.n})
+	ctx := &markCtx{req: markRequest{Ev: "done", Step: "1", SID: "s1", Proof: "x"}, steps: steps, digest: digest, version: a.n, step: steps[0],
+		actor: actorInfo{by: "alice-builder"}, now: 1}
+	a.share(authPlan + "\nNote: edited\n")
+	_, err = ms.AppendMark(a.run, 5, ctx.decide)
+	var mr *markRefusal
+	if !errors.As(err, &mr) || mr.reason != "agreement-ended" {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestAuthorityAdoptionComparesTheFixRoundsAndTheAnswers(t *testing.T) {
+	a := newAuthEnv(t)
+	id := a.mirrored("run-local-6", ev(0, "start", "1", "sha", a.digest), ev(1, "fail", "1", "sha", a.digest, "why", "red"))
+	marks := map[string]any{"1": "wait", "2": "wait", "3": "wait"}
+	f := localFold(a, marks, "rounds", map[string]any{"1": 0})
+	m := a.must(a.adopt("bot-alice", id, f), 409, "fix rounds")
+	if m["step"] != "1" {
+		t.Fatalf("%v", m)
+	}
+	a.must(a.adopt("bot-alice", id, localFold(a, marks, "rounds", map[string]any{"1": 1})), 200, "")
+}
+
+func TestAuthorityAdoptionComparesTheAnswersOfConditions(t *testing.T) {
+	a := newAuthEnv(t)
+	a.share(decidePlan)
+	a.agreePress()
+	id := a.mirrored("run-local-7", ev(0, "decide", "ok", "sha", a.digest, "value", "yes", "proof", "g"))
+	marks := map[string]any{"ok": "done", "y": "wait", "n": "skip"}
+	m := a.must(a.adopt("bot-alice", id, localFold(a, marks, "decided", map[string]any{})), 409, "answer")
+	if m["step"] != "ok" {
+		t.Fatalf("%v", m)
+	}
+	a.must(a.adopt("bot-alice", id, localFold(a, marks, "decided", map[string]any{"ok": "yes"})), 200, "")
+}
+
+func TestAuthorityARefusalOfAFullRunSaysWhy(t *testing.T) {
+	ms := NewMemoryStore()
+	if err := ms.NewPluginRun("pb", "run-full-1", 1, "u1", 1); err != nil {
+		t.Fatal(err)
+	}
+	put := func(Run, []RunEvent, []Agreement) (MarkDecision, error) {
+		return MarkDecision{Event: RunEvent{T: "t", TS: 5, Ev: "late-refused"}}, nil
+	}
+	for i := 0; i < maxRunEvents; i++ {
+		if _, err := ms.AppendMark("run-full-1", 5, put); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	why := refuseMark(409, "taken", "1", "step 1 is now ops's")
+	_, err := ms.AppendMark("run-full-1", 6, func(Run, []RunEvent, []Agreement) (MarkDecision, error) {
+		return MarkDecision{Event: RunEvent{T: "t", TS: 6, Ev: "late-refused"}}, why
+	})
+	if err != why {
+		t.Fatalf("the reason is kept: %v", err)
+	}
+	if _, err := ms.AppendMark("run-full-1", 6, put); !errors.Is(err, ErrRunFull) {
+		t.Fatalf("%v", err)
+	}
+}
+
+// The vectors of tests/vectors/mark-guard.json are run by Python's tests/test_vectors.py too: the transition table of the marks route
+// must give the word the tool's own table gives.
+func TestMarkGuardVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/mark-guard.json")
+	if err != nil {
+		t.Fatalf("the vectors are not mounted (they are the parity guard): %v", err)
+	}
+	var vectors []struct {
+		Name    string     `json:"name"`
+		Text    string     `json:"text"`
+		SHA     string     `json:"sha"`
+		Events  []RunEvent `json:"events"`
+		Request struct {
+			Ev, Step, As, Proof, Why, Value string
+			Person                          bool
+		} `json:"request"`
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(raw, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	if len(vectors) < 40 {
+		t.Fatalf("%d vectors", len(vectors))
+	}
+	words := map[string]bool{}
+	for _, v := range vectors {
+		plan, errs := ParsePlan(v.Text)
+		if plan == nil {
+			t.Fatalf("%s: %v", v.Name, errs)
+		}
+		var step Step
+		for _, s := range plan.Steps {
+			if StepNum(s) == v.Request.Step {
+				step = s
+			}
+		}
+		if step == nil {
+			t.Fatalf("%s: no step %s", v.Name, v.Request.Step)
+		}
+		c := &markCtx{req: markRequest{Ev: v.Request.Ev, Step: v.Request.Step, Proof: v.Request.Proof, Why: v.Request.Why, Value: v.Request.Value},
+			steps: plan.Steps, digest: v.SHA, step: step, actor: actorInfo{as: v.Request.As, person: v.Request.Person}}
+		if v.Request.Person {
+			c.record = "rec" // a person's act rests on the press record, which stands for its proof
+		}
+		got := ""
+		if r := c.guard(FoldRun(plan.Steps, v.Events, v.SHA), v.Events); r != nil {
+			got = r.reason
+		}
+		words[got] = true
+		if got != v.Reason {
+			t.Errorf("%s: got %q, want %q", v.Name, got, v.Reason)
+		}
+	}
+	if len(words) != 6 {
+		t.Fatalf("the vectors reach only %v", words)
+	}
+}
+
+// tests/vectors/mark-act.json: the command block and the title of a person's act card, the card its answer belongs to, the answer.
+func TestMarkActVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/mark-act.json")
+	if err != nil {
+		t.Fatalf("the vectors are not mounted: %v", err)
+	}
+	var vectors []struct {
+		Name, Run, Step, Ev, Value, CardEv, Answer, Line, Suffix string
+	}
+	if err := json.Unmarshal([]byte(strings.NewReplacer(`"card_ev"`, `"cardev"`).Replace(string(raw))), &vectors); err != nil {
+		t.Fatal(err)
+	}
+	if len(vectors) < 6 {
+		t.Fatalf("%d vectors", len(vectors))
+	}
+	for _, v := range vectors {
+		cardEv, answer := actCard(v.Ev, v.Value)
+		if markLine(v.Run, v.Step, v.CardEv) != v.Line || markTitleSuffix(v.Run, v.Step) != v.Suffix || cardEv != v.CardEv || answer != v.Answer {
+			t.Errorf("%s: %q %q %q %q", v.Name, markLine(v.Run, v.Step, v.CardEv), markTitleSuffix(v.Run, v.Step), cardEv, answer)
+		}
+		if !cardTitled("🛡 **Confirm: do it"+v.Suffix+"**\nmore", v.Run, v.Step) || cardTitled("🛡 **Confirm: do it**", v.Run, v.Step) {
+			t.Errorf("%s: the title form", v.Name)
+		}
+	}
+}

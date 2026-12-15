@@ -420,7 +420,7 @@ func TestSQLStoreAMarkAndAMirrorBatchDoNotInterleave(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			_, err := s.AppendMark("run-race-1", 2, func(Run, []RunEvent) (MarkDecision, error) {
+			_, err := s.AppendMark("run-race-1", 2, func(Run, []RunEvent, []Agreement) (MarkDecision, error) {
 				return MarkDecision{Event: RunEvent{T: "t", TS: 5, Ev: "adopt", Origin: OriginPlugin}, Adopt: true}, nil
 			})
 			if err != nil {

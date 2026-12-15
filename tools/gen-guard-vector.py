@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Writes tests/vectors/mark-guard.json: a run's events, a mark someone asks for, and the word the transition table gives
+(see src/aipb/plan_guard.py). The word of each case is written here by hand; the tool checks it against the Python table before
+it writes, and both tests run the file — tests/test_vectors.py (Python) and mattermost-plugin/server/authority_test.go (Go).
+
+Run once, by hand, when the table changes; the JSON is committed.
+  python3 tools/gen-guard-vector.py
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+sys.path.insert(0, os.path.join(HERE, "..", "tests"))
+from aipb import plan_format, plan_guard, plan_store  # noqa: E402
+from test_vectors import records  # noqa: E402
+
+VEC = os.path.join(HERE, "..", "tests", "vectors")
+PLANS = {x["name"]: x["text"] for x in json.load(open(os.path.join(VEC, "plan-parse.json"), encoding="utf-8"))}
+TABLE, BRANCH = PLANS["table"], PLANS["blocks-if-else-branches"]
+CONFIRM = """# Plan: t
+Goal: g
+
+| # | Step | Who | After | Done when | If not | Confirm |
+|---|------|-----|-------|-----------|--------|---------|
+| 1 | build | builder | | built | fix 2 | yes |
+| 2 | ship | ops | 1 | shipped | stop | |
+| 3 | look | alice | 2 | looked | stop | |
+"""
+SHA = "a1" * 32
+
+
+def e(kind, step="", **kw):
+    return dict({"ev": kind, "step": str(step), "by": "alice", "sha": SHA}, **kw)
+
+
+def seq(evs):
+    return [dict(x, seq=i, ts=1000.0 + 10 * i) for i, x in enumerate(evs)]
+
+
+def req(ev, step, **kw):
+    return dict({"ev": ev, "step": str(step), "as": "", "person": False, "proof": "", "why": "", "value": ""}, **kw)
+
+
+def case(name, text, events, request, reason):
+    return {"name": name, "text": text, "sha": SHA, "events": [dict(e("approve"), seq=-1, ts=900.0)] + seq(events), "request": request, "reason": reason}
+
+
+ONE_DONE = [e("start", 1), e("done", 1, proof="p")]
+HELD = ONE_DONE + [e("start", 2), e("done", 2, proof="p"), e("start", 3, by="x", **{"as": "ops"})]
+CASES = [
+    case("start-a-waiting-step", TABLE, [], req("start", 1), ""),
+    case("start-twice", TABLE, [e("start", 1)], req("start", 1), "state"),
+    case("start-before-its-predecessors", TABLE, [], req("start", 2), "waits"),
+    case("start-after-its-predecessors", TABLE, ONE_DONE, req("start", 2), ""),
+    case("start-a-done-step", TABLE, ONE_DONE, req("start", 1), "state"),
+    case("start-a-condition", BRANCH, [], req("start", "ok"), "state"),
+    case("start-a-recovery-step", BRANCH, [], req("start", "rec"), "state"),
+    case("start-a-skipped-branch", BRANCH, [e("decide", "ok", value="yes", proof="g")], req("start", "n"), "state"),
+    case("start-the-taken-branch", BRANCH, [e("decide", "ok", value="yes", proof="g")], req("start", "y"), ""),
+    case("start-a-fix-round-again", TABLE, [e("start", 1), e("done", 1, proof="p"), e("start", 2), e("fail", 2, why="x")], req("start", 2), ""),
+    case("start-a-confirm-step-without-the-go", CONFIRM, [], req("start", 1), "go"),
+    case("start-a-confirm-step-with-the-go", CONFIRM, [e("go", 1)], req("start", 1), ""),
+    case("start-a-confirm-step-the-go-was-spent", CONFIRM, [e("go", 1), e("start", 1), e("fail", 1, why="x")], req("start", 1), "go"),
+    case("done-a-step-that-runs", TABLE, [e("start", 1)], req("done", 1, proof="ci"), ""),
+    case("done-a-step-that-waits", TABLE, [], req("done", 1, proof="ci"), "state"),
+    case("done-with-no-proof", TABLE, [e("start", 1)], req("done", 1), "missing"),
+    case("done-with-a-blank-proof", TABLE, [e("start", 1)], req("done", 1, proof="  "), "missing"),
+    case("done-by-another-performer-of-a-listed-step", TABLE, HELD, req("done", 3, proof="x", **{"as": "builder"}), "taken"),
+    case("done-by-the-holder-of-a-listed-step", TABLE, HELD, req("done", 3, proof="x", **{"as": "ops"}), ""),
+    case("done-a-person-step-from-wait", CONFIRM, ONE_DONE[:0] + [e("start", 1), e("done", 1, proof="p"), e("start", 2), e("done", 2, proof="p")],
+         req("done", 3, person=True), ""),
+    case("done-a-person-step-before-its-predecessors", CONFIRM, [], req("done", 3, person=True), "waits"),
+    case("done-a-person-step-twice", CONFIRM, [e("go", 1), e("start", 1), e("done", 1, proof="p"), e("start", 2), e("done", 2, proof="p"), e("done", 3)],
+         req("done", 3, person=True), "state"),
+    case("fail-a-step-that-runs", TABLE, [e("start", 1)], req("fail", 1, why="red"), ""),
+    case("fail-with-no-reason", TABLE, [e("start", 1)], req("fail", 1), "missing"),
+    case("fail-a-step-that-waits", TABLE, [], req("fail", 1, why="red"), "state"),
+    case("fail-a-person-step-is-her-cannot", CONFIRM, [e("go", 1), e("start", 1), e("done", 1, proof="p"), e("start", 2), e("done", 2, proof="p")],
+         req("fail", 3, person=True, why="cannot"), ""),
+    case("rolled-back-after-a-rollback", TABLE, HELD + [e("fail", 3, by="x", why="bad", **{"as": "ops"})], req("rolled-back", 3, why="undone", **{"as": "ops"}), ""),
+    case("rolled-back-a-step-that-runs", TABLE, HELD, req("rolled-back", 3, why="undone", **{"as": "ops"}), "state"),
+    case("stop-a-step-that-waits", TABLE, [], req("stop", 1, why="no"), ""),
+    case("stop-a-step-that-is-done", TABLE, ONE_DONE, req("stop", 1, why="no"), "state"),
+    case("stop-by-a-non-holder-of-a-listed-step", TABLE, HELD, req("stop", 3, why="no", **{"as": "builder"}), "taken"),
+    case("stop-with-no-reason", TABLE, [], req("stop", 1), "missing"),
+    case("take-a-listed-step-from-its-holder", TABLE, HELD, req("take", 3, why="gone", **{"as": "builder"}), ""),
+    case("take-a-step-that-is-yours", TABLE, HELD, req("take", 3, why="gone", **{"as": "ops"}), "state"),
+    case("take-a-step-with-one-performer", TABLE, [e("start", 1)], req("take", 1, why="gone"), "state"),
+    case("take-a-step-nobody-started", TABLE, ONE_DONE + [e("start", 2), e("done", 2, proof="p")], req("take", 3, why="gone", **{"as": "builder"}), "state"),
+    case("take-with-no-reason", TABLE, HELD, req("take", 3, **{"as": "builder"}), "missing"),
+    case("decide-a-condition", BRANCH, [], req("decide", "ok", value="yes", proof="green"), ""),
+    case("decide-with-another-word", BRANCH, [], req("decide", "ok", value="maybe", proof="green"), "missing"),
+    case("decide-with-no-proof", BRANCH, [], req("decide", "ok", value="yes"), "missing"),
+    case("decide-a-person-condition-needs-no-proof", BRANCH, [], req("decide", "ok", value="no", person=True), ""),
+    case("decide-twice", BRANCH, [e("decide", "ok", value="yes", proof="g")], req("decide", "ok", value="no", proof="r"), "state"),
+    case("decide-a-step", TABLE, [], req("decide", 1, value="yes", proof="x"), "state"),
+    case("go-for-a-confirm-step", CONFIRM, [], req("go", 1, person=True), ""),
+    case("go-for-a-step-that-is-not-a-confirm-step", CONFIRM, ONE_DONE[:0] + [e("go", 1), e("start", 1), e("done", 1, proof="p")], req("go", 2, person=True), "state"),
+    case("go-given-twice", CONFIRM, [e("go", 1)], req("go", 1, person=True), "state"),
+    case("go-after-the-step-started", CONFIRM, [e("go", 1), e("start", 1)], req("go", 1, person=True), "state"),
+    case("go-again-for-a-failed-round", CONFIRM, [e("go", 1), e("start", 1), e("fail", 1, why="x")], req("go", 1, person=True), ""),
+]
+
+
+def main():
+    out = []
+    for c in CASES:
+        plan, errors = plan_format.parse(c["text"])
+        assert plan is not None, (c["name"], errors)
+        recs = records(plan, c["events"])
+        st = plan_store.fold(plan, recs, c["sha"])
+        s = next(x for x in plan["steps"] if str(x["num"]) == c["request"]["step"])
+        r = c["request"]
+        got = plan_guard.refusal(plan, st, recs, s, r["ev"], r["as"], r["person"], r["proof"], r["why"], r["value"], c["sha"])
+        assert got == c["reason"], (c["name"], got, c["reason"])
+        out.append(c)
+    with open(os.path.join(VEC, "mark-guard.json"), "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=1, ensure_ascii=False, sort_keys=True)
+        f.write("\n")
+
+
+if __name__ == "__main__":
+    main()

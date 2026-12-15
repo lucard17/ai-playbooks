@@ -21,10 +21,8 @@ class ExpandedText(unittest.TestCase):
             self.assertEqual(plan_format.sha(text), v["sha256"], v["name"])
 
 
-def fold_of(plan, events, current_sha):
-    """The run `events` as the plugin carries them (every field a string, "" for a field the journal line lacks) folded by the
-    tool's own `plan_store.fold`, as the dict tests/vectors/run-fold.json holds."""
-    from aipb import plan_store
+def records(plan, events):
+    """The events of a run as the tool's journal holds them: no empty field, no seq, a step by its own number."""
     nums = {str(s["num"]): s["num"] for s in plan["steps"]}
     recs = []
     for e in events:
@@ -32,6 +30,14 @@ def fold_of(plan, events, current_sha):
         if "step" in r:
             r["step"] = nums.get(r["step"], r["step"])
         recs.append(r)
+    return recs
+
+
+def fold_of(plan, events, current_sha):
+    """The run `events` as the plugin carries them (every field a string, "" for a field the journal line lacks) folded by the
+    tool's own `plan_store.fold`, as the dict tests/vectors/run-fold.json holds."""
+    from aipb import plan_store
+    recs = records(plan, events)
     f = plan_store.fold(plan, recs, current_sha)
     key = str
     return {"agreed_sha": (f["agreed"] or {}).get("sha") or "", "agreed": bool(f["agreed"]), "current": f["current"],
@@ -54,6 +60,42 @@ class RunFold(unittest.TestCase):
             plan, errors = plan_format.parse(v["text"])
             self.assertEqual(errors, [], v["name"])
             self.assertEqual(fold_of(plan, v["events"], v["current_sha"]), v["fold"], v["name"])
+
+
+class MarkGuard(unittest.TestCase):
+    """tests/vectors/mark-guard.json: a run, a mark someone asks for and the word the transition table gives — the plugin's marks
+    route gives the same (mattermost-plugin/server/authority_test.go). The file is made by tools/gen-guard-vector.py."""
+
+    def test_vectors(self):
+        from aipb import plan_guard, plan_store
+        with open(os.path.join(ROOT, "tests", "vectors", "mark-guard.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 40)
+        self.assertEqual({v["reason"] for v in vectors}, {"", "state", "waits", "taken", "go", "missing"})
+        for v in vectors:
+            plan, errors = plan_format.parse(v["text"])
+            self.assertEqual(errors, [], v["name"])
+            recs = records(plan, v["events"])
+            st = plan_store.fold(plan, recs, v["sha"])
+            r = v["request"]
+            s = next(x for x in plan["steps"] if str(x["num"]) == r["step"])
+            got = plan_guard.refusal(plan, st, recs, s, r["ev"], r["as"], r["person"], r["proof"], r["why"], r["value"], v["sha"])
+            self.assertEqual(got, v["reason"], v["name"])
+
+
+class MarkAct(unittest.TestCase):
+    """tests/vectors/mark-act.json: the command block and the title of the edge card behind a person's act, and the answer the press
+    must have — the plugin checks the press record against the same forms (authority_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_runs
+        with open(os.path.join(ROOT, "tests", "vectors", "mark-act.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 6)
+        for v in vectors:
+            self.assertEqual(plan_runs.mark_line(v["run"], v["step"], v["card_ev"]), v["line"], v["name"])
+            self.assertEqual(plan_runs.act_suffix(v["run"], v["step"]), v["suffix"], v["name"])
+            self.assertEqual(plan_runs.act_card(v["ev"], v["value"]), (v["card_ev"], v["answer"]), v["name"])
 
 
 class Assemble(unittest.TestCase):

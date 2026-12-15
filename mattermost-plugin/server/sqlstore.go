@@ -183,7 +183,16 @@ func (s *SQLStore) AddAgreement(a Agreement) error {
 }
 
 func (s *SQLStore) Agreements(playbook string) ([]Agreement, error) {
-	rows, err := s.db.Query(`SELECT version, digest, entries_json, text_sha, agreed_by, agreed_by_name, agreed_at, via, record, card, requester, ended_at, ended_why
+	return agreementsOf(s.db, playbook)
+}
+
+// querier is what a database handle and a transaction both do.
+type querier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+func agreementsOf(q querier, playbook string) ([]Agreement, error) {
+	rows, err := q.Query(`SELECT version, digest, entries_json, text_sha, agreed_by, agreed_by_name, agreed_at, via, record, card, requester, ended_at, ended_why
 		FROM aipb_agreement WHERE playbook = $1 ORDER BY version`, playbook)
 	if err != nil {
 		return nil, err
@@ -502,7 +511,7 @@ func (s *SQLStore) NewPluginRun(playbook, id string, version int, by string, at 
 	return tx.Commit()
 }
 
-func (s *SQLStore) AppendMark(id string, at int64, decide func(Run, []RunEvent) (MarkDecision, error)) (RunEvent, error) {
+func (s *SQLStore) AppendMark(id string, at int64, decide func(Run, []RunEvent, []Agreement) (MarkDecision, error)) (RunEvent, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return RunEvent{}, err
@@ -535,10 +544,17 @@ func (s *SQLStore) AppendMark(id string, at int64, decide func(Run, []RunEvent) 
 	if err := rows.Err(); err != nil {
 		return RunEvent{}, err
 	}
-	dec, derr := decide(run, stored)
+	ags, err := agreementsOf(tx, run.Playbook)
+	if err != nil {
+		return RunEvent{}, err
+	}
+	dec, derr := decide(run, stored, ags)
 	out := dec.Event
 	if out.Ev != "" {
 		if len(stored) >= maxRunEvents {
+			if derr != nil {
+				return RunEvent{}, derr // a refusal of a full run says why it was refused
+			}
 			return RunEvent{}, ErrRunFull
 		}
 		out.Seq = len(stored)

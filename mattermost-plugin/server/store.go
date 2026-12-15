@@ -110,9 +110,9 @@ type Store interface {
 	NewPluginRun(playbook, id string, version int, by string, at int64) error
 	// AppendMark reads a run's events and decides on them in one step: decide gets the run and its events and returns what to do
 	// (a line to append, the state the run is put in, whether the run flips to `plugin`) or an error. A line it returns is
-	// stored even when it also returns an error (the record of a refused late mark); its Seq is set here. decide must not call the
-	// store. A run that does not exist is ErrNotFound. Returns the line stored (or the error's own line, see MarkDup).
-	AppendMark(id string, at int64, decide func(Run, []RunEvent) (MarkDecision, error)) (RunEvent, error)
+	// stored even when it also returns an error (the record of a refused late mark); its Seq is set here. decide gets the agreements
+	// of the run's playbook as they are in the same step, and must not call the store. A run that does not exist is ErrNotFound. Returns the line stored (or the error's own line, see MarkDup).
+	AppendMark(id string, at int64, decide func(Run, []RunEvent, []Agreement) (MarkDecision, error)) (RunEvent, error)
 }
 
 func sortedFiles(files []FileRef) []FileRef {
@@ -435,7 +435,7 @@ func (m *MemoryStore) NewPluginRun(playbook, id string, version int, by string, 
 	return nil
 }
 
-func (m *MemoryStore) AppendMark(id string, at int64, decide func(Run, []RunEvent) (MarkDecision, error)) (RunEvent, error) {
+func (m *MemoryStore) AppendMark(id string, at int64, decide func(Run, []RunEvent, []Agreement) (MarkDecision, error)) (RunEvent, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	run, ok := m.runs[id]
@@ -445,10 +445,13 @@ func (m *MemoryStore) AppendMark(id string, at int64, decide func(Run, []RunEven
 	stored := m.runEvs[id]
 	head := *run
 	head.Events = len(stored)
-	dec, err := decide(head, append([]RunEvent(nil), stored...))
+	dec, err := decide(head, append([]RunEvent(nil), stored...), append([]Agreement(nil), m.agreed[run.Playbook]...))
 	out := dec.Event
 	if out.Ev != "" {
 		if len(stored) >= maxRunEvents {
+			if err != nil {
+				return RunEvent{}, err // a refusal of a full run says why it was refused, not that there is no room to say so
+			}
 			return RunEvent{}, ErrRunFull
 		}
 		out.Seq = len(stored)

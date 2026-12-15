@@ -1271,8 +1271,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\tif c.agreement != nil {\n\t\treturn refuse(c.agreement)",
-  "new": "\tif false {\n\t\treturn refuse(c.agreement)",
+  "old": "\twhy := refuseMark(http.StatusConflict, \"not-agreed\", \"\", \"version %d has no agreement: a person agrees to it first\", version)",
+  "new": "\tvar why *markRefusal",
   "why": "a mark is taken for a version nobody agreed"
  },
  {
@@ -1325,7 +1325,7 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\t\t\tif !p.approvers(Version{Text: p.versionText(run)}, owner)[strings.ToLower(login)] {",
+  "old": "\t\t\tif !approvers[strings.ToLower(login)] {",
   "new": "\t\t\tif false {",
   "why": "anyone's press gives the go of a Confirm step"
  },
@@ -1378,12 +1378,6 @@
   "why": "anyone adopts a run"
  },
  {
-  "file": "mattermost-plugin/server/authority.go",
-  "old": "\tif agreement != nil {\n\t\tagreement.write(w)",
-  "new": "\tif false {\n\t\tagreement.write(w)",
-  "why": "a run is adopted under an ended agreement"
- },
- {
   "file": "mattermost-plugin/server/runs_api.go",
   "old": "req.Events[i].Origin, req.Events[i].ClientAt, req.Events[i].Late, req.Events[i].Record = OriginMirror, 0, false, \"\"",
   "new": "req.Events[i].Origin = OriginMirror",
@@ -1414,5 +1408,96 @@
   "new": "\tif dec.Phase != \"\" {",
   "why": "a refused mark moves the state of the run (SQL store)",
   "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "strProp(press, \"kind\") != \"confirm\" || strProp(press, \"answer\") != answer {",
+  "new": "strProp(press, \"kind\") != \"confirm\" {",
+  "why": "a person's act rests on a press with the wrong answer"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tcase \"fail\":\n\t\treturn \"done\", \"no\"",
+  "new": "\tcase \"fail\":\n\t\treturn \"fail\", \"no\"",
+  "why": "a Cannot rests on a card that asks for its own fail"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "strings.HasSuffix(title, markTitleSuffix(run, step)+\"**\")",
+  "new": "true",
+  "why": "a card of any run and step gives an act"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "strings.HasPrefix(title, \"🛡 **Confirm: \") && ",
+  "new": "",
+  "why": "a title that is not a Confirm title gives an act"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif !isIn(req.Ev, personActs...) {",
+  "new": "\t\tif false {",
+  "why": "a person's step takes any mark but her own"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "strProp(x.press, \"answer\") != answer &&",
+  "new": "false &&",
+  "why": "an earlier press the other way does not decide the card"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "e == nil && who != nil && eligible(who.Id, who.Username) && x.at <= recAt {",
+  "new": "e == nil && who != nil && x.at <= recAt {",
+  "why": "a press of someone who may not give the act decides the card"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif req.Late && !isIn(req.Ev, \"done\", \"fail\", \"stop\", \"rolled-back\") {",
+  "new": "\tif false {",
+  "why": "a start, take, go or decide can be reported late"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif why := agreementOf(ags, c.version, c.digest); why != nil {",
+  "new": "\tif why := agreementOf(ags, c.version, c.digest); why != nil && false {",
+  "why": "a mark is judged by an agreement read before the lock"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif why := agreementOf(ags, run.Version, digest); why != nil {",
+  "new": "\t\tif why := agreementOf(ags, run.Version, digest); why != nil && false {",
+  "why": "a run is adopted under an agreement read before the lock"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "append([]Agreement(nil), m.agreed[run.Playbook]...))",
+  "new": "nil)",
+  "why": "the memory store gives the decision no agreements"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tags, err := agreementsOf(tx, run.Playbook)\n\tif err != nil {\n\t\treturn RunEvent{}, err\n\t}",
+  "new": "\tvar ags []Agreement",
+  "why": "the SQL store gives the decision no agreements",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\t\tif err != nil {\n\t\t\t\treturn RunEvent{}, err // a refusal of a full run",
+  "new": "\t\t\tif false {\n\t\t\t\treturn RunEvent{}, err // a refusal of a full run",
+  "why": "a refusal of a full run loses its reason"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif local.Fold.Rounds != nil && local.Fold.Rounds[n] != plugin.Rounds[n] {",
+  "new": "\t\tif false {",
+  "why": "a run is adopted although the fix rounds differ"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif local.Fold.Decided != nil && local.Fold.Decided[n] != plugin.Decided[n] {",
+  "new": "\t\tif false {",
+  "why": "a run is adopted although the answer of a condition differs"
  }
 ]
