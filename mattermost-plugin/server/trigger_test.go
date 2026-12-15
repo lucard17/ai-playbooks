@@ -1045,3 +1045,33 @@ func TestTheHooksReadNothingFromPostsThatAreNotPressesOfTheEdge(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestRequestTheValueOfASecretIsNotOnThePageOfTheRun(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(rollConcept, "TAG matches /v[0-9]+/", "TAG matches /v[0-9]+/; API_TOKEN matches /[a-z0-9]+/", 1)
+	concept = strings.Replace(concept, "roll ${TAG} on ${HOST}", "roll ${TAG} on ${HOST} with ${API_TOKEN}", 1)
+	e.shareConceptText(fmt.Sprintf(concept, "", ""), "HOST=host-a\nTAG=v1\nAPI_TOKEN=abc\n")
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatal(w.Body.String())
+	}
+	id := e.requested("bot-alice", map[string]string{"HOST": "host-a", "TAG": "v2", "API_TOKEN": "s3cr3t"})
+	for _, path := range []string{"/api/v1/runs/" + id, "/api/v1/runs", "/api/v1/playbooks/roll/runs"} {
+		body := e.do("GET", path, "bob", nil).Body.String()
+		if strings.Contains(body, "s3cr3t") || !strings.Contains(body, `"API_TOKEN":"(secret)","HOST":"host-a","TAG":"v2"`) {
+			t.Fatalf("%s: %s", path, body)
+		}
+	}
+	if body := e.do("GET", "/api/v1/runs/"+id, "bob", nil).Body.String(); !strings.Contains(body, `"what":"0100-roll: roll v2 on host-a with (secret)"`) {
+		t.Fatalf("the text of the step names the value it was asked for with, but not a secret one: %s", body)
+	}
+	e.pressGo(id, "carol", "yes")
+	if body := e.do("GET", "/api/v1/runs", "bob", nil).Body.String(); !strings.Contains(body, `"current_what":"0100-roll: roll v2 on host-a with (secret)"`) {
+		t.Fatalf("the step in hand too: %s", body)
+	}
+	if e.run(id).Values["API_TOKEN"] != "s3cr3t" {
+		t.Fatal("the run keeps the value it was asked for with")
+	}
+	if e.said("s3cr3t") {
+		t.Fatal("no post carries it")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -168,7 +169,14 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 			steps = s
 		}
 	}
-	return derive(run, steps, evs, rp.digest, agreed)
+	d := derive(run, steps, evs, rp.digest, agreed)
+	d.Values = maskSecrets(run.Values) // the page of a run is read by every account: the value of a secret is not shown
+	hide := secretHider(run.Values)
+	d.CurrentWhat = hide(d.CurrentWhat)
+	for i := range d.Steps {
+		d.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)
+	}
+	return d
 }
 
 const maxRunList = 100
@@ -250,4 +258,33 @@ func (p *Plugin) withQueue(v *RunView) {
 		}
 	}
 	v.QueueLength = n
+}
+
+// maskSecrets is the values of a run as a page shows them: the value of a name that holds a secret (TOKEN, KEY, SECRET, PASS) is not.
+func maskSecrets(values map[string]string) map[string]string {
+	if values == nil {
+		return nil
+	}
+	out := make(map[string]string, len(values))
+	for k, v := range values {
+		if IsSecret(k) {
+			v = "(secret)"
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// secretHider puts "(secret)" in place of the value of a secret wherever the text of a step would show it (`do` names a value).
+func secretHider(values map[string]string) func(string) string {
+	var pairs []string
+	for k, v := range values {
+		if IsSecret(k) && v != "" {
+			pairs = append(pairs, v, "(secret)")
+		}
+	}
+	if len(pairs) == 0 {
+		return func(s string) string { return s }
+	}
+	return strings.NewReplacer(pairs...).Replace
 }
