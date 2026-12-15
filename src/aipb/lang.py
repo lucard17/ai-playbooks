@@ -112,16 +112,20 @@ T = {
               "aipb playbook ask %s"},
     # --- handover notices (plan_handover.notify and friends) ---
     "n.cond_person": {
-        "en": "playbook %s, condition %s is yours: %s — type /playbook agree %s %s yes or /playbook agree %s %s no",
-        "ru": "плейбук %s, условие %s — ваше: %s — напишите /playbook agree %s %s yes или /playbook agree %s %s no"},
+        "en": "playbook %s, condition %s is yours: %s — answer on its card in this thread (aipb playbook ask %s %s); if the chat "
+              "is unavailable, type /playbook agree %s %s yes or /playbook agree %s %s no",
+        "ru": "плейбук %s, условие %s — ваше: %s — ответьте на его карточке в этом треде (aipb playbook ask %s %s); если чат "
+              "недоступен, напишите /playbook agree %s %s yes или /playbook agree %s %s no"},
     "n.cond_actor": {
         "en": "playbook %s, condition %s is yours: %s. Check it and answer once — aipb playbook decide %s %s yes|no "
               "--proof \"<what the answer rests on>\".",
         "ru": "плейбук %s, условие %s — ваше: %s. Проверьте и ответьте один раз — aipb playbook decide %s %s yes|no "
               "--proof \"<what the answer rests on>\"."},
     "n.step_person": {
-        "en": "playbook %s, step %s «%s» is yours: %s. When it is so — type /playbook agree %s %s",
-        "ru": "плейбук %s, шаг %s «%s» — ваш: %s. Когда это так — напишите /playbook agree %s %s"},
+        "en": "playbook %s, step %s «%s» is yours: %s. When it is so — press Done on its card in this thread; if the chat is "
+              "unavailable, type /playbook agree %s %s",
+        "ru": "плейбук %s, шаг %s «%s» — ваш: %s. Когда это так — нажмите «Готово» на его карточке в этом треде; если чат "
+              "недоступен, напишите /playbook agree %s %s"},
     "n.step_actor": {
         "en": "playbook %s, step %s «%s» is yours — aipb playbook start %s %s. Done when: %s. The plan is agreed: do it "
               "without asking; anything not in it — aipb playbook stop and ask.",
@@ -135,17 +139,17 @@ T = {
         "ru": "плейбук %s, шаг %s «%s»: человек сказал «поехали» — запускайте aipb playbook start %s %s и делайте без вопросов."},
     "n.recovered": {
         "en": "playbook %s: recovery %s done (%s) — the plan is rolled back and stopped. What next? Edit the plan and "
-              "/playbook agree %s again, or leave it stopped.",
+              "agree it again (aipb playbook ask %s; the terminal, if the chat is unavailable: /playbook agree %s), or leave it stopped.",
         "ru": "плейбук %s: восстановление %s выполнено (%s) — план откачен и остановлен. Что дальше? Поправьте план и снова "
-              "/playbook agree %s, или оставьте остановленным."},
+              "согласуйте снова (aipb playbook ask %s; в терминале, если чат недоступен: /playbook agree %s), или оставьте остановленным."},
     "n.stop_recovery": {
         "en": "playbook %s: step %s «%s» (%s) %s — recovery %s runs now; you are told when it is done.",
         "ru": "плейбук %s: шаг %s «%s» (%s) %s — сейчас идёт восстановление %s; когда закончится, вам скажут."},
     "n.stop": {
-        "en": "playbook %s stopped at step %s «%s» (%s): %s. What next? Edit the plan and /playbook agree %s again, or leave it "
-              "stopped.",
-        "ru": "плейбук %s остановлен на шаге %s «%s» (%s): %s. Что дальше? Поправьте план и снова /playbook agree %s, или "
-              "оставьте остановленным."},
+        "en": "playbook %s stopped at step %s «%s» (%s): %s. What next? Edit the plan and agree it again (aipb playbook ask %s; "
+              "the terminal, if the chat is unavailable: /playbook agree %s), or leave it stopped.",
+        "ru": "плейбук %s остановлен на шаге %s «%s» (%s): %s. Что дальше? Поправьте план и снова согласуйте (aipb playbook ask %s; "
+              "в терминале, если чат недоступен: /playbook agree %s), или оставьте остановленным."},
     "n.done": {"en": "playbook %s is done: %s", "ru": "плейбук %s выполнен: %s"},
     "n.taken": {
         "en": "playbook %s: step %s «%s» was taken over by %s (%s). Stop at once — it is not yours any more.",

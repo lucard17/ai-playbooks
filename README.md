@@ -99,7 +99,8 @@ Example: `aipb playbook case work-plans/move/runs/20261215-1000_move-app --conce
 `aipb playbook set-value <name> NAME=value` changes a value of a case in place, without a merge request, and prints the old and new value and the steps whose text changes; the steps that do not use it keep their marks.
 The concept may bound a value with a header line `Bounds: NAME in (a, b)`; when `Approvers: ${APPROVER}` names a placeholder, the concept must bound it, so the approver comes from a set the reviewed concept permits.
 The changed values are agreed by the approvers that stood before the change, and a step that is started and not done and uses the changed value must be stopped first.
-The person agrees in the terminal by typing `/playbook agree <name>` — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
+The person agrees on the card that `aipb playbook ask <name>` orders in the case's thread in the chat.
+The terminal is the fallback for an emergency, when the chat is unavailable: typing `/playbook agree <name>` — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
 A playbook shared to the Mattermost plugin (`aipb playbook share`) is agreed differently: `aipb playbook ask <name>` orders a card of ai-most's edge in the plan's thread, the person presses ✅ on it (laptop or phone), and the plugin checks that press on the server; the terminal does not agree a shared playbook.
 The server's admin may also set the plugin setting `Confirmers` (logins, comma-separated): then a press agrees only if the person is on that list **and** on the playbook's `Approvers:` line (when the playbook has no `Approvers:` line, the owner of the name), so a bot that writes an `Approvers:` line cannot widen the circle; empty means no limit of the server's own.
 A login the server does not know refuses every agreement until it is corrected.

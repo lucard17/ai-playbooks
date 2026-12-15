@@ -245,6 +245,8 @@ class Cli(PlanWorld):
         rc, out, _ = pb("check", "delivery")
         self.assertEqual(rc, 0)
         self.assertIn("/playbook agree delivery", out)
+        self.assertIn("aipb playbook ask delivery", out)
+        self.assertLess(out.index("aipb playbook ask delivery"), out.index("/playbook agree delivery"))  # the card first, the terminal last
         self.assertEqual(pb("new", "../evil")[0], 2)
 
     def test_start_refused_until_agreed(self):

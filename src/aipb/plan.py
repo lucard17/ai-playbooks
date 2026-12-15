@@ -32,8 +32,9 @@
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
   aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the plan's thread
 
-The person agrees in the terminal by typing `/playbook agree <name>` and gives the "ok" of a person's step by
-`/playbook agree <name> <n>` (applied by the plugin's prompt hook from the person's own prompt). No command here writes
+The person agrees on the chat card (`aipb playbook ask <name>`, in the case's thread) and gives the "ok" of a person's step the same way
+(`aipb playbook ask <name> <n>`). Only when the chat is unavailable: `/playbook agree <name>` and `/playbook agree <name> <n>`
+typed in the terminal (applied by the plugin's prompt hook from the person's own prompt). No command here writes
 an agreement — the one exception is `new --case` inside a standing agreement (`/playbook autorun <concept> [off]`, the
 person's own verb, never a command). Inside a case the file names (`plan.md`, the ```plan fence) are the format's own and
 do not change.
@@ -444,8 +445,8 @@ def _matched(cfg: dict, s: dict) -> str:
 def _actor_check(cfg: dict, s: dict) -> Optional[str]:
     names = plan_format.performers(s["who"])
     if s["who"] in people(cfg) or (len(names) == 1 and names[0] in people(cfg)):
-        return "step %s is %s's (a person's step — the person gives the ok: /playbook agree <plan> %s)" % (
-            s["num"], s["who"], s["num"])
+        return "step %s is %s's (a person's step — the person gives the ok: aipb playbook ask <plan> %s, or /playbook agree <plan> %s if the chat is unavailable)" % (
+            s["num"], s["who"], s["num"], s["num"])
     name, role, _ = caller()
     if not name:
         return "call it from a named Claude Code session"
@@ -544,8 +545,8 @@ def _start(cfg: dict, name: str, n: str) -> int:
         return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
     if s.get("confirm") == "yes" and not (go_given(name, s["num"], sha) or group_go(plan, name, s, sha)):
         if not ask_go(cfg, name, plan, s, sha):
-            return _fail("step %s needs the person's go at its start — the person: /playbook agree %s %s (or the chat button)"
-                         % (s["num"], name, s["num"]))
+            return _fail("step %s needs the person's go at its start — the person: the chat button (aipb playbook ask %s %s), or /playbook agree %s %s if the chat is unavailable"
+                         % (s["num"], name, s["num"], name, s["num"]))
     _set_mode(cfg, plan, s)
     _record(name, "start", s, sha)
     if s.get("require"):
@@ -704,7 +705,7 @@ def take(cfg: dict, name: str, n: str, why: str) -> int:
             return _fail("step %s is already yours" % s["num"])
         if s.get("confirm") == "yes" and st["marks"][s["num"]] == "run" and not ask_go(cfg, name, plan, s, sha):
             return _fail("step %s is a Confirm step: the person's go is needed again for the new holder — the person: "
-                         "/playbook agree %s %s (or the chat button)" % (s["num"], name, s["num"]))
+                         "the chat button (aipb playbook ask %s %s), or /playbook agree %s %s if the chat is unavailable" % (s["num"], name, s["num"], name, s["num"]))
         _record(name, "take", s, sha, why=why.strip(), **{"from": h.get("as") or h.get("by") or ""})
     print("aipb playbook: step %s is now yours (from %s). The previous holder must stop at once; check what was already done "
           "(require / ensure) before you repeat anything." % (s["num"], h.get("as") or "?"))
@@ -874,8 +875,8 @@ def _new_autorun(name: str, case: str, as_json: bool) -> int:
         print("aipb playbook: %s agreed by autorun (standing agreement of %s @%s), started by %s — its first steps are "
               "announced to their actors" % (name, res["standing_by"], res["standing"], res["caller"]))
     elif res["outcome"] == "draft":
-        print("aipb playbook: %s created as a draft — %s\naipb playbook: the person agrees it as any run: /playbook agree %s"
-              % (name, res["reason"], name), file=sys.stderr)
+        print("aipb playbook: %s created as a draft — %s\naipb playbook: the person agrees it as any run: aipb playbook ask %s (chat unavailable: /playbook agree %s)"
+              % (name, res["reason"], name, name), file=sys.stderr)
     else:
         print("aipb playbook: refused — %s" % res["reason"], file=sys.stderr)
     return code
@@ -985,7 +986,7 @@ def _main(argv: list, cfg: dict) -> int:
                   "a card ends before its first reminder is due" % (plan_cards.card_timeout(cfg), plan_cards.remind_after(cfg)),
                   file=sys.stderr)
         if not out:
-            print("aipb playbook: %s can be agreed — the person: /playbook agree %s (or aipb playbook ask %s)"
+            print("aipb playbook: %s can be agreed — the person: aipb playbook ask %s (chat unavailable: /playbook agree %s)"
                   % (rest[0], rest[0], rest[0]))
         return 1 if out else 0
     if cmd == "set-value" and len(rest) >= 2 and all(re.match(r"^[A-Z][A-Z0-9_]*=", a) for a in rest[1:]):
@@ -1475,7 +1476,7 @@ def ask(cfg: dict, name: str) -> int:
     if plan_share.is_shared(name):
         return plan_share.ask(cfg, name)
     if not chat_bridge(cfg):
-        return _fail("no bridge: the person agrees in the terminal — /playbook agree %s" % name)
+        return _fail("no bridge: the person agrees in the terminal (the chat is unavailable) — /playbook agree %s" % name)
     out = problems(cfg, name)
     if out:
         return _fail("cannot be agreed yet:\n- " + "\n- ".join(out))
@@ -1552,7 +1553,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     press itself: 0 — yes, 1 — no, 2 — no answer in time (nothing is then marked)."""
     import json
     if not chat_bridge(cfg):
-        return _fail("no bridge: the person answers in the terminal — /playbook agree %s %s" % (name, n))
+        return _fail("no bridge: the person answers in the terminal (the chat is unavailable) — /playbook agree %s %s" % (name, n))
     try:
         text, plan, sha, st = load(name)
     except ValueError as e:

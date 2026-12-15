@@ -356,7 +356,7 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             print("aipb playbook: %s: the values are as agreed again — nothing to agree" % name)
         return 0
     cand = P.approvers(cfg, dict(plan, approvers=prior_approvers(name, st, plan) or [])) if st["agreed"] else []
-    print("aipb playbook: %s: the values are not agreed yet — %s: /playbook agree %s (or aipb playbook ask %s); marks of the "
+    print("aipb playbook: %s: the values are not agreed yet — %s: aipb playbook ask %s (chat unavailable: /playbook agree %s); marks of the "
           "steps that do not use them stay" % (name, ("the approver (%s) agrees" % ", ".join(cand)) if cand
                                                  else "the person agrees", name, name))
     return 0
