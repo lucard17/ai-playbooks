@@ -24,9 +24,9 @@
   "why": "done without a proof"
  },
  {
-  "file": "src/aipb/plan.py",
-  "old": "        plan, sha, st, s = _guard(cfg, name, n, (\"run\",), True)\n    except ValueError as e:\n        return _fail(str(e))\n    _record(name, \"done\"",
-  "new": "        plan, sha, st, s = _guard(cfg, name, n, (\"wait\", \"run\"), True)\n    except ValueError as e:\n        return _fail(str(e))\n    _record(name, \"done\"",
+  "file": "src/aipb/plan_guard.py",
+  "old": "        return (allowed(\"wait\") if person else (allowed(\"run\") or holder()))",
+  "new": "        return (allowed(\"wait\") if person else (allowed(\"wait\", \"run\") or holder()))",
   "why": "done without a start"
  },
  {
@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "            if p is None or p.returncode != 0:\n                return False\n            who, why = agreer(cfg, plan, by or \"\", \"chat\")",
-  "new": "            if False:\n                return False\n            who, why = agreer(cfg, plan, by or \"\", \"chat\")",
+  "old": "            if p is None or p.returncode != 0:\n                return False\n            record = bridge.confirm_record(p)",
+  "new": "            if False:\n                return False\n            record = bridge.confirm_record(p)",
   "why": "a declined go counts"
  },
  {
@@ -79,8 +79,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "            _log(\"%s step %s go by %s via %s\" % (name, s[\"num\"], by, via))\n            _after_mark(cfg, name)",
-  "new": "            _log(\"%s step %s go by %s via %s\" % (name, s[\"num\"], by, via))",
+  "old": "(%s may start it now)\" % (s[\"num\"], name, s[\"who\"]), True",
+  "new": "(%s may start it now)\" % (s[\"num\"], name, s[\"who\"]), False",
   "why": "no handover after the go"
  },
  {
@@ -97,8 +97,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if s.get(\"kind\") == \"if\":\n        return _fail(\"%s is a condition",
-  "new": "    if False:\n        return _fail(\"%s is a condition",
+  "old": "if why and ev == \"start\" and s.get(\"kind\") == \"if\"",
+  "new": "if False and ev == \"start\" and s.get(\"kind\") == \"if\"",
   "why": "a condition can be started as a step"
  },
  {
@@ -151,8 +151,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "person_ok(cfg, name, str(s[\"num\"]), \"chat\", by)",
-  "new": "person_ok(cfg, name, str(s[\"num\"]), \"terminal\", by)",
+  "old": "person_ok(cfg, name, str(s[\"num\"]), \"chat\", by, record)",
+  "new": "person_ok(cfg, name, str(s[\"num\"]), \"terminal\", by, record)",
   "why": "a chat ok is recorded as a terminal one"
  },
  {
@@ -193,8 +193,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "            and _matched(cfg, s) != h.get(\"as\"):\n        raise ValueError(\"step %s is now %s's\"",
-  "new": "            and False:\n        raise ValueError(\"step %s is now %s's\"",
+  "old": "        raise ValueError(\"step %s is now %s's\" % (s[\"num\"], h.get(\"as\")))",
+  "new": "        pass",
   "why": "the previous holder still marks"
  },
  {

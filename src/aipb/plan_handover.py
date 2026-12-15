@@ -100,7 +100,13 @@ def ensure_thread(cfg: dict, name: str) -> str:
     # the form ai-most accepts: the first line short, the goal a field, every step its own list item, nothing over a paragraph
     head = tr(cfg, "thread.head", name, plan_cards.say(p["title"], 90), plan.origin(st, cfg), plan_cards.say(p["goal"], 300), "\n".join(
         step_line(s) for s in p["steps"]))
-    out = bridge.post(cfg, head, new_thread=True)
+    ch = bridge.channel_name(p.get("channel"))
+    allowed = plan_format.allowed_channels(plan.channels(cfg))
+    if ch and allowed and ch not in allowed:  # `check` refuses it, but a thread may be opened without `check`: the default stands
+        print("aipb playbook: %s: Channel: %s is not in playbook.channels — the thread opens in the default channel" % (name, ch),
+              file=sys.stderr)
+        ch = ""
+    out = bridge.post(cfg, head, new_thread=True, channel=ch)
     if out is None:
         return ""
     ids = re.findall(r"\b[a-z0-9]{26}\b", out.stdout or "")
@@ -164,7 +170,7 @@ def notify(cfg: dict, name: str) -> list:
         n = s["num"]
         if s.get("kind") == "if":
             if s["who"] in people:
-                msg = tr(cfg, "n.cond_person", name, n, s["done"], name, n, name, n)
+                msg = tr(cfg, "n.cond_person", name, n, s["done"], name, n, name, n, name, n)
                 once("person", n, person(msg))
             else:
                 msg = tr(cfg, "n.cond_actor", name, n, s["done"], name, n)
@@ -186,7 +192,7 @@ def notify(cfg: dict, name: str) -> list:
     for s in p["steps"]:
         n = s["num"]
         if s.get("kind") == "recovery" and st["marks"][n] == "done":  # rolled back by a recovery step
-            msg = tr(cfg, "n.recovered", name, n, st["why"][n], name)
+            msg = tr(cfg, "n.recovered", name, n, st["why"][n], name, name)
             if curator:
                 once("recovered", n, lambda: to_actor(cfg, curator, "[curator] " + msg))
             else:
@@ -201,7 +207,7 @@ def notify(cfg: dict, name: str) -> list:
                 once("stop", n, person(msg))
             continue
         if st["marks"][n] == "stop":
-            msg = tr(cfg, "n.stop", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], st["why"][n], name)
+            msg = tr(cfg, "n.stop", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], st["why"][n], name, name)
             if curator:  # the curator looks into it and brings the person the options
                 once("stop", n, lambda: to_actor(cfg, curator, "[curator] " + msg + " Find the cause in the journal "
                                                  "(aipb playbook show %s) and bring the person the options with buttons."

@@ -754,7 +754,7 @@ def evaluate(cfg: dict, name: str, case: str, who: Tuple[str, str, str]) -> dict
         return no("the run does not parse: " + "; ".join(perr))
     plan["source_problems"] = bproblems
     words = (cfg.get("playbook") or {}).get("check_words") or []
-    cprob = plan_format.check(plan, plan_cli.known_actors(cfg), plan_cli.people(cfg), words)
+    cprob = plan_format.check(plan, plan_cli.known_actors(cfg), plan_cli.people(cfg), words, plan_cli.channels(cfg))
     if cprob:
         return no("the run does not pass check: " + "; ".join(cprob[:3]))
     sk = skeleton_problems(spliced, plan)

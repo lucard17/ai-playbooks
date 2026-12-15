@@ -1,6 +1,6 @@
 ---
 name: playbook
-description: Work by an agreed playbook — draft a playbook of an important, easily checked piece of work across sessions (steps, who, done when, if not), get the person's one agreement, then do your steps without asking, with a proof for each, and the tool hands the work over. Use on "playbook", "agreed plan", "/playbook", when the tool tells you "playbook X, step N is yours", or before multi-session work where every step's success can be checked. Also the person's `/playbook agree …` and `/playbook autorun …`: the hook has already applied it — relay its line.
+description: Work by an agreed playbook — draft a playbook of an important, easily checked piece of work across sessions (steps, who, done when, if not), get the person's one agreement, then do your steps without asking, with a proof for each, and the tool hands the work over. Use on "playbook", "agreed plan", "/playbook", when the tool tells you "playbook X, step N is yours", or before multi-session work where every step's success can be checked. Also the person's terminal fallback `/playbook agree …` and `/playbook autorun …`: the hook has already applied it — relay its line.
 argument-hint: "[agree <playbook> [<step>|<if> yes|no] | autorun <concept> [off] | free]"
 ---
 
@@ -19,7 +19,8 @@ about the mode is stored: it lives in this conversation only.
 - Done with the playbook, or `/playbook free`: back to ordinary confirmations for everything.
 
 ## The person's command (relay, do nothing else)
-`/playbook agree <playbook>` is applied by the plugin's
+The ordinary way a person agrees is the card in the chat (`aipb playbook ask <playbook>`, below). The terminal is the
+fallback for an emergency, only when the chat is unavailable: `/playbook agree <playbook>` is applied by the plugin's
 `UserPromptSubmit` hook, from the person's own prompt: its result is in this turn's context as a line starting with
 `⚙️ /playbook agree:`. **Relay that line in one or two lines and do nothing else** —
 do not call tools, do not start steps yourself: the tool tells the next actor (you too, if the step is yours). No such
@@ -34,13 +35,14 @@ agrees once that a concept — with its scripts — may start runs without them,
    `After` (what it waits for), **a checkable "Done when"** (a number, a link, a `command`, CI green, merged, returns
    200) and `If not` (`fix <N>`, `rollback`, `stop`). Work whose steps cannot be checked is not for a playbook.
 2. `aipb playbook check <name>` until it is clean.
-3. Ask the person to agree: show it (`aipb playbook show <name>`) and say "type `/playbook agree <name>`", or
-   `aipb playbook ask <name>` (the chat button, with ai-most installed). Do not agree for the person — there is no such command (the one exception is a run inside a standing agreement, below).
-4. A person's step is the person's to mark: they type `/playbook agree <name> <step>` where the playbook's journal
-   lives, or the waiting session runs `aipb playbook ask <name> <step>` — the person answers with a chat button and the
+3. Ask the person to agree: show it (`aipb playbook show <name>`) and run
+   `aipb playbook ask <name>` — the card in the case's thread in the chat (with ai-most installed) is the way. Only when the chat is
+   unavailable, tell the person to type `/playbook agree <name>` in the terminal. Do not agree for the person — there is no such command (the one exception is a run inside a standing agreement, below).
+4. A person's step is the person's to mark: the waiting session runs `aipb playbook ask <name> <step>` — the person answers with a chat button and the
    answer is written into the playbook's own journal (this is how a playbook running on another machine gets its
-   person's marks). The card's yes is "Done", its no is "Cannot": a "Cannot" of the step's person fails the step and its `If not` runs; an expired ask marks nothing.
+   person's marks); only when the chat is unavailable, they type `/playbook agree <name> <step>` where the playbook's journal lives. The card's yes is "Done", its no is "Cannot": a "Cannot" of the step's person fails the step and its `If not` runs; an expired ask marks nothing.
    Who may agree to the playbook: its `Approvers: <login>, <login>` header line (default: `playbook.people`); the press of any one of them agrees, anyone else's agrees nothing. An unanswered card is reminded in the plan's thread once an hour by `aipb playbook watch`.
+   Where the plan's thread opens: its `Channel: <channel>` header line (letters, digits, `-`, `_`, optional `~`; with `playbook.channels` set, only a listed one), else `playbook.channel`, else the bot's direct message. The line is part of the agreed text; `Channel: ${CHANNEL}` works in a concept without an `autorun:` block; with the block write the channel out (a value may stand only in `do`, `ensure`, `require`).
 
 ## Blocks, conditions, loops, recovery (the second format)
 For work that does not fit a table row write the playbook as blocks: a `## Proposal` (**Why.** **What changes.** **What
@@ -102,8 +104,8 @@ marks it; if the holder is gone another listed performer runs `aipb playbook tak
 was already done before repeating anything; a Confirm step asks the person's go again).
 
 A condition: its actor checks it and answers once — `aipb playbook decide <playbook> <if> yes|no --proof "<…>"`; a
-person's condition — the person types `/playbook agree <playbook> <if> yes|no`, or the waiting session runs
-`aipb playbook ask <playbook> <if>` and the person presses ✅/❌ (no press decides `no`; no answer marks nothing). The
+person's condition — the waiting session runs
+`aipb playbook ask <playbook> <if>` and the person presses ✅/❌ (no press decides `no`; no answer marks nothing); with the chat unavailable the person types `/playbook agree <playbook> <if> yes|no`. The
 branch not taken is skipped.
 
 ## A concept the person agreed to once (autorun)
@@ -150,7 +152,7 @@ notice — bring it to the person. A stop: find the cause (`aipb playbook show`,
 the person the options with AskUserQuestion — "edit it and agree again" (draft the edit yourself) or "leave it stopped".
 Keep one status post in its thread, edited in place. You cannot agree, start or mark steps — the tool refuses.
 
-A step marked `Confirm`: `aipb playbook start` asks the person for the go first; without the bridge the person types
-`/playbook agree <playbook> <n>`.
+A step marked `Confirm`: `aipb playbook start` asks the person for the go first; the person answers its chat button; without the bridge (chat unavailable)
+the person types `/playbook agree <playbook> <n>`.
 
 An edit of `plan.md` after the agreement withdraws it: every start is refused until the person agrees again.

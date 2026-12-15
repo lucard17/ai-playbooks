@@ -25,7 +25,7 @@ Goal: <one sentence: what is true when the plan is done>
 ```
 
 - `#` — a step number, unique; `After` — numbers of steps that must be done first (empty — none); the order is the graph of `After`, steps without a path between them may run in parallel.
-- Optional header lines (part of the agreed content): `Curator: <session>` — the plan's curator; `Actors: <name>=cli|chat|auto, …` — the inbox mode of an actor while its step runs (the ai-most bridge).
+- Optional header lines (part of the agreed content): `Curator: <session>` — the plan's curator; `Channel: <channel>` — the chat channel where the plan's thread opens; `Actors: <name>=cli|chat|auto, …` — the inbox mode of an actor while its step runs (the ai-most bridge).
 - Optional columns after the six, in any order: `Within` (`30m`, `2h`, `1d` — how long the step may run; default `playbook.step_within`, 4h) and `Confirm` (`yes` — the step needs the person's go at its start).
 - `If not` — `fix <N>` (the actor fixes and checks again, at most N rounds, then stop), `rollback` (the actor undoes this step, then stop), `stop`; optional text after `:`.
 - Text before the table other than the title and `Goal:` is free (notes); it is part of the agreed content.
@@ -143,7 +143,7 @@ Agreement is possible only for a plan that passes `check`.
 NEW
 
 ### Requirement: Only the person agrees, to exact content
-A plan SHALL become agreed only by the person: in the terminal by typing `/playbook agree <name>` applied by the `UserPromptSubmit` hook from the person's own prompt — a prompt that starts with the command; a message of another session is never a command; or in the chat by the bridge's owner confirmation (`aipb playbook ask <name>` → `aimost confirm`, when the bridge is installed).
+A plan SHALL become agreed only by the person: ordinarily in the chat by the bridge's owner confirmation (`aipb playbook ask <name>` → `aimost confirm`, the card in the case's thread, when the bridge is installed); as the fallback for an emergency, when the chat is unavailable, in the terminal by typing `/playbook agree <name>` applied by the `UserPromptSubmit` hook from the person's own prompt — a prompt that starts with the command; a message of another session is never a command.
 `/plan` is Claude Code's own command, which is why the person's command is a subcommand of `/playbook`.
 The agreement records the **digest of the content**, who, how (`terminal` | `chat`) and when, into the journal.
 The digest is the sha256 of `plan.md`; for a concept + values pair it is the sha256 of `concept\t<path>\t<sha256>\nvalues\t<path>\t<sha256>\n` (fixed order, with the paths), plus one `include\t<path>\t<sha256>\n` entry for each file the concept includes, after those, in the order the directives appear — a concept without includes digests exactly as it did before includes existed.
@@ -194,7 +194,7 @@ NEW
 ### Requirement: The tool hands the work over
 When a step becomes ✅, the tool SHALL wake every actor whose step now has all its `After` done, with "playbook <name>, step <n> «<step>» is yours — `aipb playbook start <name> <n>`": into the actor's ai-most inbox, which wakes it (a step of several performers goes to the live ones, else the first listed).
 A person's step and every ⛔ go to the person: the playbook's thread, else a direct message, else the inbox of the session where the plan was agreed.
-A person's step is marked by the person, the same way as an agreement — in the terminal (`/playbook agree <name> <step>` typed there, with the person's words as the proof) or in the chat (`aipb playbook ask <name> <step>` raised by the waiting session → `aimost confirm`; the proof is `chat: ok from <person>`).
+A person's step is marked by the person, the same way as an agreement — ordinarily in the chat (`aipb playbook ask <name> <step>` raised by the waiting session → `aimost confirm`; the proof is `chat: ok from <person>`), as the fallback when the chat is unavailable in the terminal (`/playbook agree <name> <step>` typed there, with the person's words as the proof).
 The waiting call writes the mark into the journal the plan has, so a plan running on a machine where the person has no session is marked on the machine its journal lives on; the bridge itself writes into no plan store.
 A press of no marks nothing (the step stays ⏳ until the person is ready), and so does an answer that did not come before the timeout; if the plan was edited while the person was asked, nothing is written.
 A session cannot mark a person's step on its own.
@@ -248,13 +248,13 @@ NEW. Test: `tests/test_plan_blocks_run.py` (Run.test_an_edit_reagreed_resumes_wh
 NEW. Test: `tests/test_plan_blocks_run.py` (Run.test_an_edit_reagreed_resets_the_edited_step)
 
 ### Requirement: A Confirm step asks for the go at its start
-A step with `Confirm` = `yes` SHALL start only after the person's go for this run: given in the terminal (`/playbook agree <name> <n>` on a session's step) or asked by `start` itself as a card in the plan's chat thread, addressed to the plan's approvers and counted only when one of them presses it (a press of anyone else is not the go and a fresh card goes up); without it `start` is refused with how to give it.
+A step with `Confirm` = `yes` SHALL start only after the person's go for this run: asked by `start` itself as a card in the plan's chat thread, addressed to the plan's approvers and counted only when one of them presses it (a press of anyone else is not the go and a fresh card goes up), or, as the fallback when the chat is unavailable, given in the terminal (`/playbook agree <name> <n>` on a session's step); without it `start` is refused with how to give it.
 One go — one run: after a `fail` round the next start needs a new go.
 A go belongs to the exact digest it was given for: after an edit and a fresh agreement a Confirm step needs a new go, even when its own text did not change.
 
 #### Scenario: a rollout step
 - **WHEN** devops runs `aipb playbook start delivery 3` (Confirm yes) and the person has not given the go
-- **THEN** code 1 "step 3 needs the person's go at its start — the person: /playbook agree delivery 3", or with the bridge the button is posted and the step starts on ✅
+- **THEN** code 1 "step 3 needs the person's go at its start — the person: the chat button (aipb playbook ask delivery 3), or /playbook agree delivery 3 if the chat is unavailable", or with the bridge the button is posted and the step starts on ✅
 NEW
 
 ### Requirement: The plan has a thread, a curator and the actors' modes
@@ -267,6 +267,28 @@ The curator neither agrees, nor starts or marks steps.
 - **WHEN** a curated plan's step 1 is done with proof `ci/7`
 - **THEN** the curator gets "plan delivery: step 1 done by builder: ci/7"
 NEW
+
+### Requirement: A plan chooses the channel of its thread
+A plan MAY carry a header line `Channel: <channel>` (a channel name, letters, digits, `-` and `_`, optionally after `~`, in any case); the line is part of the agreed content, so a change of it withdraws the agreement.
+A new thread of the plan SHALL open in that channel; without the line it opens in `playbook.channel`, and with neither in the bot's direct message with the person.
+A channel that refuses the thread SHALL not lose it: the thread opens in the direct message, as for `playbook.channel`.
+A thread bound with `aipb playbook thread` SHALL win over any channel (no thread is created).
+`check` SHALL refuse a value that is not a channel name and, when the configuration lists `playbook.channels`, a channel outside the list (naming the allowed ones); with no list only the form is checked.
+`Channel: ${NAME}` in a concept without an `autorun:` block takes its value like any placeholder; in a concept with the block it is refused (a value may stand only in `do`, `ensure` and `require`).
+`show` prints the channel, normalised.
+Changing `Channel:` after the thread was opened SHALL not move the thread.
+When a thread is opened with a channel outside `playbook.channels`, the default channel SHALL be used instead, with one line on stderr.
+A `playbook.channels` that is not a list of channel names SHALL be a `check` error.
+
+#### Scenario: the plan names a channel
+- **WHEN** a plan with `Channel: ~Deploy` is agreed and `playbook.channel` is `playbooks`
+- **THEN** its thread opens in `deploy`, and a plan without the line opens in `playbooks`
+
+#### Scenario: a channel outside the list
+- **WHEN** `playbook.channels` is `["ops", "deploy"]` and the plan says `Channel: other`
+- **THEN** `check` fails with "Channel: other is not in playbook.channels — the allowed ones: deploy, ops"
+
+Test: `tests/test_plan_channel.py`, `tests/test_vectors.py` (PlanParse)
 
 ### Requirement: A step that runs too long is noticed
 `aipb playbook watch` (one pass, for a timer) SHALL tell, once per run of a step, the curator — else the person — about every ▶ step running longer than its `Within` (else `playbook.step_within`).

@@ -19,8 +19,8 @@ type Step map[string]any
 
 // Plan is a parsed plan text.
 type Plan struct {
-	Title, Goal, Curator string
-	Approvers            []string
+	Title, Goal, Curator, Channel string
+	Approvers                     []string
 	// Go and Lock are the headers `Go:` and `Lock:` as written ("" when the plan has none); GoOf reads the default.
 	Go, Lock string
 	// Night is the header `Night:` as written (`go` lets the go card of a request inside the quiet hours be ordered at once); "" when none.
@@ -55,6 +55,9 @@ func (p *Plan) Canon() map[string]any {
 	}
 	if p.Night != "" {
 		out["night"] = p.Night
+	}
+	if p.Channel != "" { // absent when the plan names none, as in the tool
+		out["channel"] = p.Channel
 	}
 	if p.Blocks {
 		nr := make([]any, len(p.Noreturn))
@@ -103,6 +106,7 @@ var (
 	reGoHead    = regexp.MustCompile(`^Go:\s*(.+?)\s*$`)
 	reLockHead  = regexp.MustCompile(`^Lock:\s*(.+?)\s*$`)
 	reNightHead = regexp.MustCompile(`^Night:\s*(.+?)\s*$`)
+	reChannel   = regexp.MustCompile(`^Channel:[ \t]*(\S.*?)\s*$`)
 	reTitle     = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
 	reGoal      = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
 	reApprover  = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
@@ -185,6 +189,9 @@ func ParsePlan(text string) (*Plan, []string) {
 		}
 		if m := reCurator.FindStringSubmatch(l); m != nil && p.Curator == "" {
 			p.Curator = m[1]
+		}
+		if m := reChannel.FindStringSubmatch(l); m != nil && p.Channel == "" {
+			p.Channel = m[1]
 		}
 		if m := reTitle.FindStringSubmatch(l); m != nil && p.Title == "" {
 			p.Title = m[1]
