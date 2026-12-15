@@ -81,6 +81,11 @@ type Run struct {
 	QueuedAt    int64             `json:"queued_at,omitempty"`
 	Thread      string            `json:"thread,omitempty"`
 	Channel     string            `json:"channel,omitempty"`
+	// StoodAt is when the run began to stand (0: it does not), StoodTotal the seconds it has stood in all (design.md, Decision 25), and
+	// StandCard the card that asks the people who decide what to do (Decision 24: run now, a new window or stop).
+	StoodAt    int64  `json:"stood_at,omitempty"`
+	StoodTotal int64  `json:"stood_total,omitempty"`
+	StandCard  string `json:"stand_card,omitempty"`
 }
 
 // The states a rule puts a `plugin` run in (design.md, "The runs of a plan"); `finished` and `stopped` come from the fold.
@@ -482,6 +487,9 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 		d.Steps = append(d.Steps, st)
 	}
 	d.State = "running"
+	if r.Phase == PhaseStood { // a mark returns it to running (design.md, Decision 25)
+		d.State = PhaseStood
+	}
 	if notStarted(r.Phase) { // a run that has not begun is what its rule put it in: the fold of its marks says nothing yet
 		d.State = r.Phase
 	}
@@ -513,7 +521,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 			break
 		}
 	}
-	if cur == nil && d.State == "running" && !notStarted(r.Phase) {
+	if cur == nil && (d.State == "running" || d.State == PhaseStood) && !notStarted(r.Phase) {
 		for _, s := range steps {
 			if f.Marks[StepNum(s)] == "wait" && ready(s) {
 				cur = s

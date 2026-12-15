@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -209,6 +210,7 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, playbook string) {
 		p.withQueue(&v)
 		out = append(out, v)
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].State == PhaseStood && out[j].State != PhaseStood }) // the list shows the runs that stand first
 	writeJSON(w, http.StatusOK, out)
 }
 

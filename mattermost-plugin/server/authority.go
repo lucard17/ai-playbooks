@@ -315,6 +315,8 @@ type markCtx struct {
 	// byStanding: the run's version is a concept with an `autorun:` block, whose agreement is the standing agreement (design.md, Decision 30);
 	// standingOK is whether it is current, read in the step that writes.
 	byStanding, standingOK bool
+	// where is the step's window at this moment: `before`, `after` or `open` (design.md, Decision 24); a start outside it is refused
+	where string
 }
 
 func (c *markCtx) refuseLate(code int, reason, format string, a ...any) *markRefusal {
@@ -358,6 +360,13 @@ func goGiven(steps []Step, evs []RunEvent, digest string, s Step) bool {
 	return given
 }
 
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
 func (c *markCtx) stateWord(f Fold, num string) string {
 	return fmt.Sprintf("step %s is %s", num, f.Marks[num])
 }
@@ -397,6 +406,7 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 	if f.Status == "done" || f.Status == "stopped" {
 		return refuse(refuseMark(http.StatusConflict, "final", num, "the run is final (%s): it takes no more marks", f.Status))
 	}
+	c.where = windowOf(c.step, evs, run, int64(c.now))
 	if why := c.guard(f, evs); why != nil {
 		return refuse(why)
 	}
@@ -494,6 +504,10 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		}
 		if r := waits(); r != nil {
 			return r
+		}
+		if c.where == "before" || c.where == "after" { // the rule the local tool applies too (plan_format.window_state)
+			return bad("window", "step %s cannot be started %s its window (not-before %s, not-after %s); after its window a person decides on the card of the run",
+				num, c.where, orDash(asString(s["not_before"])), orDash(asString(s["not_after"])))
 		}
 		if confirm == "yes" && !goGiven(c.steps, evs, c.digest, s) {
 			return bad("go", "step %s needs the person's go at its start", num)
@@ -595,6 +609,15 @@ var errUnreadablePlan = errors.New("the server cannot read the plan of this vers
 // runPlan reads the steps and the digest of the run's version. A store that fails is the store's error (a server error to the
 // client, which keeps its report); a plan that cannot be read is errUnreadablePlan.
 func (p *Plugin) runPlan(run Run) (steps []Step, digest string, err error) {
+	plan, digest, err := p.runPlanOf(run)
+	if err != nil {
+		return nil, "", err
+	}
+	return plan.Steps, digest, nil
+}
+
+// runPlanOf is the plan of the run's version, as the run reads it (the concept with the values of its request), and the version's digest.
+func (p *Plugin) runPlanOf(run Run) (*Plan, string, error) {
 	v, err := p.store.Version(run.Playbook, run.Version)
 	if err != nil {
 		return nil, "", err
@@ -613,13 +636,13 @@ func (p *Plugin) runPlan(run Run) (steps []Step, digest string, err error) {
 	if plan == nil {
 		return nil, "", errUnreadablePlan
 	}
-	if digest, err = p.VersionDigest(v); err != nil {
+	digest, err := p.VersionDigest(v)
+	if err != nil {
 		return nil, "", err
 	}
-	return plan.Steps, digest, nil
+	return plan, digest, nil
 }
 
-// planErr answers an error of runPlan.
 func planErr(w http.ResponseWriter, err error) {
 	if errors.Is(err, errUnreadablePlan) {
 		fail(w, http.StatusConflict, err.Error())
@@ -701,7 +724,7 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad body")
 		return
 	}
-	now := float64(time.Now().UnixMilli()) / 1000
+	now := float64(p.now().UnixMilli()) / 1000
 	if why := badMarkRequest(req, now); why != "" {
 		fail(w, http.StatusBadRequest, why)
 		return
@@ -789,6 +812,13 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		ctx.pressed = login
 	}
 	var got RunEvent
+	env, envErr := p.clockEnvOf(run) // what the clocks read, loaded before the run's lock is taken
+	if envErr != nil {
+		p.logf("run %s: its clocks are not looked at after this mark: %v", run.ID, envErr)
+	}
+	var readied []string
+	var stood *Notice
+	var closeStand string
 	_, wrote, err := p.store.Transit(id, "", int64(now), func(tc TransitCtx) (Transition, error) {
 		c := *ctx // the standing agreement is read in the step that writes, under the run's lock, with the events it judges
 		if standingOf != nil {
@@ -802,12 +832,38 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		if derr == nil && dec.Phase != "" {
 			next := tc.Run
 			next.Phase = dec.Phase
+			if tc.Run.Phase == PhaseStood { // any mark returns a run that stood to its state, and says how long it stood
+				secs := int64(now) - tc.Run.StoodAt
+				next.StoodTotal += secs
+				next.StoodAt, next.StandCard, closeStand = 0, "", tc.Run.StandCard
+				if env != nil {
+					tr.Events = append(tr.Events, env.stamp("unstood", "", strconv.FormatInt(secs, 10), "a mark returned the run to running"))
+				}
+			}
+			if env != nil { // the rows the steps need now, the steps that became ready, a window that has passed
+				rc := env.recon(next, append(append([]RunEvent(nil), tc.Events...), tr.Events...), tc.Clocks)
+				rc.reconcile()
+				tr.Events = append(tr.Events, rc.add...)
+				tr.Clocks, tr.Cancel = rc.clocks, rc.cancel
+				next, readied, stood = rc.run, rc.readied, rc.stood
+			}
 			tr.Next = &next
 		}
 		return tr, derr
 	})
 	if len(wrote) > 0 {
 		got = wrote[0]
+	}
+	if err == nil {
+		defer func() {
+			if closeStand != "" {
+				_ = p.orderer().Close(closeStand)
+			}
+			if after, e := p.store.Run(id); e == nil {
+				p.deliverNow(after, env.readyNotice(after, readied))
+				p.deliverNow(after, stood)
+			}
+		}()
 	}
 	if err == nil && run.Lock != "" {
 		defer p.afterMark(run.ID, run.Lock)
@@ -941,12 +997,15 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusServiceUnavailable, "the account could not be read")
 		return
 	}
-	now := float64(time.Now().UnixMilli()) / 1000
+	now := float64(p.now().UnixMilli()) / 1000
 	lock := ""
 	if plan, _ := ParsePlan(p.versionText(run)); plan != nil {
 		lock = plan.Lock // a plan that names a lock is adopted only while no other run holds it (design.md, Decision 17)
 	}
 	vi, _ := p.versionInfoOf(run.Playbook, run.Version)
+	env, _ := p.clockEnvOf(run) // a started step that is carried over has its clocks from the moment of the flip
+	var readied []string
+	var stood *Notice
 	decide := func(ctx TransitCtx) (Transition, error) {
 		run, evs := ctx.Run, ctx.Events
 		if run.Authority == AuthorityPlugin {
@@ -975,7 +1034,16 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 			Via: "api", SentBy: uid, Origin: OriginPlugin}
 		next := run
 		next.Authority, next.Phase, next.Lock = AuthorityPlugin, phaseOf(f), lock
-		return Transition{Events: []RunEvent{e}, Next: &next}, nil
+		tr := Transition{Events: []RunEvent{e}}
+		if env != nil {
+			rc := env.recon(next, append(append([]RunEvent(nil), evs...), e), ctx.Clocks)
+			rc.reconcile()
+			tr.Events = append(tr.Events, rc.add...)
+			tr.Clocks, tr.Cancel = rc.clocks, rc.cancel
+			next, readied, stood = rc.run, rc.readied, rc.stood
+		}
+		tr.Next = &next
+		return tr, nil
 	}
 	_, wrote, err := p.store.Transit(id, lock, int64(now), decide)
 	var dup MarkDup
@@ -988,6 +1056,10 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	got := wrote[0]
+	if after, e := p.store.Run(id); e == nil {
+		p.deliverNow(after, env.readyNotice(after, readied))
+		p.deliverNow(after, stood)
+	}
 	evs, _ := p.store.RunEvents(id)
 	m := markAnswer(id, got, p.foldOf(run, evs), false)
 	m["authority"] = AuthorityPlugin

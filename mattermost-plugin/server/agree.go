@@ -40,6 +40,10 @@ type settings struct {
 	PropsPrefix string
 	Confirmers  string // logins, comma-separated: the people whose press may agree on this server; empty — no limit
 	RunChannel  string // `<team>/<channel>`: where the threads of runs live (the go card, the mentions of the actors)
+	// the clocks (design.md, Decisions 22 to 25): Go durations ("90m"; a bare number is minutes), the tick in seconds, and the quiet hours
+	RemindEvery, GoWithin, ReadyWait string
+	TickSeconds                      string
+	QuietFrom, QuietTo, QuietZone    string
 }
 
 func (p *Plugin) settings() settings {

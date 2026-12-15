@@ -29,6 +29,7 @@ type fakeServer struct {
 	sent     []*model.Post                                                 // the posts the plugin made, in order
 	logs     []string                                                      // what it logged
 	slash    func(args *model.CommandArgs) (*model.CommandResponse, error) // the answer of the command API (nil: no answer)
+	failPost func(p *model.Post) bool                                      // a post this says true of is refused by the server (nil: none is)
 }
 
 func newFakeServer() *fakeServer {
@@ -100,6 +101,7 @@ func newPlugin(driver string) *Plugin {
 	return &Plugin{
 		MattermostPlugin: plugin.MattermostPlugin{API: fakeAPI{driver: &driver, srv: newFakeServer()}},
 		openStore:        func() (Store, error) { return NewMemoryStore(), nil },
+		schedule:         func(*Plugin) (closer, error) { return nil, nil }, // the tests tick by hand, on a clock of their own
 	}
 }
 
@@ -164,9 +166,13 @@ func (f fakeAPI) EnsureBotUser(b *model.Bot) (string, error) {
 }
 
 func (f fakeAPI) CreatePost(p *model.Post) (*model.Post, *model.AppError) {
+	if f.srv.failPost != nil && f.srv.failPost(p) {
+		return nil, model.NewAppError("CreatePost", "app.post.busy", nil, "", http.StatusInternalServerError)
+	}
 	f.srv.seq++
 	c := p.Clone()
 	c.Id = "post" + strconv.Itoa(f.srv.seq)
+	c.CreateAt = int64(f.srv.seq)
 	f.srv.posts[c.Id] = c
 	f.srv.sent = append(f.srv.sent, c)
 	return c, nil

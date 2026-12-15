@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/mattermost/mattermost/server/public/plugin"
 	"github.com/mattermost/mattermost/server/public/pluginapi"
@@ -30,6 +31,16 @@ type Plugin struct {
 
 	// openStore opens the storage at activation; nil means the SQL store on the plugin API's database handle.
 	openStore func() (Store, error)
+
+	// clock is the time of the plugin (nil: the server's); a test sets it. schedule starts the tick at activation (nil: the cluster
+	// helper of the plugin API runs it on one node at a time); a test puts its own, and stops it with the closer.
+	clock    func() time.Time
+	schedule func(p *Plugin) (closer, error)
+	ticker   closer
+
+	// the last look for runs that have no clocks (see sweepEvery)
+	sweepMu sync.Mutex
+	sweptAt int64
 }
 
 const pluginID = "ai-playbooks"
@@ -50,6 +61,14 @@ func (p *Plugin) OnActivate() error {
 	}
 	p.store = st
 	p.mux = p.routes()
+	return p.startClocks()
+}
+
+// OnDeactivate stops the tick.
+func (p *Plugin) OnDeactivate() error {
+	if p.ticker != nil {
+		return p.ticker.Close()
+	}
 	return nil
 }
 

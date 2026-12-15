@@ -24,7 +24,7 @@ func openPG(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, tb := range []string{"aipb_run_event", "aipb_run", "aipb_agreement", "aipb_standing", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
+	for _, tb := range []string{"aipb_clock", "aipb_tick", "aipb_run_event", "aipb_run", "aipb_agreement", "aipb_standing", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
 		if _, err := db.Exec("DROP TABLE IF EXISTS " + tb + " CASCADE"); err != nil {
 			t.Fatal(err)
 		}

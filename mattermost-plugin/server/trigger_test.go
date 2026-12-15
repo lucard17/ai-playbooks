@@ -919,7 +919,7 @@ func TestLockTheQueueRechecksTheAgreementAtTheStart(t *testing.T) {
 	if e.run(a).Phase != PhaseRunning || e.run(b).Phase != PhaseQueued {
 		t.Fatalf("%s %s", e.run(a).Phase, e.run(b).Phase)
 	}
-	e.sharePlain("Go: none\nLock: prod\nNight: x", "") // version 2: the agreement of version 1 ended with it, nobody agreed version 2
+	e.sharePlain("Go: none\nLock: prod\nNight: go", "") // version 2: the agreement of version 1 ended with it, nobody agreed version 2
 	// the lock is freed the way the first run's end frees it (its marks are refused now: its agreement ended)
 	if _, _, err := e.p.store.Transit(a, "prod", 1, func(ctx TransitCtx) (Transition, error) {
 		next := ctx.Run

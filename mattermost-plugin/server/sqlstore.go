@@ -402,13 +402,13 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 }
 
 const runColumns = "r.id, r.playbook, r.version, r.started_at, r.started_by, r.last_at, (SELECT COUNT(*) FROM aipb_run_event e WHERE e.run = r.id), r.authority, r.state, " +
-	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel"
+	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel, r.stood_at, r.stood_total, r.stand_card"
 
 func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
 	var r Run
 	var values string
 	err := sc.Scan(&r.ID, &r.Playbook, &r.Version, &r.StartedAt, &r.StartedBy, &r.LastAt, &r.Events, &r.Authority, &r.Phase,
-		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel)
+		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel, &r.StoodAt, &r.StoodTotal, &r.StandCard)
 	if err == nil && values != "" {
 		err = json.Unmarshal([]byte(values), &r.Values)
 	}
@@ -639,60 +639,77 @@ func (s *SQLStore) Transit(id, lock string, at int64, decide func(TransitCtx) (T
 		return Run{}, nil, err
 	}
 	defer tx.Rollback()
+	out, wrote, derr, err := transitIn(tx, id, lock, at, decide)
+	if err != nil {
+		return Run{}, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Run{}, nil, err
+	}
+	return out, wrote, derr
+}
+
+// transitIn is one decision of a run in an open step: it takes the run's lock (then the lock name's), reads the run with its events and its
+// neighbours, calls decide and writes what it gives. err is a failure of the store (the step is rolled back); derr is the decision's own
+// error, which the step still commits with the lines the decision wrote (the record of a refusal).
+func transitIn(tx *sql.Tx, id, lock string, at int64, decide func(TransitCtx) (Transition, error)) (out Run, wrote []RunEvent, derr, err error) {
 	// the order of the locks is always the run's, then the lock name's: two decisions never wait for each other
 	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_run:"+id); err != nil {
-		return Run{}, nil, err
+		return Run{}, nil, nil, err
 	}
 	if lock != "" {
 		if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_lock:"+lock); err != nil {
-			return Run{}, nil, err
+			return Run{}, nil, nil, err
 		}
 	}
 	run, err := scanRun(tx.QueryRow("SELECT "+runColumns+" FROM aipb_run r WHERE r.id = $1", id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return Run{}, nil, ErrNotFound
+		return Run{}, nil, nil, ErrNotFound
 	} else if err != nil {
-		return Run{}, nil, err
+		return Run{}, nil, nil, err
 	}
 	rows, err := tx.Query("SELECT "+runEventColumns+" FROM aipb_run_event WHERE run = $1 ORDER BY seq", id)
 	if err != nil {
-		return Run{}, nil, err
+		return Run{}, nil, nil, err
 	}
 	stored := []RunEvent{}
 	for rows.Next() {
 		e, err := scanRunEvent(rows)
 		if err != nil {
 			rows.Close()
-			return Run{}, nil, err
+			return Run{}, nil, nil, err
 		}
 		stored = append(stored, e)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return Run{}, nil, err
+		return Run{}, nil, nil, err
 	}
 	ags, err := agreementsOf(tx, run.Playbook)
 	if err != nil {
-		return Run{}, nil, err
+		return Run{}, nil, nil, err
 	}
 	standing, err := standingsOf(tx, run.Playbook)
 	if err != nil {
-		return Run{}, nil, err
+		return Run{}, nil, nil, err
 	}
 	ctx := TransitCtx{Run: run, Events: stored, Agreements: ags, Standings: standing}
+	if ctx.Clocks, err = clocksOf(tx, id); err != nil {
+		return Run{}, nil, nil, err
+	}
 	if lock != "" {
-		lrows, err := tx.Query("SELECT "+runColumns+" FROM aipb_run r WHERE r.lock_name = $1 AND r.id <> $2 AND r.authority = $3 AND r.state IN ($4, $5) ORDER BY r.queued_at, r.started_at, r.id",
-			lock, id, AuthorityPlugin, PhaseRunning, PhaseQueued)
+		lrows, err := tx.Query("SELECT "+runColumns+" FROM aipb_run r WHERE r.lock_name = $1 AND r.id <> $2 AND r.authority = $3 AND r.state IN ($4, $5, $6) ORDER BY r.queued_at, r.started_at, r.id",
+			lock, id, AuthorityPlugin, PhaseRunning, PhaseStood, PhaseQueued)
 		if err != nil {
-			return Run{}, nil, err
+			return Run{}, nil, nil, err
 		}
 		for lrows.Next() {
 			x, err := scanRun(lrows)
 			if err != nil {
 				lrows.Close()
-				return Run{}, nil, err
+				return Run{}, nil, nil, err
 			}
-			if x.Phase == PhaseRunning {
+			if x.Phase == PhaseRunning || x.Phase == PhaseStood {
 				ctx.Holders = append(ctx.Holders, x)
 			} else {
 				ctx.Queue = append(ctx.Queue, x)
@@ -700,55 +717,232 @@ func (s *SQLStore) Transit(id, lock string, at int64, decide func(TransitCtx) (T
 		}
 		lrows.Close()
 		if err := lrows.Err(); err != nil {
-			return Run{}, nil, err
+			return Run{}, nil, nil, err
 		}
 		sort.Slice(ctx.Holders, func(i, j int) bool {
 			return ctx.Holders[i].StartedAt < ctx.Holders[j].StartedAt || ctx.Holders[i].StartedAt == ctx.Holders[j].StartedAt && ctx.Holders[i].ID < ctx.Holders[j].ID
 		})
 	}
 	tr, derr := decide(ctx)
-	var wrote []RunEvent
 	count := len(stored)
 	for _, e := range tr.Events {
 		if count >= maxRunEvents {
 			if derr != nil {
-				return Run{}, nil, derr
+				return Run{}, nil, nil, derr
 			}
-			return Run{}, nil, ErrRunFull
+			return Run{}, nil, nil, ErrRunFull
 		}
 		e.Seq = count
 		if _, err := tx.Exec(runEventInsert, runEventValues(id, e, e.SentBy)...); err != nil {
-			return Run{}, nil, err
+			return Run{}, nil, nil, err
 		}
 		count++
 		wrote = append(wrote, e)
 	}
-	out := run
+	out = run
 	if len(wrote) > 0 {
 		if _, err := tx.Exec("UPDATE aipb_run SET last_at = $2 WHERE id = $1", id, at); err != nil {
-			return Run{}, nil, err
+			return Run{}, nil, nil, err
 		}
 		out.LastAt = at
 	}
 	if derr == nil && tr.Next != nil {
 		n := tr.Next
-		if _, err := tx.Exec("UPDATE aipb_run SET state = $2, version = $3, digest = $4, lock_name = $5, go_card = $6, go_by = $7, go_at = $8, queued_at = $9, thread = $10, channel = $11, authority = $12 WHERE id = $1",
-			id, n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority); err != nil {
-			return Run{}, nil, err
+		if _, err := tx.Exec("UPDATE aipb_run SET state = $2, version = $3, digest = $4, lock_name = $5, go_card = $6, go_by = $7, go_at = $8, queued_at = $9, thread = $10, channel = $11, authority = $12, "+
+			"stood_at = $13, stood_total = $14, stand_card = $15 WHERE id = $1",
+			id, n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority, n.StoodAt, n.StoodTotal, n.StandCard); err != nil {
+			return Run{}, nil, nil, err
 		}
 		out.Phase, out.Version, out.Digest, out.Lock, out.GoCard, out.GoBy, out.GoAt, out.QueuedAt, out.Thread, out.Channel, out.Authority =
 			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
+		out.StoodAt, out.StoodTotal, out.StandCard = n.StoodAt, n.StoodTotal, n.StandCard
 	}
-	if err := tx.Commit(); err != nil {
-		return Run{}, nil, err
+	if derr == nil {
+		if err := applyClocks(tx, id, tr); err != nil {
+			return Run{}, nil, nil, err
+		}
 	}
 	out.Events = count
-	return out, wrote, derr
+	return out, wrote, derr, nil
+}
+
+// applyClocks makes and removes the rows a transition asks for: the removals first, then the new rows (a row whose key exists stays as it is).
+func applyClocks(tx *sql.Tx, run string, tr Transition) error {
+	for _, c := range tr.Cancel {
+		if _, err := tx.Exec("DELETE FROM aipb_clock WHERE run = $1 AND ($2 = '' OR kind = $2) AND ($3 = '' OR step = $3) AND ($4 = '' OR performer <> $4) AND "+
+			"(fired_at = 0 OR ($5 AND (notice = '' OR posted_at > 0)))", run, c.Kind, c.Step, c.Keep, c.Fired); err != nil {
+			return err
+		}
+	}
+	for _, c := range tr.Clocks {
+		posted := c.PostedAt
+		if c.FiredAt > 0 && posted == 0 { // a row made as fired says nothing: it is a mark that something began
+			posted = c.FiredAt
+		}
+		if _, err := tx.Exec("INSERT INTO aipb_clock (run, kind, step, performer, due_at, n, fired_at, posted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (run, kind, step, performer, n) DO NOTHING",
+			run, c.Kind, c.Step, c.Performer, c.DueAt, c.N, c.FiredAt, posted); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const clockColumns = "id, run, kind, step, performer, due_at, n, fired_at, posted_at, notice"
+
+func scanClock(sc interface{ Scan(...any) error }) (Clock, error) {
+	var c Clock
+	err := sc.Scan(&c.ID, &c.Run, &c.Kind, &c.Step, &c.Performer, &c.DueAt, &c.N, &c.FiredAt, &c.PostedAt, &c.Notice)
+	return c, err
+}
+
+func (s *SQLStore) DueClocks(now int64, limit int) ([]Clock, error) {
+	rows, err := s.db.Query("SELECT "+clockColumns+" FROM aipb_clock WHERE (fired_at = 0 AND due_at <= $1) OR (fired_at > 0 AND posted_at = 0 AND notice <> '') "+
+		"ORDER BY (fired_at > 0), due_at, id LIMIT CASE WHEN $2 > 0 THEN $2 END", now, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Clock
+	for rows.Next() {
+		c, err := scanClock(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func clocksOf(q querier, run string) ([]Clock, error) {
+	rows, err := q.Query("SELECT "+clockColumns+" FROM aipb_clock WHERE run = $1 ORDER BY id", run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Clock
+	for rows.Next() {
+		c, err := scanClock(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) Clocks(run string) ([]Clock, error) { return clocksOf(s.db, run) }
+
+func (s *SQLStore) FireClock(id, now int64, decide func(ClockCtx) (ClockFiring, error)) (bool, ClockFiring, error) {
+	var run string
+	if err := s.db.QueryRow("SELECT run FROM aipb_clock WHERE id = $1", id).Scan(&run); errors.Is(err, sql.ErrNoRows) {
+		return false, ClockFiring{}, nil
+	} else if err != nil {
+		return false, ClockFiring{}, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, ClockFiring{}, err
+	}
+	defer tx.Rollback()
+	var f ClockFiring
+	var row Clock
+	taken := false
+	// the run's lock is taken first, as every decision of the run does; the row is then taken for this node alone, and a row another node holds is skipped
+	out, _, derr, err := transitIn(tx, run, "", now, func(ctx TransitCtx) (Transition, error) {
+		r, err := scanClock(tx.QueryRow("SELECT "+clockColumns+" FROM aipb_clock WHERE id = $1 AND fired_at = 0 AND due_at <= $2 FOR UPDATE SKIP LOCKED", id, now))
+		if errors.Is(err, sql.ErrNoRows) {
+			return Transition{}, nil
+		} else if err != nil {
+			return Transition{}, err
+		}
+		cc := ClockCtx{TransitCtx: ctx, Clock: r}
+		for _, o := range ctx.Clocks {
+			if o.ID != id {
+				cc.Others = append(cc.Others, o)
+			}
+		}
+		row, taken = r, true
+		f, err = decide(cc)
+		return f.Transition, err
+	})
+	_ = out
+	if err != nil {
+		return false, ClockFiring{}, err
+	}
+	if derr != nil {
+		_ = tx.Commit() // the lines of a refusal stay
+		return false, f, derr
+	}
+	if !taken {
+		return false, ClockFiring{}, nil
+	}
+	if f.Hold > 0 {
+		if _, err := tx.Exec("UPDATE aipb_clock SET due_at = $2 WHERE id = $1", id, f.Hold); err != nil {
+			return false, ClockFiring{}, err
+		}
+		return false, f, tx.Commit()
+	}
+	posted := int64(0)
+	if f.Notice == nil {
+		posted = now
+	}
+	if _, err := tx.Exec("UPDATE aipb_clock SET fired_at = $2, posted_at = $3, notice = $4 WHERE id = $1", id, now, posted, f.Notice.json()); err != nil {
+		return false, ClockFiring{}, err
+	}
+	_ = row
+	return true, f, tx.Commit()
+}
+
+func (s *SQLStore) ClockPosted(id, at int64) error {
+	_, err := s.db.Exec("UPDATE aipb_clock SET posted_at = $2 WHERE id = $1 AND fired_at > 0", id, at)
+	return err
+}
+
+func (s *SQLStore) NoteTick(at int64) error {
+	_, err := s.db.Exec("INSERT INTO aipb_tick (id, at) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET at = EXCLUDED.at", at)
+	return err
+}
+
+func (s *SQLStore) LastTick() (int64, error) {
+	var at int64
+	err := s.db.QueryRow("SELECT at FROM aipb_tick WHERE id = 1").Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return at, err
+}
+
+func (s *SQLStore) QueuedLocks() ([]string, error) {
+	rows, err := s.db.Query("SELECT DISTINCT lock_name FROM aipb_run WHERE state = $1 AND authority = $2 AND lock_name <> '' ORDER BY lock_name", PhaseQueued, AuthorityPlugin)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var l string
+		if err := rows.Scan(&l); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) RunOfStandCard(card string) (Run, error) {
+	if card == "" {
+		return Run{}, ErrNotFound
+	}
+	r, err := scanRun(s.db.QueryRow("SELECT "+runColumns+" FROM aipb_run r WHERE r.stand_card = $1", card))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Run{}, ErrNotFound
+	}
+	return r, err
 }
 
 func (s *SQLStore) LockRuns(lock string) ([]Run, error) {
-	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE r.lock_name = $1 AND r.authority = $2 AND r.state IN ($3, $4) "+
-		"ORDER BY (r.state = $4), r.queued_at, r.started_at, r.id", lock, AuthorityPlugin, PhaseRunning, PhaseQueued)
+	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE r.lock_name = $1 AND r.authority = $2 AND r.state IN ($3, $4, $5) "+
+		"ORDER BY (r.state = $5), r.queued_at, r.started_at, r.id", lock, AuthorityPlugin, PhaseRunning, PhaseStood, PhaseQueued)
 	if err != nil {
 		return nil, err
 	}
@@ -828,4 +1022,27 @@ func (s *SQLStore) WithdrawStandings(playbook, keep string, at int64, why string
 	}
 	n, err := res.RowsAffected()
 	return int(n), err
+}
+
+func (s *SQLStore) ClockNotice(id int64, notice string) error {
+	_, err := s.db.Exec("UPDATE aipb_clock SET notice = $2 WHERE id = $1 AND fired_at > 0", id, notice)
+	return err
+}
+
+func (s *SQLStore) UnclockedRuns() ([]Run, error) {
+	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE r.authority = $1 AND ((r.state = $2 AND r.go_card <> '') OR r.state IN ($3, $4)) "+
+		"AND NOT EXISTS (SELECT 1 FROM aipb_clock c WHERE c.run = r.id AND c.fired_at = 0) ORDER BY r.started_at DESC, r.id", AuthorityPlugin, PhaseRequested, PhaseRunning, PhaseStood)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Run
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }

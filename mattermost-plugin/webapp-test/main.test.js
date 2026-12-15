@@ -501,3 +501,35 @@ test("a run that waits is drawn with its state, and a queued one with its place 
     assert.ok(page.includes("position 2 of 3 for prod"));
     assert.ok(page.includes("kept by the plugin") && !page.includes("a mirror of the journal"), "a plugin run is not a mirror");
 });
+
+test("a run that stands is drawn in the warning colour with its own word, and its stood time is said", () => {
+    const stood = Object.assign({}, RUN, {state: "stood", authority: "plugin", stood_at: 1796000600, stood_total: 300});
+    assert.strictEqual(lib.runRow(stood).state, "stood");
+    assert.strictEqual(lib.runRow(stood).bad, true);
+    const row = lib.runRow(stood);
+    assert.strictEqual(row.stood, "stands since 2026-11-30 01:03 UTC");
+    assert.strictEqual(lib.runRow(RUN).stood, "");
+    const list = texts(lib.RunsView(h, [stood], {withPlaybook: false, open() {}, openPlaybook() {}})).join("|");
+    assert.ok(list.includes("stood") && list.includes("stands since "), list);
+    const page = texts(lib.RunPageView(h, Object.assign({}, DETAIL, stood, {steps: [], events: []}), {account: (id) => id, openPlaybook() {}})).join("|");
+    assert.ok(page.includes("stands since ") && page.includes("a card in the thread"), page);
+});
+
+test("the clocks that stalled are said on the page, and clocks that run are not", () => {
+    assert.strictEqual(lib.ClocksView(h, null), null);
+    assert.strictEqual(lib.ClocksView(h, {stalled: false, last_tick: 1796000000}), null);
+    const never = texts(lib.ClocksView(h, {stalled: true, last_tick: 0})).join("");
+    assert.ok(never.includes("clocks stalled") && never.includes("never ticked"), never);
+    const old = texts(lib.ClocksView(h, {stalled: true, last_tick: 1796000000})).join("");
+    assert.ok(old.includes("clocks stalled") && old.includes("last tick 2026-11-30 00:53 UTC"), old);
+    assert.ok(old.includes("reminders"), "it says what stops: " + old);
+    const hostile = texts(lib.ClocksView(h, {stalled: true, last_tick: "<img src=x>"})).join("");
+    assert.ok(!hostile.includes("<img"), hostile);
+});
+
+test("the page says when the clocks last ticked, and nothing when they never did", () => {
+    assert.strictEqual(lib.ClocksLine(h, null), null);
+    assert.strictEqual(lib.ClocksLine(h, {stalled: true, last_tick: 0}), null);
+    assert.ok(texts(lib.ClocksLine(h, {stalled: false, last_tick: 1796000000})).join("").includes("last ticked 2026-11-30 00:53 UTC"));
+    assert.ok(!texts(lib.ClocksLine(h, {stalled: false, last_tick: "<b>x</b>"}) || "").join("").includes("<b>"));
+});
