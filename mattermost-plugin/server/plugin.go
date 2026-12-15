@@ -23,6 +23,11 @@ type Plugin struct {
 	edgeLogin string
 	edgeUID   string
 
+	// the plugin's own bot (made on first use) and the Orderer that asks the edge for cards (nil: the edge's own, see orderer())
+	botMu sync.Mutex
+	botID string
+	cards Orderer
+
 	// openStore opens the storage at activation; nil means the SQL store on the plugin API's database handle.
 	openStore func() (Store, error)
 }

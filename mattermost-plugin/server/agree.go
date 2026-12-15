@@ -39,6 +39,7 @@ type settings struct {
 	EdgeAccount string
 	PropsPrefix string
 	Confirmers  string // logins, comma-separated: the people whose press may agree on this server; empty — no limit
+	RunChannel  string // `<team>/<channel>`: where the threads of runs live (the go card, the mentions of the actors)
 }
 
 func (p *Plugin) settings() settings {
@@ -321,6 +322,7 @@ func (p *Plugin) agree(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		storeErr(w, err)
 	default:
+		p.resumeWaiting(name) // a run that waited for this agreement asks for its go now
 		writeJSON(w, http.StatusCreated, map[string]any{"playbook": name, "version": n, "digest": a.Digest, "agreed_by": a.AgreedByName, "agreed_at": a.AgreedAt})
 	}
 }

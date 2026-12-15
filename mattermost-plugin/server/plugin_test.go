@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,6 +25,10 @@ type fakeServer struct {
 	users    map[string]string // id -> login
 	settings map[string]any
 	failing  map[string]bool // logins whose lookup fails the way a busy server's does (a 500, not "no such user")
+	seq      int
+	sent     []*model.Post                                                 // the posts the plugin made, in order
+	logs     []string                                                      // what it logged
+	slash    func(args *model.CommandArgs) (*model.CommandResponse, error) // the answer of the command API (nil: no answer)
 }
 
 func newFakeServer() *fakeServer {
@@ -149,4 +154,49 @@ func TestActivateRefusesNonPostgres(t *testing.T) {
 	if err := newPlugin("postgres").OnActivate(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// The plugin's own posts: its bot, its direct messages and the channel of the runs' threads.
+
+func (f fakeAPI) EnsureBotUser(b *model.Bot) (string, error) {
+	f.srv.users["pbot"] = b.Username
+	return "pbot", nil
+}
+
+func (f fakeAPI) CreatePost(p *model.Post) (*model.Post, *model.AppError) {
+	f.srv.seq++
+	c := p.Clone()
+	c.Id = "post" + strconv.Itoa(f.srv.seq)
+	f.srv.posts[c.Id] = c
+	f.srv.sent = append(f.srv.sent, c)
+	return c, nil
+}
+
+func (f fakeAPI) DeletePost(id string) *model.AppError {
+	delete(f.srv.posts, id)
+	return nil
+}
+
+func (f fakeAPI) GetDirectChannel(a, b string) (*model.Channel, *model.AppError) {
+	return &model.Channel{Id: "dm-" + a + "-" + b, Type: model.ChannelTypeDirect}, nil
+}
+
+func (f fakeAPI) GetChannelByNameForTeamName(team, name string, _ bool) (*model.Channel, *model.AppError) {
+	if team == "ops" && name == "runs" {
+		return &model.Channel{Id: "chan-runs", TeamId: "team1"}, nil
+	}
+	return nil, model.NewAppError("GetChannelByNameForTeamName", "app.channel.missing", nil, "", http.StatusNotFound)
+}
+
+func (f fakeAPI) GetChannel(id string) (*model.Channel, *model.AppError) {
+	return &model.Channel{Id: id, TeamId: "team1"}, nil
+}
+
+func (f fakeAPI) LogWarn(msg string, _ ...any) { f.srv.logs = append(f.srv.logs, msg) }
+
+func (f fakeAPI) ExecuteSlashCommand(args *model.CommandArgs) (*model.CommandResponse, error) {
+	if f.srv.slash == nil {
+		return nil, nil
+	}
+	return f.srv.slash(args)
 }

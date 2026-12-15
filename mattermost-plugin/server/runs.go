@@ -67,6 +67,34 @@ type Run struct {
 	// state is only read from its marks).
 	Authority string `json:"authority"`
 	Phase     string `json:"phase,omitempty"`
+	// What a request gives a run (design.md, Decisions 18 to 21): who asked and how, the values of its case, the digest of the version
+	// it is pinned to (Version is that version), the lock its plan names, the go card and who pressed it, when it joined the queue,
+	// and the thread of the chat where its cards and mentions go.
+	Values      map[string]string `json:"values,omitempty"`
+	Trigger     string            `json:"trigger,omitempty"`
+	RequestedBy string            `json:"requested_by,omitempty"`
+	Digest      string            `json:"digest,omitempty"`
+	Lock        string            `json:"lock,omitempty"`
+	GoCard      string            `json:"go_card,omitempty"`
+	GoBy        string            `json:"go_by,omitempty"`
+	GoAt        int64             `json:"go_at,omitempty"`
+	QueuedAt    int64             `json:"queued_at,omitempty"`
+	Thread      string            `json:"thread,omitempty"`
+	Channel     string            `json:"channel,omitempty"`
+}
+
+// The states a rule puts a `plugin` run in (design.md, "The runs of a plan"); `finished` and `stopped` come from the fold.
+const (
+	PhaseRequested = "requested"
+	PhaseQueued    = "queued"
+	PhaseRunning   = "running"
+	PhaseLapsed    = "lapsed"
+	PhaseDeclined  = "declined"
+)
+
+// notStarted says the run has not begun: no mark moves a step of it.
+func notStarted(phase string) bool {
+	return isIn(phase, PhaseRequested, PhaseQueued, PhaseLapsed, PhaseDeclined)
 }
 
 // What AddRunEvents refuses: a run of another playbook, a run at its limit, a place that is taken with other content
@@ -447,6 +475,9 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 		d.Steps = append(d.Steps, st)
 	}
 	d.State = "running"
+	if notStarted(r.Phase) { // a run that has not begun is what its rule put it in: the fold of its marks says nothing yet
+		d.State = r.Phase
+	}
 	switch f.Status {
 	case "done":
 		d.State = "done"
@@ -475,7 +506,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 			break
 		}
 	}
-	if cur == nil && d.State == "running" {
+	if cur == nil && d.State == "running" && !notStarted(r.Phase) {
 		for _, s := range steps {
 			if f.Marks[StepNum(s)] == "wait" && ready(s) {
 				cur = s

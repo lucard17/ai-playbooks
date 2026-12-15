@@ -104,6 +104,34 @@ ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT
 ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS client_at DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS late BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE aipb_run_event ADD COLUMN IF NOT EXISTS record TEXT NOT NULL DEFAULT '';`},
+	// playbook-plugin-run, slice 2: what a request gives a run (its values, who asked and how, the version's digest it is pinned to,
+	// the lock, the go card and its press, the place in the queue, the thread) and the standing agreements of concepts. A run that
+	// exists reads the empty value of each: it was not requested.
+	{Version: 7, SQL: `
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS values_json TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS req_trigger TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS requested_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS digest TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS lock_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS go_card TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS go_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS go_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS queued_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS thread TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS aipb_run_lock ON aipb_run (lock_name) WHERE lock_name <> '';
+CREATE INDEX IF NOT EXISTS aipb_run_go_card ON aipb_run (go_card) WHERE go_card <> '';
+CREATE TABLE IF NOT EXISTS aipb_standing (
+	playbook      TEXT   NOT NULL,
+	digest        TEXT   NOT NULL,
+	given_by      TEXT   NOT NULL,
+	given_at      BIGINT NOT NULL,
+	record        TEXT   NOT NULL UNIQUE,
+	card          TEXT   NOT NULL,
+	withdrawn_at  BIGINT NOT NULL DEFAULT 0,
+	withdrawn_why TEXT   NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS aipb_standing_active ON aipb_standing (playbook, digest) WHERE withdrawn_at = 0;`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

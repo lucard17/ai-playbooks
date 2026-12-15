@@ -195,30 +195,50 @@ func (p *Plugin) actorOf(uid, owner string, s Step, ev string) (actorInfo, *mark
 	return actorInfo{person: true, pressers: people}, nil
 }
 
+// edgeCheck says what the edge card behind a person's act must be (the one check of every act that rests on a press: a step's ok or
+// Cannot, the go of a Confirm step, the go card of a run, the standing agreement): the answer the press must have, the one line of the
+// card's command block, the title, who may have asked for the card, and who may give this act.
+type edgeCheck struct {
+	record, line, answer string
+	owner                string                      // the owner of the playbook, for a card asked for by a bot that may publish it
+	titled               func(rest string) bool      // the card's text after its head line
+	titleHint            string                      // what the title must be, for the refusal
+	requesterOK          func(id string) bool        // nil: a bot that may publish the playbook
+	eligible             func(id, login string) bool // who may give this act: the first press of one of them decides the card
+	denied               string                      // what the refusal says the act is
+}
+
 // checkActRecord is the check of the edge's press record behind a person's act, as the agreement's (agree.go checkAgreement): the
 // record is the edge's, of a confirmation with the answer the act needs on an unedited card of the edge, whose title names the run and
 // the step and whose command block is exactly the act's line, asked for by a bot that may publish the playbook, pressed by a person;
 // no one who may press it has pressed the other way before. `eligible` says who may give this act. It returns the presser.
 func (p *Plugin) checkActRecord(owner, record, run, step, ev, value string, eligible func(id, login string) bool) (presserID, presserLogin string, why *markRefusal) {
-	deny := func(format string, a ...any) (string, string, *markRefusal) {
-		return "", "", refuseMark(http.StatusForbidden, "record", "", format, a...)
-	}
 	cardEv, answer := actCard(ev, value)
-	line := markLine(run, step, cardEv)
+	id, login, _, why := p.checkEdgeRecord(edgeCheck{record: record, line: markLine(run, step, cardEv), answer: answer, owner: owner, eligible: eligible,
+		titled:    func(rest string) bool { return cardTitled(rest, run, step) },
+		titleHint: "a Confirm title ending " + strconv.Quote(markTitleSuffix(run, step)+"**"), denied: "this act"})
+	return id, login, why
+}
+
+// checkEdgeRecord is the check of an edge press record: see edgeCheck. It returns the presser and the press.
+func (p *Plugin) checkEdgeRecord(c edgeCheck) (presserID, presserLogin string, press map[string]any, why *markRefusal) {
+	deny := func(format string, a ...any) (string, string, map[string]any, *markRefusal) {
+		return "", "", nil, refuseMark(http.StatusForbidden, "record", "", format, a...)
+	}
 	edge := p.edgeID()
 	if edge == "" {
 		return deny("the plugin does not know ai-most's edge account (the plugin setting EdgeAccount): no person's act is taken")
 	}
-	if record == "" || len(record) > 64 {
+	if c.record == "" || len(c.record) > 64 {
 		return deny("a person's act needs the id of the edge's press record")
 	}
 	prefix := p.settings().PropsPrefix
-	press, recAt, listed, bad := p.pressRecord(record, edge, prefix)
+	press, recAt, listed, bad := p.pressRecord(c.record, edge, prefix)
 	if bad != nil {
 		return deny("%s", bad.msg)
 	}
-	if strProp(press, "kind") != "confirm" || strProp(press, "answer") != answer {
-		return deny("the record is not a confirmation answered %s", answer)
+	if strProp(press, "kind") != "confirm" || strProp(press, "answer") != c.answer {
+		return deny("the record is not a confirmation answered %s", c.answer)
 	}
 	cardID := strProp(press, "post")
 	card, appErr := p.API.GetPost(cardID)
@@ -236,32 +256,36 @@ func (p *Plugin) checkActRecord(owner, record, run, step, ev, value string, elig
 	if strProp(press, "hash") != cardHash(card.Message) {
 		return deny("the card's text is not what it was when it was pressed")
 	}
-	if block, _ := press["block"].([]any); len(block) != 1 || block[0] != line {
-		return deny("the card does not name this act (it names %v; this act is %q)", press["block"], line)
+	if block, _ := press["block"].([]any); len(block) != 1 || block[0] != c.line {
+		return deny("the card does not name this act (it names %v; this act is %q)", press["block"], c.line)
 	}
-	if p.botOwner(requester) == "" || !p.mayPublish(requester, owner) {
+	requesterOK := c.requesterOK
+	if requesterOK == nil {
+		requesterOK = func(id string) bool { return p.botOwner(id) != "" && p.mayPublish(id, c.owner) }
+	}
+	if !requesterOK(requester) {
 		return deny("the card was not asked for by a bot that may publish this playbook")
 	}
-	if _, rest, _ := strings.Cut(card.Message, "\n"); !cardTitled(rest, run, step) {
-		return deny("the card's title does not name this run and this step (its first line after the head must be a Confirm title ending %q)", markTitleSuffix(run, step)+"**")
+	if _, rest, _ := strings.Cut(card.Message, "\n"); !c.titled(rest) {
+		return deny("the card's title does not name this act (its first line after the head must be %s)", c.titleHint)
 	}
 	id := strProp(press, "user_id")
 	u, appErr := p.API.GetUser(id)
 	if id == "" || appErr != nil || u == nil || u.IsBot || p.botOwner(id) != "" {
 		return deny("the press was not made by a person")
 	}
-	others, bad := p.otherPresses(card, cardID, record, listed, prefix, edge)
+	others, bad := p.otherPresses(card, cardID, c.record, listed, prefix, edge)
 	if bad != nil {
-		return "", "", refuseMark(bad.code, "record", "", "%s", bad.msg)
+		return "", "", nil, refuseMark(bad.code, "record", "", "%s", bad.msg)
 	}
 	for _, x := range others { // the first press of someone who may give this act on this card decides it
 		who, e := p.API.GetUser(strProp(x.press, "user_id"))
-		if strProp(x.press, "kind") == "confirm" && strProp(x.press, "id") == strProp(meta, "id") && strProp(x.press, "answer") != answer &&
-			e == nil && who != nil && eligible(who.Id, who.Username) && x.at <= recAt {
+		if strProp(x.press, "kind") == "confirm" && strProp(x.press, "id") == strProp(meta, "id") && strProp(x.press, "answer") != c.answer &&
+			e == nil && who != nil && c.eligible(who.Id, who.Username) && x.at <= recAt {
 			return deny("an earlier press on this card, by %s, said %s", who.Username, strProp(x.press, "answer"))
 		}
 	}
-	return id, u.Username, nil
+	return id, u.Username, press, nil
 }
 
 // cardTitled: the title line of a card (`🛡 **Confirm: <do>**`) ends with the run and the step.
@@ -284,6 +308,9 @@ type markCtx struct {
 	record  string
 	pressed string // the login of the press the record is of ("" when no record is needed)
 	now     float64
+	// byStanding: the run's version is a concept with an `autorun:` block, whose agreement is the standing agreement (design.md, Decision 30);
+	// standingOK is whether it is current. Both are read just before the run's lock is taken.
+	byStanding, standingOK bool
 }
 
 func (c *markCtx) refuseLate(code int, reason, format string, a ...any) *markRefusal {
@@ -352,7 +379,14 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 		e.Ev, e.Value, e.Why, e.Proof, e.Record = "late-refused", c.req.Ev, clip(r.msg, maxRunLong), "", ""
 		return MarkDecision{Event: e}, r
 	}
-	if why := agreementOf(ags, c.version, c.digest); why != nil { // read under the run's lock, with the events it judges
+	if notStarted(run.Phase) { // a run that was asked for and has not begun takes no mark: its go is pressed first
+		return refuse(refuseMark(http.StatusConflict, "not-started", num, "the run has not started (it is %s): no step is marked before its go", run.Phase))
+	}
+	if c.byStanding {
+		if !c.standingOK {
+			return refuse(refuseMark(http.StatusConflict, "agreement-ended", "", "the standing agreement of the concept of version %d is withdrawn: a person gives it again", c.version))
+		}
+	} else if why := agreementOf(ags, c.version, c.digest); why != nil { // read under the run's lock, with the events it judges
 		return refuse(why)
 	}
 	f := FoldRun(c.steps, foldRecords(evs, c.digest), c.digest)
@@ -561,7 +595,17 @@ func (p *Plugin) runPlan(run Run) (steps []Step, digest string, err error) {
 	if err != nil {
 		return nil, "", err
 	}
-	plan, _ := ParsePlan(v.Text)
+	text := v.Text
+	if run.Values != nil { // a run asked for with values is the plan the concept makes with them
+		vi, err := p.verInfo(v)
+		if err != nil {
+			return nil, "", err
+		}
+		if text, err = vi.assemble(run.Playbook, run.Values); err != nil {
+			return nil, "", err
+		}
+	}
+	plan, _ := ParsePlan(text)
 	if plan == nil {
 		return nil, "", errUnreadablePlan
 	}
@@ -693,6 +737,10 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := &markCtx{req: req, steps: steps, digest: digest, version: run.Version, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now}
+	if vi, err := p.versionInfoOf(run.Playbook, run.Version); err == nil && vi.hasBlock {
+		st, _ := p.store.Standings(run.Playbook)
+		ctx.byStanding, ctx.standingOK = true, vi.block != nil && standingCurrent(st, vi.conceptDigest) != nil
+	}
 	if actor.person {
 		if !isIn(req.Ev, personActs...) {
 			refuseMark(http.StatusForbidden, "not-actor", StepNum(step), "step %s is a person's: she gives her ok, her Cannot or her answer, nothing else marks it", StepNum(step)).write(w)
@@ -736,6 +784,9 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		ctx.pressed = login
 	}
 	got, err := p.store.AppendMark(id, int64(now), ctx.decide)
+	if err == nil && run.Lock != "" {
+		defer p.afterMark(run.ID, run.Lock)
+	}
 	var dup MarkDup
 	if errors.As(err, &dup) {
 		evs, _ := p.store.RunEvents(id)
@@ -751,6 +802,13 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 }
 
 func asString(v any) string { s, _ := v.(string); return s }
+
+// afterMark frees the lock of a run that this mark ended: the run that waits first for it starts.
+func (p *Plugin) afterMark(id, lock string) {
+	if r, err := p.store.Run(id); err == nil && isIn(r.Phase, "finished", "stopped") {
+		p.promote(lock)
+	}
+}
 
 // versionText is the plan text of the run's version ("" when it cannot be read).
 func (p *Plugin) versionText(run Run) string {
@@ -859,26 +917,42 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := float64(time.Now().UnixMilli()) / 1000
-	decide := func(run Run, evs []RunEvent, ags []Agreement) (MarkDecision, error) {
+	lock := ""
+	if plan, _ := ParsePlan(p.versionText(run)); plan != nil {
+		lock = plan.Lock // a plan that names a lock is adopted only while no other run holds it (design.md, Decision 17)
+	}
+	vi, _ := p.versionInfoOf(run.Playbook, run.Version)
+	decide := func(ctx TransitCtx) (Transition, error) {
+		run, evs := ctx.Run, ctx.Events
 		if run.Authority == AuthorityPlugin {
-			return MarkDecision{}, MarkDup{}
+			return Transition{}, MarkDup{}
 		}
-		if why := agreementOf(ags, run.Version, digest); why != nil {
-			return MarkDecision{}, why
+		if vi != nil && vi.hasBlock {
+			if vi.block == nil || standingCurrent(ctx.Standings, vi.conceptDigest) == nil {
+				return Transition{}, refuseMark(http.StatusConflict, "agreement-ended", "", "the standing agreement of the concept of version %d is withdrawn: a person gives it again", run.Version)
+			}
+		} else if why := agreementOf(ctx.Agreements, run.Version, digest); why != nil {
+			return Transition{}, why
 		}
 		f := FoldRun(steps, foldRecords(evs, digest), digest)
 		if n, what := mismatch(steps, f, req); n != "" {
-			return MarkDecision{}, refuseMark(http.StatusConflict, "mismatch", n, "the folds differ at step %s: %s; the run stays the local journal's", n, what)
+			return Transition{}, refuseMark(http.StatusConflict, "mismatch", n, "the folds differ at step %s: %s; the run stays the local journal's", n, what)
 		}
 		if req.Fold.AgreedSHA != digest {
-			return MarkDecision{}, refuseMark(http.StatusConflict, "mismatch", "", "the agreement digests differ (the plugin holds %s, the local journal %s); the run stays the local journal's",
+			return Transition{}, refuseMark(http.StatusConflict, "mismatch", "", "the agreement digests differ (the plugin holds %s, the local journal %s); the run stays the local journal's",
 				clip(digest, 12), clip(req.Fold.AgreedSHA, 12))
 		}
-		e := RunEvent{Seq: len(evs), T: time.Unix(int64(now), 0).Format("2006-01-02T15:04:05-0700"), TS: now, Ev: "adopt", By: u.Username, SHA: digest,
+		if lock != "" && len(ctx.Holders) > 0 {
+			h := ctx.Holders[0]
+			return Transition{}, refuseMark(http.StatusConflict, "lock-held", "", "the lock %s is held by run %s of %s: the run stays the local journal's until that run is final", lock, h.ID, h.Playbook)
+		}
+		e := RunEvent{T: time.Unix(int64(now), 0).Format("2006-01-02T15:04:05-0700"), TS: now, Ev: "adopt", By: u.Username, SHA: digest,
 			Via: "api", SentBy: uid, Origin: OriginPlugin}
-		return MarkDecision{Event: e, Phase: phaseOf(f), Adopt: true}, nil
+		next := run
+		next.Authority, next.Phase, next.Lock = AuthorityPlugin, phaseOf(f), lock
+		return Transition{Events: []RunEvent{e}, Next: &next}, nil
 	}
-	got, err := p.store.AppendMark(id, int64(now), decide)
+	_, wrote, err := p.store.Transit(id, lock, int64(now), decide)
 	var dup MarkDup
 	if errors.As(err, &dup) {
 		writeJSON(w, http.StatusOK, map[string]any{"run": id, "authority": AuthorityPlugin, "already": true})
@@ -888,6 +962,7 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 		p.writeMarkErr(w, err)
 		return
 	}
+	got := wrote[0]
 	evs, _ := p.store.RunEvents(id)
 	m := markAnswer(id, got, p.foldOf(run, evs), false)
 	m["authority"] = AuthorityPlugin
