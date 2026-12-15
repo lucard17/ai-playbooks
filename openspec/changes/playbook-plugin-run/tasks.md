@@ -22,7 +22,8 @@ Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k plan_r
 ## 2. Slice 2 — the trigger (Decisions 18 to 21)
 - [x] 2.1 `Go:` and `Lock:` headers and the `not-before:` and `not-after:` keys in the parser of both sides, with vectors.
 - [x] 2.1a The standing agreement row `aipb_standing`, written on the press of its card and withdrawn by an import; the request needs a current agreement of the version in force (Decision 30), else the run is created and waits with the post to the approvers; the queue re-checks the agreement at the start.
-- [x] 2.1b No automatic backfill of standing agreements given under stage 2 (a local record the plugin cannot verify): before slice 2 ships, list the concepts that have one (`aipb playbook concepts`), and the person gives each again on its card (`aipb playbook autorun-ask <name>` orders the card, the person presses it); a role's request without it is refused with 409 naming the card. The operator step is in the README, "A run asked for from Mattermost".
+- [x] 2.1b No automatic backfill of standing agreements given under stage 2 (a local record the plugin cannot verify): before slice 2 ships, list the concepts that have one (`aipb playbook concepts`), and the person gives each again on its card (`aipb playbook autorun-ask <name>` orders the card, the person presses it); a role's request without it is refused with 409 naming the card.
+  The operator step is in the README, "A run asked for from Mattermost".
 - [x] 2.2 The request route, the permission table of Decision 19, the bounds of Decision 20 with the vectors of `playbook-autorun`.
 - [x] 2.3 The go card ordered by the plugin's bot, the press read from the card, the first valid `yes`, a `no`, a stale version, a wrong presser.
 - [x] 2.4 The queue: `queued`, the order of presses or requests, honoured for `Go: none` too, the start when the lock frees; adoption refused into a held lock.
