@@ -433,14 +433,20 @@
  },
  {
   "file": "src/aipb/plan_format.py",
-  "old": "if allowed is not None and names and name not in names:",
+  "old": "if names and name not in names:",
   "new": "if False:",
   "why": "a channel outside playbook.channels passes check"
  },
  {
   "file": "src/aipb/plan_format.py",
-  "old": "    if not name:\n        return [\"Channel:",
-  "new": "    if False:\n        return [\"Channel:",
+  "old": "    if not name:\n        return out + [\"Channel:",
+  "new": "    if False:\n        return out + [\"Channel:",
   "why": "a malformed channel passes check"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if names == []:\n        out.append(",
+  "new": "    if False:\n        out.append(",
+  "why": "a playbook.channels that is not a list of channel names passes check"
  }
 ]

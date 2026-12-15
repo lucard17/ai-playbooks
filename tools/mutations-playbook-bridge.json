@@ -265,8 +265,14 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "new_thread=True, channel=bridge.channel_name(p.get(\"channel\")))",
+  "old": "new_thread=True, channel=ch)",
   "new": "new_thread=True)",
   "why": "a new thread ignores the plan's channel"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "if ch and allowed and ch not in allowed:",
+  "new": "if False:",
+  "why": "a channel outside playbook.channels opens the thread there instead of in the default"
  }
 ]
