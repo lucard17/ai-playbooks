@@ -14,6 +14,11 @@ index minus `base`, the index of the first line the run took, so every run count
 is followed by a new run that starts with the first line not taken, and no line is in two runs or in none. The plugin takes a
 line again with the same seq and the same content as a no-op; a gap is answered with the next seq it expects.
 A request is cut by size (BUDGET bytes) as well as by number of lines, and halved when the plugin says it is too big.
+
+A run whose `run.json` says `"authority": "plugin"` is the plugin's (playbook-plugin-run, Decisions 16 and 17): its marks are not
+mirrored but written through the plugin's marks route, the local journal is only a cache of what the plugin took, a step that has
+started and cannot report waits in `{data}/playbooks/<name>/outbox.jsonl` and goes late, once (the key is run, step, ev, sid), and a
+step does not start while the plugin does not answer. A local run becomes the plugin's by `adopt`.
 """
 
 from __future__ import annotations
@@ -24,12 +29,18 @@ import re
 import secrets
 import sys
 import time
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from . import bridge, plan_store, state
 
 ROUTE = "/api/v1/playbooks/%s/runs/%s/events"
+MARKS = "/api/v1/runs/%s/marks"
+ADOPT = "/api/v1/runs/%s/adopt"
 FILE = "run.json"
+OUTBOX = "outbox.jsonl"
+MARK_EVS = plan_store.MARK_EVS  # the lines that move a step
+REPORTS = ("done", "fail", "rolled-back", "stop")  # what a step that already started may keep in the outbox; the rest needs the plugin now
+ADOPT_BACKOFF = 300       # seconds after a refused or failed adoption during which a write does not ask again
 BATCH = 200               # lines in one request (the plugin takes 500)
 TIMEOUT = 3               # seconds `aimost api` is told to wait; the process gets GRACE more. An append has one deadline of
 GRACE = 2                 # TIMEOUT + GRACE for all its requests (the rest goes with `watch` and `share`)
@@ -117,6 +128,8 @@ def _mirror(cfg: dict, name: str, force: bool) -> int:
     mark = plan_share.marker(name)
     if not mark or not isinstance(mark.get("version"), int) or isinstance(mark.get("version"), bool):
         return 0
+    if authority(name) == "plugin":
+        return 0  # the plugin's journal decides this run: a mirror line would be refused with 409
     import fcntl
     os.makedirs(plan_store.path(name), mode=0o700, exist_ok=True)
     with open(plan_store.path(name, ".mirror.lock"), "a") as lock:
@@ -174,6 +187,8 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
         reason = answer.get("reason") if isinstance(answer, dict) else None
         nxt = answer.get("next") if isinstance(answer, dict) else None
         if res.ok and isinstance(nxt, int):
+            if isinstance(answer, dict) and answer.get("authority") == "mirror":
+                st["authority_known"] = True  # this plugin knows the authority of a run: it can adopt this one
             before, st["acked"] = st["acked"], max(0, min(st["base"] + nxt, len(recs)))
             taken += max(0, st["acked"] - before)
             st["failed_at"], st["noted"] = 0, ""
@@ -218,3 +233,219 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
             st["failed_at"] = state.now()
     _write(name, st)
     return taken
+
+
+# ── playbook-plugin-run, slice 1: authority ───────────────────────────────────────────────────────────────────────────────
+
+class MarkError(ValueError):
+    """The plugin refused a mark, or a step may not start now because the plugin cannot be asked: the reason for the person."""
+
+
+def authority(name: str) -> str:
+    """`plugin` once the run is the plugin's (adopted, or begun there), else `mirror`."""
+    return "plugin" if _read(name).get("authority") == "plugin" else "mirror"
+
+
+def _reason(res) -> str:
+    body = res.json()
+    msg = body.get("error") if isinstance(body, dict) else ""
+    return msg if isinstance(msg, str) and msg else res.reason()
+
+
+def _mark_body(rec: dict, late: bool = False) -> dict:
+    """What a mark says to the plugin: the step, the act and its words. The digests, the actor and the origin are the plugin's."""
+    out = {"ev": rec["ev"], "step": str(rec["step"]), "sid": rec.get("sid") or "", "client_at": float(rec.get("ts") or 0)}
+    for k in ("value", "proof", "why", "record"):
+        if rec.get(k) not in (None, ""):
+            out[k] = CONTROL.sub("", str(rec[k]))[:LONG if k in ("proof", "why") else SHORT]
+    if late:
+        out["late"] = True
+    return out
+
+
+def _outbox_path(name: str) -> str:
+    return plan_store.path(name, OUTBOX)
+
+
+def _outbox(name: str) -> List[dict]:
+    out = []
+    try:
+        with open(_outbox_path(name), encoding="utf-8") as f:
+            for line in f:
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    continue
+    except OSError:
+        pass
+    return out
+
+
+def _outbox_write(name: str, lines: List[dict]) -> None:
+    p = _outbox_path(name)
+    if not lines:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+        return
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        for x in lines:
+            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+    os.replace(p + ".tmp", p)
+
+
+def flush(cfg: dict, name: str, curator: str = "") -> int:
+    """Send what the outbox holds, in order, as late marks; returns how many the plugin took. A mark the plugin took is dropped, a
+    mark it refused (another performer took the step, the run is final, the agreement ended) is dropped too, said on standard error
+    and told to the curator — it recorded the refusal in its timeline; the first one that could not be asked ends the pass and
+    stays, with everything after it."""
+    held = _outbox(name)
+    taken = 0
+    while held:
+        line = held[0]
+        res = bridge.api(cfg, "POST", MARKS % line["run"], json.dumps(_mark_body(dict(line, ts=line.get("client_at")), late=True)), timeout=TIMEOUT, grace=GRACE)
+        if res.ok:
+            taken += 1
+        elif res.kind == "client":
+            why = _reason(res)
+            msg = "playbook %s: the late report of step %s (%s) was refused: %s" % (name, line.get("step"), line.get("ev"), why)
+            _say(msg.replace("playbook %s: " % name, "", 1))
+            state.log("playbook", msg)
+            if curator:
+                try:
+                    from . import plan_handover
+                    plan_handover.to_actor(cfg, curator, "[curator] " + msg)
+                except Exception as e:  # a notice never undoes the pass
+                    state.log("playbook", "%s late refusal notice: %r" % (name, e))
+        else:
+            break
+        held.pop(0)
+        _outbox_write(name, held)
+    return taken
+
+
+def write_through(cfg: dict, name: str, rec: dict) -> Optional[dict]:
+    """The mark of a plugin run goes to the plugin before anything is written here: its answer ({"event", "fold", "dup"}) or None
+    when a report was kept in the outbox because the plugin could not be asked. A refusal, and a start (or any act that is not a
+    report) with no plugin to ask, is a MarkError and nothing is written."""
+    run = run_id(name)
+    if not run:
+        raise MarkError("%s has no run to write through" % name)
+    curator = curator_of(name)
+    flush(cfg, name, curator)  # an earlier report goes first: the plugin judges a mark against the marks before it
+    res = bridge.api(cfg, "POST", MARKS % run, json.dumps(_mark_body(rec)), timeout=TIMEOUT, grace=GRACE)
+    if res.ok:
+        answer = res.json()
+        if isinstance(answer, dict) and isinstance(answer.get("event"), dict):
+            return answer
+        raise MarkError("the plugin's answer is not understood: %.200s" % res.out.strip())
+    if res.kind == "client":
+        raise MarkError(_reason(res))
+    if rec["ev"] in REPORTS:
+        line = dict(_mark_body(rec, late=True), run=run)
+        _outbox_write(name, _outbox(name) + [line])
+        _say("the plugin is not reachable (%s): the mark of step %s is kept in the outbox and is sent when it answers" % (res.reason(), rec["step"]))
+        return None
+    raise MarkError("the plugin is not reachable (%s): step %s is not %s — no step of a run of the plugin runs without its journal" % (
+        res.reason(), rec["step"], {"start": "started", "take": "taken"}.get(rec["ev"], "marked")))
+
+
+def curator_of(name: str) -> str:
+    try:
+        return (plan_store.read(name)[1] or {}).get("curator") or ""
+    except Exception:  # a plan that cannot be read has no curator to tell
+        return ""
+
+
+def route_mark(name: str, rec: dict) -> dict:
+    """What `plan_store.append` does with a mark of a shared playbook: for a run of the plugin the line goes through the plugin and
+    the cache line carries what the plugin wrote (its digests, its time, the actor it recorded); for a local run the plugin is asked
+    to adopt it first, quietly, and the line is the local one when it cannot. Raises MarkError."""
+    from . import config
+    cfg = remembered() or config.load()
+    if authority(name) != "plugin":
+        maybe_adopt(cfg, name)
+        if authority(name) != "plugin":
+            return rec
+    answer = write_through(cfg, name, rec)
+    if answer is None:
+        return dict(rec, outbox=True)
+    ev = answer["event"]
+    out = dict(rec, sha=ev.get("sha") or rec.get("sha"), sfp=ev.get("sfp") or rec.get("sfp"), plugin_seq=answer.get("seq"))
+    if isinstance(ev.get("ts"), (int, float)):
+        out["ts"] = ev["ts"]
+    if ev.get("by"):
+        out["by"] = ev["by"]
+    if ev.get("as"):
+        out["as"] = ev["as"]
+    return out
+
+
+def local_fold(name: str) -> Optional[dict]:
+    """The local fold as the plugin compares it: the agreement digest, the mark per step, who holds a started step and since when."""
+    from . import plan
+    try:
+        text, p, sha, st = plan.load(name)
+    except ValueError:
+        return None
+    if not st.get("current"):
+        return None
+    return {"agreed_sha": (st["agreed"] or {}).get("sha") or "",
+            "marks": {str(k): v for k, v in st["marks"].items()},
+            "holder": {str(k): {"by": h.get("by") or "", "as": h.get("as") or ""} for k, h in st["holder"].items()},
+            "started": {str(k): float(v) for k, v in st["started"].items() if st["marks"].get(k) in ("run", "rollback")}}
+
+
+def adopt(cfg: dict, name: str, flush_mirror: bool = True) -> Tuple[bool, str]:
+    """Ask the plugin to make the local run its own: it folds the lines it holds, compares the marks per step and the agreement
+    digest with the local fold sent here, and flips the run when they are equal. (True, the words) or (False, the reason)."""
+    from . import plan_share
+    if not plan_share.is_shared(name):
+        return False, "%s is not shared: only a shared playbook has a plugin to adopt its run" % name
+    if authority(name) == "plugin":
+        return True, "%s: the run is the plugin's already" % name
+    if flush_mirror:
+        mirror(cfg, name, force=True)  # the plugin folds the lines it holds: it must hold every line of the journal
+    recs, st = plan_store.journal(name), _read(name)
+    if not recs or not isinstance(st.get("run"), str):
+        return False, "%s has no run to adopt: nothing was mirrored yet" % name
+    if _int(st.get("acked"), 0) < len(recs):
+        return False, "the plugin has not taken all of the journal (%d of %d lines not taken): its fold would differ; try again when it answers" % (
+            len(recs) - _int(st.get("acked"), 0), len(recs))
+    fold = local_fold(name)
+    if fold is None:
+        return False, "%s is not agreed at its current content: only an agreed run is adopted" % name
+    res = bridge.api(cfg, "POST", ADOPT % st["run"], json.dumps({"fold": fold}), timeout=30)
+    if not res.ok:
+        st["adopt_failed_at"] = state.now()
+        _write(name, st)
+        return False, _reason(res)
+    st = _read(name)
+    st["authority"], st["adopted_at"] = "plugin", state.now()
+    st.pop("adopt_failed_at", None)
+    _write(name, st)
+    state.log("playbook", "%s: run %s adopted by the plugin" % (name, st["run"]))
+    return True, "%s: run %s is the plugin's now — its marks are written through the plugin, the local journal is a cache" % (name, st["run"])
+
+
+def maybe_adopt(cfg: dict, name: str) -> None:
+    """The next write of a shared playbook asks the plugin to adopt its run first; a refusal or a plugin that does not answer is not
+    said (the local journal goes on deciding) and is not asked again for ADOPT_BACKOFF seconds."""
+    try:
+        from . import plan_share
+        st = _read(name)
+        if not plan_share.is_shared(name) or not isinstance(st.get("run"), str) or not st.get("authority_known"):
+            return  # a plugin whose answers do not name the authority of a run has no adoption to ask for
+        failed = st.get("adopt_failed_at") if isinstance(st.get("adopt_failed_at"), (int, float)) else 0
+        if 0 <= state.now() - failed < ADOPT_BACKOFF:
+            return
+        ok, why = adopt(cfg, name, flush_mirror=False)  # the append before this write mirrored what it could
+        if not ok:
+            state.log("playbook", "%s: not adopted: %s" % (name, why))
+            st = _read(name)
+            if isinstance(st.get("run"), str):
+                st["adopt_failed_at"] = state.now()
+                _write(name, st)
+    except Exception as e:  # an adoption never stops a local write
+        state.log("playbook", "%s adopt: %r" % (name, e))

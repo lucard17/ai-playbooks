@@ -27,6 +27,8 @@
   aipb playbook ask <name> [n]                    ask the person in the chat (the ai-most bridge): the agreement; with
                                              n — the ok of a person's step, or the yes/no of a person's condition
   aipb playbook watch                             one pass: steps running longer than their Within → the curator
+  aipb playbook adopt <name>                      a shared playbook's local run becomes the plugin's when the plugin's fold of its lines
+                                             equals the local one (else: the first step that differs); its marks then go through the plugin
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
   aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the plan's thread
 
@@ -45,7 +47,7 @@ import re
 import sys
 from typing import List, Optional, Set, Tuple
 
-from . import bridge, config, plan_format, plan_store, procs, session, state
+from . import bridge, config, plan_format, plan_runs, plan_store, procs, session, state
 from .lang import say as tr
 
 TEMPLATE = """# Plan: <title>
@@ -517,6 +519,22 @@ def bind_thread(cfg: dict, name: str, root: str) -> int:
     return 0
 
 
+def _refusals(tuple_result: bool = False):
+    """A mark of a run of the plugin that the plugin refuses (or a start with no plugin to ask) is the command's answer, not a crash."""
+    import functools
+
+    def deco(fn):
+        @functools.wraps(fn)
+        def inner(*a, **k):
+            try:
+                return fn(*a, **k)
+            except plan_runs.MarkError as e:
+                return (False, str(e)) if tuple_result else _fail(str(e))
+        return inner
+    return deco
+
+
+@_refusals()
 def start(cfg: dict, name: str, n: str) -> int:
     with plan_store.locked(name):
         return _start(cfg, name, n)
@@ -634,6 +652,7 @@ def _set_mode(cfg: dict, plan: dict, s: dict) -> None:
         bridge.set_mode(cfg, me, mode)
 
 
+@_refusals()
 def done(cfg: dict, name: str, n: str, proof: str) -> int:
     if not proof.strip():
         return _fail('a proof is required: --proof "<a link, a number, an output>"', 2)
@@ -647,6 +666,7 @@ def done(cfg: dict, name: str, n: str, proof: str) -> int:
     return 0
 
 
+@_refusals()
 def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
     if not why.strip():
         return _fail('say why: --why "…"', 2)
@@ -677,6 +697,7 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
     return 0
 
 
+@_refusals()
 def take(cfg: dict, name: str, n: str, why: str) -> int:
     """Another listed performer takes a started (or rolling-back) step over — the holder is gone or stuck. The journal
     keeps from → to; the agreement is untouched (playbook spec: "A started step can be taken over")."""
@@ -707,6 +728,7 @@ def take(cfg: dict, name: str, n: str, why: str) -> int:
     return 0
 
 
+@_refusals()
 def stop(cfg: dict, name: str, n: str, why: str) -> int:
     if not why.strip():
         return _fail('say why: --why "…"', 2)
@@ -720,6 +742,7 @@ def stop(cfg: dict, name: str, n: str, why: str) -> int:
     return 0
 
 
+@_refusals(True)
 def decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = "cli", by: str = "") -> Tuple[bool, str]:
     with plan_store.locked(name):
         return _decide(cfg, name, ifid, value, proof, via, by)
@@ -1033,6 +1056,10 @@ def _main(argv: list, cfg: dict) -> int:
             return stop(cfg, rest[0], rest[1], why)
     if cmd == "ask" and len(rest) in (1, 2):
         return ask(cfg, rest[0]) if len(rest) == 1 else ask_step(cfg, rest[0], rest[1])
+    if cmd == "adopt" and len(rest) == 1:
+        ok, text = plan_runs.adopt(cfg, rest[0])
+        print("aipb playbook: " + text, file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
     if cmd == "watch" and not rest:
         from . import plan_handover
         for name, what, step, how in plan_handover.watch(cfg):
@@ -1188,6 +1215,7 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
                   "rollouts they name; anything not in it still asks.%s" % (name, sha[:8], by, part)) + "".join("\nHeads-up: " + w for w in heads_up(cfg, name))
 
 
+@_refusals(True)
 def person_ok(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, str]:
     """The person's "ok" for a person's step."""
     try:
@@ -1218,6 +1246,7 @@ def person_ok(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, st
     return True, "step %s of %s done (ok from %s)" % (s["num"], name, by)
 
 
+@_refusals(True)
 def person_cannot(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, str]:
     """The person's "Cannot" for their step: the step is marked failed, and its If not runs as for any failed step."""
     try:

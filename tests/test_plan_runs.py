@@ -22,6 +22,8 @@ class Plugin:
         self.cap, self.max_body, self.max_runs = None, 2 << 20, None  # events a run holds, bytes of a body, runs a playbook holds
 
     def __call__(self, cfg, method, route, body=None, timeout=20, grace=10):
+        if route.endswith("/adopt") or route.endswith("/marks"):  # the plugin of the mirror: no route of the slice "authority" yet
+            return bridge.ApiResult("client", json.dumps({"error": "not found"}), "aimost api: HTTP 404")
         self.calls.append((method, route, json.loads(body) if body else None))
         if "/runs/" not in route:  # the agreement of a shared playbook: not this stand-in's business
             return bridge.ApiResult("server", err="no answer")

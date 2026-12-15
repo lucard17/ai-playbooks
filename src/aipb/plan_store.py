@@ -21,6 +21,7 @@ from . import plan_format, state
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 MARKS = {"wait": "⏳", "run": "▶", "done": "✅", "stop": "⛔", "rollback": "↩", "skip": "⏭", "off": "·"}
+MARK_EVS = ("start", "done", "fail", "rolled-back", "stop", "take", "decide", "go")  # the lines that move a step (plan_runs.MARK_EVS)
 DONE = ("done", "skip")  # what counts as done for After and for the end of the plan
 
 
@@ -130,7 +131,13 @@ def write(name: str, text: str) -> str:
 
 
 def append(name: str, rec: dict) -> dict:
+    """Append a line to the journal. For a shared playbook a mark goes through the plugin first when its run is the plugin's
+    (plan_runs.route_mark: it raises plan_runs.MarkError and writes nothing when the plugin refuses it, or is out of reach for a
+    start); the line written here is then a cache of what the plugin took."""
     rec = dict(rec, t=time.strftime("%Y-%m-%dT%H:%M:%S%z"), ts=state.now())
+    if rec.get("ev") in MARK_EVS and os.path.isfile(os.path.join(path(name), "shared.json")):
+        from . import plan_runs
+        rec = plan_runs.route_mark(name, rec)
     os.makedirs(path(name), mode=0o700, exist_ok=True)
     with open(path(name, "journal.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
