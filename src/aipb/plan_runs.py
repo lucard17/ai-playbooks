@@ -23,6 +23,7 @@ step does not start while the plugin does not answer. A local run becomes the pl
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -199,6 +200,18 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
                 and st["base"] + nxt != st["acked"]:
             st["acked"] = st["base"] + nxt  # the plugin expects an earlier line (or a later one): send from there
             continue
+        if res.kind == "client" and reason == "plugin":
+            # this run was adopted from another machine: it is the plugin's, and a line written here only is not in its journal
+            st["authority"], st["adopted_at"], st["failed_at"] = "plugin", state.now(), 0
+            unsent = [r for r in recs[st["acked"]:] if r.get("ev") in MARK_EVS]
+            msg = "%s: this run is the plugin's now (it was adopted elsewhere) — its journal decides, nothing more is mirrored" % name
+            if unsent:
+                msg += "; NOT in the plugin's journal: " + ", ".join("step %s %s" % (r.get("step"), r.get("ev")) for r in unsent) + \
+                       " — look at `aipb playbook show %s` and repeat what is missing" % name
+            _say(msg)
+            state.log("playbook", msg)
+            _write(name, st)
+            return taken
         if res.kind == "client" and reason in ("conflict", "other-playbook"):
             # the plugin holds other lines under these places: the journal was replaced since — this is another execution
             state.log("playbook", "%s runs: %s under run %s; a new run is started" % (name, reason, st["run"]))
@@ -246,6 +259,26 @@ def authority(name: str) -> str:
     return "plugin" if _read(name).get("authority") == "plugin" else "mirror"
 
 
+def mark_line(run: str, step: str, ev: str) -> str:
+    """The command block of the edge card behind a person's act: it names the run, the step and the act (the plugin's `markLine`)."""
+    return "mark run %s step %s %s" % (run, step, ev)
+
+
+def act_suffix(run: str, step: str) -> str:
+    """What ends the title of such a card, so that the person reads which run and step she answers (the plugin's `markTitleSuffix`)."""
+    return " \u2014 run %s, step %s" % (run, step)
+
+
+def act_card(ev: str, value: str = "") -> Tuple[str, str]:
+    """(the act the card asks for, the answer its press must have): a step's Cannot is the no to the card that asks for its done,
+    a condition's answer is the press itself."""
+    if ev == "fail":
+        return "done", "no"
+    if ev == "decide":
+        return "decide", value
+    return ev, "yes"
+
+
 def _reason(res) -> str:
     body = res.json()
     msg = body.get("error") if isinstance(body, dict) else ""
@@ -265,6 +298,19 @@ def _mark_body(rec: dict, late: bool = False) -> dict:
 
 def _outbox_path(name: str) -> str:
     return plan_store.path(name, OUTBOX)
+
+
+@contextlib.contextmanager
+def _outbox_locked(name: str):
+    """One writer of the outbox at a time (a session, the timer): read, send and rewrite are one step. Not nested."""
+    import fcntl
+    os.makedirs(plan_store.path(name), mode=0o700, exist_ok=True)
+    with open(plan_store.path(name, ".outbox.lock"), "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def _outbox(name: str) -> List[dict]:
@@ -295,34 +341,84 @@ def _outbox_write(name: str, lines: List[dict]) -> None:
     os.replace(p + ".tmp", p)
 
 
+def _outbox_add(name: str, line: dict) -> None:
+    with _outbox_locked(name):
+        _outbox_write(name, _outbox(name) + [line])
+
+
+# what the plugin says of a late report that it judged and recorded (409): the line is settled and goes. Anything else — it could not be
+# judged (401, 403, 404, 413, a busy server) — stays for another try.
+SETTLED = ("taken", "final", "agreement-ended", "not-agreed", "agreement-changed", "state")
+
+
+def _step_of(name: str, step: str):
+    """The step as the journal writes it (a table step is a number)."""
+    try:
+        for s in (plan_store.read(name)[1] or {}).get("steps") or []:
+            if str(s["num"]) == str(step):
+                return s["num"]
+    except Exception:
+        pass
+    return step
+
+
 def flush(cfg: dict, name: str, curator: str = "") -> int:
-    """Send what the outbox holds, in order, as late marks; returns how many the plugin took. A mark the plugin took is dropped, a
-    mark it refused (another performer took the step, the run is final, the agreement ended) is dropped too, said on standard error
-    and told to the curator — it recorded the refusal in its timeline; the first one that could not be asked ends the pass and
-    stays, with everything after it."""
-    held = _outbox(name)
+    """Send what the outbox holds that this account wrote, in order, as late marks; returns how many the plugin took. The plugin
+    judges a mark by the account that sends it, so a line goes only from the account that wrote it (`sender`): the timer, which runs
+    as another, leaves it. A mark it took is dropped. A mark it judged and refused (another performer took the step, the run is
+    final, the agreement ended) is dropped too, said on standard error, written here as `late-refused` and told to the curator — the
+    plugin recorded the refusal in its timeline. A refusal that is not about the step (the wrong account, no such run, a full one) and a
+    plugin that cannot be asked keep the line."""
+    me = bridge.sender(cfg)
     taken = 0
-    while held:
-        line = held[0]
-        res = bridge.api(cfg, "POST", MARKS % line["run"], json.dumps(_mark_body(dict(line, ts=line.get("client_at")), late=True)), timeout=TIMEOUT, grace=GRACE)
-        if res.ok:
-            taken += 1
-        elif res.kind == "client":
-            why = _reason(res)
-            msg = "playbook %s: the late report of step %s (%s) was refused: %s" % (name, line.get("step"), line.get("ev"), why)
-            _say(msg.replace("playbook %s: " % name, "", 1))
-            state.log("playbook", msg)
-            if curator:
-                try:
-                    from . import plan_handover
-                    plan_handover.to_actor(cfg, curator, "[curator] " + msg)
-                except Exception as e:  # a notice never undoes the pass
-                    state.log("playbook", "%s late refusal notice: %r" % (name, e))
-        else:
-            break
-        held.pop(0)
-        _outbox_write(name, held)
+    with _outbox_locked(name):
+        held = _outbox(name)
+        keep: List[dict] = []
+        down = False
+        for line in held:
+            if down or line.get("sender", me) != me:
+                keep.append(line)
+                continue
+            res = bridge.api(cfg, "POST", MARKS % line["run"], json.dumps(_mark_body(dict(line, ts=line.get("client_at")), late=True)), timeout=TIMEOUT, grace=GRACE)
+            if res.ok:
+                taken += 1
+                continue
+            body = res.json()
+            reason = body.get("reason") if isinstance(body, dict) else None
+            if res.kind != "client":
+                down = True  # the plugin did not answer: this line and the rest wait
+                keep.append(line)
+            elif reason in SETTLED:
+                why = _reason(res)
+                msg = "playbook %s: the late report of step %s (%s) was refused: %s" % (name, line.get("step"), line.get("ev"), why)
+                _say(msg.replace("playbook %s: " % name, "", 1))
+                state.log("playbook", msg)
+                try:  # the cache: the report is not a mark the plugin holds
+                    plan_store.append(name, {"ev": "late-refused", "step": _step_of(name, line["step"]), "value": line.get("ev"),
+                                             "sid": line.get("sid"), "why": why[:SHORT]})
+                except Exception as e:
+                    state.log("playbook", "%s late refusal line: %r" % (name, e))
+                if curator:
+                    try:
+                        from . import plan_handover
+                        plan_handover.to_actor(cfg, curator, "[curator] " + msg)
+                    except Exception as e:  # a notice never undoes the pass
+                        state.log("playbook", "%s late refusal notice: %r" % (name, e))
+            else:
+                keep.append(line)
+        if keep != held:
+            _outbox_write(name, keep)
     return taken
+
+
+def visible(name: str, recs: List[dict]) -> List[dict]:
+    """The journal lines a fold of a plugin run reads: a mark written while the plugin could not be asked, and still waiting in the
+    outbox or refused by the plugin, is not one the plugin holds — the next step and the hand-over do not follow it."""
+    if authority(name) != "plugin":
+        return recs
+    waiting = {(str(x.get("step")), x.get("ev"), x.get("sid")) for x in _outbox(name)}
+    refused = {(str(r.get("step")), r.get("value"), r.get("sid")) for r in recs if r.get("ev") == "late-refused"}
+    return [r for r in recs if not (r.get("outbox") and (str(r.get("step")), r.get("ev"), r.get("sid")) in waiting | refused)]
 
 
 def write_through(cfg: dict, name: str, rec: dict) -> Optional[dict]:
@@ -343,8 +439,8 @@ def write_through(cfg: dict, name: str, rec: dict) -> Optional[dict]:
     if res.kind == "client":
         raise MarkError(_reason(res))
     if rec["ev"] in REPORTS:
-        line = dict(_mark_body(rec, late=True), run=run)
-        _outbox_write(name, _outbox(name) + [line])
+        line = dict(_mark_body(rec, late=True), run=run, sender=bridge.sender(cfg))
+        _outbox_add(name, line)
         _say("the plugin is not reachable (%s): the mark of step %s is kept in the outbox and is sent when it answers" % (res.reason(), rec["step"]))
         return None
     raise MarkError("the plugin is not reachable (%s): step %s is not %s — no step of a run of the plugin runs without its journal" % (
@@ -394,7 +490,8 @@ def local_fold(name: str) -> Optional[dict]:
     return {"agreed_sha": (st["agreed"] or {}).get("sha") or "",
             "marks": {str(k): v for k, v in st["marks"].items()},
             "holder": {str(k): {"by": h.get("by") or "", "as": h.get("as") or ""} for k, h in st["holder"].items()},
-            "started": {str(k): float(v) for k, v in st["started"].items() if st["marks"].get(k) in ("run", "rollback")}}
+            "started": {str(k): float(v) for k, v in st["started"].items() if st["marks"].get(k) in ("run", "rollback")},
+            "rounds": {str(k): v for k, v in st["rounds"].items()}, "decided": {str(k): v for k, v in st["decided"].items()}}
 
 
 def adopt(cfg: dict, name: str, flush_mirror: bool = True) -> Tuple[bool, str]:

@@ -216,7 +216,7 @@ def load(name: str):
     if errors:
         raise ValueError("playbook %r does not parse: %s" % (name, "; ".join(errors)))
     sha, parts = plan_store.digests(name, text)
-    recs, shared = plan_store.journal(name), None
+    recs, shared = plan_runs.visible(name, plan_store.journal(name)), None
     from . import plan_share
     if plan_share.is_shared(name):  # the agreement of a shared playbook is the server's (playbook-mattermost, stage 2)
         recs, shared = plan_share.overlay(config.load(), name, recs)
@@ -619,6 +619,7 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
             p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), ",".join(cand), root, timeout=left, wait=left + 60)
             if p is None or p.returncode != 0:
                 return False
+            record = bridge.confirm_record(p)  # the edge's press record: the plugin takes the go of a run of its own only with it
             who, why = agreer(cfg, plan, by or "", "chat")
             if who:
                 break
@@ -630,7 +631,8 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
                 continue
             print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
             return False
-        plan_store.append(name, {"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha})
+        plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha},
+                                     **({"record": record} if record else {})))
         return True
     p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None or p.returncode != 0:
@@ -743,12 +745,12 @@ def stop(cfg: dict, name: str, n: str, why: str) -> int:
 
 
 @_refusals(True)
-def decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = "cli", by: str = "") -> Tuple[bool, str]:
+def decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = "cli", by: str = "", record: str = "") -> Tuple[bool, str]:
     with plan_store.locked(name):
-        return _decide(cfg, name, ifid, value, proof, via, by)
+        return _decide(cfg, name, ifid, value, proof, via, by, record)
 
 
-def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = "cli", by: str = "") -> Tuple[bool, str]:
+def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = "cli", by: str = "", record: str = "") -> Tuple[bool, str]:
     """The answer to a condition (`if <id>`): by its actor (`aipb playbook decide`) or, for a person's `if`, by the person
     (`/playbook agree <plan> <id> yes|no`). Once per agreement."""
     if value not in ("yes", "no"):
@@ -776,9 +778,9 @@ def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = 
     if missing:
         return False, "%s waits for step %s" % (ifid, ", ".join(str(a) for a in missing))
     who, _, sid = caller() if via == "cli" else (by, "", "")
-    plan_store.append(name, {"ev": "decide", "step": s["num"], "value": value, "by": who, "sid": sid, "sha": sha,
-                             "sfp": plan_store.step_fp(s), "via": via,
-                             "proof": proof.strip() or "%s: %s from %s" % (via, value, by)})
+    plan_store.append(name, dict({"ev": "decide", "step": s["num"], "value": value, "by": who, "sid": sid, "sha": sha,
+                                  "sfp": plan_store.step_fp(s), "via": via,
+                                  "proof": proof.strip() or "%s: %s from %s" % (via, value, by)}, **({"record": record} if record else {})))
     _log("%s decide %s=%s by %s" % (name, ifid, value, who))
     _after_mark(cfg, name)
     return True, "%s decided %s — the branch %s runs, the other is skipped" % (ifid, value,
@@ -1057,7 +1059,8 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "ask" and len(rest) in (1, 2):
         return ask(cfg, rest[0]) if len(rest) == 1 else ask_step(cfg, rest[0], rest[1])
     if cmd == "adopt" and len(rest) == 1:
-        ok, text = plan_runs.adopt(cfg, rest[0])
+        with plan_store.locked(rest[0]):  # no mark is written between the fold that is sent and the flip
+            ok, text = plan_runs.adopt(cfg, rest[0])
         print("aipb playbook: " + text, file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 1
     if cmd == "watch" and not rest:
@@ -1216,7 +1219,7 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
 
 
 @_refusals(True)
-def person_ok(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, str]:
+def person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = "") -> Tuple[bool, str]:
     """The person's "ok" for a person's step."""
     try:
         text, plan, sha, st = load(name)
@@ -1239,15 +1242,15 @@ def person_ok(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, st
         return False, "step %s waits for step %s" % (s["num"], ", ".join(str(a) for a in missing))
     if st["marks"][s["num"]] == "done":
         return True, "step %s is already done" % s["num"]
-    plan_store.append(name, {"ev": "done", "step": s["num"], "by": by, "via": via, "sha": sha,
-                             "sfp": plan_store.step_fp(s), "proof": "%s: ok from %s" % (via, by)})
+    plan_store.append(name, dict({"ev": "done", "step": s["num"], "by": by, "via": via, "sha": sha,
+                                  "sfp": plan_store.step_fp(s), "proof": "%s: ok from %s" % (via, by)}, **({"record": record} if record else {})))
     _log("%s step %s ok by %s via %s" % (name, s["num"], by, via))
     _after_mark(cfg, name)
     return True, "step %s of %s done (ok from %s)" % (s["num"], name, by)
 
 
 @_refusals(True)
-def person_cannot(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool, str]:
+def person_cannot(cfg: dict, name: str, n: str, via: str, by: str, record: str = "") -> Tuple[bool, str]:
     """The person's "Cannot" for their step: the step is marked failed, and its If not runs as for any failed step."""
     try:
         text, plan, sha, st = load(name)
@@ -1263,8 +1266,8 @@ def person_cannot(cfg: dict, name: str, n: str, via: str, by: str) -> Tuple[bool
         return False, "step %s waits for step %s" % (s["num"], ", ".join(str(a) for a in missing))
     if st["marks"][s["num"]] != "wait":
         return False, "step %s is %s (%s) — it cannot fail now" % (s["num"], st["marks"][s["num"]], plan_store.MARKS[st["marks"][s["num"]]])
-    plan_store.append(name, {"ev": "fail", "step": s["num"], "by": by, "via": via, "sha": sha, "sfp": plan_store.step_fp(s),
-                             "why": "%s: cannot — pressed by %s" % (via, by)})
+    plan_store.append(name, dict({"ev": "fail", "step": s["num"], "by": by, "via": via, "sha": sha, "sfp": plan_store.step_fp(s),
+                                  "why": "%s: cannot — pressed by %s" % (via, by)}, **({"record": record} if record else {})))
     _log("%s step %s cannot by %s via %s" % (name, s["num"], by, via))
     _after_mark(cfg, name)
     mark = load(name)[3]["marks"][s["num"]]
@@ -1394,6 +1397,7 @@ def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
     posts = _steps_posts(cfg, name, [s])  # the whole text of the step is in the thread, as written
     spec = plan_cards.fit(spec, cfg)  # one step's own card: its words go on as further lines, uncut
+    spec = _act_card(name, s, spec, "go")
     return posts, spec, plan_cards.lint(plan, spec, steps=[s])
 
 
@@ -1409,7 +1413,18 @@ def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
     posts = _steps_posts(cfg, name, [s])
     spec = plan_cards.fit(spec, cfg)
+    spec = _act_card(name, s, spec, "decide" if cond else "done")
     return posts, spec, plan_cards.lint(plan, spec, steps=[s])
+
+
+def _act_card(name: str, s: dict, spec: dict, ev: str) -> dict:
+    """A card that asks a person for an act of a run the plugin owns: its title ends with the run and the step and its command block
+    is the act's line, so that the plugin can tell which act the press record is of. Any other card is as it was."""
+    if plan_runs.authority(name) != "plugin" or not plan_runs.run_id(name):
+        return spec
+    run, step = plan_runs.run_id(name), str(s["num"])
+    suffix = plan_runs.act_suffix(run, step)
+    return dict(spec, do=spec["do"][:160 - len(suffix)].rstrip() + suffix, commands=[plan_runs.mark_line(run, step, ev)])
 
 
 def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, cand: list):
@@ -1595,6 +1610,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
         while True:
             left = t if not wrong else max(1.0, deadline - state.now())
             p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s["who"], root, timeout=left, wait=left + 60)
+            record = bridge.confirm_record(p)
             # ai-most counts the press of any of its confirmers and then closes the card: another person's press
             # (the owner's) would burn it, so a fresh card for the right person goes up
             if (p is not None and p.returncode in (0, 1) and by and by.lower() != s["who"].lower()
@@ -1627,11 +1643,11 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     if now_st["current"] and now_sha != sha:  # re-agreed on other content while this card waited: it was not asked for that
         return _fail("the plan changed while the person was asked — nothing is marked; the new content asks again")
     if press == "no" and not cond:
-        ok, msg = person_cannot(cfg, name, str(s["num"]), "chat", by)
+        ok, msg = person_cannot(cfg, name, str(s["num"]), "chat", by, record)
         return _fail("step %s declined by %s (Cannot) — %s%s" % (s["num"], by, "" if ok else "nothing is marked: ", msg))
     if cond:
-        ok, msg = decide(cfg, name, str(s["num"]), "yes" if press == "yes" else "no", "", "chat", by)
+        ok, msg = decide(cfg, name, str(s["num"]), "yes" if press == "yes" else "no", "", "chat", by, record)
     else:
-        ok, msg = person_ok(cfg, name, str(s["num"]), "chat", by)
+        ok, msg = person_ok(cfg, name, str(s["num"]), "chat", by, record)
     print("aipb playbook: " + msg, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
