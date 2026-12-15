@@ -115,3 +115,50 @@ func TestSplitLinesLikePython(t *testing.T) {
 		t.Fatalf("blank line: %q", got)
 	}
 }
+
+func TestPlanHeadersAndWindowsAreReadAsThePythonToolReadsThem(t *testing.T) {
+	p, errs := ParsePlan("# Plan: t\nGoal: g\nGo: none\nGo: approvers\nLock: prod\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
+	if p == nil || len(errs) != 0 || p.Go != "none" || p.Lock != "prod" || p.GoOf() != "none" {
+		t.Fatalf("headers: %v %v", p, errs)
+	}
+	plain, _ := ParsePlan("# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
+	if plain.GoOf() != "approvers" || len(plain.HeaderProblems()) != 0 {
+		t.Fatalf("default: %q", plain.GoOf())
+	}
+	bad := &Plan{Go: "sometimes", Lock: "Prod"}
+	if got := bad.HeaderProblems(); len(got) != 2 || !strings.HasPrefix(got[0], "Go: 'sometimes'") || !strings.HasPrefix(got[1], "Lock: 'Prod'") {
+		t.Fatalf("problems: %q", got)
+	}
+}
+
+func TestWindowVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/window.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Times []struct {
+			Text string   `json:"text"`
+			Read []string `json:"read"`
+		} `json:"times"`
+		Pairs []struct {
+			NotBefore string `json:"not_before"`
+			NotAfter  string `json:"not_after"`
+			Empty     bool   `json:"empty"`
+		} `json:"pairs"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil || len(v.Times) < 20 || len(v.Pairs) < 8 {
+		t.Fatalf("vectors: %v", err)
+	}
+	for _, c := range v.Times {
+		d, clock, zone, ok := TimeOf(c.Text)
+		if ok != (c.Read != nil) || (ok && !reflect.DeepEqual([]string{d, clock, zone}, c.Read)) {
+			t.Errorf("%q: got %v %q %q %q, want %v", c.Text, ok, d, clock, zone, c.Read)
+		}
+	}
+	for _, c := range v.Pairs {
+		if got := WindowEmpty(c.NotBefore, c.NotAfter); got != c.Empty {
+			t.Errorf("%q .. %q: empty %v, want %v", c.NotBefore, c.NotAfter, got, c.Empty)
+		}
+	}
+}
