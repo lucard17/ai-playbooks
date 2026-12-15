@@ -362,30 +362,52 @@ def _step_of(name: str, step: str):
     return step
 
 
+@contextlib.contextmanager
+def _acting_as(role: str):
+    """Calls of `aimost api` made inside are made as `role`, the way `bridge.post_env` takes it from AIMOST_ROLE."""
+    old = os.environ.get("AIMOST_ROLE")
+    os.environ["AIMOST_ROLE"] = role
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("AIMOST_ROLE", None)
+        else:
+            os.environ["AIMOST_ROLE"] = old
+
+
 def flush(cfg: dict, name: str, curator: str = "") -> int:
-    """Send what the outbox holds that this account wrote, in order, as late marks; returns how many the plugin took. The plugin
-    judges a mark by the account that sends it, so a line goes only from the account that wrote it (`sender`): the timer, which runs
-    as another, leaves it. A mark it took is dropped. A mark it judged and refused (another performer took the step, the run is
-    final, the agreement ended) is dropped too, said on standard error, written here as `late-refused` and told to the curator — the
-    plugin recorded the refusal in its timeline. A refusal that is not about the step (the wrong account, no such run, a full one) and a
-    plugin that cannot be asked keep the line."""
+    """Send what the outbox holds, in order, as late marks; returns how many the plugin took. The plugin judges a mark by the account
+    that sends it, so each line goes as the account that wrote it (`sender`, as AIMOST_ROLE): the timer, or another session, delivers
+    a report whose session is gone. A mark it took is dropped. A mark it judged and refused (another performer took the step, the run
+    is final, the agreement ended) is dropped too, said on standard error, written here as `late-refused` and told to the curator —
+    the plugin recorded the refusal in its timeline. A refusal that is not about the step (no such run, a full one), a sender that ai-most
+    knows no identity for on this machine (said once, the others go on) and a plugin that cannot be asked keep the line."""
     me = bridge.sender(cfg)
     taken = 0
     with _outbox_locked(name):
         held = _outbox(name)
         keep: List[dict] = []
-        down = False
+        down, changed = False, False
         for line in held:
-            if down or line.get("sender", me) != me:
+            if down:
                 keep.append(line)
                 continue
-            res = bridge.api(cfg, "POST", MARKS % line["run"], json.dumps(_mark_body(dict(line, ts=line.get("client_at")), late=True)), timeout=TIMEOUT, grace=GRACE)
+            who = line.get("sender") or me
+            with _acting_as(who):
+                res = bridge.api(cfg, "POST", MARKS % line["run"], json.dumps(_mark_body(dict(line, ts=line.get("client_at")), late=True)), timeout=TIMEOUT, grace=GRACE)
             if res.ok:
                 taken += 1
                 continue
             body = res.json()
             reason = body.get("reason") if isinstance(body, dict) else None
-            if res.kind != "client":
+            if res.kind == "refused":  # ai-most knows no such identity here: this line waits for a machine that does
+                if not line.get("noted"):
+                    _say("the report of step %s (%s) of %s was written as %s, which ai-most knows no identity for on this machine — it stays in the outbox "
+                         "until a pass runs where it does" % (line.get("step"), line.get("ev"), name, who))
+                    line, changed = dict(line, noted=True), True
+                keep.append(line)
+            elif res.kind != "client":
                 down = True  # the plugin did not answer: this line and the rest wait
                 keep.append(line)
             elif reason in SETTLED:
@@ -406,7 +428,7 @@ def flush(cfg: dict, name: str, curator: str = "") -> int:
                         state.log("playbook", "%s late refusal notice: %r" % (name, e))
             else:
                 keep.append(line)
-        if keep != held:
+        if keep != held or changed:
             _outbox_write(name, keep)
     return taken
 

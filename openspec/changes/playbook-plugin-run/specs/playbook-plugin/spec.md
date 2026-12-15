@@ -15,7 +15,7 @@ Test: mattermost-plugin/server/authority_test.go TestAuthorityTwoSourcesNeverExi
 #### Scenario: the transition table is the tool's
 - **WHEN** a mark is asked for in any state of a run
 - **THEN** the plugin gives the same word (`state`, `waits`, `taken`, `go`, `missing` or none) as the tool's own table
-Test: mattermost-plugin/server/authority_test.go TestMarkGuardVectors; tests/test_vectors.py MarkGuard
+Test: mattermost-plugin/server/authority_test.go TestMarkGuardVectors; tests/test_vectors.py MarkGuard; tests/test_plan_guard_cli.py (the tool's own commands give the same word)
 
 #### Scenario: a mark of a plugin run
 - **WHEN** the account that is the step's actor sends `done` with a proof
@@ -27,7 +27,7 @@ A step that started and could not report SHALL put its mark into a local outbox 
 The plugin SHALL accept it when the account still holds the step in the same run and agreement, record it with the local time and `late`, and refuse it with 409 and the reason when another performer took the step, the run is final or the agreement ended.
 A mark SHALL be keyed by `(run, step, ev, sid)` among the latest mark of its step: a resend of that mark is a no-op, and a step that starts again after a failed fix round, in the same session, is a new mark.
 Only a `done`, `fail`, `stop` or `rolled-back` SHALL be reported late; any other mark with `late` SHALL be refused with 400, and a step of a `plugin` run SHALL NOT start while the plugin is unreachable.
-A line of the outbox SHALL be sent only by the account that wrote it, because the plugin judges a mark by its sender; the plugin SHALL settle a line only with a refusal that is about the step (`taken`, `final`, `agreement-ended`, `not-agreed`, `agreement-changed`, `state`), and any other refusal or no answer SHALL keep the line.
+A line of the outbox SHALL be sent as the account that wrote it (any pass, the timer's too, sends it under that account), because the plugin judges a mark by its sender; a line whose sender has no identity on the machine SHALL stay, be said once, and hold back no other line; the plugin SHALL settle a line only with a refusal that is about the step (`taken`, `final`, `agreement-ended`, `not-agreed`, `agreement-changed`, `state`), and any other refusal or no answer SHALL keep the line.
 A report that waits in the outbox, and one the plugin refused, SHALL NOT count in the tool's own reading of the run.
 
 #### Scenario: the plugin is down at a start
@@ -40,10 +40,10 @@ Test: tests/test_plan_runs_authority.py Offline.test_a_step_of_a_plugin_run_does
 - **THEN** the mark is accepted with both times, once, even when sent twice
 Test: mattermost-plugin/server/authority_test.go TestLateADoneAfterAnOutageIsAcceptedOnceWithBothTimes; tests/test_plan_runs_authority.py Offline.test_the_outbox_is_sent_when_the_plugin_is_back_once_even_when_the_answer_is_lost
 
-#### Scenario: another account's outbox
-- **WHEN** the timer, which runs as another account, passes a line that a session wrote
-- **THEN** it neither sends nor drops the line, and the session sends it at its next write
-Test: tests/test_plan_runs_authority.py Offline.test_the_timer_that_runs_as_another_account_neither_sends_nor_drops_the_line, Offline.test_a_refusal_that_is_not_about_the_step_keeps_the_line
+#### Scenario: a session that is gone
+- **WHEN** a session wrote a `done` offline and never wrote again, and the plugin is back
+- **THEN** the timer's pass delivers it as that session's account and the line goes; a line whose sender has no identity here stays, said once
+Test: tests/test_plan_runs_authority.py Offline.test_a_session_that_wrote_a_done_and_never_wrote_again_has_it_delivered_by_the_timer_as_that_session, Offline.test_a_line_whose_sender_has_no_identity_here_stays_and_is_said_once, Offline.test_a_refusal_that_is_not_about_the_step_keeps_the_line
 
 #### Scenario: a report in the outbox is not a mark here
 - **WHEN** a `done` waits in the outbox, or the plugin refused it

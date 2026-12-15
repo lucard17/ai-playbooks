@@ -28,6 +28,24 @@ Goal: g
 | 2 | ship | ops | 1 | shipped | stop | |
 | 3 | look | alice | 2 | looked | stop | |
 """
+PERSON_IF = """# Plan: t
+Goal: g
+
+```plan
+if ok: `t` exits 0
+  who: alice
+  then
+    step y
+      who: builder
+      ensure 1
+      else stop
+  otherwise
+    step n
+      who: builder
+      ensure 2
+      else stop
+```
+"""
 SHA = "a1" * 32
 
 
@@ -43,8 +61,12 @@ def req(ev, step, **kw):
     return dict({"ev": ev, "step": str(step), "as": "", "person": False, "proof": "", "why": "", "value": ""}, **kw)
 
 
-def case(name, text, events, request, reason):
-    return {"name": name, "text": text, "sha": SHA, "events": [dict(e("approve"), seq=-1, ts=900.0)] + seq(events), "request": request, "reason": reason}
+def case(name, text, events, request, reason, cli=None, note=""):
+    """`cli`: the word the tool's own command gives when it deliberately differs from the table (and why, in `note`)."""
+    c = {"name": name, "text": text, "sha": SHA, "events": [dict(e("approve"), seq=-1, ts=900.0)] + seq(events), "request": request, "reason": reason}
+    if cli is not None:
+        c.update(cli=cli, note=note)
+    return c
 
 
 ONE_DONE = [e("start", 1), e("done", 1, proof="p")]
@@ -73,7 +95,9 @@ CASES = [
          req("done", 3, person=True), ""),
     case("done-a-person-step-before-its-predecessors", CONFIRM, [], req("done", 3, person=True), "waits"),
     case("done-a-person-step-twice", CONFIRM, [e("go", 1), e("start", 1), e("done", 1, proof="p"), e("start", 2), e("done", 2, proof="p"), e("done", 3)],
-         req("done", 3, person=True), "state"),
+         req("done", 3, person=True), "state",
+         cli="", note="a second ok of a person is answered `already done` and writes nothing; at the plugin the same press is the resend of her "
+                      "last mark (same key) and is a no-op too — the table is reached only by a press that is not a resend"),
     case("fail-a-step-that-runs", TABLE, [e("start", 1)], req("fail", 1, why="red"), ""),
     case("fail-with-no-reason", TABLE, [e("start", 1)], req("fail", 1), "missing"),
     case("fail-a-step-that-waits", TABLE, [], req("fail", 1, why="red"), "state"),
@@ -93,7 +117,7 @@ CASES = [
     case("decide-a-condition", BRANCH, [], req("decide", "ok", value="yes", proof="green"), ""),
     case("decide-with-another-word", BRANCH, [], req("decide", "ok", value="maybe", proof="green"), "missing"),
     case("decide-with-no-proof", BRANCH, [], req("decide", "ok", value="yes"), "missing"),
-    case("decide-a-person-condition-needs-no-proof", BRANCH, [], req("decide", "ok", value="no", person=True), ""),
+    case("decide-a-person-condition-needs-no-proof", PERSON_IF, [], req("decide", "ok", value="no", person=True), ""),
     case("decide-twice", BRANCH, [e("decide", "ok", value="yes", proof="g")], req("decide", "ok", value="no", proof="r"), "state"),
     case("decide-a-step", TABLE, [], req("decide", 1, value="yes", proof="x"), "state"),
     case("go-for-a-confirm-step", CONFIRM, [], req("go", 1, person=True), ""),

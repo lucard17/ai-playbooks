@@ -31,6 +31,7 @@ class Server(Plugin):
         self.adopt_answer = None
         self.answer_authority = True
         self.agreed = True
+        self.unknown = set()   # roles ai-most knows no identity for on this machine: it refuses the call before the network
         self.clock = 1796000100.0
         self.playbook = {}     # run -> the playbook it belongs to (the stub knows the plans by name)
         self.card = lambda: {}  # the card the person was last asked, as the edge would hold it: {"do", "commands", ...}
@@ -76,6 +77,8 @@ class Server(Plugin):
         """The rules of the marks route that the client depends on: who sends it, the press record of a person's act, the key."""
         if self.down:
             return bridge.ApiResult("server", err="no answer")
+        if os.environ.get("AIMOST_ROLE", "") in self.unknown:
+            return bridge.ApiResult("refused", err="aimost: no identity for this role")
         if self.answer:
             kind, ans = self.answer
             return bridge.ApiResult(kind, json.dumps(ans))
@@ -265,38 +268,22 @@ class Offline(World):
         self.assertEqual(plan_runs.flush(plan_runs.remembered() or {}, NAME), 0)
         self.assertEqual(len(self.marks_sent()), calls)
 
-    def test_the_next_write_of_the_same_sender_sends_the_outbox_first_another_senders_leaves_it(self):
+    def test_any_next_write_sends_the_outbox_first_each_line_as_the_account_that_wrote_it(self):
         self.plugin_run()
         self.as_("builder")
         pb("start", NAME, "1")
         self.server.down = True
         pb("done", NAME, "1", "--proof", "ci/1")
         self.server.down = False
-        self.as_("ai-most")  # another account writes: the line is not its to send, and not its to lose
+        self.as_("ai-most")  # another account writes: it sends the builder's line as the builder, then its own
         rc, _, err = pb("start", NAME, "2")
         self.assertEqual(rc, 0, err)
-        self.assertEqual([(m["ev"], m["step"]) for m in self.server.stored[RUN]], [("start", "1"), ("start", "2")])
-        self.assertEqual(len(self.outbox()), 1)
-        self.assertNotIn("refused", err)
-        self.as_("builder")  # the sender writes again: its report goes first
-        plan_runs.write_through({}, NAME, {"ev": "stop", "step": 1, "sid": "s9", "why": "x", "ts": 5})
-        self.assertEqual([(m["ev"], m["step"]) for m in self.server.stored[RUN]][2:], [("done", "1"), ("stop", "1")])
+        self.assertEqual([(m["ev"], m["step"], m["by"]) for m in self.server.stored[RUN]],
+                         [("start", "1", "builder"), ("done", "1", "builder"), ("start", "2", "ai-most")])
         self.assertEqual(self.outbox(), [])
+        self.assertEqual(os.environ["AIMOST_ROLE"], "ai-most")  # the account of this process is back
 
-    def test_the_timer_pass_sends_the_outbox_too(self):
-        self.plugin_run()
-        self.as_("builder")
-        pb("start", NAME, "1")
-        self.server.down = True
-        pb("done", NAME, "1", "--proof", "ci/1")
-        self.server.down = False
-        os.environ["AIMOST_ROLE"] = "builder"  # a timer that runs as the account that wrote the line (a session of it)
-        rc, _, err = pb("watch")
-        self.assertEqual(rc, 0, err)
-        self.assertEqual(self.outbox(), [])
-        self.assertEqual([m["ev"] for m in self.server.stored[RUN]], ["start", "done"])
-
-    def test_the_timer_that_runs_as_another_account_neither_sends_nor_drops_the_line(self):
+    def test_a_session_that_wrote_a_done_and_never_wrote_again_has_it_delivered_by_the_timer_as_that_session(self):
         self.plugin_run()
         self.as_("builder")
         pb("start", NAME, "1")
@@ -305,16 +292,47 @@ class Offline(World):
         self.server.down = False
         (line,) = self.outbox()
         self.assertEqual(line["sender"], "builder")
-        os.environ["AIMOST_ROLE"] = "ai-playbooks"  # the timer's own account, `playbook.bot`
-        sent = len(self.marks_sent())
-        told = []
-        with mock.patch.object(plan_handover, "to_actor", lambda cfg, who, text: told.append(text) or "aimost"):
-            rc, _, err = pb("watch")
-        self.assertEqual((rc, self.outbox()), (0, [line]))
-        self.assertEqual([t for t in told if "late report" in t], [])
-        self.assertEqual(len(self.marks_sent()), sent)  # not even tried: the plugin would judge it by the wrong account
-        self.assertEqual([m["ev"] for m in self.server.stored[RUN]], ["start"])
-        self.assertNotIn("refused", err)
+        os.environ["AIMOST_ROLE"] = "ai-playbooks"  # the session is gone; the timer runs as its own account, `playbook.bot`
+        rc, _, err = pb("watch")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.outbox(), [])
+        held = self.server.stored[RUN]
+        self.assertEqual([(m["ev"], m["by"], m.get("late")) for m in held], [("start", "builder", None), ("done", "builder", True)])
+        self.assertEqual(os.environ["AIMOST_ROLE"], "ai-playbooks")
+
+    def test_a_line_whose_sender_has_no_identity_here_stays_and_is_said_once(self):
+        self.plugin_run()
+        self.as_("builder")
+        pb("start", NAME, "1")
+        self.server.down = True
+        pb("done", NAME, "1", "--proof", "ci/1")
+        self.server.down = False
+        self.server.unknown = {"builder"}
+        cfg = plan_runs.remembered() or {}
+        import io
+        from contextlib import redirect_stderr
+        said = []
+        for _ in range(3):
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(plan_runs.flush(cfg, NAME), 0)
+            said.append(err.getvalue())
+        self.assertEqual(len(self.outbox()), 1)
+        self.assertIn("builder", said[0])
+        self.assertEqual(said[1:], ["", ""])  # said once, not at every pass
+        self.server.unknown = set()
+        self.assertEqual(plan_runs.flush(cfg, NAME), 1)  # and it goes when the identity is there
+        self.assertEqual(self.outbox(), [])
+
+    def test_a_line_that_cannot_be_sent_does_not_hold_back_the_others(self):
+        self.plugin_run()
+        cfg = plan_runs.remembered() or {}
+        a = {"run": RUN, "step": "1", "ev": "stop", "sid": "s1", "why": "x", "client_at": 1.0, "late": True, "sender": "ghost"}
+        b = {"run": RUN, "step": "2", "ev": "stop", "sid": "s2", "why": "x", "client_at": 1.0, "late": True, "sender": "ai-most"}
+        plan_runs._outbox_write(NAME, [a, b])
+        self.server.unknown = {"ghost"}
+        self.assertEqual(plan_runs.flush(cfg, NAME), 1)
+        self.assertEqual([x["step"] for x in self.outbox()], ["1"])
 
     def test_a_refusal_that_is_not_about_the_step_keeps_the_line(self):
         self.plugin_run()

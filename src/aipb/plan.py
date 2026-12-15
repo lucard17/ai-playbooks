@@ -47,7 +47,7 @@ import re
 import sys
 from typing import List, Optional, Set, Tuple
 
-from . import bridge, config, plan_format, plan_runs, plan_store, procs, session, state
+from . import bridge, config, plan_format, plan_guard, plan_runs, plan_store, procs, session, state
 from .lang import say as tr
 
 TEMPLATE = """# Plan: <title>
@@ -447,8 +447,9 @@ def _actor_check(cfg: dict, s: dict) -> Optional[str]:
     return None
 
 
-def _guard(cfg: dict, name: str, n: str, allowed: Tuple[str, ...], holder_only: bool = False):
-    """(plan, sha, state, step) when the caller may act on step n now, else raises ValueError."""
+def _guard(cfg: dict, name: str, n: str, ev: str):
+    """(plan, sha, state, step) when the caller may take the mark `ev` of step n now (its mark and its holder: `plan_guard`, the table
+    the plugin's marks route applies too), else raises ValueError."""
     text, plan, sha, st = load(name)
     if not st["current"]:
         raise ValueError(_agreement_line(st))
@@ -459,19 +460,21 @@ def _guard(cfg: dict, name: str, n: str, allowed: Tuple[str, ...], holder_only: 
     if err:
         raise ValueError(err)
     mark = st["marks"][s["num"]]
-    if mark == "off":
-        raise ValueError("%s is a recovery — it runs only when a step fails into it (else run %s)" % (s["num"], s["num"]))
-    if mark == "skip":
-        raise ValueError("step %s is skipped — its branch was not taken" % s["num"])
-    if mark not in allowed:
-        h = st["holder"].get(s["num"]) if mark in ("run", "rollback") else None
-        if h and len(plan_format.performers(s["who"])) > 1 and "wait" in allowed:
+    why = plan_guard.state_refusal(st, s, ev, _matched(cfg, s))
+    if why == "taken":
+        h = st["holder"].get(s["num"])
+        if ev == "start":
             raise ValueError("step %s is started by %s" % (s["num"], h.get("as")))
-        raise ValueError("step %s is %s (%s)" % (s["num"], mark, plan_store.MARKS[mark]))
-    h = st["holder"].get(s["num"])
-    if holder_only and h and mark in ("run", "rollback") and len(plan_format.performers(s["who"])) > 1 \
-            and _matched(cfg, s) != h.get("as"):
         raise ValueError("step %s is now %s's" % (s["num"], h.get("as")))
+    if why and ev == "start" and s.get("kind") == "if" and mark == "wait":
+        raise ValueError("%s is a condition, not a step — decide it: aipb playbook decide %s %s yes|no --proof \"…\""
+                         % (s["num"], name, s["num"]))
+    if why and mark == "off":
+        raise ValueError("%s is a recovery — it runs only when a step fails into it (else run %s)" % (s["num"], s["num"]))
+    if why and mark == "skip":
+        raise ValueError("step %s is skipped — its branch was not taken" % s["num"])
+    if why:
+        raise ValueError("step %s is %s (%s)" % (s["num"], mark, plan_store.MARKS[mark]))
     return plan, sha, st, s
 
 
@@ -542,12 +545,9 @@ def start(cfg: dict, name: str, n: str) -> int:
 
 def _start(cfg: dict, name: str, n: str) -> int:
     try:
-        plan, sha, st, s = _guard(cfg, name, n, ("wait",))
+        plan, sha, st, s = _guard(cfg, name, n, "start")
     except ValueError as e:
         return _fail(str(e))
-    if s.get("kind") == "if":
-        return _fail("%s is a condition, not a step — decide it: aipb playbook decide %s %s yes|no --proof \"…\""
-                     % (s["num"], name, s["num"]))
     missing = _waits_for(st, s)
     if missing:
         return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
@@ -659,7 +659,7 @@ def done(cfg: dict, name: str, n: str, proof: str) -> int:
     if not proof.strip():
         return _fail('a proof is required: --proof "<a link, a number, an output>"', 2)
     try:
-        plan, sha, st, s = _guard(cfg, name, n, ("run",), True)
+        plan, sha, st, s = _guard(cfg, name, n, "done")
     except ValueError as e:
         return _fail(str(e))
     _record(name, "done", s, sha, proof=proof.strip())
@@ -673,7 +673,7 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
     if not why.strip():
         return _fail('say why: --why "…"', 2)
     try:
-        plan, sha, st, s = _guard(cfg, name, n, ("rollback",) if rolled_back else ("run",), True)
+        plan, sha, st, s = _guard(cfg, name, n, "rolled-back" if rolled_back else "fail")
     except ValueError as e:
         return _fail(str(e))
     if rolled_back:
@@ -707,7 +707,7 @@ def take(cfg: dict, name: str, n: str, why: str) -> int:
         return _fail('say why: --why "…"', 2)
     with plan_store.locked(name):
         try:
-            plan, sha, st, s = _guard(cfg, name, n, ("run", "rollback"))
+            plan, sha, st, s = _guard(cfg, name, n, "take")
         except ValueError as e:
             return _fail(str(e))
         if len(plan_format.performers(s["who"])) < 2:
@@ -735,7 +735,7 @@ def stop(cfg: dict, name: str, n: str, why: str) -> int:
     if not why.strip():
         return _fail('say why: --why "…"', 2)
     try:
-        plan, sha, st, s = _guard(cfg, name, n, ("wait", "run", "rollback"), True)
+        plan, sha, st, s = _guard(cfg, name, n, "stop")
     except ValueError as e:
         return _fail(str(e))
     _record(name, "stop", s, sha, why=why.strip())
@@ -1232,6 +1232,8 @@ def person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = "")
         return False, "no step %s in %s" % (n, name)
     if s["who"] not in people(cfg):
         if s.get("confirm") == "yes" and st["marks"][s["num"]] == "wait":
+            if go_given(name, s["num"], sha) or group_go(plan, name, s, sha):  # one go, one start: a second press adds no line
+                return False, "the go of step %s is given already — %s may start it" % (s["num"], s["who"])
             plan_store.append(name, {"ev": "go", "step": s["num"], "by": by, "via": via, "sha": sha})
             _log("%s step %s go by %s via %s" % (name, s["num"], by, via))
             _after_mark(cfg, name)

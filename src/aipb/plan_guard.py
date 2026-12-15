@@ -32,6 +32,40 @@ def go_given(plan: dict, recs: List[dict], digest: str, s: dict) -> bool:
     return given
 
 
+def state_refusal(st: dict, s: dict, ev: str, as_: str = "", person: bool = False) -> str:
+    """The part of the table that reads the step's own mark and holder: "state", "taken" or "" — the one the local commands use
+    (`plan._guard`) and `refusal` builds on."""
+    num, mark = s["num"], st["marks"][s["num"]]
+    if mark in ("off", "skip"):
+        return "state"
+    listed = len(plan_format.performers(s["who"])) > 1
+    held = st["holder"].get(num)
+
+    def allowed(*marks: str) -> str:
+        if mark in marks:
+            return ""
+        return "taken" if held and listed and mark in ("run", "rollback") and "wait" in marks else "state"
+
+    def holder() -> str:
+        return "taken" if listed and held and mark in ("run", "rollback") and held.get("as") != as_ else ""
+
+    if ev == "start":
+        return ("state" if s.get("kind") == "if" else "") or allowed("wait")
+    if ev in ("done", "fail"):
+        return (allowed("wait") if person else (allowed("run") or holder()))
+    if ev == "rolled-back":
+        return allowed("rollback") or holder()
+    if ev == "stop":
+        return allowed("wait", "run", "rollback") or holder()
+    if ev == "take":
+        return allowed("run", "rollback")
+    if ev == "decide":
+        return ("state" if s.get("kind") != "if" else "") or ("state" if mark != "wait" else "")
+    if ev == "go":
+        return ("state" if s.get("confirm") != "yes" else "") or allowed("wait")
+    return "state"
+
+
 def refusal(plan: dict, st: dict, recs: List[dict], s: dict, ev: str, as_: str = "", person: bool = False, proof: str = "",
             why: str = "", value: str = "", digest: str = "") -> str:
     num, mark = s["num"], st["marks"][s["num"]]
@@ -43,41 +77,34 @@ def refusal(plan: dict, st: dict, recs: List[dict], s: dict, ev: str, as_: str =
     def waits() -> str:
         return "waits" if any(st["marks"].get(a) not in ("done", "skip") for a in s["after"]) else ""
 
-    def holder() -> str:
-        return "taken" if listed and held and mark in ("run", "rollback") and held.get("as") != as_ else ""
-
-    def allowed(*marks: str) -> str:
-        if mark in marks:
-            return ""
-        return "taken" if held and listed and mark in ("run", "rollback") and "wait" in marks else "state"
-
     def needs(text: str) -> str:
         return "missing" if not (text or "").strip() and not person else ""
 
+    def reason(text: str) -> str:
+        return "missing" if not (text or "").strip() else ""
+
     confirm = s.get("confirm") == "yes"
     if ev == "start":
-        return ("state" if s.get("kind") == "if" else "") or allowed("wait") or waits() or ("go" if confirm and not go_given(plan, recs, digest, s) else "")
+        return state_refusal(st, s, ev, as_, person) or waits() or ("go" if confirm and not go_given(plan, recs, digest, s) else "")
     if ev == "done":
-        return needs(proof) or ((allowed("wait") or waits()) if person else (allowed("run") or holder()))
+        return needs(proof) or state_refusal(st, s, ev, as_, person) or (waits() if person else "")
     if ev == "fail":
-        return ("missing" if not (why or "").strip() else "") or ((allowed("wait") or waits()) if person else (allowed("run") or holder()))
-    if ev == "rolled-back":
-        return ("missing" if not (why or "").strip() else "") or allowed("rollback") or holder()
-    if ev == "stop":
-        return ("missing" if not (why or "").strip() else "") or allowed("wait", "run", "rollback") or holder()
+        return reason(why) or state_refusal(st, s, ev, as_, person) or (waits() if person else "")
+    if ev in ("rolled-back", "stop"):
+        return reason(why) or state_refusal(st, s, ev, as_, person)
     if ev == "take":
         if not (why or "").strip():
             return "missing"
         if not listed:
             return "state"
-        return allowed("run", "rollback") or ("state" if (held or {}).get("as") == as_ else "") or (
+        return state_refusal(st, s, ev, as_, person) or ("state" if (held or {}).get("as") == as_ else "") or (
             "go" if confirm and mark == "run" and not go_given(plan, recs, digest, s) else "")
     if ev == "decide":
         if s.get("kind") != "if":
             return "state"
         if value not in ("yes", "no"):
             return "missing"
-        return needs(proof) or ("state" if mark != "wait" else "") or waits()
+        return needs(proof) or state_refusal(st, s, ev, as_, person) or waits()
     if ev == "go":
-        return ("state" if not confirm else "") or allowed("wait") or ("state" if go_given(plan, recs, digest, s) else "") or waits()
+        return state_refusal(st, s, ev, as_, person) or ("state" if go_given(plan, recs, digest, s) else "") or waits()
     return "state"

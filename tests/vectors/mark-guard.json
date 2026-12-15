@@ -798,6 +798,7 @@
   "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
+  "cli": "",
   "events": [
    {
     "by": "alice",
@@ -859,6 +860,7 @@
    }
   ],
   "name": "done-a-person-step-twice",
+  "note": "a second ok of a person is answered `already done` and writes nothing; at the plugin the same press is the resend of her last mark (same key) and is a no-op too — the table is reached only by a press that is not a resend",
   "reason": "state",
   "request": {
    "as": "",
@@ -1730,7 +1732,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: alice\n  then\n    step y\n      who: builder\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: builder\n      ensure 2\n      else stop\n```\n"
  },
  {
   "events": [

@@ -121,12 +121,6 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "            if down or line.get(\"sender\", me) != me:",
-  "new": "            if down:",
-  "why": "an account sends the lines another account wrote"
- },
- {
-  "file": "src/aipb/plan_runs.py",
   "old": "            elif reason in SETTLED:",
   "new": "            elif True:",
   "why": "a refusal that is not about the step drops the line"
@@ -172,5 +166,47 @@
   "old": "        with plan_store.locked(rest[0]):  # no mark is written between the fold that is sent and the flip",
   "new": "        if True:  # no mark is written between the fold that is sent and the flip",
   "why": "adopt runs without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            with _acting_as(who):",
+  "new": "            if True:",
+  "why": "a line of the outbox is sent as the account that runs the pass, not as the one that wrote it"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "                if not line.get(\"noted\"):",
+  "new": "                if True:",
+  "why": "a sender with no identity here is said at every pass"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            if res.kind == \"refused\":",
+  "new": "            if False:",
+  "why": "a line whose sender has no identity holds back the lines after it"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    why = plan_guard.state_refusal(st, s, ev, _matched(cfg, s))",
+  "new": "    why = \"\"",
+  "why": "the local commands do not read the transition table"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "    if ev == \"take\":\n        return allowed(\"run\", \"rollback\")",
+  "new": "    if ev == \"take\":\n        return \"\"",
+  "why": "the table lets a step nobody started be taken over"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "        return \"waits\" if any(st[\"marks\"].get(a) not in (\"done\", \"skip\") for a in s[\"after\"]) else \"\"",
+  "new": "        return \"\"",
+  "why": "the table starts a step before its predecessors are done"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            if go_given(name, s[\"num\"], sha) or group_go(plan, name, s, sha):  # one go, one start",
+  "new": "            if False:  # one go, one start",
+  "why": "the go of a Confirm step is written twice"
  }
 ]
