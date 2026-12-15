@@ -723,7 +723,7 @@ func (p *Plugin) openGo(runID string) {
 
 // MessageHasBeenPosted reads a press on a go card: the edge writes each press as a post of its own account in the card's thread.
 func (p *Plugin) MessageHasBeenPosted(_ *plugin.Context, post *model.Post) {
-	if p.store == nil || post == nil {
+	if p.store == nil || post == nil || len(post.Props) == 0 { // every post of the server comes by: most have no props at all
 		return
 	}
 	edge := p.edgeID()
@@ -738,7 +738,7 @@ func (p *Plugin) MessageHasBeenPosted(_ *plugin.Context, post *model.Post) {
 // MessageHasBeenUpdated reads a press kept in the card's own list (ai-most with EDGE_PRESS_POSTS=off): the card is edited by the edge
 // at each press, and each entry of its list is a record with the id `<card>:<n>`.
 func (p *Plugin) MessageHasBeenUpdated(_ *plugin.Context, post, _ *model.Post) {
-	if p.store == nil || post == nil {
+	if p.store == nil || post == nil || len(post.Props) == 0 {
 		return
 	}
 	edge := p.edgeID()

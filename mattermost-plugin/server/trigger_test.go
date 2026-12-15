@@ -1021,3 +1021,27 @@ func TestClipNeverCutsInsideACharacter(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestTheHooksReadNothingFromPostsThatAreNotPressesOfTheEdge(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	card, o := e.lastCard()
+	line := o.Spec["commands"].([]string)[0]
+	rec := e.press(e.srv.posts[card], pressOpts{user: "alice", requester: "pbot", id: o.ID, block: []any{line}})
+	for name, post := range map[string]*model.Post{
+		"no props":           {Id: "a", UserId: "edge"},
+		"a post of a person": {Id: rec.Id, UserId: "alice", Props: rec.Props},
+		"a nil post":         nil,
+	} {
+		e.p.MessageHasBeenPosted(nil, post)
+		e.p.MessageHasBeenUpdated(nil, post, nil)
+		if r := e.run(id); r.Phase != PhaseRequested {
+			t.Fatalf("%s: %+v", name, r)
+		}
+	}
+	e.p.MessageHasBeenPosted(nil, rec) // the edge's own record is the one that starts it
+	if r := e.run(id); r.Phase != PhaseRunning {
+		t.Fatalf("%+v", r)
+	}
+}

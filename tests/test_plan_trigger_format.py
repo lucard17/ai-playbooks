@@ -98,6 +98,7 @@ class Windows(unittest.TestCase):
         # check is of the text a case expands: a placeholder that is still there is a value nobody gave
         out = plan_format.check(plan, ["builder", "ops"], [], [])
         self.assertTrue(any("unexpanded ${FROM}" in x for x in out), out)
+        self.assertFalse(any("does not read as a time" in x for x in out), out)  # a value that is not given is not a time that cannot be read
 
     def test_a_time_that_does_not_read_as_a_time_is_refused_and_the_line_named(self):
         for bad in ("tomorrow-ish", "25:00", "03:60", "3:00", "2026-13-01 03:00", "2026-02-30 03:00", "03:00 mars", "03:00 +3"):
