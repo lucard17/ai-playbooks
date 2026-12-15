@@ -37,6 +37,8 @@ type markRefusal struct {
 	code         int
 	reason, step string
 	msg          string
+	// recorded: the plugin wrote this refusal of a late mark into the run's timeline (a client drops its line only then)
+	recorded bool
 }
 
 func (r *markRefusal) Error() string { return r.msg }
@@ -49,6 +51,9 @@ func (r *markRefusal) write(w http.ResponseWriter) {
 	m := map[string]any{"error": r.msg, "reason": r.reason}
 	if r.step != "" {
 		m["step"] = r.step
+	}
+	if r.recorded {
+		m["recorded"] = true
 	}
 	writeJSON(w, r.code, m)
 }
@@ -337,6 +342,7 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 		if !c.req.Late {
 			return MarkDecision{}, r
 		}
+		r.recorded = true // the refusal of a late mark is in the timeline: this one, or the line an earlier try wrote
 		for _, e := range evs {
 			if e.Ev == "late-refused" && e.Step == num && e.SID == c.req.SID && e.Value == c.req.Ev {
 				return MarkDecision{}, r
@@ -545,7 +551,11 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 
 // ── the routes ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-// runPlan reads the steps and the digest of the run's version.
+// errUnreadablePlan: the stored plan of the version cannot be parsed (a conflict, not a failure of the server).
+var errUnreadablePlan = errors.New("the server cannot read the plan of this version")
+
+// runPlan reads the steps and the digest of the run's version. A store that fails is the store's error (a server error to the
+// client, which keeps its report); a plan that cannot be read is errUnreadablePlan.
 func (p *Plugin) runPlan(run Run) (steps []Step, digest string, err error) {
 	v, err := p.store.Version(run.Playbook, run.Version)
 	if err != nil {
@@ -553,12 +563,21 @@ func (p *Plugin) runPlan(run Run) (steps []Step, digest string, err error) {
 	}
 	plan, _ := ParsePlan(v.Text)
 	if plan == nil {
-		return nil, "", fmt.Errorf("the server cannot read the plan of version %d", run.Version)
+		return nil, "", errUnreadablePlan
 	}
 	if digest, err = p.VersionDigest(v); err != nil {
 		return nil, "", err
 	}
 	return plan.Steps, digest, nil
+}
+
+// planErr answers an error of runPlan.
+func planErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, errUnreadablePlan) {
+		fail(w, http.StatusConflict, err.Error())
+		return
+	}
+	storeErr(w, err)
 }
 
 // agreementOf says why the agreements do not stand for the version (nil when one does): none, ended, or of other content.
@@ -597,6 +616,26 @@ func (p *Plugin) writeMarkErr(w http.ResponseWriter, err error) {
 
 const maxMarkBody = 64 << 10
 
+// badMarkRequest says what is wrong with a body before the run is looked at; "" when it is fine (tests/vectors/mark-body.json).
+func badMarkRequest(req markRequest, now float64) string {
+	if !isIn(req.Ev, markEvs...) {
+		return "the ev is not a mark: " + strconv.Quote(clip(req.Ev, 40))
+	}
+	if req.Step == "" || req.SID == "" {
+		return "a mark names its step and its session (sid)"
+	}
+	if why := badEvent(RunEvent{Ev: req.Ev, Step: req.Step, SID: req.SID, Value: req.Value, Proof: req.Proof, Why: req.Why, Record: req.Record, TS: now}); why != "" {
+		return why
+	}
+	if !(req.ClientAt >= 0 && req.ClientAt < 1e11) || len(req.Record) > maxRunField {
+		return "bad client_at or record"
+	}
+	if req.Late && !isIn(req.Ev, "done", "fail", "stop", "rolled-back") { // only a report of a step that had started can be late
+		return "only a done, fail, stop or rolled-back can be reported late: a " + req.Ev + " needs the plugin now"
+	}
+	return ""
+}
+
 // runMark takes one mark of a `plugin` run (design.md, Decision 16).
 func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
@@ -614,25 +653,9 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad body")
 		return
 	}
-	if !isIn(req.Ev, markEvs...) {
-		fail(w, http.StatusBadRequest, "the ev is not a mark: "+strconv.Quote(clip(req.Ev, 40)))
-		return
-	}
-	if req.Step == "" || req.SID == "" {
-		fail(w, http.StatusBadRequest, "a mark names its step and its session (sid)")
-		return
-	}
 	now := float64(time.Now().UnixMilli()) / 1000
-	if why := badEvent(RunEvent{Ev: req.Ev, Step: req.Step, SID: req.SID, Value: req.Value, Proof: req.Proof, Why: req.Why, Record: req.Record, TS: now}); why != "" {
+	if why := badMarkRequest(req, now); why != "" {
 		fail(w, http.StatusBadRequest, why)
-		return
-	}
-	if !(req.ClientAt >= 0 && req.ClientAt < 1e11) || len(req.Record) > maxRunField {
-		fail(w, http.StatusBadRequest, "bad client_at or record")
-		return
-	}
-	if req.Late && !isIn(req.Ev, "done", "fail", "stop", "rolled-back") { // only a report of a step that had started can be late
-		fail(w, http.StatusBadRequest, "only a done, fail, stop or rolled-back can be reported late: a "+req.Ev+" needs the plugin now")
 		return
 	}
 	run, err := p.store.Run(id)
@@ -651,7 +674,7 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 	}
 	steps, digest, err := p.runPlan(run)
 	if err != nil {
-		fail(w, http.StatusConflict, err.Error())
+		planErr(w, err)
 		return
 	}
 	var step Step
@@ -827,7 +850,7 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 	}
 	steps, digest, err := p.runPlan(run)
 	if err != nil {
-		fail(w, http.StatusConflict, err.Error())
+		planErr(w, err)
 		return
 	}
 	u, appErr := p.API.GetUser(uid)

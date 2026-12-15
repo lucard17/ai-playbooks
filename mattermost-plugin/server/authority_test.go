@@ -1016,3 +1016,110 @@ func TestMarkActVectors(t *testing.T) {
 		}
 	}
 }
+
+// tests/vectors/mark-body.json: the bodies the marks route refuses with 400 before it looks at the run. The Python stub of the tool's
+// tests answers the same bodies the same way (tests/test_plan_runs_authority.py), so a stub that is softer than the route is found.
+func TestMarkBodyVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/mark-body.json")
+	if err != nil {
+		t.Fatalf("the vectors are not mounted: %v", err)
+	}
+	var vectors []struct {
+		Name string          `json:"name"`
+		Body json.RawMessage `json:"body"`
+		OK   bool            `json:"ok"`
+	}
+	if err := json.Unmarshal(raw, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	if len(vectors) < 15 {
+		t.Fatalf("%d vectors", len(vectors))
+	}
+	a := newAuthEnv(t)
+	for _, v := range vectors {
+		var req markRequest
+		if err := json.Unmarshal(v.Body, &req); err != nil {
+			t.Fatalf("%s: %v", v.Name, err)
+		}
+		if got := badMarkRequest(req, 1.8e9) == ""; got != v.OK {
+			t.Errorf("%s: ok = %v, want %v (%q)", v.Name, got, v.OK, badMarkRequest(req, 1.8e9))
+		}
+		// and the route itself answers 400 for the bodies that are refused
+		if !v.OK {
+			var body map[string]any
+			_ = json.Unmarshal(v.Body, &body)
+			if w := a.mark("bot-alice", body); w.Code != 400 {
+				t.Errorf("%s: the route answers %d", v.Name, w.Code)
+			}
+		}
+	}
+}
+
+// A report of a refusal says whether the plugin wrote it down: a client drops its line only then.
+func TestLateRefusalSaysWhetherItWasRecorded(t *testing.T) {
+	a := newAuthEnv(t)
+	a.step1()
+	a.must(a.mark("bot-alice", map[string]any{"ev": "start", "step": "2", "sid": "s2"}), 200, "")
+	a.must(a.mark("bot-alice2", map[string]any{"ev": "take", "step": "2", "sid": "t2", "why": "gone"}), 200, "")
+	late := map[string]any{"ev": "done", "step": "2", "sid": "s2", "proof": "x", "late": true, "client_at": 1700000100}
+	if m := a.must(a.mark("bot-alice", late), 409, "alice-ops"); m["recorded"] != true {
+		t.Fatalf("a refusal the plugin wrote down says so: %v", m)
+	}
+	if m := a.must(a.mark("bot-alice", late), 409, "alice-ops"); m["recorded"] != true { // the resend finds its line and says so too
+		t.Fatalf("%v", m)
+	}
+	// a refusal before the decision (the wrong account, no such step) writes nothing and does not say it did
+	if m := a.must(a.mark("bot-bob", late), 403, "alice-builder"); m["recorded"] != nil {
+		t.Fatalf("%v", m)
+	}
+	// a person's late Cannot whose record the plugin does not accept: 403, not written
+	b := newAuthEnv(t)
+	b.step1()
+	b.must(b.mark("bot-alice", map[string]any{"ev": "start", "step": "2", "sid": "s2"}), 200, "")
+	b.must(b.mark("bot-alice", map[string]any{"ev": "done", "step": "2", "sid": "s2", "proof": "x"}), 200, "")
+	line := []any{markLine(b.run, "3", "done")}
+	rec := b.press(b.actCard(b.run, "3", "done"), pressOpts{block: line, answer: "no"}).Id
+	fail := map[string]any{"ev": "fail", "step": "3", "sid": "edge:" + rec, "why": "cannot", "record": rec, "late": true}
+	b.must(b.mark("bot-alice", map[string]any{"ev": "fail", "step": "3", "sid": "edge:bad", "why": "cannot", "record": "nothere", "late": true}), 403, "press record")
+	b.must(b.mark("bot-alice", fail), 200, "")
+	// the same press record again for another sid: a refusal in the decision, written down
+	again := map[string]any{"ev": "fail", "step": "3", "sid": "edge:other", "why": "cannot", "record": rec, "late": true}
+	if m := b.must(b.mark("bot-alice", again), 409, ""); m["recorded"] != true {
+		t.Fatalf("%v", m)
+	}
+}
+
+// A store that fails is not a refusal: the answer is a server error, so that a client keeps its report in the outbox.
+type failingVersions struct{ *MemoryStore }
+
+func (failingVersions) Version(string, int) (Version, error) {
+	return Version{}, errors.New("the database is gone")
+}
+
+func TestAStoreErrorIsNotAConflict(t *testing.T) {
+	a := newAuthEnv(t)
+	a.p.store = failingVersions{a.p.store.(*MemoryStore)}
+	w := a.mark("bot-alice", map[string]any{"ev": "start", "step": "1", "sid": "s1"})
+	if w.Code != 500 {
+		t.Fatalf("mark: %d %s", w.Code, w.Body.String())
+	}
+	id := a.mirroredPlain("run-local-9")
+	if w := a.adopt("bot-alice", id, localFold(a, map[string]any{})); w.Code != 500 {
+		t.Fatalf("adopt: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// the plan of a version that cannot be read is a conflict, not a server error
+func TestAnUnreadablePlanIsAConflict(t *testing.T) {
+	a := newAuthEnv(t)
+	ms := a.p.store.(*MemoryStore)
+	ms.versions[a.name][a.n-1].Text = "not a plan"
+	w := a.mark("bot-alice", map[string]any{"ev": "start", "step": "1", "sid": "s1"})
+	if w.Code != 409 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func (a *authEnv) mirroredPlain(id string) string {
+	return a.mirrored(id, ev(0, "notified", ""))
+}

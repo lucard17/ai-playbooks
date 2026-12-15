@@ -25,12 +25,6 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "            elif reason in SETTLED:",
-  "new": "            elif False:",
-  "why": "a late mark the plugin refused stays in the outbox and is asked again for ever"
- },
- {
-  "file": "src/aipb/plan_runs.py",
   "old": "                if curator:\n                    try:\n                        from . import plan_handover",
   "new": "                if False:\n                    try:\n                        from . import plan_handover",
   "why": "the curator is not told of a refused late report"
@@ -109,8 +103,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    spec = _act_card(name, s, spec, \"go\")",
-  "new": "    pass",
+  "old": "    return posts, _act_card(name, s, spec, \"go\"), problems",
+  "new": "    return posts, spec, problems",
   "why": "the go card of a plugin run does not name the go"
  },
  {
@@ -118,12 +112,6 @@
   "old": "    if ev == \"fail\":\n        return \"done\", \"no\"",
   "new": "    if ev == \"fail\":\n        return \"fail\", \"no\"",
   "why": "a Cannot rests on a card that asks for its own fail"
- },
- {
-  "file": "src/aipb/plan_runs.py",
-  "old": "            elif reason in SETTLED:",
-  "new": "            elif True:",
-  "why": "a refusal that is not about the step drops the line"
  },
  {
   "file": "src/aipb/plan_runs.py",
@@ -175,15 +163,9 @@
  },
  {
   "file": "src/aipb/plan_runs.py",
-  "old": "                if not line.get(\"noted\"):",
-  "new": "                if True:",
+  "old": "            if res.kind == \"refused\":  # ai-most knows no such identity here: this line waits for a machine that does\n                if not line.get(\"noted\"):",
+  "new": "            if res.kind == \"refused\":  # ai-most knows no such identity here: this line waits for a machine that does\n                if True:",
   "why": "a sender with no identity here is said at every pass"
- },
- {
-  "file": "src/aipb/plan_runs.py",
-  "old": "            if res.kind == \"refused\":",
-  "new": "            if False:",
-  "why": "a line whose sender has no identity holds back the lines after it"
  },
  {
   "file": "src/aipb/plan.py",
@@ -208,5 +190,107 @@
   "old": "            if go_given(name, s[\"num\"], sha) or group_go(plan, name, s, sha):  # one go, one start",
   "new": "            if False:  # one go, one start",
   "why": "the go of a Confirm step is written twice"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return \"edge:%s\" % record if record else \"%s:%s\" % (via, by)",
+  "new": "    return \"\"",
+  "why": "a person's act has no session of its own and the plugin refuses it with 400"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "(by, \"\", _edge_sid(via, by, record))",
+  "new": "(by, \"\", \"\")",
+  "why": "the answer to a condition is sent with no sid"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"sid\": _edge_sid(\"chat\", who, record)}",
+  "new": "\"sid\": \"\"}",
+  "why": "the go of a Confirm step is sent with no sid"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"via\": via, \"sha\": sha, \"sid\": _edge_sid(via, by, record),\n                                  \"sfp\"",
+  "new": "\"via\": via, \"sha\": sha, \"sid\": \"\",\n                                  \"sfp\"",
+  "why": "a person's ok is sent with no sid"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"sid\": _edge_sid(via, by, record), \"why\": \"%s: cannot",
+  "new": "\"sid\": \"\", \"why\": \"%s: cannot",
+  "why": "a person's Cannot is sent with no sid"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):  # the check and the write are one step, also when the write adopts the run\n        try:",
+  "new": "    if True:\n        try:",
+  "why": "done writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"rolled-back\" if rolled_back else \"fail\")",
+  "new": "    if True:\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"rolled-back\" if rolled_back else \"fail\")",
+  "why": "fail writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"stop\")",
+  "new": "    if True:\n        try:\n            plan, sha, st, s = _guard(cfg, name, n, \"stop\")",
+  "why": "stop writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):  # the check and the write are one step, also when the write adopts the run\n        ok, msg, wrote = _person_ok(",
+  "new": "    if True:\n        ok, msg, wrote = _person_ok(",
+  "why": "a person's ok writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    with plan_store.locked(name):\n        ok, msg, wrote = _person_cannot(",
+  "new": "    if True:\n        ok, msg, wrote = _person_cannot(",
+  "why": "a person's Cannot writes without the playbook's lock"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            elif isinstance(body, dict) and body.get(\"recorded\") is True:",
+  "new": "            elif True:",
+  "why": "a refusal the plugin did not write down drops the line"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            elif isinstance(body, dict) and body.get(\"recorded\") is True:",
+  "new": "            elif False:",
+  "why": "a refusal the plugin wrote down keeps the line for ever"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            if not who:\n",
+  "new": "            if False:\n",
+  "why": "a line with no sender is sent as whoever runs the pass"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            if down or key in blocked:",
+  "new": "            if down:",
+  "why": "a line goes ahead of an earlier line of its step that stays"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "                keep.append(line)\n                blocked.add(key)\n            elif res.kind != \"client\":",
+  "new": "                keep.append(line)\n            elif res.kind != \"client\":",
+  "why": "a line whose sender has no identity does not hold back the later lines of its step"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "        recs = [r for i, r in enumerate(recs) if i not in unsent]",
+  "new": "        pass",
+  "why": "the lines a refused mirror never delivered are followed by the local reading"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "            st[\"unsent\"] = [i for i in range(st[\"acked\"], len(recs)) if recs[i].get(\"ev\") in MARK_EVS]",
+  "new": "            st[\"unsent\"] = []",
+  "why": "the lines a refused mirror never delivered are not remembered"
  }
 ]

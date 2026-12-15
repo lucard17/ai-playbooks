@@ -27,7 +27,7 @@ A step that started and could not report SHALL put its mark into a local outbox 
 The plugin SHALL accept it when the account still holds the step in the same run and agreement, record it with the local time and `late`, and refuse it with 409 and the reason when another performer took the step, the run is final or the agreement ended.
 A mark SHALL be keyed by `(run, step, ev, sid)` among the latest mark of its step: a resend of that mark is a no-op, and a step that starts again after a failed fix round, in the same session, is a new mark.
 Only a `done`, `fail`, `stop` or `rolled-back` SHALL be reported late; any other mark with `late` SHALL be refused with 400, and a step of a `plugin` run SHALL NOT start while the plugin is unreachable.
-A line of the outbox SHALL be sent as the account that wrote it (any pass, the timer's too, sends it under that account), because the plugin judges a mark by its sender; a line whose sender has no identity on the machine SHALL stay, be said once, and hold back no other line; the plugin SHALL settle a line only with a refusal that is about the step (`taken`, `final`, `agreement-ended`, `not-agreed`, `agreement-changed`, `state`), and any other refusal or no answer SHALL keep the line.
+A line of the outbox SHALL be sent as the account that wrote it (any pass, the timer's too, sends it under that account), because the plugin judges a mark by its sender; a line whose sender has no identity on the machine SHALL stay, be said once, and hold back no other line; the plugin SHALL say in the body of a refusal of a late mark that it wrote the refusal into the run's timeline (`recorded`), and a client SHALL drop a line if and only if the refusal says so, whatever its reason; any other refusal, a sender with no identity or none recorded, and no answer SHALL keep the line and hold back the later lines of the same run and step.
 A report that waits in the outbox, and one the plugin refused, SHALL NOT count in the tool's own reading of the run.
 
 #### Scenario: the plugin is down at a start
@@ -39,6 +39,11 @@ Test: tests/test_plan_runs_authority.py Offline.test_a_step_of_a_plugin_run_does
 - **WHEN** `done` was written offline and the plugin answers again
 - **THEN** the mark is accepted with both times, once, even when sent twice
 Test: mattermost-plugin/server/authority_test.go TestLateADoneAfterAnOutageIsAcceptedOnceWithBothTimes; tests/test_plan_runs_authority.py Offline.test_the_outbox_is_sent_when_the_plugin_is_back_once_even_when_the_answer_is_lost
+
+#### Scenario: a store that fails
+- **WHEN** the store fails while the plugin judges a report
+- **THEN** the answer is a server error and the client keeps its report in the outbox; only a plan that cannot be read is a conflict
+Test: mattermost-plugin/server/authority_test.go TestAStoreErrorIsNotAConflict, TestAnUnreadablePlanIsAConflict
 
 #### Scenario: a session that is gone
 - **WHEN** a session wrote a `done` offline and never wrote again, and the plugin is back
@@ -64,11 +69,12 @@ Test: mattermost-plugin/server/authority_test.go TestLateARefusalSaysWhyIsRecord
 For a `plugin` run the card that asks a person for an act (the ok of her step, her answer to a condition, the go of a Confirm step) SHALL carry as its one command block `mark run <run> step <step> <act>` and end its title with ` — run <run>, step <step>`; the press record that ai-most hands back SHALL travel with the mark, and the plugin SHALL take the act only when the record is the edge's, of an unedited card of that title and block, asked for by a bot that may publish the playbook, pressed by a person who may give the act, and no one who may give it pressed the other way first.
 A step's Cannot SHALL be the answer no to the card that asks for its `done`; a condition's answer SHALL be the press itself, and the `value` of a mark SHALL equal it.
 One record SHALL give one act; a person's step SHALL take no mark but her ok, her Cannot and her answer.
+A person's act has no session of hers, so the tool SHALL give it one of its own, the press (`edge:<record>`), and the plugin SHALL refuse a mark with no session with 400 before it reads the record.
 
 #### Scenario: the ok of a person's step
 - **WHEN** the person presses yes on the card of her step in a `plugin` run
 - **THEN** the card named the act and the run, and the mark went to the plugin with the record
-Test: tests/test_plan_runs_authority.py PersonActs.test_the_ok_of_a_person_step_names_the_act_and_its_record_goes_with_the_mark, PersonActs.test_the_cannot_of_a_person_step_is_her_no_to_the_card_that_asks_for_the_done; mattermost-plugin/server/authority_test.go TestMarkActVectors, TestAuthorityABotNeverMarksAPersonsStepAndAPersonsActNeedsAnEdgeRecord
+Test: tests/test_plan_runs_authority.py PersonActs.test_the_ok_of_a_person_step_names_the_act_and_its_record_goes_with_the_mark, ConditionAnswer.test_a_persons_answer_to_a_condition_is_a_mark_with_the_record_and_a_sid_of_its_own, StubIsAsStrictAsTheRoute (the bodies of tests/vectors/mark-body.json), PersonActs.test_the_cannot_of_a_person_step_is_her_no_to_the_card_that_asks_for_the_done; mattermost-plugin/server/authority_test.go TestMarkActVectors, TestAuthorityABotNeverMarksAPersonsStepAndAPersonsActNeedsAnEdgeRecord
 
 #### Scenario: the go of a Confirm step
 - **WHEN** an approver presses yes on the go card of a `plugin` run

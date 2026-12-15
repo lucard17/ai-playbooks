@@ -204,6 +204,7 @@ def _send(cfg: dict, name: str, version: int, force: bool) -> int:
             # this run was adopted from another machine: it is the plugin's, and a line written here only is not in its journal
             st["authority"], st["adopted_at"], st["failed_at"] = "plugin", state.now(), 0
             unsent = [r for r in recs[st["acked"]:] if r.get("ev") in MARK_EVS]
+            st["unsent"] = [i for i in range(st["acked"], len(recs)) if recs[i].get("ev") in MARK_EVS]  # the local reading no longer follows them
             msg = "%s: this run is the plugin's now (it was adopted elsewhere) — its journal decides, nothing more is mirrored" % name
             if unsent:
                 msg += "; NOT in the plugin's journal: " + ", ".join("step %s %s" % (r.get("step"), r.get("ev")) for r in unsent) + \
@@ -346,11 +347,6 @@ def _outbox_add(name: str, line: dict) -> None:
         _outbox_write(name, _outbox(name) + [line])
 
 
-# what the plugin says of a late report that it judged and recorded (409): the line is settled and goes. Anything else — it could not be
-# judged (401, 403, 404, 413, a busy server) — stays for another try.
-SETTLED = ("taken", "final", "agreement-ended", "not-agreed", "agreement-changed", "state")
-
-
 def _step_of(name: str, step: str):
     """The step as the journal writes it (a table step is a number)."""
     try:
@@ -379,38 +375,50 @@ def _acting_as(role: str):
 def flush(cfg: dict, name: str, curator: str = "") -> int:
     """Send what the outbox holds, in order, as late marks; returns how many the plugin took. The plugin judges a mark by the account
     that sends it, so each line goes as the account that wrote it (`sender`, as AIMOST_ROLE): the timer, or another session, delivers
-    a report whose session is gone. A mark it took is dropped. A mark it judged and refused (another performer took the step, the run
-    is final, the agreement ended) is dropped too, said on standard error, written here as `late-refused` and told to the curator —
-    the plugin recorded the refusal in its timeline. A refusal that is not about the step (no such run, a full one), a sender that ai-most
-    knows no identity for on this machine (said once, the others go on) and a plugin that cannot be asked keep the line."""
+    a report whose session is gone. A line with no sender is not sent as whoever happens to run the pass. A mark it took is dropped.
+    A refusal the plugin says it WROTE DOWN (`recorded`: it is in the run's timeline, whatever the reason — another performer took the
+    step, the run is final, the agreement ended, a step it waits for) drops the line too: said on standard error, written here as
+    `late-refused` and told to the curator. Any other refusal (the wrong account, no such run, a full one, a press record it cannot
+    take), a sender that ai-most knows no identity for on this machine (said once, the others go on) and a plugin that cannot be asked
+    keep the line, and every later line of the same run and step waits behind it: the plugin judges a step's marks in order."""
     me = bridge.sender(cfg)
     taken = 0
     with _outbox_locked(name):
         held = _outbox(name)
         keep: List[dict] = []
         down, changed = False, False
+        blocked = set()  # (run, step) of a line that stays
         for line in held:
-            if down:
+            key = (line.get("run"), str(line.get("step")))
+            if down or key in blocked:
                 keep.append(line)
                 continue
-            who = line.get("sender") or me
+            who = line.get("sender")
+            if not who:
+                if not line.get("noted"):
+                    _say("the report of step %s (%s) of %s has no sender recorded — it is not sent as whoever runs this pass, and stays in the "
+                         "outbox" % (line.get("step"), line.get("ev"), name))
+                    line, changed = dict(line, noted=True), True
+                keep.append(line)
+                blocked.add(key)
+                continue
             with _acting_as(who):
                 res = bridge.api(cfg, "POST", MARKS % line["run"], json.dumps(_mark_body(dict(line, ts=line.get("client_at")), late=True)), timeout=TIMEOUT, grace=GRACE)
             if res.ok:
                 taken += 1
                 continue
             body = res.json()
-            reason = body.get("reason") if isinstance(body, dict) else None
             if res.kind == "refused":  # ai-most knows no such identity here: this line waits for a machine that does
                 if not line.get("noted"):
                     _say("the report of step %s (%s) of %s was written as %s, which ai-most knows no identity for on this machine — it stays in the outbox "
                          "until a pass runs where it does" % (line.get("step"), line.get("ev"), name, who))
                     line, changed = dict(line, noted=True), True
                 keep.append(line)
+                blocked.add(key)
             elif res.kind != "client":
                 down = True  # the plugin did not answer: this line and the rest wait
                 keep.append(line)
-            elif reason in SETTLED:
+            elif isinstance(body, dict) and body.get("recorded") is True:
                 why = _reason(res)
                 msg = "playbook %s: the late report of step %s (%s) was refused: %s" % (name, line.get("step"), line.get("ev"), why)
                 _say(msg.replace("playbook %s: " % name, "", 1))
@@ -428,6 +436,7 @@ def flush(cfg: dict, name: str, curator: str = "") -> int:
                         state.log("playbook", "%s late refusal notice: %r" % (name, e))
             else:
                 keep.append(line)
+                blocked.add(key)
         if keep != held or changed:
             _outbox_write(name, keep)
     return taken
@@ -438,6 +447,9 @@ def visible(name: str, recs: List[dict]) -> List[dict]:
     outbox or refused by the plugin, is not one the plugin holds — the next step and the hand-over do not follow it."""
     if authority(name) != "plugin":
         return recs
+    unsent = {i for i in _read(name).get("unsent") or [] if isinstance(i, int)}  # lines a mirror that turned out to be refused never delivered
+    if unsent:
+        recs = [r for i, r in enumerate(recs) if i not in unsent]
     waiting = {(str(x.get("step")), x.get("ev"), x.get("sid")) for x in _outbox(name)}
     refused = {(str(r.get("step")), r.get("value"), r.get("sid")) for r in recs if r.get("ev") == "late-refused"}
     return [r for r in recs if not (r.get("outbox") and (str(r.get("step")), r.get("ev"), r.get("sid")) in waiting | refused)]

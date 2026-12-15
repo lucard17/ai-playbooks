@@ -70,13 +70,37 @@ class Server(Plugin):
             res = bridge.ApiResult("ok", json.dumps(dict(json.loads(res.out), authority="mirror")))
         return res
 
-    def deny(self, code_reason, why):
-        return bridge.ApiResult("client", json.dumps({"error": why, "reason": code_reason}))
+    def deny(self, code_reason, why, recorded=False):
+        return bridge.ApiResult("client", json.dumps(dict({"error": why, "reason": code_reason}, **({"recorded": True} if recorded else {}))))
+
+    @staticmethod
+    def invalid(data):
+        """What the route refuses with 400 before it looks at the run (mattermost-plugin/server/authority.go badMarkRequest; the two are
+        held equal by tests/vectors/mark-body.json)."""
+        control = lambda v: any((ord(c) < 32 and c not in "\n\t") or ord(c) == 127 for c in v)
+        if data.get("ev") not in ("start", "done", "fail", "rolled-back", "stop", "take", "decide", "go"):
+            return "the ev is not a mark"
+        if not data.get("step") or not data.get("sid"):
+            return "a mark names its step and its session (sid)"
+        for k in ("ev", "step", "sid", "value", "record"):
+            if len(data.get(k) or "") > 200 or control(data.get(k) or ""):
+                return "%s is too long or has a control character" % k
+        for k in ("proof", "why"):
+            if len(data.get(k) or "") > 4000 or control(data.get(k) or ""):
+                return "%s is too long or has a control character" % k
+        ct = data.get("client_at", 0)
+        if not (0 <= ct < 1e11):
+            return "bad client_at or record"
+        if data.get("late") and data["ev"] not in ("done", "fail", "stop", "rolled-back"):
+            return "only a done, fail, stop or rolled-back can be reported late"
+        return ""
 
     def marks(self, run, data):
         """The rules of the marks route that the client depends on: who sends it, the press record of a person's act, the key."""
         if self.down:
             return bridge.ApiResult("server", err="no answer")
+        if self.invalid(data):
+            return bridge.ApiResult("client", json.dumps({"error": self.invalid(data)}))
         if os.environ.get("AIMOST_ROLE", "") in self.unknown:
             return bridge.ApiResult("refused", err="aimost: no identity for this role")
         if self.answer:
@@ -106,7 +130,7 @@ class Server(Plugin):
             event = dup[0]
         else:
             self.clock += 1
-            event = dict(data, seq=len(held), by=sender or "alice", sha=self.digest, sfp=FP, ts=self.clock, origin="plugin", **{"as": ""})
+            event = dict(data, seq=len(held), by=sender or "alice", sha=self.agreement(name)["digest"], sfp=FP, ts=self.clock, origin="plugin", **{"as": ""})
             held.append(event)
         if self.lost:
             self.lost -= 1
@@ -334,7 +358,7 @@ class Offline(World):
         self.assertEqual(plan_runs.flush(cfg, NAME), 1)
         self.assertEqual([x["step"] for x in self.outbox()], ["1"])
 
-    def test_a_refusal_that_is_not_about_the_step_keeps_the_line(self):
+    def test_a_line_is_dropped_only_when_the_plugin_says_it_wrote_the_refusal_down(self):
         self.plugin_run()
         self.as_("builder")
         pb("start", NAME, "1")
@@ -342,48 +366,73 @@ class Offline(World):
         pb("done", NAME, "1", "--proof", "ci/1")
         self.server.down = False
         cfg = plan_runs.remembered() or {}
-        for reason in ("not-actor", "unknown", "record", "full", "busy"):  # 401, 403, 404, 413: the plugin could not judge the step
+        for reason in ("not-actor", "unknown", "record", "full", "busy", "waits", "missing", "taken"):  # a 401, 403, 404, 413 or a 409 it did not record
             self.server.answer = ("client", {"error": "no", "reason": reason})
             self.assertEqual(plan_runs.flush(cfg, NAME), 0)
             self.assertEqual(len(self.outbox()), 1, reason)
-        for reason in ("taken", "final", "agreement-ended", "not-agreed"):  # the plugin judged it and recorded the refusal
-            self.outbox_back = self.outbox()
-            self.server.answer = ("client", {"error": "no", "reason": reason})
+        held = self.outbox()
+        for reason in ("taken", "final", "agreement-ended", "not-agreed", "waits", "record", "missing", "anything"):  # whatever it recorded
+            plan_runs._outbox_write(NAME, held)
+            self.server.answer = ("client", {"error": "no", "reason": reason, "recorded": True})
             self.assertEqual(plan_runs.flush(cfg, NAME), 0)
             self.assertEqual(self.outbox(), [], reason)
-            plan_runs._outbox_write(NAME, self.outbox_back)
 
-    def test_a_late_mark_the_plugin_refuses_is_dropped_said_and_told_to_the_curator(self):
+    def test_a_late_mark_the_plugin_refused_and_wrote_down_is_dropped_said_and_told_to_the_curator(self):
         self.plugin_run()
         self.as_("builder")
         pb("start", NAME, "1")
         self.server.down = True
         pb("done", NAME, "1", "--proof", "ci/1")
         self.server.down = False
-        self.server.answer = ("client", {"error": "step 1 is now ops's", "reason": "taken", "step": "1"})
+        self.server.answer = ("client", {"error": "step 1 is now ops's", "reason": "taken", "step": "1", "recorded": True})
         told = []
-        with mock.patch.object(plan_handover, "to_actor", lambda cfg, who, text: told.append((who, text)) or "aimost"):
-            import io
-            from contextlib import redirect_stderr
-            err = io.StringIO()
-            with redirect_stderr(err):
-                self.assertEqual(plan_runs.flush(plan_runs.remembered() or {}, NAME, curator="ops"), 0)
-        self.assertEqual(self.outbox(), [])  # the plugin answered: it is not asked again
+        import io
+        from contextlib import redirect_stderr
+        err = io.StringIO()
+        with mock.patch.object(plan_handover, "to_actor", lambda cfg, who, text: told.append((who, text)) or "aimost"), redirect_stderr(err):
+            self.assertEqual(plan_runs.flush(plan_runs.remembered() or {}, NAME, curator="ops"), 0)
+        self.assertEqual(self.outbox(), [])
         self.assertIn("step 1 is now ops's", err.getvalue())
-        self.assertEqual(len(told), 1)
-        self.assertEqual(told[0][0], "ops")
+        self.assertEqual([t[0] for t in told], ["ops"])
         self.assertIn("done", told[0][1])
         self.assertIn("step 1 is now ops's", told[0][1])
 
-    def test_a_mark_that_is_not_a_report_never_waits_in_the_outbox(self):
+    def test_a_line_with_no_sender_is_kept_and_said_once(self):
         self.plugin_run()
-        self.as_("builder")
-        pb("start", NAME, "1")
-        self.server.down = True
-        for ev in ("take", "decide", "go"):
-            with self.assertRaises(plan_runs.MarkError):
-                plan_runs.write_through({}, NAME, {"ev": ev, "step": 1, "sid": "s", "ts": 5})
-        self.assertEqual(self.outbox(), [])
+        cfg = plan_runs.remembered() or {}
+        os.environ["AIMOST_ROLE"] = "ai-most"
+        plan_runs._outbox_write(NAME, [{"run": RUN, "step": "2", "ev": "stop", "sid": "s2", "why": "x", "client_at": 1.0, "late": True}])
+        import io
+        from contextlib import redirect_stderr
+        said = []
+        for _ in range(2):
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(plan_runs.flush(cfg, NAME), 0)
+            said.append(err.getvalue())
+        self.assertEqual(len(self.outbox()), 1)
+        self.assertEqual(self.marks_sent(), [])  # not sent as whoever happens to run the pass
+        self.assertIn("no sender", said[0])
+        self.assertEqual(said[1], "")
+
+    def test_a_kept_line_holds_back_the_later_lines_of_its_step(self):
+        self.plugin_run()
+        cfg = plan_runs.remembered() or {}
+        mk = lambda step, sid, who: {"run": RUN, "step": step, "ev": "stop", "sid": sid, "why": "x", "client_at": 1.0, "late": True, "sender": who}
+        plan_runs._outbox_write(NAME, [mk("1", "a", "ghost"), mk("1", "b", "builder"), mk("2", "c", "ai-most")])
+        self.server.unknown = {"ghost"}
+        self.assertEqual(plan_runs.flush(cfg, NAME), 1)
+        self.assertEqual([(x["step"], x["sid"]) for x in self.outbox()], [("1", "a"), ("1", "b")])  # b waits behind a; step 2 went
+        self.assertEqual([(m["step"], m["sid"]) for m in self.server.stored[RUN]], [("2", "c")])
+
+
+class StubIsAsStrictAsTheRoute(World):
+    def test_the_stub_refuses_the_bodies_the_route_refuses_with_400(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vectors", "mark-body.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 15)
+        for v in vectors:
+            self.assertEqual(self.server.invalid(v["body"]) == "", v["ok"], v["name"])
 
 
 class Cache(World):
@@ -411,7 +460,7 @@ class Cache(World):
         self.server.down = True
         pb("done", NAME, "1", "--proof", "ci/1")
         self.server.down = False
-        self.server.answer = ("client", {"error": "step 1 is now ops's", "reason": "taken", "step": "1"})
+        self.server.answer = ("client", {"error": "step 1 is now ops's", "reason": "taken", "step": "1", "recorded": True})
         plan_runs.flush(plan_runs.remembered() or {}, NAME)
         self.assertEqual(self.marks()[1], "run")
         (refused,) = self.local("late-refused")
@@ -603,6 +652,7 @@ class PersonActs(World):
         self.assertLessEqual(len(spec["do"]), 160)
         sent = [c[2] for c in self.marks_sent() if c[2]["step"] == "4"]
         self.assertEqual([(m["ev"], m["record"]) for m in sent], [("done", "recA")])
+        self.assertEqual([(m["ev"], m["sid"]) for m in self.server.stored[RUN] if m["step"] == "4"], [("done", "edge:recA")])  # a sid of its own: the press
         self.assertEqual(self.local("done")[-1]["record"], "recA")
 
     def test_the_cannot_of_a_person_step_is_her_no_to_the_card_that_asks_for_the_done(self):
@@ -611,6 +661,8 @@ class PersonActs(World):
         self.assertEqual(last_spec(self)["commands"], ["mark run %s step 4 done" % RUN])
         sent = [c[2] for c in self.marks_sent() if c[2]["step"] == "4"]
         self.assertEqual([(m["ev"], m["record"]) for m in sent], [("fail", "recB")])
+        held = [m for m in self.server.stored[RUN] if m["step"] == "4"]  # the plugin took it: sid and record both
+        self.assertEqual([(m["ev"], m["sid"]) for m in held], [("fail", "edge:recB")])
 
     def test_a_press_the_plugin_cannot_verify_marks_nothing_and_says_why(self):
         self.aimost(0, confirm_json={"id": "c1", "answer": "yes", "by": "alice", "user_id": "u1", "record": "unknown"})
@@ -632,6 +684,31 @@ class PersonActs(World):
         pb("ask", NAME, "4")
         self.assertNotIn("commands", last_spec(self))
         self.assertNotIn("— run", last_spec(self)["do"])
+
+
+class ConditionAnswer(World):
+    def test_a_persons_answer_to_a_condition_is_a_mark_with_the_record_and_a_sid_of_its_own(self):
+        from test_plan import PERSON_IF
+        ps.write("ifs", PERSON_IF)
+        ps.append("ifs", {"ev": "thread", "root": "t" * 26, "sha": "x"})
+        with open(ps.path("ifs", "shared.json"), "w") as f:
+            json.dump({"plugin": "ai-playbooks", "version": 1}, f)
+        run = "ef56ab12cd34ef56"
+        with open(ps.path("ifs", "run.json"), "w") as f:
+            json.dump({"run": run, "base": 0, "acked": 0, "failed_at": 0, "authority": "plugin"}, f)
+        self.server.authority[run] = "plugin"
+        self.server.playbook[run] = "ifs"
+        self.server.card = lambda: last_spec(self)
+        self.server.cards["recD"] = {"answer": "yes", "by": "alice"}
+        self.as_("builder")
+        self.assertEqual(pb("start", "ifs", "0100-pre")[0], 0)
+        self.assertEqual(pb("done", "ifs", "0100-pre", "--proof", "ls 0")[0], 0)
+        self.aimost(0, confirm_json={"id": "c1", "answer": "yes", "by": "alice", "user_id": "u1", "record": "recD"})
+        rc, out, err = pb("ask", "ifs", "0200-carried")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(last_spec(self)["commands"], ["mark run %s step 0200-carried decide" % run])
+        held = [m for m in self.server.stored[run] if m["step"] == "0200-carried"]
+        self.assertEqual([(m["ev"], m["value"], m["sid"], m["record"]) for m in held], [("decide", "yes", "edge:recD", "recD")])
 
 
 class ConfirmGo(World):
@@ -661,6 +738,59 @@ class ConfirmGo(World):
         self.assertEqual(rc, 0, err)
         self.assertEqual(last_spec(self)["commands"], ["mark run %s step 1 go" % run])
         self.assertEqual([(c[2]["ev"], c[2].get("record")) for c in self.marks_sent()], [("go", "recG"), ("start", None)])
+        self.assertEqual([(m["ev"], m["sid"]) for m in self.server.stored[run]][:1], [("go", "edge:recG")])
+
+
+class Locks(World):
+    """Every command that writes a mark of a shared playbook holds the playbook's lock while the write may adopt the run."""
+
+    def probed(self, setup, command):
+        import fcntl
+        held = []
+        self.server.answer_authority = False  # no adoption in the setup: the run stays a mirror run, so every write asks maybe_adopt
+
+        def probe(cfg, name):
+            with open(os.path.join(ps.path(name), ".lock"), "a") as f:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    held.append(False)
+                except OSError:
+                    held.append(True)
+        setup()
+        with mock.patch.object(plan_runs, "maybe_adopt", probe):
+            command()
+        return held
+
+    def fresh(self):
+        """A playbook with no run and no journal, as before its first mark."""
+        for x in ("journal.jsonl", "run.json", "outbox.jsonl"):
+            try:
+                os.remove(ps.path(NAME, x))
+            except OSError:
+                pass
+
+    def upto(self, n):
+        def go():
+            for who, step in (("builder", "1"), ("ai-most", "2"), ("worker-7", "3"))[:n]:
+                self.as_(who)
+                pb("start", NAME, step)
+                pb("done", NAME, step, "--proof", "ok")
+        return go
+
+    def test_done_fail_stop_hold_the_lock(self):
+        self.as_("builder")
+        self.assertEqual(self.probed(lambda: pb("start", NAME, "1"), lambda: pb("done", NAME, "1", "--proof", "ci")), [True])
+        for ev, argv in (("fail", ["fail", NAME, "1", "--why", "red"]), ("stop", ["stop", NAME, "1", "--why", "enough"])):
+            self.fresh()
+            self.as_("builder")
+            self.assertEqual(self.probed(lambda: pb("start", NAME, "1"), lambda: pb(*argv)), [True], ev)
+
+    def test_the_persons_ok_and_cannot_hold_the_lock(self):
+        from aipb import plan
+        cfg = {"playbook": {"people": ["alice"]}}
+        self.assertEqual(self.probed(self.upto(3), lambda: plan.person_ok(cfg, NAME, "4", "chat", "alice")), [True])
+        self.fresh()
+        self.assertEqual(self.probed(self.upto(3), lambda: plan.person_cannot(cfg, NAME, "4", "chat", "alice")), [True])
 
 
 class MirrorTurnedPlugin(World):
@@ -673,3 +803,5 @@ class MirrorTurnedPlugin(World):
         self.assertEqual(self.run_json()["authority"], "plugin")
         self.assertIn("the plugin's", err)
         self.assertIn("step 1 done", err)  # the mark that was written here only, and where it stands
+        from aipb import plan
+        self.assertEqual(plan.load(NAME)[3]["marks"][1], "run")  # and the local reading does not follow a done the plugin lacks

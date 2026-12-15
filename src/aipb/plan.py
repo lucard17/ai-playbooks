@@ -478,6 +478,12 @@ def _guard(cfg: dict, name: str, n: str, ev: str):
     return plan, sha, st, s
 
 
+def _edge_sid(via: str, by: str, record: str) -> str:
+    """The session of a person's act, which has no session of hers: the press itself — one per press, so that the key of a resend
+    (step, ev, sid) holds and two presses are two marks. Without a press record (the terminal) it is her login on that way in."""
+    return "edge:%s" % record if record else "%s:%s" % (via, by)
+
+
 def _record(name: str, ev: str, s: dict, sha: str, **kw) -> dict:
     who, _, sid = caller()
     extra = {"as": _matched({}, s)} if len(plan_format.performers(s["who"])) > 1 else {}
@@ -631,13 +637,13 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
                 continue
             print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
             return False
-        plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha},
-                                     **({"record": record} if record else {})))
+        plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha,
+                                      "sid": _edge_sid("chat", who, record)}, **({"record": record} if record else {})))
         return True
     p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None or p.returncode != 0:
         return False
-    plan_store.append(name, {"ev": "go", "step": s["num"], "by": _person(cfg), "via": "chat", "sha": sha})
+    plan_store.append(name, {"ev": "go", "step": s["num"], "by": _person(cfg), "via": "chat", "sha": sha, "sid": _edge_sid("chat", _person(cfg), "")})
     return True
 
 
@@ -658,11 +664,12 @@ def _set_mode(cfg: dict, plan: dict, s: dict) -> None:
 def done(cfg: dict, name: str, n: str, proof: str) -> int:
     if not proof.strip():
         return _fail('a proof is required: --proof "<a link, a number, an output>"', 2)
-    try:
-        plan, sha, st, s = _guard(cfg, name, n, "done")
-    except ValueError as e:
-        return _fail(str(e))
-    _record(name, "done", s, sha, proof=proof.strip())
+    with plan_store.locked(name):  # the check and the write are one step, also when the write adopts the run
+        try:
+            plan, sha, st, s = _guard(cfg, name, n, "done")
+        except ValueError as e:
+            return _fail(str(e))
+        _record(name, "done", s, sha, proof=proof.strip())
     print("aipb playbook: step %s done." % s["num"])
     _after_mark(cfg, name)
     return 0
@@ -672,15 +679,15 @@ def done(cfg: dict, name: str, n: str, proof: str) -> int:
 def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
     if not why.strip():
         return _fail('say why: --why "…"', 2)
-    try:
-        plan, sha, st, s = _guard(cfg, name, n, "rolled-back" if rolled_back else "fail")
-    except ValueError as e:
-        return _fail(str(e))
+    with plan_store.locked(name):
+        try:
+            plan, sha, st, s = _guard(cfg, name, n, "rolled-back" if rolled_back else "fail")
+        except ValueError as e:
+            return _fail(str(e))
+        _record(name, "rolled-back" if rolled_back else "fail", s, sha, why=why.strip())
     if rolled_back:
-        _record(name, "rolled-back", s, sha, why=why.strip())
         print("aipb playbook: step %s rolled back — the plan stops here, the person is told." % s["num"])
     else:
-        _record(name, "fail", s, sha, why=why.strip())
         kind, limit = s["if_not"]["kind"], s["if_not"]["n"]
         st2 = load(name)[3]
         mark = st2["marks"][s["num"]]
@@ -734,11 +741,12 @@ def take(cfg: dict, name: str, n: str, why: str) -> int:
 def stop(cfg: dict, name: str, n: str, why: str) -> int:
     if not why.strip():
         return _fail('say why: --why "…"', 2)
-    try:
-        plan, sha, st, s = _guard(cfg, name, n, "stop")
-    except ValueError as e:
-        return _fail(str(e))
-    _record(name, "stop", s, sha, why=why.strip())
+    with plan_store.locked(name):
+        try:
+            plan, sha, st, s = _guard(cfg, name, n, "stop")
+        except ValueError as e:
+            return _fail(str(e))
+        _record(name, "stop", s, sha, why=why.strip())
     print("aipb playbook: plan %s stopped at step %s — the person is told." % (name, s["num"]))
     _after_mark(cfg, name)
     return 0
@@ -777,7 +785,7 @@ def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = 
     missing = _waits_for(st, s)
     if missing:
         return False, "%s waits for step %s" % (ifid, ", ".join(str(a) for a in missing))
-    who, _, sid = caller() if via == "cli" else (by, "", "")
+    who, _, sid = caller() if via == "cli" else (by, "", _edge_sid(via, by, record))
     plan_store.append(name, dict({"ev": "decide", "step": s["num"], "value": value, "by": who, "sid": sid, "sha": sha,
                                   "sfp": plan_store.step_fp(s), "via": via,
                                   "proof": proof.strip() or "%s: %s from %s" % (via, value, by)}, **({"record": record} if record else {})))
@@ -1220,61 +1228,79 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
 
 @_refusals(True)
 def person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = "") -> Tuple[bool, str]:
-    """The person's "ok" for a person's step."""
-    try:
-        text, plan, sha, st = load(name)
-    except ValueError as e:
-        return False, str(e)
-    if not st["current"]:
-        return False, _agreement_line(st)
-    s = _step(plan, n)
-    if not s:
-        return False, "no step %s in %s" % (n, name)
-    if s["who"] not in people(cfg):
-        if s.get("confirm") == "yes" and st["marks"][s["num"]] == "wait":
-            if go_given(name, s["num"], sha) or group_go(plan, name, s, sha):  # one go, one start: a second press adds no line
-                return False, "the go of step %s is given already — %s may start it" % (s["num"], s["who"])
-            plan_store.append(name, {"ev": "go", "step": s["num"], "by": by, "via": via, "sha": sha})
-            _log("%s step %s go by %s via %s" % (name, s["num"], by, via))
-            _after_mark(cfg, name)
-            return True, "go for step %s of %s (%s may start it now)" % (s["num"], name, s["who"])
-        return False, "step %s is %s's, not a person's — its actor marks it" % (s["num"], s["who"])
-    missing = _waits_for(st, s)
-    if missing:
-        return False, "step %s waits for step %s" % (s["num"], ", ".join(str(a) for a in missing))
-    if st["marks"][s["num"]] == "done":
-        return True, "step %s is already done" % s["num"]
-    plan_store.append(name, dict({"ev": "done", "step": s["num"], "by": by, "via": via, "sha": sha,
-                                  "sfp": plan_store.step_fp(s), "proof": "%s: ok from %s" % (via, by)}, **({"record": record} if record else {})))
-    _log("%s step %s ok by %s via %s" % (name, s["num"], by, via))
-    _after_mark(cfg, name)
-    return True, "step %s of %s done (ok from %s)" % (s["num"], name, by)
+    """The person's "ok" for a person's step (or the go of a Confirm step)."""
+    with plan_store.locked(name):  # the check and the write are one step, also when the write adopts the run
+        ok, msg, wrote = _person_ok(cfg, name, n, via, by, record)
+    if wrote:
+        _after_mark(cfg, name)
+    return ok, msg
 
 
 @_refusals(True)
 def person_cannot(cfg: dict, name: str, n: str, via: str, by: str, record: str = "") -> Tuple[bool, str]:
     """The person's "Cannot" for their step: the step is marked failed, and its If not runs as for any failed step."""
-    try:
-        text, plan, sha, st = load(name)
-    except ValueError as e:
-        return False, str(e)
-    if not st["current"]:
-        return False, _agreement_line(st)
-    s = _step(plan, n)
-    if not s or s["who"] not in people(cfg) or s.get("kind") == "if":
-        return False, "no person's step %s in %s" % (n, name)
-    missing = _waits_for(st, s)
-    if missing:
-        return False, "step %s waits for step %s" % (s["num"], ", ".join(str(a) for a in missing))
-    if st["marks"][s["num"]] != "wait":
-        return False, "step %s is %s (%s) — it cannot fail now" % (s["num"], st["marks"][s["num"]], plan_store.MARKS[st["marks"][s["num"]]])
-    plan_store.append(name, dict({"ev": "fail", "step": s["num"], "by": by, "via": via, "sha": sha, "sfp": plan_store.step_fp(s),
-                                  "why": "%s: cannot — pressed by %s" % (via, by)}, **({"record": record} if record else {})))
-    _log("%s step %s cannot by %s via %s" % (name, s["num"], by, via))
+    with plan_store.locked(name):
+        ok, msg, wrote = _person_cannot(cfg, name, n, via, by, record)
+    if not wrote:
+        return ok, msg
     _after_mark(cfg, name)
+    s = _step(load(name)[1], n)
     mark = load(name)[3]["marks"][s["num"]]
     return True, "marked failed (If not: %s) — now %s %s" % (
         s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""), mark, plan_store.MARKS[mark])
+
+
+def _person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = "") -> Tuple[bool, str, bool]:
+    """The person's "ok" for a person's step."""
+    try:
+        text, plan, sha, st = load(name)
+    except ValueError as e:
+        return False, str(e), False
+    if not st["current"]:
+        return False, _agreement_line(st), False
+    s = _step(plan, n)
+    if not s:
+        return False, "no step %s in %s" % (n, name), False
+    if s["who"] not in people(cfg):
+        if s.get("confirm") == "yes" and st["marks"][s["num"]] == "wait":
+            if go_given(name, s["num"], sha) or group_go(plan, name, s, sha):  # one go, one start: a second press adds no line
+                return False, "the go of step %s is given already — %s may start it" % (s["num"], s["who"]), False
+            plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": by, "via": via, "sha": sha, "sid": _edge_sid(via, by, record)},
+                                         **({"record": record} if record else {})))
+            _log("%s step %s go by %s via %s" % (name, s["num"], by, via))
+            return True, "go for step %s of %s (%s may start it now)" % (s["num"], name, s["who"]), True
+        return False, "step %s is %s's, not a person's — its actor marks it" % (s["num"], s["who"]), False
+    missing = _waits_for(st, s)
+    if missing:
+        return False, "step %s waits for step %s" % (s["num"], ", ".join(str(a) for a in missing)), False
+    if st["marks"][s["num"]] == "done":
+        return True, "step %s is already done" % s["num"], False
+    plan_store.append(name, dict({"ev": "done", "step": s["num"], "by": by, "via": via, "sha": sha, "sid": _edge_sid(via, by, record),
+                                  "sfp": plan_store.step_fp(s), "proof": "%s: ok from %s" % (via, by)}, **({"record": record} if record else {})))
+    _log("%s step %s ok by %s via %s" % (name, s["num"], by, via))
+    return True, "step %s of %s done (ok from %s)" % (s["num"], name, by), True
+
+
+def _person_cannot(cfg: dict, name: str, n: str, via: str, by: str, record: str = "") -> Tuple[bool, str, bool]:
+    """The person's "Cannot" for their step: the step is marked failed, and its If not runs as for any failed step."""
+    try:
+        text, plan, sha, st = load(name)
+    except ValueError as e:
+        return False, str(e), False
+    if not st["current"]:
+        return False, _agreement_line(st), False
+    s = _step(plan, n)
+    if not s or s["who"] not in people(cfg) or s.get("kind") == "if":
+        return False, "no person's step %s in %s" % (n, name), False
+    missing = _waits_for(st, s)
+    if missing:
+        return False, "step %s waits for step %s" % (s["num"], ", ".join(str(a) for a in missing)), False
+    if st["marks"][s["num"]] != "wait":
+        return False, "step %s is %s (%s) — it cannot fail now" % (s["num"], st["marks"][s["num"]], plan_store.MARKS[st["marks"][s["num"]]]), False
+    plan_store.append(name, dict({"ev": "fail", "step": s["num"], "by": by, "via": via, "sha": sha, "sfp": plan_store.step_fp(s),
+                                  "sid": _edge_sid(via, by, record), "why": "%s: cannot — pressed by %s" % (via, by)}, **({"record": record} if record else {})))
+    _log("%s step %s cannot by %s via %s" % (name, s["num"], by, via))
+    return True, "", True
 
 
 def handle_prompt(data: dict) -> Optional[str]:
@@ -1399,8 +1425,8 @@ def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
     posts = _steps_posts(cfg, name, [s])  # the whole text of the step is in the thread, as written
     spec = plan_cards.fit(spec, cfg)  # one step's own card: its words go on as further lines, uncut
-    spec = _act_card(name, s, spec, "go")
-    return posts, spec, plan_cards.lint(plan, spec, steps=[s])
+    problems = plan_cards.lint(plan, spec, steps=[s])  # the words of the card; the title's tail is the protocol's (`_act_card`)
+    return posts, _act_card(name, s, spec, "go"), problems
 
 
 def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
@@ -1415,8 +1441,8 @@ def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
     posts = _steps_posts(cfg, name, [s])
     spec = plan_cards.fit(spec, cfg)
-    spec = _act_card(name, s, spec, "decide" if cond else "done")
-    return posts, spec, plan_cards.lint(plan, spec, steps=[s])
+    problems = plan_cards.lint(plan, spec, steps=[s])
+    return posts, _act_card(name, s, spec, "decide" if cond else "done"), problems
 
 
 def _act_card(name: str, s: dict, spec: dict, ev: str) -> dict:

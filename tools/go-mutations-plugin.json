@@ -1499,5 +1499,47 @@
   "old": "\t\tif local.Fold.Decided != nil && local.Fold.Decided[n] != plugin.Decided[n] {",
   "new": "\t\tif false {",
   "why": "a run is adopted although the answer of a condition differs"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tr.recorded = true // the refusal of a late mark is in the timeline: this one, or the line an earlier try wrote\n",
+  "new": "",
+  "why": "a late refusal does not say it was written down"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif r.recorded {\n\t\tm[\"recorded\"] = true\n\t}",
+  "new": "\tif false {\n\t\tm[\"recorded\"] = true\n\t}",
+  "why": "the body of a refusal never carries the recorded flag"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif req.Step == \"\" || req.SID == \"\" {\n\t\treturn \"a mark names its step",
+  "new": "\tif req.Step == \"\" {\n\t\treturn \"a mark names its step",
+  "why": "a mark with no sid is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif req.Late && !isIn(req.Ev, \"done\", \"fail\", \"stop\", \"rolled-back\") { // only a report",
+  "new": "\tif false { // only a report",
+  "why": "a late start is taken (the shared body vectors)"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif errors.Is(err, errUnreadablePlan) {\n\t\tfail(w, http.StatusConflict, err.Error())\n\t\treturn\n\t}\n\tstoreErr(w, err)",
+  "new": "\tfail(w, http.StatusConflict, err.Error())",
+  "why": "a failing store is answered as a conflict, and a client loses its report"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif plan == nil {\n\t\treturn nil, \"\", errUnreadablePlan\n\t}",
+  "new": "\tif plan == nil {\n\t\treturn nil, \"\", ErrNotFound\n\t}",
+  "why": "an unreadable plan is answered as a missing one"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif !(req.ClientAt >= 0 && req.ClientAt < 1e11) || len(req.Record) > maxRunField {",
+  "new": "\tif len(req.Record) > maxRunField {",
+  "why": "a client time out of range is taken"
  }
 ]
