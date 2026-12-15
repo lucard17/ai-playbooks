@@ -114,6 +114,8 @@ type runReader struct {
 type readPlan struct {
 	steps  []Step
 	digest string
+	// byStanding: the version is a concept with an `autorun:` block, whose agreement is the standing agreement, not an agreement of the version
+	byStanding bool
 }
 
 func (p *Plugin) newRunReader() *runReader {
@@ -131,6 +133,9 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 			rp.steps = plan.Steps
 		}
 		rp.digest, _ = rr.p.VersionDigest(v)
+		if vi, err := rr.p.verInfo(v); err == nil && vi.hasBlock {
+			rp.byStanding = true
+		}
 	}
 	rr.plans[key] = rp
 	return rp
@@ -153,7 +158,17 @@ func (rr *runReader) agreed(name string, n int) string {
 
 func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	rp := rr.plan(run.Playbook, run.Version)
-	return derive(run, rp.steps, evs, rp.digest, rr.agreed(run.Playbook, run.Version))
+	agreed := rr.agreed(run.Playbook, run.Version)
+	if rp.byStanding && run.Authority == AuthorityPlugin {
+		agreed = rp.digest // the run was asked for under a standing agreement: its marks are of the content it was asked for
+	}
+	steps := rp.steps
+	if run.Values != nil { // a run asked for with values reads the plan its values make
+		if s, _, err := rr.p.runPlan(run); err == nil {
+			steps = s
+		}
+	}
+	return derive(run, steps, evs, rp.digest, agreed)
 }
 
 const maxRunList = 100
@@ -176,7 +191,9 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, playbook string) {
 	rr := p.newRunReader()
 	out := make([]RunView, 0, len(runs))
 	for _, run := range runs {
-		out = append(out, rr.detail(run, evs[run.ID]).RunView)
+		v := rr.detail(run, evs[run.ID]).RunView
+		p.withQueue(&v)
+		out = append(out, v)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -208,5 +225,29 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, p.newRunReader().detail(run, evs))
+	d := p.newRunReader().detail(run, evs)
+	p.withQueue(&d.RunView)
+	writeJSON(w, http.StatusOK, d)
+}
+
+// withQueue puts the place of a run that waits for its lock into its view.
+func (p *Plugin) withQueue(v *RunView) {
+	if v.Phase != PhaseQueued || v.Lock == "" {
+		return
+	}
+	runs, err := p.store.LockRuns(v.Lock)
+	if err != nil {
+		return
+	}
+	n := 0
+	for _, r := range runs {
+		if r.Phase != PhaseQueued {
+			continue
+		}
+		n++
+		if r.ID == v.ID {
+			v.QueuePosition = n
+		}
+	}
+	v.QueueLength = n
 }

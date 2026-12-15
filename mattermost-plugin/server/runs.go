@@ -189,11 +189,15 @@ func hasControl(s string) bool {
 	return false
 }
 
+// clip cuts s to at most n bytes, never inside a character (a text cut inside one is not text PostgreSQL stores).
 func clip(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
+	if len(s) <= n {
+		return s
 	}
-	return s
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // ── the fold: plan_store.fold of the tool, ported (the two are kept equal by tests/vectors/run-fold.json) ──────────────────
@@ -432,6 +436,9 @@ type RunView struct {
 	CurrentWho   string  `json:"current_who,omitempty"` // who the plan names for the step
 	CurrentBy    string  `json:"current_by,omitempty"`  // who holds it when it runs
 	WaitingSince float64 `json:"waiting_since,omitempty"`
+	// QueuePosition and QueueLength say "position 2 of 3 for <lock>" of a run that waits for its lock (design.md, Decision 21).
+	QueuePosition int `json:"queue_position,omitempty"`
+	QueueLength   int `json:"queue_length,omitempty"`
 }
 
 // RunDetail is the page of a run: the head, the steps and the events.

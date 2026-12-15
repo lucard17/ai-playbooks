@@ -851,6 +851,13 @@ func TestLockASecondRolloutWithNoGoWaitsInTheQueueAndStartsWhenTheFirstIsFinal(t
 	if w := e.do("POST", "/api/v1/runs/"+b+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2"}); w.Code != http.StatusConflict {
 		t.Fatalf("no step of a queued run starts: %d %s", w.Code, w.Body.String())
 	}
+	if v := decode(t, e.do("GET", "/api/v1/runs/"+c, "bob", nil)); v["queue_position"] != 2.0 || v["queue_length"] != 2.0 {
+		t.Fatalf("position 2 of 2 for prod: %v", v)
+	}
+	list := e.do("GET", "/api/v1/playbooks/roll/runs", "bob", nil).Body.String()
+	if !strings.Contains(list, `"queue_position":1`) {
+		t.Fatalf("the list says it too: %s", list)
+	}
 	e.finish(a)
 	if e.run(b).Phase != PhaseRunning || e.run(c).Phase != PhaseQueued {
 		t.Fatalf("in the order of the requests: %s %s", e.run(b).Phase, e.run(c).Phase)
@@ -859,7 +866,7 @@ func TestLockASecondRolloutWithNoGoWaitsInTheQueueAndStartsWhenTheFirstIsFinal(t
 	if e.run(c).Phase != PhaseRunning {
 		t.Fatalf("c: %s", e.run(c).Phase)
 	}
-	if v := decode(t, e.do("GET", "/api/v1/runs/"+c, "bob", nil)); v["lock"] != "prod" {
+	if v := decode(t, e.do("GET", "/api/v1/runs/"+c, "bob", nil)); v["lock"] != "prod" || v["state"] != "running" || v["status"] != "agreed" {
 		t.Fatalf("%v", v)
 	}
 }
@@ -1003,5 +1010,14 @@ func TestTheEdgeOrdererPostsARequestIntoItsDirectMessageAndCallsTheCommand(t *te
 	}
 	if err := e.p.orderer().Close("card9"); err != nil || mapProp(e.srv.sent[len(e.srv.sent)-1], "aimost_card_request")["kind"] != "close" {
 		t.Fatalf("close: %v", err)
+	}
+}
+
+func TestClipNeverCutsInsideACharacter(t *testing.T) {
+	if got := clip("ab—cd", 3); got != "ab" {
+		t.Fatalf("%q", got)
+	}
+	if got := clip("ab—cd", 5); got != "ab—" || clip("abc", 9) != "abc" {
+		t.Fatalf("%q", got)
 	}
 }

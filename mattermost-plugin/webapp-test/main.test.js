@@ -425,3 +425,79 @@ test("a run page puts every server text in as a child and builds no markup and n
         assert.ok(texts(view).some((t) => t.includes(PAYLOAD)));   // shown as text
     }
 });
+
+// ── slice 2: Start only asks ────────────────────────────────────────────────────────────────────────────────────────────────
+
+test("the values a person types are NAME=value lines, and a line that is not one is named", () => {
+    assert.deepStrictEqual(lib.parseValuesText("HOST=host-a\n# a note\n\n  TAG = v2 \r\nEMPTY="), {values: {HOST: "host-a", TAG: "v2", EMPTY: ""}, error: ""});
+    assert.deepStrictEqual(lib.parseValuesText(""), {values: {}, error: ""});
+    assert.deepStrictEqual(lib.parseValuesText("A=b=c").values, {A: "b=c"});
+    for (const bad of ["host=a", "NOEQUALS", "=x", "A B=c", "1A=b"]) assert.ok(lib.parseValuesText(bad).error.includes("is not NAME=value"), bad);
+    assert.strictEqual(lib.parseValuesText("A=1\nA=2").error, "A is given twice");
+});
+
+test("the post helper sends the session, the marker header, the CSRF token and a JSON body, and no Authorization", async () => {
+    const calls = [];
+    const fake = (url, init) => { calls.push([url, init]); return Promise.resolve({ok: true, status: 201, json: () => Promise.resolve({run: "r1"})}); };
+    const post = lib.makePost(fake, "/plugins/ai-playbooks/api/v1", () => "tok");
+    assert.deepStrictEqual(await post("/playbooks/x/runs", {values: {A: "1"}}), {run: "r1"});
+    const [url, init] = calls[0];
+    assert.strictEqual(url, "/plugins/ai-playbooks/api/v1/playbooks/x/runs");
+    assert.strictEqual(init.method, "POST");
+    assert.strictEqual(init.credentials, "same-origin");
+    assert.deepStrictEqual(Object.keys(init.headers).sort(), ["Content-Type", "X-CSRF-Token", "X-Requested-With"]);
+    assert.strictEqual(init.headers["X-CSRF-Token"], "tok");
+    assert.deepStrictEqual(JSON.parse(init.body), {values: {A: "1"}});
+    const refused = lib.makePost(() => Promise.resolve({ok: false, status: 409, json: () => Promise.resolve({error: "out of bounds: HOST=host-c"})}), "", () => "");
+    await assert.rejects(refused("/x", {}), /out of bounds: HOST=host-c/);
+    const noBody = lib.makePost(() => Promise.resolve({ok: false, status: 502, json: () => Promise.reject(new Error("x"))}), "", () => "");
+    await assert.rejects(noBody("/x", {}), /HTTP 502/);
+});
+
+test("the Start box asks and decides nothing: one button, the values only for a concept with a block, the answer with the way to the run", () => {
+    const calls = [];
+    const o = {onText: (t) => calls.push(["text", t]), onStart: () => calls.push(["start"]), open: (id) => calls.push(["open", id])};
+    const plain = lib.StartView(h, {hasBlock: false, text: "", busy: false}, o);
+    const buttons = [];
+    walk(plain, (n) => { if (n && n.type === "button") buttons.push(n); });
+    assert.strictEqual(buttons.length, 1);
+    assert.deepStrictEqual(texts(buttons[0]), ["Start"]);
+    buttons[0].props.onClick();
+    assert.deepStrictEqual(calls, [["start"]]);
+    let area = false;
+    walk(plain, (n) => { if (n && n.type === "textarea") area = true; });
+    assert.strictEqual(area, false, "no values form for a plan with no autorun block: Start runs the agreed case as it is");
+    assert.ok(texts(plain).join("|").includes("Start only asks"));
+    assert.ok(texts(plain).join("|").includes("Nothing starts from this page"));
+    // a concept with a block: the values go in a textarea, which the server checks against the bounds again
+    const withBlock = lib.StartView(h, {hasBlock: true, text: "HOST=host-a", busy: true, error: "out of bounds: HOST=host-c is not in (host-a, host-b)",
+        result: {run: "run-0123456789ab", message: "waiting for go; the first actor is told at go"}}, o);
+    let ta = null, start = null, link = null;
+    walk(withBlock, (n) => { if (n && n.type === "textarea") ta = n; if (n && n.type === "button" && n.props.onClick !== o.onStart) link = n; if (n && n.type === "button" && n.props.onClick === o.onStart) start = n; });
+    assert.strictEqual(ta.props.value, "HOST=host-a");
+    ta.props.onChange({target: {value: "HOST=host-b"}});
+    assert.strictEqual(start.props.disabled, true);
+    assert.deepStrictEqual(texts(start), ["asking…"]);
+    const all = texts(withBlock).join("|");
+    assert.ok(all.includes("out of bounds: HOST=host-c") && all.includes("waiting for go; the first actor is told at go"));
+    link.props.onClick();
+    assert.deepStrictEqual(calls.slice(-2), [["text", "HOST=host-b"], ["open", "run-0123456789ab"]]);
+    // the server's words go in as children, never as markup or a handler
+    const evil = lib.StartView(h, {hasBlock: true, text: PAYLOAD, error: PAYLOAD, result: {run: PAYLOAD, message: PAYLOAD}}, o);
+    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "onChange", "disabled", "value", "rows"].includes(n)), propNames(evil).join());
+    assert.ok(texts(evil).some((t) => t.includes(PAYLOAD)));
+});
+
+test("a run that waits is drawn with its state, and a queued one with its place for the lock", () => {
+    const queued = Object.assign({}, RUN, {state: "queued", lock: "prod", queue_position: 2, queue_length: 3, authority: "plugin"});
+    assert.strictEqual(lib.runRow(queued).state, "queued");
+    assert.strictEqual(lib.runRow(queued).queue, "position 2 of 3 for prod");
+    assert.strictEqual(lib.runRow(Object.assign({}, RUN, {state: "requested"})).state, "requested");
+    assert.strictEqual(lib.runRow(Object.assign({}, RUN, {state: "declined"})).state, "declined");
+    assert.strictEqual(lib.runRow(RUN).queue, "");
+    const list = texts(lib.RunsView(h, [queued], {withPlaybook: false, open() {}, openPlaybook() {}})).join("|");
+    assert.ok(list.includes("position 2 of 3 for prod") && list.includes("queued"));
+    const page = texts(lib.RunPageView(h, Object.assign({}, DETAIL, queued, {steps: [], events: []}), {account: (id) => id, openPlaybook() {}})).join("|");
+    assert.ok(page.includes("position 2 of 3 for prod"));
+    assert.ok(page.includes("kept by the plugin") && !page.includes("a mirror of the journal"), "a plugin run is not a mirror");
+});

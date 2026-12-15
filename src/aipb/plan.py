@@ -921,6 +921,10 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
                 return 1
             return _fail("playbook %r exists" % name)
         if csrc.get("concept") and plan_autorun.eligible(config.load(), csrc["concept"]):
+            from . import plan_request
+            asked = plan_request.new_case(config.load(), case, as_json)  # a concept the plugin holds: the plugin makes the run
+            if asked is not None:
+                return asked
             return _new_autorun(name, case, as_json)
         plan_source.write_source(plan_store.path(name), {"case": csrc["case"]}, "")
         print("aipb playbook: %s = case %s (values.env, README.md and the concept it names — read in place) — then: "

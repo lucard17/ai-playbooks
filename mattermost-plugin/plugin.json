@@ -34,6 +34,13 @@
         "help_text": "Logins, separated by commas. A press agrees only if the person is on this list and on the playbook's Approvers line (when the playbook has no Approvers line, the owner of the name). Empty: no limit of the server's own, the Approvers line alone decides. A login the server does not know refuses every agreement until it is corrected."
       },
       {
+        "key": "RunChannel",
+        "display_name": "Channel of the runs' threads",
+        "type": "text",
+        "default": "",
+        "help_text": "<team name>/<channel name>: where the plugin's bot opens the thread of a run, orders its go card and mentions the actors. The bot must be a member of the channel and of ai-most's edge cards (the edge refuses a place the requester is not in). Empty: no run can be asked for."
+      },
+      {
         "key": "PropsPrefix",
         "display_name": "ai-most post-props prefix",
         "type": "text",
