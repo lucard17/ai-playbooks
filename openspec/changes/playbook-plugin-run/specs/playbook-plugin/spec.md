@@ -12,6 +12,11 @@ For a `mirror` run nothing SHALL change: the local journal decides and the plugi
 - **THEN** the plugin answers 409 "this run is the plugin's" and stores nothing
 Test: mattermost-plugin/server/authority_test.go TestAuthorityTwoSourcesNeverExist
 
+#### Scenario: the transition table is the tool's
+- **WHEN** a mark is asked for in any state of a run
+- **THEN** the plugin gives the same word (`state`, `waits`, `taken`, `go`, `missing` or none) as the tool's own table
+Test: mattermost-plugin/server/authority_test.go TestMarkGuardVectors; tests/test_vectors.py MarkGuard
+
 #### Scenario: a mark of a plugin run
 - **WHEN** the account that is the step's actor sends `done` with a proof
 - **THEN** the plugin writes it, folds, and answers with the fold; another account is refused
@@ -20,8 +25,10 @@ Test: mattermost-plugin/server/authority_test.go TestAuthorityTheActorsAccountWr
 ### Requirement: A started step reports late, once
 A step that started and could not report SHALL put its mark into a local outbox and send it when the plugin is back.
 The plugin SHALL accept it when the account still holds the step in the same run and agreement, record it with the local time and `late`, and refuse it with 409 and the reason when another performer took the step, the run is final or the agreement ended.
-A mark SHALL be keyed by `(run, step, ev, sid)`, so a resend is a no-op.
-A step of a `plugin` run SHALL NOT start while the plugin is unreachable.
+A mark SHALL be keyed by `(run, step, ev, sid)` among the latest mark of its step: a resend of that mark is a no-op, and a step that starts again after a failed fix round, in the same session, is a new mark.
+Only a `done`, `fail`, `stop` or `rolled-back` SHALL be reported late; any other mark with `late` SHALL be refused with 400, and a step of a `plugin` run SHALL NOT start while the plugin is unreachable.
+A line of the outbox SHALL be sent only by the account that wrote it, because the plugin judges a mark by its sender; the plugin SHALL settle a line only with a refusal that is about the step (`taken`, `final`, `agreement-ended`, `not-agreed`, `agreement-changed`, `state`), and any other refusal or no answer SHALL keep the line.
+A report that waits in the outbox, and one the plugin refused, SHALL NOT count in the tool's own reading of the run.
 
 #### Scenario: the plugin is down at a start
 - **WHEN** a step of a `plugin` run is about to start and the plugin does not answer
@@ -33,10 +40,45 @@ Test: tests/test_plan_runs_authority.py Offline.test_a_step_of_a_plugin_run_does
 - **THEN** the mark is accepted with both times, once, even when sent twice
 Test: mattermost-plugin/server/authority_test.go TestLateADoneAfterAnOutageIsAcceptedOnceWithBothTimes; tests/test_plan_runs_authority.py Offline.test_the_outbox_is_sent_when_the_plugin_is_back_once_even_when_the_answer_is_lost
 
+#### Scenario: another account's outbox
+- **WHEN** the timer, which runs as another account, passes a line that a session wrote
+- **THEN** it neither sends nor drops the line, and the session sends it at its next write
+Test: tests/test_plan_runs_authority.py Offline.test_the_timer_that_runs_as_another_account_neither_sends_nor_drops_the_line, Offline.test_a_refusal_that_is_not_about_the_step_keeps_the_line
+
+#### Scenario: a report in the outbox is not a mark here
+- **WHEN** a `done` waits in the outbox, or the plugin refused it
+- **THEN** the local reading of the run does not follow it
+Test: tests/test_plan_runs_authority.py Cache.test_a_report_in_the_outbox_is_not_followed_locally_until_the_plugin_has_it, Cache.test_a_late_report_the_plugin_refused_never_becomes_a_done_here
+
+#### Scenario: only a report is late
+- **WHEN** a `start`, `take`, `go` or `decide` is sent with `late`
+- **THEN** it is refused with 400
+Test: mattermost-plugin/server/authority_test.go TestLateOnlyAReportCanBeLate
+
 #### Scenario: taken meanwhile
 - **WHEN** another performer took the step while the first was offline and the first now sends `done`
 - **THEN** the plugin refuses it with the reason, the curator is told, and the timeline shows the refusal
 Test: mattermost-plugin/server/authority_test.go TestLateARefusalSaysWhyIsRecordedOnceAndKeepsTheJournal; tests/test_plan_runs_authority.py Offline.test_a_late_mark_the_plugin_refuses_is_dropped_said_and_told_to_the_curator
+
+### Requirement: A person's act on a plugin run rests on the edge's press record of that act
+For a `plugin` run the card that asks a person for an act (the ok of her step, her answer to a condition, the go of a Confirm step) SHALL carry as its one command block `mark run <run> step <step> <act>` and end its title with ` — run <run>, step <step>`; the press record that ai-most hands back SHALL travel with the mark, and the plugin SHALL take the act only when the record is the edge's, of an unedited card of that title and block, asked for by a bot that may publish the playbook, pressed by a person who may give the act, and no one who may give it pressed the other way first.
+A step's Cannot SHALL be the answer no to the card that asks for its `done`; a condition's answer SHALL be the press itself, and the `value` of a mark SHALL equal it.
+One record SHALL give one act; a person's step SHALL take no mark but her ok, her Cannot and her answer.
+
+#### Scenario: the ok of a person's step
+- **WHEN** the person presses yes on the card of her step in a `plugin` run
+- **THEN** the card named the act and the run, and the mark went to the plugin with the record
+Test: tests/test_plan_runs_authority.py PersonActs.test_the_ok_of_a_person_step_names_the_act_and_its_record_goes_with_the_mark, PersonActs.test_the_cannot_of_a_person_step_is_her_no_to_the_card_that_asks_for_the_done; mattermost-plugin/server/authority_test.go TestMarkActVectors, TestAuthorityABotNeverMarksAPersonsStepAndAPersonsActNeedsAnEdgeRecord
+
+#### Scenario: the go of a Confirm step
+- **WHEN** an approver presses yes on the go card of a `plugin` run
+- **THEN** the go carries the record and the step may start
+Test: tests/test_plan_runs_authority.py ConfirmGo.test_the_go_card_of_a_confirm_step_names_the_go_and_its_record_goes_with_the_mark; mattermost-plugin/server/authority_test.go TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover
+
+#### Scenario: a card that does not name the act
+- **WHEN** the title of the card does not name the run and the step, or a person who may give the act pressed the other way first
+- **THEN** the plugin refuses the act
+Test: mattermost-plugin/server/authority_test.go TestAuthorityTheTitleOfAnActCardNamesTheRunAndTheStep, TestAuthorityTheFirstPressOfAnEligiblePersonDecidesTheCard, TestAuthorityAPersonsAnswerToAConditionIsThePressItself
 
 ### Requirement: A local run is adopted only when the folds agree
 `aipb playbook adopt` SHALL make the plugin fold the lines it holds and compare the marks per step and the agreement digest with the local fold.
@@ -53,7 +95,7 @@ Test: mattermost-plugin/server/authority_test.go TestAdoptEqualFoldsFlipTheRunAn
 #### Scenario: adoption into a held lock
 - **WHEN** a local run of a plan with `Lock: prod` is adopted while another run holds `prod`
 - **THEN** adoption is refused naming the holder and the local journal still decides
-Test: NEW
+Test: slice 2, tasks.md 2.4 (the parser knows no `Lock:` before slice 2.1; nothing of this scenario is built in slice 1)
 
 #### Scenario: different folds
 - **WHEN** the local journal has a mark the plugin does not hold

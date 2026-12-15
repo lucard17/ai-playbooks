@@ -14,6 +14,7 @@ Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests` ends wit
 - [x] 1.2 The marks route for a `plugin` run with the stage 3 write rules and the fold in Go under the shared vectors; the mirror route refuses a `plugin` run with 409.
 - [x] 1.3 `aipb` write-through for a `plugin` run, the outbox, the late report and its refusals; the key `(run, step, ev, sid)`.
 - [x] 1.4 Adoption: the comparison of the two folds, the `adopt` event, a started step carried over, a mismatch naming the step.
+  The held-lock part of adoption is slice 2 (2.4), because the parser knows no `Lock:` yet; `NewPluginRun` of the store has no route before slice 2 (2.2).
 - [x] 1.5 Mutation list `tools/mutations-playbook-plugin-run.json` for the guards of this slice.
 Verify: `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k plan_runs` and `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Authority|Late|Adopt'` — red before the slice, green after.
