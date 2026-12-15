@@ -55,14 +55,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "\"yes\" if press == \"yes\" else \"no\", \"\", \"chat\", by)",
-  "new": "\"yes\" if press == \"yes\" else \"no\", \"\", \"chat\", _person(cfg))",
+  "old": "\"yes\" if press == \"yes\" else \"no\", \"\", \"chat\", by, record)",
+  "new": "\"yes\" if press == \"yes\" else \"no\", \"\", \"chat\", _person(cfg), record)",
   "why": "a condition is recorded as the config person"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "ok, msg = person_ok(cfg, name, str(s[\"num\"]), \"chat\", by)",
-  "new": "ok, msg = person_ok(cfg, name, str(s[\"num\"]), \"chat\", _person(cfg))",
+  "old": "ok, msg = person_ok(cfg, name, str(s[\"num\"]), \"chat\", by, record)",
+  "new": "ok, msg = person_ok(cfg, name, str(s[\"num\"]), \"chat\", _person(cfg), record)",
   "why": "a step ok is recorded as the config person"
  },
  {
