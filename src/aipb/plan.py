@@ -7,6 +7,8 @@
                                              gets the run agreed by the standing agreement [--json] — exit 0 agreed, 3 a
                                              draft (the reason), 1 refused
   aipb playbook autorun-ask <name> [off]           a shared concept: the person's card that gives (or withdraws) its standing agreement on the server
+  aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [NAME=value …]   write a case folder
+                                             (values.env with its concept line, README.md) — no state, no chat; then `new --case`
   aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
   aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
@@ -258,6 +260,11 @@ def verify(name: str) -> int:
     return 1
 
 
+def channels(cfg: dict) -> object:
+    """`playbook.channels` as configured (None — absent): the channels a plan may name in `Channel:`; `check` judges it."""
+    return (cfg.get("playbook") or {}).get("channels")
+
+
 def session_actors(cfg: dict, plan: dict) -> set:
     """The sessions a playbook hands work to: every performer that is not a person, and the curator."""
     out = {x for s in plan["steps"] for x in plan_format.performers(s["who"]) if x and x not in people(cfg)}
@@ -275,7 +282,7 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     words = (cfg.get("playbook") or {}).get("check_words") or []
     known = known or known_actors(cfg)
     known._ask(session_actors(cfg, plan))  # one question to ai-most for all of them
-    out = plan_format.check(plan, known, people(cfg), words)
+    out = plan_format.check(plan, known, people(cfg), words, channels(cfg))
     from . import plan_share
     if plan_share.is_shared(name):  # who may press is the server's answer (the line, else the name's owner), not this machine's list
         out = [x for x in out if not x.startswith("Approvers:")]
@@ -363,6 +370,8 @@ def show(name: str, full: bool = False) -> int:
             print("%-8s %s  sha256 %s" % (k, src[k], shas[k] or "MISSING"))
     print("playbook %s — %s" % (name, plan["title"]))
     print("Goal: " + plan["goal"])
+    if plan.get("channel"):
+        print("Channel: " + (bridge.channel_name(plan["channel"]) or plan["channel"]))
     print(_agreement_line(st))
     from . import plan_values
     changed_values = plan_values.since_agreed(name, st)
@@ -833,7 +842,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             plan["source_problems"] = src_problems
             cfg = config.load()
             actors = {x for s in plan["steps"] for x in plan_format.performers(s["who"])} | ({plan["curator"]} if plan.get("curator") else set())
-            problems = plan_format.check(plan, actors, people(cfg), (cfg.get("playbook") or {}).get("check_words") or [])
+            problems = plan_format.check(plan, actors, people(cfg), (cfg.get("playbook") or {}).get("check_words") or [], channels(cfg))
             from . import plan_autorun
             problems += plan_autorun.run_problems(cfg, src)
     else:
@@ -1036,6 +1045,12 @@ def _main(argv: list, cfg: dict) -> int:
         return show_card(cfg, args[0], args[1] if len(args) > 1 else "")
     if cmd == "show" and len([a for a in rest if a != "--full"]) == 1:
         return show([a for a in rest if a != "--full"][0], "--full" in rest)
+    if cmd == "case":
+        concept, rest = _opt(rest, "--concept")
+        vjson, rest = _opt(rest, "--values-json")
+        force = "--force" in rest
+        from . import plan_case
+        return plan_case.main([a for a in rest if a != "--force"], concept, vjson, force)
     if cmd == "render":
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")

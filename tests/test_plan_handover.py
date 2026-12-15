@@ -161,7 +161,7 @@ class Curated(Handover):
         from aipb import plan_handover
         posted = []
 
-        def fake_post(cfg, text, thread="", new_thread=False, timeout=30):
+        def fake_post(cfg, text, thread="", new_thread=False, timeout=30, plain=False, channel=""):
             posted.append(text)
             return types.SimpleNamespace(returncode=0, stdout="abcdefghijklmnopqrstuvwxyz", stderr="")
         long = "word " * 120  # a step and a goal of 600 characters: one line, over the limit, if sent as written
