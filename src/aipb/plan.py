@@ -6,6 +6,8 @@
                                              a concept with an `autorun:` block: a bot of its `by:` role inside the bounds
                                              gets the run agreed by the standing agreement [--json] — exit 0 agreed, 3 a
                                              draft (the reason), 1 refused
+  aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [NAME=value …]   write a case folder
+                                             (values.env with its concept line, README.md) — no state, no chat; then `new --case`
   aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
   aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
@@ -1005,6 +1007,12 @@ def _main(argv: list, cfg: dict) -> int:
         return show_card(cfg, args[0], args[1] if len(args) > 1 else "")
     if cmd == "show" and len([a for a in rest if a != "--full"]) == 1:
         return show([a for a in rest if a != "--full"][0], "--full" in rest)
+    if cmd == "case":
+        concept, rest = _opt(rest, "--concept")
+        vjson, rest = _opt(rest, "--values-json")
+        force = "--force" in rest
+        from . import plan_case
+        return plan_case.main([a for a in rest if a != "--force"], concept, vjson, force)
     if cmd == "render":
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")

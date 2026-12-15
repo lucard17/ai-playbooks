@@ -1,0 +1,140 @@
+[
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if k in out:\n            raise ValueError",
+  "new": "if False:\n            raise ValueError",
+  "why": "a duplicate key in the JSON object is taken, the last wins"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if spec == \"-\":",
+  "new": "if False:",
+  "why": "`-` is not the standard input"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if not isinstance(data, dict):",
+  "new": "if False:",
+  "why": "a JSON array or string is taken as values"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "not plan_source.NAME.match(n):",
+  "new": "False:",
+  "why": "a bad name in the JSON is written"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "elif not isinstance(v, str):",
+  "new": "elif False:",
+  "why": "a non-string JSON value is written"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "elif plan_source.LINE_END.search(v):",
+  "new": "elif False:",
+  "why": "a value with a line break is written and read back as something else"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "plan_source.BUILTIN if n in values]",
+  "new": "plan_source.BUILTIN if n in values and False]",
+  "why": "PLAN, the built-in name, may be set"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if not plan_source.NAME.match(k):\n            return _fail(\"%r is not NAME=value",
+  "new": "if False:\n            return _fail(\"%r is not NAME=value",
+  "why": "a bad NAME=value argument is a value"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if k in seen:",
+  "new": "if False:",
+  "why": "a name given twice in the arguments is taken"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if not os.path.isfile(plan_source.resolve(concept, rel))]",
+  "new": "if False]",
+  "why": "a missing include is not named"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "problems += plan_source.expand(text, dict(values, PLAN=\"\"), builtin={\"PLAN\"})[1]",
+  "new": "pass",
+  "why": "a placeholder without a value or an unused value is written"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "+ plan_values.value_problems(text, values)",
+  "new": "",
+  "why": "a value outside the concept's bounds is written"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if not os.path.isfile(concept):",
+  "new": "if False:",
+  "why": "a missing concept is not refused"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if re.search(r\"\\s\", concept) and not problems:",
+  "new": "if False:",
+  "why": "a concept path with white space is written into a line the reader cannot read"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if os.path.exists(case) and not os.path.isdir(case):",
+  "new": "if False:",
+  "why": "a case path that is a file is not refused"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if os.path.exists(target) and not force:",
+  "new": "if os.path.exists(target) and False:",
+  "why": "an existing values.env is replaced without --force"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if not os.path.exists(readme):",
+  "new": "if True:",
+  "why": "an existing README is overwritten"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "if len(pos) != 1 or not concept:",
+  "new": "if len(pos) != 1:",
+  "why": "a missing --concept is not a usage error"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "return _fail(err, 2 if \"given twice\" not in err else 1)",
+  "new": "return _fail(err, 1)",
+  "why": "an unreadable or malformed JSON is refused with the wrong code"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "return _fail(err, 2 if \"given twice\" not in err else 1)",
+  "new": "return _fail(err, 2)",
+  "why": "a duplicate key in the JSON is a usage error"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "        if os.path.realpath(plan_source.resolve(values_path, cand)) == os.path.realpath(concept):",
+  "new": "        if True:",
+  "why": "the concept line is not checked against the reader"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "'%s=\"%s\"\\n' % (n, v)",
+  "new": "'%s=%s\\n' % (n, v)",
+  "why": "values are not quoted: a padded value loses its spaces"
+ },
+ {
+  "file": "src/aipb/plan_case.py",
+  "old": "os.makedirs(case, exist_ok=True)\n    line",
+  "new": "line",
+  "why": "the case folder is not made"
+ }
+]
