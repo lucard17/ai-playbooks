@@ -661,8 +661,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "others = append(others, other{o, numProp(o, \"at\")})",
-  "new": "others = append(others, other{o, 0})",
+  "old": "others = append(others, otherPress{o, numProp(o, \"at\")})",
+  "new": "others = append(others, otherPress{o, 0})",
   "why": "an entry's own time is ignored: a later no declines the card"
  },
  {
@@ -1105,14 +1105,14 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "for i := range fresh {\n\t\tfresh[i].SentBy = by\n\t}",
-  "new": "",
+  "old": "fresh[i].SentBy = by\n\t\tfresh[i].Origin = OriginMirror",
+  "new": "fresh[i].Origin = OriginMirror",
   "why": "the account that sent a line is not kept"
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "a.SentBy, b.SentBy = \"\", \"\"",
-  "new": "",
+  "old": "e.SentBy, e.Origin, e.ClientAt, e.Late, e.Record = \"\", \"\", 0, false, \"\"",
+  "new": "e.Origin, e.ClientAt, e.Late, e.Record = \"\", 0, false, \"\"",
   "why": "another account that sends a line again is refused as a conflict"
  },
  {
@@ -1159,8 +1159,8 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if n >= maxRunsOf {",
-  "new": "if n > maxRunsOf {",
+  "old": "if n >= maxRunsOf {\n\t\t\treturn 0, ErrTooManyRuns",
+  "new": "if n > maxRunsOf {\n\t\t\treturn 0, ErrTooManyRuns",
   "why": "a playbook holds one run more than it may"
  },
  {
@@ -1177,15 +1177,15 @@
  },
  {
   "file": "mattermost-plugin/server/sqlstore.go",
-  "old": "tx.Exec(\"SELECT pg_advisory_xact_lock(hashtext($1))\", \"aipb_runs:\"+playbook)",
-  "new": "tx.Exec(\"SELECT hashtext($1)\", \"aipb_runs:\"+playbook)",
+  "old": "tx.Exec(\"SELECT pg_advisory_xact_lock(hashtext($1))\", \"aipb_runs:\"+playbook); err != nil {\n\t\t\treturn 0, err",
+  "new": "tx.Exec(\"SELECT hashtext($1)\", \"aipb_runs:\"+playbook); err != nil {\n\t\t\treturn 0, err",
   "why": "the runs of a playbook are counted without the lock: many new runs at once pass the limit",
   "pg": true
  },
  {
   "file": "mattermost-plugin/server/sqlstore.go",
-  "old": "if n >= maxRunsOf {",
-  "new": "if n > maxRunsOf {",
+  "old": "if n >= maxRunsOf {\n\t\t\treturn 0, ErrTooManyRuns",
+  "new": "if n > maxRunsOf {\n\t\t\treturn 0, ErrTooManyRuns",
   "why": "a playbook may hold one run more than the limit",
   "pg": true
  },
