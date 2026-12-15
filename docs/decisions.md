@@ -238,5 +238,6 @@ A header line `Channel: <channel>` names the channel where the thread of the pla
 Without the line `playbook.channel` stays the default, and the refusal of a channel falls back to the direct message as before.
 `playbook.channels` is an allowlist for `check`; ai-most cannot list channels, so the tool does not ask it, and with no list only the form is checked.
 The line is part of the plan text and so of the agreement; the parsers keep the key `channel` out of the plan when it is absent, so the vectors of the plans without it did not change, and the Go parser reads the same line.
-The autorun skeleton does not guard `Channel:`: a value may choose it, and the allowlist is the bound.
+In a concept without an `autorun:` block `Channel: ${NAME}` takes its value like any placeholder, and the allowlist is the bound; in a concept with the block a placeholder may stand only in `do`, `ensure` and `require`, so `position_problems` refuses `${NAME}` in the header and the channel there is written out.
+Changing `Channel:` after the thread was opened does not move the thread (a thread is created once); a channel outside `playbook.channels` is replaced by `playbook.channel` when the thread opens, with one line on stderr, and a `playbook.channels` that is no list of channel names is a `check` error.
 Tests: `tests/test_plan_channel.py`, the vectors `table-channel`, `blocks-channel`, `table-channel-first-wins`.

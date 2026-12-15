@@ -41,7 +41,7 @@ agrees once that a concept — with its scripts — may start runs without them,
    answer is written into the playbook's own journal (this is how a playbook running on another machine gets its
    person's marks). The card's yes is "Done", its no is "Cannot": a "Cannot" of the step's person fails the step and its `If not` runs; an expired ask marks nothing.
    Who may agree to the playbook: its `Approvers: <login>, <login>` header line (default: `playbook.people`); the press of any one of them agrees, anyone else's agrees nothing. An unanswered card is reminded in the plan's thread once an hour by `aipb playbook watch`.
-   Where the plan's thread opens: its `Channel: <channel>` header line (letters, digits, `-`, `_`, optional `~`; with `playbook.channels` set, only a listed one), else `playbook.channel`, else the bot's direct message. The line is part of the agreed text; `Channel: ${CHANNEL}` works in a concept.
+   Where the plan's thread opens: its `Channel: <channel>` header line (letters, digits, `-`, `_`, optional `~`; with `playbook.channels` set, only a listed one), else `playbook.channel`, else the bot's direct message. The line is part of the agreed text; `Channel: ${CHANNEL}` works in a concept without an `autorun:` block; with the block write the channel out (a value may stand only in `do`, `ensure`, `require`).
 
 ## Blocks, conditions, loops, recovery (the second format)
 For work that does not fit a table row write the playbook as blocks: a `## Proposal` (**Why.** **What changes.** **What

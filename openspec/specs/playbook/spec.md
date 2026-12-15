@@ -274,7 +274,11 @@ A new thread of the plan SHALL open in that channel; without the line it opens i
 A channel that refuses the thread SHALL not lose it: the thread opens in the direct message, as for `playbook.channel`.
 A thread bound with `aipb playbook thread` SHALL win over any channel (no thread is created).
 `check` SHALL refuse a value that is not a channel name and, when the configuration lists `playbook.channels`, a channel outside the list (naming the allowed ones); with no list only the form is checked.
-`Channel: ${NAME}` in a concept takes its value like any placeholder; `show` prints the channel.
+`Channel: ${NAME}` in a concept without an `autorun:` block takes its value like any placeholder; in a concept with the block it is refused (a value may stand only in `do`, `ensure` and `require`).
+`show` prints the channel, normalised.
+Changing `Channel:` after the thread was opened SHALL not move the thread.
+When a thread is opened with a channel outside `playbook.channels`, the default channel SHALL be used instead, with one line on stderr.
+A `playbook.channels` that is not a list of channel names SHALL be a `check` error.
 
 #### Scenario: the plan names a channel
 - **WHEN** a plan with `Channel: ~Deploy` is agreed and `playbook.channel` is `playbooks`
