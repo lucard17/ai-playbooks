@@ -105,6 +105,19 @@ A login the server does not know refuses every agreement until it is corrected.
 That proof does not hold against a press made through the Mattermost API with a person's token, nor against a session that holds Mattermost server admin; on a personal install where the chat and the agents run under one OS user it is a conscious risk, and it is real on a separate chat server or with sandboxed agents.
 A repair that should start by itself (an alert, a failed check) needs no button per run: the person gives a [standing agreement](docs/glossary.md#standing-agreement) to the concept once (`/playbook autorun <concept>`, their own prompt), the concept's `autorun:` block bounds who may start a run, which values it may take and how many runs per period, and a run created by a listed bot inside the bounds is agreed by it.
 Anything outside the bounds stays a draft for the person; an edit of the concept or of the files beside it withdraws the agreement.
+### A run asked for from Mattermost
+
+For a playbook shared to the plugin a run is **asked for**, not made on a laptop: a person on its `Approvers:` line presses Start on its page, or the bot of a role the concept's `autorun:` block lists in `by:` runs `aipb playbook new --case <dir>` (it prints "waiting for go" and makes nothing local).
+The plugin checks who asks, the bounds of the block and its `limit:`, makes the run, and its own bot orders a card of ai-most's edge in the run's thread, addressed to the approvers who are also on the server's `Confirmers`.
+The first ✅ of one of them starts the run and mentions its first actor; a ❌ that came first declines it; a card for a version that is no longer the one in force is closed as stale.
+A plan may say `Go: none` (no card) and `Lock: <name>` (one run at a time per lock: the others queue in the order of their presses, `Go: none` too, and start when the lock is free and their agreement is still current).
+A step may say `not-before:` and `not-after:` (a time such as `03:00 UTC`, or a `${VALUE}` of the case); this version reads, checks and carries them, and the clocks that use them come in the next slice.
+Set the plugin setting `RunChannel` (`<team>/<channel>`) first: the plugin's bot opens each run's thread there, and without it no run can be asked for.
+
+A concept with an `autorun:` block needs a **standing agreement kept by the plugin** before a role may ask for a run of it; the plugin never reads one from a person's machine, and does not copy the ones given under the local verb.
+Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the plan's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
+A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
+
 `aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`).
 Before the agreement the check, `show`, the chat button and the terminal answer each name, per actor, what ai-most says about waking it when it is closed.
 

@@ -77,7 +77,7 @@ Numbers continue those of `playbook-mattermost`.
     A press counts under the checks of stage 2: the card is the edge's and unedited, the presser is on `Approvers:` and on `Confirmers`, and is not a bot, the record is new, and the block equals the line the plugin builds from its own row.
     **The first valid `yes` wins**; the owner and the co-owner are equals, so either one starts the run, and a `no` of an approver that came first declines it.
     When a press arrives, the run's version and digest are those pinned at the request: if the agreement changed meanwhile the plugin does not start it and closes the card as stale; it re-pins the run and orders a fresh card for the new version only if that version has a current agreement, else the run waits as above.
-    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders **one** fresh card per run.
+    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders a fresh card, at most **three** times per run (the number of the spec; slice 2 chose it over the one this text first named, and the budget of Decision 23 will count them).
     A further refusal is told to the requester by direct message, so that cards cannot take the thread to ai-most's limit (task 3.4 decides whether the thread budget must also count cards).
     **The transition `queued` to `running` re-checks the agreement:** when the version the run was pinned to has no current agreement, the run goes back to `requested`, the lock passes to the next queued run, and the approvers are told.
     A press given on a version that no longer stands is not carried over, and a fresh card is ordered when the agreement is current again.
@@ -205,6 +205,7 @@ Routes (all under `/plugins/ai-playbooks/api/v1/`):
 | Route | Use |
 |---|---|
 | `POST playbooks/{name}/runs` | a request |
+| `POST playbooks/{name}/standing`, `GET playbooks/{name}/standing` | the standing agreement of a concept: its card's record (`on` or `off`), and its status |
 | `POST runs/{run}/marks` | a mark of a `plugin` run |
 | `POST runs/{run}/adopt` | adoption |
 | `POST runs/{run}/ping` | a ping |
@@ -213,7 +214,7 @@ Routes (all under `/plugins/ai-playbooks/api/v1/`):
 | `POST hooks/git` | the webhook |
 | `POST sources/import` | an administrator's re-import |
 
-Settings added: `RemindEvery`, `GoWithin`, `ReadyWait`, `TickSeconds`, `QuietFrom`, `QuietTo`, `QuietZone`, and the source settings of Decision 27.
+Settings added: `RunChannel` (`<team>/<channel>`, where the threads of runs open; slice 2), `RemindEvery`, `GoWithin`, `ReadyWait`, `TickSeconds`, `QuietFrom`, `QuietTo`, `QuietZone`, and the source settings of Decision 27.
 
 ## What this contradicts or changes in earlier decisions
 

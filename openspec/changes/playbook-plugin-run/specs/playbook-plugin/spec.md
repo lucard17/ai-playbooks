@@ -101,7 +101,7 @@ Test: mattermost-plugin/server/authority_test.go TestAdoptEqualFoldsFlipTheRunAn
 #### Scenario: adoption into a held lock
 - **WHEN** a local run of a plan with `Lock: prod` is adopted while another run holds `prod`
 - **THEN** adoption is refused naming the holder and the local journal still decides
-Test: slice 2, tasks.md 2.4 (the parser knows no `Lock:` before slice 2.1; nothing of this scenario is built in slice 1)
+Test: mattermost-plugin/server/trigger_test.go TestLockAdoptionIsRefusedIntoAHeldLock
 
 #### Scenario: different folds
 - **WHEN** the local journal has a mark the plugin does not hold
@@ -121,27 +121,27 @@ The plugin SHALL read no agreement from any person's machine.
 #### Scenario: a role requests a rollout
 - **WHEN** the bot of a listed role requests a run with values inside the bounds
 - **THEN** the run is `requested`, the go card is ordered and the answer says the first actor is told at go
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestRequestARoleRequestsARollout; tests/test_plan_request.py Request.test_a_role_asks_for_a_run_of_a_shared_concept_and_the_plugin_waits_for_the_go
 
 #### Scenario: the standing agreement is withdrawn
 - **WHEN** a merge edits the concept and the listed role then requests a run before the person gives the standing agreement again
 - **THEN** the plugin refuses it with 409 "no current standing agreement" and creates nothing
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestStandingIsWithdrawnByAMergeThatEditsTheConcept, TestStandingTheAgreementIsTheCardsPressAndNoRoleRequestsWithoutIt, TestStandingNeedsAPersonsPressOfAnApproverOnACardThatNamesTheDigest; tests/test_plan_request.py AskStanding
 
 #### Scenario: no agreement for the new version
 - **WHEN** a plan without an autorun block has a new version whose agreement card is not pressed and an approver presses Start
 - **THEN** no go card is ordered, the run stays `requested`, and the approvers are told which part to agree first
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestRequestNoAgreementForTheNewVersionTheRunWaitsAndNoCardIsOrdered
 
 #### Scenario: outside the bounds or not listed
 - **WHEN** a value is outside the bounds, or the requester is a bot of a role that is not listed
 - **THEN** the plugin refuses it and creates nothing
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestRequestOutsideTheBoundsOrNotListed, TestRequestAPersonStartsOnlyAsAnApprover, TestRequestTheLimitOfAutorunHolds, TestRequestAnEmptyWindowIsRefusedOnceTheValuesAreIn; mattermost-plugin/server/autorun_test.go TestAutorunBlockVectors, TestAutorunValueVectors; tests/test_vectors.py AutorunBounds
 
 #### Scenario: Start for a plan with no autorun block
 - **WHEN** an approver presses Start on a plan that has no `autorun:` block and sends values
 - **THEN** the values are refused and the run, if any, is the agreed case as it is
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestRequestStartForAPlanWithNoAutorunBlockTakesNoValues; mattermost-plugin/webapp-test/main.test.js the Start box asks and decides nothing
 
 ### Requirement: The press of an approver on the go card starts the run
 For a plan with `Go: approvers` the plugin's bot SHALL order a go card in the run's thread, addressed to the accounts on both `Approvers:` and `Confirmers`, whose text and command block name the playbook, the version, the digest and the values.
@@ -156,37 +156,37 @@ A request still `requested` after `GoWithin` SHALL become `lapsed`; a `queued` r
 #### Scenario: either approver
 - **WHEN** the co-owner presses ✅ and the owner presses ✅ a second later
 - **THEN** one run starts, the first press is recorded as the go, and the second is a no-op
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoEitherApproverStartsTheRunOnceAndTheSecondPressIsANoOp
 
 #### Scenario: a press by a bot or a stranger
 - **WHEN** a bot, or a person not on `Approvers:`, presses or sends a record
 - **THEN** the run stays `requested`
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoABotOrAStrangerStartsNothingAndTheRefusalBringsAFreshCard, TestGoAtMostThreeFreshCardsThenTheRequesterIsToldByDirectMessage, TestGoTheCardMustBeTheOneTheRunOrdered
 
 #### Scenario: the agreement moved
 - **WHEN** a new version is agreed between the request and the press
 - **THEN** the old card is closed as stale, a fresh card names the new version, and nothing started
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoTheAgreementMovedTheCardIsStaleAndNothingStarted, TestGoTheValuesThatLeftTheBoundsOfANewVersionDeclineTheRun
 
 #### Scenario: the agreement moved and the new version is not agreed
 - **WHEN** a merge makes version n+1 between the request and the press and nobody has agreed it
 - **THEN** the old card is closed as stale, no fresh go card is ordered, and the run stays `requested` until the agreement is current
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoTheAgreementMovedAndTheNewVersionIsNotAgreedNoFreshCardIsOrdered
 
 #### Scenario: an approver outside the confirmers
 - **WHEN** an approver who is not on `Confirmers` is not addressed by the card
 - **THEN** the edge takes no press from him, and a refused press of any other kind brings a fresh card
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestGoAnApproverOutsideTheConfirmersIsNotAddressed
 
 #### Scenario: a pressed go cancels the clocks
 - **WHEN** the go is pressed and the run is queued behind a lock for longer than `GoWithin`
 - **THEN** the run is not lapsed and no reminder is posted
-Test: NEW
+Test: slice 3, tasks.md 3.2 (the clocks `go-remind` and `go-lapse` are the plugin's later slice; this slice orders the card and reads the press)
 
 #### Scenario: nobody presses
 - **WHEN** `GoWithin` passes
 - **THEN** the run is `lapsed`, the requester is told and the card is closed
-Test: NEW
+Test: slice 3, tasks.md 3.2 (`go-lapse`)
 
 ### Requirement: A lock allows one run at a time
 For a plan with `Lock: <name>` at most one run per lock SHALL be `running` or `stood`; a second run SHALL NOT start while the lock is held, whatever its `Go:` says: after its go press or, for `Go: none`, at once, it SHALL be `queued` in the order of the presses or requests and SHALL start when the holder is final.
@@ -195,12 +195,12 @@ A lock SHALL NOT expire by time.
 #### Scenario: a second rollout with no go
 - **WHEN** a run of a plan with `Lock: prod` and `Go: none` is running and the role requests another
 - **THEN** the second is `queued` and no step of it starts
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestLockASecondRolloutWithNoGoWaitsInTheQueueAndStartsWhenTheFirstIsFinal, TestGoNoneStartsAtOnceAndAsksNoOne
 
 #### Scenario: a second rollout
 - **WHEN** a run is running and another run's go card is pressed
 - **THEN** the second is queued at position 1, and starts when the first finishes
-Test: NEW
+Test: mattermost-plugin/server/trigger_test.go TestLockASecondRolloutBehindItsGoStartsInTheOrderOfThePresses, TestLockTheQueueRechecksTheAgreementAtTheStart; mattermost-plugin/server/store_trigger_test.go lockRaceContract (memory and PostgreSQL)
 
 ### Requirement: The plugin owns the clocks
 For a `plugin` run the reminders of the go card, `GoWithin`, the start of a window, the waiting of a ready step, `within:` and the mark "the plan stood" SHALL be run by the plugin on the server's time, from a table of due clocks.

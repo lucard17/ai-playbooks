@@ -67,3 +67,25 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 6. Share a playbook that already has journal lines: expect "N journal line(s) ...
    sent to the plugin" and the run on the list.
 7. Send a run's events through `aimost api POST` as a person's bot of another account: expect 403; a batch with a gap: 409 `gap` with `next`; the same seq with other content: 409 `conflict`.
+
+## Slice 2 — the trigger (only a live server shows these)
+
+The Go tests run these rules against a fake chat server and a fake edge. What follows needs a real server, a real ai-most edge and a plugin bot that the edge may take a card request from.
+The layout of the card request (a post with `<prefix>_card_request` in the bot's direct message with the edge account, then `/agent card <id>`, and the answer `card <post id>`) and of a press record was read from ai-most's code (`src/aimost/cardreq.py`, `edgecards.py`), not from a running edge: write down what differs.
+1. Set the plugin settings `EdgeAccount`, `RunChannel` (`<team>/<channel>`; the plugin's bot `ai-playbooks` is made on first use and must be a member of that channel), and `Confirmers`.
+   Share a concept with an `autorun:` block (`by:` one role, a `values:` bound, `limit:`) and a plan that says `Lock: prod`.
+2. `aipb playbook autorun-ask <name>` as the role that shared it: expect a card of the edge in the plan's thread whose command block is `standing playbook <name> on digest <sha>`; press ✅ as an approver.
+   Expect: "given by <login> — on the server", and `GET …/playbooks/<name>/standing` says `active`.
+3. As the role (bot) listed in `by:`: `aipb playbook new --case <dir>` with values inside the bounds.
+   Expect: exit 0 and "waiting for go; the first actor is told at go"; a thread in the run channel, and in it a card of the edge drawn for the plugin's bot (its first line `… 🗂 for @ai-playbooks`, then `🛡 **Confirm: start run <id> of <name>, version <n>**`), addressed to the approvers.
+   A value outside the bounds, a bot of another role, and a person who is not an approver: each refused with its reason, no run, no card.
+4. A bot's press (a second account that is a bot, through the API), a press of a person who is not an approver, and a press of an approver who is not on `Confirmers`: expect the run still `requested`, "That press was not taken: …" under the card, and a fresh card.
+   After the third fresh card: a direct message to the requester instead of a fourth.
+5. Edit the card's post as an admin (or any account) and press: expect the press refused (the edge refuses an edited card; the plugin refuses a record whose hash is not the text it was pressed on).
+6. Two approvers press ✅ within a second: expect one run started (the first press is the go; the second a no-op), one "started on the go of @…" post that mentions the first actor, and the page of the run reading `running`.
+7. Press ❌ first: expect `declined`, the thread told, the requester told by direct message; a ✅ after it starts nothing.
+8. Ask for a second run of a plan with `Lock: prod` while the first runs: expect `queued` (the page says "position 1 of 1 for prod") whether its plan says `Go: none` or its card was pressed; finish the first run (every step done): expect the second to start by itself and mention its first actor.
+9. Share a new version of the concept (any edit) while a run waits for its go and press ✅ on the old card: expect "is stale", the old card closed, no run started; a fresh card only after the standing agreement is given again.
+10. Open the page of a playbook: expect one new button, Start (and a values box when the concept has an `autorun:` block); press it as an approver: expect "waiting for go" and a link to the run; as a person who is not an approver: the plugin's refusal shown.
+    The page has no button that decides.
+11. Note which of the plugin's own posts ai-most counts toward its loop limit (the card request is deleted after the answer): the number belongs to design.md, Decision 23 (task 3.4).
