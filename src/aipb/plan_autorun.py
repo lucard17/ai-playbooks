@@ -580,6 +580,13 @@ def _off(ref: str, by: str, sid: str, cwd: str) -> Tuple[bool, str]:
 
 def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "") -> Tuple[bool, str]:
     """`/playbook autorun <concept> [off]` — the person's standing agreement (the prompt hook is its only door)."""
+    from . import plan_share
+    found, _ = resolve_concept(cfg, name, cwd)
+    shared = (concept_name(found) if found else "") or name
+    if plan_share.is_shared(shared):  # the plugin holds the standing agreement of a shared concept (Decision 30); a local record is not read by it
+        return False, ("not changed — %s is shared to the plugin, which keeps its standing agreement: the person gives or withdraws it on a card "
+                       "(`aipb playbook autorun-ask %s%s`), and this verb would only write a local record the plugin never reads"
+                       % (shared, shared, " off" if off else ""))
     if off:
         return _off(name, by, sid, cwd)
     path, err = resolve_concept(cfg, name, cwd)

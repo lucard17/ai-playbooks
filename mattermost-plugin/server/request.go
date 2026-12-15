@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -135,21 +136,6 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 		return Run{}, nil, refusal409("%s", bad)
 	}
 	now := time.Now()
-	if vi.block != nil && trigger == "autorun" {
-		runs, err := p.store.Runs(name, 0)
-		if err != nil {
-			return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")
-		}
-		n := 0
-		for _, x := range runs {
-			if x.Trigger == "autorun" && x.StartedAt > now.Unix()-int64(vi.block.LimitSecs) {
-				n++
-			}
-		}
-		if n >= vi.block.Limit {
-			return Run{}, nil, refusal409("limit %s reached (%d asked for in the window)", vi.block.LimitLabel, n)
-		}
-	}
 	ags, err := p.store.Agreements(name)
 	if err != nil {
 		return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")
@@ -191,9 +177,17 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	run.Thread = root.Id
 	first := stamp("run-requested", login, trigger, "", "", uid)
 	first.SHA, first.What = vi.digest, "values "+valuesHash(run.Values)
-	switch err := p.store.CreateRequest(run, first); err {
-	case nil:
-	case ErrTooManyRuns:
+	var limit RequestLimit
+	if vi.block != nil && trigger == "autorun" {
+		limit = RequestLimit{Max: vi.block.Limit, Since: now.Unix() - int64(vi.block.LimitSecs)}
+	}
+	var over LimitError
+	switch err := p.store.CreateRequest(run, first, limit); {
+	case err == nil:
+	case errors.As(err, &over):
+		_ = p.API.DeletePost(root.Id)
+		return Run{}, nil, refusal409("limit %s reached (%d asked for in the window)", vi.block.LimitLabel, over.N)
+	case errors.Is(err, ErrTooManyRuns):
 		_ = p.API.DeletePost(root.Id)
 		return Run{}, nil, refuse(http.StatusTooManyRequests, "%s", err.Error())
 	default:

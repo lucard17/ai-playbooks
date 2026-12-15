@@ -299,7 +299,11 @@ func (p *Plugin) orderGo(runID, old string) {
 }
 
 // goPress is the press on a go card, read from the edge's record of it.
-func (p *Plugin) goPress(card, record string) {
+func (p *Plugin) goPress(card, record string) { p.goPressFollowing(card, record, true) }
+
+// goPressFollowing reads a press; when it is refused only because someone who may give the go pressed the other way earlier, that
+// earlier press is read first (once): the first valid press decides the card, whatever order the edge's records reach the plugin in.
+func (p *Plugin) goPressFollowing(card, record string, follow bool) {
 	run, err := p.store.RunOfGoCard(card)
 	if err != nil || run.Phase != PhaseRequested || run.Authority != AuthorityPlugin {
 		return
@@ -344,6 +348,12 @@ func (p *Plugin) goPress(card, record string) {
 		bad = p.mayGive(approvers, pid, login)
 	}
 	if bad != nil {
+		if bad.earlier != "" && follow {
+			p.goPressFollowing(card, bad.earlier, false)
+			if r, err := p.store.Run(run.ID); err == nil && r.Phase != PhaseRequested {
+				return
+			}
+		}
 		p.goRefused(run, record, bad.msg)
 		return
 	}

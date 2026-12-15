@@ -39,6 +39,8 @@ type markRefusal struct {
 	msg          string
 	// recorded: the plugin wrote this refusal of a late mark into the run's timeline (a client drops its line only then)
 	recorded bool
+	// earlier: the record of an earlier press the other way by someone who may give the act, when that is why the act was refused
+	earlier string
 }
 
 func (r *markRefusal) Error() string { return r.msg }
@@ -282,7 +284,9 @@ func (p *Plugin) checkEdgeRecord(c edgeCheck) (presserID, presserLogin string, p
 		who, e := p.API.GetUser(strProp(x.press, "user_id"))
 		if strProp(x.press, "kind") == "confirm" && strProp(x.press, "id") == strProp(meta, "id") && strProp(x.press, "answer") != c.answer &&
 			e == nil && who != nil && c.eligible(who.Id, who.Username) && x.at <= recAt {
-			return deny("an earlier press on this card, by %s, said %s", who.Username, strProp(x.press, "answer"))
+			_, _, _, r := deny("an earlier press on this card, by %s, said %s", who.Username, strProp(x.press, "answer"))
+			r.earlier = x.rec
+			return "", "", nil, r
 		}
 	}
 	return id, u.Username, press, nil

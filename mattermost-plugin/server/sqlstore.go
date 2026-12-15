@@ -588,7 +588,7 @@ func (s *SQLStore) AppendMark(id string, at int64, decide func(Run, []RunEvent, 
 	return out, derr
 }
 
-func (s *SQLStore) CreateRequest(r Run, first RunEvent) error {
+func (s *SQLStore) CreateRequest(r Run, first RunEvent, limit RequestLimit) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -603,6 +603,15 @@ func (s *SQLStore) CreateRequest(r Run, first RunEvent) error {
 	}
 	if n >= maxRunsOf {
 		return ErrTooManyRuns
+	}
+	if limit.Max > 0 && r.Trigger == "autorun" {
+		var asked int
+		if err := tx.QueryRow("SELECT COUNT(*) FROM aipb_run WHERE playbook = $1 AND req_trigger = 'autorun' AND started_at > $2", r.Playbook, limit.Since).Scan(&asked); err != nil {
+			return err
+		}
+		if asked >= limit.Max {
+			return LimitError{asked}
+		}
 	}
 	values := ""
 	if r.Values != nil { // an empty map is a request that carried no value: the run is assembled from it all the same

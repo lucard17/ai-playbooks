@@ -436,6 +436,7 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 type otherPress struct {
 	press map[string]any
 	at    int64
+	rec   string // the id of the record, as a record is named (a post, or `<card>:<n>`)
 }
 
 // otherPresses are the other presses on a card: posts of the edge in the card's thread, and entries of the card's own list
@@ -448,12 +449,12 @@ func (p *Plugin) otherPresses(card *model.Post, cardID, record string, listed in
 	var others []otherPress
 	for _, x := range thread.Posts {
 		if o := mapProp(x, prefix+"_press"); x.UserId == edge && x.DeleteAt == 0 && o != nil && x.Id != record && strProp(o, "post") == cardID {
-			others = append(others, otherPress{o, x.CreateAt})
+			others = append(others, otherPress{o, x.CreateAt, x.Id})
 		}
 	}
 	for i, e := range cardPresses(card, prefix) {
 		if o, _ := e.(map[string]any); o != nil && (listed == 0 || i != listed-1) && strProp(o, "post") == cardID {
-			others = append(others, otherPress{o, numProp(o, "at")})
+			others = append(others, otherPress{o, numProp(o, "at"), fmt.Sprintf("%s:%d", cardID, i+1)})
 		}
 	}
 	return others, nil

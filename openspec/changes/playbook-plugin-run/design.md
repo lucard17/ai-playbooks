@@ -77,7 +77,7 @@ Numbers continue those of `playbook-mattermost`.
     A press counts under the checks of stage 2: the card is the edge's and unedited, the presser is on `Approvers:` and on `Confirmers`, and is not a bot, the record is new, and the block equals the line the plugin builds from its own row.
     **The first valid `yes` wins**; the owner and the co-owner are equals, so either one starts the run, and a `no` of an approver that came first declines it.
     When a press arrives, the run's version and digest are those pinned at the request: if the agreement changed meanwhile the plugin does not start it and closes the card as stale; it re-pins the run and orders a fresh card for the new version only if that version has a current agreement, else the run waits as above.
-    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders a fresh card, at most **three** times per run (the number of the spec; slice 2 chose it over the one this text first named, and the budget of Decision 23 will count them).
+    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders a fresh card, at most **three** times per run (the budget of Decision 23 counts them).
     A further refusal is told to the requester by direct message, so that cards cannot take the thread to ai-most's limit (task 3.4 decides whether the thread budget must also count cards).
     **The transition `queued` to `running` re-checks the agreement:** when the version the run was pinned to has no current agreement, the run goes back to `requested`, the lock passes to the next queued run, and the approvers are told.
     A press given on a version that no longer stands is not carried over, and a fresh card is ordered when the agreement is current again.
@@ -181,7 +181,8 @@ Numbers continue those of `playbook-mattermost`.
 30. **A request needs a current agreement, and the plugin holds the standing agreement (decided here, 12.12 review).** For a concept with an `autorun:` block the request needs a **current standing agreement**: a row in `aipb_standing` whose digest equals the digest of the concept, its includes and its files in the version in force.
     It is not withdrawn.
     The row is written by the plugin when the edge card of the standing agreement is pressed under the checks of stage 2 (task 2.6 of `playbook-mattermost`).
-    For a shared concept the CLI verb `/playbook autorun` sends the same record to the plugin, so the plugin's row is the state and the CLI one is its copy, as the journal is for runs (Decision 13).
+    For a shared concept the person's prompt verb `/playbook autorun <concept> [off]` cannot wait for a press, so it refuses and points to `aipb playbook autorun-ask <name> [off]` (a verb added by slice 2): a session orders the card, the person presses it, and the verb sends the pressed record to the plugin, which writes or withdraws the row.
+    The plugin's row is the only state; a local record of a shared concept is never read by it.
     An import of a new version that changes the concept, an include or a file withdraws the row at once (Decision 27), and a role's request is then refused with 409 "no current standing agreement"; the plugin never reads any state from a person's machine.
     For a plan with no `autorun:` block the agreement of the version in force is current when every part is agreed (the concept part and the values part of `playbook-values-agreement`).
 

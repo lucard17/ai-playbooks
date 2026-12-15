@@ -82,6 +82,18 @@ type Standing struct {
 // ErrStandingGiven is what AddStanding returns for a digest that has an active standing agreement already.
 var ErrStandingGiven = errors.New("the standing agreement is given already")
 
+// RequestLimit is the limit of autorun runs per period (design.md, Decision 20), judged where the run is made so that parallel requests
+// cannot pass it together.
+type RequestLimit struct {
+	Max   int
+	Since int64
+}
+
+// LimitError is what CreateRequest returns when the limit is reached: N runs are in the window.
+type LimitError struct{ N int }
+
+func (e LimitError) Error() string { return "the limit of runs per period is reached" }
+
 // TransitCtx is everything one decision of a run's state reads, as it stands in the step that writes: the run, its events, the
 // agreements and standing agreements of its playbook and, for a run that names a lock, the other runs on that lock — those that hold
 // it (running) and those that wait for it (queued, in the order of the presses or requests).
@@ -151,7 +163,9 @@ type Store interface {
 	AppendMark(id string, at int64, decide func(Run, []RunEvent, []Agreement) (MarkDecision, error)) (RunEvent, error)
 	// CreateRequest makes a run in the state its row says (`requested`), with its first line, the request: it is the plugin's from its
 	// first line. ErrTooManyRuns at the limit, ErrRunConflict when the id is taken.
-	CreateRequest(r Run, first RunEvent) error
+	// `limit` is counted in the same step as the insert (under the playbook's lock): at most limit.Max runs of trigger `autorun` of the
+	// playbook began after limit.Since, else ErrLimit (zero Max: no limit).
+	CreateRequest(r Run, first RunEvent, limit RequestLimit) error
 	// Transit decides a change of a run's state in one step, like AppendMark but with the lock's other runs in view; `lock` is the
 	// lock the decision is about ("" for none): one writer per lock name, so two runs never both find it free. Returns the run as it
 	// is after the decision and the lines stored. A run that does not exist is ErrNotFound.
@@ -521,20 +535,26 @@ func (m *MemoryStore) AppendMark(id string, at int64, decide func(Run, []RunEven
 	return out, err
 }
 
-func (m *MemoryStore) CreateRequest(r Run, first RunEvent) error {
+func (m *MemoryStore) CreateRequest(r Run, first RunEvent, limit RequestLimit) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, taken := m.runs[r.ID]; taken {
 		return ErrRunConflict
 	}
-	n := 0
+	n, asked := 0, 0
 	for _, x := range m.runs {
 		if x.Playbook == r.Playbook {
 			n++
+			if x.Trigger == "autorun" && x.StartedAt > limit.Since {
+				asked++
+			}
 		}
 	}
 	if n >= maxRunsOf {
 		return ErrTooManyRuns
+	}
+	if limit.Max > 0 && r.Trigger == "autorun" && asked >= limit.Max {
+		return LimitError{asked}
 	}
 	r.Authority, r.LastAt = AuthorityPlugin, r.StartedAt
 	first.Seq = 0

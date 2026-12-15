@@ -8,7 +8,6 @@ These lines are part of the plan text, so they are part of what is agreed and of
 `check` SHALL refuse an unknown value of `Go:`, a lock name outside a safe alphabet, any other value of `Night:` or `take:`, a `not-before:` or `not-after:` that does not read as a time, and a `not-after:` earlier than the `not-before:` of the same step when both are literal times.
 When either is a `${VALUE}` the order is checked when a run is requested, and a request whose window is empty (the end not later than the start) is refused.
 A time is `HH:MM`, with a date `YYYY-MM-DD` before it and a zone after it when the plan says so (`UTC`, `Z`, `+HH:MM`, `-HH:MM` or a name such as `Europe/Moscow`); two times written in different zones, or one with a date and one without, are not put side by side by `check`.
-The headers `Go:` and `Lock:` and the two window keys are read from slice 2 on, `Night:` from slice 3 and `take:` from slice 6. A local run SHALL ignore `Go:`, `Lock:`, `Night:` and `take:`, which need the plugin; `not-before:` SHALL keep a local step from being ready before its time, and `not-after:` SHALL make a local `start` refuse the step after that time.
 
 #### Scenario: the headers are agreed text
 - **WHEN** `Go: none` is edited out of an agreed concept

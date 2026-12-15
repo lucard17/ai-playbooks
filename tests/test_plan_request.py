@@ -101,6 +101,14 @@ class Request(Autorun):
         self.assertIn("refused", err)
         self.assertIsNone(ps.read(plan_request.plan_source.case_name(case))[0])
 
+    def test_the_person_verb_of_a_shared_concept_points_to_the_card_and_writes_nothing(self):
+        self.share()
+        for text in ("/playbook autorun " + NAME, "/playbook autorun " + NAME + " off"):
+            out = self.person(text)
+            self.assertIn("aipb playbook autorun-ask " + NAME, out)
+            self.assertNotIn("autorun agreed", out)
+        self.assertIsNone(plan_request.plan_autorun.read_standing(self.concept), "no local record that the plugin would never read")
+
     def test_a_concept_that_was_not_shared_is_a_local_run_as_before(self):
         self.agree_concept()
         case = self.case()

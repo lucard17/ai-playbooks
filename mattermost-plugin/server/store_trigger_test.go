@@ -19,10 +19,10 @@ func requestRow(id, lock string, at int64) Run {
 func triggerContract(t *testing.T, s Store) {
 	t.Helper()
 	first := RunEvent{T: "t", TS: 1, Ev: "run-requested", By: "builder", Origin: OriginPlugin, SentBy: "u1"}
-	if err := s.CreateRequest(requestRow("run-req-1", "prod", 100), first); err != nil {
+	if err := s.CreateRequest(requestRow("run-req-1", "prod", 100), first, RequestLimit{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateRequest(requestRow("run-req-1", "prod", 100), first); !errors.Is(err, ErrRunConflict) {
+	if err := s.CreateRequest(requestRow("run-req-1", "prod", 100), first, RequestLimit{}); !errors.Is(err, ErrRunConflict) {
 		t.Fatalf("an id that is taken: %v", err)
 	}
 	r, err := s.Run("run-req-1")
@@ -32,12 +32,12 @@ func triggerContract(t *testing.T, s Store) {
 	}
 	empty := requestRow("run-req-e", "", 101)
 	empty.Values = map[string]string{}
-	if err := s.CreateRequest(empty, first); err != nil {
+	if err := s.CreateRequest(empty, first, RequestLimit{}); err != nil {
 		t.Fatal(err)
 	}
 	none := requestRow("run-req-n", "", 102)
 	none.Values = nil
-	if err := s.CreateRequest(none, first); err != nil {
+	if err := s.CreateRequest(none, first, RequestLimit{}); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ = s.Run("run-req-e"); r.Values == nil || len(r.Values) != 0 {
@@ -76,7 +76,7 @@ func triggerContract(t *testing.T, s Store) {
 	}
 	// the other runs of a lock: the holder, and the queue in the order of the presses (then of the ids)
 	for i, id := range []string{"run-req-q3", "run-req-q1", "run-req-q2"} {
-		if err := s.CreateRequest(requestRow(id, "prod", int64(300+i)), first); err != nil {
+		if err := s.CreateRequest(requestRow(id, "prod", int64(300+i)), first, RequestLimit{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -191,7 +191,7 @@ func lockRaceContract(t *testing.T, s Store) {
 		id := "run-race-" + strconv.Itoa(i)
 		r := requestRow(id, "race", int64(1000+i))
 		r.Playbook = "pbrace"
-		if err := s.CreateRequest(r, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}); err != nil {
+		if err := s.CreateRequest(r, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -226,10 +226,53 @@ func lockRaceContract(t *testing.T, s Store) {
 	}
 }
 
+// the limit of autorun is counted where the run is made: parallel requests under `limit: 1` end with one run.
+func limitContract(t *testing.T, s Store) {
+	t.Helper()
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	made, over := 0, 0
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			r := requestRow(id, "", 5000)
+			r.Playbook = "pblimit"
+			err := s.CreateRequest(r, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{Max: 1, Since: 5000 - 86400})
+			mu.Lock()
+			defer mu.Unlock()
+			var le LimitError
+			switch {
+			case err == nil:
+				made++
+			case errors.As(err, &le) && le.N == 1:
+				over++
+			default:
+				t.Error(err)
+			}
+		}("run-lim-" + strconv.Itoa(i))
+	}
+	wg.Wait()
+	if made != 1 || over != 5 {
+		t.Fatalf("made %d, refused %d", made, over)
+	}
+	old := requestRow("run-lim-old", "", 1)
+	old.Playbook = "pblimit"
+	if err := s.CreateRequest(old, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{Max: 1, Since: 5000}); err != nil {
+		t.Fatalf("a run of the window before does not count... the new one is asked at 1 and the window starts at 5000: %v", err)
+	}
+	person := requestRow("run-lim-person", "", 6000)
+	person.Playbook, person.Trigger = "pblimit", "button"
+	if err := s.CreateRequest(person, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{Max: 1, Since: 5000}); err != nil {
+		t.Fatalf("a person's Start is not limited: %v", err)
+	}
+}
+
 func TestMemoryStoreTheRequestsAndTheStanding(t *testing.T) {
 	triggerContract(t, NewMemoryStore())
 	standingContract(t, NewMemoryStore())
 	lockRaceContract(t, NewMemoryStore())
+	limitContract(t, NewMemoryStore())
 }
 
 func TestSQLStoreTheRequestsAndTheStanding(t *testing.T) {
@@ -240,6 +283,7 @@ func TestSQLStoreTheRequestsAndTheStanding(t *testing.T) {
 	triggerContract(t, NewSQLStore(db))
 	standingContract(t, NewSQLStore(db))
 	lockRaceContract(t, NewSQLStore(db))
+	limitContract(t, NewSQLStore(db))
 }
 
 // A run and a line stored before migration 7 read as they were: no request, no lock, no standing agreement.

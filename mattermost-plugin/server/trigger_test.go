@@ -1112,7 +1112,7 @@ func TestRequestTheLimitCountsAutorunInsideItsPeriodOnly(t *testing.T) {
 	old.Playbook, old.StartedAt = "roll", time.Now().Unix()-2*86400
 	for i := 0; i < 5; i++ {
 		old.ID = "run-old-autorun-" + itoa(i)
-		if err := e.p.store.CreateRequest(old, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}); err != nil {
+		if err := e.p.store.CreateRequest(old, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1121,24 +1121,38 @@ func TestRequestTheLimitCountsAutorunInsideItsPeriodOnly(t *testing.T) {
 	}
 }
 
-func TestGoAnEarlierPressTheOtherWayDecidesTheCardWhateverOrderTheHooksCome(t *testing.T) {
+func TestGoAnEarlierNoDeclinesTheRunWhateverOrderTheHooksCome(t *testing.T) {
+	for _, inCard := range []bool{false, true} {
+		pressInCard = inCard
+		e := newTrigEnv(t)
+		goodConcept(e, "")
+		id := e.requested("bot-alice", okValues)
+		card, o := e.lastCard()
+		line := o.Spec["commands"].([]string)[0]
+		e.press(e.srv.posts[card], pressOpts{user: "carol", answer: "no", requester: "pbot", id: o.ID, block: []any{line}, at: 1500})
+		yes := e.press(e.srv.posts[card], pressOpts{user: "alice", answer: "yes", requester: "pbot", id: o.ID, block: []any{line}, at: 2500})
+		if inCard {
+			e.p.MessageHasBeenUpdated(nil, e.srv.posts[card], nil) // the later entry is read last of the list, the earlier one decides
+		} else {
+			e.p.MessageHasBeenPosted(nil, yes) // the later press reaches the plugin first
+		}
+		r := e.run(id)
+		if r.Phase != PhaseDeclined || r.GoBy != "carol" || len(e.cards.order) != 1 || strings.Contains(strings.Join(e.evs(id), ","), "go-refused") {
+			t.Fatalf("inCard=%v: the first press decides, the card is not refused or drawn again: %+v %v", inCard, r, e.evs(id))
+		}
+	}
+	pressInCard = false
+	// and the other way: an earlier yes starts the run when the later no is read first
 	e := newTrigEnv(t)
 	goodConcept(e, "")
 	id := e.requested("bot-alice", okValues)
 	card, o := e.lastCard()
 	line := o.Spec["commands"].([]string)[0]
-	no := e.press(e.srv.posts[card], pressOpts{user: "carol", answer: "no", requester: "pbot", id: o.ID, block: []any{line}, at: 1500})
-	yes := e.press(e.srv.posts[card], pressOpts{user: "alice", answer: "yes", requester: "pbot", id: o.ID, block: []any{line}, at: 2500})
-	e.p.MessageHasBeenPosted(nil, yes) // the later press is read first
-	if r := e.run(id); r.Phase != PhaseRequested || !strings.Contains(strings.Join(e.evs(id), ","), "go-refused") || !e.said("an earlier press on this card, by carol, said no") {
-		t.Fatalf("a yes that came after a no does not start the run: %+v", r)
-	}
-	card2, o2 := e.lastCard() // the refusal ordered a fresh card; the earlier no is on the old one
-	_ = card2
-	_ = o2
+	e.press(e.srv.posts[card], pressOpts{user: "alice", answer: "yes", requester: "pbot", id: o.ID, block: []any{line}, at: 1500})
+	no := e.press(e.srv.posts[card], pressOpts{user: "carol", answer: "no", requester: "pbot", id: o.ID, block: []any{line}, at: 2500})
 	e.p.MessageHasBeenPosted(nil, no)
-	if r := e.run(id); r.Phase != PhaseRequested {
-		t.Fatalf("the old card is closed by the fresh one: %+v", r)
+	if r := e.run(id); r.Phase != PhaseRunning || r.GoBy != "alice" {
+		t.Fatalf("%+v", r)
 	}
 }
 
