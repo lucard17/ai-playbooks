@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mattermost/mattermost/server/public/model"
 )
@@ -1073,5 +1074,280 @@ func TestRequestTheValueOfASecretIsNotOnThePageOfTheRun(t *testing.T) {
 	}
 	if e.said("s3cr3t") {
 		t.Fatal("no post carries it")
+	}
+}
+
+// ── what the mutations of the guards asked for ──────────────────────────────────────────────────────────────────────────────
+
+func TestRequestAWindowThatIsNotATimeIsRefusedEvenInsideTheBounds(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(rollConcept, "values: HOST in (host-a, host-b); TAG matches /v[0-9]+/", "values: HOST in (host-a, host-b); TAG matches /v[0-9]+/; FROM matches /[a-z0-9:]+/", 1)
+	e.shareConceptText(fmt.Sprintf(concept, "", "  not-before: ${FROM} UTC\n"), "HOST=host-a\nTAG=v1\nFROM=03:00\n")
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatal(w.Body.String())
+	}
+	w := e.request("bot-alice", map[string]string{"HOST": "host-a", "TAG": "v2", "FROM": "tomorrow"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "does not read as a time") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRequestARunIsAssembledFromTheValuesItWasAskedForWith(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues) // the concept's own defaults say v1
+	steps, _, err := e.p.runPlan(e.run(id))
+	if err != nil || !strings.Contains(steps[0]["what"].(string), "roll v2 on host-a") {
+		t.Fatalf("%v %v", steps, err)
+	}
+}
+
+func TestRequestTheLimitCountsAutorunInsideItsPeriodOnly(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	for i := 0; i < 5; i++ { // a person's Start is not an autorun
+		e.requested("alice", okValues)
+	}
+	old := requestRow("run-old-autorun-"+itoa(1), "", 1000) // two days old, asked for by a role
+	old.Playbook, old.StartedAt = "roll", time.Now().Unix()-2*86400
+	for i := 0; i < 5; i++ {
+		old.ID = "run-old-autorun-" + itoa(i)
+		if err := e.p.store.CreateRequest(old, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w := e.request("bot-alice", okValues); w.Code != http.StatusCreated {
+		t.Fatalf("neither a person's Start nor a run of two days ago counts: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestGoAnEarlierPressTheOtherWayDecidesTheCardWhateverOrderTheHooksCome(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	card, o := e.lastCard()
+	line := o.Spec["commands"].([]string)[0]
+	no := e.press(e.srv.posts[card], pressOpts{user: "carol", answer: "no", requester: "pbot", id: o.ID, block: []any{line}, at: 1500})
+	yes := e.press(e.srv.posts[card], pressOpts{user: "alice", answer: "yes", requester: "pbot", id: o.ID, block: []any{line}, at: 2500})
+	e.p.MessageHasBeenPosted(nil, yes) // the later press is read first
+	if r := e.run(id); r.Phase != PhaseRequested || !strings.Contains(strings.Join(e.evs(id), ","), "go-refused") || !e.said("an earlier press on this card, by carol, said no") {
+		t.Fatalf("a yes that came after a no does not start the run: %+v", r)
+	}
+	card2, o2 := e.lastCard() // the refusal ordered a fresh card; the earlier no is on the old one
+	_ = card2
+	_ = o2
+	e.p.MessageHasBeenPosted(nil, no)
+	if r := e.run(id); r.Phase != PhaseRequested {
+		t.Fatalf("the old card is closed by the fresh one: %+v", r)
+	}
+}
+
+func TestGoTheSamePressDeliveredTwiceIsAnsweredOnce(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	card, o := e.lastCard()
+	line := o.Spec["commands"].([]string)[0]
+	rec := e.press(e.srv.posts[card], pressOpts{user: "mallory", requester: "pbot", id: o.ID, block: []any{line}})
+	e.p.MessageHasBeenPosted(nil, rec)
+	cards, posts := len(e.cards.order), len(e.srv.sent)
+	e.p.MessageHasBeenPosted(nil, rec)
+	if len(e.cards.order) != cards || len(e.srv.sent) != posts || e.run(id).Phase != PhaseRequested {
+		t.Fatalf("the second delivery did something: cards %d->%d posts %d->%d", cards, len(e.cards.order), posts, len(e.srv.sent))
+	}
+}
+
+func TestQueuePlaceKeepsTheOrderOfPressesInOneMillisecond(t *testing.T) {
+	far := time.Now().UnixMilli() + 600000
+	if got := queuePlace([]Run{{QueuedAt: far}}); got != far+1 {
+		t.Fatalf("%d", got)
+	}
+	if got := queuePlace(nil); got < time.Now().UnixMilli()-1000 {
+		t.Fatalf("%d", got)
+	}
+}
+
+func TestStandingTheWithdrawnRowIsKeptWithItsReason(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	e.shareConcept("Go: approvers", "")
+	st, _ := e.p.store.Standings("roll")
+	if len(st) != 1 || st[0].WithdrawnAt == 0 || !strings.Contains(st[0].WithdrawnWhy, "version 2 changed the concept") {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestStandingAStateThatIsNeitherOnNorOffIsABadRequest(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConcept("", "")
+	if w := e.do("POST", "/api/v1/playbooks/roll/standing", "bot-alice", map[string]any{"record": "x", "state": "maybe"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestStandingAPlanWithNoBlockHasNothingToGiveItTo(t *testing.T) {
+	e := newTrigEnv(t)
+	e.sharePlain("", "")
+	line := standingLine("roll", "on", "0000")
+	card := e.card(cardOpts{text: e.headed("bot-alice", nil, "🛡 **Confirm: "+standingDo("roll", "on")+"**\n\n**Commands:**\n```\n"+line+"\n```"), block: line})
+	rec := e.press(card, pressOpts{user: "alice", block: []any{line}})
+	if w := e.do("POST", "/api/v1/playbooks/roll/standing", "bot-alice", map[string]any{"record": rec.Id, "state": "on"}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no readable autorun block") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestLockARunThatStopsFreesTheLockToo(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none\nLock: prod")
+	a := e.requested("bot-alice", okValues)
+	b := e.requested("bot-alice", okValues)
+	e.do("POST", "/api/v1/runs/"+a+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s1"})
+	if w := e.do("POST", "/api/v1/runs/"+a+"/marks", "bot-alice", map[string]any{"ev": "fail", "step": "0100-roll", "sid": "s1", "why": "red"}); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if e.run(a).Phase != "stopped" || e.run(b).Phase != PhaseRunning {
+		t.Fatalf("a %s, b %s", e.run(a).Phase, e.run(b).Phase)
+	}
+}
+
+func TestStandingAMarkOfARunIsRefusedOnceItsStandingAgreementIsWithdrawn(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none")
+	id := e.requested("bot-alice", okValues)
+	if w := e.standingRecord("carol", "off", "yes", e.conceptDigest(), "bot-alice"); w.Code != http.StatusOK {
+		t.Fatal(w.Body.String())
+	}
+	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s1"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "agreement-ended") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestLockAQueuedRunOfAConceptWhoseStandingAgreementWasWithdrawnDoesNotStart(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none\nLock: prod")
+	a := e.requested("bot-alice", okValues)
+	b := e.requested("bot-alice", okValues)
+	if e.run(b).Phase != PhaseQueued {
+		t.Fatal("not queued")
+	}
+	if w := e.standingRecord("carol", "off", "yes", e.conceptDigest(), "bot-alice"); w.Code != http.StatusOK {
+		t.Fatal(w.Body.String())
+	}
+	if _, _, err := e.p.store.Transit(a, "prod", 1, func(ctx TransitCtx) (Transition, error) { // the first run ends
+		next := ctx.Run
+		next.Phase = "finished"
+		return Transition{Next: &next}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.p.promote("prod")
+	if r := e.run(b); r.Phase != PhaseRequested || !e.said("no longer current") {
+		t.Fatalf("the same version, a withdrawn standing agreement: %+v", r)
+	}
+}
+
+func TestRequestTooManyValuesAreRefused(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	many := map[string]string{}
+	for i := 0; i < 65; i++ {
+		many["V"+itoa(i)] = "x"
+	}
+	if w := e.request("bot-alice", many); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "too many values") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRequestAPlanWithABadGoHeaderIsRefusedNamingIt(t *testing.T) {
+	e := newTrigEnv(t)
+	e.sharePlain("Go: sometimes", "")
+	e.agreeLatest()
+	if w := e.request("alice", nil); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Go: 'sometimes'") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestGoAnAnswerThatIsNeitherYesNorNoStartsNothing(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	e.pressGo(id, "alice", "maybe")
+	if r := e.run(id); r.Phase != PhaseRequested || len(e.evs(id)) != 2 {
+		t.Fatalf("%+v %v", r, e.evs(id))
+	}
+}
+
+func TestGoACardAnotherBotAskedForIsNotTheGoCardEvenWhenTheRunNamesIt(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	run := e.run(id)
+	line := goLine(id, "roll", 1, run.Digest, valuesHash(run.Values))
+	forged := e.card(cardOpts{requester: "bot-alice", block: line, text: e.headed("bot-alice", nil, "🛡 **Confirm: "+goDo(id, "roll", 1)+"**\n\n**Commands:**\n```\n"+line+"\n```")})
+	if _, _, err := e.p.store.Transit(id, "", 1, func(ctx TransitCtx) (Transition, error) {
+		next := ctx.Run
+		next.GoCard = forged.Id
+		return Transition{Next: &next}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.press(forged, pressOpts{user: "alice", requester: "bot-alice", block: []any{line}})
+	e.p.MessageHasBeenPosted(nil, rec)
+	if r := e.run(id); r.Phase != PhaseRequested || !e.said("not asked for by a bot that may publish") && !e.said("That press was not taken") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestLockAPressWhileTheLockIsFreeButARunWaitsQueuesBehindIt(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Lock: prod")
+	a := e.requested("bot-alice", okValues)
+	b := e.requested("bot-alice", okValues)
+	c := e.requested("bot-alice", okValues)
+	cards := map[string]string{a: e.run(a).GoCard, b: e.run(b).GoCard, c: e.run(c).GoCard}
+	press := func(id string) {
+		e.cards.order = append(e.cards.order[:0:0], cards[id])
+		e.pressGo(id, "alice", "yes")
+	}
+	press(a)
+	press(b)
+	if e.run(a).Phase != PhaseRunning || e.run(b).Phase != PhaseQueued {
+		t.Fatalf("%s %s", e.run(a).Phase, e.run(b).Phase)
+	}
+	if _, _, err := e.p.store.Transit(a, "prod", 1, func(ctx TransitCtx) (Transition, error) { // the first ends; nobody has promoted b yet
+		next := ctx.Run
+		next.Phase = "finished"
+		return Transition{Next: &next}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	press(c)
+	if e.run(c).Phase != PhaseQueued {
+		t.Fatalf("c asked later than b and must not pass it: %s", e.run(c).Phase)
+	}
+	e.p.promote("prod")
+	if e.run(b).Phase != PhaseRunning || e.run(c).Phase != PhaseQueued {
+		t.Fatalf("b %s c %s", e.run(b).Phase, e.run(c).Phase)
+	}
+}
+
+func TestStandingAPersonsRunThatWaitedForItGetsItsCardWhenItIsGiven(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConcept("", "")
+	w := e.request("alice", okValues)
+	m := decode(t, w)
+	if w.Code != http.StatusCreated || m["waiting"] != "agreement" || !strings.Contains(m["waits_for"].(string), "the standing agreement of roll") {
+		t.Fatalf("%d %v", w.Code, m)
+	}
+	id := m["run"].(string)
+	if len(e.cards.order) != 0 {
+		t.Fatal("no card yet")
+	}
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatal(w.Body.String())
+	}
+	if r := e.run(id); r.GoCard == "" || len(e.cards.order) != 1 {
+		t.Fatalf("the standing agreement is given: the run asks for its go: %+v", r)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 )
 
 // The store of a request, a run's state and a standing agreement (design.md, Decisions 18, 21 and 30), the same contract for the memory
@@ -79,8 +80,13 @@ func triggerContract(t *testing.T, s Store) {
 			t.Fatal(err)
 		}
 	}
+	queuedBefore := 0
 	for id, at := range map[string]int64{"run-req-q1": 5000, "run-req-q2": 5000, "run-req-q3": 4000} {
 		if _, _, err := s.Transit(id, "prod", at, func(ctx TransitCtx) (Transition, error) {
+			if len(ctx.Queue) != queuedBefore { // a run that only asked is not in the queue
+				t.Errorf("the queue holds %d, %d are queued: %+v", len(ctx.Queue), queuedBefore, ctx.Queue)
+			}
+			queuedBefore++
 			next := ctx.Run
 			next.Phase, next.QueuedAt = PhaseQueued, at
 			return Transition{Next: &next}, nil
@@ -197,6 +203,7 @@ func lockRaceContract(t *testing.T, s Store) {
 		go func(id string) {
 			defer wg.Done()
 			_, _, err := s.Transit(id, "race", 2000, func(ctx TransitCtx) (Transition, error) {
+				time.Sleep(20 * time.Millisecond) // the window in which two runs that read an empty lock would both start
 				next := ctx.Run
 				if len(ctx.Holders) == 0 {
 					next.Phase = PhaseRunning
