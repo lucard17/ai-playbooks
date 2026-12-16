@@ -24,12 +24,16 @@ type fakeServer struct {
 	posts    map[string]*model.Post
 	users    map[string]string // id -> login
 	settings map[string]any
+	siteURL  string          // the server's SiteURL setting ("": not set)
 	failing  map[string]bool // logins whose lookup fails the way a busy server's does (a 500, not "no such user")
 	seq      int
 	sent     []*model.Post                                                 // the posts the plugin made, in order
 	logs     []string                                                      // what it logged
 	slash    func(args *model.CommandArgs) (*model.CommandResponse, error) // the answer of the command API (nil: no answer)
 	failPost func(p *model.Post) bool                                      // a post this says true of is refused by the server (nil: none is)
+	admins   map[string]bool                                               // the accounts that hold the system administrator's permission
+	botCalls int                                                           // how many times EnsureBotUser was called
+	botErr   error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
 }
 
 func newFakeServer() *fakeServer {
@@ -52,6 +56,8 @@ func (f fakeAPI) GetUserByUsername(name string) (*model.User, *model.AppError) {
 	}
 	return nil, model.NewAppError("GetUserByUsername", "app.user.missing", nil, "", http.StatusNotFound)
 }
+
+func (f fakeAPI) HasPermissionTo(uid string, _ *model.Permission) bool { return f.srv.admins[uid] }
 
 func (f fakeAPI) GetPost(id string) (*model.Post, *model.AppError) {
 	if p, ok := f.srv.posts[id]; ok {
@@ -94,6 +100,9 @@ func (f fakeAPI) GetUser(id string) (*model.User, *model.AppError) {
 func (f fakeAPI) GetConfig() *model.Config {
 	c := &model.Config{}
 	c.SqlSettings.DriverName = f.driver
+	if f.srv != nil && f.srv.siteURL != "" {
+		c.ServiceSettings.SiteURL = &f.srv.siteURL
+	}
 	return c
 }
 
@@ -161,6 +170,10 @@ func TestActivateRefusesNonPostgres(t *testing.T) {
 // The plugin's own posts: its bot, its direct messages and the channel of the runs' threads.
 
 func (f fakeAPI) EnsureBotUser(b *model.Bot) (string, error) {
+	f.srv.botCalls++
+	if f.srv.botErr != nil {
+		return "", f.srv.botErr
+	}
 	f.srv.users["pbot"] = b.Username
 	return "pbot", nil
 }
@@ -198,7 +211,9 @@ func (f fakeAPI) GetChannel(id string) (*model.Channel, *model.AppError) {
 	return &model.Channel{Id: id, TeamId: "team1"}, nil
 }
 
-func (f fakeAPI) LogWarn(msg string, _ ...any) { f.srv.logs = append(f.srv.logs, msg) }
+func (f fakeAPI) LogWarn(msg string, _ ...any)  { f.srv.logs = append(f.srv.logs, msg) }
+func (f fakeAPI) LogInfo(msg string, _ ...any)  { f.srv.logs = append(f.srv.logs, msg) }
+func (f fakeAPI) LogError(msg string, _ ...any) { f.srv.logs = append(f.srv.logs, msg) }
 
 func (f fakeAPI) ExecuteSlashCommand(args *model.CommandArgs) (*model.CommandResponse, error) {
 	if f.srv.slash == nil {

@@ -38,7 +38,7 @@ class PersonPress(PlanWorld):
     def test_the_card_is_addressed_to_the_steps_person_and_asks_who_pressed(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         self.assertEqual(self.ask()[0], 0)
-        self.assertIn("confirm --spec - --timeout 86400 --to alice --thread %s --json" % ROOT, self.sent())
+        self.assertIn("confirm --spec - --timeout 7200 --to alice --thread %s --json" % ROOT, self.sent())
 
     def test_the_card_goes_into_the_plans_thread_even_on_a_retry(self):
         self.aimost(0, no_json_flag=True, confirm_id="c1")

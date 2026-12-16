@@ -14,6 +14,8 @@ from test_plan import PlanWorld, pb
 from test_plan_blocks_run import CONCEPT, README, VALUES
 
 SCRIPT = "#!/bin/sh\necho move\n"
+HEALTH = "GET /plugins/ai-playbooks/api/v1/health"
+SITE = "https://chat.example.test"
 AGREEMENT = "GET /plugins/ai-playbooks/api/v1/playbooks/app-to-b/agreement"
 AGREE = "POST /plugins/ai-playbooks/api/v1/playbooks/app-to-b/versions/1/agreement"
 RECORD = "rec00000000000000000000001"
@@ -52,7 +54,7 @@ class Shared(PlanWorld):
         return body, digest, line
 
     def routes(self, state, agree=None, **extra):
-        r = {AGREEMENT: {"stdout": json.dumps(state)}}
+        r = {AGREEMENT: {"stdout": json.dumps(state)}, HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": SITE})}}
         if agree is not None:
             r[AGREE] = agree
         return dict(api={"routes": r}, **extra)
@@ -146,9 +148,19 @@ class Ask(Shared):
         pb("ask", "app-to-b")
         self.assertIn("--timeout 777 ", self.asked()[-1] + " ")
 
+    def test_the_card_carries_its_life_as_the_ttl_of_its_description(self):
+        for conf, want in (({}, 7200), ({"card_timeout": 600}, 600), ({"card_timeout": 10 ** 9}, 7 * 86400)):
+            state, _, _ = self.server()
+            self.config({"playbook": conf}, user=True)
+            self.aimost(rc=1, **self.routes(state, confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice"})))
+            pb("ask", "app-to-b")
+            lines = self.sent().splitlines()
+            body = [lines[i + 1] for i, l in enumerate(lines) if l.startswith("confirm")][-1]
+            self.assertEqual(json.loads(body)["ttl"], want, conf)
+
     def test_the_press_window_is_the_card_timeout_a_day_by_default_as_for_a_local_card(self):
         state, _, _ = self.server()
-        for conf, want in (({}, "86400"), ({"ask_timeout": 120}, "120"), ({"ask_timeout": 120, "card_timeout": 600}, "600")):
+        for conf, want in (({}, "7200"), ({"ask_timeout": 120}, "120"), ({"ask_timeout": 120, "card_timeout": 600}, "600")):
             self.config({"playbook": conf}, user=True)
             self.aimost(rc=1, **self.routes(state, confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice"})))
             pb("ask", "app-to-b")
@@ -171,7 +183,7 @@ class Ask(Shared):
             (key, card), = seen.items()
             self.assertEqual(plan_cards.base(key), "agree")
             self.assertEqual((card["to"], card["sha"]), (["alice"], plan.load("app-to-b")[2]))
-            self.assertAlmostEqual(card["until"] - card["asked"], 86400, delta=1)
+            self.assertAlmostEqual(card["until"] - card["asked"], 7200, delta=1)
             self.assertEqual(plan_cards.cards("app-to-b"), {})  # closed whatever the press said
         with mock.patch.object(bridge, "confirm_card", side_effect=RuntimeError("boom")):
             with self.assertRaises(RuntimeError):

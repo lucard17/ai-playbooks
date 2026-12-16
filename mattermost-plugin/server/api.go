@@ -43,7 +43,12 @@ type publishRequest struct {
 func (p *Plugin) routes() *http.ServeMux {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		bot, why := p.botState()
+		out := map[string]string{"status": "ok", "bot": bot, "site_url": p.siteURL()}
+		if why != "" && p.isAdmin(userID(r)) { // the cause is for an administrator: it may name a setting or a permission
+			out["bot_error"] = why
+		}
+		writeJSON(w, http.StatusOK, out) // site_url: where the tool takes the base of its links (empty when the server has none)
 	})
 	m.HandleFunc("GET /api/v1/playbooks", p.list)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/versions", p.publish)
@@ -64,6 +69,10 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/v1/clocks", p.clocks)
 	m.HandleFunc("GET /api/v1/runs", p.allRuns)
 	m.HandleFunc("GET /api/v1/runs/{run}", p.oneRun)
+	m.HandleFunc("GET /api/v1/categories", p.categories)
+	m.HandleFunc("GET /api/v1/source", p.sourceStatus)
+	m.HandleFunc("POST /api/v1/sources/import", p.sourceImport)
+	m.HandleFunc("POST "+hookRoute, p.hookGit)
 	return m
 }
 
@@ -94,6 +103,14 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad playbook name")
 		return
 	}
+	// A name that comes from git belongs to the source: only an import writes it, so a share costs nothing here (design.md, Decision 27).
+	if meta, err := p.store.PlaybookMeta(name); err == nil && meta.Source == SourceGit {
+		fail(w, http.StatusConflict, fromGit(name))
+		return
+	} else if err != nil && !errors.Is(err, ErrNotFound) {
+		storeErr(w, err)
+		return
+	}
 	var req publishRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	if err := dec.Decode(&req); err != nil {
@@ -119,36 +136,10 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	refs := make([]FileRef, 0, len(req.Files))
-	blobs := map[string][]byte{}
-	byKey := map[string][]byte{}
-	seen := map[string]bool{}
-	total := 0
-	for _, f := range req.Files {
-		data, err := base64.StdEncoding.DecodeString(f.Data)
-		if err != nil || f.Key == "" || len(f.Key) > 1024 || seen[f.Key] || badPath(f.Path) {
-			fail(w, http.StatusBadRequest, "bad file entry")
-			return
-		}
-		if why := badEntry(f); why != "" {
-			fail(w, http.StatusBadRequest, "bad file entry: "+why)
-			return
-		}
-		seen[f.Key] = true
-		byKey[f.Key] = data
-		total += len(data)
-		if total > maxBytes {
-			fail(w, http.StatusRequestEntityTooLarge, "too many bytes")
-			return
-		}
-		sum := sha256.Sum256(data) // the server's own hash: a hash sent with the bytes is only checked
-		sha := hex.EncodeToString(sum[:])
-		if f.SHA256 != sha {
-			fail(w, http.StatusBadRequest, "file "+f.Key+": the sha256 does not match its bytes")
-			return
-		}
-		blobs[sha] = data
-		refs = append(refs, FileRef{Key: f.Key, Path: f.Path, Exec: f.Exec, SHA256: sha})
+	refs, blobs, byKey, bad, msg := buildFiles(req.Files)
+	if bad != 0 {
+		fail(w, bad, msg)
+		return
 	}
 	// The text the person reads is the text the stored files make (the digest covers the files, not a text a bot sends), and it
 	// is a plan the server itself can read.
@@ -176,6 +167,10 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		Playbook: name, Text: req.Text, TextSHA: hex.EncodeToString(tsha[:]), Structure: req.Structure,
 		SharedBy: uid, SharedAt: time.Now().Unix(), Files: refs,
 	}, func(owner string) bool { return p.mayPublish(uid, owner) })
+	if errors.Is(err, ErrFromGit) {
+		fail(w, http.StatusConflict, fromGit(name))
+		return
+	}
 	if errors.Is(err, ErrForbidden) {
 		fail(w, http.StatusForbidden, notYours(name))
 		return
@@ -190,6 +185,44 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		p.withdrawStanding(name, n)
 	}
 	writeJSON(w, code, map[string]any{"playbook": name, "version": n, "created": created, "page": page(name)})
+}
+
+// buildFiles checks the files of a share, or of a version read from git, and makes what is stored: the references, the contents by their
+// sha256 and the bytes by key. code is 0 when the files are fine, else the status and the reason a share is refused with. The one place
+// both ways in are held to the same limits and the same checks.
+func buildFiles(files []publishFile) (refs []FileRef, blobs map[string][]byte, byKey map[string][]byte, code int, msg string) {
+	refs = make([]FileRef, 0, len(files))
+	blobs = map[string][]byte{}
+	byKey = map[string][]byte{}
+	seen := map[string]bool{}
+	total := 0
+	for _, f := range files {
+		data, err := base64.StdEncoding.DecodeString(f.Data)
+		if err != nil || f.Key == "" || len(f.Key) > 1024 || seen[f.Key] || badPath(f.Path) {
+			return nil, nil, nil, http.StatusBadRequest, "bad file entry"
+		}
+		if why := badEntry(f); why != "" {
+			return nil, nil, nil, http.StatusBadRequest, "bad file entry: " + why
+		}
+		seen[f.Key] = true
+		byKey[f.Key] = data
+		total += len(data)
+		if total > maxBytes {
+			return nil, nil, nil, http.StatusRequestEntityTooLarge, "too many bytes"
+		}
+		sum := sha256.Sum256(data) // the server's own hash: a hash sent with the bytes is only checked
+		sha := hex.EncodeToString(sum[:])
+		if f.SHA256 != sha {
+			return nil, nil, nil, http.StatusBadRequest, "file " + f.Key + ": the sha256 does not match its bytes"
+		}
+		blobs[sha] = data
+		refs = append(refs, FileRef{Key: f.Key, Path: f.Path, Exec: f.Exec, SHA256: sha})
+	}
+	return refs, blobs, byKey, 0, ""
+}
+
+func fromGit(name string) string {
+	return "this playbook comes from git: " + name + " is read from the repository, change it there; a share cannot write it"
 }
 
 func notYours(name string) string {
@@ -247,6 +280,15 @@ func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	metas, err := p.store.PlaybookMetas()
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	counts := map[string]int{} // how many runs each playbook has, for the sort "most runs"
+	if c, err := p.store.RunCounts(); err == nil {
+		counts = c
+	}
 	out := []map[string]any{}
 	for _, name := range names {
 		vs, err := p.store.Versions(name)
@@ -254,7 +296,17 @@ func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		last := vs[len(vs)-1]
-		out = append(out, map[string]any{"name": name, "version": last.N, "shared_by": last.SharedBy, "shared_at": last.SharedAt, "page": page(name)})
+		item := map[string]any{"name": name, "version": last.N, "shared_by": last.SharedBy, "shared_at": last.SharedAt, "page": page(name), "runs": counts[name]}
+		if plan, _ := ParsePlan(last.Text); plan != nil { // what a search looks in: the title and the goal of the plan
+			item["title"], item["goal"] = plan.Title, plan.Goal
+		}
+		if m := metas[name]; m.Source == SourceGit {
+			item["source"], item["category"], item["source_sha"] = SourceGit, m.Category, last.SourceSHA
+			if m.GoneAt != 0 {
+				item["gone"] = true
+			}
+		}
+		out = append(out, item)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

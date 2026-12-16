@@ -75,6 +75,21 @@ func (p *Plan) GoOf() string {
 // NightGo says the plan allows a night go (`Night: go`).
 func (p *Plan) NightGo() bool { return p.Night == "go" }
 
+// cardLife is a life a plan names for a card, in the form of a `within:` (30m, 2h, 1d), from a minute to a week; 0 — none, or one `check` refuses.
+func cardLife(text string) time.Duration {
+	n := durationSecs(text)
+	if n < 60 || n > maxCardTTL {
+		return 0
+	}
+	return time.Duration(n) * time.Second
+}
+
+// GoLife is how long the plan lets the go card of a run be pressed (`Go within:`); 0 — it says none.
+func (p *Plan) GoLife() time.Duration { return cardLife(p.GoWithin) }
+
+// AgreeLife is how long the plan lets the agreement card of a version be pressed (`Agree within:`); 0 — it says none.
+func (p *Plan) AgreeLife() time.Duration { return cardLife(p.AgreeWithin) }
+
 // HeaderProblems are the problems of `Go:`, `Night:` and `Lock:` as `check` of the tool names them.
 func (p *Plan) HeaderProblems() []string {
 	var out []string
@@ -83,6 +98,11 @@ func (p *Plan) HeaderProblems() []string {
 	}
 	if p.Night != "" && p.Night != "go" {
 		out = append(out, "Night: "+pyRepr(p.Night)+" — use go")
+	}
+	for _, h := range []struct{ name, v string }{{"Go within", p.GoWithin}, {"Agree within", p.AgreeWithin}} {
+		if h.v != "" && cardLife(h.v) == 0 {
+			out = append(out, h.name+": "+pyRepr(h.v)+" — use 30m, 2h or 1d, from 1m to 7d")
+		}
 	}
 	if p.Lock != "" && !reLockName.MatchString(p.Lock) {
 		out = append(out, "Lock: "+pyRepr(p.Lock)+" — a name of a-z, 0-9 and dashes, at most 64 characters, not starting with a dash")

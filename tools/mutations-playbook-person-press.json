@@ -73,8 +73,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s[\"who\"],",
-  "new": "bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), \"\",",
+  "old": "bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), s[\"who\"],",
+  "new": "bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), \"\",",
   "why": "ask names no person"
  },
  {
@@ -133,8 +133,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), \",\".join(cand), root, timeout=left, wait=left + 60)",
-  "new": "p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), \"\", root, timeout=left, wait=left + 60)",
+  "old": "p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), \",\".join(cand), root, timeout=left, wait=left + 60)",
+  "new": "p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), \"\", root, timeout=left, wait=left + 60)",
   "why": "the go card is not addressed to the approvers"
  },
  {
@@ -151,8 +151,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:\n                wrong += 1\n                bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand)), thread=root)",
-  "new": "if False:\n                wrong += 1\n                bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand)), thread=root)",
+  "old": "if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:\n                wrong += 1\n                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand))), thread=root)",
+  "new": "if False:\n                wrong += 1\n                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand))), thread=root)",
   "why": "a press of someone who may not give the go burns the only go card"
  }
 ]

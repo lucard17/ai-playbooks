@@ -115,6 +115,9 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if err != nil {
 		return Run{}, nil, refuse(http.StatusNotFound, "not found")
 	}
+	if meta, err := p.store.PlaybookMeta(name); err == nil && meta.GoneAt != 0 {
+		return Run{}, nil, refuse(http.StatusConflict, "%s is gone from the repository: it takes no new runs (its runs under way go on)", name)
+	}
 	latest := vs[len(vs)-1]
 	vi, err := p.verInfo(latest)
 	if err != nil {
@@ -168,8 +171,8 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 			run.Values = map[string]string{}
 		}
 	}
-	root, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id, Message: fmt.Sprintf(
-		"▶ Run %s of %s, version %d — asked for by @%s (%s). Values: %s. %s", run.ID, name, latest.N, login, trigger, valuesLine(run.Values), runPage(run.ID))})
+	root, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id, Message: p.withRun(run, fmt.Sprintf(
+		"▶ Run %s of %s, version %d — asked for by @%s (%s). Values: %s.", run.ID, name, latest.N, login, trigger, valuesLine(run.Values)))})
 	if appErr != nil || root == nil {
 		return Run{}, nil, refuse(http.StatusServiceUnavailable, "the chat server did not take the thread of the run")
 	}

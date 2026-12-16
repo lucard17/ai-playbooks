@@ -51,7 +51,7 @@ import re
 import sys
 from typing import List, Optional, Set, Tuple
 
-from . import bridge, config, plan_format, plan_guard, plan_runs, plan_store, procs, session, state
+from . import bridge, config, plan_format, plan_guard, plan_links, plan_runs, plan_store, procs, session, state
 from .lang import say as tr
 
 TEMPLATE = """# Plan: <title>
@@ -370,6 +370,9 @@ def show(name: str, full: bool = False) -> int:
         for k in plan_source.keys(src):
             print("%-8s %s  sha256 %s" % (k, src[k], shas[k] or "MISSING"))
     print("playbook %s — %s" % (name, plan["title"]))
+    link = plan_links.about(config.load(), name)
+    if link:
+        print("link: " + link)
     print("Goal: " + plan["goal"])
     if plan.get("channel"):
         print("Channel: " + (bridge.channel_name(plan["channel"]) or plan["channel"]))
@@ -585,6 +588,9 @@ def _start(cfg: dict, name: str, n: str) -> int:
         print("do:\n  " + s["do"].replace("\n", "\n  "))
     print("aipb playbook: step %s «%s» started. Do exactly this step, without asking; done when: %s. Then: aipb playbook done "
           "%s %s --proof \"…\"" % (s["num"], s["what"], s["done"], name, s["num"]))
+    link = plan_links.about(cfg, name)
+    if link:
+        print("link: " + link)
     return 0
 
 
@@ -642,13 +648,13 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
     if not _send(cfg, name, posts, root):  # a go is never asked for a step that was not shown
         print("aipb playbook: the step did not reach the thread: no card is sent, because the person must read what is agreed", file=sys.stderr)
         return False
-    t = ask_timeout(cfg)
+    t = plan_cards.life(cfg, plan, "go", fallback=ask_timeout(cfg))
     if root:
         cand = approvers(cfg, plan)
         deadline, wrong = state.now() + t, 0
         while True:
             left = t if not wrong else max(1.0, deadline - state.now())
-            p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), ",".join(cand), root, timeout=left, wait=left + 60)
+            p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), ",".join(cand), root, timeout=left, wait=left + 60)
             if p is None or p.returncode != 0:
                 return False
             record = bridge.confirm_record(p)  # the edge's press record: the plugin takes the go of a run of its own only with it
@@ -659,14 +665,14 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
             # give the go burns it, so a fresh card for the approvers goes up (as for a person's step) before the step is refused
             if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:
                 wrong += 1
-                bridge.post(cfg, tr(cfg, "ask.wrong_press_post", name, s["num"], by, ", ".join(cand), ", ".join(cand)), thread=root)
+                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], by, ", ".join(cand), ", ".join(cand))), thread=root)
                 continue
             print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
             return False
         plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha,
                                       "sid": _edge_sid("chat", who, record)}, **({"record": record} if record else {})))
         return True
-    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
+    p = bridge.confirm(cfg, json.dumps(plan_cards.with_ttl(spec, t), ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None or p.returncode != 0:
         return False
     plan_store.append(name, {"ev": "go", "step": s["num"], "by": _person(cfg), "via": "chat", "sha": sha, "sid": _edge_sid("chat", _person(cfg), "")})
@@ -674,8 +680,10 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
 
 
 def ask_timeout(cfg: dict) -> float:
-    """How long the person is given to press a button (`playbook.ask_timeout`, seconds), passed on as `--timeout`."""
-    return float((cfg.get("playbook") or {}).get("ask_timeout") or 3600)
+    """How long the go card of a Confirm step can be pressed (`playbook.ask_timeout`, seconds, a minute or more; else 30 minutes),
+    passed on as `--timeout` and as the card's `ttl`."""
+    from . import plan_cards
+    return plan_cards.setting_life((cfg.get("playbook") or {}).get("ask_timeout"), 1800)
 
 
 def _set_mode(cfg: dict, plan: dict, s: dict) -> None:
@@ -1033,11 +1041,6 @@ def _main(argv: list, cfg: dict) -> int:
                     print("aipb playbook: " + w, file=sys.stderr)
         for note in heads_up(cfg, rest[0], known):
             print("aipb playbook: warning: " + note, file=sys.stderr)
-        from . import plan_cards
-        if plan_cards.card_timeout(cfg) <= plan_cards.remind_after(cfg):
-            print("aipb playbook: warning: playbook.card_timeout (%ds) is not longer than playbook.remind_after (%ds) — "
-                  "a card ends before its first reminder is due" % (plan_cards.card_timeout(cfg), plan_cards.remind_after(cfg)),
-                  file=sys.stderr)
         if not out:
             print("aipb playbook: %s can be agreed — the person: aipb playbook ask %s (chat unavailable: /playbook agree %s)"
                   % (rest[0], rest[0], rest[0]))
@@ -1466,7 +1469,7 @@ def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
                          "run": lambda: tr(cfg, "go.rb_run", plan_cards.name({"num": s["if_not"].get("run")}))}.get(
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
     posts = _steps_posts(cfg, name, [s])  # the whole text of the step is in the thread, as written
-    spec = plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg)  # one step's own card: its words go on as further lines, uncut
+    spec = plan_links.card_why(plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg), plan_links.about(cfg, name))  # one step's own card: its words go on as further lines, uncut
     problems = plan_cards.lint(plan, spec, steps=[s])  # the words of the card; the title's tail is the protocol's (`_act_card`)
     return posts, _act_card(name, s, spec, "go"), problems
 
@@ -1482,7 +1485,7 @@ def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
             "keeps": tr(cfg, "step.keeps"),
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
     posts = _steps_posts(cfg, name, [s])
-    spec = plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg)
+    spec = plan_links.card_why(plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg), plan_links.about(cfg, name))
     problems = plan_cards.lint(plan, spec, steps=[s])
     return posts, _act_card(name, s, spec, "decide" if cond else "done"), problems
 
@@ -1541,7 +1544,7 @@ def show_card(cfg: dict, name: str, n: str = "") -> int:
     the thread, then the card (JSON, as `aimost confirm --spec` reads it), then what the check of the card says. Nothing is
     sent. Without a step — the agreement card; with a person's step — its card; with a Confirm step — its go card."""
     import json
-    from . import plan_handover
+    from . import plan_cards, plan_handover
     try:
         text, plan, sha, st = load(name)
     except ValueError as e:
@@ -1554,12 +1557,16 @@ def show_card(cfg: dict, name: str, n: str = "") -> int:
             return _fail("no step %s in playbook %s" % (n, name))
         if s["who"] in people(cfg):
             posts, spec, bad = card_step(cfg, name, plan, s, sha)
+            life = plan_cards.life(cfg, plan, "step", s)
         elif s.get("confirm") == "yes":
             posts, spec, bad = card_go(cfg, name, plan, s, sha)
+            life = plan_cards.life(cfg, plan, "go", fallback=ask_timeout(cfg))
         else:
             return _fail("step %s is %s's and needs no go — it has no card" % (s["num"], s["who"]))
     else:
         posts, spec, bad = card_agree(cfg, name, plan, text, sha, st, approvers(cfg, agree_view(name, plan, st)))
+        life = plan_cards.life(cfg, plan, "agree")
+    spec = plan_cards.with_ttl(spec, life)  # as `ask` sends it: the card's life is part of it
     for x, _ in posts:
         print("--- post in the thread ---\n" + x)
     print("--- card ---\n" + json.dumps(spec, ensure_ascii=False, indent=1, sort_keys=False))
@@ -1599,10 +1606,10 @@ def ask(cfg: dict, name: str) -> int:
         return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
     if not _send(cfg, name, posts, root):  # a person never agrees to what was not shown
         return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")
-    t = plan_cards.card_timeout(cfg)
+    t = plan_cards.life(cfg, plan, "agree")
     card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:
-        p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), ",".join(cand) if root else "", root, timeout=t,
+        p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, t), ensure_ascii=False), ",".join(cand) if root else "", root, timeout=t,
                                       wait=t + 60)
     finally:
         plan_cards.close_card(name, card_key)
@@ -1614,7 +1621,7 @@ def ask(cfg: dict, name: str) -> int:
             if root:
                 who_pressed = tr(cfg, "ask.pressed_by_other", by, ", ".join(cand)) if by and by != UNKNOWN else \
                     tr(cfg, "ask.pressed_unknown", ", ".join(cand))
-                bridge.post(cfg, tr(cfg, "ask.pressed_no", name, who_pressed, name), thread=root)
+                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.pressed_no", name, who_pressed, name)), thread=root)
             return _fail("not agreed (%s)" % err)
         return _fail("not agreed (declined%s)" % ((" by " + by) if by else ""))
     if p.returncode != 0:
@@ -1622,7 +1629,7 @@ def ask(cfg: dict, name: str) -> int:
     who, err = agreer(cfg, view, by or "", "chat")
     if err:
         if root:  # the thread is told, so nobody waits for an agreement that did not happen
-            bridge.post(cfg, tr(cfg, "ask.pressed_err", name, by or tr(cfg, "ask.someone"), err), thread=root)
+            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.pressed_err", name, by or tr(cfg, "ask.someone"), err)), thread=root)
         return _fail(err)
     if plan_store.digest(name, plan_store.read(name)[0] or "") != sha:  # the agreement's own digest (a case: its files)
         return _fail("the plan changed while the person was asked — not agreed; ask again")
@@ -1678,21 +1685,21 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
         return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
     if not _send(cfg, name, posts, root):
         return _fail("the step did not reach the thread: no card is sent, because the person must read what is agreed")
-    t, key = plan_cards.card_timeout(cfg), "step:%s" % s["num"]
+    t, key = plan_cards.life(cfg, plan, "step", s), "step:%s" % s["num"]
     # the timer pass ordered this ask and made its record (AIPB_CARD); a hand-run ask makes its own
     key = os.environ.pop("AIPB_CARD", "") or plan_cards.open_card(name, key, sha, state.now() + t, [s["who"]])
     deadline, wrong = state.now() + t, 0
     try:
         while True:
             left = t if not wrong else max(1.0, deadline - state.now())
-            p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s["who"], root, timeout=left, wait=left + 60)
+            p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), s["who"], root, timeout=left, wait=left + 60)
             record = bridge.confirm_record(p)
             # ai-most counts the press of any of its confirmers and then closes the card: another person's press
             # (the owner's) would burn it, so a fresh card for the right person goes up
             if (p is not None and p.returncode in (0, 1) and by and by.lower() != s["who"].lower()
                     and wrong < WRONG_PRESSES and deadline - state.now() > 5):
                 wrong += 1
-                bridge.post(cfg, tr(cfg, "ask.wrong_press_post", name, s["num"], by, s["who"], s["who"]), thread=root)
+                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], by, s["who"], s["who"])), thread=root)
                 continue
             break
     finally:

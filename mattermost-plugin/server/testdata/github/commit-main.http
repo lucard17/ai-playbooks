@@ -1,0 +1,34 @@
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+ETag: W/"4c1b0e7d9a2f"
+X-RateLimit-Limit: 5000
+X-RateLimit-Remaining: 4987
+X-GitHub-Request-Id: B1C2:3D4E:5F60:7A81:6580D0F2
+
+{
+  "sha": "9fceb02d0ae598e95dc970b74767f19372d61724",
+  "node_id": "C_kwDOExample",
+  "commit": {
+    "author": {
+      "name": "Alice Example",
+      "email": "alice@example.com",
+      "date": "2026-12-14T09:30:11Z"
+    },
+    "committer": {
+      "name": "GitHub",
+      "email": "noreply@github.com",
+      "date": "2026-12-14T09:30:11Z"
+    },
+    "message": "ops: tighten the rollout guard",
+    "tree": {
+      "sha": "1d5f3a9b7c2e4086f1a3b5c7d9e0f2a4b6c8d0e2",
+      "url": "https://api.github.com/repos/acme/tools/git/trees/1d5f3a9b7c2e4086f1a3b5c7d9e0f2a4b6c8d0e2"
+    }
+  },
+  "html_url": "https://github.com/acme/tools/commit/9fceb02d0ae598e95dc970b74767f19372d61724",
+  "parents": [
+    {
+      "sha": "3a6f1c8e2b4d5f70918a2c3e4b5d6f708192a3b4"
+    }
+  ]
+}

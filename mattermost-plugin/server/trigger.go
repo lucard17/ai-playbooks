@@ -125,7 +125,7 @@ func (vi *verInfo) assemble(name string, values map[string]string) (string, erro
 	return text, nil
 }
 
-// skeleton is what a value must never change: the headers Go, Lock and Approvers, the steps' ids, kinds, who, after, within, confirm, else, branch and group, the curator
+// skeleton is what a value must never change: the headers Go, Lock, Night, Go within, Agree within and Approvers, the steps' ids, kinds, who, after, within, confirm, else, branch and group, the curator
 // and the actors' modes (plan_autorun.skeleton). The window of a step is a parameter, not structure: a value may stand in it.
 func skeleton(p *Plan) string {
 	steps := make([]any, len(p.Steps))
@@ -144,7 +144,7 @@ func skeleton(p *Plan) string {
 	for i, a := range p.Approvers {
 		approvers[i] = a
 	}
-	return pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night}, steps, p.Curator, modes})
+	return pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night, p.GoWithin, p.AgreeWithin}, steps, p.Curator, modes})
 }
 
 // valuesPlan reads a run's plan from the values of its request: the text the concept makes with them, parsed, with the bounds and the

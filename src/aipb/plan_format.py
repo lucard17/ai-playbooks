@@ -24,11 +24,11 @@ COLUMNS = ["#", "Step", "Who", "After", "Done when", "If not"]
 # it is longer); Confirm — `yes`: the step needs the person's go at its start, the agreement of the plan is not enough
 OPTIONAL = ["Within", "Confirm"]
 MODES = ("cli", "chat", "auto")
-DURATION = re.compile(r"^(\d+)\s*([mhd])$")
+DURATION = re.compile(r"([0-9]+)([mhd])")  # ASCII digits and a unit: no sign, no space, no other digits
 
 
 def seconds(text: str) -> Optional[int]:
-    m = DURATION.match(re.strip((text or "")))
+    m = DURATION.fullmatch(text or "")
     return int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400}[m.group(2)] if m else None
 # `Go:` and `Lock:` headers and the step keys `not-before:` / `not-after:` (change playbook-plugin-run): text of the plan, so agreed
 # and in the digest. A local run ignores `Go:` and `Lock:`; the plugin reads them.
@@ -36,6 +36,9 @@ GO_VALUES = ("approvers", "none")
 # `Night: go` — the plan allows its go to be asked at night (outside the quiet hours of the plugin); the one value `check` accepts
 NIGHT_VALUES = ("go",)
 LOCK_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+# `Go within:` / `Agree within:` — how long the go card of a run / the agreement card of a version can be pressed (30m, 2h, 1d); a step's
+# own `within:` is the life of its person's card. A card's life is at least a minute and at most a week (ai-most's limit).
+CARD_LIFE_MIN, CARD_LIFE_MAX = 60, 7 * 86400
 # a time: `[YYYY-MM-DD ]HH:MM[ <zone>]`, the zone `UTC`, `Z`, `+HH:MM`, `-HH:MM` or a name like `Europe/Moscow`
 TIME = re.compile(r"^(?:([0-9]{4})-([0-9]{2})-([0-9]{2})[ ]+)?([0-9]{2}):([0-9]{2})(?:[ ]+(UTC|Z|[+-][0-9]{2}:[0-9]{2}|[A-Za-z_]+(?:/[A-Za-z0-9_+-]+)+))?$")
 
@@ -110,6 +113,11 @@ def header_problems(plan: dict) -> List[str]:
         out.append("Go: %r — use approvers or none" % plan["go"])
     if "night" in plan and plan["night"] not in NIGHT_VALUES:
         out.append("Night: %r — use go" % plan["night"])
+    for key, head in (("go_within", "Go within"), ("agree_within", "Agree within")):
+        if key in plan:
+            n = seconds(plan[key])
+            if n is None or not CARD_LIFE_MIN <= n <= CARD_LIFE_MAX:
+                out.append("%s: %r — use 30m, 2h or 1d, from 1m to 7d" % (head, plan[key]))
     if "lock" in plan and not LOCK_NAME.match(plan["lock"]):
         out.append("Lock: %r — a name of a-z, 0-9 and dashes, at most 64 characters, not starting with a dash" % plan["lock"])
     return out
@@ -157,7 +165,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     "done", "if_not": {"kind", "n", "text"}}."""
     errors: List[str] = []
     lines = (text or "").splitlines()
-    title = goal = curator = channel = go = lock = night = ""
+    title = goal = curator = channel = go = lock = night = go_within = agree_within = ""
     approvers: List[str] = []
     modes: Dict[str, str] = {}
     for l in lines:
@@ -179,6 +187,12 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         m = re.match(r"^Night:\s*(.+?)\s*$", l)
         if m and not night:
             night = m.group(1)
+        m = re.match(r"^Go within:\s*(.+?)\s*$", l)
+        if m and not go_within:
+            go_within = m.group(1)
+        m = re.match(r"^Agree within:\s*(.+?)\s*$", l)
+        if m and not agree_within:
+            agree_within = m.group(1)
         m = re.match(r"^Curator:\s*(\S+)\s*$", l)
         if m and not curator:
             curator = m.group(1)
@@ -204,7 +218,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes,
                 "format": "blocks", "steps": body["steps"], "noreturn": body["noreturn"],
                 "proposal": plan_blocks.proposal_problems(text)}
-        for k, v in (("go", go), ("lock", lock), ("night", night)):
+        for k, v in (("go", go), ("lock", lock), ("night", night), ("go_within", go_within), ("agree_within", agree_within)):
             if v:
                 plan[k] = v  # absent when the header is: the Go parser's vectors of older plans stay as they were
         bare = plan_blocks.bare_name_problems(text, plan)
@@ -261,7 +275,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     if errors:
         return None, errors
     plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes, "steps": steps}
-    for k, v in (("go", go), ("lock", lock), ("night", night)):
+    for k, v in (("go", go), ("lock", lock), ("night", night), ("go_within", go_within), ("agree_within", agree_within)):
         if v:
             plan[k] = v
     if channel:

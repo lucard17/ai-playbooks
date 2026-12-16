@@ -67,6 +67,7 @@ func newClkEnv(t *testing.T) *clkEnv {
 	c := &clkEnv{trigEnv: e, now: at(t, "2026-12-20T10:00:00Z")}
 	e.p.clock = func() time.Time { return c.now }
 	e.srv.users["edge"] = "edge-bot"
+	e.srv.settings["GoWithin"] = "24h" // the clock tests below were written for a day; the default (30m) is tested in cardttl_test.go
 	return c
 }
 
@@ -1244,6 +1245,7 @@ func TestClockWhatIsSaidToARoleBotIsReadByTheOwnerOfTheBot(t *testing.T) {
 	e := newTrigEnv(t)
 	c := &clkEnv{trigEnv: e, now: at(t, "2026-12-20T10:00:00Z")}
 	e.p.clock = func() time.Time { return c.now }
+	e.srv.settings["GoWithin"] = "24h"
 	goodConcept(e, "")
 	id := e.requested("bot-alice", okValues) // an autorun: the run was started by the bot of the role
 	if c.run(id).StartedBy != "bot-alice" {
@@ -1433,11 +1435,11 @@ func TestClockADirectMessageIsNotSentTwiceToTheSameRecipientOnARetry(t *testing.
 	c.shareTwo("", "", "")
 	n := Notice{Way: "dm", To: []string{"alice", "carol"}, Msg: "hello"}
 	c.srv.failPost = func(p *model.Post) bool { return p.ChannelId == "dm-pbot-carol" }
-	if err := c.p.tellAll(&n, 0); err == nil {
+	if err := c.p.tellAll(Run{ID: "run-1"}, &n, 0); err == nil {
 		t.Fatal("carol's message fails")
 	}
 	c.srv.failPost = nil
-	if err := c.p.tellAll(&n, 0); err != nil {
+	if err := c.p.tellAll(Run{ID: "run-1"}, &n, 0); err != nil {
 		t.Fatal(err)
 	}
 	if c.dms("alice", "hello") != 1 || c.dms("carol", "hello") != 1 {

@@ -49,8 +49,8 @@ type queryer interface {
 
 func loadVersion(q queryer, playbook string, n int) (Version, error) {
 	v := Version{Playbook: playbook}
-	err := q.QueryRow("SELECT n, text, text_sha, structure, shared_by, shared_at FROM aipb_version WHERE playbook = $1 AND n = $2",
-		playbook, n).Scan(&v.N, &v.Text, &v.TextSHA, &v.Structure, &v.SharedBy, &v.SharedAt)
+	err := q.QueryRow("SELECT n, text, text_sha, structure, shared_by, shared_at, source_sha, source_path, source_card FROM aipb_version WHERE playbook = $1 AND n = $2",
+		playbook, n).Scan(&v.N, &v.Text, &v.TextSHA, &v.Structure, &v.SharedBy, &v.SharedAt, &v.SourceSHA, &v.SourcePath, &v.SourceCard)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Version{}, ErrNotFound
 	}
@@ -96,9 +96,12 @@ func (s *SQLStore) AddVersion(v Version, may func(owner string) bool) (int, bool
 		v.Playbook, v.SharedBy, time.Now().Unix()); err != nil {
 		return 0, false, err
 	}
-	var owner string
-	if err := tx.QueryRow("SELECT created_by FROM aipb_playbook WHERE name = $1", v.Playbook).Scan(&owner); err != nil {
+	var owner, source string
+	if err := tx.QueryRow("SELECT created_by, source FROM aipb_playbook WHERE name = $1", v.Playbook).Scan(&owner, &source); err != nil {
 		return 0, false, err
+	}
+	if source == SourceGit {
+		return 0, false, ErrFromGit
 	}
 	if !may(owner) {
 		return 0, false, ErrForbidden // the deferred Rollback also undoes a claim made just now
@@ -436,6 +439,45 @@ func (s *SQLStore) Runs(playbook string, limit int) ([]Run, error) {
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) RunsPage(playbook string, offset, limit int) ([]Run, int, error) {
+	var total int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1)", playbook).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1) ORDER BY (r.state = '"+PhaseStood+"') DESC, r.started_at DESC, r.id OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END", playbook, offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := []Run{}
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, r)
+	}
+	return out, total, rows.Err()
+}
+
+func (s *SQLStore) RunCounts() (map[string]int, error) {
+	rows, err := s.db.Query("SELECT playbook, COUNT(*) FROM aipb_run GROUP BY playbook")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var n string
+		var c int
+		if err := rows.Scan(&n, &c); err != nil {
+			return nil, err
+		}
+		out[n] = c
 	}
 	return out, rows.Err()
 }

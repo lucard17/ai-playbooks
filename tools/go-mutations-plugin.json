@@ -85,7 +85,7 @@
  },
  {
   "file": "mattermost-plugin/server/plugin.go",
-  "old": "if userID(r) == \"\" {",
+  "old": "if userID(r) == \"\" && !(r.Method == http.MethodPost && r.URL.Path == hookRoute) {",
   "new": "if false {",
   "why": "a request without the Mattermost-User-Id header is served"
  },
@@ -295,8 +295,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "\tif len(out) == 0 {\n\t\tif u, appErr",
-  "new": "\tif false {\n\t\tif u, appErr",
+  "old": "\t\t}\n\t\tif u, appErr := p.API.GetUser(p.principal(owner)); appErr == nil && u != nil {\n\t\t\tout[strings.ToLower(u.Username)] = true",
+  "new": "\t\t}\n\t\tif u, appErr := p.API.GetUser(p.principal(owner)); false && appErr == nil && u != nil {\n\t\t\tout[strings.ToLower(u.Username)] = true",
   "why": "a playbook with no approvers line has nobody who may agree"
  },
  {
@@ -1123,7 +1123,7 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "evs, err := p.store.EventsOfRuns(ids) // one read for the whole list",
+  "old": "evs, err := p.store.EventsOfRuns(ids) // one read for these runs",
   "new": "evs, err := map[string][]RunEvent{}, error(nil)",
   "why": "the list of runs is read without their events"
  },
@@ -2263,8 +2263,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "if row.N < maxChain {\n\t\t\tr.ensure(Clock{Kind: ClockGoRemind",
-  "new": "if row.N < maxChain+1 {\n\t\t\tr.ensure(Clock{Kind: ClockGoRemind",
+  "old": "if row.N < maxChain && !e.set.lateForReminder(next, lapse) {",
+  "new": "if row.N < maxChain+1 && !e.set.lateForReminder(next, lapse) {",
   "why": "a go card is reminded four times"
  },
  {
@@ -2293,8 +2293,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "return done(&Notice{Way: \"say\", Msg: fmt.Sprintf(\"%s — the go card of run %s of %s still waits for a press: %s\", mentions(e.approvers)",
-  "new": "return done(&Notice{Way: \"say\", Msg: fmt.Sprintf(\"%s — the go card of run %s of %s still waits for a press: %s\", \"\"",
+  "old": "still waits for a press.\", mentions(e.approvers)",
+  "new": "still waits for a press.\", \"\"",
   "why": "the reminder mentions nobody"
  },
  {
@@ -2750,6 +2750,174 @@
   "why": "an ambiguous local time is its later moment"
  },
  {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if !ok || rest == \"\" || rest[0] == '/' {",
+  "new": "if !ok || rest == \"\" {",
+  "why": "a site with no host is taken for a base of links"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if !siteChar(rest[i]) {",
+  "new": "if false {",
+  "why": "a site with a query, a fragment or a space is taken for a base of links"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "return strings.TrimRight(site, \"/\")",
+  "new": "return site",
+  "why": "the trailing slash of the site makes a double slash in the link"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if s == \"\" || s == \".\" || s == \"..\" {",
+  "new": "if s == \"\" {",
+  "why": "a name of two dots climbs out of the page path"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_' || c == '~' {",
+  "new": "if true {",
+  "why": "a name or an id is put into the link unescaped"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "base, part := siteBase(site), pagePart(name)\n\tif base == \"\" || part == \"\" {",
+  "new": "base, part := siteBase(site), pagePart(name)\n\tif part == \"\" {",
+  "why": "a playbook link with no known site is a relative one"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "base, part := siteBase(site), pagePart(id)\n\tif base == \"\" || part == \"\" {",
+  "new": "base, part := siteBase(site), pagePart(id)\n\tif part == \"\" {",
+  "why": "a run link with no known site is a relative one"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if l != \"\" && !strings.Contains(msg, l) {",
+  "new": "if l != \"\" {",
+  "why": "a link is put twice into a text that has it"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "return strings.TrimRight(msg, \" \\n\") + \"\\n\" + strings.Join(have, \" \")",
+  "new": "return strings.TrimRight(msg, \" \\n\") + \" \" + strings.Join(have, \" \")",
+  "why": "the link is not on a line of its own"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "return siteBase(*cfg.ServiceSettings.SiteURL)",
+  "new": "return *cfg.ServiceSettings.SiteURL",
+  "why": "the site setting is used as it stands"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\"site_url\": p.siteURL()",
+  "new": "\"site_url\": \"\"",
+  "why": "the health route tells the tool no site"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "clip(why, 300-len(tail)-1) + \" \" + tail",
+  "new": "clip(why, 300) + \" \" + tail",
+  "why": "a card's text is cut with no room kept for the link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\"why\": whyWithLink(why, link),",
+  "new": "\"why\": clip(why, 300),",
+  "why": "the stand card has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\"rollback\": \"A stopped run does not start again; ask for a new one.\", \"commands\": []string{line}}",
+  "new": "\"rollback\": \"A stopped run does not start again; ask for a new one.\", \"commands\": []string{line + \" \" + link}}",
+  "why": "the link goes into the command block of the stand card"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "Message: p.withRun(run, msg)}",
+  "new": "Message: msg}",
+  "why": "a post of a clock has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "p.dm(id, p.withRun(run, n.Msg))",
+  "new": "p.dm(id, n.Msg)",
+  "why": "a direct message of a clock has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "p.withRun(run, fmt.Sprintf(\"%s\\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)\", msg, run.ID, maxAgentPosts))",
+  "new": "fmt.Sprintf(\"%s\\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)\", msg, run.ID, maxAgentPosts)",
+  "why": "the message that takes the place of a post over the budget has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "p.dm(run.StartedBy, p.withRun(run, fmt.Sprintf(\"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.\", run.ID, run.Playbook)))",
+  "new": "p.dm(run.StartedBy, fmt.Sprintf(\"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.\", run.ID, run.Playbook))",
+  "why": "the direct message of a stand nobody can press has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "why = whyWithLink(why, link, \"Read what it does first:\")",
+  "new": "why = clip(why, 300)",
+  "why": "the go card has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\"commands\": []string{line},\n\t}",
+  "new": "\"commands\": []string{line + \" \" + link},\n\t}",
+  "why": "the link goes into the command block of the go card"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tmsg = p.withRun(run, msg, extra...)\n",
+  "new": "",
+  "why": "a post of the bot into a run's thread has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "func (p *Plugin) tell(run Run, userID, msg string) {\n\tmsg = p.withRun(run, msg)\n",
+  "new": "func (p *Plugin) tell(run Run, userID, msg string) {\n",
+  "why": "a direct message of the bot about a run has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "vi.waitsFor(run.Playbook)), p.playbookLink(run.Playbook))",
+  "new": "vi.waitsFor(run.Playbook)))",
+  "why": "the post of a run that waits for agreement does not link the playbook to agree to"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "Message: p.withRun(run, fmt.Sprintf(",
+  "new": "Message: p.withRun(Run{}, fmt.Sprintf(",
+  "why": "the first post of a run's thread has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "strings.IndexByte(\"-._~:/%\", c) >= 0",
+  "new": "true",
+  "why": "a site with a user name or a mark a card clears out is a base of links"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "\tif len(link) > maxLink {",
+  "new": "\tif false {",
+  "why": "a link too long for a card is kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tif n < 0 {\n\t\tn = 0\n\t}\n",
+  "new": "",
+  "why": "a negative limit of a cut panics"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if 300-len(tail)-1 < 20 {",
+  "new": "if 300-len(tail)-1 < 0 {",
+  "why": "a link that leaves no room for the words is put in and the text is cut to nothing"
+ },
+ {
   "file": "mattermost-plugin/server/waits.go",
   "old": "if r.Authority == AuthorityPlugin && isIn(r.Phase, PhaseRequested, PhaseRunning, PhaseStood) {",
   "new": "if true {",
@@ -2952,5 +3120,742 @@
   "old": "if l := pingGap(tc.Events, uid, step, now); l != nil {",
   "new": "if l := pingGap(tc.Events, uid, step, now); l != nil && false {",
   "why": "two pings of one account at one moment are both written"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "return hmac.Equal(raw, mac.Sum(nil))",
+  "new": "return hmac.Equal(raw, mac.Sum(nil)) || true",
+  "why": "a webhook of GitHub with any signature is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "return subtle.ConstantTimeCompare(got[:], want[:]) == 1",
+  "new": "return subtle.ConstantTimeCompare(got[:], want[:]) == 1 || true",
+  "why": "a webhook of GitLab with any token is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "\tif secret == \"\" {\n\t\treturn false\n\t}\n\tif kind == \"github\" {",
+  "new": "\tif kind == \"github\" {",
+  "why": "a webhook is taken when no secret is set (the empty key signs it)"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "!verifyHook(cfg.Kind, cfg.hookSecret, r.Header, body) {",
+  "new": "false {",
+  "why": "a webhook is not checked at all"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))",
+  "new": "io.ReadAll(r.Body)",
+  "why": "the body of a webhook has no size limit"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "maxHookBody = 1 << 20",
+  "new": "maxHookBody = 1 << 40",
+  "why": "the limit of a webhook's body is not a limit"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "if ev.Ref != \"refs/heads/\"+cfg.Ref || ev.Deleted {",
+  "new": "if ev.Deleted {",
+  "why": "a push to another branch or a tag is imported"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "if !hexSHA.MatchString(sha) {\n\t\tfail(w, http.StatusBadRequest, \"the push names no commit\")",
+  "new": "if false {\n\t\tfail(w, http.StatusBadRequest, \"the push names no commit\")",
+  "why": "a commit id that is not hex goes on to the platform's address"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "if strings.Trim(sha, \"0\") == \"\" {",
+  "new": "if false {",
+  "why": "the deletion of the branch is imported as a commit"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "userID(r) == \"\" && !(r.Method == http.MethodPost && r.URL.Path == hookRoute)",
+  "new": "userID(r) == \"\" && !(r.URL.Path == hookRoute)",
+  "why": "the route of the webhook is open to every method without an account"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "if !p.isAdmin(uid) {\n\t\tfail(w, http.StatusForbidden, \"only a system administrator may decide an import\")",
+  "new": "if false {\n\t\tfail(w, http.StatusForbidden, \"only a system administrator may decide an import\")",
+  "why": "anyone may force a re-import"
+ },
+ {
+  "file": "mattermost-plugin/server/source.go",
+  "old": "Msg: clip(scrub(oneLine(string(body)), h.secrets...), 200)",
+  "new": "Msg: clip(oneLine(string(body)), 200)",
+  "why": "the platform's answer, which may repeat the token, is shown unclean"
+ },
+ {
+  "file": "mattermost-plugin/server/source.go",
+  "old": "CheckRedirect: noRedirect}}",
+  "new": "}}",
+  "why": "a redirect is followed and the token goes with it"
+ },
+ {
+  "file": "mattermost-plugin/server/source.go",
+  "old": "req.Header.Set(\"Authorization\", \"Bearer \"+h.token)",
+  "new": "req.Header.Set(\"Authorization\", \"Bearer x\")",
+  "why": "the token is not sent to GitHub"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "clip(scrub(err.Error(), cfg.secrets()...), 300)",
+  "new": "clip(err.Error(), 300)",
+  "why": "a failed import keeps its error with the secrets in it"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "p.logf(\"%s\", scrub(fmt.Sprintf(format, a...), cfg.secrets()...))",
+  "new": "p.logf(\"%s\", fmt.Sprintf(format, a...))",
+  "why": "a log line of the source holds a secret"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "scrub(st.Error, cfg.secrets()...)",
+  "new": "st.Error",
+  "why": "the page shows the stored error unclean"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "out.Problems = append(out.Problems, scrub(x, cfg.secrets()...))",
+  "new": "out.Problems = append(out.Problems, x)",
+  "why": "the page shows a stored problem unclean"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if m.git.imported[c.SHA] && !c.Force {",
+  "new": "if false {",
+  "why": "a commit is imported again when it comes again (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tswitch err := tx.QueryRow(\"SELECT 1 FROM aipb_import WHERE sha = $1\", c.SHA).Scan(&one); err {",
+  "new": "\tswitch err := tx.QueryRow(\"SELECT 1 FROM aipb_import WHERE sha = $1 AND at < 0\", c.SHA).Scan(&one); err {",
+  "why": "a commit is imported again when it comes again (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\t\tcase RelAhead:\n\t\tdefault:",
+  "new": "\t\tcase RelAhead, RelBehind, RelDiverged:\n\t\tdefault:",
+  "why": "a commit that is not ahead of the last one is imported (a rewound ref makes versions)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\t\t\t\tif head != sha {\n",
+  "new": "\t\t\t\tif head != sha && false {\n",
+  "why": "a push delivered late is held as a rewound ref"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if meta.Source == SourceGit && meta.GoneAt == 0 && !present[name] {",
+  "new": "if meta.Source == SourceGit && meta.GoneAt == 0 {",
+  "why": "every playbook of git is marked gone by a commit (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif !present[name] {\n\t\t\tif _, err := tx.Exec(\"UPDATE aipb_playbook SET gone_at",
+  "new": "\t\tif true {\n\t\t\tif _, err := tx.Exec(\"UPDATE aipb_playbook SET gone_at",
+  "why": "every playbook of git is marked gone by a commit (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tpresent = append(present, c.name)\n",
+  "new": "",
+  "why": "a playbook that cannot be taken is marked gone"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "meta.GoneAt != 0 {",
+  "new": "meta.GoneAt < 0 {",
+  "why": "a playbook gone from the repository takes new runs"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif source != SourceGit {\n\t\t\tres.Conflicts = append(res.Conflicts, name)",
+  "new": "\t\tif false {\n\t\t\tres.Conflicts = append(res.Conflicts, name)",
+  "why": "a name that was shared is taken over by git (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "err == nil && meta.Source == SourceGit {",
+  "new": "err == nil && meta.Source == SourceGit && false {",
+  "why": "a share of a name from git is read before it is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif m.git.meta[v.Playbook].Source == SourceGit {\n\t\treturn 0, false, ErrFromGit\n\t}",
+  "new": "",
+  "why": "a share of a name from git is stored (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif source == SourceGit {\n\t\treturn 0, false, ErrFromGit\n\t}",
+  "new": "",
+  "why": "a share of a name from git is stored (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "d *= 2",
+  "new": "d *= 1",
+  "why": "the wait after a failure does not grow"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if d > maxBackoff {\n\t\td = maxBackoff",
+  "new": "if false {\n\t\td = maxBackoff",
+  "why": "the wait after failures has no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "st.NextAt = now + int64(backoff(st.Fails)/time.Second)",
+  "new": "st.NextAt = now + int64(pollEvery/time.Second)",
+  "why": "a failed poll waits no longer than a good one"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "return err == nil && st.NextAt <= p.now().Unix()",
+  "new": "return err == nil && st.NextAt <= p.now().Unix() || true",
+  "why": "the poll looks at every tick"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\tif !p.consider(cfg, src, head, \"poll\") {\n\t\treturn\n\t}",
+  "new": "\tp.consider(cfg, src, head, \"poll\")",
+  "why": "the ETag of a look is kept though its import failed"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif !safeTreePath(e.Path) {\n\t\t\tunsafe++\n\t\t\tcontinue\n\t\t}",
+  "new": "",
+  "why": "a path of the platform that is not clean is used"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "if root != \"\" && !strings.HasPrefix(e.Path, root+\"/\") {",
+  "new": "if false {",
+  "why": "files outside the configured root are read"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\treturn bytes.ReplaceAll(b, []byte(\"\\r\\n\"), []byte(\"\\n\"))",
+  "new": "\treturn b",
+  "why": "CRLF is not read as git reads it"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif count[c.name] > 1 {\n\t\t\tif !made[c.name] {",
+  "new": "\t\tif false {\n\t\t\tif !made[c.name] {",
+  "why": "two folders of one name make one playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif len(files) > maxFiles {\n\t\treturn Version{}, nil, fmt.Sprintf(\"it has %d files, at most %d can be taken\", len(files), maxFiles), nil\n\t}\n\tfor i, pf := range files {",
+  "new": "\tfor i, pf := range files {",
+  "why": "every file of a folder is read before the number is known to be allowed"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif t.files[full].Symlink {",
+  "new": "\t\tif false {",
+  "why": "a symlink in a playbook's folder is read through"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "c := path.Dir(rel)\n\tif c == \".\" {",
+  "new": "c := path.Dir(rel)\n\tif false {",
+  "why": "the category of a playbook at the top is a dot"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "requesterOK: func(id string) bool { return id == bot },",
+  "new": "requesterOK: func(id string) bool { return true },",
+  "why": "a card that another bot asked for agrees a version from git"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "bot != \"\" && owner == bot {",
+  "new": "bot != \"\" && owner == bot && false {",
+  "why": "the plugin's own bot is an approver of the names from git"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if c.CheckBase && m.git.state.LastSHA != c.Base {",
+  "new": "if false {",
+  "why": "an import whose baseline moved under it is written anyway (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif cur.LastSHA != c.Base {",
+  "new": "\t\tif false {",
+  "why": "an import whose baseline moved under it is written anyway (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif !c.Force {\n\t\t\tres.Dup = true",
+  "new": "\t\tif true {\n\t\t\tres.Dup = true",
+  "why": "a commit taken again to make its content current is a duplicate (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if m.git.imported[c.SHA] && !c.Force {",
+  "new": "if m.git.imported[c.SHA] {",
+  "why": "a commit taken again to make its content current is a duplicate (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "again0, _ := p.store.CommitImported(sha)",
+  "new": "again0 := false",
+  "why": "a ref that came back to a commit imported before leaves older content current"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "before, _ := p.store.CommitImported(sha)",
+  "new": "before := false",
+  "why": "an administrator's re-import of a commit imported before leaves the content as it was"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\tif res.Moved {\n\t\treturn false, true\n\t}\n",
+  "new": "",
+  "why": "a moved baseline is taken for a written import"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "for try := 0; try < maxMoved; try++ {",
+  "new": "for try := 0; try < 1; try++ {",
+  "why": "a moved baseline is not decided again"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "cands = append(cands, candidate{dir: dir, name: path.Base(dir), broken: p + \": \" + broken})\n\t\t\tcontinue",
+  "new": "_ = broken\n\t\t\tcontinue",
+  "why": "a plan.md that cannot be read makes its folder vanish from the tree"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\t\tcands = append(cands, candidate{dir: dir, name: reCasePrefix.ReplaceAllString(path.Base(dir), \"\"), isCase: true, broken: p + \": \" + broken})\n",
+  "new": "",
+  "why": "a values.env that cannot be read makes its folder vanish from the tree"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif f.total+len(b) > importBudget {",
+  "new": "\tf.total += len(b)\n\tif f.total > importBudget {",
+  "why": "a file that does not fit the budget is counted and starves the ones after it"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "time.Now().After(f.deadline)",
+  "new": "false",
+  "why": "one import has no deadline"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if latest.SourceCard != \"\" || p.agreedNow(name, latest.N) {",
+  "new": "if p.agreedNow(name, latest.N) {",
+  "why": "a card is ordered again for a version that has one"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if !errors.As(err, &cfgErr) {",
+  "new": "if true || !errors.As(err, &cfgErr) {",
+  "why": "a problem of the settings is counted as a failed try"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if tries[key] >= maxCardTries {",
+  "new": "if false {",
+  "why": "the tries to order a card have no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "if len(p.confirmerLogins()) == 0 { // whoever",
+  "new": "if false { // whoever",
+  "why": "a card is ordered for a git source with no confirmers set"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "\tif len(p.confirmerLogins()) == 0 {\n\t\treturn true // no one may agree",
+  "new": "\tif false {\n\t\treturn true // no one may agree",
+  "why": "a press agrees a version from git with no confirmers set"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\tif p.hookRunning {\n\t\tp.hookMu.Unlock()\n\t\treturn\n\t}",
+  "new": "\tif false {\n\t\tp.hookMu.Unlock()\n\t\treturn\n\t}",
+  "why": "every push starts an import of its own"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if r := recover(); r != nil {\n\t\t\t\tp.logf(\"a background job",
+  "new": "if r := recover(); false && r != nil {\n\t\t\t\tp.logf(\"a background job",
+  "why": "a panic in a background job of the source is not caught"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "p.hookRunning, p.hookPending = false, \"\"\n\t\t\t\tp.hookMu.Unlock()\n\t\t\t\tpanic(r)",
+  "new": "p.hookMu.Unlock()\n\t\t\t\tpanic(r)",
+  "why": "a panic in an import leaves the queue stuck"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "its marks are refused until the owner decides",
+  "new": "a run under way is not touched",
+  "why": "the card says nothing true about the runs under way"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "what, run) // the post carries the run's link (links.go)",
+  "new": "what, run) + \" \" + runPage(run)",
+  "why": "a ping names the relative page of the run beside the link the post carries"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if now := p.now(); now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "if now := p.now(); false {",
+  "why": "a swallowed bot error is never logged"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if now := p.now(); now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "if now := p.now(); true {",
+  "why": "a swallowed bot error is logged every time, not once a minute"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "if id, err := p.botUserID(); err == nil {\n\t\tp.logInfo(",
+  "new": "if id, err := p.botUserID(); err != nil {\n\t\treturn err\n\t} else {\n\t\tp.logInfo(",
+  "why": "activation fails because of the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "return \"missing\", p.botErr",
+  "new": "return \"ok\", p.botErr",
+  "why": "health says ok while the bot is missing"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "now.Sub(p.botLoggedAt) > time.Minute {",
+  "why": "the rate limit of a swallowed bot error waits more than a minute (the 60 s line is lost)"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "now.Sub(p.botLoggedAt) >= time.Second {",
+  "why": "the rate limit of a swallowed bot error is a second, not a minute"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tp.botMu.Lock()\n\tdefer p.botMu.Unlock()\n\tif p.botID != \"\" {\n\t\treturn \"ok\", \"\"",
+  "new": "\tif _, err := p.botUserID(); err != nil {\n\t\t_ = err\n\t}\n\tp.botMu.Lock()\n\tdefer p.botMu.Unlock()\n\tif p.botID != \"\" {\n\t\treturn \"ok\", \"\"",
+  "why": "health makes the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if why != \"\" && p.isAdmin(userID(r)) {",
+  "new": "if why != \"\" {",
+  "why": "the bot error text goes to every account"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if why != \"\" && p.isAdmin(userID(r)) {",
+  "new": "if why != \"\" && !p.isAdmin(userID(r)) {",
+  "why": "the bot error text goes to everyone but an administrator"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "p.now().Sub(p.botTriedAt) < botRetryEvery",
+  "new": "false",
+  "why": "the tick tries the bot at every pass"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "p.now().Sub(p.botTriedAt) < botRetryEvery",
+  "new": "true",
+  "why": "the tick never retries the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tp.retryBot()\n",
+  "new": "",
+  "why": "the clock tick does not retry a missing bot"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "sort.SliceStable(all, func(i, j int) bool { return all[i].Phase == PhaseStood && all[j].Phase != PhaseStood })",
+  "new": "sort.SliceStable(all, func(i, j int) bool { return false })",
+  "why": "the memory page does not put a run that stands first"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "all = all[offset:]",
+  "new": "all = all[0:]",
+  "why": "the memory page ignores the offset"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if limit > 0 && len(all) > limit {",
+  "new": "if false && len(all) > limit {",
+  "why": "the memory page ignores the limit"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "all, err := m.Runs(playbook, 0)\n\tif err != nil {\n\t\treturn nil, 0, err",
+  "new": "all, err := m.Runs(\"\", 0)\n\tif err != nil {\n\t\treturn nil, 0, err",
+  "why": "the memory page counts the runs of every playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\tout[r.Playbook]++",
+  "new": "\t\tout[r.Playbook] = 1",
+  "why": "the memory counts say one run for each playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "ORDER BY (r.state = '\"+PhaseStood+\"') DESC, r.started_at DESC, r.id OFFSET",
+  "new": "ORDER BY r.started_at DESC, r.id OFFSET",
+  "why": "the SQL page does not put a run that stands first",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END",
+  "new": "OFFSET $3 LIMIT CASE WHEN $2 > 0 THEN $2 END",
+  "why": "the SQL page swaps the offset and the limit",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "r.id OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END\", playbook, offset, limit)",
+  "new": "r.id OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END\", playbook, 0, limit)",
+  "why": "the SQL page ignores the offset",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\"SELECT COUNT(*) FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1)\"",
+  "new": "\"SELECT COUNT(*) FROM aipb_run r WHERE ($1 = '' OR TRUE)\"",
+  "why": "the SQL total counts the runs of every playbook",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\t\tout[n] = c\n",
+  "new": "\t\tout[n] = 1\n",
+  "why": "the SQL counts say one run for each playbook",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(total))",
+  "new": "_ = total",
+  "why": "the page of all runs has no X-Total-Count"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(out)))",
+  "new": "_ = len(out)",
+  "why": "a page of a state filter has no X-Total-Count"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(out)))",
+  "new": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(all)))",
+  "why": "a state filter counts the runs before the filter"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "p.store.RunsPage(playbook, pg.offset, pg.limit)",
+  "new": "p.store.RunsPage(playbook, 0, 0)",
+  "why": "the page of all runs loads the events of every row"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "case pg.status == \"all\":",
+  "new": "case false:",
+  "why": "the page of all runs reads every run with its events"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tspec[\"ttl\"] = min(ttl, maxCardTTL)",
+  "new": "\tspec[\"ttl\"] = ttl",
+  "why": "a card is ordered with a life over a week"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tspec[\"ttl\"] = min(ttl, maxCardTTL)",
+  "new": "\t_ = ttl",
+  "why": "a card is ordered without a ttl (the edge closes it after 15 minutes)"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tif ttl <= 0 && o.Agreement {",
+  "new": "\tif false && o.Agreement {",
+  "why": "an order with no life of its own gets none"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tif err != nil || h < 1 || h > maxCardTTLHours {",
+  "new": "\tif err != nil || h < 1 {",
+  "why": "CardTTLHours over a week is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tif err != nil || h < 1 || h > maxCardTTLHours {",
+  "new": "\tif err != nil || h > maxCardTTLHours {",
+  "why": "CardTTLHours of zero or less is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tdefaultCardTTLHours = 2\n",
+  "new": "\tdefaultCardTTLHours = 24\n",
+  "why": "the agreement card lives a day by default"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "TTL: int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)})",
+  "new": "TTL: 0})",
+  "why": "the go card is ordered with the agreement card's life"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\tset, now := p.clockSettings().forPlan(rc.plan), p.now().Unix()",
+  "new": "\t\tset, now := p.clockSettings(), p.now().Unix()",
+  "why": "the lapse and the reminder of a run ignore its plan's Go within"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "const defaultGoWithin = 30 * time.Minute",
+  "new": "const defaultGoWithin = 24 * time.Hour",
+  "why": "the go card lives a day by default"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "\t\ts.GoWithin = plan.GoLife()",
+  "new": "\t\ts.GoWithin = s.GoWithin",
+  "why": "a plan's Go within is ignored"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "\tif half := s.GoWithin / 2; s.RemindEvery > half && half >= time.Second {",
+  "new": "\tif half := s.GoWithin / 2; false && s.RemindEvery > half && half >= time.Second {",
+  "why": "a reminder may come after the card's life"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "\tgoWithin = min(goWithin, maxCardTTL*time.Second)",
+  "new": "\tgoWithin = goWithin",
+  "why": "a GoWithin over a week is not cut"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\t\tif w := durationSecs(asString(s[\"within\"])); w > 0 {",
+  "new": "\t\t\tif w := durationSecs(asString(s[\"within\"])); false && w > 0 {",
+  "why": "a stood run's card ignores the step's own within"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\treturn int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)\n}",
+  "new": "\treturn int(p.clockSettings().GoWithin / time.Second)\n}",
+  "why": "a stood run's card ignores the plan's Go within"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "goal, life = plan.Goal, int(plan.AgreeLife()/time.Second)",
+  "new": "goal, life = plan.Goal, int(plan.AgreeLife()/time.Second)*0",
+  "why": "the agreement card ignores the plan's Agree within"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "\tif n < 60 || n > maxCardTTL {",
+  "new": "\tif n < 60 || n > 2*maxCardTTL {",
+  "why": "a life over a week is allowed"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "{\"Go within\", p.GoWithin}, {\"Agree within\", p.AgreeWithin}}",
+  "new": "{\"Go within\", p.GoWithin}}",
+  "why": "Agree within is not checked"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "m != nil && p.GoWithin == \"\" {",
+  "new": "m != nil {",
+  "why": "the last Go within line stands"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "m != nil && p.AgreeWithin == \"\" {",
+  "new": "m != nil {",
+  "why": "the last Agree within line stands"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "p.Night, p.GoWithin, p.AgreeWithin}",
+  "new": "p.Night}",
+  "why": "a value may change the life of a card"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "set: p.clockSettings().forPlan(plan), now:",
+  "new": "set: p.clockSettings(), now:",
+  "why": "the clocks of a run read the settings, not its plan's Go within"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "ttl = int(defaultGoWithin / time.Second)",
+  "new": "ttl = t.ttl",
+  "why": "a go card with no life of its own takes the agreement card's"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "\tif goWithin < time.Minute {",
+  "new": "\tif goWithin < time.Nanosecond {",
+  "why": "a GoWithin of half a second is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "lapse := ctx.Run.StartedAt + int64(env.set.GoWithin/time.Second)",
+  "new": "lapse := env.now + int64(env.set.GoWithin/time.Second)",
+  "why": "a run found without rows expires from the sweep, not from its request"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "remind := max(env.now, ctx.Run.StartedAt+int64(env.set.RemindEvery/time.Second))",
+  "new": "remind := env.now + int64(env.set.RemindEvery/time.Second)",
+  "why": "a run found without rows is reminded from the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "return lapse > 0 && due >= lapse-int64(s.GoWithin/time.Second)/10",
+  "new": "return lapse > 0 && due > lapse",
+  "why": "a reminder may fall in the last tenth of a card's life"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tif len(text) < 2 { // ASCII digits",
+  "new": "\ttext = asciiTrim(text)\n\tif len(text) < 2 { // ASCII digits",
+  "why": "a duration with a space around it is read"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t\tif digits[i] < '0' || digits[i] > '9' {",
+  "new": "\t\tif false {",
+  "why": "a duration with a sign or a letter in it is read"
  }
 ]

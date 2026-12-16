@@ -23,6 +23,9 @@ The shared mode (playbook-mattermost) reaches the Mattermost plugin through one 
       3 — refused before the network (the plugin id is not a line of ai-most's `<config>/api-plugins`, no role), 64 — usage.
   `api()` turns it into an `ApiResult`; an ai-most without the subcommand answers "unknown command 'api'" (kind "old").
 
+One gap ai-most has not closed (the chat server's public address, for the links in texts): `site_url()` asks the plugin on its health route
+(`GET /api/v1/health`, `site_url`, the server's own setting) through `api()`, once per process; no answer is "no link" (`plan_links`).
+
 What it says about roles (decided with ai-most, spec PR 159) — read-only, no temporary wakes from here:
 
   aimost inbox known <role>... --json   per role: inbox, in_registry, relaunch (with the install default), adapter,
@@ -65,10 +68,14 @@ def _note(key: str, line: str) -> None:
         state.log("playbook", line)
 
 
+_site: Dict[str, str] = {}  # `aimost` path -> the chat's site URL as the plugin told it (asked once per process)
+
+
 def reset_notes() -> None:
     """Forget the remarks made so far (a long-lived process, and tests)."""
     NOTES.clear()
     _noted.clear()
+    _site.clear()
 
 
 def note(key: str) -> str:
@@ -428,6 +435,22 @@ class ApiResult:
         body = self.json()
         msg = body.get("error") if isinstance(body, dict) else ""
         return "the server refused: %s" % ((msg if isinstance(msg, str) and msg else last) or "no reason given")
+
+
+def site_url(cfg: dict) -> str:
+    """The chat's site URL as the plugin tells it, "" when it does not (no `aimost`, no plugin, no answer, nothing set). A gap of ai-most:
+    it has no call that names its server's public address, so the tool asks the plugin, which reads it from the server's own setting
+    (the health route, `site_url`); asked once per process. The text is as the plugin gave it — `plan_links.base` judges whether it is
+    an address."""
+    exe = path(cfg)
+    if not exe:
+        return ""
+    if exe not in _site:
+        res = api(cfg, "GET", "/api/v1/health", timeout=5, grace=3)
+        data = res.json() if res.ok else None
+        got = data.get("site_url") if isinstance(data, dict) else None
+        _site[exe] = got if isinstance(got, str) else ""
+    return _site[exe]
 
 
 def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout: float = 20, grace: float = 10) -> ApiResult:

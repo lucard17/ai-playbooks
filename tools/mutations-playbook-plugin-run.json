@@ -481,8 +481,8 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "    if card[\"do\"] != do or (page and page not in card[\"why\"]):",
-  "new": "    if card[\"do\"] != do:",
+  "old": "\"Read the concept first: %s.\" % (page or \"the plugin's page\")",
+  "new": "\"Read the concept first: %s.\" % page",
   "why": "a page link that does not fit the card is dropped"
  },
  {
@@ -499,7 +499,7 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "    return [[plan.get(\"go\"), plan.get(\"lock\"), list(plan.get(\"approvers\") or []), plan.get(\"night\")],\n",
+  "old": "    return [[plan.get(\"go\"), plan.get(\"lock\"), list(plan.get(\"approvers\") or []), plan.get(\"night\"), plan.get(\"go_within\"), plan.get(\"agree_within\")],\n",
   "new": "    return [[],\n",
   "why": "a value changes a header of the run"
  },
@@ -553,8 +553,8 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "list(plan.get(\"approvers\") or []), plan.get(\"night\")]",
-  "new": "list(plan.get(\"approvers\") or []), None]",
+  "old": "list(plan.get(\"approvers\") or []), plan.get(\"night\"), plan.get(\"go_within\"), plan.get(\"agree_within\")]",
+  "new": "list(plan.get(\"approvers\") or []), None, plan.get(\"go_within\"), plan.get(\"agree_within\")]",
   "why": "a value may change whether a night go is allowed"
  },
  {
@@ -574,5 +574,53 @@
   "old": "state.now(), _begun(name, sha))",
   "new": "state.now(), None)",
   "why": "a local run reads the day of a time with no date from today, not from the day it began"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if m and not go_within:",
+  "new": "        if m:",
+  "why": "the last Go within line stands, not the first"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if m and not agree_within:",
+  "new": "        if m:",
+  "why": "the last Agree within line stands, not the first"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "not CARD_LIFE_MIN <= n <= CARD_LIFE_MAX",
+  "new": "not 0 <= n <= CARD_LIFE_MAX",
+  "why": "a card's life under a minute is allowed"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "not CARD_LIFE_MIN <= n <= CARD_LIFE_MAX",
+  "new": "not CARD_LIFE_MIN <= n <= 2 * CARD_LIFE_MAX",
+  "why": "a card's life over a week is allowed"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    for key, head in ((\"go_within\", \"Go within\"), (\"agree_within\", \"Agree within\")):\n        if key in plan:",
+  "new": "    for key, head in ((\"go_within\", \"Go within\"),):\n        if key in plan:",
+  "why": "Agree within is not checked"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "plan.get(\"night\"), plan.get(\"go_within\"), plan.get(\"agree_within\")]",
+  "new": "plan.get(\"night\")]",
+  "why": "a value may change the life of a card"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "DURATION.fullmatch(text or \"\")",
+  "new": "DURATION.match((text or \"\").strip())",
+  "why": "a duration with a space around it is read"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "DURATION = re.compile(r\"([0-9]+)([mhd])\")",
+  "new": "DURATION = re.compile(r\"([+-]?[0-9]+)([mhd])\")",
+  "why": "a duration with a sign is read"
  }
 ]

@@ -17,7 +17,7 @@ import subprocess
 import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_cards, plan_format, plan_md, plan_source, plan_store, state
+from . import bridge, plan_cards, plan_format, plan_links, plan_md, plan_source, plan_store, state
 from .lang import say
 
 MARKER = "shared.json"
@@ -267,7 +267,7 @@ def ask(cfg: dict, name: str) -> int:
     if not thread:
         return _fail("no thread for the card: the bridge did not make the plan's thread")
     path = plan_md.plan_file(name)
-    card, why = spec(name, state, plan_, (marker(name) or {}).get("page") or "", cfg, path)
+    card, why = spec(name, state, plan_, plan_links.of_playbook(cfg, name), cfg, path)
     if card is None:
         return _fail(why)
     to = approvers(state)
@@ -286,10 +286,10 @@ def ask(cfg: dict, name: str) -> int:
             if shown is None or shown.returncode != 0:
                 return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")
         plan_store.append(name, {"ev": "shown", "root": thread, "h": h})
-    t = plan_cards.card_timeout(cfg)
+    t = plan_cards.life(cfg, plan_, "agree")
     card_key = plan_cards.open_card(name, "agree", sha, _clock.now() + t, to)  # ai-most closes the card at t
     try:
-        p = bridge.confirm_card(cfg, json.dumps(card, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=to)
+        p = bridge.confirm_card(cfg, json.dumps(plan_cards.with_ttl(card, t), ensure_ascii=False), thread, timeout=t, wait=t + 60, to=to)
     finally:
         plan_cards.close_card(name, card_key)
     if p is None:
@@ -301,7 +301,7 @@ def ask(cfg: dict, name: str) -> int:
     by = pressed.get("by") if isinstance(pressed, dict) else None
     if p.returncode in (0, 1) and isinstance(by, str) and by and by.lower() not in {a.lower() for a in to}:
         # ai-most lets any of its own confirmers press and then removes the buttons: the thread is told, nothing is agreed
-        bridge.post(cfg, say(cfg, "share.pressed_other", name, by, ", ".join(to), name), thread=thread)
+        bridge.post(cfg, plan_links.say(cfg, name, say(cfg, "share.pressed_other", name, by, ", ".join(to), name)), thread=thread)
         return _fail("not agreed (%s is not an approver: %s)" % (by, ", ".join(to)))
     if p.returncode != 0:
         return _fail("not agreed (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])

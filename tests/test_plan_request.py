@@ -47,7 +47,7 @@ class Request(Autorun):
         self.assertEqual((rc, err), (0, ""))
         self.assertIn("waiting for go", out)
         self.assertIn("run-0123456789ab", out)
-        (method, route, body), = self.server.calls
+        (method, route, body), = [c for c in self.server.calls if c[1] != "/api/v1/health"]  # the chat's site is asked for the link, once
         self.assertEqual((method, route), ("POST", "/api/v1/playbooks/%s/runs" % NAME))
         self.assertEqual(body, {"values": {"HOST": "host-a", "SERVICE": "api", "REASON": "health-check-red"}})
 
@@ -143,6 +143,7 @@ def pb_new(world, case):
 from test_plan import pb  # noqa: E402
 from test_plan_shared_agree import RECORD, Shared  # noqa: E402  (the shared playbook `app-to-b` with its thread, and the fake ai-most)
 
+HEALTH = "GET /plugins/ai-playbooks/api/v1/health"
 STANDING = "GET /plugins/ai-playbooks/api/v1/playbooks/app-to-b/standing"
 POST_STANDING = "POST /plugins/ai-playbooks/api/v1/playbooks/app-to-b/standing"
 DIGEST = "c" * 64
@@ -154,7 +155,8 @@ class AskStanding(Shared):
 
     def routes_for(self, view, post=None, **over):
         state, _, _ = self.server()
-        r = {STANDING: {"stdout": json.dumps(view)}, "GET /plugins/ai-playbooks/api/v1/playbooks/app-to-b/agreement": {"stdout": json.dumps(state)}}
+        r = {STANDING: {"stdout": json.dumps(view)}, HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": "https://chat.example.test"})},
+             "GET /plugins/ai-playbooks/api/v1/playbooks/app-to-b/agreement": {"stdout": json.dumps(state)}}
         if post is not None:
             r[POST_STANDING] = post
         return dict(api={"routes": r}, **over)
@@ -218,12 +220,14 @@ class AskStanding(Shared):
             self.assertIn("not given (" if rc else "not given:", err)  # a declined card is said as declined, a yes with no record as that
         self.assertEqual(self.posts(), [], "a press that is not a yes sends nothing to the plugin")
 
-    def test_a_page_link_that_cannot_fit_the_card_asks_nothing(self):
-        self.write(self.marker, json.dumps({"plugin": "ai-playbooks", "version": 1, "page": "/plug/ai-playbooks/" + "x" * 500}))
-        self.aimost(**self.routes_for(self.view(), {"stdout": "{}"}, confirm_stdout=self.pressed()))
-        rc, out, err = pb("autorun-ask", "app-to-b")
-        self.assertEqual((rc, self.asked(), self.posts()), (1, [], []))
-        self.assertIn("does not fit ai-most's limits", err)
+    def test_a_page_link_that_does_not_fit_the_card_is_dropped_and_the_card_goes_out(self):
+        conf = self.routes_for(self.view(), {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active"})}, confirm_stdout=self.pressed())
+        conf["api"]["routes"][HEALTH] = {"stdout": json.dumps({"site_url": "https://" + "x" * 500})}  # a link of over 200 characters is no link
+        self.aimost(**conf)
+        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
+        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+        self.assertIn("Read the concept first: the plugin's page.", spec["why"])
+        self.assertNotIn("/plug/", spec["why"])
 
     def test_a_plan_with_no_block_a_playbook_never_shared_and_a_silent_server_ask_nothing(self):
         self.aimost(**self.routes_for(self.view(has_block=False)))

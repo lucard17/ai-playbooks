@@ -1,0 +1,12 @@
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "url": "https://api.github.com/repos/acme/tools/compare/3a6f1c8e2b4d5f70918a2c3e4b5d6f708192a3b4...9fceb02d0ae598e95dc970b74767f19372d61724",
+  "status": "behind",
+  "ahead_by": 0,
+  "behind_by": 3,
+  "total_commits": 0,
+  "commits": [],
+  "files": []
+}

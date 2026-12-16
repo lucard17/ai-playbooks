@@ -46,6 +46,7 @@ func (p *Plugin) Tick() {
 	if p.store == nil || p.API == nil {
 		return
 	}
+	p.retryBot()
 	now := p.now().Unix()
 	if err := p.store.NoteTick(now); err != nil {
 		p.logf("the tick could not be noted: %v", err)
@@ -71,6 +72,9 @@ func (p *Plugin) Tick() {
 		p.fireRow(row, now)
 	}
 	p.sweepEvery(now)
+	if p.pollDue() { // the poll of the repository: it waits on the network, so it does not hold the tick
+		p.run(p.pollSource)
+	}
 	locks, err := p.store.QueuedLocks() // a queue that nothing else advances: the lock may have been freed with nobody to tell
 	if err == nil {
 		for _, l := range locks {
@@ -123,7 +127,7 @@ func (p *Plugin) deliver(run Run, n Notice, key int64, retry bool) error {
 	case "say":
 		return p.budgeted(run, n.Msg, key, retry)
 	case "dm":
-		return p.tellAll(&n, key)
+		return p.tellAll(run, &n, key)
 	case "stood":
 		if err := p.budgeted(run, n.Msg, key, retry); err != nil {
 			return err
@@ -140,7 +144,7 @@ func (p *Plugin) deliver(run Run, n Notice, key int64, retry bool) error {
 		if told { // the requester has it already, from the budget's fall-back
 			n.Sent = append(n.Sent, run.StartedBy)
 		}
-		return p.tellAll(&n, key)
+		return p.tellAll(run, &n, key)
 	case "gocard":
 		return p.orderGoErr(run.ID, "", !retry)
 	}
@@ -148,12 +152,12 @@ func (p *Plugin) deliver(run Run, n Notice, key int64, retry bool) error {
 }
 
 // tellAll sends the notice to each recipient that was not told yet and marks each on the row, so that a retry does not tell the same person twice.
-func (p *Plugin) tellAll(n *Notice, key int64) error {
+func (p *Plugin) tellAll(run Run, n *Notice, key int64) error {
 	for _, id := range n.To {
 		if isIn(id, n.Sent...) {
 			continue
 		}
-		if err := p.dm(id, n.Msg); err != nil {
+		if err := p.dm(id, p.withRun(run, n.Msg)); err != nil {
 			return err
 		}
 		n.Sent = append(n.Sent, id)
@@ -182,7 +186,7 @@ func (p *Plugin) lapseNow(runID, why string) {
 	if card != "" {
 		_ = p.orderer().Close(card)
 	}
-	p.deliverNow(got, &Notice{Way: "dm", To: []string{got.StartedBy}, Msg: fmt.Sprintf("Run %s of %s lapsed: %s. %s", got.ID, got.Playbook, why, runPage(got.ID))})
+	p.deliverNow(got, &Notice{Way: "dm", To: []string{got.StartedBy}, Msg: fmt.Sprintf("Run %s of %s lapsed: %s.", got.ID, got.Playbook, why)})
 }
 
 // reader is who reads what is sent to an account: a bot has no one to read it, so its owner does (a run asked for by a role's bot is read by the
@@ -234,8 +238,14 @@ func (p *Plugin) sweepRun(run Run) {
 			if ctx.Run.GoCard == "" {
 				return Transition{}, MarkDup{}
 			}
-			return Transition{Clocks: []Clock{{Kind: ClockGoRemind, Performer: ctx.Run.GoCard, N: 1, DueAt: env.now + int64(env.set.RemindEvery/time.Second)},
-				{Kind: ClockGoLapse, DueAt: env.now + int64(env.set.GoWithin/time.Second)}}}, nil
+			// the card's life counts from its order: a run found long after its request lapses at the next tick
+			lapse := ctx.Run.StartedAt + int64(env.set.GoWithin/time.Second)
+			remind := max(env.now, ctx.Run.StartedAt+int64(env.set.RemindEvery/time.Second))
+			clocks := []Clock{{Kind: ClockGoLapse, DueAt: lapse}}
+			if !env.set.lateForReminder(remind, lapse) {
+				clocks = append([]Clock{{Kind: ClockGoRemind, Performer: ctx.Run.GoCard, N: 1, DueAt: remind}}, clocks...)
+			}
+			return Transition{Clocks: clocks}, nil
 		}
 		r := env.recon(ctx.Run, ctx.Events, ctx.Clocks)
 		r.reconcile()
@@ -321,7 +331,7 @@ func (p *Plugin) budgetedTold(run Run, msg string, key int64, retry bool) (bool,
 		return false, nil
 	}
 	if p.agentTail(run) >= maxAgentPosts {
-		return true, p.dm(run.StartedBy, fmt.Sprintf("%s\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there. %s)", msg, run.ID, maxAgentPosts, runPage(run.ID)))
+		return true, p.dm(run.StartedBy, p.withRun(run, fmt.Sprintf("%s\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)", msg, run.ID, maxAgentPosts)))
 	}
 	return false, p.post(run, msg, key)
 }
@@ -352,7 +362,7 @@ func (p *Plugin) post(run Run, msg string, key int64) error {
 	if run.Channel == "" {
 		return errors.New("the run has no channel")
 	}
-	post := &model.Post{UserId: bot, ChannelId: run.Channel, RootId: run.Thread, Message: msg}
+	post := &model.Post{UserId: bot, ChannelId: run.Channel, RootId: run.Thread, Message: p.withRun(run, msg)}
 	if key != 0 {
 		post.AddProp(clockPostProp, strconv.FormatInt(key, 10))
 	}
@@ -413,17 +423,42 @@ func standTitled(rest, run, step, cause string) bool {
 	return title == "🛡 **Confirm: "+standDo(run, step, cause)+"**"
 }
 
-func standSpec(run Run, step, cause, line string) map[string]any {
+// whyWithLink is the text of a card's `why`: cut to the card's limit with room kept for the link, which is its last word and never cut.
+func whyWithLink(why, link string, label ...string) string {
+	if link == "" {
+		return clip(why, 300)
+	}
+	tail := strings.Join(append(label, link), " ")
+	if 300-len(tail)-1 < 20 { // no room for the words: the link is dropped, the card is not refused for it
+		return clip(why, 300)
+	}
+	return clip(why, 300-len(tail)-1) + " " + tail
+}
+
+func standSpec(run Run, step, cause, line, link string) map[string]any {
 	steps := []string{"Press ✅ to wait for the step once more, ❌ to stop the run.", "The plugin checks your press on the server."}
-	why := fmt.Sprintf("Run %s of %s stands at step %s: nobody answered. %s", run.ID, run.Playbook, step, runPage(run.ID))
+	why := fmt.Sprintf("Run %s of %s stands at step %s: nobody answered.", run.ID, run.Playbook, step)
 	keeps := "Nothing moves before the press; the run keeps its lock while it stands."
 	if cause == CauseWindow {
 		steps = []string{"Press ✅ to run the step now, outside its window; ❌ to stop the run.",
 			"For a new window ask for a new run (a window never moves under a running plan) and stop this one.", "The plugin checks your press on the server."}
-		why = fmt.Sprintf("Run %s of %s stands: the window of step %s passed. Run it now, set a new window (a new run) or stop it. %s", run.ID, run.Playbook, step, runPage(run.ID))
+		why = fmt.Sprintf("Run %s of %s stands: the window of step %s passed. Run it now, set a new window (a new run) or stop it.", run.ID, run.Playbook, step)
 	}
-	return map[string]any{"do": standDo(run.ID, step, cause), "why": clip(why, 300), "steps": steps, "keeps": keeps,
+	return map[string]any{"do": standDo(run.ID, step, cause), "why": whyWithLink(why, link), "steps": steps, "keeps": keeps,
 		"rollback": "A stopped run does not start again; ask for a new one.", "commands": []string{line}}
+}
+
+// standTTL is how long the card of a run that stands can be pressed: a step's card — the step's own within when it has one, else the life of
+// the go card (the plan's `Go within:`, else GoWithin).
+func (p *Plugin) standTTL(rc *runCtx, step string) int {
+	for _, s := range rc.plan.Steps {
+		if StepNum(s) == step {
+			if w := durationSecs(asString(s["within"])); w > 0 {
+				return int(min(w, maxCardTTL))
+			}
+		}
+	}
+	return int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)
 }
 
 // orderStand asks the approvers, on a card of the edge outside the budget of the thread, what a run that stands is to do.
@@ -438,14 +473,14 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 	}
 	to, bad := p.goAddressees(rc.version, rc.owner)
 	if bad != nil || len(to) == 0 {
-		return p.dm(run.StartedBy, fmt.Sprintf("Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.", run.ID, run.Playbook))
+		return p.dm(run.StartedBy, p.withRun(run, fmt.Sprintf("Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.", run.ID, run.Playbook)))
 	}
 	team := ""
 	if ch, appErr := p.API.GetChannel(run.Channel); appErr == nil && ch != nil {
 		team = ch.TeamId
 	}
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
-		Spec: standSpec(run, step, cause, standLine(run.ID, step, cause)), To: to, Mention: to})
+		Spec: standSpec(run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID)), To: to, Mention: to, TTL: p.standTTL(rc, step)})
 	if err != nil {
 		return err
 	}

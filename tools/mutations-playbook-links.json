@@ -1,0 +1,290 @@
+[
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "rest[0] == \"/\" or not _SITE.fullmatch(rest)",
+  "new": "not _SITE.fullmatch(rest)",
+  "why": "a site with no host (https:///x) is taken for a base"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "not _SITE.fullmatch(rest)",
+  "new": "not _SITE.match(rest)",
+  "why": "a site with a query, a fragment or a space is taken for a base"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "    return site.rstrip(\"/\")",
+  "new": "    return site",
+  "why": "the trailing slash of the base makes a double slash in the link"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "site[7:] if site.startswith(\"http://\") else \"\"",
+  "new": "site[7:] if site.startswith(\"http://\") else site",
+  "why": "a site with no http or https scheme is taken for a base (a relative link)"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "    if not s or s in (\".\", \"..\"):",
+  "new": "    if not s:",
+  "why": "a name of two dots climbs out of the page path"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "chr(b) if chr(b) in _UNRESERVED else \"%%%02X\" % b",
+  "new": "chr(b)",
+  "why": "a name or an id is put into the address unescaped"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "link = \"%s/plug/%s/%s\" % (b, PLUGIN, p) if b and p else \"\"",
+  "new": "link = \"%s/plug/%s/%s\" % (b, PLUGIN, p) if p else \"\"",
+  "why": "a playbook link with no known site is a relative one"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "link = \"%s/plug/%s/run/%s\" % (b, PLUGIN, p) if b and p else \"\"",
+  "new": "link = \"%s/plug/%s/run/%s\" % (b, PLUGIN, p) if p else \"\"",
+  "why": "a run link with no known site is a relative one"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "    if not link or link in text:\n        return text",
+  "new": "    if not link:\n        return text",
+  "why": "a link is put twice into a text that has it"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "    return text.rstrip(\"\\n\") + \"\\n\" + link",
+  "new": "    return text.rstrip(\"\\n\") + \" \" + link",
+  "why": "the link is not on a line of its own"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "plan_cards.say(spec[\"why\"], room) + \" \" + link)",
+  "new": "plan_cards.say(spec[\"why\"], 300) + \" \" + link)",
+  "why": "a long why is cut with no room kept for the link"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "if not link or room < 20:",
+  "new": "if room < 20:",
+  "why": "a card with no link ends its why with a space"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "return dict(spec, why=plan_cards.say(spec[\"why\"], room) + \" \" + link)",
+  "new": "return dict(spec, commands=list(spec.get(\"commands\") or []) + [link])",
+  "why": "the link goes into the command block of a card"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "    return playbook_link(site(cfg), name) if _shared(name) else \"\"",
+  "new": "    return playbook_link(site(cfg), name)",
+  "why": "a playbook that was never shared gets a link and the chat is asked"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "    return of_run(cfg, name) or of_playbook(cfg, name)",
+  "new": "    return of_playbook(cfg, name) or of_run(cfg, name)",
+  "why": "a text about a run links the playbook, not the run"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if exe not in _site:",
+  "new": "    if True:",
+  "why": "the chat is asked for its site at every link"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        _site[exe] = got if isinstance(got, str) else \"\"",
+  "new": "        _site[exe] = got",
+  "why": "an answer that is not a text is taken for the site"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        data = res.json() if res.ok else None",
+  "new": "        data = res.json()",
+  "why": "a failed answer is read as the site"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    L = lambda msg: plan_links.add(msg, link)",
+  "new": "    L = lambda msg: msg",
+  "why": "no notice carries the link"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "announce(cfg, once, \"actor\", n, s[\"who\"], L(msg))\n            go = [r",
+  "new": "announce(cfg, once, \"actor\", n, s[\"who\"], msg)\n            go = [r",
+  "why": "the notice of a ready step has no link"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "announce(cfg, once, \"go\", key, s[\"who\"], L(gmsg))",
+  "new": "announce(cfg, once, \"go\", key, s[\"who\"], gmsg)",
+  "why": "the notice of a given go has no link"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "to_person(cfg, L(msg + plan.origin(st, cfg)), st[\"agreed\"], root)",
+  "new": "to_person(cfg, msg + plan.origin(st, cfg), st[\"agreed\"], root)",
+  "why": "what the person is told has no link"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "to_actor(cfg, curator, L(\"[curator] playbook %s: step",
+  "new": "to_actor(cfg, curator, (\"[curator] playbook %s: step",
+  "why": "the line to the curator about a mark has no link"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    msg = plan_links.add(tr(cfg, \"n.taken\", name, plan_cards.name(s), plan_cards.spoken(s), now, why), plan_links.about(cfg, name))",
+  "new": "    msg = tr(cfg, \"n.taken\", name, plan_cards.name(s), plan_cards.spoken(s), now, why)",
+  "why": "the notice of a take over has no link"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "            msg = plan_links.add(tr(cfg, \"n.overdue\", name, plan_cards.name(s), plan_cards.spoken(s), s[\"who\"], s.get(\"within\") or tr(cfg, \"n.default_within\")),\n                                 plan_links.about(cfg, name))",
+  "new": "            msg = tr(cfg, \"n.overdue\", name, plan_cards.name(s), plan_cards.spoken(s), s[\"who\"], s.get(\"within\") or tr(cfg, \"n.default_within\"))",
+  "why": "the notice of an overdue step has no link"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "bridge.post(cfg, plan_links.add(_text(cfg, name, key, c, plan, now), link), thread=root)",
+  "new": "bridge.post(cfg, _text(cfg, name, key, c, plan, now), thread=root)",
+  "why": "a reminder has no link"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    link = plan_links.about(config.load(), name)\n    if link:\n        print(\"link: \" + link)\n    print(\"Goal: \" + plan[\"goal\"])",
+  "new": "    print(\"Goal: \" + plan[\"goal\"])",
+  "why": "show has no link line"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    link = plan_links.about(cfg, name)\n    if link:\n        print(\"link: \" + link)\n    return 0",
+  "new": "    return 0",
+  "why": "start prints no link"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\"), problems",
+  "new": "    spec = plan_cards.fit(spec, cfg)\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\"), problems",
+  "why": "the card of a person step has no link"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "plan_links.of_playbook(cfg, name))",
+  "new": "(marker(name) or {}).get(\"page\") or \"\")",
+  "why": "the agreement card names the relative page the marker holds"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    page = plan_links.of_playbook(cfg, name)",
+  "new": "    page = (plan_share.marker(name) or {}).get(\"page\") or \"\"",
+  "why": "the standing card names the relative page the marker holds"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "(\" — \" + link) if link else \"\"))",
+  "new": "(\" — \" + answer[\"page\"]) if answer.get(\"page\") else \"\"))",
+  "why": "the request line names the relative page of the answer"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "        if link:\n            out[\"link\"] = link",
+  "new": "        out[\"link\"] = link",
+  "why": "the JSON answer has an empty link"
+ },
+ {
+  "file": "src/aipb/form.py",
+  "old": "        elif LINK_LINE.match(line):\n            flush()",
+  "new": "        elif False:\n            flush()",
+  "why": "a link on the last line of a reflowed post joins the paragraph before it"
+ },
+ {
+  "file": "src/aipb/form.py",
+  "old": "or x.lstrip().startswith(\">\") or LINK_LINE.match(x):",
+  "new": "or x.lstrip().startswith(\">\"):",
+  "why": "a link on the last line of a long flat post becomes a list item"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "rest[0] == \"/\" or not _SITE.fullmatch(rest)",
+  "new": "rest[0] == \"/\"",
+  "why": "a site with a user name or a mark a card clears out is a base of links"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "    link = \"%s/plug/%s/%s\" % (b, PLUGIN, p) if b and p else \"\"\n    return link if len(link) <= MAX_LINK else \"\"",
+  "new": "    link = \"%s/plug/%s/%s\" % (b, PLUGIN, p) if b and p else \"\"\n    return link",
+  "why": "a playbook link too long for a card is kept"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "    link = \"%s/plug/%s/run/%s\" % (b, PLUGIN, p) if b and p else \"\"\n    return link if len(link) <= MAX_LINK else \"\"",
+  "new": "    link = \"%s/plug/%s/run/%s\" % (b, PLUGIN, p) if b and p else \"\"\n    return link",
+  "why": "a run link too long for a card is kept"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "if not link or room < 20:",
+  "new": "if not link or room < 0:",
+  "why": "a link that leaves no room for the words is put in and the text is cut to nothing"
+ },
+ {
+  "file": "src/aipb/plan_links.py",
+  "old": "if _shared(name) and plan_runs.known_to_plugin(name) else None",
+  "new": "if _shared(name) else None",
+  "why": "a run the plugin does not have is linked"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "return st.get(\"authority\") == \"plugin\" or _int(st.get(\"acked\"), 0) > 0",
+  "new": "return True",
+  "why": "every run is taken to be the plugin's"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "return st.get(\"authority\") == \"plugin\" or _int(st.get(\"acked\"), 0) > 0",
+  "new": "return st.get(\"authority\") == \"plugin\"",
+  "why": "a run the plugin took lines of is not its"
+ },
+ {
+  "file": "src/aipb/plan_runs.py",
+  "old": "plan_handover.to_actor(cfg, curator, plan_links.say(cfg, name, \"[curator] \" + msg))",
+  "new": "plan_handover.to_actor(cfg, curator, \"[curator] \" + msg)",
+  "why": "the curator is told of a late refusal with no link"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand))), thread=root)",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand)), thread=root)",
+  "why": "the note of a wrong press on a go card has no link"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.pressed_no\", name, who_pressed, name)), thread=root)",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.pressed_no\", name, who_pressed, name), thread=root)",
+  "why": "the note of a no of someone who may not agree has no link"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.pressed_err\", name, by or tr(cfg, \"ask.someone\"), err)), thread=root)",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.pressed_err\", name, by or tr(cfg, \"ask.someone\"), err), thread=root)",
+  "why": "the note of a yes of someone who may not agree has no link"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, s[\"who\"], s[\"who\"])), thread=root)",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, s[\"who\"], s[\"who\"]), thread=root)",
+  "why": "the note of a wrong press on a step card has no link"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, say(cfg, \"share.pressed_other\", name, by, \", \".join(to), name)), thread=thread)",
+  "new": "bridge.post(cfg, say(cfg, \"share.pressed_other\", name, by, \", \".join(to), name), thread=thread)",
+  "why": "the note of a press of a non-approver on the agreement card has no link"
+ }
+]
