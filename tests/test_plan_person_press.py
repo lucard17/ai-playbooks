@@ -61,7 +61,7 @@ class PersonPress(PlanWorld):
         ps.append("lone", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("lone", PERSON_IF)})
         self.as_("builder")
         pb("start", "lone", "0100-pre"); pb("done", "lone", "0100-pre", "--proof", "ls 0")
-        self.aimost(1)  # the thread cannot be posted
+        self.aimost(1, post_rc=1)  # the thread cannot be posted
         rc, _, err = pb("ask", "lone", "0200-carried")
         self.assertEqual(rc, 1)
         self.assertIn("cannot ask: no chat thread for the playbook", err)

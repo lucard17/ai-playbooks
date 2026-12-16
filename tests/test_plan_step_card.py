@@ -157,7 +157,7 @@ class StepCard(Base):
         path, plan_file = os.path.join(self.tmp, "aimost-edit"), ps.path("delivery", "plan.md")
         agree = ('{"ev": "approve", "by": "alice", "via": "terminal", "sha": "@SHA@"}')
         with open(path, "w") as f:  # while the person is asked the plan is edited and agreed again; then the press comes
-            f.write('#!/bin/sh\n[ "$1" = confirm ] || exit 2\ncat > /dev/null\n'
+            f.write('#!/bin/sh\n[ "$1" = confirm ] || exit 0\ncat > /dev/null\n'
                     'printf "\\nA new line.\\n" >> "%s"\nPYTHONPATH="%s" "%s" -c "import os,sys;from aipb import plan_store as s;'
                     's.append(\'delivery\',{\'ev\':\'approve\',\'by\':\'alice\',\'via\':\'terminal\',\'sha\':s.digest(\'delivery\',s.read(\'delivery\')[0])})"\n'
                     'echo \'{"id":"c1","by":"alice"}\'\nexit 0\n' % (plan_file, os.path.join(os.path.dirname(__file__), "..", "src"), sys.executable))

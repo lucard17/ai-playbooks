@@ -29,14 +29,18 @@ SECRET = "(secret)"
 
 # ── the permanent link ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"]
+# no replace ref (it makes the hash check pass for content the host does not hold), no program named by the repository's own config:
+# not a file monitor, not a hook, not a signature checker (`log.showSignature` + `gpg.program` runs on a commit with a signature)
+SAFE_GIT = ["--no-replace-objects", "-c", "core.useReplaceRefs=false", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+            "-c", "protocol.ext.allow=never", "-c", "log.showSignature=false", "-c", "gpg.program=false", "-c", "gpg.ssh.program=false",
+            "-c", "gpg.x509.program=false"]
 
 
 def _git_env() -> dict:
     """The environment of a git call on a checkout nobody vouched for: no GIT_* variable that redirects the repository, no system
     config, no locks, no prompt."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
     return env
 
 
@@ -70,6 +74,8 @@ def web_base(remote: str) -> Tuple[str, str]:
         if not m or re.fullmatch(r"[A-Za-z]", m.group("host")):  # `C:\dir` is a drive
             return "", ""
         host, path = m.group("host"), m.group("path")
+        if "@" in path or ":" in path:  # `user:TOKEN@host:owner/repo` is no scp form: a secret would reach the link
+            return "", ""
     path = re.sub(r"(?:\.git)?/*$", "", path.strip("/"))
     if not host or len([x for x in path.split("/") if x]) < 2 or any(x in ("", ".", "..") for x in path.split("/")):
         return "", ""
@@ -127,7 +133,7 @@ def web_link_sha(cfg: dict, path: str, beside: Tuple[str, ...] = ()) -> Tuple[st
     if not where:
         return "", ""
     top, rel = where
-    sha = _git(top, "log", "-1", "--format=%H", "--", rel)
+    sha = _git(top, "log", "-1", "--no-show-signature", "--format=%H", "--", rel)
     if not sha or not re.fullmatch(r"[0-9a-f]{40}", sha) or not _same_as(top, sha, rel, data):
         return "", ""
     for other in beside:
@@ -181,11 +187,12 @@ ZWSP = "\u200b"  # after an at-sign: a word of the plan never notifies anybody
 
 def escape(text: str) -> str:
     """`text` for a markdown line, its words as written: the marks that markdown would read as formatting get a backslash, a code
-    span (back-ticks) stays as it is."""
+    span (back-ticks) stays as it is — unless it holds a back-tick itself (the server may close such a span early and leave what
+    follows live), then it is escaped like the rest; an at-sign inside a span gets its zero-width space too."""
     out, at = [], 0
     for m in _CODE.finditer(text):
         out.append(plain(text[at:m.start()]))
-        out.append(m.group(0))
+        out.append(plain(m.group(0)) if "`" in m.group(2) else m.group(1) + m.group(2).replace("@", "@" + ZWSP) + m.group(1))
         at = m.end()
     out.append(plain(text[at:]))
     return "".join(out)
@@ -197,11 +204,11 @@ def plain(text: str) -> str:
 
 
 def _code(text: str) -> str:
-    """`text` in an inline code span whose back-ticks are longer than any run inside."""
-    run = max([len(m) for m in re.findall(r"`+", text)] or [0])
-    tick = "`" * (run + 1)
-    return "%s%s%s%s%s" % (tick, " " if text.startswith("`") or text.endswith("`") else "", text,
-                           " " if text.startswith("`") or text.endswith("`") else "", tick)
+    """`text` in an inline code span; a text that holds a back-tick is no code span but an escaped text (the server's rule for a span
+    that holds back-ticks is not ours to trust), and an at-sign in a span has its zero-width space (ai-most scans code for handles)."""
+    if "`" in text:
+        return plain(text)
+    return "`%s`" % text.replace("@", "@" + ZWSP)
 
 
 def _cut_line(text: str, limit: int) -> str:
@@ -209,15 +216,21 @@ def _cut_line(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
+def _fence_line(x: str) -> bool:
+    """A line that starts a fence (back-ticks or tildes): it would end a fenced block for ai-most or the chat."""
+    return x.lstrip().startswith(("```", "~~~"))
+
+
 def _field(label: str, value: str) -> List[str]:
-    """A field of a step: one line, escaped; a value of several lines goes in a fenced block, as written. A block with a line that itself
-    starts a fence (three back-ticks) cannot be fenced — ai-most and the chat would read that line as the end of the block — so it
-    goes as a quote with every mark escaped."""
+    """A field of a step: one line, escaped; a value of several lines goes in a fenced block, as written (an at-sign gets its
+    zero-width space even there: ai-most scans the whole message for handles). A block with a line that itself starts a fence
+    cannot be fenced, so it goes as a quote with every mark escaped."""
     value = str(value).replace("\r\n", "\n").replace("\r", "\n")
     if "\n" in value.strip():
         lines = value.strip("\n").split("\n")
-        if any(x.lstrip().startswith("```") for x in lines):
+        if any(_fence_line(x) for x in lines):
             return ["- **%s:**" % label] + ["  > " + plain(x) if x.strip() else "  >" for x in lines]
+        lines = [x.replace("@", "@" + ZWSP) for x in lines]
         return ["- **%s:**" % label] + ["  " + x for x in plan_cards.fenced("\n".join(lines)).split("\n")]  # nested in the item
     return ["- **%s:** %s" % (label, escape(" ".join(value.split())))]
 
@@ -227,14 +240,39 @@ def _else(n: dict) -> str:
                                 "(%s)" % n["text"] if n.get("text") else "") if x)
 
 
-def step_block(cfg: dict, s: dict) -> List[str]:
-    """One step as markdown lines: its name and who, then what it says and requires, does, ends with, and does if it fails."""
+def branches_of(plan: dict) -> Dict[str, Dict[str, List[str]]]:
+    """{if id: {"then": [step ids], "otherwise": [step ids]}} of a block plan."""
+    out: Dict[str, Dict[str, List[str]]] = {}
+    for s in plan.get("steps") or []:
+        b = s.get("branch")
+        if b:
+            out.setdefault(str(b[0]), {"then": [], "otherwise": []})[b[1]].append(str(s["num"]))
+    return out
+
+
+def step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str]:
+    """One step as markdown lines: its name and who, then what it says and requires, does, ends with, and does if it fails — and
+    what changes when it runs: the branch it belongs to, that it is a recovery, its window, that nothing may be rolled back after it."""
     out = ["**%s %s — %s**" % (tr(cfg, "md.step"), plan_cards.name(s), escape(str(s["who"])))]
     say = plan_cards.say_of(s)
     if say:
         out.append("- **%s:** %s" % (tr(cfg, "md.what"), escape(say)))
+    if s.get("kind") == "recovery":
+        out.append("- **%s**" % tr(cfg, "md.recovery"))
+    b = s.get("branch")
+    if b:
+        out.append("- **%s:** %s" % (tr(cfg, "md.branch"), tr(cfg, "md.then" if b[1] == "then" else "md.otherwise", _code(str(b[0])))))
+    if str(s["num"]) in [str(x) for x in (plan or {}).get("noreturn") or []]:
+        out.append("- **%s**" % tr(cfg, "md.noreturn"))
+    for key, label in (("not_before", "md.not_before"), ("not_after", "md.not_after")):
+        if s.get(key):
+            out += _field(tr(cfg, label), s[key])
     if s.get("kind") == "if":
         out += _field(tr(cfg, "md.condition"), s.get("done") or "")
+        arms = branches_of(plan or {}).get(str(s["num"]))
+        if arms:
+            for arm, label in (("then", "md.if_yes"), ("otherwise", "md.if_no")):
+                out.append("- **%s:** %s" % (tr(cfg, label), ", ".join(_code(x) for x in arms[arm]) or tr(cfg, "md.nothing")))
         return out
     for label, v in ((tr(cfg, "md.require"), s.get("require")), (tr(cfg, "md.do"), s.get("do"))):
         if v:
@@ -302,14 +340,39 @@ def values_block(cfg: dict, name: str, mask: Callable[[str], str] = lambda t: t)
     return ["**%s**" % tr(cfg, "md.values")] + rows
 
 
+def _fit_title(title: str, room: int) -> Tuple[str, bool]:
+    """(the title escaped and at most `room` characters long, whether it was cut): the cut is made on the raw words and the escape
+    after it, so no escape or zero-width pair is ever cut in two."""
+    n = len(title)
+    while True:
+        cut = title if n >= len(title) else title[:max(n - 1, 0)].rstrip() + "…"
+        e = escape(cut)
+        if len(e) <= room or n <= 1:
+            return e, n < len(title)
+        n = max(1, n - max(1, len(e) - room))
+
+
 def head(cfg: dict, name: str, plan: dict) -> List[str]:
     title = " ".join(str(plan.get("title") or "").split())
     first = "**%s %s — %%s**" % (tr(cfg, "md.playbook"), _code(name))
-    room = form.FIRST_MAX - 20 - len(first % "")
-    out = [first % escape(_cut_line(title, max(20, room)))]
+    room = max(20, form.FIRST_MAX - 20 - len(first % ""))
+    shown, cut = _fit_title(title, room)
+    out = [first % shown]
+    if cut:  # the whole title is somewhere in the post
+        out += ["", "**%s:** %s" % (tr(cfg, "md.title"), escape(title))]
     goal = " ".join(str(plan.get("goal") or "").split())
     if goal:
         out += ["", "**%s:** %s" % (tr(cfg, "md.goal"), escape(goal))]
+    rules = []
+    if plan.get("approvers"):
+        rules.append("**%s:** %s" % (tr(cfg, "md.approvers"), ", ".join(_code(str(x)) for x in plan["approvers"])))
+    if plan.get("modes"):
+        rules.append("**%s:** %s" % (tr(cfg, "md.modes"), ", ".join(_code("%s=%s" % kv) for kv in plan["modes"].items())))
+    for key in ("go", "lock", "night"):
+        if plan.get(key):
+            rules.append("**%s:** %s" % (tr(cfg, "md.plan_" + key), _code(str(plan[key]))))
+    if rules:
+        out += [""] + ["- " + x for x in rules]
     return out
 
 
@@ -320,29 +383,94 @@ def units(cfg: dict, name: str, plan: dict, mask: Callable[[str], str] = lambda 
     vals = values_block(cfg, name, mask)
     if vals:
         out.append(vals)
-    out += [step_block(cfg, s) for s in plan["steps"]]
+    out += [step_block(cfg, s, plan) for s in plan["steps"]]
     return out
 
 
+class PostError(Exception):
+    """The playbook cannot be shown whole in the chat: nothing may be asked."""
+
+
+def _chunks_of(line: str, size: int, fenced: bool) -> List[str]:
+    """A line longer than a post, as lines of at most `size` characters broken at spaces (a word longer than that, anywhere); every
+    piece keeps the indent of the line, and no piece outside a fence starts like a list item."""
+    indent = line[:len(line) - len(line.lstrip(" "))]
+    size = max(size - len(indent), 20)
+    out, cur = [], ""
+    word = size if fenced else min(size, 190)  # outside a fence a line over 350 (a first line over 200) is refused by ai-most: a longer word is broken
+    for w in line.strip(" ").split(" "):
+        while len(w) > word:
+            if cur:
+                out.append(cur)
+                cur = ""
+            out.append(w[:word])
+            w = w[word:]
+        if cur and len(cur) + 1 + len(w) > size:
+            out.append(cur)
+            cur = w
+        else:
+            cur = cur + " " + w if cur else w
+    out.append(cur)
+    res = []
+    for i, x in enumerate(out):
+        if i and not fenced and re.match(r"(?:[-+*>#]|\d+[.)]|~~~|```)(?:\s|$)?", x):
+            x = "\\" + x
+        res.append(indent + x)
+    return res
+
+
 def _split_block(block: str, limit: int) -> List[str]:
-    """A block longer than a post, cut at its lines; a fence that is open where a piece ends is closed there and opened again."""
+    """A block longer than a post, cut at its lines (a line longer than a post at its words); a fence that is open where a piece ends
+    is closed there and opened again."""
     out, cur, opener = [], [], ""
     for line in block.split("\n"):
-        if len("\n".join(cur + [line])) + 8 > limit and cur:
-            out.append("\n".join(cur + ([re.match(r"\s*`+", opener).group(0)] if opener else [])))
-            cur = [opener] if opener else []
-        cur.append(line)
+        for piece in [line] if len(line) + 8 <= limit else _chunks_of(line, limit - 8, bool(opener)):
+            if len("\n".join(cur + [piece])) + 8 > limit and cur:
+                out.append("\n".join(cur + ([re.match(r"\s*`+", opener).group(0)] if opener else [])))
+                cur = [opener] if opener else []
+            cur.append(piece)
         if line.lstrip().startswith("```"):
             opener = "" if opener else line
     return out + ["\n".join(cur)]
 
 
+def _squash(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text)
+
+
+def _required(plan: dict) -> List[str]:
+    """The words of the plan, in the order the post shows them: title, goal, then per step what it says, requires, does and ends with."""
+    out = [plan.get("title") or "", plan.get("goal") or ""]
+    for s in plan["steps"]:
+        out += [plan_cards.say_of(s), s.get("require") or "", s.get("do") or "", s.get("done") or "", (s.get("if_not") or {}).get("text") or ""]
+    return [_squash(str(x)) for x in out if _squash(str(x))]
+
+
+def check_whole(plan: dict, posts: List[str]) -> None:
+    """Raises PostError unless the posts hold every word of the plan in order and none is over the server's limit: text that was
+    cut would be text the person agrees to without having read."""
+    for i, p in enumerate(posts, 1):
+        if len(p) > form.POST_MAX:
+            raise PostError("post %d of the playbook is %d characters, over the limit of %d: nothing is asked, because it would be cut"
+                            % (i, len(p), form.POST_MAX))
+    have, at = _squash("\n".join(posts)), 0
+    for need in _required(plan):
+        found = have.find(need, at)
+        if found < 0:
+            raise PostError("the posts do not hold the plan whole (%.40s… is missing): nothing is asked, because the person must read "
+                            "everything they agree to" % need)
+        at = found + len(need)
+
+
 def text(cfg: dict, name: str, plan: dict, path: str = "") -> List[str]:
-    """The markdown posts of a playbook, in order — no step is ever left out: each post is in the form ai-most accepts, under LIMIT
-    characters, split at step boundaries; no secret value is in them; the permanent link (if there is one) is the last line of the last."""
+    """The markdown posts of a playbook, in order — no word is ever left out: each post is in the form ai-most accepts, under LIMIT
+    characters, split at step boundaries (a block longer than a post at its lines, a line longer than a post at its words); no secret
+    value is in them; the permanent link (if there is one) is the last line of the last. Raises PostError when the posts would not
+    hold the whole plan."""
     links = link_lines(cfg, path, beside(name)) if path else name_links(cfg, name)
     tail = "\n\n" + links[0] if links else ""
-    blocks = ["\n".join(u) for u in units(cfg, name, plan, masker(name))]
+    mask = masker(name)
+    blocks = ["\n".join(u) for u in units(cfg, name, plan, mask)]
     room = LIMIT - len(tail) - 2
     posts, cur = [], ""
     for b in blocks:
@@ -354,6 +482,7 @@ def text(cfg: dict, name: str, plan: dict, path: str = "") -> List[str]:
             cur = cur + "\n\n" + piece if cur else piece
     posts.append(cur)
     posts[-1] += tail
+    check_whole(masked(plan, mask), posts)
     return posts
 
 

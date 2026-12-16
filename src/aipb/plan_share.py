@@ -271,7 +271,11 @@ def ask(cfg: dict, name: str) -> int:
     if card is None:
         return _fail(why)
     to = approvers(state)
-    for part in plan_md.text(cfg, name, plan_, path):  # what the person reads before the card
+    try:
+        parts = plan_md.text(cfg, name, plan_, path)
+    except plan_md.PostError as e:
+        return _fail(str(e))
+    for part in parts:  # what the person reads before the card
         shown = bridge.post(cfg, part, thread=thread)
         if shown is None or shown.returncode != 0:
             return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")

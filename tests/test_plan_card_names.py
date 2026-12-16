@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 
 import ai_most_confirm_rules as rules
 import ai_most_post_rules as post_rules
@@ -137,6 +138,29 @@ class Cards(PlanWorld):
         self.assertEqual(card["do"].count("0300-ship"), 1)
         self.assertNotIn("\u2010", json.dumps(card, ensure_ascii=False))
         self.assertIn("mover go --now", self.sent().rsplit("confirm --spec", 1)[0])
+
+    def test_a_step_card_and_a_go_card_are_not_sent_when_their_post_did_not_reach_the_thread(self):
+        self.start_ready()
+        self.aimost(post_rc=1, confirm_json={"id": "c1", "by": "alice"})
+        rc, out, err = pb("ask", "cards", "0200-signoff")  # the card of a person's step
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("did not reach the thread", err)
+        self.assertNotIn("confirm --spec", self.sent())
+        self.card("ask", "cards", "0200-signoff")  # the post reaches the thread now: alice presses yes, the step is done
+        sent_before = self.sent().count("confirm --spec")
+        self.aimost(post_rc=1, confirm_json={"id": "c1", "by": "alice"})
+        rc, out, err = pb("start", "cards", "0300-ship")  # the go card of a Confirm step
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.sent().count("confirm --spec"), sent_before)
+        self.assertIn("did not reach the thread", err)
+
+    def test_the_posts_of_a_step_card_and_a_go_card_carry_no_secret_of_the_plan(self):
+        with mock.patch("aipb.plan_md.secrets_of", return_value=["mover go"]):  # the secret value of this plan is "mover go"
+            plan_ = cli.load("cards")[1]
+            s = next(x for x in plan_["steps"] if x["num"] == "0300-ship")
+            posts, spec, bad = cli.card_go(None, "cards", plan_, s, "0" * 40)
+        self.assertNotIn("mover go", "".join(t for t, _ in posts) + json.dumps(spec))
+        self.assertIn("(secret)", "".join(t for t, _ in posts))
 
     def test_a_table_plan_card_keeps_its_number_and_words(self):
         s = {"num": 4, "what": "ship it", "who": "alice", "done": "ok", "if_not": {}}
@@ -278,7 +302,7 @@ class Cards(PlanWorld):
         from aipb import config, plan
         s = {"num": "0100-x", "what": "0100-x: Run it", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "Run it",
              "require": "", "kind": "step"}
-        self.aimost(1)
+        self.aimost(1, post_rc=1)
         cfg = config.load()
         plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), ROOT)
         plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), ROOT)

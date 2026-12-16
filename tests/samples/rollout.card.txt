@@ -34,6 +34,7 @@
 
 **Step `0400-undo` — builder**
 - **What:** Put the previous release back on the stage
+- **A recovery: it runs only when a step fails into it**
 - **Do:**
   ```
   Put the previous release back with the same playbook.

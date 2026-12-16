@@ -9,10 +9,11 @@ import unittest
 from unittest import mock
 
 import ai_most_confirm_rules as rules
-from aipb import config, form, plan_md
+from aipb import config, form, plan_format, plan_md
 from aipb import plan_store as ps
 from helpers import Isolated
 from test_plan import PlanWorld, pb
+from test_plan_blocks import BLOCKS
 from test_plan_blocks_run import CONCEPT, VALUES
 from test_plan_shared_agree import RECORD, Shared
 
@@ -333,7 +334,8 @@ class Post(PostBase):
         self.assertRegex(post, r"`NEW` — `host-b`")
         self.assertRegex(post, r"`API_TOKEN` — \(secret\)")
         self.assertNotIn("tok-9f8e7d6c5b4a", post)  # not in the values, and not in the step that the value was put into
-        self.assertIn("(secret)", post.split("**Do:**", 1)[1].splitlines()[0] + post)
+        step = post.split("**Step `0100-preflight`", 1)[1].split("**Step `0200", 1)[0]  # the text of the step itself, not the values list
+        self.assertIn("**Do:** run `mover verify host-b` with the token (secret) and read", step)
         self.assertNotIn("tok-9f8e7d6c5b4a", json.dumps(spec))
         self.assertNotIn("tok-9f8e7d6c5b4a", self.sent())
 
@@ -545,11 +547,11 @@ class Hostile(PostBase):
         post, spec = self.md()
         self.assertNotRegex(post, "@(?!\u200b)(channel|alice|all|here)")
         self.assertIn("@\u200bchannel", post)
-        self.assertIn("`mover @code`", post)  # a code span is left as it is
+        self.assertIn("`mover @\u200bcode`", post)  # a code span is left as it is, with its zero-width space
         link = post.splitlines()[-1].split(" ")[-1]
         self.assertTrue(link.startswith("https://") and "\u200b" not in link)
         self.assertEqual(link, plan_md.web_link(config.load(), self.concept))
-        self.assertNotRegex(json.dumps(spec), "\u200b")
+        self.assertNotIn("\u200b", json.dumps(spec, ensure_ascii=False))  # decoded: json.dumps would write the escape, never the character
 
     def test_a_goal_that_holds_a_command_goes_as_written_into_the_thread_with_its_secret_masked(self):
         self.build(PLAN.replace("Goal: the app runs on ${NEW}", "Goal: run ${API_TOKEN} with --limit stage"),
@@ -557,6 +559,23 @@ class Hostile(PostBase):
         self.assertEqual(pb("ask", "move")[0], 0)
         self.assertIn("--limit stage", self.sent())  # the goal as written went into the thread
         self.assertNotIn("tok_9f", self.sent())
+
+    def test_the_posts_of_a_persons_step_and_of_a_go_carry_no_secret(self):
+        text = PLAN.replace("step 0100-preflight\n", "step 0100-preflight confirm\n")
+        text = text.replace("say:     looks at the dashboard", "say:     looks at ${API_TOKEN}").replace("say:     checks host ${NEW}", "say:     checks ${API_TOKEN}")
+        text = text.replace('  ensure   "ok" from alice that the error rate is flat', "  do       look at ${API_TOKEN} here\n  ensure   \"ok\" from alice that the error rate is flat")
+        self.build(text)
+        for n in ("0100-preflight", "0200-signoff"):  # the go card of a Confirm step, the card of a person's step
+            rc, out, err = pb("show", "move", "--card", n)
+            self.assertEqual(rc, 0, out + err)
+            self.assertNotIn("tok-9f8e7d6c5b4a", out, n)
+            self.assertIn("(secret)", out, n)
+
+    def test_a_value_with_back_ticks_and_a_mention_is_no_code_span_and_notifies_nobody(self):
+        self.build(PLAN.replace("with the token ${API_TOKEN}", "with the token ${API_TOKEN} on ${NEW}"), "NEW=x`@channel`y\nAPI_TOKEN=tok-9f8e7d6c5b4a\n")
+        post, _ = self.md()
+        self.assertNotRegex(post, "@(?!\u200b)channel")
+        self.assertIn("x\\`@\u200bchannel\\`y", post)
 
     def test_a_post_that_did_not_reach_the_thread_sends_no_card(self):
         self.build()
@@ -630,9 +649,81 @@ class GitSafety(Repo):
             self.assertNotEqual(self.link(), "")
         self.assertTrue(seen)
         for cmd, env in seen:
-            for flag in ("core.fsmonitor=false", "core.hooksPath=/dev/null", "protocol.ext.allow=never"):
+            for flag in ("core.fsmonitor=false", "core.hooksPath=/dev/null", "protocol.ext.allow=never", "--no-replace-objects"):
                 self.assertIn(flag, cmd)
             self.assertEqual((env.get("GIT_CONFIG_NOSYSTEM"), env.get("GIT_OPTIONAL_LOCKS")), ("1", "0"))
+
+    def signed(self, kind):
+        """Make the last commit of the plan one that carries a signature header of `kind` (the signature is no real one)."""
+        raw = git(self.repo, "cat-file", "commit", "HEAD").split("\n\n", 1)
+        head, msg = raw[0], raw[1]
+        sig = "gpgsig -----BEGIN %s-----\n \n abcdef\n -----END %s-----" % (kind, kind)
+        lines = head.split("\n")
+        i = max(n for n, l in enumerate(lines) if l.startswith("committer ")) + 1
+        body = "\n".join(lines[:i] + [sig] + lines[i:]) + "\n\n" + msg + "\n"
+        new = subprocess.run(["git", "-C", self.repo, "hash-object", "-t", "commit", "-w", "--stdin"], input=body, capture_output=True,
+                             text=True, check=True).stdout.strip()
+        git(self.repo, "update-ref", "HEAD", new)
+
+    def test_a_signed_commit_never_runs_the_signature_program_of_the_repository_config(self):
+        for kind, key, fmt in (("PGP SIGNATURE", "gpg.program", "openpgp"), ("SSH SIGNATURE", "gpg.ssh.program", "ssh"),
+                               ("SIGNED MESSAGE", "gpg.x509.program", "x509")):
+            self.make("https://git.example.org/team/workspace.git", sub="r%s" % key.replace(".", ""))
+            marker = os.path.join(self.tmp, "ran-%s" % key)
+            script = os.path.join(self.tmp, "sig-%s.sh" % key)
+            self.write(script, "#!/bin/sh\necho ran >> %s\n" % marker)
+            os.chmod(script, 0o755)
+            self.signed(kind)
+            git(self.repo, "config", "log.showSignature", "true")
+            git(self.repo, "config", key, script)
+            git(self.repo, "config", "gpg.format", fmt)
+            self.write(os.path.join(self.tmp, "signers"), "alice ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n")
+            git(self.repo, "config", "gpg.ssh.allowedSignersFile", os.path.join(self.tmp, "signers"))
+            git(self.repo, "log", "-1", "--format=%H")  # (git's own run: shows that this repository's config does start the program)
+            self.assertTrue(os.path.exists(marker), "the fixture does not make git run %s" % key)
+            os.unlink(marker)
+            self.assertNotEqual(self.link(), "")
+            self.assertFalse(os.path.exists(marker), "a signed commit made git run %s" % key)
+
+    def test_the_log_call_itself_refuses_to_show_a_signature(self):
+        self.make("https://git.example.org/team/workspace.git")
+        real, seen = subprocess.run, []
+
+        def spy(cmd, *a, **k):
+            seen.append(cmd)
+            return real(cmd, *a, **k)
+        with mock.patch("aipb.plan_md.subprocess.run", side_effect=spy):
+            self.link()
+        logs = [c for c in seen if "log" in c]
+        self.assertTrue(logs)
+        self.assertTrue(all("--no-show-signature" in c for c in logs))
+
+    def test_a_replace_ref_cannot_make_other_content_pass_the_hash_check(self):
+        self.make("https://git.example.org/team/workspace.git")
+        v1 = git(self.repo, "rev-parse", "HEAD")
+        self.write(self.plan, "# Plan: the version the host does not hold\n")
+        git(self.repo, "commit", "-q", "-am", "v2")
+        v2 = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "reset", "-q", "--hard", v1)
+        git(self.repo, "replace", v1, v2)  # reading v1 gives v2's tree: the file below would match a commit that is not v1
+        self.write(self.plan, "# Plan: the version the host does not hold\n")
+        self.assertEqual(self.link(), "")
+
+    def test_the_replace_refs_are_switched_off_in_the_flags_and_the_environment(self):
+        for flag in ("--no-replace-objects", "core.useReplaceRefs=false", "log.showSignature=false", "gpg.program=false",
+                     "gpg.ssh.program=false", "gpg.x509.program=false"):
+            self.assertIn(flag, plan_md.SAFE_GIT)
+        self.assertEqual(plan_md._git_env().get("GIT_NO_REPLACE_OBJECTS"), "1")
+        with mock.patch.dict(os.environ, {"GIT_NO_REPLACE_OBJECTS": "0", "GIT_REPLACE_REF_BASE": "refs/other/"}):
+            self.assertEqual(plan_md._git_env().get("GIT_NO_REPLACE_OBJECTS"), "1")
+            self.assertNotIn("GIT_REPLACE_REF_BASE", plan_md._git_env())
+
+    def test_a_remote_with_a_credential_in_an_scp_like_form_gives_no_link_and_no_secret(self):
+        for remote in ("user:TOKEN@host:owner/repo", "user:TOKEN@git.example.org:team/workspace.git", "git@git.example.org:team/work:space.git"):
+            self.assertEqual(plan_md.web_base(remote), ("", ""), remote)
+            self.make(remote, sub="r%d" % abs(hash(remote)))
+            self.assertEqual(self.link(), "", remote)
+        self.assertNotEqual(plan_md.web_base("git@git.example.org:team/workspace.git"), ("", ""))
 
     def test_a_file_git_was_told_not_to_see_changes_of_has_no_link(self):
         self.make("https://git.example.org/team/workspace.git")
@@ -667,6 +758,195 @@ class GitSafety(Repo):
         self.assertEqual(plan_md.web_link({}, self.plan, (os.path.join(self.repo, "gone.md"),)), "")
         self.write(os.path.join(self.repo, "new.md"), "untracked\n")
         self.assertEqual(plan_md.web_link({}, self.plan, (os.path.join(self.repo, "new.md"),)), "")
+
+
+def squash(t):
+    return re.sub(r"[\W_]+", "", t)
+
+
+def one_step_plan(**fields):
+    step = dict({"num": "0100-a", "who": "builder", "say": "does it", "done": "`mover verify` exits 0", "kind": "step",
+                 "if_not": {"kind": "stop", "n": 0, "text": ""}}, **fields)
+    return {"title": "t", "goal": "g", "steps": [step]}
+
+
+class Whole(unittest.TestCase):
+    """Text is never lost on its way into the chat: a line longer than a post is split, and a post that would lose words is refused."""
+
+    def posts(self, **fields):
+        posts = plan_md.text({}, "nosuch", one_step_plan(**fields))
+        for p in posts:
+            self.assertLessEqual(len(p), form.POST_MAX)
+            self.assertIsNone(form.problem(p), form.problem(p))
+            self.assertEqual(sum(1 for l in p.splitlines() if l.lstrip().startswith("```")) % 2, 0)  # no fence left open
+        return posts
+
+    def test_a_single_line_do_of_20000_characters_is_all_in_the_posts(self):
+        do = " ".join("w%d" % i for i in range(4000))
+        self.assertGreater(len(do), 20000)
+        posts = self.posts(do=do)
+        self.assertGreater(len(posts), 1)
+        self.assertIn(squash(do), squash("\n".join(posts)))
+
+    def test_a_long_line_inside_a_multi_line_do_is_split_and_the_fence_is_closed_and_opened_again(self):
+        do = "first\n" + " ".join("v%d" % i for i in range(3200)) + "\nlast"
+        self.assertGreater(len(do.splitlines()[1]), 16000)
+        posts = self.posts(do=do)
+        self.assertGreater(len(posts), 1)
+        self.assertIn(squash(do), squash("\n".join(posts)))
+        self.assertTrue(any(l.strip() == "```" for p in posts[1:] for l in p.splitlines()))
+
+    def test_a_line_of_2500_words_and_a_word_longer_than_a_post_are_kept(self):
+        line = " ".join("word%d" % i for i in range(2500))
+        self.assertIn(squash(line), squash("\n".join(self.posts(do=line))))
+        solid = "x" * 40000
+        self.assertIn(solid, squash("\n".join(self.posts(do=solid))))
+
+    def test_a_piece_of_a_long_line_outside_a_fence_never_starts_like_a_list_item_a_quote_or_a_heading(self):
+        pieces = plan_md._chunks_of(" ".join(["- item", "# head", "> quote", "1. one", "+ plus"] * 100), 120, False)
+        self.assertGreater(len(pieces), 3)
+        for x in pieces[1:]:
+            self.assertNotRegex(x, r"^(?:[-+*>#]|\d+[.)])(?:\s|$)", x)
+        fenced = plan_md._chunks_of(" ".join(["- item"] * 100), 120, True)
+        self.assertFalse(any("\\" in x for x in fenced))  # in a fence nothing is rewritten
+
+    def test_posts_that_would_lose_words_are_refused(self):
+        plan = one_step_plan(do="a long enough text " * 40)
+        with mock.patch("aipb.plan_md.form.conform", side_effect=lambda t: t[:60]):
+            with self.assertRaises(plan_md.PostError) as e:
+                plan_md.text({}, "nosuch", plan)
+        self.assertIn("nothing is asked", str(e.exception))
+
+    def test_a_post_over_the_servers_limit_is_refused(self):
+        with self.assertRaises(plan_md.PostError) as e:
+            plan_md.check_whole(one_step_plan(), ["t g does it mover verify exits 0 " + "x" * form.POST_MAX])
+
+
+class Refused(PostBase):
+    def test_the_card_is_not_sent_when_the_posts_would_lose_words(self):
+        self.build()
+        with mock.patch("aipb.plan_md.form.conform", side_effect=lambda t: t[:80]):
+            rc, out, err = pb("ask", "move")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("nothing is asked", err)
+        self.assertNotIn("confirm --spec", self.sent())
+        self.assertEqual(self.sent().count("post "), 0)
+        with mock.patch("aipb.plan_md.form.conform", side_effect=lambda t: t[:80]):
+            rc, out, err = pb("show", "move", "--card")
+        self.assertEqual(rc, 1)  # show says the same
+        self.assertIn("nothing is asked", out)
+
+    def test_a_long_single_line_do_goes_through_ask_whole(self):
+        do = " ".join("w%d" % i for i in range(4000))
+        self.build(PLAN.replace("do       run `mover verify ${NEW}` with the token ${API_TOKEN} and read the answer", "do       " + do).replace("${API_TOKEN}", "x"),
+                   VALS.replace("API_TOKEN=tok-9f8e7d6c5b4a\n", ""))
+        rc, out, err = pb("ask", "move")
+        self.assertEqual(rc, 0, out + err)
+        sent = self.sent()
+        self.assertIn("w3999", sent)
+        self.assertLess(sent.index("w3999"), sent.index("confirm --spec"))
+
+
+class Meaning(unittest.TestCase):
+    """What changes when a step runs is in the post: the person agrees to the exact plan."""
+
+    def post(self):
+        text = BLOCKS.replace("Curator: ops-curator", "Curator: ops-curator\nApprovers: alice\nActors: ops=chat\nGo: none\nLock: moving\nNight: go")
+        text = text.replace("  after:   0100-preflight, 0300-carry-opt\n  do       mover go", "  after:   0100-preflight, 0300-carry-opt\n  not-before: 03:00 UTC\n  not-after: 05:00 UTC\n  do       mover go")
+        plan, errors = plan_format.parse(text)
+        self.assertEqual(errors, [])
+        return "\n\n".join(plan_md.text({}, "nosuch", plan))
+
+    def step(self, post, num):
+        return post.split("**Step `%s`" % num, 1)[1].split("**Step `", 1)[0]
+
+    def test_the_two_branches_of_an_if_are_told_on_the_if_and_on_each_step(self):
+        post = self.post()
+        self.assertIn("**If yes:** `0300-carry-opt`", self.step(post, "0200-carried"))
+        self.assertIn("**If no:**", self.step(post, "0200-carried"))
+        self.assertIn("runs only if `0200-carried` is yes", self.step(post, "0300-carry-opt"))
+
+    def test_a_recovery_is_said_to_run_only_on_failure(self):
+        self.assertIn("A recovery: it runs only when a step fails into it", self.step(self.post(), "0800-switch-back"))
+        self.assertNotIn("A recovery", self.step(self.post(), "0100-preflight"))
+
+    def test_the_window_of_a_step_is_shown(self):
+        step = self.step(self.post(), "0400-switch")
+        self.assertIn("**Not before:** 03:00 UTC", step)
+        self.assertIn("**Not after:** 05:00 UTC", step)
+        self.assertNotIn("Not before", self.step(self.post(), "0100-preflight"))
+
+    def test_a_point_of_no_return_is_shown(self):
+        self.assertIn("No return", self.step(self.post(), "0600-accept"))
+        self.assertNotIn("No return", self.step(self.post(), "0100-preflight"))
+
+    def test_the_approvers_the_modes_and_the_rules_of_the_plan_are_shown(self):
+        post = self.post()
+        head = post.split("**Step `", 1)[0]
+        self.assertIn("**Approvers:** `alice`", head)
+        self.assertIn("`ops=chat`", head)
+        self.assertIn("**Lock:** `moving`", head)
+        self.assertIn("**Go:** `none`", head)
+        self.assertIn("**Night:** `go`", head)
+
+    def test_a_plan_without_them_shows_none(self):
+        post = "\n\n".join(plan_md.text({}, "nosuch", one_step_plan()))
+        for word in ("Approvers", "How the actors", "Lock", "Night", "Not before", "A recovery", "No return", "Branch"):
+            self.assertNotIn(word, post)
+
+
+class Titles(unittest.TestCase):
+    def test_a_title_whose_escape_doubles_it_still_makes_a_first_line_of_at_most_200_characters(self):
+        title = "a_" * 90 + "_end @all"
+        plan = one_step_plan()
+        plan["title"] = title
+        post = plan_md.text({}, "nosuch", plan)[0]
+        self.assertLessEqual(len(post.splitlines()[0]), 200)
+        self.assertIsNone(form.problem(post), form.problem(post))
+        self.assertIn(squash(title), squash(post))  # the whole title is in the post
+        self.assertNotRegex(post, r"\\(?:\u200b|$)")  # no escape cut from its mark
+        self.assertNotRegex(post, "@(?!\u200b)all")
+
+    def test_a_cut_title_never_ends_in_the_middle_of_a_pair(self):
+        for n in range(60, 140):
+            plan = one_step_plan()
+            plan["title"] = "x@" * n
+            first = plan_md.text({}, "nosuch", plan)[0].splitlines()[0]
+            self.assertLessEqual(len(first), 200, n)
+            self.assertNotRegex(first, "@$")
+
+
+class Mentions(unittest.TestCase):
+    def live(self, post):
+        return re.findall("@(?!\u200b)[A-Za-z]", post)
+
+    def test_a_tilde_fence_line_in_a_do_cannot_close_the_block_and_free_a_mention(self):
+        posts = plan_md.text({}, "nosuch", one_step_plan(do="first\n~~~\n@channel\nlast"))
+        post = "\n".join(posts)
+        self.assertEqual(self.live(post), [])
+        self.assertNotIn("```", post)  # not fenced: a quote with every mark escaped
+        self.assertIn("  > ", post)
+
+    def test_a_mention_in_a_fenced_do_has_its_zero_width_space(self):
+        post = "\n".join(plan_md.text({}, "nosuch", one_step_plan(do="ask @some-role\nthen @alice")))
+        self.assertIn("```", post)
+        self.assertEqual(self.live(post), [])
+        self.assertIn("@\u200bsome-role", post)
+
+    def test_a_code_span_with_an_at_sign_has_its_zero_width_space(self):
+        post = "\n".join(plan_md.text({}, "nosuch", one_step_plan(done="`ping @channel` is posted")))
+        self.assertEqual(self.live(post), [])
+        self.assertIn("`ping @\u200bchannel`", post)
+
+    def test_a_span_with_a_back_tick_inside_is_no_span(self):
+        for t in ("x`@channel`y", "``x`@channel`y``", "a ` @all ` b"):
+            self.assertEqual(self.live(plan_md.escape(t)), [], t)
+        self.assertIn("\\`", plan_md.escape("``x`@channel`y``"))  # a span that holds a back-tick is escaped, not kept
+
+    def test_a_code_helper_never_makes_a_span_of_a_text_with_a_back_tick(self):
+        self.assertEqual(plan_md._code("x`@channel`y"), plan_md.plain("x`@channel`y"))
+        self.assertEqual(plan_md._code("a@b"), "`a@\u200bb`")
+        self.assertEqual(plan_md._code("plain"), "`plain`")
 
 
 class SharedCard(Shared):
@@ -724,6 +1004,16 @@ class SharedCard(Shared):
         self.assertIn("did not reach the thread", err)
         self.assertNotIn("confirm --spec", self.sent())
         self.assertEqual(self.posts(), [])  # and nothing was agreed on the server
+
+    def test_a_post_that_would_lose_words_sends_no_shared_card(self):
+        self.commit()
+        state, digest, line = self.server()
+        self.aimost(**self.routes(state, confirm_stdout=self.pressed()))
+        with mock.patch("aipb.plan_md.form.conform", side_effect=lambda t: t[:80]):
+            rc, out, err = pb("ask", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("nothing is asked", err)
+        self.assertNotIn("confirm --spec", self.sent())
 
     def test_a_secret_in_the_goal_never_reaches_the_shared_card_or_post(self):
         self.commit()
