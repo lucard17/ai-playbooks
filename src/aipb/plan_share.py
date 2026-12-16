@@ -17,7 +17,7 @@ import subprocess
 import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_cards, plan_format, plan_source, plan_store, state
+from . import bridge, plan_cards, plan_format, plan_links, plan_source, plan_store, state
 from .lang import say
 
 MARKER = "shared.json"
@@ -262,7 +262,7 @@ def ask(cfg: dict, name: str) -> int:
     thread = plan_handover.ensure_thread(cfg, name)
     if not thread:
         return _fail("no thread for the card: the bridge did not make the plan's thread")
-    card, why = spec(name, state, plan_, (marker(name) or {}).get("page") or "")
+    card, why = spec(name, state, plan_, plan_links.of_playbook(cfg, name))
     if card is None:
         return _fail(why)
     to = approvers(state)

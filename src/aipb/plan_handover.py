@@ -11,7 +11,7 @@ import os
 import re
 import sys
 
-from . import bridge, plan, plan_cards, plan_format, plan_store, state
+from . import bridge, plan, plan_cards, plan_format, plan_links, plan_store, state
 from .lang import say as tr
 
 
@@ -54,7 +54,7 @@ def announce(cfg: dict, once, what: str, step, who: str, text: str) -> None:
 
 def taken(cfg: dict, name: str, plan_: dict, s: dict, previous: str, now: str, why: str) -> None:
     """After a take: the previous holder (only if its session is alive — never start a dead one) and the curator."""
-    msg = tr(cfg, "n.taken", name, plan_cards.name(s), plan_cards.spoken(s), now, why)
+    msg = plan_links.add(tr(cfg, "n.taken", name, plan_cards.name(s), plan_cards.spoken(s), now, why), plan_links.about(cfg, name))
     if previous and bridge.alive(cfg, previous):
         to_actor(cfg, previous, msg)
     cur = plan_.get("curator")
@@ -154,7 +154,9 @@ def notify(cfg: dict, name: str) -> list:
     root = thread_of(name)
     curator = p.get("curator") or ""
     out = []
-    person = lambda msg: (lambda: to_person(cfg, msg + plan.origin(st, cfg), st["agreed"], root))
+    link = plan_links.about(cfg, name)  # the playbook's page, or its run's: the last line of what is said about it
+    L = lambda msg: plan_links.add(msg, link)
+    person = lambda msg: (lambda: to_person(cfg, L(msg + plan.origin(st, cfg)), st["agreed"], root))
 
     def once(what, step, how_fn):
         if (what, step) in done_before:
@@ -174,7 +176,7 @@ def notify(cfg: dict, name: str) -> list:
                 once("person", n, person(msg))
             else:
                 msg = tr(cfg, "n.cond_actor", name, n, s["done"], name, n)
-                announce(cfg, once, "actor", n, s["who"], msg)
+                announce(cfg, once, "actor", n, s["who"], L(msg))
             continue
         if s["who"] in people:
             msg = tr(cfg, "n.step_person", name, plan_cards.name(s), plan_cards.spoken(s), s["done"], name, n)
@@ -183,18 +185,18 @@ def notify(cfg: dict, name: str) -> list:
             msg = tr(cfg, "n.step_actor", name, plan_cards.name(s), plan_cards.spoken(s), name, n, s["done"])
             if s.get("confirm") == "yes":
                 msg += tr(cfg, "n.confirm_suffix")
-            announce(cfg, once, "actor", n, s["who"], msg)
+            announce(cfg, once, "actor", n, s["who"], L(msg))
             go = [r for r in recs if r.get("ev") == "go" and r.get("step") == n and r.get("sha") == sha]
             if s.get("confirm") == "yes" and go and plan.go_given(name, n, sha):
                 key = "%s:%s" % (n, go[-1].get("ts") or go[-1].get("t"))
                 gmsg = tr(cfg, "n.go", name, plan_cards.name(s), plan_cards.spoken(s), name, n)
-                announce(cfg, once, "go", key, s["who"], gmsg)
+                announce(cfg, once, "go", key, s["who"], L(gmsg))
     for s in p["steps"]:
         n = s["num"]
         if s.get("kind") == "recovery" and st["marks"][n] == "done":  # rolled back by a recovery step
             msg = tr(cfg, "n.recovered", name, n, st["why"][n], name, name)
             if curator:
-                once("recovered", n, lambda: to_actor(cfg, curator, "[curator] " + msg))
+                once("recovered", n, lambda: to_actor(cfg, curator, L("[curator] " + msg)))
             else:
                 once("recovered", n, person(msg))
         if st["marks"][n] == "stop" and s["if_not"].get("kind") == "run" and \
@@ -202,25 +204,25 @@ def notify(cfg: dict, name: str) -> list:
             rec = s["if_not"]["run"]
             msg = tr(cfg, "n.stop_recovery", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], st["why"][n], rec)
             if curator:
-                once("stop", n, lambda: to_actor(cfg, curator, "[curator] " + msg))
+                once("stop", n, lambda: to_actor(cfg, curator, L("[curator] " + msg)))
             else:
                 once("stop", n, person(msg))
             continue
         if st["marks"][n] == "stop":
             msg = tr(cfg, "n.stop", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], st["why"][n], name, name)
             if curator:  # the curator looks into it and brings the person the options
-                once("stop", n, lambda: to_actor(cfg, curator, "[curator] " + msg + " Find the cause in the journal "
+                once("stop", n, lambda: to_actor(cfg, curator, L("[curator] " + msg + " Find the cause in the journal "
                                                  "(aipb playbook show %s) and bring the person the options with buttons."
-                                                 % name))
+                                                 % name)))
             else:
                 once("stop", n, person(msg))
     if curator:  # every mark of the agreed content
         for r in recs:
             if r.get("sha") == sha and r.get("ev") in ("start", "done", "fail", "rolled-back", "go", "decide"):
                 key = "%s:%s:%s" % (r["ev"], r.get("step"), r.get("ts") or r.get("t"))
-                once("mark", key, lambda r=r: to_actor(cfg, curator, "[curator] playbook %s: step %s %s by %s%s" % (
+                once("mark", key, lambda r=r: to_actor(cfg, curator, L("[curator] playbook %s: step %s %s by %s%s" % (
                     name, r.get("step"), r["ev"], r.get("by"), (": " + (r.get("proof") or r.get("why") or ""))
-                    if (r.get("proof") or r.get("why")) else "")))
+                    if (r.get("proof") or r.get("why")) else ""))))
     if st["status"] == "done":
         once("done", 0, person(tr(cfg, "n.done", name, p["goal"])))
     return out
@@ -237,8 +239,8 @@ def autorun_started(cfg: dict, name: str, caller: str, values: dict, std: dict) 
     root = ensure_thread(cfg, name)
     plan._after_mark(cfg, name)
     st = plan.load(name)[3]
-    text = _one_line(tr(cfg, "n.autorun", name, caller, ", ".join("%s=%s" % kv for kv in values.items()),
-                        std.get("by"), (std.get("digest") or "")[:8], name))
+    text = plan_links.add(_one_line(tr(cfg, "n.autorun", name, caller, ", ".join("%s=%s" % kv for kv in values.items()),
+                                       std.get("by"), (std.get("digest") or "")[:8], name)), plan_links.about(cfg, name))
     how = to_person(cfg, text, {"sid": std.get("sid")}, root)
     plan_store.append(name, {"ev": "notified", "what": "autorun", "step": 0, "sha": (st["agreed"] or {}).get("sha"), "how": how})
     return how
@@ -246,7 +248,7 @@ def autorun_started(cfg: dict, name: str, caller: str, values: dict, std: dict) 
 
 def autorun_draft_notice(cfg: dict, name: str, concept: str, caller: str, reason: str, std: dict, period: int) -> str:
     """One line per period for the drafts of a concept (not one per draft)."""
-    text = _one_line(tr(cfg, "n.draft", concept, name, caller, reason, period))
+    text = plan_links.add(_one_line(tr(cfg, "n.draft", concept, name, caller, reason, period)), plan_links.about(cfg, name))
     return to_person(cfg, text, {"sid": (std or {}).get("sid")}, "")
 
 
@@ -290,7 +292,7 @@ def changed_note(cfg: dict, name: str, text: str, st: dict, sha: str, root: str)
     if plan_cards.is_open(name, "agree", sha) or _announced(name) == sha:
         return []
     what = plan_cards.changes(name, text, st, cfg) or tr(cfg, "n.files_differ")
-    msg = _one_line(tr(cfg, "n.changed", name, what, st["agreed"].get("t"), name, name))
+    msg = plan_links.add(_one_line(tr(cfg, "n.changed", name, what, st["agreed"].get("t"), name, name)), plan_links.about(cfg, name))
     how = to_person(cfg, msg, st["agreed"], root)
     if not how:
         _told_once("%s plan changed: not delivered — will retry" % name, "%s|changed|%s" % (name, sha))
@@ -387,7 +389,8 @@ def watch(cfg: dict) -> list:
             key = "%s:%s" % (n, st["started"][n])
             if ("overdue", key) in seen:
                 continue
-            msg = tr(cfg, "n.overdue", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], s.get("within") or tr(cfg, "n.default_within"))
+            msg = plan_links.add(tr(cfg, "n.overdue", name, plan_cards.name(s), plan_cards.spoken(s), s["who"], s.get("within") or tr(cfg, "n.default_within")),
+                                 plan_links.about(cfg, name))
             if p.get("curator"):
                 how = to_actor(cfg, p["curator"], "[curator] " + msg)
             else:

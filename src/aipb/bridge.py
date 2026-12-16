@@ -65,10 +65,14 @@ def _note(key: str, line: str) -> None:
         state.log("playbook", line)
 
 
+_site: Dict[str, str] = {}  # `aimost` path -> the chat's site URL as the plugin told it (asked once per process)
+
+
 def reset_notes() -> None:
     """Forget the remarks made so far (a long-lived process, and tests)."""
     NOTES.clear()
     _noted.clear()
+    _site.clear()
 
 
 def note(key: str) -> str:
@@ -428,6 +432,22 @@ class ApiResult:
         body = self.json()
         msg = body.get("error") if isinstance(body, dict) else ""
         return "the server refused: %s" % ((msg if isinstance(msg, str) and msg else last) or "no reason given")
+
+
+def site_url(cfg: dict) -> str:
+    """The chat's site URL as the plugin tells it, "" when it does not (no `aimost`, no plugin, no answer, nothing set). A gap of ai-most:
+    it has no call that names its server's public address, so the tool asks the plugin, which reads it from the server's own setting
+    (the health route, `site_url`); asked once per process. The text is as the plugin gave it — `plan_links.base` judges whether it is
+    an address."""
+    exe = path(cfg)
+    if not exe:
+        return ""
+    if exe not in _site:
+        res = api(cfg, "GET", "/api/v1/health", timeout=5, grace=3)
+        data = res.json() if res.ok else None
+        got = data.get("site_url") if isinstance(data, dict) else None
+        _site[exe] = got if isinstance(got, str) else ""
+    return _site[exe]
 
 
 def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout: float = 20, grace: float = 10) -> ApiResult:

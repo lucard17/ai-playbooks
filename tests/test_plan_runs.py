@@ -2,6 +2,7 @@
 stays the authority, and a plugin that is not there never changes what a local command does."""
 
 import json
+import re
 import os
 import time
 from unittest import mock
@@ -719,6 +720,7 @@ class LocalCommandsAreUnchanged(Shared):
         self.as_("builder")
         os.environ["AIPB_NOW"] = str(time.time() + 100)  # past the back-off of the setup's own failed line
         rc, out, err = pb("start", "app-to-b", "0100-preflight")
+        out = re.sub(r"/run/[0-9a-f]{16}", "/run/<id>", out)  # the link of the start names the run, which each attempt makes anew
         journal = [{k: v for k, v in r.items() if k not in ("t", "ts")} for r in ps.journal("app-to-b")]
         return rc, out, err, journal
 

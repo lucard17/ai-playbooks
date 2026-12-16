@@ -28,7 +28,7 @@ import types
 import uuid
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_store, state
+from . import bridge, plan_links, plan_store, state
 from .lang import say as tr
 
 DAY = 86400
@@ -361,6 +361,7 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
     unanswered for the interval. Returns [("reminder", key, "aimost")]."""
     out: List[Tuple[str, str, str]] = []
     now, interval = state.now(), remind_after(cfg)
+    link = plan_links.about(cfg, name)
     with _locked(name):
         data = _read(name)
         reconcile(data)
@@ -373,7 +374,7 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
                 continue
             if now - max(float(c.get("asked") or 0), float(c.get("reminded") or 0)) < interval or not root:
                 continue
-            p = bridge.post(cfg, _text(cfg, name, key, c, plan, now), thread=root)
+            p = bridge.post(cfg, plan_links.add(_text(cfg, name, key, c, plan, now), link), thread=root)
             if p is not None and p.returncode == 0:  # a failed post is not recorded: the next pass tries again
                 c["reminded"] = now
                 out.append(("reminder", base(key), "aimost"))
