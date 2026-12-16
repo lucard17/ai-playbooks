@@ -275,10 +275,17 @@ def ask(cfg: dict, name: str) -> int:
         parts = plan_md.text(cfg, name, plan_, path)
     except plan_md.PostError as e:
         return _fail(str(e))
-    for part in parts:  # what the person reads before the card
-        shown = bridge.post(cfg, part, thread=thread)
-        if shown is None or shown.returncode != 0:
-            return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")
+    h = hashlib.sha256("\x00".join(parts).encode("utf-8")).hexdigest()[:16]
+    last = ""
+    for r in plan_store.journal(name):
+        if r.get("ev") == "shown" and r.get("root") == thread:
+            last = r.get("h") or ""
+    if last != h:  # the very same posts are already the last ones in this thread: a repeated ask does not post the playbook again
+        for part in parts:  # what the person reads before the card
+            shown = bridge.post(cfg, part, thread=thread)
+            if shown is None or shown.returncode != 0:
+                return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")
+        plan_store.append(name, {"ev": "shown", "root": thread, "h": h})
     t = plan_cards.card_timeout(cfg)
     card_key = plan_cards.open_card(name, "agree", sha, _clock.now() + t, to)  # ai-most closes the card at t
     try:

@@ -1426,7 +1426,8 @@ def _steps_posts(cfg: dict, name: str, steps: list, commands: Optional[list] = N
     in one short line. [(text, plain)]"""
     from . import plan_cards, plan_md
     mask = plan_md.masker(name)  # a secret put into a step's words never reaches the thread
-    pieces = _chunks([mask(plan_cards.full(s)) for s in steps] + (["\n".join(commands)] if commands else []))
+    # an at-sign in a step's words gets a zero-width space after it, as in the markdown post: the fence does not stop a mention
+    pieces = _chunks([mask(plan_cards.full(s)).replace("@", "@" + plan_md.ZWSP) for s in steps] + (["\n".join(commands)] if commands else []))
     return [(tr(cfg, "card.full", name, i, len(pieces), plan_cards.fenced(x)), True) for i, x in enumerate(pieces, 1)]
 
 

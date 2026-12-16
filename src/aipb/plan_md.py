@@ -64,9 +64,13 @@ def web_base(remote: str) -> Tuple[str, str]:
     and the ssh port stripped, a trailing `.git` and slash gone. A remote that is no web host (a local path, `file://`, a path of one
     segment) gives nothing."""
     remote = (remote or "").strip()
+    if "?" in remote or "#" in remote:  # a query or a fragment may carry a token (`?private_token=…`): no link
+        return "", ""
     m = _URL_FORM.match(remote)
     if m:
         host, path = m.group("host"), m.group("path")
+        if "@" in path:  # `https://u:12/pw@host/o/r`: the password parts fall into the path, a secret would reach the link
+            return "", ""
         if m.group("scheme") in ("http", "https") and m.group("port"):
             host = "%s:%s" % (host, m.group("port"))  # the port of a web remote is the web server's
     else:
@@ -141,7 +145,7 @@ def web_link_sha(cfg: dict, path: str, beside: Tuple[str, ...] = ()) -> Tuple[st
         w = _located(other) if d is not None else None
         if d is None:
             return "", ""
-        if w and w[0] == top and not (_tracked(top, w[1]) and _same_as(top, "HEAD", w[1], d)):
+        if not w or w[0] != top or not (_tracked(top, w[1]) and _same_as(top, "HEAD", w[1], d)):  # not tracked in THIS repo: no link
             return "", ""
     host, repo = web_base(_git(top, "remote", "get-url", "origin") or "")
     if not host:
@@ -209,11 +213,6 @@ def _code(text: str) -> str:
     if "`" in text:
         return plain(text)
     return "`%s`" % text.replace("@", "@" + ZWSP)
-
-
-def _cut_line(text: str, limit: int) -> str:
-    text = " ".join(text.split())
-    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
 def _fence_line(x: str) -> bool:
@@ -395,10 +394,14 @@ def _chunks_of(line: str, size: int, fenced: bool) -> List[str]:
     """A line longer than a post, as lines of at most `size` characters broken at spaces (a word longer than that, anywhere); every
     piece keeps the indent of the line, and no piece outside a fence starts like a list item."""
     indent = line[:len(line) - len(line.lstrip(" "))]
-    size = max(size - len(indent), 20)
+    body = line.strip(" ")
+    quote = ""
+    if not fenced and body.startswith(">") and (len(body) == 1 or body[1] == " "):  # a quoted line: every piece is quoted
+        quote, body = "> ", body[1:].lstrip(" ")
+    size = max(size - len(indent) - len(quote), 20)
     out, cur = [], ""
     word = size if fenced else min(size, 190)  # outside a fence a line over 350 (a first line over 200) is refused by ai-most: a longer word is broken
-    for w in line.strip(" ").split(" "):
+    for w in body.split(" "):
         while len(w) > word:
             if cur:
                 out.append(cur)
@@ -413,9 +416,9 @@ def _chunks_of(line: str, size: int, fenced: bool) -> List[str]:
     out.append(cur)
     res = []
     for i, x in enumerate(out):
-        if i and not fenced and re.match(r"(?:[-+*>#]|\d+[.)]|~~~|```)(?:\s|$)?", x):
+        if i and not fenced and not quote and re.match(r"(?:[-+*>#]|\d+[.)]|~~~|```)(?:\s|$)?", x):
             x = "\\" + x
-        res.append(indent + x)
+        res.append(indent + quote + x)
     return res
 
 

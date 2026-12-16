@@ -268,6 +268,15 @@ class Cards(PlanWorld):
         self.assertIn(tr(None, "card.full", "cards", 1, 1, body), sent)  # byte for byte
         self.assertIn(do.replace("\n", "\n    "), sent)  # a continuation line keeps its indent: it is not a field of the step
 
+    def test_a_mention_in_the_text_of_a_step_has_no_bare_at_sign_in_the_thread(self):
+        from aipb import config, plan
+        s = {"num": "0100-x", "what": "0100-x: Ask", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "ask @deployer",
+             "require": "", "kind": "step"}
+        posts = plan._steps_posts(config.load(), "cards", [s])
+        text = "\n".join(t for t, _ in posts)
+        self.assertIn("ask @\u200bdeployer", text)
+        self.assertNotRegex(text, "@(?!\u200b)deployer")
+
     def test_a_nested_id_is_a_name_in_backticks_on_a_card(self):
         s = {"num": "0300.0100-roll", "what": "0300.0100-roll: x", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "x",
              "require": "", "kind": "step", "say": "Roll it"}

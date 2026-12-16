@@ -64,7 +64,7 @@ T = {
     "md.if_no": {"en": "If no", "ru": "Если нет"},
     "md.nothing": {"en": "nothing", "ru": "ничего"},
     "md.done": {"en": "Done when", "ru": "Готово, когда"},
-    "md.else": {"en": "If not", "ru": "Если нет"},
+    "md.else": {"en": "If not", "ru": "Иначе"},
     "md.link": {"en": "plan.md at commit %s:", "ru": "plan.md в коммите %s:"},
     "ask.card_steps": {"en": "The steps, who does each, and the values are in the post above — read it before you press.",
                        "ru": "Шаги, кто что делает, и значения — в сообщении выше: прочитайте его, прежде чем нажимать."},

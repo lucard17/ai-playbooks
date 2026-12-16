@@ -10,6 +10,7 @@ from unittest import mock
 
 import ai_most_confirm_rules as rules
 from aipb import config, form, plan_format, plan_md
+from aipb.lang import say as tr
 from aipb import plan_store as ps
 from helpers import Isolated
 from test_plan import PlanWorld, pb
@@ -701,13 +702,19 @@ class GitSafety(Repo):
     def test_a_replace_ref_cannot_make_other_content_pass_the_hash_check(self):
         self.make("https://git.example.org/team/workspace.git")
         v1 = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "checkout", "-q", "--orphan", "other")  # a commit that is NOT a descendant of v1 (a descendant would make a cycle)
         self.write(self.plan, "# Plan: the version the host does not hold\n")
-        git(self.repo, "commit", "-q", "-am", "v2")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "v2")
         v2 = git(self.repo, "rev-parse", "HEAD")
-        git(self.repo, "reset", "-q", "--hard", v1)
+        git(self.repo, "checkout", "-q", "--detach", v1)
         git(self.repo, "replace", v1, v2)  # reading v1 gives v2's tree: the file below would match a commit that is not v1
+        self.assertEqual(git(self.repo, "log", "-1", "--format=%H", "--", self.plan), v1)  # (git's own run walks through the replacement)
         self.write(self.plan, "# Plan: the version the host does not hold\n")
         self.assertEqual(self.link(), "")
+        with mock.patch.object(plan_md, "SAFE_GIT", []), \
+                mock.patch.object(plan_md, "_git_env", lambda: {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}):
+            self.assertNotEqual(self.link(), "", "the fixture does not show the replacement")  # the same case without the guards passes
 
     def test_the_replace_refs_are_switched_off_in_the_flags_and_the_environment(self):
         for flag in ("--no-replace-objects", "core.useReplaceRefs=false", "log.showSignature=false", "gpg.program=false",
@@ -724,6 +731,28 @@ class GitSafety(Repo):
             self.make(remote, sub="r%d" % abs(hash(remote)))
             self.assertEqual(self.link(), "", remote)
         self.assertNotEqual(plan_md.web_base("git@git.example.org:team/workspace.git"), ("", ""))
+
+    def test_a_url_remote_with_a_token_or_password_parts_gives_no_link(self):
+        for remote in ("https://host.example/o/r.git?private_token=SECRET", "https://u:12/pw@host.example/o/r", "https://host.example/o/r#SECRET",
+                       "https://host.example/o/r.git/?x=1", "git@host.example:o/r.git?private_token=SECRET", "git@host.example:o/r#SECRET"):
+            self.assertEqual(plan_md.web_base(remote), ("", ""), remote)
+            self.make(remote, sub="u%d" % abs(hash(remote)))
+            self.assertEqual(self.link(), "", remote)
+        self.assertEqual(plan_md.web_base("https://alice@host.example/o/r.git"), ("host.example", "o/r"))
+        self.assertEqual(plan_md.web_base("https://host.example:8443/o/r.git"), ("host.example:8443", "o/r"))
+
+    def test_a_file_beside_the_plan_outside_the_repository_or_in_another_one_gives_no_link(self):
+        self.make("https://git.example.org/team/workspace.git")
+        self.assertNotEqual(plan_md.web_link({}, self.plan, (os.path.join(self.repo, "docs", "notes.md"),)), "")
+        outside = os.path.join(self.tmp, "outside-values.env")
+        self.write(outside, "A=1\n")
+        self.assertEqual(plan_md.web_link({}, self.plan, (outside,)), "")  # no repository at all
+        other = os.path.join(self.tmp, "other")
+        subprocess.run(["git", "init", "-q", other], check=True)
+        self.write(os.path.join(other, "values.env"), "A=1\n")
+        git(other, "add", "-A")
+        git(other, "commit", "-q", "-m", "v")
+        self.assertEqual(plan_md.web_link({}, self.plan, (os.path.join(other, "values.env"),)), "")  # tracked, but in another repository
 
     def test_a_file_git_was_told_not_to_see_changes_of_has_no_link(self):
         self.make("https://git.example.org/team/workspace.git")
@@ -949,6 +978,24 @@ class Mentions(unittest.TestCase):
         self.assertEqual(plan_md._code("plain"), "`plain`")
 
 
+class Quotes(unittest.TestCase):
+    def test_every_piece_of_a_long_quoted_line_keeps_its_quote_mark(self):
+        words = " ".join("word%d" % i for i in range(3000))
+        posts = plan_md.text({}, "nosuch", one_step_plan(do="first\n~~~\n" + words + "\nlast"))
+        self.assertGreater(len(posts), 1)
+        quoted = [l for p in posts for l in p.split("\n") if "word" in l]
+        self.assertGreaterEqual(len(quoted), 2)
+        for l in quoted:
+            self.assertTrue(l.startswith("  > "), l[:40])
+        self.assertEqual(re.findall(r"word\d+", "\n".join(quoted)), re.findall(r"word\d+", words))
+
+    def test_the_two_else_words_differ_in_russian(self):
+        cfg = {"playbook": {"lang": "ru"}}
+        self.assertNotEqual(tr(cfg, "md.else"), tr(cfg, "md.if_no"))
+        self.assertEqual(tr(cfg, "md.else"), "Иначе")
+        self.assertEqual(tr(cfg, "md.if_no"), "Если нет")
+
+
 class SharedCard(Shared):
     """The card of a shared playbook: the post before it, the command block as it was, the file link beside the page link."""
 
@@ -975,6 +1022,18 @@ class SharedCard(Shared):
         self.assertIn("post --thread abcdefghijklmnopqrstuvwxyz", sent)
         self.assertEqual(rules.check(spec), [])
         self.assertEqual(spec["do"], "agree to playbook app-to-b, version 1")
+
+    def test_a_repeated_ask_does_not_post_the_playbook_into_the_thread_again(self):
+        self.commit()
+        self.ask()
+        first = self.sent().count("post --thread abcdefghijklmnopqrstuvwxyz")
+        self.assertGreaterEqual(first, 1)
+        self.ask()
+        self.assertEqual(self.sent().count("post --thread abcdefghijklmnopqrstuvwxyz"), first)  # same text: not posted again
+        self.assertEqual(self.sent().count("confirm --spec"), 2)  # but the card is asked again
+        self.write(os.path.join(self.dir, "plan.md"), CONCEPT.replace("Goal: the app runs on ${NEW}", "Goal: changed ${NEW}"))
+        self.ask()
+        self.assertGreater(self.sent().count("post --thread abcdefghijklmnopqrstuvwxyz"), first)  # the text changed: posted
 
     def test_the_file_link_is_beside_the_page_link_and_ends_the_card(self):
         self.commit()
