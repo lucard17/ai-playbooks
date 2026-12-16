@@ -589,6 +589,19 @@ class Lint(LintBase):
         self.assertNotIn("confirm --spec", self.sent())
         self.assertEqual(self.bodies(), [])
 
+    def test_ask_does_not_send_an_agreement_card_that_fails_the_check_and_posts_nothing(self):
+        text = sample("rollout").replace("# Plan: roll a release to the hosts one by one", "# Plan: roll with --limit stage")
+        self.assertNotEqual(text, sample("rollout"))
+        ps.write("rollout", text)
+        ps.append("rollout", {"ev": "thread", "root": ROOT, "sha": ps.digest("rollout", text)})
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"}, known={"builder": ROLE})
+        rc, out, err = pb("ask", "rollout")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("the card is not in form, nothing is sent", err)
+        self.assertIn("a typographic hyphen", err)
+        self.assertEqual(self.sent().count("post "), 0)
+        self.assertNotIn("confirm --spec", self.sent())
+
     def test_show_card_says_the_same_problems_and_exits_1(self):
         self.put("rollout")
         keep = plan_cards.say_of
