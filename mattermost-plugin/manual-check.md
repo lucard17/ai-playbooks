@@ -73,6 +73,7 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 The Go tests run these rules against a fake chat server and a fake edge. What follows needs a real server, a real ai-most edge and a plugin bot that the edge may take a card request from.
 The layout of the card request (a post with `<prefix>_card_request` in the bot's direct message with the edge account, then `/agent card <id>`, and the answer `card <post id>`) and of a press record was read from ai-most's code (`src/aimost/cardreq.py`, `edgecards.py`), not from a running edge: write down what differs.
 1. Set the plugin settings `EdgeAccount`, `RunChannel` (`<team>/<channel>`; the plugin's bot `ai-playbooks` is made on first use and must be a member of that channel), and `Confirmers`.
+   Also `PropsPrefix`: it must equal the server's `AIMOST_PROPS_PREFIX` (default `aimost`); with another prefix on the edge (e.g. `chat`) the plugin reads "carries no press record" from every press.
    Share a concept with an `autorun:` block (`by:` one role, a `values:` bound, `limit:`) and a plan that says `Lock: prod`.
 2. `aipb playbook autorun-ask <name>` as the role that shared it: expect a card of the edge in the plan's thread whose command block is `standing playbook <name> on digest <sha>`; press ✅ as an approver.
    Expect: "given by <login> — on the server", and `GET …/playbooks/<name>/standing` says `active`.
