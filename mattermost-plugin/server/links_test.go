@@ -258,3 +258,30 @@ func TestLinksTheHealthRouteTellsTheToolTheSite(t *testing.T) {
 		}
 	}
 }
+
+func TestLinksTheDirectMessageOfAStandNobodyCanPressEndsWithTheLink(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.siteURL = siteForLinks
+	c.shareTwo("", "", "")
+	id := c.running()
+	c.srv.users["mallory"] = "mallory"
+	c.srv.settings["Confirmers"] = "mallory" // after the go: nobody of the approvers may press a card now
+	for _, d := range []time.Duration{15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour} {
+		c.tickAfter(d)
+	}
+	if c.run(id).Phase != PhaseStood {
+		t.Fatalf("the run stands: %s", c.run(id).Phase)
+	}
+	n := 0
+	for _, p := range c.srv.sent {
+		if strings.Contains(p.Message, "nobody can press its card") {
+			n++
+			if lastLine(p.Message) != RunLink(siteForLinks, id) {
+				t.Errorf("%q", p.Message)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d such messages", n)
+	}
+}

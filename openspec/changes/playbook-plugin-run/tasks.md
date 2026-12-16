@@ -67,3 +67,12 @@ Verify: the tests named by the new requirement are red before the slice and gree
 - [ ] 7.1 A request by a merge webhook of a path and by a time of day, for a concept that lists `event` in `by:`.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'EventRequest'` — red before, green after.
+
+## 8. Slice 8 — links in every text (Decision 31)
+- [x] 8.1 The two builders (`links.go`, `plan_links.py`) and `tests/vectors/links.json`; the plugin reads the site URL setting, the tool asks the plugin on its health route (`bridge.site_url`, the one gap of ai-most this slice adds).
+- [x] 8.2 The plugin's posts, cards and notices end with the run's link (the waiting-for-agreement post also links the playbook); no site, no link; the command block of a card is untouched.
+- [x] 8.3 The tool's agreement card, notices, reminders, overdue notice, step card, `show`, `start` and the line of a request carry the link; a link that stands alone on the last line of a post stays on a line of its own when the post is reflowed.
+- [x] 8.4 The pages open from a pasted link (`webapp-test`), the README says where a link appears, and `tools/mutations-playbook-links.json` and the new Go mutants guard the no-site, escaping and command-block rules.
+Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
+-run 'Link'`, `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k links` and `node --test mattermost-plugin/webapp-test` — red before, green after.
+

@@ -104,6 +104,12 @@ class Bridge(World):
             bridge.reset_notes()
             self.assertEqual(bridge.site_url(cfg), "")
 
+    def test_a_refused_or_failed_answer_is_not_a_site_even_when_its_body_names_one(self):
+        for kind in ("client", "server", "refused", "usage"):
+            bridge.reset_notes()
+            with mock.patch.object(bridge, "api", return_value=bridge.ApiResult(kind, json.dumps({"site_url": SITE}))):
+                self.assertEqual(bridge.site_url(config.load()), "", kind)
+
     def test_a_playbook_that_was_never_shared_has_no_link_and_the_chat_is_not_asked(self):
         self.unshare()
         self.assertEqual(plan_links.of_playbook(config.load(), "delivery"), "")
@@ -175,6 +181,47 @@ class Handover(World):
         posts = [p for p in thread_posts(self.said()) if "stopped" in p]
         self.assertTrue(posts, self.said())
         self.assertEqual(posts[-1].splitlines()[-1], run_page())
+
+
+class Curated(World):
+    """A plan with a curator: it hears of every mark and of a take over, each with the link last."""
+
+    def setUp(self):
+        super().setUp()
+        from test_plan_handover import CURATED
+        self.config({"playbook": {"people": ["alice"], "actors": ["builder", "ai-most", "devops", "plan-cur"]}}, user=True)
+        ps.write("delivery", CURATED)
+        self.server.digest = ps.digest("delivery", CURATED)
+
+    def test_the_curators_line_of_a_mark_ends_with_the_link(self):
+        self.as_("builder")
+        with mock.patch.object(plan_runs, "authority", return_value="mirror"):  # a run of the plugin is told by the plugin
+            pb("start", "delivery", "1")
+            plan_handover.notify(config.load(), "delivery")
+        texts = [t for t in put_texts(self.said(), "plan-cur") if "step 1 start by builder" in t]
+        self.assertEqual(len(texts), 1, self.said())
+        self.assertEqual(texts[0].splitlines()[-1], run_page())
+
+    def test_the_notice_of_a_given_go_ends_with_the_link(self):
+        text, plan, sha, st = cli.load("delivery")
+        step = plan["steps"][2]
+        self.assertEqual(step.get("confirm"), "yes")
+        with open(ps.path("delivery", "journal.jsonl"), "a", encoding="utf-8") as f:  # the go of the person, as the journal holds it
+            f.write(json.dumps({"ev": "go", "step": step["num"], "sha": sha, "by": "alice", "ts": 1796000000.0, "t": "t"}) + "\n")
+        self.assertIsNone(plan_runs.run_id("delivery"))  # no run yet: the notice links the playbook
+        with mock.patch.object(cli, "ready", return_value=[step]), mock.patch.object(cli, "go_given", return_value=True):
+            plan_handover.notify(config.load(), "delivery")
+        texts = put_texts(self.said(), "devops")
+        self.assertEqual(len(texts), 2, texts)  # the step is yours, then the go is given
+        self.assertEqual([t.splitlines()[-1] for t in texts], [PAGE, PAGE])
+
+    def test_a_take_over_is_told_to_the_curator_with_the_link_last(self):
+        text, plan, sha, st = cli.load("delivery")
+        plan_handover.taken(config.load(), "delivery", plan, plan["steps"][0], "builder", "ai-most", "it was stuck")
+        (text,) = [t for t in put_texts(self.said(), "plan-cur")]
+        self.assertTrue(text.startswith("[curator] "), text)
+        self.assertEqual(text.splitlines()[-1], PAGE)
+        self.assertEqual(text.count("/plug/"), 1)
 
 
 class Person(World):

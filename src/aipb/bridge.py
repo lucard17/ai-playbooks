@@ -23,6 +23,9 @@ The shared mode (playbook-mattermost) reaches the Mattermost plugin through one 
       3 — refused before the network (the plugin id is not a line of ai-most's `<config>/api-plugins`, no role), 64 — usage.
   `api()` turns it into an `ApiResult`; an ai-most without the subcommand answers "unknown command 'api'" (kind "old").
 
+One gap ai-most has not closed (the chat server's public address, for the links in texts): `site_url()` asks the plugin on its health route
+(`GET /api/v1/health`, `site_url`, the server's own setting) through `api()`, once per process; no answer is "no link" (`plan_links`).
+
 What it says about roles (decided with ai-most, spec PR 159) — read-only, no temporary wakes from here:
 
   aimost inbox known <role>... --json   per role: inbox, in_registry, relaunch (with the install default), adapter,

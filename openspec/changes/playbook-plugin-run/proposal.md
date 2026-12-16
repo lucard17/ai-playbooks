@@ -12,7 +12,7 @@ Decided on 12.12: a rollout starts when the owner or the co-owner presses the go
 
 ## What changes
 
-Seven slices, each shippable alone and in this order; the third one is enough for the pilot.
+Eight slices, each shippable alone and in this order; the third one is enough for the pilot (slice 8, links in every text, came last: Decision 31).
 
 1. **Authority.** The plugin's journal becomes the source of the marks of a run created by the plugin; `aipb` writes through it, and a run that began locally is adopted once the two folds agree.
 2. **The trigger.** A run is requested by a person's button, by an agreed autorun of a role or (later) by an event; when the plan says `Go: approvers`, the press of an approver on the go card in the run's thread starts it, and the plugin's bot then mentions the first actor.
@@ -21,6 +21,7 @@ Seven slices, each shippable alone and in this order; the third one is enough fo
 5. **Playbooks from git.** A merge to the main branch of the owner's repository reaches the plugin by a webhook; the plugin fetches the files by commit and keeps them as versions; the category of a playbook is its folder.
 6. **The executor is gone.** A step not yet started with another listed performer is taken over by that performer; anything else goes to a person's edge card, and the floor is to stand and tell a person (`design.md`, Decision 26, decided 12.12).
 7. **Triggers by event or time** (optional): a merge or a clock asks for a run.
+8. **Links.** Every card, notice and message about a playbook or a run carries the link to its page, built from the chat's site URL; with no site URL it carries none.
 
 Nothing here adds a button that decides: Start and Ping only ask, and every act of a person stays a press on an edge card.
 
