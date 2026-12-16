@@ -646,13 +646,13 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
         print("aipb playbook: the card is not in form, nothing is sent:\n- " + "\n- ".join(bad), file=sys.stderr)
         return False
     _send(cfg, name, posts, root)
-    t = ask_timeout(cfg)
+    t = plan_cards.life(cfg, plan, "go", fallback=ask_timeout(cfg))
     if root:
         cand = approvers(cfg, plan)
         deadline, wrong = state.now() + t, 0
         while True:
             left = t if not wrong else max(1.0, deadline - state.now())
-            p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), ",".join(cand), root, timeout=left, wait=left + 60)
+            p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), ",".join(cand), root, timeout=left, wait=left + 60)
             if p is None or p.returncode != 0:
                 return False
             record = bridge.confirm_record(p)  # the edge's press record: the plugin takes the go of a run of its own only with it
@@ -670,7 +670,7 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
         plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha,
                                       "sid": _edge_sid("chat", who, record)}, **({"record": record} if record else {})))
         return True
-    p = bridge.confirm(cfg, json.dumps(spec, ensure_ascii=False), timeout=t, wait=t + 60)
+    p = bridge.confirm(cfg, json.dumps(plan_cards.with_ttl(spec, t), ensure_ascii=False), timeout=t, wait=t + 60)
     if p is None or p.returncode != 0:
         return False
     plan_store.append(name, {"ev": "go", "step": s["num"], "by": _person(cfg), "via": "chat", "sha": sha, "sid": _edge_sid("chat", _person(cfg), "")})
@@ -678,8 +678,10 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
 
 
 def ask_timeout(cfg: dict) -> float:
-    """How long the person is given to press a button (`playbook.ask_timeout`, seconds), passed on as `--timeout`."""
-    return float((cfg.get("playbook") or {}).get("ask_timeout") or 3600)
+    """How long the go card of a Confirm step can be pressed (`playbook.ask_timeout`, seconds, a minute or more; else 30 minutes),
+    passed on as `--timeout` and as the card's `ttl`."""
+    from . import plan_cards
+    return plan_cards.setting_life((cfg.get("playbook") or {}).get("ask_timeout"), 1800)
 
 
 def _set_mode(cfg: dict, plan: dict, s: dict) -> None:
@@ -1037,11 +1039,6 @@ def _main(argv: list, cfg: dict) -> int:
                     print("aipb playbook: " + w, file=sys.stderr)
         for note in heads_up(cfg, rest[0], known):
             print("aipb playbook: warning: " + note, file=sys.stderr)
-        from . import plan_cards
-        if plan_cards.card_timeout(cfg) <= plan_cards.remind_after(cfg):
-            print("aipb playbook: warning: playbook.card_timeout (%ds) is not longer than playbook.remind_after (%ds) — "
-                  "a card ends before its first reminder is due" % (plan_cards.card_timeout(cfg), plan_cards.remind_after(cfg)),
-                  file=sys.stderr)
         if not out:
             print("aipb playbook: %s can be agreed — the person: aipb playbook ask %s (chat unavailable: /playbook agree %s)"
                   % (rest[0], rest[0], rest[0]))
@@ -1538,7 +1535,7 @@ def show_card(cfg: dict, name: str, n: str = "") -> int:
     the thread, then the card (JSON, as `aimost confirm --spec` reads it), then what the check of the card says. Nothing is
     sent. Without a step — the agreement card; with a person's step — its card; with a Confirm step — its go card."""
     import json
-    from . import plan_handover
+    from . import plan_cards, plan_handover
     try:
         text, plan, sha, st = load(name)
     except ValueError as e:
@@ -1551,12 +1548,16 @@ def show_card(cfg: dict, name: str, n: str = "") -> int:
             return _fail("no step %s in playbook %s" % (n, name))
         if s["who"] in people(cfg):
             posts, spec, bad = card_step(cfg, name, plan, s, sha)
+            life = plan_cards.life(cfg, plan, "step", s)
         elif s.get("confirm") == "yes":
             posts, spec, bad = card_go(cfg, name, plan, s, sha)
+            life = plan_cards.life(cfg, plan, "go", fallback=ask_timeout(cfg))
         else:
             return _fail("step %s is %s's and needs no go — it has no card" % (s["num"], s["who"]))
     else:
         posts, spec, bad = card_agree(cfg, name, plan, text, sha, st, approvers(cfg, agree_view(name, plan, st)))
+        life = plan_cards.life(cfg, plan, "agree")
+    spec = plan_cards.with_ttl(spec, life)  # as `ask` sends it: the card's life is part of it
     for x, _ in posts:
         print("--- post in the thread ---\n" + x)
     print("--- card ---\n" + json.dumps(spec, ensure_ascii=False, indent=1, sort_keys=False))
@@ -1595,10 +1596,10 @@ def ask(cfg: dict, name: str) -> int:
     if bad:
         return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
     _send(cfg, name, posts, root)
-    t = plan_cards.card_timeout(cfg)
+    t = plan_cards.life(cfg, plan, "agree")
     card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:
-        p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), ",".join(cand) if root else "", root, timeout=t,
+        p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, t), ensure_ascii=False), ",".join(cand) if root else "", root, timeout=t,
                                       wait=t + 60)
     finally:
         plan_cards.close_card(name, card_key)
@@ -1673,14 +1674,14 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     if bad:
         return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
     _send(cfg, name, posts, root)
-    t, key = plan_cards.card_timeout(cfg), "step:%s" % s["num"]
+    t, key = plan_cards.life(cfg, plan, "step", s), "step:%s" % s["num"]
     # the timer pass ordered this ask and made its record (AIPB_CARD); a hand-run ask makes its own
     key = os.environ.pop("AIPB_CARD", "") or plan_cards.open_card(name, key, sha, state.now() + t, [s["who"]])
     deadline, wrong = state.now() + t, 0
     try:
         while True:
             left = t if not wrong else max(1.0, deadline - state.now())
-            p, by = bridge.confirm_person(cfg, json.dumps(spec, ensure_ascii=False), s["who"], root, timeout=left, wait=left + 60)
+            p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), s["who"], root, timeout=left, wait=left + 60)
             record = bridge.confirm_record(p)
             # ai-most counts the press of any of its confirmers and then closes the card: another person's press
             # (the owner's) would burn it, so a fresh card for the right person goes up

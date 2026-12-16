@@ -3114,5 +3114,300 @@
   "fingerprints": {
    "1": "0c49da98e338d191f9d21455e9bc2552ed724ee8e3420dfe52f70bd50d16fcc6"
   }
+ },
+ {
+  "name": "blocks-card-life-headers",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\nNight: go\nGo within: 20m\nAgree within: 3h\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 18,
+     "group": "",
+     "say": "Roll the release",
+     "what": "0100-roll",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [],
+   "go": "none",
+   "lock": "prod-tier",
+   "night": "go",
+   "go_within": "20m",
+   "agree_within": "3h"
+  },
+  "fingerprints": {
+   "0100-roll": "d37ea73c0391d370929c4e69f2355b5010797016b51d3cba3a34fc386b806b96"
+  }
+ },
+ {
+  "name": "blocks-card-life-first-line-stands",
+  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\nGo within: 20m\nGo within: 2h\nAgree within: 3h\nAgree within: 1d\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "roll the release",
+   "goal": "the release runs on both hosts",
+   "curator": "ops",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-roll",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 19,
+     "group": "",
+     "say": "Roll the release",
+     "what": "0100-roll",
+     "done": "`check` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": [],
+   "go": "none",
+   "lock": "prod-tier",
+   "go_within": "20m",
+   "agree_within": "3h"
+  },
+  "fingerprints": {
+   "0100-roll": "ffbe9c8d0cbce8c6008a403e2b7df6f44d1f34bbab17887eb4332eb565029998"
+  }
+ },
+ {
+  "name": "table-card-life-headers",
+  "text": "# Plan: t\nGo: none\nLock: prod\nNight: go\nGo within: 90m\nAgree within: 2h\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "approvers": [],
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ],
+   "go": "none",
+   "lock": "prod",
+   "night": "go",
+   "go_within": "90m",
+   "agree_within": "2h"
+  },
+  "fingerprints": {
+   "1": "0c49da98e338d191f9d21455e9bc2552ed724ee8e3420dfe52f70bd50d16fcc6"
+  }
+ },
+ {
+  "name": "go-within-is-not-the-go-header",
+  "text": "# Plan: t\nGo within: 30m\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "approvers": [],
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ],
+   "go_within": "30m"
+  },
+  "fingerprints": {
+   "1": "0c49da98e338d191f9d21455e9bc2552ed724ee8e3420dfe52f70bd50d16fcc6"
+  }
+ },
+ {
+  "name": "card-life-bad-values-are-kept-as-written",
+  "text": "# Plan: t\nGo: none\nLock: prod\nGo within: soon\nAgree within: 9d\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "approvers": [],
+   "modes": {},
+   "steps": [
+    {
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "after": [],
+     "done": "1",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "within": "",
+     "confirm": "",
+     "kind": "step",
+     "branch": null,
+     "group": ""
+    }
+   ],
+   "go": "none",
+   "lock": "prod",
+   "go_within": "soon",
+   "agree_within": "9d"
+  },
+  "fingerprints": {
+   "1": "0c49da98e338d191f9d21455e9bc2552ed724ee8e3420dfe52f70bd50d16fcc6"
+  }
+ },
+ {
+  "name": "duration-\"30m\"",
+  "duration": "30m",
+  "seconds": 1800
+ },
+ {
+  "name": "duration-\"2h\"",
+  "duration": "2h",
+  "seconds": 7200
+ },
+ {
+  "name": "duration-\"1d\"",
+  "duration": "1d",
+  "seconds": 86400
+ },
+ {
+  "name": "duration-\"90m\"",
+  "duration": "90m",
+  "seconds": 5400
+ },
+ {
+  "name": "duration-\"+30m\"",
+  "duration": "+30m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"-5m\"",
+  "duration": "-5m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\" 30m\"",
+  "duration": " 30m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30m \"",
+  "duration": "30m ",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30 m\"",
+  "duration": "30 m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30M\"",
+  "duration": "30M",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"3\\uff10m\"",
+  "duration": "3０m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"\\u0663\\u0660m\"",
+  "duration": "٣٠m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"0m\"",
+  "duration": "0m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30\"",
+  "duration": "30",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"m\"",
+  "duration": "m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30s\"",
+  "duration": "30s",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"1.5h\"",
+  "duration": "1.5h",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"\"",
+  "duration": "",
+  "seconds": null
  }
 ]

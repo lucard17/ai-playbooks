@@ -325,7 +325,7 @@ def order_cards(cfg: dict, name: str, p: dict, st: dict, sha: str) -> list:
                        % (name, n, orders), "%s|card-limit|%s|%s" % (name, n, sha))
             continue
         try:  # no open card of this step (none, or its process is gone, or it ended unpressed): one is ordered
-            key = plan_cards.order_step_card(cfg, name, str(n), sha, s["who"])
+            key = plan_cards.order_step_card(cfg, name, str(n), sha, s["who"], plan_cards.life(cfg, p, "step", s))
         except OSError as e:  # the plain notice stands; the next pass tries again
             _told_once("%s step %s card: cannot start the ask (%r) — will retry" % (name, n, e), "%s|card|%s|%s" % (name, n, sha))
             continue

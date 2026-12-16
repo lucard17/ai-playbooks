@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mattermost/mattermost/server/public/model"
 )
@@ -81,9 +82,9 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 	if err != nil {
 		return err
 	}
-	goal := ""
+	goal, life := "", 0
 	if plan, _ := ParsePlan(v.Text); plan != nil {
-		goal = plan.Goal
+		goal, life = plan.Goal, int(plan.AgreeLife()/time.Second) // the plan's own `Agree within:`; 0 — the CardTTLHours setting
 	}
 	head, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id,
 		Message: fmt.Sprintf("Playbook **%s**, version %d, was read from git (commit %s). Its page: %s", name, n, short(sha), page(name))})
@@ -91,7 +92,7 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 		return errors.New(appErr.Error())
 	}
 	card, err := p.orderer().Order(CardOrder{Channel: ch.Id, Root: head.Id, TeamID: ch.TeamId, ID: newConfirmID(),
-		Spec: agreeSpec(name, n, sha, goal, agreementLine(name, n, digest)), To: to, Mention: to})
+		Spec: agreeSpec(name, n, sha, goal, agreementLine(name, n, digest)), To: to, Mention: to, TTL: life, Agreement: true})
 	if err != nil {
 		return err
 	}

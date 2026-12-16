@@ -124,6 +124,9 @@ class PlanParse(unittest.TestCase):
         self.assertGreaterEqual(len(vectors), 12)
         self.assertTrue(any(v["plan"] is None for v in vectors) and any(v["plan"] for v in vectors))
         for v in vectors:
+            if "duration" in v:  # a duration as `within:` writes it: the Go parser reads the same cases
+                self.assertEqual(plan_format.seconds(v["duration"]) or None, v["seconds"], v["name"])
+                continue
             plan, errors = plan_format.parse(v["text"])
             self.assertEqual(errors, v["errors"], v["name"])
             if v["plan"] is None:

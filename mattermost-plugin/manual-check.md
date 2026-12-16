@@ -71,7 +71,8 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 
 ## Slice 2 — the trigger (only a live server shows these)
 
-The Go tests run these rules against a fake chat server and a fake edge. What follows needs a real server, a real ai-most edge and a plugin bot that the edge may take a card request from.
+The Go tests run these rules against a fake chat server and a fake edge.
+What follows needs a real server, a real ai-most edge and a plugin bot that the edge may take a card request from.
 The layout of the card request (a post with `<prefix>_card_request` in the bot's direct message with the edge account, then `/agent card <id>`, and the answer `card <post id>`) and of a press record was read from ai-most's code (`src/aimost/cardreq.py`, `edgecards.py`), not from a running edge: write down what differs.
 1. Set the plugin settings `EdgeAccount`, `RunChannel` (`<team>/<channel>`; the plugin's bot `ai-playbooks` is made at activation and must be a member of that channel), and `Confirmers`.
    Also `PropsPrefix`: it must equal the server's `AIMOST_PROPS_PREFIX` (default `aimost`); with another prefix on the edge (e.g. `chat`) the plugin reads "carries no press record" from every press.
@@ -97,19 +98,21 @@ The layout of the card request (a post with `<prefix>_card_request` in the bot's
 The Go tests move a clock of their own and tick by hand against a fake chat server; the example concept is run end to end the same way (`clock_example_test.go`).
 What follows needs a real server, a real ai-most and a real timer.
 Set the settings `RemindEvery` to `2m`, `GoWithin` to `20m`, `ReadyWait` to `1m` and `TickSeconds` to `10` for the check, and put the plugin's settings back after it.
+
+The cards' life: set `GoWithin` to `10m`, ask for a run and expect the go card to say it ends in about ten minutes and the run to lapse then; add `Go within: 1h` to the plan and expect an hour; set `CardTTLHours` to `1`, merge a change to a playbook in git and expect its agreement card to end in an hour, `169` or `0` two hours; put the settings back.
 1. Ask for a run of a plan with `Go: approvers` and press nothing.
    Expect: a reminder to the approvers in the thread after two minutes, another after four more, a third after eight more (at 2, 6 and 14 minutes), no fourth; after twenty minutes the run is `lapsed`, the card is closed and the requester has a direct message.
    Press ✅ on a second run's card after one reminder: expect no further reminder and no lapse.
 2. Disable the plugin for five minutes while a go card waits, enable it: expect one reminder in the first ticks, not one for each missed period.
-3. Open the plugin's page at the front: expect no banner. Stop the tick (set `TickSeconds` to a day and restart the plugin, or disable it for four minutes with the page open on another account) and reload: expect "The plugin's clocks stalled" above the runs.
+3. Open the plugin's page at the front: expect no banner.
+   Stop the tick (set `TickSeconds` to a day and restart the plugin, or disable it for four minutes with the page open on another account) and reload: expect "The plugin's clocks stalled" above the runs.
 4. A plan whose step says `not-before:` a few minutes ahead (a dated time, `2026-…`): press the go; expect the step's actor mentioned once at that time and not before, and `aipb playbook start` of the same step by a local session refused before it.
    Then a plan whose `not-after:` has passed when its go is pressed: expect the run `stood` ("the window of step … passed"), a card of the edge with the question, and ✅ run now: the actor is mentioned and the step starts.
 5. Let a ready step wait: expect the actor mentioned again after a minute, two minutes, four, and after eight more the run `stood` with a card; any `start` by the actor returns it to `running` and the card is closed.
    Give a started step `within:  1m` and let it run on: expect the curator told once, the holder mentioned three times, then `stood`.
 6. Set `QuietFrom`, `QuietTo` and `QuietZone` around the present time: a reminder to the approvers falls inside the quiet hours and waits for their end, the actor of a ready step is still mentioned, and a request that comes inside them has its go card ordered at their end (`Night: go` in the plan: at once).
 7. Let four posts of agents end a run's thread (a few reminders and mentions with no reply of a person) and wait for the next one: expect a direct message to the requester and nothing in the thread; a person's reply or a press on a card makes the thread take posts again.
-8. The question of task 3.4 — **does a card of ai-most's edge count toward the six posts of agents after which ai-most pauses a thread?**
-   How to try it: open a fresh thread with a person's post, then make a card of the edge in it (the go card of a run asked for from the page) and then have the plugin's bot post mentions of a role's bot into the thread one after another (shorten `ReadyWait`, or press Ping once slice 4 exists) while counting.
+8. The question of task 3.4 — **does a card of ai-most's edge count toward the six posts of agents after which ai-most pauses a thread?** How to try it: open a fresh thread with a person's post, then make a card of the edge in it (the go card of a run asked for from the page) and then have the plugin's bot post mentions of a role's bot into the thread one after another (shorten `ReadyWait`, or press Ping once slice 4 exists) while counting.
    If the thread pauses after the card and five more posts, the card counts (six); if it pauses after six posts with the card there, it does not.
    Do the same with the press of a person after the card: does ai-most count that record as a person's post, so that its count begins again (the plugin assumes it does, `design.md` Decision 23)?
    Write both answers into Decision 23 and tick task 3.4; if a card counts, the card of a decision is to be sent with its link by direct message as well (Decision 23, last paragraph before the quiet hours).
@@ -120,9 +123,12 @@ Set the settings `RemindEvery` to `2m`, `GoWithin` to `20m`, `ReadyWait` to `1m`
 The Go tests read two fake platforms and the recorded answers of the real ones (`testdata/github`, `testdata/gitlab`); what follows needs a real repository, its webhook and a real ai-most.
 Make a repository with `ops/rollout/backend/plan.md` (a plan with `Approvers:` naming you), set `SourceKind`, `SourceRepo`, `SourceToken` (a read token of that repository only), `SourceHookSecret`, `SourceRoot` to `ops`, and `RunChannel`; add the webhook (a push event, content type JSON, the same secret) for `<server>/plugins/ai-playbooks/api/v1/hooks/git`.
 1. Press "Redeliver" of the webhook's ping or first push in the platform: expect `ping` answered 200, and the first push 202 and, within seconds, the playbook `backend` at version 1 on the page, in the group `rollout`, and the plugin's bot's card for version 1 in the channel of the runs, addressed to you.
-   Press ✅: the page says agreed. Redeliver the same push: expect no new version and no new card.
-2. Merge a change to `plan.md`: version 2, the agreement of version 1 ended, a new card, the old card closed. A run that was under way stays on version 1.
-3. Put a wrong secret into the platform's webhook settings and push: expect the platform to show 401 for the delivery and nothing on the page. Put it back.
+   Press ✅: the page says agreed.
+   Redeliver the same push: expect no new version and no new card.
+2. Merge a change to `plan.md`: version 2, the agreement of version 1 ended, a new card, the old card closed.
+   A run that was under way stays on version 1.
+3. Put a wrong secret into the platform's webhook settings and push: expect the platform to show 401 for the delivery and nothing on the page.
+   Put it back.
 4. Force-push the branch back one commit: expect the page to say "history rewound" and no version to change; as a system administrator call `POST /plugins/ai-playbooks/api/v1/sources/import` (with your session) and expect the status to return to ok.
 5. Revoke the token and wait for the poll (15 minutes): expect the page to show the import failed with the time and the platform's 401 and no token anywhere, the stored playbooks still readable, and a longer wait before each next look; put a good token back and expect the next look to recover.
 6. Delete the playbook's folder in a merge: expect "gone from the repository" on the page and in the list, a refused Start, and a run under way still marked.

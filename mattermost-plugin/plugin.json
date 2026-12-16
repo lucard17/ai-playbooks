@@ -52,14 +52,14 @@
         "display_name": "Go card: first reminder after",
         "type": "text",
         "default": "1h",
-        "help_text": "How long after a go card is ordered the approvers are reminded (a Go duration such as 90m; a bare number is minutes). The gap doubles, at most three reminders. A press, a decline and a lapse end them."
+        "help_text": "How long after a go card is ordered the approvers are reminded (a Go duration such as 90m; a bare number is minutes). The gap doubles, at most three reminders. A press, a decline and a lapse end them. When a go card lives for less than twice this, the first reminder comes at half of its life."
       },
       {
         "key": "GoWithin",
-        "display_name": "Go card: lapse after",
+        "display_name": "Go card: lives for",
         "type": "text",
-        "default": "24h",
-        "help_text": "A run still waiting for its go after this long is lapsed: the requester is told and the card is closed. A queued run never lapses; the clock starts when the card is ordered."
+        "default": "30m",
+        "help_text": "How long a go card can be pressed, and how long a run waits for its go before it lapses (a Go duration such as 90m; a bare number is minutes; from a minute to a week; anything else gives 30m). A plan's own `Go within:` line wins; a stood run's card and a step's card without a `within:` of its own live this long too. The card carries its life to the edge, so it is not closed after ai-most's own 15 minutes. A queued run never lapses; the clock starts when the card is ordered."
       },
       {
         "key": "ReadyWait",
@@ -67,6 +67,13 @@
         "type": "text",
         "default": "15m",
         "help_text": "How long a ready step may wait for its actor before the actor is mentioned again (the gap doubles, three times); when the chain ends with no start, or the holder of an overdue step does not answer, the run stands."
+      },
+      {
+        "key": "CardTTLHours",
+        "display_name": "Agreement card: can be pressed for (hours)",
+        "type": "text",
+        "default": "2",
+        "help_text": "How long the agreement card of a version read from git can be pressed, in whole hours from 1 to 168 (a week is the most ai-most allows); another value gives 2. A plan's own `Agree within:` line wins. The card carries its life to the edge."
       },
       {
         "key": "TickSeconds",

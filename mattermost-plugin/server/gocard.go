@@ -43,6 +43,8 @@ type CardOrder struct {
 	ID            string
 	Spec          map[string]any
 	To, Mention   []string
+	TTL           int  // seconds the card can be pressed
+	Agreement     bool // an agreement card: with no TTL of its own it lives CardTTLHours; any other card always names its own
 }
 
 // Orderer asks the edge for a card and for the closing of one. The production Orderer is the plugin's bot posting a card request into its
@@ -109,12 +111,54 @@ func (e edgeOrderer) Close(card string) error {
 	return err
 }
 
-// orderer is the Orderer in use: a test's, or the edge's.
-func (p *Plugin) orderer() Orderer {
-	if p.cards != nil {
-		return p.cards
+// The life of a card (ai-most's confirm `ttl`): the edge closes a card without a spec ttl in 15 minutes, so every card the plugin orders
+// names its own: a go card and a stand card live as long as their run waits (GoWithin, or the step's own within), an agreement card
+// as long as CardTTLHours says.
+const (
+	defaultCardTTLHours = 2
+	maxCardTTLHours     = 168 // ai-most allows a week at most
+	maxCardTTL          = maxCardTTLHours * 3600
+)
+
+// cardTTL is the seconds an agreement card can be pressed: the CardTTLHours setting if it is a whole number from 1 to 168, else two hours.
+func (p *Plugin) cardTTL() int {
+	h, err := strconv.Atoi(strings.TrimSpace(p.settings().CardTTLHours))
+	if err != nil || h < 1 || h > maxCardTTLHours {
+		h = defaultCardTTLHours
 	}
-	return edgeOrderer{p}
+	return h * 3600
+}
+
+// ttlOrderer puts the card's life into the spec of every order, whoever draws the card: the order's own, else the agreement card's,
+// and never less than a second or more than a week (ai-most refuses a ttl outside that).
+type ttlOrderer struct {
+	Orderer
+	ttl int
+}
+
+func (t ttlOrderer) Order(o CardOrder) (string, error) {
+	spec := make(map[string]any, len(o.Spec)+1)
+	for k, v := range o.Spec {
+		spec[k] = v
+	}
+	ttl := o.TTL
+	if ttl <= 0 && o.Agreement {
+		ttl = t.ttl
+	} else if ttl <= 0 { // a go card or a stand card never takes the agreement card's life
+		ttl = int(defaultGoWithin / time.Second)
+	}
+	spec["ttl"] = min(ttl, maxCardTTL)
+	o.Spec = spec
+	return t.Orderer.Order(o)
+}
+
+// orderer is the Orderer in use: a test's, or the edge's; either way it names the card's life.
+func (p *Plugin) orderer() Orderer {
+	var o Orderer = edgeOrderer{p}
+	if p.cards != nil {
+		o = p.cards
+	}
+	return ttlOrderer{o, p.cardTTL()}
 }
 
 // botUserID is the plugin's own bot, made at activation and, failing that, again on first use. A failure is kept (botError) and logged at
@@ -329,7 +373,8 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 	line := goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values)
 	cid := newConfirmID()
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: cid,
-		Spec: goSpec(run, run.Playbook, run.RequestedBy, rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to})
+		Spec: goSpec(run, run.Playbook, run.RequestedBy, rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to,
+		TTL: int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)})
 	if err != nil {
 		if say {
 			p.say(run, "The go card could not be drawn: "+err.Error()+". Nothing starts; ask for the run again.")
@@ -344,7 +389,7 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 		}
 		next := ctx.Run
 		next.GoCard = card
-		set, now := p.clockSettings(), p.now().Unix()
+		set, now := p.clockSettings().forPlan(rc.plan), p.now().Unix()
 		clocks := []Clock{{Kind: ClockGoRemind, Performer: card, N: 1, DueAt: now + int64(set.RemindEvery/time.Second)},
 			{Kind: ClockGoLapse, DueAt: now + int64(set.GoWithin/time.Second)}}
 		return Transition{Events: []RunEvent{stamp("go-ordered", "ai-playbooks", card, "", "", "")}, Next: &next, Clocks: clocks}, nil

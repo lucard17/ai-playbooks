@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The vectors of tests/vectors/plan-parse.json are made by the Python tool and run by its tests too: the same text gives the
@@ -15,6 +16,8 @@ type parseVector struct {
 	Text         string            `json:"text"`
 	Errors       []string          `json:"errors"`
 	Plan         map[string]any    `json:"plan"`
+	Duration     *string           `json:"duration"` // a duration as `within:` writes it (then Text is empty)
+	Seconds      *int64            `json:"seconds"`
 	Fingerprints map[string]string `json:"fingerprints"`
 }
 
@@ -46,6 +49,16 @@ func roundTrip(t *testing.T, v any) any {
 
 func TestPlanParseVectors(t *testing.T) {
 	for _, v := range loadParseVectors(t) {
+		if v.Duration != nil {
+			want := int64(0)
+			if v.Seconds != nil {
+				want = *v.Seconds
+			}
+			if got := durationSecs(*v.Duration); got != want {
+				t.Errorf("%s: %q is %d seconds, want %d", v.Name, *v.Duration, got, want)
+			}
+			continue
+		}
 		plan, errs := ParsePlan(v.Text)
 		if v.Plan == nil {
 			if plan != nil || len(errs) == 0 {
@@ -159,6 +172,38 @@ func TestWindowVectors(t *testing.T) {
 	for _, c := range v.Pairs {
 		if got := WindowEmpty(c.NotBefore, c.NotAfter); got != c.Empty {
 			t.Errorf("%q .. %q: empty %v, want %v", c.NotBefore, c.NotAfter, got, c.Empty)
+		}
+	}
+}
+
+func TestCardLifeHeadersAreReadAndCheckedAsThePythonToolDoes(t *testing.T) {
+	head := "# Plan: t\nGoal: g\n%s| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n"
+	p, errs := ParsePlan(strings.Replace(head, "%s", "Go within: 20m\nGo within: 2h\nAgree within: 3h\n", 1))
+	if p == nil || len(errs) != 0 || p.GoWithin != "20m" || p.AgreeWithin != "3h" || p.Go != "" {
+		t.Fatalf("both headers, the first line of each, no Go: %+v %v", p, errs)
+	}
+	if p.GoLife() != 20*time.Minute || p.AgreeLife() != 3*time.Hour || len(p.HeaderProblems()) != 0 {
+		t.Fatalf("their lives: %v %v %v", p.GoLife(), p.AgreeLife(), p.HeaderProblems())
+	}
+	plain, _ := ParsePlan(strings.Replace(head, "%s", "", 1))
+	if plain.GoLife() != 0 || plain.AgreeLife() != 0 || len(plain.HeaderProblems()) != 0 {
+		t.Fatalf("a plan that says none: %v %v", plain.GoLife(), plain.AgreeLife())
+	}
+	for _, ok := range []string{"1m", "30m", "2h", "7d", "10080m", "168h"} {
+		q := &Plan{GoWithin: ok, AgreeWithin: ok}
+		if len(q.HeaderProblems()) != 0 || q.GoLife() == 0 || q.AgreeLife() == 0 {
+			t.Errorf("%s is allowed: %v", ok, q.HeaderProblems())
+		}
+	}
+	for _, bad := range []string{"0m", "8d", "10081m", "169h", "soon", "30", "30s", "-5m", "1.5h"} {
+		q := &Plan{GoWithin: bad}
+		got := q.HeaderProblems()
+		if len(got) != 1 || got[0] != "Go within: "+pyRepr(bad)+" — use 30m, 2h or 1d, from 1m to 7d" || q.GoLife() != 0 {
+			t.Errorf("%s: %q", bad, got)
+		}
+		r := &Plan{AgreeWithin: bad}
+		if got := r.HeaderProblems(); len(got) != 1 || !strings.HasPrefix(got[0], "Agree within: "+pyRepr(bad)) || r.AgreeLife() != 0 {
+			t.Errorf("%s: %q", bad, got)
 		}
 	}
 }

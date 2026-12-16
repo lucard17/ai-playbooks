@@ -32,7 +32,7 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings(), now: p.now().Unix()}
+	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix()}
 	for _, s := range plan.Steps {
 		perfs, why := p.performersOf(asString(s["who"]))
 		if why != nil || len(perfs) == 0 {
@@ -85,12 +85,17 @@ func (e *clockEnv) step(num string) Step {
 
 // durationSecs is a `within:` as the tool reads it: a number and m, h or d.
 func durationSecs(text string) int64 {
-	text = asciiTrim(text)
-	if len(text) < 2 {
+	if len(text) < 2 { // ASCII digits and a unit, nothing else: no sign, no space (as plan_format.DURATION)
 		return 0
 	}
+	digits := text[:len(text)-1]
+	for i := 0; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return 0
+		}
+	}
 	unit := map[byte]int64{'m': 60, 'h': 3600, 'd': 86400}[text[len(text)-1]]
-	n, err := strconv.ParseInt(asciiTrim(text[:len(text)-1]), 10, 64)
+	n, err := strconv.ParseInt(digits, 10, 64)
 	if unit == 0 || err != nil || n <= 0 || n > 1<<40 {
 		return 0
 	}
@@ -398,8 +403,15 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 			return ClockFiring{Hold: end}, nil
 		}
 		r.emit(e.stamp("go-reminded", "", strconv.Itoa(row.N), ""))
-		if row.N < maxChain {
-			r.ensure(Clock{Kind: ClockGoRemind, Performer: row.Performer, N: row.N + 1, DueAt: e.now + int64(e.set.RemindEvery/time.Second)<<row.N})
+		next := e.now + int64(e.set.RemindEvery/time.Second)<<row.N
+		lapse := int64(0)
+		for _, o := range ctx.Others {
+			if o.Kind == ClockGoLapse && o.FiredAt == 0 {
+				lapse = o.DueAt
+			}
+		}
+		if row.N < maxChain && !e.set.lateForReminder(next, lapse) { // none in the last tenth of the card's life
+			r.ensure(Clock{Kind: ClockGoRemind, Performer: row.Performer, N: row.N + 1, DueAt: next})
 		}
 		return done(&Notice{Way: "say", Msg: fmt.Sprintf("%s — the go card of run %s of %s still waits for a press.", mentions(e.approvers), run.ID, run.Playbook)})
 

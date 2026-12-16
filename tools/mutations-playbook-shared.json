@@ -283,8 +283,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "    return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or DAY)",
-  "new": "    return float(DAY)",
+  "old": "    return setting_life(wish, 2 * HOUR)",
+  "new": "    return float(2 * HOUR)",
   "why": "the configured card timeout is not passed on"
  },
  {
@@ -295,7 +295,7 @@
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "    t = plan_cards.card_timeout(cfg)\n    card_key",
+  "old": "    t = plan_cards.life(cfg, plan_, \"agree\")\n    card_key",
   "new": "    t = plan.ask_timeout(cfg)\n    card_key",
   "why": "the shared agreement card is given the one-hour ask window instead of the card window"
  },
@@ -346,5 +346,11 @@
   "old": "    t = _FLAG.sub(lambda m: NEUTRAL_HYPHEN * len(m.group(1)), t)  # last: the words put in above may start a flag too",
   "new": "    t = t  # last: the words put in above may start a flag too",
   "why": "a flag is never neutralised"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "json.dumps(plan_cards.with_ttl(card, t), ensure_ascii=False)",
+  "new": "json.dumps(card, ensure_ascii=False)",
+  "why": "the shared agreement card goes without a ttl"
  }
 ]

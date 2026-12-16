@@ -111,8 +111,8 @@ def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
                            "commands": [standing_line(name, state, view["digest"])]})
     if card["do"] != do or (page and page not in card["why"]):
         return plan_share._fail("the card of %s does not fit ai-most's limits (the name or the page link is too long)" % name)
-    t = plan_cards.card_timeout(cfg)
-    p = bridge.confirm_card(cfg, json.dumps(card, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=to)
+    t = plan_cards.life(cfg, {}, "agree")  # the concept's own `Agree within:` is the plan's, not this card's: the configuration says
+    p = bridge.confirm_card(cfg, json.dumps(plan_cards.with_ttl(card, t), ensure_ascii=False), thread, timeout=t, wait=t + 60, to=to)
     if p is None:
         return plan_share._fail("the bridge did not answer")
     try:

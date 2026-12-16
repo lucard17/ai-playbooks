@@ -104,11 +104,34 @@ const (
 // The extra state of a run that stands: not an end, a mark; the next mark returns the run to `running`.
 const PhaseStood = "stood"
 
+// defaultGoWithin is how long a go card can be pressed, and a run waits for it, when GoWithin is not set.
+const defaultGoWithin = 30 * time.Minute
+
 // clockSettings are the time settings of the plugin, with their defaults (design.md, "Settings added").
 type clockSettings struct {
 	RemindEvery, GoWithin, ReadyWait time.Duration
 	TickEvery                        time.Duration
 	Quiet                            Quiet
+	remindWanted                     time.Duration // RemindEvery as the setting says it, before a short GoWithin cuts it
+}
+
+// lateForReminder says a reminder due at `due` would fall in the last tenth of the life of a card that lapses at `lapse` (or at its very death):
+// it comes too late to be read and answered.
+func (s clockSettings) lateForReminder(due, lapse int64) bool {
+	return lapse > 0 && due >= lapse-int64(s.GoWithin/time.Second)/10
+}
+
+// forPlan is the settings for the runs of a plan: its `Go within:` is the life of its go card, in place of the GoWithin setting, and a
+// reminder always comes inside that life — at RemindEvery, or at half the life when that is shorter.
+func (s clockSettings) forPlan(plan *Plan) clockSettings {
+	if plan != nil && plan.GoLife() > 0 {
+		s.GoWithin = plan.GoLife()
+	}
+	s.RemindEvery = s.remindWanted
+	if half := s.GoWithin / 2; s.RemindEvery > half && half >= time.Second {
+		s.RemindEvery = half
+	}
+	return s
 }
 
 func parseDuration(s string, def time.Duration) time.Duration {
@@ -131,9 +154,14 @@ func (p *Plugin) clockSettings() clockSettings {
 	if n, err := strconv.Atoi(strings.TrimSpace(c.TickSeconds)); err == nil && n > 0 {
 		secs = n
 	}
-	return clockSettings{RemindEvery: parseDuration(c.RemindEvery, time.Hour), GoWithin: parseDuration(c.GoWithin, 24*time.Hour),
+	goWithin := parseDuration(c.GoWithin, defaultGoWithin)
+	if goWithin < time.Minute { // a card lives a minute at least: 500ms, 0 or 30s is a slip, not a wish
+		goWithin = defaultGoWithin
+	}
+	goWithin = min(goWithin, maxCardTTL*time.Second) // and a week at most
+	return clockSettings{remindWanted: parseDuration(c.RemindEvery, time.Hour), GoWithin: goWithin,
 		ReadyWait: parseDuration(c.ReadyWait, 15*time.Minute), TickEvery: time.Duration(secs) * time.Second,
-		Quiet: Quiet{From: c.QuietFrom, To: c.QuietTo, Zone: c.QuietZone}}
+		Quiet: Quiet{From: c.QuietFrom, To: c.QuietTo, Zone: c.QuietZone}}.forPlan(nil)
 }
 
 // now is the time of the plugin: the server's, or the one a test sets. Every clock reads this and no other.

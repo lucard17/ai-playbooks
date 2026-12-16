@@ -259,13 +259,13 @@ class Curated(Handover):
         self.assertIn("confirm --spec -", self.sent())
         self.assertIn('"do": "step 3 of playbook delivery', self.sent())
 
-    def test_the_go_question_carries_the_timeout(self):
+    def test_the_go_question_carries_the_timeout_of_thirty_minutes(self):
         self.agree_now()
         self.step("builder", "1")
         self.step("ai-most", "2")
         self.as_("worker-7")
         self.assertEqual(pb("start", "delivery", "3")[0], 0)
-        self.assertIn("confirm --spec - --timeout 3600", self.sent())
+        self.assertIn("confirm --spec - --timeout 1800", self.sent())
 
     def test_the_go_wakes_the_actor(self):
         from aipb import plan as cli

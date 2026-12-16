@@ -26,6 +26,7 @@ else: stop
   "`0300-remove`: Delete the copy of the tool on host-a — builder"
  ],
  "keeps": "anything not in the plan still asks, any edit of the plan withdraws the agreement",
- "rollback": "stop it at any step with: aipb playbook stop cli-probe <step>"
+ "rollback": "stop it at any step with: aipb playbook stop cli-probe <step>",
+ "ttl": 7200
 }
 --- check of the card: ok ---

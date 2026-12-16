@@ -35,6 +35,7 @@ else: stop
   "`0400-undo`: Put the previous release back on the stage — builder"
  ],
  "keeps": "anything not in the plan still asks, any edit of the plan withdraws the agreement",
- "rollback": "stop it at any step with: aipb playbook stop rollout <step>"
+ "rollback": "stop it at any step with: aipb playbook stop rollout <step>",
+ "ttl": 7200
 }
 --- check of the card: ok ---

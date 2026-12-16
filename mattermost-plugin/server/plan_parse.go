@@ -23,6 +23,9 @@ type Plan struct {
 	Approvers                     []string
 	// Go and Lock are the headers `Go:` and `Lock:` as written ("" when the plan has none); GoOf reads the default.
 	Go, Lock string
+	// GoWithin and AgreeWithin are the headers `Go within:` and `Agree within:` as written: how long the go card of a run and the
+	// agreement card of a version can be pressed ("" when the plan has none; GoLife and AgreeLife read them).
+	GoWithin, AgreeWithin string
 	// Night is the header `Night:` as written (`go` lets the go card of a request inside the quiet hours be ordered at once); "" when none.
 	Night    string
 	Modes    map[string]string
@@ -55,6 +58,12 @@ func (p *Plan) Canon() map[string]any {
 	}
 	if p.Night != "" {
 		out["night"] = p.Night
+	}
+	if p.GoWithin != "" {
+		out["go_within"] = p.GoWithin
+	}
+	if p.AgreeWithin != "" {
+		out["agree_within"] = p.AgreeWithin
 	}
 	if p.Channel != "" { // absent when the plan names none, as in the tool
 		out["channel"] = p.Channel
@@ -106,6 +115,8 @@ var (
 	reGoHead    = regexp.MustCompile(`^Go:\s*(.+?)\s*$`)
 	reLockHead  = regexp.MustCompile(`^Lock:\s*(.+?)\s*$`)
 	reNightHead = regexp.MustCompile(`^Night:\s*(.+?)\s*$`)
+	reGoWithin  = regexp.MustCompile(`^Go within:\s*(.+?)\s*$`)
+	reAgreeWith = regexp.MustCompile(`^Agree within:\s*(.+?)\s*$`)
 	reChannel   = regexp.MustCompile(`^Channel:[ \t]*(\S.*?)\s*$`)
 	reTitle     = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
 	reGoal      = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
@@ -186,6 +197,12 @@ func ParsePlan(text string) (*Plan, []string) {
 		}
 		if m := reNightHead.FindStringSubmatch(l); m != nil && p.Night == "" {
 			p.Night = m[1]
+		}
+		if m := reGoWithin.FindStringSubmatch(l); m != nil && p.GoWithin == "" {
+			p.GoWithin = m[1]
+		}
+		if m := reAgreeWith.FindStringSubmatch(l); m != nil && p.AgreeWithin == "" {
+			p.AgreeWithin = m[1]
 		}
 		if m := reCurator.FindStringSubmatch(l); m != nil && p.Curator == "" {
 			p.Curator = m[1]

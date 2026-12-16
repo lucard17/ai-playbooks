@@ -1,17 +1,5 @@
 [
  {
-  "file": "src/aipb/plan_format.py",
-  "old": "if a.lower() not in {p.lower() for p in people}:",
-  "new": "if False:",
-  "why": "check does not report an approver outside the people"
- },
- {
-  "file": "src/aipb/plan_format.py",
-  "old": "r\"^Approvers:\\s*(.+?)\\s*$\"",
-  "new": "r\"^Approverz:\\s*(.+?)\\s*$\"",
-  "why": "the Approvers line is not read"
- },
- {
   "file": "src/aipb/plan.py",
   "old": "return list(plan.get(\"approvers\") or []) or sorted(people(cfg))",
   "new": "return list(plan.get(\"approvers\") or [])",
@@ -109,14 +97,14 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or DAY)",
-  "new": "return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or HOUR)",
-  "why": "the card window is an hour by default"
+  "old": "    return setting_life(wish, 2 * HOUR)",
+  "new": "    return setting_life(wish, HOUR)",
+  "why": "the card window is an hour by default, not two"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or DAY)",
-  "new": "return float(pb.get(\"ask_timeout\") or pb.get(\"card_timeout\") or DAY)",
+  "old": "wish = pb.get(\"card_timeout\") if pb.get(\"card_timeout\") is not None else pb.get(\"ask_timeout\")",
+  "new": "wish = pb.get(\"ask_timeout\") if pb.get(\"ask_timeout\") is not None else pb.get(\"card_timeout\")",
   "why": "ask_timeout wins over card_timeout"
  },
  {
@@ -127,7 +115,7 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "< interval or not root:",
+  "old": "< (min(interval, span / 2) if span > 0 else interval) or not root:",
   "new": "< 0 or not root:",
   "why": "a reminder comes before the interval and at every pass"
  },
@@ -204,16 +192,100 @@
   "why": "a person's card outlives its press window"
  },
  {
-  "file": "src/aipb/plan.py",
-  "old": "if plan_cards.card_timeout(cfg) <= plan_cards.remind_after(cfg):",
-  "new": "if plan_cards.card_timeout(cfg) < plan_cards.remind_after(cfg):",
-  "why": "check is silent at a window equal to the interval"
+  "file": "src/aipb/plan_cards.py",
+  "old": "< (min(interval, span / 2) if span > 0 else interval) or not root:",
+  "new": "< interval or not root:",
+  "why": "a card shorter than the interval is not reminded at half its life"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "min(interval, span / 2) if span > 0",
+  "new": "min(interval, span) if span > 0",
+  "why": "a short card is reminded at the end of its life, not at half"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return int(min(WEEK, max(1, seconds)))",
+  "new": "    return int(max(1, seconds))",
+  "why": "a card's life is not cut to a week"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return int(min(WEEK, max(1, seconds)))",
+  "new": "    return int(min(WEEK, seconds))",
+  "why": "a card's life may be under a second (ai-most refuses a zero ttl)"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return dict(spec, ttl=clamp_life(seconds))",
+  "new": "    return dict(spec)",
+  "why": "a card goes out without its ttl (ai-most closes it after 15 minutes)"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        n = plan_format.seconds(src.get(key) or \"\")\n        if n:",
+  "new": "        n = None\n        if n:",
+  "why": "the plan's own lives are ignored"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "\"step\": [(\"within\", step or {}), (\"go_within\", plan)]}[kind]",
+  "new": "\"step\": [(\"go_within\", plan)]}[kind]",
+  "why": "a step card ignores the step's own within"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "\"step\": [(\"within\", step or {}), (\"go_within\", plan)]}[kind]",
+  "new": "\"step\": [(\"within\", step or {})]}[kind]",
+  "why": "a step card without a within does not take the plan's Go within"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "\"go\": [(\"go_within\", plan)]",
+  "new": "\"go\": [(\"agree_within\", plan)]",
+  "why": "the go card takes the agreement's life"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "\"agree\": [(\"agree_within\", plan)]",
+  "new": "\"agree\": [(\"go_within\", plan)]",
+  "why": "the agreement card takes the go card's life"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if plan_cards.card_timeout(cfg) <= plan_cards.remind_after(cfg):",
-  "new": "if False:",
-  "why": "check does not warn about a window shorter than the interval"
+  "old": "    t = plan_cards.life(cfg, plan, \"agree\")\n    card_key = plan_cards.open_card(name, \"agree\", sha, state.now() + t, cand)",
+  "new": "    t = plan_cards.card_timeout(cfg)\n    card_key = plan_cards.open_card(name, \"agree\", sha, state.now() + t, cand)",
+  "why": "the agreement card ignores the plan's Agree within"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_cards.life(cfg, plan, \"step\", s), \"step:%s\" % s[\"num\"]",
+  "new": "plan_cards.card_timeout(cfg), \"step:%s\" % s[\"num\"]",
+  "why": "a person's step card ignores its within"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    t = plan_cards.life(cfg, plan, \"go\", fallback=ask_timeout(cfg))\n    if root:",
+  "new": "    t = ask_timeout(cfg)\n    if root:",
+  "why": "the go card ignores the plan's Go within"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_cards.with_ttl(spec, left), ensure_ascii=False), s[\"who\"]",
+  "new": "spec, ensure_ascii=False), s[\"who\"]",
+  "why": "a person's step card goes without a ttl"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    spec = plan_cards.with_ttl(spec, life)  # as `ask` sends it: the card's life is part of it\n",
+  "new": "",
+  "why": "show prints a card without the ttl ask sends"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "s[\"who\"], plan_cards.life(cfg, p, \"step\", s))",
+  "new": "s[\"who\"])",
+  "why": "the timer's record of a step card ends at the config's window, not at the card's life"
  },
  {
   "file": "src/aipb/plan.py",
@@ -571,8 +643,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    _send(cfg, name, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
-  "new": "    _send(cfg, name, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
+  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    _send(cfg, name, posts, root)\n    t = plan_cards.life(cfg, plan, \"agree\")\n    card_key",
+  "new": "    _send(cfg, name, posts, root)\n    t = plan_cards.life(cfg, plan, \"agree\")\n    card_key",
   "why": "ask sends a card that fails the check"
  },
  {
@@ -720,12 +792,6 @@
   "why": "the Step cell of a table plan is judged as an empty line"
  },
  {
-  "file": "src/aipb/plan_format.py",
-  "old": "    if plan.get(\"format\") != \"blocks\":  # the Step cell",
-  "new": "    if False:  # the Step cell",
-  "why": "check and ask do not judge the Step cell of a table plan"
- },
- {
   "file": "src/aipb/plan.py",
   "old": "    if not posts or last == h:\n        return",
   "new": "    if not posts:\n        return",
@@ -772,5 +838,59 @@
   "old": "% os.path.join(config_home(), \"config.json\"))",
   "new": "% \"the config file\")",
   "why": "the refusal does not name the real file"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            life = plan_cards.life(cfg, plan, \"go\", fallback=ask_timeout(cfg))",
+  "new": "            life = plan_cards.life(cfg, plan, \"go\")",
+  "why": "show prints the go card with another life than ask sends"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "if a.lower() not in {p.lower() for p in people}:",
+  "new": "if False:",
+  "why": "check does not report an approver outside the people"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "r\"^Approvers:\\s*(.+?)\\s*$\"",
+  "new": "r\"^Approverz:\\s*(.+?)\\s*$\"",
+  "why": "the Approvers line is not read"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if plan.get(\"format\") != \"blocks\":  # the Step cell",
+  "new": "    if False:  # the Step cell",
+  "why": "check and ask do not judge the Step cell of a table plan"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "not value >= CARD_LIFE_MIN:",
+  "new": "not value >= 1:",
+  "why": "a setting of a few seconds is taken as a card's life"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return float(value)\n",
+  "new": "    return default\n",
+  "why": "a good setting is ignored"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "            if span > 0 and now >= float(c.get(\"asked\") or 0) + 0.9 * span:",
+  "new": "            if False:",
+  "why": "a reminder may fall in the last tenth of a card's life"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "now >= float(c.get(\"asked\") or 0) + 0.9 * span:",
+  "new": "now >= float(c.get(\"asked\") or 0) + 0.99 * span:",
+  "why": "the last tenth of a card's life is only a hundredth"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_cards.setting_life((cfg.get(\"playbook\") or {}).get(\"ask_timeout\"), 1800)",
+  "new": "plan_cards.setting_life((cfg.get(\"playbook\") or {}).get(\"ask_timeout\"), 3600)",
+  "why": "the go card of the tool lives an hour by default"
  }
 ]
