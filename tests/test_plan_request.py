@@ -220,6 +220,15 @@ class AskStanding(Shared):
             self.assertIn("not given (" if rc else "not given:", err)  # a declined card is said as declined, a yes with no record as that
         self.assertEqual(self.posts(), [], "a press that is not a yes sends nothing to the plugin")
 
+    def test_a_page_link_that_does_not_fit_the_card_is_dropped_and_the_card_goes_out(self):
+        conf = self.routes_for(self.view(), {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active"})}, confirm_stdout=self.pressed())
+        conf["api"]["routes"][HEALTH] = {"stdout": json.dumps({"site_url": "https://" + "x" * 500})}  # a link of over 200 characters is no link
+        self.aimost(**conf)
+        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
+        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+        self.assertIn("Read the concept first: the plugin's page.", spec["why"])
+        self.assertNotIn("/plug/", spec["why"])
+
     def test_a_plan_with_no_block_a_playbook_never_shared_and_a_silent_server_ask_nothing(self):
         self.aimost(**self.routes_for(self.view(has_block=False)))
         rc, out, err = pb("autorun-ask", "app-to-b")

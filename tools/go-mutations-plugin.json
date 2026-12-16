@@ -2293,8 +2293,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "return done(&Notice{Way: \"say\", Msg: fmt.Sprintf(\"%s — the go card of run %s of %s still waits for a press: %s\", mentions(e.approvers)",
-  "new": "return done(&Notice{Way: \"say\", Msg: fmt.Sprintf(\"%s — the go card of run %s of %s still waits for a press: %s\", \"\"",
+  "old": "still waits for a press.\", mentions(e.approvers)",
+  "new": "still waits for a press.\", \"\"",
   "why": "the reminder mentions nobody"
  },
  {
@@ -2751,14 +2751,14 @@
  },
  {
   "file": "mattermost-plugin/server/links.go",
-  "old": "strings.ContainsAny(rest, \"?# \\t\\r\\n\") || rest[0] == '/'",
-  "new": "strings.ContainsAny(rest, \"?# \\t\\r\\n\")",
+  "old": "if !ok || rest == \"\" || rest[0] == '/' {",
+  "new": "if !ok || rest == \"\" {",
   "why": "a site with no host is taken for a base of links"
  },
  {
   "file": "mattermost-plugin/server/links.go",
-  "old": "strings.ContainsAny(rest, \"?# \\t\\r\\n\") ||",
-  "new": "false ||",
+  "old": "if !siteChar(rest[i]) {",
+  "new": "if false {",
   "why": "a site with a query, a fragment or a space is taken for a base of links"
  },
  {
