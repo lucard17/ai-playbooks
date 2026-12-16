@@ -98,6 +98,14 @@ func TestQuietHours(t *testing.T) {
 	if in, end := day.At(isoEpoch(t, "2026-12-20T13:30:00Z")); !in || end != isoEpoch(t, "2026-12-20T14:00:00Z") {
 		t.Errorf("same-day period: %v %d", in, end)
 	}
+	for _, edge := range []struct {
+		at     string
+		inside bool
+	}{{"2026-12-20T12:59:59Z", false}, {"2026-12-20T13:00:00Z", true}, {"2026-12-20T13:59:59Z", true}, {"2026-12-20T14:00:00Z", false}} { // the edges of a same-day period
+		if in, _ := day.At(isoEpoch(t, edge.at)); in != edge.inside {
+			t.Errorf("same-day period at %s: inside %v, want %v", edge.at, in, edge.inside)
+		}
+	}
 	for _, none := range []Quiet{{}, {From: "22:00"}, {From: "22:00", To: "22:00"}, {From: "x", To: "08:00"}, {From: "22:00", To: "08:00", Zone: "Nowhere/Land"}} {
 		if in, _ := none.At(isoEpoch(t, "2026-12-20T23:00:00Z")); in {
 			t.Errorf("%+v has no quiet hours", none)
