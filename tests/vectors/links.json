@@ -1,0 +1,226 @@
+{
+ "playbook": [
+  {
+   "base": "https://chat.example.test",
+   "name": "roll",
+   "link": "https://chat.example.test/plug/ai-playbooks/roll"
+  },
+  {
+   "base": "https://chat.example.test/",
+   "name": "roll",
+   "link": "https://chat.example.test/plug/ai-playbooks/roll"
+  },
+  {
+   "base": "https://chat.example.test///",
+   "name": "roll",
+   "link": "https://chat.example.test/plug/ai-playbooks/roll"
+  },
+  {
+   "base": " https://chat.example.test/ ",
+   "name": "roll",
+   "link": "https://chat.example.test/plug/ai-playbooks/roll"
+  },
+  {
+   "base": "http://host-a:8065",
+   "name": "roll",
+   "link": "http://host-a:8065/plug/ai-playbooks/roll"
+  },
+  {
+   "base": "https://chat.example.test/chat/",
+   "name": "retire-app",
+   "link": "https://chat.example.test/chat/plug/ai-playbooks/retire-app"
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": "a b",
+   "link": "https://chat.example.test/plug/ai-playbooks/a%20b"
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": "a/b",
+   "link": "https://chat.example.test/plug/ai-playbooks/a%2Fb"
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": "a?b#c",
+   "link": "https://chat.example.test/plug/ai-playbooks/a%3Fb%23c"
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": "a:b@c&d=e+f$g",
+   "link": "https://chat.example.test/plug/ai-playbooks/a%3Ab%40c%26d%3De%2Bf%24g"
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": "a.b_c~d-e",
+   "link": "https://chat.example.test/plug/ai-playbooks/a.b_c~d-e"
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": "café",
+   "link": "https://chat.example.test/plug/ai-playbooks/caf%C3%A9"
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": "100%",
+   "link": "https://chat.example.test/plug/ai-playbooks/100%25"
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": "",
+   "link": ""
+  },
+  {
+   "base": "",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "   ",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "/chat",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "chat.example.test",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "ftp://chat.example.test",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https:///x",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test?a=1",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test/#top",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat .example.test",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": "..",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test",
+   "name": ".",
+   "link": ""
+  }
+ ],
+ "run": [
+  {
+   "base": "https://chat.example.test",
+   "id": "run-0123456789ab",
+   "link": "https://chat.example.test/plug/ai-playbooks/run/run-0123456789ab"
+  },
+  {
+   "base": "https://chat.example.test/",
+   "id": "run-0123456789ab",
+   "link": "https://chat.example.test/plug/ai-playbooks/run/run-0123456789ab"
+  },
+  {
+   "base": "https://chat.example.test///",
+   "id": "run-0123456789ab",
+   "link": "https://chat.example.test/plug/ai-playbooks/run/run-0123456789ab"
+  },
+  {
+   "base": " https://chat.example.test/ ",
+   "id": "run-0123456789ab",
+   "link": "https://chat.example.test/plug/ai-playbooks/run/run-0123456789ab"
+  },
+  {
+   "base": "http://host-a:8065",
+   "id": "run-1",
+   "link": "http://host-a:8065/plug/ai-playbooks/run/run-1"
+  },
+  {
+   "base": "https://chat.example.test/chat/",
+   "id": "run-1",
+   "link": "https://chat.example.test/chat/plug/ai-playbooks/run/run-1"
+  },
+  {
+   "base": "https://chat.example.test",
+   "id": "run 1",
+   "link": "https://chat.example.test/plug/ai-playbooks/run/run%201"
+  },
+  {
+   "base": "https://chat.example.test",
+   "id": "run/1",
+   "link": "https://chat.example.test/plug/ai-playbooks/run/run%2F1"
+  },
+  {
+   "base": "https://chat.example.test",
+   "id": "../x",
+   "link": "https://chat.example.test/plug/ai-playbooks/run/..%2Fx"
+  },
+  {
+   "base": "https://chat.example.test",
+   "id": "run?1#2",
+   "link": "https://chat.example.test/plug/ai-playbooks/run/run%3F1%232"
+  },
+  {
+   "base": "https://chat.example.test",
+   "id": "rün",
+   "link": "https://chat.example.test/plug/ai-playbooks/run/r%C3%BCn"
+  },
+  {
+   "base": "https://chat.example.test",
+   "id": "",
+   "link": ""
+  },
+  {
+   "base": "",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "/chat",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "chat.example.test",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test?a=1",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test",
+   "id": "..",
+   "link": ""
+  }
+ ]
+}
