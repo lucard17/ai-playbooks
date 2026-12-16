@@ -3319,5 +3319,95 @@
   "fingerprints": {
    "1": "0c49da98e338d191f9d21455e9bc2552ed724ee8e3420dfe52f70bd50d16fcc6"
   }
+ },
+ {
+  "name": "duration-\"30m\"",
+  "duration": "30m",
+  "seconds": 1800
+ },
+ {
+  "name": "duration-\"2h\"",
+  "duration": "2h",
+  "seconds": 7200
+ },
+ {
+  "name": "duration-\"1d\"",
+  "duration": "1d",
+  "seconds": 86400
+ },
+ {
+  "name": "duration-\"90m\"",
+  "duration": "90m",
+  "seconds": 5400
+ },
+ {
+  "name": "duration-\"+30m\"",
+  "duration": "+30m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"-5m\"",
+  "duration": "-5m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\" 30m\"",
+  "duration": " 30m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30m \"",
+  "duration": "30m ",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30 m\"",
+  "duration": "30 m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30M\"",
+  "duration": "30M",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"3\\uff10m\"",
+  "duration": "3０m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"\\u0663\\u0660m\"",
+  "duration": "٣٠m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"0m\"",
+  "duration": "0m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30\"",
+  "duration": "30",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"m\"",
+  "duration": "m",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"30s\"",
+  "duration": "30s",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"1.5h\"",
+  "duration": "1.5h",
+  "seconds": null
+ },
+ {
+  "name": "duration-\"\"",
+  "duration": "",
+  "seconds": null
  }
 ]

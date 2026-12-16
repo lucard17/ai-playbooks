@@ -43,9 +43,21 @@ def remind_after(cfg: dict) -> float:
 WEEK = 7 * DAY  # the longest life ai-most gives a card (`aimost confirm --help`)
 
 
+CARD_LIFE_MIN = 60  # a setting gives a card at least a minute to live
+
+
 def clamp_life(seconds: float) -> int:
-    """A card's life in whole seconds: from a second to a week (ai-most refuses a `ttl` outside that)."""
+    """A card's life in whole seconds, as sent: at least a second (what is left of a card that went up again after another person's
+    press), at most a week (ai-most refuses a `ttl` outside that)."""
     return int(min(WEEK, max(1, seconds)))
+
+
+def setting_life(value: object, default: float) -> float:
+    """A life a setting names, in seconds: a number from a minute up, else `default` (a slip such as 30 or "soon" is no wish for a card
+    that dies at once)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value >= CARD_LIFE_MIN:
+        return default
+    return float(value)
 
 
 def life(cfg: dict, plan: dict, kind: str, step: Optional[dict] = None, fallback: Optional[float] = None) -> int:
@@ -58,7 +70,7 @@ def life(cfg: dict, plan: dict, kind: str, step: Optional[dict] = None, fallback
         n = plan_format.seconds(src.get(key) or "")
         if n:
             return clamp_life(n)
-    return clamp_life(card_timeout(cfg) if fallback is None else fallback)
+    return clamp_life(card_timeout(cfg) if fallback is None else fallback)  # both already hold a setting of a minute or more
 
 
 def with_ttl(spec: dict, seconds: float) -> dict:
@@ -70,7 +82,8 @@ def card_timeout(cfg: dict) -> float:
     """The press window of a card when the plan says none (`playbook.card_timeout`, else `playbook.ask_timeout`, else two hours).
     A reminder comes inside it: at `remind_after`, or at half the window when that is shorter."""
     pb = cfg.get("playbook") or {}
-    return float(pb.get("card_timeout") or pb.get("ask_timeout") or 2 * HOUR)
+    wish = pb.get("card_timeout") if pb.get("card_timeout") is not None else pb.get("ask_timeout")
+    return setting_life(wish, 2 * HOUR)
 
 
 @contextlib.contextmanager
@@ -400,6 +413,8 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
                 continue
             span = float(c.get("until") or 0) - float(c.get("asked") or 0)  # a card shorter than the interval is reminded at half its life
             if now - max(float(c.get("asked") or 0), float(c.get("reminded") or 0)) < (min(interval, span / 2) if span > 0 else interval) or not root:
+                continue
+            if span > 0 and now >= float(c.get("asked") or 0) + 0.9 * span:  # none in the last tenth of the card's life: nobody can answer it
                 continue
             p = bridge.post(cfg, plan_links.add(_text(cfg, name, key, c, plan, now), link), thread=root)
             if p is not None and p.returncode == 0:  # a failed post is not recorded: the next pass tries again

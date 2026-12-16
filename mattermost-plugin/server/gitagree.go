@@ -92,7 +92,7 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 		return errors.New(appErr.Error())
 	}
 	card, err := p.orderer().Order(CardOrder{Channel: ch.Id, Root: head.Id, TeamID: ch.TeamId, ID: newConfirmID(),
-		Spec: agreeSpec(name, n, sha, goal, agreementLine(name, n, digest)), To: to, Mention: to, TTL: life})
+		Spec: agreeSpec(name, n, sha, goal, agreementLine(name, n, digest)), To: to, Mention: to, TTL: life, Agreement: true})
 	if err != nil {
 		return err
 	}

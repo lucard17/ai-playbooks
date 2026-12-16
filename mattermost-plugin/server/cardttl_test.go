@@ -49,7 +49,7 @@ func TestCardTTLTheGoWithinSettingIsTheFallbackAndTheHeaderWins(t *testing.T) {
 }
 
 func TestCardTTLAnOutOfRangeGoWithinSettingFallsBackOrIsCut(t *testing.T) {
-	for bad, want := range map[string]int{"0": 1800, "x": 1800, "-5m": 1800, "": 1800, "240h": 7 * 86400, "10d": 1800, "30s": 30} {
+	for bad, want := range map[string]int{"0": 1800, "x": 1800, "-5m": 1800, "": 1800, "240h": 7 * 86400, "10d": 1800, "30s": 1800, "59s": 1800, "500ms": 1800, "1m": 60} {
 		c := newClkEnv(t)
 		id := c.fresh(map[string]any{"GoWithin": bad}, "")
 		if got := c.goTTL(id); got != want {
@@ -183,14 +183,18 @@ func (r *recordOrder) Order(o CardOrder) (string, error) { r.got = o; return "c"
 func (r *recordOrder) Close(string) error                { return nil }
 
 func TestCardTTLTheOrdererNamesALifeInRangeAndLeavesTheSpecOfTheCallerAlone(t *testing.T) {
-	for _, tc := range []struct{ ttl, want int }{{0, 7200}, {-4, 7200}, {1, 1}, {1800, 1800}, {7 * 86400, 7 * 86400}, {8 * 86400, 7 * 86400}} {
+	for _, tc := range []struct {
+		ttl       int
+		agreement bool
+		want      int
+	}{{0, true, 7200}, {-4, true, 7200}, {0, false, 1800}, {-4, false, 1800}, {1, false, 1}, {1800, false, 1800}, {7 * 86400, false, 7 * 86400}, {8 * 86400, false, 7 * 86400}} {
 		rec := &recordOrder{}
 		spec := map[string]any{"do": "x"}
-		if _, err := (ttlOrderer{rec, 7200}).Order(CardOrder{Spec: spec, TTL: tc.ttl}); err != nil {
+		if _, err := (ttlOrderer{rec, 7200}).Order(CardOrder{Spec: spec, TTL: tc.ttl, Agreement: tc.agreement}); err != nil {
 			t.Fatal(err)
 		}
 		if rec.got.Spec["ttl"] != tc.want {
-			t.Fatalf("%d: %v, want %d", tc.ttl, rec.got.Spec["ttl"], tc.want)
+			t.Fatalf("%d (agreement %v): %v, want %d", tc.ttl, tc.agreement, rec.got.Spec["ttl"], tc.want)
 		}
 		if _, ok := spec["ttl"]; ok {
 			t.Fatalf("the caller's spec is not touched: %v", spec)
@@ -209,14 +213,76 @@ func TestCardTTLAValueMayNotChangeTheLifeOfACard(t *testing.T) {
 	}
 }
 
-func TestCardTTLTheNextReminderOfARunFollowsItsPlansLifeToo(t *testing.T) {
+func TestCardTTLNoNextReminderIsSetWhenItWouldComeAtTheCardsDeath(t *testing.T) {
 	c := newClkEnv(t)
 	id := c.fresh(nil, "Go within: 20m") // reminders at 10 m, then the gap doubles; the lapse is at 20 m
 	c.tickAfter(10 * time.Minute)
 	if c.threadPosts(id, "still waits for a press") != 1 {
 		t.Fatal("the first reminder came at half the life")
 	}
-	if got := c.due(id, ClockGoRemind) - c.now.Unix(); got != 1200 {
-		t.Fatalf("the next one is the gap of the plan's life, doubled: %d", got)
+	if got := c.rows(id); strings.Contains(got, "go-remind//2") {
+		t.Fatalf("the next one would come at the card's death, so it is not set: %s", got)
+	}
+}
+
+func TestCardTTLARunFoundWithoutRowsExpiresFromItsRequestNotFromTheSweep(t *testing.T) {
+	c := newClkEnv(t)
+	delete(c.srv.settings, "GoWithin") // the default, 30 minutes
+	c.shareTwo("", "", "")
+	late, soon := c.asked(), c.asked()
+	mem := c.p.store.(*MemoryStore)
+	mem.clocks = nil // the rows are gone: the sweep makes them again
+	c.tickAfter(6 * time.Minute)
+	for _, id := range []string{late, soon} {
+		if got, want := c.due(id, ClockGoLapse), c.run(id).StartedAt+1800; got != want {
+			t.Fatalf("the lapse counts from the request: %d, want %d", got, want)
+		}
+	}
+	// and one found long after its life has run out lapses at the next tick
+	d := c.asked()
+	c.p.store.(*MemoryStore).clocks = nil
+	c.advance(40 * time.Minute)
+	c.tick()
+	c.tick()
+	if c.run(d).Phase != PhaseLapsed {
+		t.Fatalf("requested 40 minutes ago, GoWithin 30m: %s", c.run(d).Phase)
+	}
+}
+
+func TestCardTTLNoReminderFallsInTheLastTenthOfACardsLife(t *testing.T) {
+	c := newClkEnv(t)
+	delete(c.srv.settings, "GoWithin")
+	c.srv.settings["RemindEvery"] = "10m" // 600 s, then the gap doubles: the second would come at 1800 s, the death of the card
+	c.shareTwo("", "", "")
+	id := c.asked()
+	c.tickAfter(10 * time.Minute)
+	if c.threadPosts(id, "still waits for a press") != 1 {
+		t.Fatal("the first reminder")
+	}
+	if got := c.rows(id); strings.Contains(got, "go-remind//2") {
+		t.Fatalf("a reminder is set for the last tenth of the card's life: %s", got)
+	}
+}
+
+func TestCardTTLTheLapseNamesTheLifeOfThePlansCardNotTheSetting(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.fresh(nil, "Go within: 20m")
+	c.tickAfter(21 * time.Minute)
+	if c.run(id).Phase != PhaseLapsed || c.dms("alice", "within 20m0s") != 1 {
+		t.Fatalf("the requester is told the plan's life: %s", c.run(id).Phase)
+	}
+}
+
+func TestCardTTLARunFoundWithoutRowsIsRemindedAtOnceWhenItsReminderIsOverdue(t *testing.T) {
+	c := newClkEnv(t)
+	delete(c.srv.settings, "GoWithin")
+	c.srv.settings["RemindEvery"] = "5m"
+	c.shareTwo("", "", "")
+	id := c.asked()
+	c.p.store.(*MemoryStore).clocks = nil
+	c.tickAfter(6 * time.Minute) // the sweep makes the rows: the reminder was due a minute ago
+	c.tick()
+	if c.threadPosts(id, "still waits for a press") != 1 {
+		t.Fatalf("an overdue reminder comes at the next tick: %s", c.rows(id))
 	}
 }

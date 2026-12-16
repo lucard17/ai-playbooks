@@ -59,7 +59,7 @@
         "display_name": "Go card: lives for",
         "type": "text",
         "default": "30m",
-        "help_text": "How long a go card can be pressed, and how long a run waits for its go before it lapses (a Go duration such as 90m; a bare number is minutes; a week at most). A plan's own `Go within:` line wins; a stood run's card and a step's card without a `within:` of its own live this long too. The card carries its life to the edge, so it is not closed after ai-most's own 15 minutes. A queued run never lapses; the clock starts when the card is ordered."
+        "help_text": "How long a go card can be pressed, and how long a run waits for its go before it lapses (a Go duration such as 90m; a bare number is minutes; from a minute to a week; anything else gives 30m). A plan's own `Go within:` line wins; a stood run's card and a step's card without a `within:` of its own live this long too. The card carries its life to the edge, so it is not closed after ai-most's own 15 minutes. A queued run never lapses; the clock starts when the card is ordered."
       },
       {
         "key": "ReadyWait",

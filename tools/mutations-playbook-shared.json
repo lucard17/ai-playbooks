@@ -283,7 +283,7 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "    return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or 2 * HOUR)",
+  "old": "    return setting_life(wish, 2 * HOUR)",
   "new": "    return float(2 * HOUR)",
   "why": "the configured card timeout is not passed on"
  },

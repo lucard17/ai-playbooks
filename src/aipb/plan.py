@@ -678,8 +678,10 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
 
 
 def ask_timeout(cfg: dict) -> float:
-    """How long the person is given to press a button (`playbook.ask_timeout`, seconds), passed on as `--timeout`."""
-    return float((cfg.get("playbook") or {}).get("ask_timeout") or 3600)
+    """How long the go card of a Confirm step can be pressed (`playbook.ask_timeout`, seconds, a minute or more; else 30 minutes),
+    passed on as `--timeout` and as the card's `ttl`."""
+    from . import plan_cards
+    return plan_cards.setting_life((cfg.get("playbook") or {}).get("ask_timeout"), 1800)
 
 
 def _set_mode(cfg: dict, plan: dict, s: dict) -> None:

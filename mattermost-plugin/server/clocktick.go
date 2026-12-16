@@ -238,8 +238,14 @@ func (p *Plugin) sweepRun(run Run) {
 			if ctx.Run.GoCard == "" {
 				return Transition{}, MarkDup{}
 			}
-			return Transition{Clocks: []Clock{{Kind: ClockGoRemind, Performer: ctx.Run.GoCard, N: 1, DueAt: env.now + int64(env.set.RemindEvery/time.Second)},
-				{Kind: ClockGoLapse, DueAt: env.now + int64(env.set.GoWithin/time.Second)}}}, nil
+			// the card's life counts from its order: a run found long after its request lapses at the next tick
+			lapse := ctx.Run.StartedAt + int64(env.set.GoWithin/time.Second)
+			remind := max(env.now, ctx.Run.StartedAt+int64(env.set.RemindEvery/time.Second))
+			clocks := []Clock{{Kind: ClockGoLapse, DueAt: lapse}}
+			if !env.set.lateForReminder(remind, lapse) {
+				clocks = append([]Clock{{Kind: ClockGoRemind, Performer: ctx.Run.GoCard, N: 1, DueAt: remind}}, clocks...)
+			}
+			return Transition{Clocks: clocks}, nil
 		}
 		r := env.recon(ctx.Run, ctx.Events, ctx.Clocks)
 		r.reconcile()

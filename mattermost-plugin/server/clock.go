@@ -115,6 +115,12 @@ type clockSettings struct {
 	remindWanted                     time.Duration // RemindEvery as the setting says it, before a short GoWithin cuts it
 }
 
+// lateForReminder says a reminder due at `due` would fall in the last tenth of the life of a card that lapses at `lapse` (or at its very death):
+// it comes too late to be read and answered.
+func (s clockSettings) lateForReminder(due, lapse int64) bool {
+	return lapse > 0 && due >= lapse-int64(s.GoWithin/time.Second)/10
+}
+
 // forPlan is the settings for the runs of a plan: its `Go within:` is the life of its go card, in place of the GoWithin setting, and a
 // reminder always comes inside that life — at RemindEvery, or at half the life when that is shorter.
 func (s clockSettings) forPlan(plan *Plan) clockSettings {
@@ -148,7 +154,11 @@ func (p *Plugin) clockSettings() clockSettings {
 	if n, err := strconv.Atoi(strings.TrimSpace(c.TickSeconds)); err == nil && n > 0 {
 		secs = n
 	}
-	goWithin := min(parseDuration(c.GoWithin, defaultGoWithin), maxCardTTL*time.Second) // a card lives a week at most
+	goWithin := parseDuration(c.GoWithin, defaultGoWithin)
+	if goWithin < time.Minute { // a card lives a minute at least: 500ms, 0 or 30s is a slip, not a wish
+		goWithin = defaultGoWithin
+	}
+	goWithin = min(goWithin, maxCardTTL*time.Second) // and a week at most
 	return clockSettings{remindWanted: parseDuration(c.RemindEvery, time.Hour), GoWithin: goWithin,
 		ReadyWait: parseDuration(c.ReadyWait, 15*time.Minute), TickEvery: time.Duration(secs) * time.Second,
 		Quiet: Quiet{From: c.QuietFrom, To: c.QuietTo, Zone: c.QuietZone}}.forPlan(nil)

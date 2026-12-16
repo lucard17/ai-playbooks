@@ -97,14 +97,14 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or 2 * HOUR)",
-  "new": "return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or HOUR)",
+  "old": "    return setting_life(wish, 2 * HOUR)",
+  "new": "    return setting_life(wish, HOUR)",
   "why": "the card window is an hour by default, not two"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "return float(pb.get(\"card_timeout\") or pb.get(\"ask_timeout\") or 2 * HOUR)",
-  "new": "return float(pb.get(\"ask_timeout\") or pb.get(\"card_timeout\") or 2 * HOUR)",
+  "old": "wish = pb.get(\"card_timeout\") if pb.get(\"card_timeout\") is not None else pb.get(\"ask_timeout\")",
+  "new": "wish = pb.get(\"ask_timeout\") if pb.get(\"ask_timeout\") is not None else pb.get(\"card_timeout\")",
   "why": "ask_timeout wins over card_timeout"
  },
  {
@@ -862,5 +862,41 @@
   "old": "    if plan.get(\"format\") != \"blocks\":  # the Step cell",
   "new": "    if False:  # the Step cell",
   "why": "check and ask do not judge the Step cell of a table plan"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "not value >= CARD_LIFE_MIN:",
+  "new": "not value >= 1:",
+  "why": "a setting of a few seconds is taken as a card's life"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "isinstance(value, bool) or not isinstance(value, (int, float))",
+  "new": "not isinstance(value, (int, float))",
+  "why": "a setting of true is a life of one second"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return float(value)\n",
+  "new": "    return default\n",
+  "why": "a good setting is ignored"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "            if span > 0 and now >= float(c.get(\"asked\") or 0) + 0.9 * span:",
+  "new": "            if False:",
+  "why": "a reminder may fall in the last tenth of a card's life"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "now >= float(c.get(\"asked\") or 0) + 0.9 * span:",
+  "new": "now >= float(c.get(\"asked\") or 0) + 0.99 * span:",
+  "why": "the last tenth of a card's life is only a hundredth"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_cards.setting_life((cfg.get(\"playbook\") or {}).get(\"ask_timeout\"), 1800)",
+  "new": "plan_cards.setting_life((cfg.get(\"playbook\") or {}).get(\"ask_timeout\"), 3600)",
+  "why": "the go card of the tool lives an hour by default"
  }
 ]

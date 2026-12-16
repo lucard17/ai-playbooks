@@ -610,5 +610,17 @@
   "old": "plan.get(\"night\"), plan.get(\"go_within\"), plan.get(\"agree_within\")]",
   "new": "plan.get(\"night\")]",
   "why": "a value may change the life of a card"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "DURATION.fullmatch(text or \"\")",
+  "new": "DURATION.match((text or \"\").strip())",
+  "why": "a duration with a space around it is read"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "DURATION = re.compile(r\"([0-9]+)([mhd])\")",
+  "new": "DURATION = re.compile(r\"([+-]?[0-9]+)([mhd])\")",
+  "why": "a duration with a sign is read"
  }
 ]

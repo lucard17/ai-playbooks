@@ -2263,8 +2263,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "if row.N < maxChain {\n\t\t\tr.ensure(Clock{Kind: ClockGoRemind",
-  "new": "if row.N < maxChain+1 {\n\t\t\tr.ensure(Clock{Kind: ClockGoRemind",
+  "old": "if row.N < maxChain && !e.set.lateForReminder(next, lapse) {",
+  "new": "if row.N < maxChain+1 && !e.set.lateForReminder(next, lapse) {",
   "why": "a go card is reminded four times"
  },
  {
@@ -3704,8 +3704,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\tif ttl <= 0 {\n\t\tttl = t.ttl",
-  "new": "\tif false {\n\t\tttl = t.ttl",
+  "old": "\tif ttl <= 0 && o.Agreement {",
+  "new": "\tif false && o.Agreement {",
   "why": "an order with no life of its own gets none"
  },
  {
@@ -3758,8 +3758,8 @@
  },
  {
   "file": "mattermost-plugin/server/clock.go",
-  "old": "\tgoWithin := min(parseDuration(c.GoWithin, defaultGoWithin), maxCardTTL*time.Second)",
-  "new": "\tgoWithin := parseDuration(c.GoWithin, defaultGoWithin)",
+  "old": "\tgoWithin = min(goWithin, maxCardTTL*time.Second)",
+  "new": "\tgoWithin = goWithin",
   "why": "a GoWithin over a week is not cut"
  },
  {
@@ -3815,5 +3815,47 @@
   "old": "set: p.clockSettings().forPlan(plan), now:",
   "new": "set: p.clockSettings(), now:",
   "why": "the clocks of a run read the settings, not its plan's Go within"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "ttl = int(defaultGoWithin / time.Second)",
+  "new": "ttl = t.ttl",
+  "why": "a go card with no life of its own takes the agreement card's"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "\tif goWithin < time.Minute {",
+  "new": "\tif goWithin < time.Nanosecond {",
+  "why": "a GoWithin of half a second is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "lapse := ctx.Run.StartedAt + int64(env.set.GoWithin/time.Second)",
+  "new": "lapse := env.now + int64(env.set.GoWithin/time.Second)",
+  "why": "a run found without rows expires from the sweep, not from its request"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "remind := max(env.now, ctx.Run.StartedAt+int64(env.set.RemindEvery/time.Second))",
+  "new": "remind := env.now + int64(env.set.RemindEvery/time.Second)",
+  "why": "a run found without rows is reminded from the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "return lapse > 0 && due >= lapse-int64(s.GoWithin/time.Second)/10",
+  "new": "return lapse > 0 && due > lapse",
+  "why": "a reminder may fall in the last tenth of a card's life"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tif len(text) < 2 { // ASCII digits",
+  "new": "\ttext = asciiTrim(text)\n\tif len(text) < 2 { // ASCII digits",
+  "why": "a duration with a space around it is read"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t\tif digits[i] < '0' || digits[i] > '9' {",
+  "new": "\t\tif false {",
+  "why": "a duration with a sign or a letter in it is read"
  }
 ]

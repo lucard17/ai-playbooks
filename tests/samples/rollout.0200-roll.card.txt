@@ -16,6 +16,6 @@ else: run 0400-undo
  ],
  "keeps": "the other steps of the plan",
  "rollback": "recovery `0400-undo` takes over",
- "ttl": 3600
+ "ttl": 1800
 }
 --- check of the card: ok ---

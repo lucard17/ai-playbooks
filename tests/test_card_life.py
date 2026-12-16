@@ -194,3 +194,28 @@ class Skeleton(World):
         for other in ("Go within: 30m\n", "Agree within: 20m\n", ""):
             b, _ = pf.parse(EXAMPLE.replace("Goal:", other + "Goal:", 1))
             self.assertNotEqual(plan_autorun.skeleton(a), plan_autorun.skeleton(b), other)
+
+
+class Settings(Sent):
+    def test_a_setting_under_a_minute_or_unreadable_gives_the_default_not_a_short_life(self):
+        bare, _ = pf.parse(EXAMPLE)
+        for bad in (30, 0.5, 59, "x", -5, 0, None, True):
+            cfg = {"playbook": {"card_timeout": bad}}
+            self.assertEqual(plan_cards.life(cfg, bare, "agree"), 7200, bad)
+            self.assertEqual(plan_cards.life(cfg, bare, "step", {}), 7200, bad)
+            cfg = {"playbook": {"ask_timeout": bad}}
+            self.assertEqual(plan_cards.life(cfg, bare, "go", fallback=cli.ask_timeout(cfg)), 1800, bad)
+        self.assertEqual(plan_cards.life({"playbook": {"card_timeout": 60}}, bare, "agree"), 60)
+        self.assertEqual(plan_cards.life({"playbook": {"ask_timeout": 900}}, bare, "go", fallback=cli.ask_timeout({"playbook": {"ask_timeout": 900}})), 900)
+
+    def test_the_go_card_of_the_tool_is_thirty_minutes_when_nothing_says_otherwise(self):
+        self.assertEqual(cli.ask_timeout({}), 1800)
+        line, spec = self.go(with_approvers())
+        self.assertEqual(spec["ttl"], 1800)
+        self.assertIn("--timeout 1800 ", line + " ")
+
+    def test_an_explicit_ask_timeout_still_wins_for_the_go_card(self):
+        self.assertEqual(self.go(with_approvers(), cfg={"ask_timeout": 900})[1]["ttl"], 900)
+
+    def test_the_ttl_of_a_card_with_little_time_left_is_not_lifted_to_the_default(self):
+        self.assertEqual(plan_cards.with_ttl({"do": "x"}, 20)["ttl"], 20)  # the fresh card after another person's press lives what is left

@@ -16,6 +16,8 @@ type parseVector struct {
 	Text         string            `json:"text"`
 	Errors       []string          `json:"errors"`
 	Plan         map[string]any    `json:"plan"`
+	Duration     *string           `json:"duration"` // a duration as `within:` writes it (then Text is empty)
+	Seconds      *int64            `json:"seconds"`
 	Fingerprints map[string]string `json:"fingerprints"`
 }
 
@@ -47,6 +49,16 @@ func roundTrip(t *testing.T, v any) any {
 
 func TestPlanParseVectors(t *testing.T) {
 	for _, v := range loadParseVectors(t) {
+		if v.Duration != nil {
+			want := int64(0)
+			if v.Seconds != nil {
+				want = *v.Seconds
+			}
+			if got := durationSecs(*v.Duration); got != want {
+				t.Errorf("%s: %q is %d seconds, want %d", v.Name, *v.Duration, got, want)
+			}
+			continue
+		}
 		plan, errs := ParsePlan(v.Text)
 		if v.Plan == nil {
 			if plan != nil || len(errs) == 0 {

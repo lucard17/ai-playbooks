@@ -24,11 +24,11 @@ COLUMNS = ["#", "Step", "Who", "After", "Done when", "If not"]
 # it is longer); Confirm — `yes`: the step needs the person's go at its start, the agreement of the plan is not enough
 OPTIONAL = ["Within", "Confirm"]
 MODES = ("cli", "chat", "auto")
-DURATION = re.compile(r"^(\d+)\s*([mhd])$")
+DURATION = re.compile(r"([0-9]+)([mhd])")  # ASCII digits and a unit: no sign, no space, no other digits
 
 
 def seconds(text: str) -> Optional[int]:
-    m = DURATION.match(re.strip((text or "")))
+    m = DURATION.fullmatch(text or "")
     return int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400}[m.group(2)] if m else None
 # `Go:` and `Lock:` headers and the step keys `not-before:` / `not-after:` (change playbook-plugin-run): text of the plan, so agreed
 # and in the digest. A local run ignores `Go:` and `Lock:`; the plugin reads them.

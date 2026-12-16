@@ -234,6 +234,17 @@ class CardLife(CardsWorld):
         self.watch()
         self.assertEqual(self.reminders(), 1)
 
+    def test_no_reminder_falls_in_the_last_tenth_of_a_cards_life(self):
+        self.aimost(0)
+        self.config({"playbook": {"people": ["alice", "bob"], "remind_after": 850}}, user=True)
+        self.card(until=T0 + 1800)  # reminded at half (900 > 850: the interval stands), then 850 later is 1701 — the card is all but dead
+        self.at(T0 + 851)
+        self.watch()
+        self.assertEqual(self.reminders(), 1)
+        self.at(T0 + 1710)
+        self.watch()
+        self.assertEqual(self.reminders(), 1)
+
     def test_a_card_longer_than_two_intervals_keeps_the_interval(self):
         self.aimost(0)
         self.card(until=T0 + 86400)

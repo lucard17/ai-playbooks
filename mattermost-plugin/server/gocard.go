@@ -43,7 +43,8 @@ type CardOrder struct {
 	ID            string
 	Spec          map[string]any
 	To, Mention   []string
-	TTL           int // seconds the card can be pressed; 0: the agreement card's life (CardTTLHours)
+	TTL           int  // seconds the card can be pressed
+	Agreement     bool // an agreement card: with no TTL of its own it lives CardTTLHours; any other card always names its own
 }
 
 // Orderer asks the edge for a card and for the closing of one. The production Orderer is the plugin's bot posting a card request into its
@@ -141,8 +142,10 @@ func (t ttlOrderer) Order(o CardOrder) (string, error) {
 		spec[k] = v
 	}
 	ttl := o.TTL
-	if ttl <= 0 {
+	if ttl <= 0 && o.Agreement {
 		ttl = t.ttl
+	} else if ttl <= 0 { // a go card or a stand card never takes the agreement card's life
+		ttl = int(defaultGoWithin / time.Second)
 	}
 	spec["ttl"] = min(ttl, maxCardTTL)
 	o.Spec = spec
