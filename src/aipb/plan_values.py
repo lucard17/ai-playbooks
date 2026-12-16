@@ -306,8 +306,8 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             stood = prior_approvers(name, st, plan)
             cand = P.approvers(cfg, dict(plan, approvers=stood))
             if by == P.UNKNOWN or not by:
-                return P._fail("the terminal's login is not known: set playbook.owner — an approver is changed by the "
-                               "approver that stands (%s)" % ", ".join(cand))
+                return P._fail("the terminal's login is not known: %s — an approver is changed by the "
+                               "approver that stands (%s)" % (P.config.owner_hint(), ", ".join(cand)))
             if by.lower() not in {c.lower() for c in cand}:
                 return P._fail("%s may not change an approver of this playbook: only the approver that stands (%s) does"
                                % (by, ", ".join(cand)))

@@ -1172,8 +1172,8 @@ def agreer(cfg: dict, plan: dict, by: str, via: str) -> Tuple[str, str]:
     if via == "chat":
         return "", ("this ai-most does not say who pressed; update ai-most (the approvers are %s, and the press of one of "
                     "them cannot be told from another's) — nothing is agreed" % ", ".join(cand))
-    return "", ("the terminal's login is not known, and the plan names its approvers (%s): set playbook.owner — "
-                "nothing is agreed" % ", ".join(cand))
+    return "", ("the terminal's login is not known, and the plan names its approvers (%s): %s — "
+                "nothing is agreed" % (", ".join(cand), config.owner_hint()))
 
 
 def agree_view(name: str, plan: dict, st: dict) -> dict:
