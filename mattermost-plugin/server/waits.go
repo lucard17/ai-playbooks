@@ -1,0 +1,446 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Slice 4 of playbook-plugin-run (design.md, Decision 28): what waits for whom. The list of the runs that wait for the viewer, the ping that
+// asks and decides nothing, and the timeline of a run that merges its marks with the plugin's own events. Nothing here decides: a press that
+// decides stays a card of the edge.
+
+// The kinds of a wait: a go card to press, the card of a run that stands, a step to start or to say where it stands.
+const (
+	ExpectGo   = "go"
+	ExpectCard = "card"
+	ExpectStep = "step"
+)
+
+// WaitView is a run that waits for the viewer, with what is expected of her and since when (design.md, Decision 28).
+type WaitView struct {
+	RunView
+	Expects string  `json:"expects"`
+	Step    string  `json:"expects_step,omitempty"`
+	Since   float64 `json:"expects_since"`
+}
+
+// waitsOf answers `GET runs?waits=me`: the runs of the plugin that wait for the viewer, the longest wait first. A run waits for an account when
+// its go card is addressed to her, when it stands and the card that asks what to do is addressed to her, or when the step in hand is one she
+// is named for; a mirror run, a run that has not begun or has ended waits for no one here.
+func (p *Plugin) waitsOf(w http.ResponseWriter, uid string) {
+	u, appErr := p.API.GetUser(uid)
+	if appErr != nil || u == nil {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	login := strings.ToLower(u.Username)
+	all, err := p.store.Runs("", 0)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	var cand []Run
+	var ids []string
+	for _, r := range all {
+		if r.Authority == AuthorityPlugin && isIn(r.Phase, PhaseRequested, PhaseRunning, PhaseStood) {
+			cand, ids = append(cand, r), append(ids, r.ID)
+		}
+	}
+	evs, err := p.store.EventsOfRuns(ids)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	rr := p.newRunReader()
+	addressed := map[string]bool{} // "name@version" -> the viewer is among the addressees of its go card
+	out := []WaitView{}
+	for _, run := range cand {
+		d := rr.detail(run, evs[run.ID])
+		if isIn(d.State, "done", "stopped", "failed") {
+			continue
+		}
+		wv := WaitView{RunView: d.RunView}
+		toMe := func() bool {
+			key := run.Playbook + "@" + strconv.Itoa(run.Version)
+			v, ok := addressed[key]
+			if !ok {
+				v = p.addressedTo(run, login)
+				addressed[key] = v
+			}
+			return v
+		}
+		switch {
+		case run.Phase == PhaseRequested:
+			if run.GoCard == "" || !toMe() {
+				continue
+			}
+			wv.Expects, wv.Since = ExpectGo, float64(run.StartedAt)
+			for _, e := range evs[run.ID] {
+				if e.Ev == "go-ordered" && e.Value == run.GoCard {
+					wv.Since = e.TS
+				}
+			}
+		case d.State == PhaseStood && run.StandCard != "" && toMe():
+			wv.Expects, wv.Since = ExpectCard, float64(run.StoodAt)
+		case d.Current != "" && named(d.CurrentWho, login):
+			wv.Expects, wv.Step, wv.Since = ExpectStep, d.Current, d.WaitingSince
+		default:
+			continue
+		}
+		out = append(out, wv)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Since < out[j].Since })
+	writeJSON(w, http.StatusOK, out)
+}
+
+// addressedTo says whether the go card of the run's version is addressed to the login: the approvers the server's confirmers allow.
+func (p *Plugin) addressedTo(run Run, login string) bool {
+	v, err := p.store.Version(run.Playbook, run.Version)
+	if err != nil {
+		return false
+	}
+	owner, err := p.store.Owner(run.Playbook)
+	if err != nil {
+		return false
+	}
+	to, bad := p.goAddressees(v, owner)
+	if bad != nil {
+		return false
+	}
+	for _, a := range to {
+		if strings.EqualFold(a, login) {
+			return true
+		}
+	}
+	return false
+}
+
+// named says whether the login is one of the performers a step lists.
+func named(who, login string) bool {
+	for _, n := range performerNames(who) {
+		if strings.EqualFold(n, login) {
+			return true
+		}
+	}
+	return false
+}
+
+// ── the ping ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// The limits of a ping (design.md, Decision 28): one per run, step and account per ten minutes, ten per account per hour.
+const (
+	pingStepGap = 10 * 60
+	pingHour    = 60 * 60
+	pingPerHour = 10
+	maxPingBody = 4096
+	evPinged    = "pinged"
+)
+
+type pingRequest struct {
+	Step string `json:"step"`
+}
+
+// pingLimit is a ping the limits refuse: the seconds until it would be taken, and what to tell the person.
+type pingLimit struct {
+	secs int64
+	why  string
+}
+
+func (l pingLimit) Error() string { return l.why }
+
+// waitWords says a number of seconds the way a person reads it.
+func waitWords(secs int64) string {
+	switch {
+	case secs == 1:
+		return "1 second"
+	case secs < 60:
+		return strconv.FormatInt(secs, 10) + " seconds"
+	case (secs+59)/60 == 1:
+		return "1 minute"
+	}
+	return strconv.FormatInt((secs+59)/60, 10) + " minutes"
+}
+
+// mayPing: an approver of the playbook, the account that requested the run, an actor of its plan or its curator; every other account is refused.
+func (p *Plugin) mayPing(uid, login string, rc *runCtx) bool {
+	if rc.run.StartedBy == uid {
+		return true
+	}
+	if p.approvers(rc.version, rc.owner)[strings.ToLower(login)] {
+		return true
+	}
+	if c := rc.plan.Curator; c != "" && strings.EqualFold(c, login) {
+		return true
+	}
+	for _, s := range rc.plan.Steps {
+		if named(asString(s["who"]), login) {
+			return true
+		}
+	}
+	return false
+}
+
+// pingsOf are the times of the pings an account made since the time given, in all the runs of the plugin.
+func (p *Plugin) pingsOf(uid string, since int64) ([]int64, error) {
+	all, err := p.store.Runs("", 0)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, r := range all {
+		if r.Authority == AuthorityPlugin && r.LastAt >= since {
+			ids = append(ids, r.ID)
+		}
+	}
+	evs, err := p.store.EventsOfRuns(ids)
+	if err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, list := range evs {
+		for _, e := range list {
+			if e.Ev == evPinged && e.SentBy == uid && int64(e.TS) > since {
+				out = append(out, int64(e.TS))
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out, nil
+}
+
+func tooManyPings(w http.ResponseWriter, l pingLimit) {
+	w.Header().Set("Retry-After", strconv.FormatInt(l.secs, 10))
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": l.why, "reason": "rate", "retry_after": l.secs})
+}
+
+// ping answers `POST runs/{run}/ping`: one mention of the actor of the step the run waits for, in the run's thread (or, when the thread is
+// at its limit, a direct message to the requester), and a line `pinged` in the run's timeline. It decides nothing.
+func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	if p.API == nil || !p.knownAccount(uid) {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	u, _ := p.API.GetUser(uid)
+	id := r.PathValue("run")
+	if !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	var req pingRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxPingBody)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		fail(w, http.StatusBadRequest, "bad body")
+		return
+	}
+	run, err := p.store.Run(id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if run.Authority != AuthorityPlugin || run.Thread == "" {
+		fail(w, http.StatusConflict, "this run is a mirror of a journal on another machine: there is no thread of it to ping in")
+		return
+	}
+	rc, err := p.runCtxOf(run)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "the plan of the run cannot be read")
+		return
+	}
+	if !p.mayPing(uid, u.Username, rc) {
+		fail(w, http.StatusForbidden, fmt.Sprintf("%s may not ping run %s: only an approver, the account that asked for it, an actor of its plan or its curator", u.Username, id))
+		return
+	}
+	evs, err := p.store.RunEvents(id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	d := p.newRunReader().detail(run, evs)
+	if !isIn(d.State, "running", PhaseStood) || d.Current == "" {
+		fail(w, http.StatusConflict, fmt.Sprintf("run %s is %s: no step waits for anyone", id, d.State))
+		return
+	}
+	step := req.Step
+	if step == "" {
+		step = d.Current
+	}
+	if step != d.Current {
+		fail(w, http.StatusConflict, fmt.Sprintf("the run waits for step %s, not for %q", d.Current, step))
+		return
+	}
+	now := p.now().Unix()
+	mine, err := p.pingsOf(uid, now-pingHour)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if len(mine) >= pingPerHour {
+		secs := mine[len(mine)-pingPerHour] + pingHour - now
+		tooManyPings(w, pingLimit{secs, fmt.Sprintf("you have pinged ten times in the last hour: wait %s", waitWords(secs))})
+		return
+	}
+	line := RunEvent{T: time.Unix(now, 0).Format("2006-01-02T15:04:05-0700"), TS: float64(now), Ev: evPinged, Step: step, By: u.Username, SentBy: uid,
+		Via: "plugin", Origin: OriginPlugin}
+	_, _, err = p.store.Transit(id, "", now, func(tc TransitCtx) (Transition, error) {
+		for _, e := range tc.Events {
+			if e.Ev == evPinged && e.Step == step && e.SentBy == uid && now-int64(e.TS) < pingStepGap {
+				secs := int64(e.TS) + pingStepGap - now
+				return Transition{}, pingLimit{secs, fmt.Sprintf("you pinged step %s of this run %s ago: wait %s", step, waitWords(now-int64(e.TS)), waitWords(secs))}
+			}
+		}
+		return Transition{Events: []RunEvent{line}}, nil
+	})
+	var limit pingLimit
+	switch {
+	case errors.As(err, &limit):
+		tooManyPings(w, limit)
+		return
+	case err != nil:
+		storeErr(w, err)
+		return
+	}
+	what := ""
+	who := ""
+	for _, s := range rc.plan.Steps {
+		if StepNum(s) == step {
+			what, who = asString(s["what"]), asString(s["who"])
+		}
+	}
+	msg := fmt.Sprintf("%s — @%s asks for step %s «%s» of run %s. %s", mentions(performerNames(who)), u.Username, step, what, id, runPage(id))
+	told, err := p.budgetedTold(run, secretHider(run.Values)(msg), 0, false)
+	if err != nil {
+		p.logf("run %s: the ping of %s was not delivered: %v", id, u.Username, err)
+		fail(w, http.StatusBadGateway, "the ping is written to the timeline, but the chat server did not take the message")
+		return
+	}
+	delivered := "thread"
+	if told {
+		delivered = "requester"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"run": id, "step": step, "delivered": delivered})
+}
+
+// ── the timeline ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// TimelineEntry is one line of the timeline of a run: a mark or an event of the plugin, with the words a person reads. The journal's order is
+// the order of the timeline.
+type TimelineEntry struct {
+	Seq    int     `json:"seq"`
+	At     float64 `json:"at"`
+	Ev     string  `json:"ev"`
+	Step   string  `json:"step,omitempty"`
+	By     string  `json:"by,omitempty"`
+	As     string  `json:"as,omitempty"`
+	SentBy string  `json:"sent_by,omitempty"`
+	Plugin bool    `json:"plugin"` // an event the plugin wrote itself, not a mark of an actor
+	Label  string  `json:"label"`
+	Text   string  `json:"text,omitempty"`
+}
+
+// quietEvents are the lines of the tool's own bookkeeping: kept in the mirror, not in the timeline.
+var quietEvents = []string{"notified", "thread"}
+
+// markVerbs say what a mark did to a step.
+var markVerbs = map[string]string{"start": "started", "done": "done", "fail": "failed", "stop": "stopped", "rolled-back": "rolled back", "take": "taken over",
+	"decide": "decided", "go": "given the go", "skip": "skipped", "rollback": "rolled back", "run": "started"}
+
+// eventLabels say what an event of the plugin's own was; %s is the step, %b the login (see label).
+var eventLabels = map[string]string{
+	"go-ordered": "go card ordered", "go-card-due": "go card ordered after the quiet hours", "go-held": "go card held for the end of the quiet hours",
+	"go-reminded": "go reminder sent", "go-lapsed": "the go lapsed: nobody pressed it in time", "go-declined": "run declined",
+	"go-refused": "go refused: the press was not valid", "go-stale": "go card stale: a newer version is in force",
+	"run-queued": "run queued for its lock", "run-unqueued": "run left the queue", "run-started": "run started", "run-pinned": "run pinned to a newer version",
+	"window-open": "window open", "step-nudged": "reminder sent: nobody started the step", "holder-nudged": "reminder sent: the holder has not answered",
+	"overdue": "step overdue", "stood": "run stood", "unstood": "run returned to running", "stand-card": "card ordered: what to do with the run that stood",
+	"stand-pressed": "stand card pressed", "stand-wait": "wait once more", "window-override": "run now, outside the window",
+}
+
+// label is what a person reads of one line.
+func label(e RunEvent) string {
+	by := ""
+	if e.By != "" {
+		by = " by " + e.By
+	}
+	step := ""
+	if e.Step != "" {
+		step = "step " + e.Step + " "
+	}
+	switch e.Ev {
+	case "run-requested":
+		return "requested" + by + trail(e.Value)
+	case "go-pressed":
+		return "go pressed" + by
+	case "pinged":
+		return "pinged" + by + trail(e.Step)
+	case "adopt":
+		return "adopted" + by
+	case "late-refused":
+		verb := markVerbs[e.Value]
+		if verb == "" {
+			verb = e.Value
+		}
+		return "late report refused: " + strings.TrimSpace(step+verb+by)
+	}
+	if verb, ok := markVerbs[e.Ev]; ok && e.Step != "" {
+		l := strings.TrimSpace(step + verb + by)
+		if e.Late {
+			l = "late report accepted: " + l
+		}
+		return l
+	}
+	if l, ok := eventLabels[e.Ev]; ok {
+		if e.Step != "" && e.Ev != "stood" {
+			return l + " (step " + e.Step + ")"
+		}
+		return l
+	}
+	return e.Ev
+}
+
+func trail(s string) string {
+	if s == "" {
+		return ""
+	}
+	return " (" + s + ")"
+}
+
+// timelineOf is the timeline of a run's journal, oldest first: every line but the tool's bookkeeping, in the order of the journal, with the
+// words of each. hide is the page's cover for the value of a secret.
+func timelineOf(evs []RunEvent, hide func(string) string) []TimelineEntry {
+	out := []TimelineEntry{}
+	for _, e := range evs {
+		if isIn(e.Ev, quietEvents...) {
+			continue
+		}
+		text := e.Proof
+		if text == "" {
+			text = e.Why
+		}
+		if text == "" && e.Ev == "decide" { // the answer to a condition is its value
+			text = e.Value
+		}
+		out = append(out, TimelineEntry{Seq: e.Seq, At: e.TS, Ev: e.Ev, Step: e.Step, By: e.By, As: e.As, SentBy: e.SentBy,
+			Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...), Label: hide(label(e)), Text: hide(text)})
+	}
+	return out
+}
+
+// viewerMayPing says whether the Ping button is drawn for the viewer: the run is the plugin's, a step waits and the account may ping.
+func (p *Plugin) viewerMayPing(uid string, run Run, d RunDetail) bool {
+	if run.Authority != AuthorityPlugin || run.Thread == "" || !isIn(d.State, "running", PhaseStood) || d.Current == "" {
+		return false
+	}
+	u, appErr := p.API.GetUser(uid)
+	if appErr != nil || u == nil {
+		return false
+	}
+	rc, err := p.runCtxOf(run)
+	return err == nil && p.mayPing(uid, u.Username, rc)
+}

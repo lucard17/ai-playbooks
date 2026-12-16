@@ -214,7 +214,22 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, playbook string) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (p *Plugin) allRuns(w http.ResponseWriter, r *http.Request) { p.writeRuns(w, "") }
+// allRuns lists the runs of all playbooks; with `waits=me` only those that wait for the viewer (waits.go).
+func (p *Plugin) allRuns(w http.ResponseWriter, r *http.Request) {
+	if q, asked := r.URL.Query()["waits"]; asked {
+		if len(q) != 1 || q[0] != "me" {
+			fail(w, http.StatusBadRequest, "the only value of waits is me")
+			return
+		}
+		if p.API == nil || !p.knownAccount(userID(r)) {
+			fail(w, http.StatusForbidden, "unknown account")
+			return
+		}
+		p.waitsOf(w, userID(r))
+		return
+	}
+	p.writeRuns(w, "")
+}
 
 func (p *Plugin) playbookRuns(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
@@ -243,6 +258,8 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	}
 	d := p.newRunReader().detail(run, evs)
 	p.withQueue(&d.RunView)
+	d.Timeline = timelineOf(evs, secretHider(run.Values))
+	d.MayPing = p.viewerMayPing(userID(r), run, d)
 	writeJSON(w, http.StatusOK, d)
 }
 
