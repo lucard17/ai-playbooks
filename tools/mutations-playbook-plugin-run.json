@@ -499,7 +499,7 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "    return [[plan.get(\"go\"), plan.get(\"lock\"), list(plan.get(\"approvers\") or [])],\n",
+  "old": "    return [[plan.get(\"go\"), plan.get(\"lock\"), list(plan.get(\"approvers\") or []), plan.get(\"night\")],\n",
   "new": "    return [[],\n",
   "why": "a value changes a header of the run"
  },
@@ -508,5 +508,71 @@
   "old": "    if plan_share.is_shared(shared):",
   "new": "    if False:",
   "why": "the prompt verb of a shared concept writes a local record"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if lo is not None and now < lo:",
+  "new": "    if lo is not None and now <= lo:",
+  "why": "a step is not started at the moment its window opens"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if hi is not None and now >= hi:",
+  "new": "    if hi is not None and now > hi:",
+  "why": "a step may be started at the moment its window closes"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "datetime.fromtimestamp(ref, tz).date()",
+  "new": "datetime.fromtimestamp(ref, timezone.utc).date()",
+  "why": "a time with no date is on the UTC day of the go, not the day in its zone"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    ref = now if ref is None else ref",
+  "new": "    ref = now",
+  "why": "the day of a time with no date is always today, whatever day the go was given"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "    if \"night\" in plan and plan[\"night\"] not in NIGHT_VALUES:",
+  "new": "    if False:",
+  "why": "a value of Night: other than go passes check"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if m and not night:\n            night = m.group(1)",
+  "new": "        if m and False:\n            night = m.group(1)",
+  "why": "the Night: header is not read"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if where != \"open\":  # the rule the plugin applies too",
+  "new": "    if False:  # the rule the plugin applies too",
+  "why": "a local step is started outside its window"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "list(plan.get(\"approvers\") or []), plan.get(\"night\")]",
+  "new": "list(plan.get(\"approvers\") or []), None]",
+  "why": "a value may change whether a night go is allowed"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "owned = plan_runs.authority(name) == \"plugin\"",
+  "new": "owned = False",
+  "why": "the local watch reminds and tells for a run of the plugin"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "        if owned:\n            continue",
+  "new": "        if False:\n            continue",
+  "why": "the local watch tells that a step of a run of the plugin is overdue"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "state.now(), _begun(name, sha))",
+  "new": "state.now(), None)",
+  "why": "a local run reads the day of a time with no date from today, not from the day it began"
  }
 ]

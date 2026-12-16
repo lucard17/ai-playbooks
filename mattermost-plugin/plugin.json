@@ -46,6 +46,55 @@
         "type": "text",
         "default": "aimost",
         "help_text": "The prefix of ai-most's post props (its AIMOST_PROPS_PREFIX). Leave it as it is unless ai-most was set up with another."
+      },
+      {
+        "key": "RemindEvery",
+        "display_name": "Go card: first reminder after",
+        "type": "text",
+        "default": "1h",
+        "help_text": "How long after a go card is ordered the approvers are reminded (a Go duration such as 90m; a bare number is minutes). The gap doubles, at most three reminders. A press, a decline and a lapse end them."
+      },
+      {
+        "key": "GoWithin",
+        "display_name": "Go card: lapse after",
+        "type": "text",
+        "default": "24h",
+        "help_text": "A run still waiting for its go after this long is lapsed: the requester is told and the card is closed. A queued run never lapses; the clock starts when the card is ordered."
+      },
+      {
+        "key": "ReadyWait",
+        "display_name": "Ready step: wait before mentioning again",
+        "type": "text",
+        "default": "15m",
+        "help_text": "How long a ready step may wait for its actor before the actor is mentioned again (the gap doubles, three times); when the chain ends with no start, or the holder of an overdue step does not answer, the run stands."
+      },
+      {
+        "key": "TickSeconds",
+        "display_name": "Clocks: tick every (seconds)",
+        "type": "text",
+        "default": "30",
+        "help_text": "How often the plugin looks at its clocks, on one node at a time. Read when the plugin starts: restart it after a change."
+      },
+      {
+        "key": "QuietFrom",
+        "display_name": "Quiet hours: from (HH:MM)",
+        "type": "text",
+        "default": "",
+        "help_text": "With QuietTo and QuietZone: reminders to people that fall inside are held until the end, and the go card of a request that comes inside is ordered at the end (unless its plan says `Night: go`). Waking an agent, the start of a window and the lapse of a go card are never held. Empty: no quiet hours."
+      },
+      {
+        "key": "QuietTo",
+        "display_name": "Quiet hours: to (HH:MM)",
+        "type": "text",
+        "default": "",
+        "help_text": ""
+      },
+      {
+        "key": "QuietZone",
+        "display_name": "Quiet hours: zone",
+        "type": "text",
+        "default": "UTC",
+        "help_text": "A zone name such as Europe/Moscow, or UTC."
       }
     ]
   }

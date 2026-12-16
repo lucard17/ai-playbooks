@@ -177,11 +177,11 @@
    "read": null
   },
   {
-   "text": "٠٣:00",
+   "text": "\u0660\u0663:00",
    "read": null
   },
   {
-   "text": "03:00 UTC",
+   "text": "03:00\u00a0UTC",
    "read": null
   },
   {
@@ -288,6 +288,214 @@
    "not_before": "03:00",
    "not_after": "03:00",
    "empty": true
+  }
+ ],
+ "states": [
+  {
+   "not_before": "03:00",
+   "not_after": "05:00",
+   "now": "2026-12-20T08:10:00Z",
+   "state": "after",
+   "note": "the go at 08:10 for a night window"
+  },
+  {
+   "not_before": "22:00",
+   "not_after": "",
+   "now": "2026-12-20T14:00:00Z",
+   "state": "before",
+   "note": "the go at 14:00 for a window at 22:00"
+  },
+  {
+   "not_before": "03:00",
+   "not_after": "05:00",
+   "now": "2026-12-20T04:00:00Z",
+   "state": "open"
+  },
+  {
+   "not_before": "03:00",
+   "not_after": "05:00",
+   "now": "2026-12-20T02:59:59Z",
+   "state": "before",
+   "note": "the start is exclusive of nothing earlier"
+  },
+  {
+   "not_before": "03:00",
+   "not_after": "05:00",
+   "now": "2026-12-20T03:00:00Z",
+   "state": "open",
+   "note": "not-before is inclusive"
+  },
+  {
+   "not_before": "03:00",
+   "not_after": "05:00",
+   "now": "2026-12-20T04:59:59Z",
+   "state": "open"
+  },
+  {
+   "not_before": "03:00",
+   "not_after": "05:00",
+   "now": "2026-12-20T05:00:00Z",
+   "state": "after",
+   "note": "not-after is exclusive"
+  },
+  {
+   "not_before": "",
+   "not_after": "",
+   "now": "2026-12-20T05:00:00Z",
+   "state": "open",
+   "note": "no window"
+  },
+  {
+   "not_before": "",
+   "not_after": "05:00",
+   "now": "2026-12-20T04:00:00Z",
+   "state": "open"
+  },
+  {
+   "not_before": "",
+   "not_after": "05:00",
+   "now": "2026-12-20T06:00:00Z",
+   "state": "after"
+  },
+  {
+   "not_before": "22:00",
+   "not_after": "",
+   "now": "2026-12-20T23:59:59Z",
+   "state": "open",
+   "note": "no not-after: it runs"
+  },
+  {
+   "not_before": "03:00 +03:00",
+   "not_after": "05:00 +03:00",
+   "now": "2026-12-20T00:30:00Z",
+   "state": "open",
+   "note": "03:30 at +03:00"
+  },
+  {
+   "not_before": "03:00 +03:00",
+   "not_after": "05:00 +03:00",
+   "now": "2026-12-20T02:30:00Z",
+   "state": "after",
+   "note": "05:30 at +03:00"
+  },
+  {
+   "not_before": "03:00 Europe/Moscow",
+   "not_after": "05:00 Europe/Moscow",
+   "now": "2026-12-20T00:30:00Z",
+   "state": "open"
+  },
+  {
+   "not_before": "03:00 Europe/Moscow",
+   "not_after": "05:00 Europe/Moscow",
+   "now": "2026-12-19T23:30:00Z",
+   "state": "before"
+  },
+  {
+   "not_before": "03:00 Z",
+   "not_after": "05:00 UTC",
+   "now": "2026-12-20T04:00:00Z",
+   "state": "open"
+  },
+  {
+   "not_before": "2026-12-21 22:00",
+   "not_after": "2026-12-22 04:00",
+   "now": "2026-12-20T12:00:00Z",
+   "state": "before"
+  },
+  {
+   "not_before": "2026-12-21 22:00",
+   "not_after": "2026-12-22 04:00",
+   "now": "2026-12-21T23:00:00Z",
+   "state": "open"
+  },
+  {
+   "not_before": "2026-12-21 22:00",
+   "not_after": "2026-12-22 04:00",
+   "now": "2026-12-22T04:00:00Z",
+   "state": "after"
+  },
+  {
+   "not_before": "2026-12-21 22:00 Europe/Moscow",
+   "not_after": "",
+   "now": "2026-12-21T18:59:59Z",
+   "state": "before"
+  },
+  {
+   "not_before": "2026-12-21 22:00 Europe/Moscow",
+   "not_after": "",
+   "now": "2026-12-21T19:00:00Z",
+   "state": "open"
+  },
+  {
+   "not_before": "03:00",
+   "not_after": "05:00",
+   "now": "2026-12-21T04:00:00Z",
+   "state": "after",
+   "ref": "2026-12-20T08:10:00Z",
+   "note": "a time with no date is on the day of the go"
+  },
+  {
+   "not_before": "03:00",
+   "not_after": "05:00",
+   "now": "2026-12-21T04:00:00Z",
+   "state": "open",
+   "note": "with no reference it is the day of now"
+  },
+  {
+   "not_before": "03:00 +03:00",
+   "not_after": "05:00 +03:00",
+   "now": "2026-12-21T00:30:00Z",
+   "state": "open",
+   "ref": "2026-12-20T22:30:00Z",
+   "note": "the day of the go is read in the zone of the time"
+  },
+  {
+   "not_before": "${X}",
+   "not_after": "05:00",
+   "now": "2026-12-20T06:00:00Z",
+   "state": "after",
+   "note": "a bound that does not read as a time is not judged, the other one is"
+  },
+  {
+   "not_before": "25:00",
+   "not_after": "",
+   "now": "2026-12-20T06:00:00Z",
+   "state": "open"
+  },
+  {
+   "not_before": "03:00 Nowhere/Land",
+   "not_after": "",
+   "now": "2026-12-20T01:00:00Z",
+   "state": "open",
+   "note": "a zone nobody knows is not judged"
+  },
+  {
+   "not_before": "2026-10-25 02:30 Europe/Berlin",
+   "not_after": "",
+   "now": "2026-10-25T00:29:59Z",
+   "state": "before",
+   "note": "an ambiguous local time is its earlier moment"
+  },
+  {
+   "not_before": "2026-10-25 02:30 Europe/Berlin",
+   "not_after": "",
+   "now": "2026-10-25T00:30:00Z",
+   "state": "open",
+   "note": "an ambiguous local time is its earlier moment: 02:30 at +02:00"
+  },
+  {
+   "not_before": "2026-03-29 02:30 Europe/Berlin",
+   "not_after": "",
+   "now": "2026-03-29T01:29:59Z",
+   "state": "before",
+   "note": "a skipped local time is read at the offset before the change"
+  },
+  {
+   "not_before": "2026-03-29 02:30 Europe/Berlin",
+   "not_after": "",
+   "now": "2026-03-29T01:30:00Z",
+   "state": "open",
+   "note": "a skipped local time is read at the offset before the change: 02:30 at +01:00"
   }
  ]
 }

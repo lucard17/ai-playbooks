@@ -172,7 +172,7 @@
     // ── runs (stage 3a): what the plugin mirrors of the local journals; the page reads, it decides nothing ────────────────────
     const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;
     const MARKS = {wait: "⏳", run: "▶", done: "✅", stop: "⛔", rollback: "↩", skip: "⏭", off: "·"};
-    const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed"};
+    const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed", stood: "stood"};
     const QUIET_EVENTS = {notified: true, thread: true};   // lines of the tool's own bookkeeping: kept in the mirror, not in the timeline
 
     // The run id of a page address: /plug/ai-playbooks/run/<id> or, in the product, /aipb/run/<id>; "" when there is none.
@@ -185,7 +185,7 @@
     }
     const markOf = (m) => MARKS[str(m)] || "?";
     const stateWord = (s) => STATE_WORDS[str(s)] || "unknown";
-    const stateBad = (s) => s === "failed" || s === "stopped";
+    const stateBad = (s) => s === "failed" || s === "stopped" || s === "stood";
 
     // One run as a row: the step in hand, who has it, and since when (the server says when the tool's clock did).
     function runRow(r) {
@@ -193,7 +193,22 @@
         const who = r.current_by ? `held by ${str(r.current_by)}` : r.current_who ? `waits for ${str(r.current_who)}` : "";
         const queue = Number(r.queue_position) > 0 ? `position ${Number(r.queue_position)} of ${Number(r.queue_length) || Number(r.queue_position)} for ${str(r.lock)}` : "";
         return {id: str(r.id), playbook: str(r.playbook), version: str(r.version), state: stateWord(r.state), bad: stateBad(r.state), step, who, queue,
-            since: Number(r.waiting_since) > 0 ? when(r.waiting_since) : ""};
+            since: Number(r.waiting_since) > 0 ? when(r.waiting_since) : "",
+            stood: r.state === "stood" && Number(r.stood_at) > 0 ? "stands since " + when(r.stood_at) : ""};
+    }
+
+    // When the clocks last ticked, as a quiet line under the list ("" when they never did: the banner above says so).
+    function ClocksLine(h, c) {
+        if (!c || typeof c !== "object" || !(Number(c.last_tick) > 0)) return null;
+        return h("div", {style: S.muted}, `The plugin's clocks last ticked ${when(c.last_tick)}.`);
+    }
+
+    // The plugin's clocks: a banner only when they have stalled (the last tick is old, or there was none): a reminder, a window and a lapse
+    // are not running then (design.md, Risks). null when they run.
+    function ClocksView(h, c) {
+        if (!c || typeof c !== "object" || c.stalled !== true) return null;
+        const last = Number(c.last_tick) > 0 ? `last tick ${when(c.last_tick)}` : "the clocks have never ticked";
+        return Note(h, `The plugin's clocks stalled (${last}): reminders, windows and the lapse of a go card are not running until they tick again.`, true);
     }
 
     // The timeline of a run, newest first: the marks and decisions, with the proof or the reason; the tool's bookkeeping lines are left out.
@@ -213,6 +228,7 @@
                 h("button", {style: S.link, onClick: () => o.open(x.id)}, o.withPlaybook ? `run ${x.id.slice(0, 8)}` : `Run ${x.id}`),
                 h("span", {style: S.muted}, ` · version ${x.version} · `), h("span", {style: x.bad ? S.warn : null}, x.state),
                 x.queue ? h("div", {style: S.muted}, x.queue) : null,
+                x.stood ? h("div", {style: S.warn}, x.stood) : null,
                 x.step ? h("div", {}, x.step, h("span", {style: S.muted}, x.who ? " — " + x.who : "")) : null,
                 x.since ? h("div", {style: S.muted}, (x.who.startsWith("held") ? "running since " : "waiting since ") + x.since) : null);
         }));
@@ -230,6 +246,7 @@
                 d.status === "draft" ? "The server holds no agreement of this version of the playbook, so no mark below counts."
                     : "The playbook changed after it was agreed: the marks below are of the agreed content.") : null,
             x.queue ? h("div", {key: "q", style: S.muted}, x.queue) : null,
+            x.stood ? h("div", {key: "st", style: S.warn}, x.stood + ": a card in the thread of the run asks the approvers what to do (run the step now, wait once more or stop the run).") : null,
             h("div", {key: "k", style: S.muted}, d.authority === "plugin"
                 ? "This run is kept by the plugin: its journal is here, and its go is pressed on the card in its thread. This page has no button that changes anything."
                 : "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
@@ -287,7 +304,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -376,16 +393,17 @@
 
     // The runs under a heading: all of them (the front page) or those of one playbook.
     function RunsSection({path, withPlaybook}) {
-        const st = useGet(path);
-        return st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true)
-            : RunsView(h, st.data, {withPlaybook, open: openRun, openPlaybook});
+        const st = useGet(path), clocks = useGet("/clocks");
+        return h("div", {}, ClocksView(h, clocks.data),
+            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : RunsView(h, st.data, {withPlaybook, open: openRun, openPlaybook}),
+            ClocksLine(h, clocks.data));
     }
 
     function RunPage({id}) {
         const theme = useTheme();
         useAccounts();
-        const st = useGet(`/runs/${encodeURIComponent(id)}`);
-        const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
+        const st = useGet(`/runs/${encodeURIComponent(id)}`), clocks = useGet("/clocks");
+        const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, ClocksView(h, clocks.data), children);
         if (st.loading) return box(Note(h, "loading…"));
         if (st.error) return box(Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true));
         return box(RunPageView(h, st.data, {account, openPlaybook}));

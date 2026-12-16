@@ -132,6 +132,32 @@ CREATE TABLE IF NOT EXISTS aipb_standing (
 	withdrawn_why TEXT   NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX IF NOT EXISTS aipb_standing_active ON aipb_standing (playbook, digest) WHERE withdrawn_at = 0;`},
+	// playbook-plugin-run, slice 3: the clocks (a row per due thing, keyed so that a chain never makes a row twice), the time of the last
+	// tick, and a run's stood times and stand card. A run that exists has never stood.
+	{Version: 8, SQL: `
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS stood_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS stood_total BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS stand_card TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS aipb_run_stand_card ON aipb_run (stand_card) WHERE stand_card <> '';
+CREATE TABLE IF NOT EXISTS aipb_clock (
+	id        BIGSERIAL PRIMARY KEY,
+	run       TEXT    NOT NULL REFERENCES aipb_run (id),
+	kind      TEXT    NOT NULL,
+	step      TEXT    NOT NULL DEFAULT '',
+	performer TEXT    NOT NULL DEFAULT '',
+	due_at    BIGINT  NOT NULL,
+	n         INTEGER NOT NULL DEFAULT 0,
+	fired_at  BIGINT  NOT NULL DEFAULT 0,
+	posted_at BIGINT  NOT NULL DEFAULT 0,
+	notice    TEXT    NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS aipb_clock_key ON aipb_clock (run, kind, step, performer, n);
+CREATE INDEX IF NOT EXISTS aipb_clock_due ON aipb_clock (due_at) WHERE fired_at = 0;
+CREATE INDEX IF NOT EXISTS aipb_clock_unposted ON aipb_clock (fired_at) WHERE fired_at > 0 AND posted_at = 0 AND notice <> '';
+CREATE TABLE IF NOT EXISTS aipb_tick (
+	id INTEGER PRIMARY KEY,
+	at BIGINT NOT NULL
+);`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

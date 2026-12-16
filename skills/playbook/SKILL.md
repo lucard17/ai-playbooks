@@ -135,7 +135,9 @@ A person's step or a Confirm go inside such a run still waits for the person.
 
 ## Doing a step (the actor)
 - When the tool says "playbook <name>, step N is yours": `aipb playbook start <name> <N>`. It refuses outside the
-  agreed playbook, before the steps it waits for, or if the step is not yours — then do nothing and say so.
+  agreed playbook, before the steps it waits for, outside the step's window (`not-before:` and `not-after:`) or if the step is not
+  yours — then do nothing and say so. A run the plugin owns mentions you when the step is ready, again if you do not start it, and
+  the plan stands (a person decides on a card) when nobody does.
 - Inside the step do exactly what it says **without asking the person**. Do not ask "shall I go on?" between steps.
 - Anything the step does not say: **do not do it** — `aipb playbook stop <name> <N> --why "…"` and ask the person with
   AskUserQuestion.

@@ -568,6 +568,10 @@ def _start(cfg: dict, name: str, n: str) -> int:
     missing = _waits_for(st, s)
     if missing:
         return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
+    where = plan_format.window_state(s.get("not_before") or "", s.get("not_after") or "", state.now(), _begun(name, sha))
+    if where != "open":  # the rule the plugin applies too (design.md, Decision 24)
+        return _fail("step %s is not started %s its window (not-before %s, not-after %s)" % (
+            s["num"], "before" if where == "before" else "after", s.get("not_before") or "-", s.get("not_after") or "-"))
     if s.get("confirm") == "yes" and not (go_given(name, s["num"], sha) or group_go(plan, name, s, sha)):
         if not ask_go(cfg, name, plan, s, sha):
             return _fail("step %s needs the person's go at its start — the person: the chat button (aipb playbook ask %s %s), or /playbook agree %s %s if the chat is unavailable"
@@ -582,6 +586,15 @@ def _start(cfg: dict, name: str, n: str) -> int:
     print("aipb playbook: step %s «%s» started. Do exactly this step, without asking; done when: %s. Then: aipb playbook done "
           "%s %s --proof \"…\"" % (s["num"], s["what"], s["done"], name, s["num"]))
     return 0
+
+
+def _begun(name: str, sha: str):
+    """The moment the run of this content began — the first line of its journal that is of this content — which is the day a time with no
+    date is on (the plugin reads the day of the go); None when nothing was written yet (then it is now)."""
+    for r in plan_store.journal(name):
+        if r.get("sha") == sha and r.get("ts"):
+            return float(r["ts"])
+    return None
 
 
 def group_go(plan: dict, name: str, s: dict, sha: str) -> bool:

@@ -89,3 +89,26 @@ The layout of the card request (a post with `<prefix>_card_request` in the bot's
 10. Open the page of a playbook: expect one new button, Start (and a values box when the concept has an `autorun:` block); press it as an approver: expect "waiting for go" and a link to the run; as a person who is not an approver: the plugin's refusal shown.
     The page has no button that decides.
 11. Note which of the plugin's own posts ai-most counts toward its loop limit (the card request is deleted after the answer): the number belongs to design.md, Decision 23 (task 3.4).
+
+## Slice 3 — the clocks (only a live server shows these)
+
+The Go tests move a clock of their own and tick by hand against a fake chat server; the example concept is run end to end the same way (`clock_example_test.go`).
+What follows needs a real server, a real ai-most and a real timer.
+Set the settings `RemindEvery` to `2m`, `GoWithin` to `20m`, `ReadyWait` to `1m` and `TickSeconds` to `10` for the check, and put the plugin's settings back after it.
+1. Ask for a run of a plan with `Go: approvers` and press nothing.
+   Expect: a reminder to the approvers in the thread after two minutes, another after four more, a third after eight more (at 2, 6 and 14 minutes), no fourth; after twenty minutes the run is `lapsed`, the card is closed and the requester has a direct message.
+   Press ✅ on a second run's card after one reminder: expect no further reminder and no lapse.
+2. Disable the plugin for five minutes while a go card waits, enable it: expect one reminder in the first ticks, not one for each missed period.
+3. Open the plugin's page at the front: expect no banner. Stop the tick (set `TickSeconds` to a day and restart the plugin, or disable it for four minutes with the page open on another account) and reload: expect "The plugin's clocks stalled" above the runs.
+4. A plan whose step says `not-before:` a few minutes ahead (a dated time, `2026-…`): press the go; expect the step's actor mentioned once at that time and not before, and `aipb playbook start` of the same step by a local session refused before it.
+   Then a plan whose `not-after:` has passed when its go is pressed: expect the run `stood` ("the window of step … passed"), a card of the edge with the question, and ✅ run now: the actor is mentioned and the step starts.
+5. Let a ready step wait: expect the actor mentioned again after a minute, two minutes, four, and after eight more the run `stood` with a card; any `start` by the actor returns it to `running` and the card is closed.
+   Give a started step `within:  1m` and let it run on: expect the curator told once, the holder mentioned three times, then `stood`.
+6. Set `QuietFrom`, `QuietTo` and `QuietZone` around the present time: a reminder to the approvers falls inside the quiet hours and waits for their end, the actor of a ready step is still mentioned, and a request that comes inside them has its go card ordered at their end (`Night: go` in the plan: at once).
+7. Let four posts of agents end a run's thread (a few reminders and mentions with no reply of a person) and wait for the next one: expect a direct message to the requester and nothing in the thread; a person's reply or a press on a card makes the thread take posts again.
+8. The question of task 3.4 — **does a card of ai-most's edge count toward the six posts of agents after which ai-most pauses a thread?**
+   How to try it: open a fresh thread with a person's post, then make a card of the edge in it (the go card of a run asked for from the page) and then have the plugin's bot post mentions of a role's bot into the thread one after another (shorten `ReadyWait`, or press Ping once slice 4 exists) while counting.
+   If the thread pauses after the card and five more posts, the card counts (six); if it pauses after six posts with the card there, it does not.
+   Do the same with the press of a person after the card: does ai-most count that record as a person's post, so that its count begins again (the plugin assumes it does, `design.md` Decision 23)?
+   Write both answers into Decision 23 and tick task 3.4; if a card counts, the card of a decision is to be sent with its link by direct message as well (Decision 23, last paragraph before the quiet hours).
+9. Run the example `docs/examples/backend-rollout` with the roles it names (`rollout-bot`, `rollout-curator`) and the approvers of your server on a day at a time a few minutes ahead; write down what differs from `clock_example_test.go`.

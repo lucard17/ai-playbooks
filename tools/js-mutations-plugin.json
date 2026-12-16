@@ -277,14 +277,14 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "const stateBad = (s) => s === \"failed\" || s === \"stopped\";",
-  "new": "const stateBad = (s) => s === \"failed\";",
+  "old": "const stateBad = (s) => s === \"failed\" || s === \"stopped\" || s === \"stood\";",
+  "new": "const stateBad = (s) => s === \"failed\" || s === \"stood\";",
   "why": "a stopped run is not drawn as a warning"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "const stateBad = (s) => s === \"failed\" || s === \"stopped\";",
-  "new": "const stateBad = (s) => s === \"stopped\";",
+  "old": "const stateBad = (s) => s === \"failed\" || s === \"stopped\" || s === \"stood\";",
+  "new": "const stateBad = (s) => s === \"stopped\" || s === \"stood\";",
   "why": "a failed run is not drawn as a warning"
  },
  {
@@ -475,7 +475,7 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "requested: \"requested\", queued: \"queued\", declined: \"declined\", lapsed: \"lapsed\"};",
+  "old": "requested: \"requested\", queued: \"queued\", declined: \"declined\", lapsed: \"lapsed\", stood: \"stood\"};",
   "new": "requested: \"requested\"};",
   "why": "a queued run reads as unknown"
  },
@@ -496,5 +496,41 @@
   "old": "method: \"POST\", credentials: \"same-origin\",",
   "new": "method: \"POST\", credentials: \"include\",",
   "why": "the session cookie of a request is sent to other origins"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "|| s === \"stood\";",
+  "new": "|| false;",
+  "why": "a run that stands is not drawn in the warning colour"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "lapsed: \"lapsed\", stood: \"stood\"};",
+  "new": "lapsed: \"lapsed\"};",
+  "why": "a run that stands reads as unknown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const last = Number(c.last_tick) > 0 ?",
+  "new": "const last = true ?",
+  "why": "clocks that never ticked are said to have ticked at no time"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "x.stood ? h(\"div\", {style: S.warn}, x.stood) : null,",
+  "new": "null,",
+  "why": "the list does not say that a run stands"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!c || typeof c !== \"object\" || c.stalled !== true) return null;",
+  "new": "if (!c || typeof c !== \"object\") return null;",
+  "why": "the banner of the clocks shows when they run"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "`The plugin's clocks last ticked ${when(c.last_tick)}.`",
+  "new": "`The plugin's clocks last ticked.`",
+  "why": "the page does not say when the clocks last ticked"
  }
 ]

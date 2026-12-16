@@ -34,6 +34,12 @@ class ProseLines(unittest.TestCase):
         self.assertFalse(not_reflowed,
                          f"prose is not reflowed (run bin/reformat-prose on them): {sorted(not_reflowed)}")
 
+    def test_an_examples_folder_is_not_prose(self):
+        """The plans of docs/examples are read line by line (headers, an `autorun:` block): reflowing one would break it."""
+        files = [str(f.relative_to(ROOT)) for f in reformat_prose.targets([str(ROOT / "docs")])]
+        self.assertTrue(files)
+        self.assertFalse([f for f in files if "examples" in f.split("/")], files)
+
     def test_splitter_keeps_annotations_and_versions(self):
         s = reformat_prose.split_sentences
         self.assertEqual(s("NEW. Test: `tests/x.py`"), ["NEW. Test: `tests/x.py`"])

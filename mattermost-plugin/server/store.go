@@ -104,6 +104,7 @@ type TransitCtx struct {
 	Standings  []Standing
 	Holders    []Run
 	Queue      []Run
+	Clocks     []Clock // the rows of the run
 }
 
 // Transition is what a decision gives: lines to append to the run's journal (their Seq is set by the store; they are stored even
@@ -112,6 +113,9 @@ type TransitCtx struct {
 type Transition struct {
 	Events []RunEvent
 	Next   *Run
+	// Clocks are rows to make in the same step (a row whose key exists is left as it is), Cancel the rows to remove.
+	Clocks []Clock
+	Cancel []ClockCancel
 }
 
 // Store is everything the plugin needs from storage. The production implementation is SQL on the plugin API's database
@@ -180,6 +184,27 @@ type Store interface {
 	AddStanding(s Standing) error
 	Standings(playbook string) ([]Standing, error)
 	WithdrawStandings(playbook, keep string, at int64, why string) (int, error)
+	// RunOfStandCard is the run whose stand card is the post, or ErrNotFound.
+	RunOfStandCard(card string) (Run, error)
+
+	// The clocks (design.md, Decision 22). DueClocks lists the rows that are due and have not fired, then the rows that fired and whose
+	// notice was not delivered, oldest first, at most limit. Clocks lists the rows of a run. FireClock fires one row in one step with its
+	// run's decision: the row must still be due and unfired, and a row another node holds is skipped (`FOR UPDATE SKIP LOCKED`); decide
+	// must not call the store. A Hold moves the row's due time and fires nothing. Returns whether it fired and what the firing gave.
+	// ClockPosted says the notice of a fired row was delivered. NoteTick and LastTick keep the time of the last tick of the plugin;
+	// QueuedLocks names the locks that runs wait for.
+	DueClocks(now int64, limit int) ([]Clock, error)
+	Clocks(run string) ([]Clock, error)
+	FireClock(id, now int64, decide func(ClockCtx) (ClockFiring, error)) (bool, ClockFiring, error)
+	ClockPosted(id, at int64) error
+	NoteTick(at int64) error
+	LastTick() (int64, error)
+	QueuedLocks() ([]string, error)
+	// ClockNotice replaces the notice kept on a fired row (what is still to be said of it: recipients that were told are taken out).
+	ClockNotice(id int64, notice string) error
+	// UnclockedRuns lists the runs of the plugin that should have a clock and have none that has not fired: a run waiting for its go with a
+	// card, a run that runs or stands. The tick looks at them again (runs older than the clocks, or one whose rows could not be made).
+	UnclockedRuns() ([]Run, error)
 }
 
 func sortedFiles(files []FileRef) []FileRef {
@@ -212,6 +237,9 @@ type MemoryStore struct {
 	runs     map[string]*Run
 	runEvs   map[string][]RunEvent
 	standing map[string][]Standing
+	clocks   []Clock
+	nextClk  int64
+	tick     int64
 }
 
 // NewMemoryStore returns an empty MemoryStore.
@@ -575,7 +603,7 @@ func (m *MemoryStore) lockRuns(lock, except string) (holders, queue []Run) {
 		c := *r
 		c.Events = len(m.runEvs[id])
 		switch r.Phase {
-		case PhaseRunning:
+		case PhaseRunning, PhaseStood:
 			holders = append(holders, c)
 		case PhaseQueued:
 			queue = append(queue, c)
@@ -603,6 +631,7 @@ func (m *MemoryStore) Transit(id, lock string, at int64, decide func(TransitCtx)
 	ctx := TransitCtx{Run: head, Events: append([]RunEvent(nil), stored...), Agreements: append([]Agreement(nil), m.agreed[run.Playbook]...),
 		Standings: append([]Standing(nil), m.standing[run.Playbook]...)}
 	ctx.Holders, ctx.Queue = m.lockRuns(lock, id)
+	ctx.Clocks = m.clocksOf(id)
 	tr, err := decide(ctx)
 	var wrote []RunEvent
 	for _, e := range tr.Events {
@@ -621,6 +650,10 @@ func (m *MemoryStore) Transit(id, lock string, at int64, decide func(TransitCtx)
 		n := tr.Next
 		run.Phase, run.Version, run.Digest, run.Lock, run.GoCard, run.GoBy, run.GoAt, run.QueuedAt, run.Thread, run.Channel, run.Authority =
 			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
+		run.StoodAt, run.StoodTotal, run.StandCard = n.StoodAt, n.StoodTotal, n.StandCard
+	}
+	if err == nil {
+		m.applyClocks(id, tr)
 	}
 	out := *run
 	out.Events = len(m.runEvs[id])
@@ -683,4 +716,233 @@ func (m *MemoryStore) WithdrawStandings(playbook, keep string, at int64, why str
 		}
 	}
 	return n, nil
+}
+
+// ── the clocks ───────────────────────────────────────────────────────────────────────────────────────────────
+
+func (m *MemoryStore) clocksOf(run string) []Clock {
+	var out []Clock
+	for _, c := range m.clocks {
+		if c.Run == run {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func sameClockKey(a, b Clock) bool {
+	return a.Run == b.Run && a.Kind == b.Kind && a.Step == b.Step && a.Performer == b.Performer && a.N == b.N
+}
+
+// applyClocks makes and removes the rows a transition asks for (m.mu held): the removals first, then the new rows.
+func (m *MemoryStore) applyClocks(run string, tr Transition) {
+	for _, c := range tr.Cancel {
+		kept := m.clocks[:0:0]
+		for _, x := range m.clocks {
+			gone := x.Run == run && (c.Kind == "" || x.Kind == c.Kind) && (c.Step == "" || x.Step == c.Step) && (c.Keep == "" || x.Performer != c.Keep) &&
+				(x.FiredAt == 0 || c.Fired && (x.Notice == "" || x.PostedAt > 0))
+			if !gone {
+				kept = append(kept, x)
+			}
+		}
+		m.clocks = kept
+	}
+	for _, c := range tr.Clocks {
+		c.Run = run
+		exists := false
+		for _, x := range m.clocks {
+			exists = exists || sameClockKey(x, c)
+		}
+		if exists {
+			continue
+		}
+		m.nextClk++
+		c.ID, c.Notice = m.nextClk, ""
+		if c.FiredAt > 0 && c.PostedAt == 0 { // a row made as fired says nothing: it is a mark that something began
+			c.PostedAt = c.FiredAt
+		}
+		m.clocks = append(m.clocks, c)
+	}
+}
+
+func (m *MemoryStore) DueClocks(now int64, limit int) ([]Clock, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var due, retry []Clock
+	for _, c := range m.clocks {
+		switch {
+		case c.FiredAt == 0 && c.DueAt <= now:
+			due = append(due, c)
+		case c.FiredAt > 0 && c.Notice != "" && c.PostedAt == 0:
+			retry = append(retry, c)
+		}
+	}
+	byDue := func(l []Clock) {
+		sort.Slice(l, func(i, j int) bool { return l[i].DueAt < l[j].DueAt || l[i].DueAt == l[j].DueAt && l[i].ID < l[j].ID })
+	}
+	byDue(due)
+	byDue(retry)
+	out := append(due, retry...)
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (m *MemoryStore) Clocks(run string) ([]Clock, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Clock
+	for _, c := range m.clocks {
+		if c.Run == run {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemoryStore) FireClock(id, now int64, decide func(ClockCtx) (ClockFiring, error)) (bool, ClockFiring, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	at := -1
+	for i, c := range m.clocks {
+		if c.ID == id {
+			at = i
+		}
+	}
+	if at < 0 || m.clocks[at].FiredAt != 0 || m.clocks[at].DueAt > now {
+		return false, ClockFiring{}, nil
+	}
+	row := m.clocks[at]
+	run, ok := m.runs[row.Run]
+	if !ok {
+		return false, ClockFiring{}, ErrNotFound
+	}
+	stored := m.runEvs[row.Run]
+	head := *run
+	head.Events = len(stored)
+	ctx := ClockCtx{TransitCtx: TransitCtx{Run: head, Events: append([]RunEvent(nil), stored...), Agreements: append([]Agreement(nil), m.agreed[run.Playbook]...),
+		Standings: append([]Standing(nil), m.standing[run.Playbook]...)}, Clock: row}
+	ctx.Clocks = m.clocksOf(row.Run)
+	for _, c := range ctx.Clocks {
+		if c.ID != id {
+			ctx.Others = append(ctx.Others, c)
+		}
+	}
+	f, err := decide(ctx)
+	if err != nil {
+		return false, f, err
+	}
+	if f.Hold > 0 {
+		m.clocks[at].DueAt = f.Hold
+		return false, f, nil
+	}
+	for _, e := range f.Events {
+		if len(m.runEvs[row.Run]) >= maxRunEvents {
+			return false, f, ErrRunFull
+		}
+		e.Seq = len(m.runEvs[row.Run])
+		m.runEvs[row.Run] = append(m.runEvs[row.Run][:len(m.runEvs[row.Run]):len(m.runEvs[row.Run])], e)
+		run.LastAt = now
+	}
+	if n := f.Next; n != nil {
+		run.Phase, run.Version, run.Digest, run.Lock, run.GoCard, run.GoBy, run.GoAt, run.QueuedAt, run.Thread, run.Channel, run.Authority =
+			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
+		run.StoodAt, run.StoodTotal, run.StandCard = n.StoodAt, n.StoodTotal, n.StandCard
+	}
+	m.applyClocks(row.Run, f.Transition)
+	for i := range m.clocks { // the row itself: it fired, and what it must say waits with it
+		if m.clocks[i].ID == id {
+			m.clocks[i].FiredAt, m.clocks[i].Notice = now, f.Notice.json()
+			if f.Notice == nil {
+				m.clocks[i].PostedAt = now
+			}
+		}
+	}
+	return true, f, nil
+}
+
+func (m *MemoryStore) ClockPosted(id, at int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.clocks {
+		if m.clocks[i].ID == id && m.clocks[i].FiredAt > 0 {
+			m.clocks[i].PostedAt = at
+		}
+	}
+	return nil
+}
+
+func (m *MemoryStore) NoteTick(at int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tick = at
+	return nil
+}
+
+func (m *MemoryStore) LastTick() (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.tick, nil
+}
+
+func (m *MemoryStore) QueuedLocks() ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seen := map[string]bool{}
+	var out []string
+	for _, r := range m.runs {
+		if r.Phase == PhaseQueued && r.Authority == AuthorityPlugin && r.Lock != "" && !seen[r.Lock] {
+			seen[r.Lock] = true
+			out = append(out, r.Lock)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func (m *MemoryStore) RunOfStandCard(card string) (Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, r := range m.runs {
+		if card != "" && r.StandCard == card {
+			out := *r
+			out.Events = len(m.runEvs[id])
+			return out, nil
+		}
+	}
+	return Run{}, ErrNotFound
+}
+
+func (m *MemoryStore) ClockNotice(id int64, notice string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.clocks {
+		if m.clocks[i].ID == id && m.clocks[i].FiredAt > 0 {
+			m.clocks[i].Notice = notice
+		}
+	}
+	return nil
+}
+
+func (m *MemoryStore) UnclockedRuns() ([]Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Run
+	for id, r := range m.runs {
+		if r.Authority != AuthorityPlugin || !(r.Phase == PhaseRequested && r.GoCard != "" || r.Phase == PhaseRunning || r.Phase == PhaseStood) {
+			continue
+		}
+		open := false
+		for _, c := range m.clocks {
+			open = open || c.Run == id && c.FiredAt == 0
+		}
+		if !open {
+			c := *r
+			c.Events = len(m.runEvs[id])
+			out = append(out, c)
+		}
+	}
+	sortRuns(out)
+	return out, nil
 }

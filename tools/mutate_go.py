@@ -28,6 +28,7 @@ root = tempfile.mkdtemp(prefix="aipb-mutate-go-")
 shutil.copytree(os.path.join(repo, "mattermost-plugin"), os.path.join(root, "mattermost-plugin"),
                 ignore=shutil.ignore_patterns("dist", ".bundle"))
 shutil.copytree(os.path.join(repo, "tests", "vectors"), os.path.join(root, "tests", "vectors"))  # the shared vectors
+shutil.copytree(os.path.join(repo, "docs", "examples"), os.path.join(root, "docs", "examples"))  # the example the end-to-end test runs
 os.makedirs(os.path.join(cache, "go-build"), exist_ok=True)
 os.makedirs(os.path.join(cache, "go-mod"), exist_ok=True)
 
@@ -66,7 +67,7 @@ def go_test(pg: bool = False) -> str:
     env = ["-e", "AIPB_TEST_PG=" + PG["dsn"]] if pg else []
     try:
         p = subprocess.run(
-            ["docker", "run", "--rm", "--user", "%d:%d" % (os.getuid(), os.getgid()), "-v", root + "/mattermost-plugin:/repo/mattermost-plugin", "-v", root + "/tests/vectors:/repo/tests/vectors:ro",
+            ["docker", "run", "--rm", "--user", "%d:%d" % (os.getuid(), os.getgid()), "-v", root + "/mattermost-plugin:/repo/mattermost-plugin", "-v", root + "/tests/vectors:/repo/tests/vectors:ro", "-v", root + "/docs/examples:/repo/docs/examples:ro",
              "-v", cache + ":/cache", "-w", "/repo/mattermost-plugin/server", "-e", "HOME=/tmp", "-e", "GOCACHE=/cache/go-build",
              "-e", "GOMODCACHE=/cache/go-mod", "-e", "CGO_ENABLED=0"] + env + [image, "sh", "-c", script],
             capture_output=True, text=True, timeout=TIMEOUT)

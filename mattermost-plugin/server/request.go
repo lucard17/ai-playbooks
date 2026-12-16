@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/mattermost/mattermost/server/public/model"
 )
@@ -135,7 +134,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if bad = planProblems(plan); bad != "" {
 		return Run{}, nil, refusal409("%s", bad)
 	}
-	now := time.Now()
+	now := p.now()
 	ags, err := p.store.Agreements(name)
 	if err != nil {
 		return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")

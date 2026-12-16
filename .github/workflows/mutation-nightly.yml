@@ -24,7 +24,7 @@ jobs:
           - {list: tools/mutations-playbook-person-press.json, pattern: test_plan_person_press.py}
           - {list: tools/mutations-playbook-approvers.json, pattern: "test_plan_approvers.py,test_plan_cards_contract.py,test_plan_card_names.py"}
           - {list: tools/mutations-playbook-runs.json, pattern: "test_plan_runs.py,test_vectors.py"}
-          - {list: tools/mutations-playbook-plugin-run.json, pattern: "test_plan_runs_authority.py,test_plan_runs.py,test_plan_guard_cli.py,test_vectors.py,test_plan_request.py,test_plan_trigger_format.py"}
+          - {list: tools/mutations-playbook-plugin-run.json, pattern: "test_plan_runs_authority.py,test_plan_runs.py,test_plan_guard_cli.py,test_vectors.py,test_plan_request.py,test_plan_trigger_format.py,test_plan_clocks.py,test_plan_handover.py"}
           - {list: tools/mutations-playbook-shared.json, pattern: "test_plan_share.py,test_plan_shared_agree.py,test_digest_v2.py"}
           - {list: tools/mutations-playbook-source.json, pattern: "test_plan_blocks_run.py,test_vectors.py,test_digest_v2.py"}
           - {list: tools/mutations-playbook-values.json, pattern: "test_plan_values.py,test_plan_shared_agree.py"}

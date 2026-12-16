@@ -60,6 +60,7 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/v1/playbooks/{name}/runs", p.requestRun)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/standing", p.standing)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/standing", p.standingState)
+	m.HandleFunc("GET /api/v1/clocks", p.clocks)
 	m.HandleFunc("GET /api/v1/runs", p.allRuns)
 	m.HandleFunc("GET /api/v1/runs/{run}", p.oneRun)
 	return m

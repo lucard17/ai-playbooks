@@ -181,12 +181,17 @@ Test: mattermost-plugin/server/trigger_test.go TestGoAnApproverOutsideTheConfirm
 #### Scenario: a pressed go cancels the clocks
 - **WHEN** the go is pressed and the run is queued behind a lock for longer than `GoWithin`
 - **THEN** the run is not lapsed and no reminder is posted
-Test: slice 3, tasks.md 3.2 (the clocks `go-remind` and `go-lapse` are the plugin's later slice; this slice orders the card and reads the press)
+Test: mattermost-plugin/server/clock_test.go TestClockAPressedGoCancelsTheClocks, TestClockADeclineCancelsTheClocks
 
 #### Scenario: nobody presses
 - **WHEN** `GoWithin` passes
 - **THEN** the run is `lapsed`, the requester is told and the card is closed
-Test: slice 3, tasks.md 3.2 (`go-lapse`)
+Test: mattermost-plugin/server/clock_test.go TestClockNobodyPressesTheRunLapses, TestClockAGoCardWithNoAgreementDoesNotLapse
+
+#### Scenario: the go card is reminded
+- **WHEN** a go card waits for a press
+- **THEN** the approvers are reminded in the thread after `RemindEvery`, then after twice that, then after four times that, and never again
+Test: mattermost-plugin/server/clock_test.go TestClockTheGoCardIsRemindedThreeTimesWithDoublingGaps
 
 ### Requirement: A lock allows one run at a time
 For a plan with `Lock: <name>` at most one run per lock SHALL be `running` or `stood`; a second run SHALL NOT start while the lock is held, whatever its `Go:` says: after its go press or, for `Go: none`, at once, it SHALL be `queued` in the order of the presses or requests and SHALL start when the holder is final.
@@ -202,6 +207,16 @@ Test: mattermost-plugin/server/trigger_test.go TestLockASecondRolloutWithNoGoWai
 - **THEN** the second is queued at position 1, and starts when the first finishes
 Test: mattermost-plugin/server/trigger_test.go TestLockASecondRolloutBehindItsGoStartsInTheOrderOfThePresses, TestLockTheQueueRechecksTheAgreementAtTheStart; mattermost-plugin/server/store_trigger_test.go lockRaceContract (memory and PostgreSQL)
 
+#### Scenario: nothing else advances the queue
+- **WHEN** the run that held a lock ends with no request, press or mark that the queue could hear
+- **THEN** the next tick starts the run that waits first
+Test: mattermost-plugin/server/clock_test.go TestClockTheTickAdvancesAQueuedRunWhenItsLockIsFreeWithNoOtherEvent
+
+#### Scenario: a run that stands keeps the lock
+- **WHEN** a run stands and another waits for its lock
+- **THEN** the other stays queued until the first is final
+Test: mattermost-plugin/server/clock_test.go TestStoodARunThatStandsKeepsItsLockAndShowsFirst
+
 ### Requirement: The plugin owns the clocks
 For a `plugin` run the reminders of the go card, `GoWithin`, the start of a window, the waiting of a ready step, `within:` and the mark "the plan stood" SHALL be run by the plugin on the server's time, from a table of due clocks.
 Each clock SHALL fire at most once per `(clock, n)`, a failed post SHALL be retried and not duplicated, and after downtime each overdue clock SHALL fire once and not once per missed period.
@@ -211,17 +226,51 @@ On a server with several nodes the tick SHALL run on one node at a time.
 #### Scenario: the plugin restarts
 - **WHEN** the plugin is down across two reminder periods and starts again
 - **THEN** one reminder is posted, not two
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestClockAfterDowntimeAnOverdueClockFiresOnceNotOncePerPeriod, TestClockTheLapseAndAReminderBothDueAfterDowntimeSayOnlyTheLapse
 
 #### Scenario: a post fails
 - **WHEN** the post of a due reminder fails and the next tick succeeds
 - **THEN** exactly one post exists
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestClockAFailedPostIsRetriedAndNeverDuplicated, TestClockANoticeThatCannotBeDeliveredForADayIsGivenUp
 
 #### Scenario: a laptop is closed
 - **WHEN** the machine of the step's actor is off and the step is overdue
 - **THEN** the curator is told by the plugin, with no local timer involved
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestClockALaptopIsClosedTheCuratorIsToldByThePluginWithNoLocalTimerInvolved, TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands; tests/test_plan_clocks.py WatchStepsAside
+
+#### Scenario: a row fires once on one node
+- **WHEN** several nodes tick and a row is due
+- **THEN** exactly one fires it, and the page says when the tick last ran
+Test: mattermost-plugin/server/store_clock_test.go TestStoreTheClocks, TestSQLStoreTheClocks; mattermost-plugin/server/clock_test.go TestClockATickIsOneRunOfTheClocksAtATimeAndSaysWhenItRan
+
+#### Scenario: the clocks stalled
+- **WHEN** the last tick is older than three ticks, or there was none
+- **THEN** the page says the clocks stalled
+Test: mattermost-plugin/server/clock_test.go TestClockTheClocksStalledAreSeenOnThePage; mattermost-plugin/webapp-test/main.test.js the clocks that stalled are said on the page
+
+### Requirement: A run that has no clock gets its clocks
+The plugin SHALL look, at its activation and then every five minutes, for a run that waits for its go on a card, runs or stands and has no row that has not fired, and SHALL make the rows its state needs.
+What the plugin says to the account that asked for a run SHALL go to the person who owns it when that account is a bot, and a go card that could not be ordered for a day SHALL lapse its run.
+
+#### Scenario: a run older than the clocks
+- **WHEN** a run that waits for its go, or runs, has none of its rows
+- **THEN** the next sweep makes them, and the lapse and the reminders work
+Test: mattermost-plugin/server/clock_test.go TestClockARunOlderThanTheClocksOrWithoutItsRowsGetsThemAtTheNextSweep
+
+#### Scenario: a run asked for by a role's bot
+- **WHEN** the reminder or the lapse of such a run goes to a direct message
+- **THEN** the person who owns the bot reads it
+Test: mattermost-plugin/server/clock_test.go TestClockWhatIsSaidToARoleBotIsReadByTheOwnerOfTheBot, mattermost-plugin/server/clock_example_test.go TestClockTheExampleRolloutRunsInItsWindowEndToEnd
+
+#### Scenario: the edge is down at the end of the quiet hours
+- **WHEN** the go card of a held request cannot be ordered
+- **THEN** the tick tries again, and after a day the run lapses
+Test: mattermost-plugin/server/clock_test.go TestClockAGoCardThatCouldNotBeOrderedIsTriedAgainAndAfterADayTheRunLapses
+
+#### Scenario: a post that only looks like the plugin's or a person's
+- **WHEN** a post of another account carries the props of a press or of a clock row
+- **THEN** it is not counted as a person's act and does not stand for the plugin's post
+Test: mattermost-plugin/server/clock_test.go TestBudgetThePropsOfAnotherAccountsPostAreNotAPress, TestClockAPostOfAnotherAccountWithTheRowsPropIsNotThePostOfTheRow
 
 ### Requirement: A window delays the step, not the run
 A step with `not-before:` SHALL be ready only from that time on the server's clock, and when ready the plugin SHALL mention its actor; `within:` SHALL count from the later of the start and `not-before:`.
@@ -230,12 +279,32 @@ A time that has already passed when the go is pressed SHALL make the step ready 
 #### Scenario: go after the window
 - **WHEN** the go is pressed at 08:10 for a step with `not-before: 03:00` and `not-after: 05:00`
 - **THEN** the step is not ready, the run is `stood` "the window passed", and a card offers run now, new window or stop
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestWindowGoAfterTheWindowTheRunStandsAndAskedForTheCard, TestWindowRunNowFromTheCardLetsTheStepStartAndMentionsItsActor, TestWindowStopFromTheCardStopsTheRun, TestWindowAPressOfAStrangerOnTheStandCardChangesNothing, TestWindowRunNowCallsTheActorAtOnceEvenWhenItWasCalledBefore; tests/vectors/window.json states (mattermost-plugin/server/plan_window_test.go TestWindowStateVectors)
 
 #### Scenario: go before the window
 - **WHEN** the go is pressed at 14:00 and the step says `not-before: 22:00`
 - **THEN** the step is not ready until 22:00, then its actor is mentioned once
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestWindowGoBeforeTheWindowTheStepIsReadyAtItsTimeAndItsActorIsMentionedOnce, TestQuietHoursStartOfAWindowIsNotHeld
+
+#### Scenario: go inside the window
+- **WHEN** the go is pressed at 04:00 for a step with `not-before: 03:00` and `not-after: 05:00`
+- **THEN** the step is ready at once and its actor is mentioned
+Test: mattermost-plugin/server/clock_test.go TestWindowATimeThatPassedMakesTheStepReadyAtOnce
+
+#### Scenario: the window closes
+- **WHEN** the `not-after:` of a step passes with the step not started
+- **THEN** the run stands with the card of the window; a step that started in its window is not stood
+Test: mattermost-plugin/server/clock_test.go TestWindowTheCloseOfTheWindowStandsTheRunWhenTheStepWasNotStarted, TestWindowAStartedStepIsNotStoodByTheCloseOfItsWindow
+
+#### Scenario: a start outside the window
+- **WHEN** the plugin gets a `start` before the `not-before:` or after the `not-after:` of its step
+- **THEN** it is refused with the window named, and a local `aipb playbook start` is refused the same
+Test: mattermost-plugin/server/clock_test.go TestWindowGoBeforeTheWindowTheStepIsReadyAtItsTimeAndItsActorIsMentionedOnce, TestWindowGoAfterTheWindowTheRunStandsAndAskedForTheCard; tests/test_plan_clocks.py LocalStart
+
+#### Scenario: within counts from the later of the start and the not-before
+- **WHEN** a step started before its window opened is carried over
+- **THEN** its `within:` counts from the not-before
+Test: mattermost-plugin/server/clock_test.go TestClockWithinCountsFromTheLaterOfTheStartAndTheNotBefore
 
 ### Requirement: The plugin's posts stay below the loop limit
 The plugin SHALL count the posts at the end of a run's thread since the last post of a person, and SHALL post nothing more into the thread when four are already there; what it must say then SHALL go to a person by direct message or by a card.
@@ -245,22 +314,27 @@ A reminder to a person SHALL be sent at most three times with doubling gaps and 
 #### Scenario: four posts in a row
 - **WHEN** four posts of agents end the thread and a fifth reminder is due
 - **THEN** it goes to the requester by direct message, and the thread gets nothing
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestBudgetFourPostsOfAgentsInARowThenTheReminderGoesToTheRequester, TestBudgetAPostOfAPersonStartsTheCountAgain, TestBudgetAPressRecordCountsAsAPersonAndACardOfTheEdgeAsAnAgent
 
 #### Scenario: the decision card at four posts
 - **WHEN** four agent posts end the thread and the run stands
 - **THEN** the decision card is still ordered for the approvers
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestStoodTheDecisionCardIsOrderedEvenWhenTheThreadIsAtTheLimit
 
 #### Scenario: a night request
 - **WHEN** a role requests a run at night and the plan does not allow a night go
 - **THEN** the go card is ordered at the end of the quiet hours and nobody is woken
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestQuietANightRequestGoCardWaitsForTheMorning
+
+#### Scenario: a plan that allows a night go
+- **WHEN** a role requests a run at night and the plan says `Night: go`
+- **THEN** the go card is ordered at once
+Test: mattermost-plugin/server/clock_test.go TestQuietANightGoIsAllowedByThePlanThatSaysSo, TestWindowAValueMayNotStandInTheNightHeader
 
 #### Scenario: night
 - **WHEN** a reminder to a person falls inside the quiet hours
-- **THEN** it is sent at their end, and an agent's wake-up in the same period is not held
-Test: NEW
+- **THEN** it is sent at their end, and an agent's wake-up in the same period is not held; a stand that a clock brings about is held too unless a window of the run is open
+Test: mattermost-plugin/server/clock_test.go TestQuietHoursHoldAReminderToPeopleUntilTheirEnd, TestQuietHoursDoNotHoldTheWakingOfAnAgent, TestQuietAPersonsReminderOfAReadyStepIsHeldAndTheAgentsIsNot; mattermost-plugin/server/plan_window_test.go TestQuietHours; mattermost-plugin/server/clock_test.go TestQuietAStandBroughtByAClockIsHeldForTheMorningUnlessAWindowIsOpen, TestQuietAPersonWhoHoldsAnOverdueStepIsToldByDirectMessageAndNotAtNight
 
 ### Requirement: The plan stood is a mark, not an end
 A run SHALL be `stood` when a ready step has no performer that can take it after the waiting chain, or a started step has passed `within:` and its holder's waiting chain has ended without a mark, or the window of a step has passed (`not-after:`), and the curator and then the people who must decide SHALL be told outside the budget above.
@@ -272,17 +346,22 @@ For the other causes what the plugin does for an executor that is gone is Decisi
 #### Scenario: the holder of a started step is gone
 - **WHEN** a step started, `within:` passed and the holder's waiting chain ended with no mark
 - **THEN** the run is `stood` and shows at the top of the list with a card for the approvers
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands, TestStoodARunThatStandsKeepsItsLockAndShowsFirst; mattermost-plugin/webapp-test/main.test.js a run that stands is drawn in the warning colour
 
 #### Scenario: a passed window gets the window card
 - **WHEN** a run stands because a window passed
 - **THEN** the card offers run now, new window or stop the run, and no executor-gone card is ordered
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestWindowGoAfterTheWindowTheRunStandsAndAskedForTheCard, TestWindowTheCloseOfTheWindowStandsTheRunWhenTheStepWasNotStarted
 
 #### Scenario: nobody takes a ready step
 - **WHEN** the waiting chain of a ready step ends with no start
 - **THEN** the run is `stood`, the curator is told, and a later `start` returns it to `running`
-Test: NEW
+Test: mattermost-plugin/server/clock_test.go TestStoodNobodyTakesAReadyStepAfterTheWaitingChain
+
+#### Scenario: the pilot's rollout from its example
+- **WHEN** the example concept of `docs/examples/backend-rollout` is requested by its role, pressed by an approver and run in its window
+- **THEN** each step is called at its window, the run ends, and the run that waited behind its lock starts
+Test: mattermost-plugin/server/clock_example_test.go TestClockTheExampleRolloutRunsInItsWindowEndToEnd; tests/test_examples.py BackendRollout
 
 ### Requirement: What waits for whom is a list
 The plugin SHALL list the runs that wait for the viewer, with the step, what is expected (a card to press, a mark, a go) and since when, and SHALL list all runs grouped by category with state, queue position and age.

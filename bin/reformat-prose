@@ -8,7 +8,7 @@ breaks in prose are the ones the text already has — sentence ends and list ite
 Usage:
     bin/reformat-prose [--check] <file.md | dir>…
 
-A directory scans its `*.md` recursively. `--check` exits 1 naming the files that are
+A directory scans its `*.md` recursively, except an `examples` folder (its files are plans, whose lines are not prose). `--check` exits 1 naming the files that are
 not reflowed, writing nothing. Fenced code, tables, headings, blockquotes and blank
 lines pass through untouched; a paragraph or a list item is joined into one logical
 line and re-broken at sentence ends — conservatively: "e.g.", "v0.1.24", "R." never
@@ -122,7 +122,8 @@ def targets(args: list[str]) -> list[Path]:
     for a in args:
         p = Path(a)
         if p.is_dir():
-            files.extend(sorted(p.rglob("*.md")))
+            # an example is a plan the tool reads line by line (headers, an `autorun:` block), not prose: it is never reflowed
+            files.extend(f for f in sorted(p.rglob("*.md")) if "examples" not in f.relative_to(p).parts)
         elif p.suffix == ".md":
             files.append(p)
     return files
