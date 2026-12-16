@@ -362,6 +362,29 @@ func TestClockTheLapseAndAReminderBothDueAfterDowntimeSayOnlyTheLapse(t *testing
 	}
 }
 
+func TestClockAReminderOfACardThatIsNotTheRunsCardAnyMoreIsNotPosted(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "")
+	id := c.asked()
+	run := c.run(id)
+	if run.GoCard == "" || run.GoCard == "old-card" {
+		t.Fatalf("the run has its own card: %q", run.GoCard)
+	}
+	// a row that was made for a card the run has left (a reminder that the refusal of a press did not take away)
+	if _, _, err := c.p.store.Transit(id, run.Lock, c.now.Unix(), func(TransitCtx) (Transition, error) {
+		return Transition{Clocks: []Clock{{Kind: ClockGoRemind, Performer: "old-card", DueAt: c.now.Unix() - 1, N: 1}}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	if n := c.threadPosts(id, "still waits for a press"); n != 0 {
+		t.Fatalf("the card of the row is not the run's card: nothing to remind of, %d posts", n)
+	}
+	if !strings.Contains(c.rows(id), ClockGoRemind+"//1*") {
+		t.Fatalf("the stale row is spent: %s", c.rows(id))
+	}
+}
+
 func TestClockAFailedPostIsRetriedAndNeverDuplicated(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
@@ -593,6 +616,26 @@ func TestWindowTheCloseOfTheWindowStandsTheRunWhenTheStepWasNotStarted(t *testin
 	r := c.run(id)
 	if r.Phase != PhaseStood || r.StandCard == "" {
 		t.Fatalf("it stands at the close: %+v", r)
+	}
+}
+
+func TestQuietTheCloseOfAClosedWindowStandsTheRunInTheMorningNotAtNight(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["QuietFrom"], c.srv.settings["QuietTo"], c.srv.settings["QuietZone"] = "22:00", "08:00", "UTC"
+	c.shareTwo("Night: go", window3to5, "")
+	c.at("2026-12-20T02:00:00Z")
+	id := c.running()
+	c.at("2026-12-20T03:00:00Z")
+	c.tick() // the step is ready; the actor does not start it
+	c.at("2026-12-20T05:00:00Z")
+	c.tick() // the window is closed now, and it is night: no window is open, the stand waits
+	if c.run(id).Phase != PhaseRunning {
+		t.Fatalf("a run is not stood at night when no window is open: %s", c.run(id).Phase)
+	}
+	c.at("2026-12-20T08:00:00Z")
+	c.tick()
+	if c.run(id).Phase != PhaseStood {
+		t.Fatalf("it stands in the morning: %s", c.run(id).Phase)
 	}
 }
 
@@ -886,6 +929,36 @@ func decodeList(t *testing.T, w *httptest.ResponseRecorder) []map[string]any {
 }
 
 // ── the queue ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// transitCounter counts the decisions asked of the store, by run.
+type transitCounter struct {
+	Store
+	ids []string
+}
+
+func (s *transitCounter) Transit(id, lock string, at int64, decide func(TransitCtx) (Transition, error)) (Run, []RunEvent, error) {
+	s.ids = append(s.ids, id)
+	return s.Store.Transit(id, lock, at, decide)
+}
+
+func TestStoodTheQueueDoesNotEvenTryARunWhileTheOneThatStandsHoldsTheLock(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("Lock: prod", window3to5, "")
+	c.at("2026-12-20T08:00:00Z")
+	a := c.asked()
+	c.pressGo(a, "carol", "yes")
+	b := c.asked()
+	c.pressGo(b, "alice", "yes")
+	if c.run(a).Phase != PhaseStood || c.run(b).Phase != PhaseQueued {
+		t.Fatalf("a stood run holds the lock: %s %s", c.run(a).Phase, c.run(b).Phase)
+	}
+	counter := &transitCounter{Store: c.p.store}
+	c.p.store = counter
+	c.p.promote("prod")
+	if len(counter.ids) != 0 {
+		t.Fatalf("the queue asks nothing of the store for the run that waits while the lock is held by a run that stands: %v", counter.ids)
+	}
+}
 
 func TestClockTheTickAdvancesAQueuedRunWhenItsLockIsFreeWithNoOtherEvent(t *testing.T) {
 	c := newClkEnv(t)

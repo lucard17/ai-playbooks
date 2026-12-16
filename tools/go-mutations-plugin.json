@@ -2276,7 +2276,7 @@
  {
   "file": "mattermost-plugin/server/clockrules.go",
   "old": "if o.Kind == ClockGoLapse && o.FiredAt == 0 && o.DueAt <= e.now {",
-  "new": "if false {",
+  "new": "if o.Kind == ClockGoLapse && o.FiredAt == 0 && o.DueAt <= e.now && false {",
   "why": "a reminder is posted before the lapse that is due with it after downtime"
  },
  {
@@ -2396,7 +2396,7 @@
  {
   "file": "mattermost-plugin/server/clocktick.go",
   "old": "if uid == bot || uid == edge {\n\t\t\treturn false",
-  "new": "if false {\n\t\t\treturn false",
+  "new": "if (uid == bot || uid == edge) && false {\n\t\t\treturn false",
   "why": "the plugin's own bot and the edge are counted as people"
  },
  {
@@ -2674,7 +2674,7 @@
  {
   "file": "mattermost-plugin/server/clocktick.go",
   "old": "&& post.UserId == bot {",
-  "new": "{",
+  "new": "&& (post.UserId == bot || true) {",
   "why": "a post of another account with the row's prop stands for the plugin's post"
  },
  {
@@ -2692,7 +2692,7 @@
  {
   "file": "mattermost-plugin/server/clocktick.go",
   "old": "\t\tif told { // the requester has it already, from the budget's fall-back\n\t\t\tn.Sent = append(n.Sent, run.StartedBy)\n\t\t}",
-  "new": "",
+  "new": "\t\t_ = told",
   "why": "the requester is told twice of a lapse when the thread is at the limit"
  },
  {
@@ -2722,13 +2722,13 @@
  {
   "file": "mattermost-plugin/server/clockrules.go",
   "old": "if end := e.holdStand(r.run, ctx.Events, f); end > 0 {",
-  "new": "if false {",
+  "new": "if end := e.holdStand(r.run, ctx.Events, f); end > 0 && false {",
   "why": "the end of a waiting chain stands the run at night"
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
   "old": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest)); end > 0 {",
-  "new": "if false {",
+  "new": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest)); end > 0 && false {",
   "why": "a closed window stands the run at night"
  },
  {
