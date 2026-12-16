@@ -158,6 +158,11 @@ type Store interface {
 	Run(id string) (Run, error)
 	// Runs lists the runs of a playbook (all of them when the name is empty), newest first, at most limit of them (all when 0).
 	Runs(playbook string, limit int) ([]Run, error)
+	// RunsPage is one page of the runs of a playbook (all when the name is empty) and how many there are in all: the runs that stand first,
+	// then the newest. It reads the run rows only, never their events.
+	RunsPage(playbook string, offset, limit int) ([]Run, int, error)
+	// RunCounts is how many runs each playbook has.
+	RunCounts() (map[string]int, error)
 	// EventsOfRuns lists the events of several runs at once, in seq order, keyed by run id.
 	EventsOfRuns(ids []string) (map[string][]RunEvent, error)
 	// RunEvents lists a run's events in seq order.
@@ -482,6 +487,33 @@ func (m *MemoryStore) Runs(playbook string, limit int) ([]Run, error) {
 	sortRuns(out)
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (m *MemoryStore) RunsPage(playbook string, offset, limit int) ([]Run, int, error) {
+	all, err := m.Runs(playbook, 0)
+	if err != nil {
+		return nil, 0, err
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Phase == PhaseStood && all[j].Phase != PhaseStood })
+	n := len(all)
+	if offset > n {
+		offset = n
+	}
+	all = all[offset:]
+	if limit > 0 && len(all) > limit {
+		all = all[:limit]
+	}
+	return all, n, nil
+}
+
+func (m *MemoryStore) RunCounts() (map[string]int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int{}
+	for _, r := range m.runs {
+		out[r.Playbook]++
 	}
 	return out, nil
 }

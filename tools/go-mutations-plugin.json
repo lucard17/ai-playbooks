@@ -3594,5 +3594,100 @@
   "old": "\tp.retryBot()\n",
   "new": "",
   "why": "the clock tick does not retry a missing bot"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "sort.SliceStable(all, func(i, j int) bool { return all[i].Phase == PhaseStood && all[j].Phase != PhaseStood })",
+  "new": "sort.SliceStable(all, func(i, j int) bool { return false })",
+  "why": "the memory page does not put a run that stands first"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "all = all[offset:]",
+  "new": "all = all[0:]",
+  "why": "the memory page ignores the offset"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if limit > 0 && len(all) > limit {",
+  "new": "if false && len(all) > limit {",
+  "why": "the memory page ignores the limit"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "all, err := m.Runs(playbook, 0)\n\tif err != nil {\n\t\treturn nil, 0, err",
+  "new": "all, err := m.Runs(\"\", 0)\n\tif err != nil {\n\t\treturn nil, 0, err",
+  "why": "the memory page counts the runs of every playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\tout[r.Playbook]++",
+  "new": "\t\tout[r.Playbook] = 1",
+  "why": "the memory counts say one run for each playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "ORDER BY (r.state = '\"+PhaseStood+\"') DESC, r.started_at DESC, r.id OFFSET",
+  "new": "ORDER BY r.started_at DESC, r.id OFFSET",
+  "why": "the SQL page does not put a run that stands first",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END",
+  "new": "OFFSET $3 LIMIT CASE WHEN $2 > 0 THEN $2 END",
+  "why": "the SQL page swaps the offset and the limit",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "r.id OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END\", playbook, offset, limit)",
+  "new": "r.id OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END\", playbook, 0, limit)",
+  "why": "the SQL page ignores the offset",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\"SELECT COUNT(*) FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1)\"",
+  "new": "\"SELECT COUNT(*) FROM aipb_run r WHERE ($1 = '' OR TRUE)\"",
+  "why": "the SQL total counts the runs of every playbook",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\t\tout[n] = c\n",
+  "new": "\t\tout[n] = 1\n",
+  "why": "the SQL counts say one run for each playbook",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(total))",
+  "new": "_ = total",
+  "why": "the page of all runs has no X-Total-Count"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(out)))",
+  "new": "_ = len(out)",
+  "why": "a page of a state filter has no X-Total-Count"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(out)))",
+  "new": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(all)))",
+  "why": "a state filter counts the runs before the filter"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "p.store.RunsPage(playbook, pg.offset, pg.limit)",
+  "new": "p.store.RunsPage(playbook, 0, 0)",
+  "why": "the page of all runs loads the events of every row"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "case pg.status == \"all\":",
+  "new": "case false:",
+  "why": "the page of all runs reads every run with its events"
  }
 ]
