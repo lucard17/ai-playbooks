@@ -441,6 +441,19 @@ func standSpec(run Run, step, cause, line, link string) map[string]any {
 		"rollback": "A stopped run does not start again; ask for a new one.", "commands": []string{line}}
 }
 
+// standTTL is how long the card of a run that stands can be pressed: a step's card — the step's own within when it has one, else the life of
+// the go card (the plan's `Go within:`, else GoWithin).
+func (p *Plugin) standTTL(rc *runCtx, step string) int {
+	for _, s := range rc.plan.Steps {
+		if StepNum(s) == step {
+			if w := durationSecs(asString(s["within"])); w > 0 {
+				return int(min(w, maxCardTTL))
+			}
+		}
+	}
+	return int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)
+}
+
 // orderStand asks the approvers, on a card of the edge outside the budget of the thread, what a run that stands is to do.
 func (p *Plugin) orderStand(runID, step, cause string) error {
 	run, err := p.store.Run(runID)
@@ -460,7 +473,7 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 		team = ch.TeamId
 	}
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
-		Spec: standSpec(run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID)), To: to, Mention: to})
+		Spec: standSpec(run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID)), To: to, Mention: to, TTL: p.standTTL(rc, step)})
 	if err != nil {
 		return err
 	}

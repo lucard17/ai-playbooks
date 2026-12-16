@@ -32,7 +32,7 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings(), now: p.now().Unix()}
+	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix()}
 	for _, s := range plan.Steps {
 		perfs, why := p.performersOf(asString(s["who"]))
 		if why != nil || len(perfs) == 0 {

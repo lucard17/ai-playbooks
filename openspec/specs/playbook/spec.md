@@ -290,6 +290,30 @@ A `playbook.channels` that is not a list of channel names SHALL be a `check` err
 
 Test: `tests/test_plan_channel.py`, `tests/test_vectors.py` (PlanParse)
 
+### Requirement: A plan names the life of its cards
+A plan MAY carry header lines `Go within: <duration>` (how long the go card of a run can be pressed) and `Agree within: <duration>` (how long the agreement card of a version can be pressed), and a step's own `within:` SHALL be the life of that step's person card.
+A duration is written as `within:` is (`30m`, `2h`, `1d`) and lies from `1m` to `7d`; `check` SHALL refuse any other, naming the line.
+The lines are part of the agreed content, so a change of them withdraws the agreement, and a value of a concept SHALL NOT change them.
+Every confirmation card the tool or the plugin orders SHALL carry its life, in whole seconds from 1 to a week, as the `ttl` of its description, so that ai-most does not close it after its own 15 minutes; the wait of the call SHALL NOT outlive that life.
+The life is taken from the plan first: a go card from `Go within:`, an agreement card from `Agree within:`, a step's card from its `within:` and else from `Go within:`.
+When the plan says none, the settings say: in the tool `playbook.ask_timeout` for a go card and `playbook.card_timeout` (two hours) for the others; in the plugin `GoWithin` (30 minutes) for a go card and for the card of a stood run, `CardTTLHours` (2) for an agreement card; an out-of-range plugin setting gives its default and a larger life is cut to a week.
+A card whose life is shorter than twice the reminder interval SHALL be reminded at half its life, and the run of the plugin lapses when its go card's life is over.
+The plugin and the tool SHALL read the headers alike (the shared parse vectors).
+
+#### Scenario: the plan says how long
+- **WHEN** a plan says `Go within: 20m` and a run of it is asked for
+- **THEN** its go card is ordered with `ttl` 1200, a reminder comes at ten minutes and the run lapses at twenty
+
+#### Scenario: the plan says nothing
+- **WHEN** a plan carries none of the lines and the settings are as shipped
+- **THEN** the plugin's go card carries `ttl` 1800 and the agreement card from git 7200
+
+#### Scenario: a life out of bounds
+- **WHEN** a plan says `Go within: 9d` or `Agree within: soon`
+- **THEN** `check` refuses it with the line, and the plugin refuses a request for a run of it
+
+Test: `tests/test_card_life.py`; `tests/vectors/plan-parse.json` (`*-card-life-*`, `go-within-is-not-the-go-header`; both parsers); `mattermost-plugin/server/cardttl_test.go`; `mattermost-plugin/server/plan_parse_test.go` (TestCardLifeHeadersAreReadAndCheckedAsThePythonToolDoes); `tests/test_plan_approvers.py` (CardLife)
+
 ### Requirement: A step that runs too long is noticed
 `aipb playbook watch` (one pass, for a timer) SHALL tell, once per run of a step, the curator — else the person — about every ▶ step running longer than its `Within` (else `playbook.step_within`).
 

@@ -43,6 +43,7 @@ type settings struct {
 	// the clocks (design.md, Decisions 22 to 25): Go durations ("90m"; a bare number is minutes), the tick in seconds, and the quiet hours
 	RemindEvery, GoWithin, ReadyWait string
 	TickSeconds                      string
+	CardTTLHours                     string // how long a card of the plugin can be pressed (1 to 168 hours; default 24)
 	QuietFrom, QuietTo, QuietZone    string
 	// the source of playbooks in git (design.md, Decision 27). SourceToken and SourceHookSecret are secrets: they are read here and
 	// nowhere else, and no route, log or page shows them.
