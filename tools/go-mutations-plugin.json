@@ -2748,5 +2748,167 @@
   "old": "(!found || u < best)",
   "new": "(!found || u > best)",
   "why": "an ambiguous local time is its later moment"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if r.Authority == AuthorityPlugin && isIn(r.Phase, PhaseRequested, PhaseRunning, PhaseStood) {",
+  "new": "if true {",
+  "why": "a mirror run, and a run that has not begun or ended, is listed as waiting"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if run.GoCard == \"\" || !toMe() {",
+  "new": "if run.GoCard == \"\" {",
+  "why": "a go card waits for every account, not for its addressees"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "wv.Since = e.TS",
+  "new": "wv.Since = float64(run.StartedAt)",
+  "why": "a go waits since the request, not since its card was ordered"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "case d.State == PhaseStood && run.StandCard != \"\" && toMe():",
+  "new": "case d.State == PhaseStood && run.StandCard != \"\":",
+  "why": "the card of a run that stands waits for every account"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "case d.Current != \"\" && named(d.CurrentWho, login):",
+  "new": "case d.Current != \"\":",
+  "why": "a step waits for every account"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "return out[i].Since < out[j].Since",
+  "new": "return out[i].Since > out[j].Since",
+  "why": "the newest wait is first on the list"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if strings.EqualFold(n, login) {\n\t\t\treturn true",
+  "new": "if strings.EqualFold(n, n) {\n\t\t\treturn true",
+  "why": "every login is named by every step"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if len(q) != 1 || q[0] != \"me\" {",
+  "new": "if len(q) != 1 {",
+  "why": "waits takes any value and lists them as the viewer's"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if rc.run.StartedBy == uid {",
+  "new": "if false {",
+  "why": "the account that requested the run may not ping it"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if p.approvers(rc.version, rc.owner)[strings.ToLower(login)] {",
+  "new": "if false {",
+  "why": "an approver may not ping"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if c := rc.plan.Curator; c != \"\" && strings.EqualFold(c, login) {",
+  "new": "if c := rc.plan.Curator; c != \"\" {",
+  "why": "every account may ping when the plan has a curator"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if c := rc.plan.Curator; c != \"\" && strings.EqualFold(c, login) {",
+  "new": "if false {",
+  "why": "the curator may not ping"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if named(asString(s[\"who\"]), login) {\n\t\t\treturn true",
+  "new": "if named(asString(s[\"who\"]), login) && false {\n\t\t\treturn true",
+  "why": "an actor of the plan may not ping"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if !p.mayPing(uid, u.Username, rc) {",
+  "new": "if false {",
+  "why": "any account pings"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if step != d.Current {",
+  "new": "if false {",
+  "why": "a step that does not wait yet is pinged"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "now-int64(e.TS) < pingStepGap",
+  "new": "now-int64(e.TS) <= pingStepGap",
+  "why": "a ping after exactly ten minutes is still refused"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "e.Step == step && e.SentBy == uid && now-int64(e.TS)",
+  "new": "e.Step == step && now-int64(e.TS)",
+  "why": "the ten minutes are held by another account's ping"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if len(mine) >= pingPerHour {",
+  "new": "if len(mine) > pingPerHour {",
+  "why": "an eleventh ping in the hour is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "e.SentBy == uid && int64(e.TS) > since",
+  "new": "e.SentBy == uid && int64(e.TS) >= since",
+  "why": "a ping of exactly an hour ago still counts"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "e.Ev == evPinged && e.SentBy == uid && int64(e.TS) > since",
+  "new": "e.Ev == evPinged && int64(e.TS) > since",
+  "why": "the hour counts the pings of every account"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "told, err := p.budgetedTold(run, secretHider(run.Values)(msg), 0, false)",
+  "new": "told, err := false, p.post(run, secretHider(run.Values)(msg), 0)",
+  "why": "a ping posts into a thread that is at its limit"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "return err == nil && p.mayPing(uid, u.Username, rc)",
+  "new": "return err == nil && (p.mayPing(uid, u.Username, rc) || true)",
+  "why": "the Ping button is drawn for every account"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if isIn(e.Ev, quietEvents...) {",
+  "new": "if false {",
+  "why": "the tool's bookkeeping lines are in the timeline"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...), Label: hide(label(e)), Text: hide(text)})\n\t}\n\treturn out",
+  "new": "Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...), Label: hide(label(e)), Text: hide(text)})\n\t}\n\tfor i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {\n\t\tout[i], out[j] = out[j], out[i]\n\t}\n\treturn out",
+  "why": "the timeline is not in the order of the journal"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...)",
+  "new": "Plugin: e.Origin == OriginPlugin",
+  "why": "a mark of an actor is told as an event of the plugin"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "Label: hide(label(e)), Text: hide(text)",
+  "new": "Label: hide(label(e)), Text: text",
+  "why": "a secret is shown in the words of the timeline"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if e.Late {\n\t\t\tl = \"late report accepted: \" + l",
+  "new": "if false {\n\t\t\tl = \"late report accepted: \" + l",
+  "why": "a late report that was accepted looks like an ordinary mark"
  }
 ]
