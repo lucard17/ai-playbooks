@@ -387,12 +387,12 @@ Test: mattermost-plugin/server/waits_test.go TestWaitsMeTheOldestWaitIsFirstAndA
 #### Scenario: all runs, grouped
 - **WHEN** the front page lists all runs
 - **THEN** each group has its heading and each run its state, its place in the queue for its lock and its age
-Test: mattermost-plugin/webapp-test/main.test.js the list of all runs is grouped, each row with its state, its place in the queue and its age
+Test: mattermost-plugin/webapp-test/main.test.js the list of all runs is grouped, each row with its state, its place in the queue and its age, a playbook named like a property of an object is a group of its own
 
 #### Scenario: the timeline
 - **WHEN** a run was requested, went, was marked and pinged
-- **THEN** its page shows each line in the order of the journal with its words, the plugin's own told from the marks, and a value of a secret is not shown
-Test: mattermost-plugin/server/waits_test.go TestTimelineMergesTheMarksWithThePluginsOwnEventsInTheOrderOfTheJournal, TestTimelineLeavesOutTheToolsOwnBookkeepingAndNamesEveryOwnEvent, TestTimelineTheValueOfASecretIsNotShown; mattermost-plugin/webapp-test/main.test.js the timeline is the server's, newest first, with the words, the proof and who sent it, an event of the plugin's own is told from a mark on the page of a run
+- **THEN** its page shows each line in the order of the journal with its words, the plugin's own told from the marks, and a value of a secret is not shown, in the timeline or in the raw events of the same answer
+Test: mattermost-plugin/server/waits_test.go TestTimelineMergesTheMarksWithThePluginsOwnEventsInTheOrderOfTheJournal, TestTimelineLeavesOutTheToolsOwnBookkeepingAndNamesEveryOwnEvent, TestTimelineTheValueOfASecretIsNotShown, TestTimelineTheRawEventsOfTheRunPageHideTheValueOfASecret, TestTimelineEveryTextFieldOfALineHidesASecret; mattermost-plugin/webapp-test/main.test.js the timeline is the server's, newest first, with the words, the proof and who sent it, an event of the plugin's own is told from a mark on the page of a run
 
 ### Requirement: Ping asks, it does not decide
 A Ping (`POST runs/{run}/ping`) SHALL post one mention of the actor of the step the run waits for in the run's thread and record it in the timeline; it SHALL be allowed to an approver, the account that requested the run, an actor of the run's plan and the curator, limited to one per run, step and account per ten minutes and ten per account per hour, and counted against the budget above: when the thread is at its limit the requester is told by direct message instead.
@@ -413,6 +413,11 @@ Test: mattermost-plugin/server/waits_test.go TestPingOnePerRunStepAndAccountPerT
 - **WHEN** a run waits for its go, has ended, is a mirror, or the step named is not the one in hand
 - **THEN** the ping is refused with 409
 Test: mattermost-plugin/server/waits_test.go TestPingOnlyTheStepTheRunWaitsForOfARunThatIsOn
+
+#### Scenario: the chat server refuses the message
+- **WHEN** the message of a ping is not taken by the chat server
+- **THEN** the answer is 502, nothing is written to the timeline and a failed send does not use up the limit, so a retry at once is taken
+Test: mattermost-plugin/server/waits_test.go TestPingAFailedSendDoesNotUseUpTheLimit, TestPingTwoAtTheSameMomentTheSecondIsToldAndTheLineIsWrittenOnce, TestPingTheTextOfAStepWithNoActorDoesNotStartWithADash
 
 #### Scenario: the thread is at its limit
 - **WHEN** the thread already ends in four posts of agents

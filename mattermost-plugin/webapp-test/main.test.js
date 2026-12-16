@@ -644,3 +644,11 @@ test("an event of the plugin's own is told from a mark on the page of a run", ()
     assert.strictEqual(tags.length, 3, "the three events of the plugin carry the word, the two marks do not");
     assert.ok(all.indexOf("pinged by carol") < all.indexOf("go pressed by carol") && all.indexOf("go pressed by carol") < all.indexOf("requested by alice"), "newest first");
 });
+
+test("a playbook named like a property of an object is a group of its own", () => {
+    for (const name of ["constructor", "toString", "valueOf", "__proto__", "hasOwnProperty"]) {
+        const g = lib.runGroups([{id: "a", playbook: "deploy"}, {id: "b", playbook: name}, {id: "c", playbook: name}]);
+        assert.deepStrictEqual(g.map((x) => [x.name, x.runs.map((r) => r.id)]), [["deploy", ["a"]], [name, ["b", "c"]]], name);
+    }
+    assert.ok(texts(lib.AllRunsView(h, [{id: "run-aaaaaaaaaaaa", playbook: "constructor"}], {now: 1, open() {}, openPlaybook() {}})).join("|").includes("constructor"));
+});

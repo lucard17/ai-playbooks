@@ -258,7 +258,9 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	}
 	d := p.newRunReader().detail(run, evs)
 	p.withQueue(&d.RunView)
-	d.Timeline = timelineOf(evs, secretHider(run.Values))
+	hide := secretHider(run.Values)
+	d.Events = hideEvents(evs, hide)
+	d.Timeline = timelineOf(evs, hide)
 	d.MayPing = p.viewerMayPing(userID(r), run, d)
 	writeJSON(w, http.StatusOK, d)
 }
@@ -312,4 +314,14 @@ func secretHider(values map[string]string) func(string) string {
 		return func(s string) string { return s }
 	}
 	return strings.NewReplacer(pairs...).Replace
+}
+
+// hideEvents is the journal as a page shows it: the value of a secret is covered in every text field of a line.
+func hideEvents(evs []RunEvent, hide func(string) string) []RunEvent {
+	out := make([]RunEvent, len(evs))
+	for i, e := range evs {
+		e.Value, e.Proof, e.Why, e.What, e.How = hide(e.Value), hide(e.Proof), hide(e.Why), hide(e.What), hide(e.How)
+		out[i] = e
+	}
+	return out
 }

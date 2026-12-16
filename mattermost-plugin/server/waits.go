@@ -187,6 +187,17 @@ func (p *Plugin) mayPing(uid, login string, rc *runCtx) bool {
 	return false
 }
 
+// pingGap is the refusal of a ping that comes within ten minutes of the account's last ping of the step, nil when it may be taken.
+func pingGap(evs []RunEvent, uid, step string, now int64) *pingLimit {
+	for _, e := range evs {
+		if e.Ev == evPinged && e.Step == step && e.SentBy == uid && now-int64(e.TS) < pingStepGap {
+			secs := int64(e.TS) + pingStepGap - now
+			return &pingLimit{secs, fmt.Sprintf("you pinged step %s of this run %s ago: wait %s", step, waitWords(now-int64(e.TS)), waitWords(secs))}
+		}
+	}
+	return nil
+}
+
 // pingsOf are the times of the pings an account made since the time given, in all the runs of the plugin.
 func (p *Plugin) pingsOf(uid string, since int64) ([]int64, error) {
 	all, err := p.store.Runs("", 0)
@@ -286,14 +297,29 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 		tooManyPings(w, pingLimit{secs, fmt.Sprintf("you have pinged ten times in the last hour: wait %s", waitWords(secs))})
 		return
 	}
+	if l := pingGap(evs, uid, step, now); l != nil {
+		tooManyPings(w, *l)
+		return
+	}
+	what, who := "", ""
+	for _, s := range rc.plan.Steps {
+		if StepNum(s) == step {
+			what, who = asString(s["what"]), asString(s["who"])
+		}
+	}
+	// the ping is sent first and written after: a send that failed uses up no limit (design.md, Decision 28)
+	told, err := p.budgetedTold(run, secretHider(run.Values)(pingMessage(who, u.Username, step, what, id)), 0, false)
+	if err != nil {
+		p.logf("run %s: the ping of %s was not delivered: %v", id, u.Username, err)
+		fail(w, http.StatusBadGateway, "the chat server did not take the ping: nothing is written, try again")
+		return
+	}
 	line := RunEvent{T: time.Unix(now, 0).Format("2006-01-02T15:04:05-0700"), TS: float64(now), Ev: evPinged, Step: step, By: u.Username, SentBy: uid,
 		Via: "plugin", Origin: OriginPlugin}
 	_, _, err = p.store.Transit(id, "", now, func(tc TransitCtx) (Transition, error) {
-		for _, e := range tc.Events {
-			if e.Ev == evPinged && e.Step == step && e.SentBy == uid && now-int64(e.TS) < pingStepGap {
-				secs := int64(e.TS) + pingStepGap - now
-				return Transition{}, pingLimit{secs, fmt.Sprintf("you pinged step %s of this run %s ago: wait %s", step, waitWords(now-int64(e.TS)), waitWords(secs))}
-			}
+		// two pings of the same account at the same moment may both have passed the first look: the second is told so, though its message went
+		if l := pingGap(tc.Events, uid, step, now); l != nil {
+			return Transition{}, *l
 		}
 		return Transition{Events: []RunEvent{line}}, nil
 	})
@@ -304,20 +330,6 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil:
 		storeErr(w, err)
-		return
-	}
-	what := ""
-	who := ""
-	for _, s := range rc.plan.Steps {
-		if StepNum(s) == step {
-			what, who = asString(s["what"]), asString(s["who"])
-		}
-	}
-	msg := fmt.Sprintf("%s — @%s asks for step %s «%s» of run %s. %s", mentions(performerNames(who)), u.Username, step, what, id, runPage(id))
-	told, err := p.budgetedTold(run, secretHider(run.Values)(msg), 0, false)
-	if err != nil {
-		p.logf("run %s: the ping of %s was not delivered: %v", id, u.Username, err)
-		fail(w, http.StatusBadGateway, "the ping is written to the timeline, but the chat server did not take the message")
 		return
 	}
 	delivered := "thread"
@@ -443,4 +455,13 @@ func (p *Plugin) viewerMayPing(uid string, run Run, d RunDetail) bool {
 	}
 	rc, err := p.runCtxOf(run)
 	return err == nil && p.mayPing(uid, u.Username, rc)
+}
+
+// pingMessage is what a ping says: the actors of the step are mentioned and told who asks.
+func pingMessage(who, login, step, what, run string) string {
+	head := ""
+	if strings.TrimSpace(who) != "" {
+		head = mentions(performerNames(who)) + " — "
+	}
+	return fmt.Sprintf("%s@%s asks for step %s «%s» of run %s. %s", head, login, step, what, run, runPage(run))
 }

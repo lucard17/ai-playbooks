@@ -2910,5 +2910,47 @@
   "old": "if e.Late {\n\t\t\tl = \"late report accepted: \" + l",
   "new": "if false {\n\t\t\tl = \"late report accepted: \" + l",
   "why": "a late report that was accepted looks like an ordinary mark"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "d.Events = hideEvents(evs, hide)",
+  "new": "d.Events = evs",
+  "why": "the raw events of a run page show the value of a secret"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "e.Value, e.Proof, e.Why, e.What, e.How = hide(e.Value), hide(e.Proof), hide(e.Why), hide(e.What), hide(e.How)",
+  "new": "e.Value, e.Proof, e.Why, e.What, e.How = hide(e.Value), e.Proof, hide(e.Why), hide(e.What), hide(e.How)",
+  "why": "the proof of a line shows the value of a secret"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "e.Value, e.Proof, e.Why, e.What, e.How = hide(e.Value), hide(e.Proof), hide(e.Why), hide(e.What), hide(e.How)",
+  "new": "e.Value, e.Proof, e.Why, e.What, e.How = hide(e.Value), hide(e.Proof), e.Why, hide(e.What), hide(e.How)",
+  "why": "the reason of a line shows the value of a secret"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if strings.TrimSpace(who) != \"\" {",
+  "new": "if true {",
+  "why": "a ping of a step with no actor starts with a dash and an empty mention"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "fail(w, http.StatusBadGateway, \"the chat server did not take the ping: nothing is written, try again\")",
+  "new": "fail(w, http.StatusOK, \"the chat server did not take the ping: nothing is written, try again\")",
+  "why": "a ping the chat server refused is answered as taken"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if l := pingGap(evs, uid, step, now); l != nil {\n\t\ttooManyPings(w, *l)",
+  "new": "if false {\n\t\ttooManyPings(w, pingLimit{})",
+  "why": "a refused ping is sent before it is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if l := pingGap(tc.Events, uid, step, now); l != nil {",
+  "new": "if l := pingGap(tc.Events, uid, step, now); l != nil && false {",
+  "why": "two pings of one account at one moment are both written"
  }
 ]

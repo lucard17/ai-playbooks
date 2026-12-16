@@ -248,12 +248,12 @@
 
     // The runs in groups: the category the server gives a run, else its playbook; the groups in the order the list came.
     function runGroups(runs) {
-        const groups = [], at = {};
+        const groups = [], at = new Map();
         for (const r of Array.isArray(runs) ? runs : []) {
             if (!r || typeof r !== "object") continue;
             const name = str(r.category || r.playbook);
-            if (!(name in at)) { at[name] = groups.length; groups.push({name, runs: []}); }
-            groups[at[name]].runs.push(r);
+            if (!at.has(name)) { at.set(name, groups.length); groups.push({name, runs: []}); }
+            groups[at.get(name)].runs.push(r);
         }
         return groups;
     }

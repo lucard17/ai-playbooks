@@ -171,8 +171,12 @@ Numbers continue those of `playbook-mattermost`.
       "An actor of the run" is an account named by any step of its plan (the account itself, not the owner of a bot); "the curator" is the account the `Curator:` header names.
       The limit of ten minutes is checked on the run's own journal under its lock, the limit of an hour on the lines `pinged` of all runs the account sent in the hour (a soft limit: two pings at the very same moment may pass the eleventh).
       A ping the limits refuse writes nothing; one the budget sends to the requester by direct message is still written.
+      A ping is written to the timeline after its message is sent: a send that failed is answered 502, writes nothing and uses up no limit, so the retry is taken at once.
+      The hourly limit is counted outside the run's transaction, so N parallel pings by one account to N different runs can pass it; the ten-minute limit is checked again inside the transaction, so two pings of one step at the same moment write one line and the second is told 429 though its message went.
+      A step with no actor is pinged without a mention: the text starts with the account that asks.
       The quiet hours do not hold a ping: a person asked for it.
     - **Timeline.** The server makes it (`timeline` of `GET runs/{run}`, with `may_ping` for the viewer): every line of the journal in its order but the tool's bookkeeping (`notified`, `thread`), each with a label in words, whether the plugin wrote it, the proof or the reason; a value of a secret is covered.
+      The raw `events` of the same answer have the value of a secret covered in every text field.
       The page draws it newest first.
 29. **Slices.** The order is in `tasks.md`; each slice has its own spec requirements, tests and mutation list and ships alone.
     The pilot consumer, the role that rolls out the back-end, is complete after slice 3: its concept carries `autorun:` with `by:` naming the role, `Go: approvers`, `Lock:` for the queue and `not-before:` for the window.

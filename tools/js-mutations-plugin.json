@@ -595,7 +595,7 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "if (!(name in at)) {",
+  "old": "if (!at.has(name)) {",
   "new": "if (true) {",
   "why": "every run of a group makes a heading"
  },
@@ -622,5 +622,11 @@
   "old": "timeline(d.timeline).length ? timeline(d.timeline).map",
   "new": "timeline(d.events).length ? timeline(d.events).map",
   "why": "the page reads the raw events, not the timeline"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!at.has(name)) {",
+  "new": "if (!(name in at)) {",
+  "why": "a group named like a property of an object is taken for one that exists"
  }
 ]

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mattermost/mattermost/server/public/model"
 )
 
 // Slice 4 of playbook-plugin-run, "what waits for whom" (design.md, Decision 28): the list of the runs that wait for the viewer, the ping
@@ -462,5 +464,96 @@ func TestTimelineTheValueOfASecretIsNotShown(t *testing.T) {
 	l := timelineOf([]RunEvent{{Ev: "stood", Step: "1", Why: "step 1 said s3cr3t-value", Origin: OriginPlugin}}, hide)
 	if strings.Contains(l[0].Label+l[0].Text, "s3cr3t-value") || !strings.Contains(l[0].Text, "(secret)") {
 		t.Fatalf("%+v", l[0])
+	}
+}
+
+// ── what the blind review asked for ─────────────────────────────────────────────────────────────────────────────────────────
+
+func TestPingAFailedSendDoesNotUseUpTheLimit(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "")
+	id := c.running()
+	c.srv.failPost = func(p *model.Post) bool { return strings.Contains(p.Message, "asks for step") }
+	for i := 0; i < 11; i++ { // more than the hour allows: none of them was delivered
+		if w := c.ping(id, "carol", ""); w.Code != http.StatusBadGateway {
+			t.Fatalf("the chat server refuses: %d %s", w.Code, w.Body.String())
+		}
+	}
+	if strings.Contains(strings.Join(c.evs(id), ","), "pinged") {
+		t.Fatalf("a ping that was not delivered is not in the timeline: %v", c.evs(id))
+	}
+	c.srv.failPost = nil
+	if w := c.ping(id, "carol", ""); w.Code != http.StatusOK {
+		t.Fatalf("the retry at once is taken: %d %s", w.Code, w.Body.String())
+	}
+	if c.threadPosts(id, "asks for step") != 1 {
+		t.Fatal("one mention")
+	}
+}
+
+func TestPingTheTextOfAStepWithNoActorDoesNotStartWithADash(t *testing.T) {
+	for _, who := range []string{"", "  "} {
+		if got := pingMessage(who, "carol", "1", "Roll", "run-0123456789ab"); !strings.HasPrefix(got, "@carol asks for step 1") {
+			t.Fatalf("%q", got)
+		}
+	}
+	if got := pingMessage("alice-builder, bob", "carol", "1", "Roll", "run-0123456789ab"); !strings.HasPrefix(got, "@alice-builder @bob — @carol asks") {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestTimelineTheRawEventsOfTheRunPageHideTheValueOfASecret(t *testing.T) {
+	c := newClkEnv(t)
+	concept := strings.Replace(rollConcept, "TAG matches /v[0-9]+/", "TAG matches /v[0-9]+/; API_TOKEN matches /[a-z0-9]+/", 1)
+	concept = strings.Replace(concept, "roll ${TAG} on ${HOST}", "roll ${TAG} on ${HOST} with ${API_TOKEN}", 1)
+	c.shareConceptText(fmt.Sprintf(concept, "", ""), "HOST=host-a\nTAG=v1\nAPI_TOKEN=abc\n")
+	if w := c.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatal(w.Body.String())
+	}
+	id := c.requested("bot-alice", map[string]string{"HOST": "host-a", "TAG": "v2", "API_TOKEN": "s3cr3t"})
+	c.pressGo(id, "carol", "yes")
+	for _, b := range []map[string]any{{"ev": "start", "step": "0100-roll", "sid": "s1"}, {"ev": "done", "step": "0100-roll", "sid": "s2", "proof": "rolled with s3cr3t ok"}} {
+		if w := c.mark(id, "bot-alice", b); w.code != http.StatusOK {
+			t.Fatalf("%d %s", w.code, w.body)
+		}
+	}
+	body := c.do("GET", "/api/v1/runs/"+id, "bob", nil).Body.String()
+	if strings.Contains(body, "s3cr3t") || !strings.Contains(body, "rolled with (secret) ok") {
+		t.Fatalf("the proof is on the page with the secret covered, in the events and in the timeline: %s", body)
+	}
+}
+
+func TestPingTwoAtTheSameMomentTheSecondIsToldAndTheLineIsWrittenOnce(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "")
+	id := c.running()
+	inner := false
+	c.srv.failPost = func(p *model.Post) bool { // while the first message is on its way, the same account's second ping goes through
+		if !inner && strings.Contains(p.Message, "asks for step") {
+			inner = true
+			if w := c.ping(id, "carol", ""); w.Code != http.StatusOK {
+				t.Fatalf("the inner ping: %d %s", w.Code, w.Body.String())
+			}
+		}
+		return false
+	}
+	if w := c.ping(id, "carol", ""); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("the outer ping is told: %d %s", w.Code, w.Body.String())
+	}
+	if n := strings.Count(strings.Join(c.evs(id), ","), "pinged"); n != 1 {
+		t.Fatalf("one line: %d", n)
+	}
+}
+
+func TestTimelineEveryTextFieldOfALineHidesASecret(t *testing.T) {
+	hide := secretHider(map[string]string{"API_TOKEN": "s3cr3t"})
+	got := hideEvents([]RunEvent{{Value: "s3cr3t", Proof: "s3cr3t", Why: "s3cr3t", What: "s3cr3t", How: "s3cr3t", Step: "1"}}, hide)[0]
+	for name, v := range map[string]string{"value": got.Value, "proof": got.Proof, "why": got.Why, "what": got.What, "how": got.How} {
+		if v != "(secret)" {
+			t.Fatalf("%s: %q", name, v)
+		}
+	}
+	if got.Step != "1" {
+		t.Fatal("the rest stays")
 	}
 }
