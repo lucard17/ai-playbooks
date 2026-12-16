@@ -1,0 +1,182 @@
+[
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "(?:[^/@]*@)?(?P<host>[^/:@]+)",
+  "new": "(?P<host>[^/:@]+)",
+  "why": "the credentials of an https or ssh remote are not stripped"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "_SCP_FORM = re.compile(r\"^(?:[^@/\\s:]+@)?",
+  "new": "_SCP_FORM = re.compile(r\"^(?:[^@/\\s:]+)?",
+  "why": "the user of a scp-like remote is not stripped (or not allowed)"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if m.group(\"scheme\") in (\"http\", \"https\") and m.group(\"port\"):",
+  "new": "if m.group(\"scheme\") in (\"http\", \"https\", \"ssh\") and m.group(\"port\"):",
+  "why": "the ssh port reaches the web address"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "return \"gitlab\" if \"gitlab\" in host.lower() else \"github\"",
+  "new": "return \"github\" if \"gitlab\" in host.lower() else \"gitlab\"",
+  "why": "the form is chosen the wrong way round by the host name"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    if want in STYLES:\n        return want",
+  "new": "    if False:\n        return want",
+  "why": "`playbook.web_url_style` does not override the host name"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "blob = \"/-/blob/\" if style_of(cfg, host) == \"gitlab\" else \"/blob/\"",
+  "new": "blob = \"/blob/\" if style_of(cfg, host) == \"gitlab\" else \"/-/blob/\"",
+  "why": "the two web forms are swapped"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if _git(top, \"status\", \"--porcelain\", \"--untracked-files=no\", \"--\", rel) != \"\":",
+  "new": "if False:",
+  "why": "a file with an uncommitted change gets a link"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if _git(top, \"ls-files\", \"--error-unmatch\", \"--\", rel) is None:",
+  "new": "if False:",
+  "why": "an untracked or ignored file gets a link"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "sha = _git(top, \"log\", \"-1\", \"--format=%H\", \"--\", rel)",
+  "new": "sha = _git(top, \"rev-parse\", \"HEAD\")",
+  "why": "the link names the head of the repository, not the commit of the file"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "urllib.parse.quote(s, safe=\"/\")",
+  "new": "urllib.parse.quote(s, safe=\"/ #\")",
+  "why": "spaces and marks of a path are not escaped"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "rel = os.path.relpath(real, top)",
+  "new": "rel = os.path.relpath(real, here)",
+  "why": "the path is not from the root of the repository"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "timeout=GIT_TIMEOUT,",
+  "new": "timeout=None,",
+  "why": "git runs without a timeout"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if not m or re.fullmatch(r\"[A-Za-z]\", m.group(\"host\")):",
+  "new": "if not m:",
+  "why": "a Windows drive path is taken for a host"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "or any(x in (\"\", \".\", \"..\") for x in path.split(\"/\"))",
+  "new": "",
+  "why": "a path with empty or dot segments is taken"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "len([x for x in path.split(\"/\") if x]) < 2",
+  "new": "len([x for x in path.split(\"/\") if x]) < 1",
+  "why": "a remote of one path segment is a web repository"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "return sorted({v for k, v in values.items() if plan_autorun.secret(k) and v}, key=lambda v: (-len(v), v))",
+  "new": "return sorted({v for k, v in values.items() if False and v}, key=lambda v: (-len(v), v))",
+  "why": "a secret value is not masked in the text"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "            text = text.replace(v, SECRET)",
+  "new": "            text = text",
+  "why": "the masker masks nothing"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if size + len(b) + 2 > room and kept:",
+  "new": "if False:",
+  "why": "a long post is not cut at a step boundary"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "room = form.FIRST_MAX - 20 - len(first % \"\")",
+  "new": "room = 100000",
+  "why": "the first line of the post is over 200 characters"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "tail = [\"\", links[0]] if links else []",
+  "new": "tail = []",
+  "why": "the link is not the last line of the post"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    if links:\n        return [\"\", \"%s %s\" % (tr(cfg, \"md.cut_link\"), links[0].rsplit(\" \", 1)[-1])]",
+  "new": "    if False:\n        return []",
+  "why": "a cut post does not end with the link"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if tail and len(tail) + 40 > limit:",
+  "new": "if False:",
+  "why": "a link too long for the card crowds the words out or is cut"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if \"\\n\" in value.strip() or \"\\r\" in value:",
+  "new": "if False:",
+  "why": "a field of several lines is put on one line"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"why\": plan_md.card_why(cfg, mask(goal",
+  "new": "\"why\": plan_md.card_why(cfg, (goal",
+  "why": "a secret in the goal reaches the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"do\": mask(tr(cfg, \"ask.do\", name, sha[:8], plan[\"title\"]))",
+  "new": "\"do\": (tr(cfg, \"ask.do\", name, sha[:8], plan[\"title\"]))",
+  "why": "a secret in the title reaches the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "posts.append((plan_md.text(cfg, name, plan), False))",
+  "new": "pass",
+  "why": "the playbook is not posted before the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_md.link_lines(cfg, plan_md.plan_file(name))),",
+  "new": "[]),",
+  "why": "the card has no link"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "shown = bridge.post(cfg, plan_md.text(cfg, name, plan_, path), thread=thread)",
+  "new": "shown = None",
+  "why": "a shared playbook's card has no post before it"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "\"commands\": [state[\"line\"]]",
+  "new": "\"commands\": []",
+  "why": "the command block of the shared card changed"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "why = plan_md.card_why(cfg, body, links)",
+  "new": "why = body",
+  "why": "a shared card has no file link"
+ }
+]
