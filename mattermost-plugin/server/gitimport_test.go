@@ -1400,6 +1400,7 @@ func TestImportABadSettingImportsNothingAndSaysWhy(t *testing.T) {
 func TestImportALogLineOfTheSourceIsCleanOfSecrets(t *testing.T) {
 	g := newGitEnv(t)
 	cfg, _, _ := g.p.sourceSettings()
+	g.srv.logs = nil // the activation's own line is not the subject
 	g.p.slog(cfg, "the platform said %s and %s", repoToken, hookSecret)
 	if len(g.srv.logs) != 1 || strings.Contains(g.srv.logs[0], repoToken) || strings.Contains(g.srv.logs[0], hookSecret) || !strings.Contains(g.srv.logs[0], "said *** and ***") {
 		t.Fatalf("%v", g.srv.logs)

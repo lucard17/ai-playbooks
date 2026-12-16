@@ -28,7 +28,11 @@ type Plugin struct {
 	// the plugin's own bot (made on first use) and the Orderer that asks the edge for cards (nil: the edge's own, see orderer())
 	botMu sync.Mutex
 	botID string
-	cards Orderer
+	// the last error of making it (its text only) and when it was last logged
+	botErr      string
+	botLoggedAt time.Time
+	botTriedAt  time.Time
+	cards       Orderer
 
 	// openStore opens the storage at activation; nil means the SQL store on the plugin API's database handle.
 	openStore func() (Store, error)
@@ -78,6 +82,11 @@ func (p *Plugin) OnActivate() error {
 	}
 	p.store = st
 	p.mux = p.routes()
+	// The bot is made now, not on first use: a server's log then says at once whether it exists. A failure does not stop the plugin;
+	// the first use makes another try (botUserID).
+	if id, err := p.botUserID(); err == nil {
+		p.logInfo("ai-playbooks: the plugin's bot is ready, id " + id)
+	}
 	return p.startClocks()
 }
 
