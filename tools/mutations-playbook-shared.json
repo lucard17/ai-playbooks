@@ -271,8 +271,8 @@
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "    why = \" \".join([\"Read the plan first: %s.\" % where, plan_.get(\"goal\") or plan_.get(\"title\") or \"\"])",
-  "new": "    why = \" \".join([plan_.get(\"goal\") or plan_.get(\"title\") or \"\", \"Read the plan first: %s.\" % where])",
+  "old": "    body = \" \".join([\"Read the plan first: %s.\" % where, plan_md.masker(name)(plan_.get(\"goal\") or plan_.get(\"title\") or \"\")])",
+  "new": "    body = \" \".join([plan_md.masker(name)(plan_.get(\"goal\") or plan_.get(\"title\") or \"\"), \"Read the plan first: %s.\" % where])",
   "why": "a long goal cuts the page link off"
  },
  {

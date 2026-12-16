@@ -133,8 +133,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "] if values else []))]",
-  "new": "] if False else []))]",
+  "old": "plan_values.say(cfg, values))] if values else [])",
+  "new": "plan_values.say(cfg, values))] if False else [])",
   "why": "the card does not name the values"
  },
  {

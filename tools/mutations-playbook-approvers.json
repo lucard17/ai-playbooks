@@ -457,7 +457,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    posts += _steps_posts(cfg, name, plan[\"steps\"], wake)",
+  "old": "    posts += [(t, False) for t in plan_md.text(cfg, name, plan)]",
   "new": "    posts += []",
   "why": "the agreement card is asked without the steps in the thread"
  },
@@ -571,8 +571,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    _send(cfg, name, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
-  "new": "    _send(cfg, name, posts, root)\n    t = plan_cards.card_timeout(cfg)\n    card_key",
+  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    if not _send(cfg, name, posts, root):",
+  "new": "    if not _send(cfg, name, posts, root):",
   "why": "ask sends a card that fails the check"
  },
  {
@@ -684,9 +684,9 @@
   "why": "a person's step card says the first words of the do, not the say"
  },
  {
-  "file": "src/aipb/plan.py",
-  "old": "        steps.append(tr(cfg, \"ask.step\", plan_cards.label(s), plan_cards.say_of(s), s[\"who\"]))",
-  "new": "        steps.append(tr(cfg, \"ask.step\", plan_cards.label(s), plan_cards.words(s), s[\"who\"]))",
+  "file": "src/aipb/plan_md.py",
+  "old": "    say = plan_cards.say_of(s)\n    if say:\n        out.append(\"- **%s:** %s\" % (tr(cfg, \"md.what\")",
+  "new": "    say = plan_cards.words(s)\n    if say:\n        out.append(\"- **%s:** %s\" % (tr(cfg, \"md.what\")",
   "why": "the agreement card says the first words of the do, not the say"
  },
  {
