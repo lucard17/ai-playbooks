@@ -364,23 +364,65 @@ Test: mattermost-plugin/server/clock_test.go TestStoodNobodyTakesAReadyStepAfter
 Test: mattermost-plugin/server/clock_example_test.go TestClockTheExampleRolloutRunsInItsWindowEndToEnd; tests/test_examples.py BackendRollout
 
 ### Requirement: What waits for whom is a list
-The plugin SHALL list the runs that wait for the viewer, with the step, what is expected (a card to press, a mark, a go) and since when, and SHALL list all runs grouped by category with state, queue position and age.
-The page of a run SHALL show a timeline of the marks and of the plugin's own events (requested, go ordered and pressed, window open, reminders, pings, overdue, stood, adopted, late report).
+The plugin SHALL list the runs that wait for the viewer on `GET runs?waits=me`, the longest wait first, each with what is expected (a go card to press, the card of a run that stands, a step to take) and since when, and SHALL list all runs grouped by category with state, queue position and age.
+A run SHALL wait for an account when its go card is addressed to her, when it stands and the card that asks what to do is addressed to her, or when the step in hand is one she is named for; a run of the mirror, a run that has not begun or a run that ended SHALL wait for no one.
+The page of a run SHALL show a timeline of the marks and of the plugin's own events (requested, go ordered and pressed, window open, reminders, pings, overdue, stood, adopted, late report accepted or refused), oldest first as the server gives it, newest first as the page draws it.
 The page SHALL carry no button that decides.
 
 #### Scenario: the owner's list
 - **WHEN** a go card waits for the owner
 - **THEN** the run is on her list with the time since the card, and the page has no go button
-Test: NEW
+Test: mattermost-plugin/server/waits_test.go TestWaitsMeTheGoCardWaitsForTheApproversAndForNoOneElse; mattermost-plugin/webapp-test/main.test.js the list that waits for you says what is expected and for how long, and has no button that decides
+
+#### Scenario: a step waits for its actor
+- **WHEN** a run is running and its step in hand names an account
+- **THEN** the run is on her list, not on the list of the person who owns her bot, since the start of the wait; a run that stands is on the lists of the approvers the card is addressed to
+Test: mattermost-plugin/server/waits_test.go TestWaitsMeAStepWaitsForItsActorAndNotForTheOwnerOfTheBot, TestWaitsMeARunThatStandsWaitsForTheApproversCard
+
+#### Scenario: what does not wait
+- **WHEN** a run is declined, stopped or the mirror of a local journal
+- **THEN** it is on no list; the oldest wait of those that remain is first
+Test: mattermost-plugin/server/waits_test.go TestWaitsMeTheOldestWaitIsFirstAndAnEndedRunIsNotListed, TestWaitsMeAMirrorRunIsNotTheirs, TestWaitsMeTheOnlyAnswerOfTheQueryIsMe
+
+#### Scenario: all runs, grouped
+- **WHEN** the front page lists all runs
+- **THEN** each group has its heading and each run its state, its place in the queue for its lock and its age
+Test: mattermost-plugin/webapp-test/main.test.js the list of all runs is grouped, each row with its state, its place in the queue and its age, a playbook named like a property of an object is a group of its own
+
+#### Scenario: the timeline
+- **WHEN** a run was requested, went, was marked and pinged
+- **THEN** its page shows each line in the order of the journal with its words, the plugin's own told from the marks, and a value of a secret is not shown, in the timeline or in the raw events of the same answer
+Test: mattermost-plugin/server/waits_test.go TestTimelineMergesTheMarksWithThePluginsOwnEventsInTheOrderOfTheJournal, TestTimelineLeavesOutTheToolsOwnBookkeepingAndNamesEveryOwnEvent, TestTimelineTheValueOfASecretIsNotShown, TestTimelineTheRawEventsOfTheRunPageHideTheValueOfASecret, TestTimelineEveryTextFieldOfALineHidesASecret; mattermost-plugin/webapp-test/main.test.js the timeline is the server's, newest first, with the words, the proof and who sent it, an event of the plugin's own is told from a mark on the page of a run
 
 ### Requirement: Ping asks, it does not decide
-A Ping SHALL post one mention of the step's actor in the run's thread and record it in the timeline; it SHALL be allowed to an approver, the account that requested the run, an actor of the run and the curator, limited to one per run, step and account per ten minutes and ten per account per hour, and counted against the budget above.
-Every other account SHALL be refused with 403.
+A Ping (`POST runs/{run}/ping`) SHALL post one mention of the actor of the step the run waits for in the run's thread and record it in the timeline; it SHALL be allowed to an approver, the account that requested the run, an actor of the run's plan and the curator, limited to one per run, step and account per ten minutes and ten per account per hour, and counted against the budget above: when the thread is at its limit the requester is told by direct message instead.
+Every other account SHALL be refused with 403, a run that is not on or a step the run does not wait for with 409, and a ping the limits refuse with 429 and the time left.
+The page SHALL draw the Ping button only for an account that may press it.
+
+#### Scenario: who may ping
+- **WHEN** an approver, an actor, the curator or the requester pings the step in hand, and a stranger does
+- **THEN** the first four are answered and the thread gets one mention each, the stranger is refused with 403 and nothing is written
+Test: mattermost-plugin/server/waits_test.go TestPingWhoMay, TestPingTheAccountThatRequestedTheRunMay, TestPingMentionsTheActorInTheThreadWritesTheTimelineAndDecidesNothing; mattermost-plugin/webapp-test/main.test.js the page of a run draws the one new button, Ping, only for who may press it, and it asks and decides nothing
 
 #### Scenario: pings in a row
 - **WHEN** the same account pings the same step twice in a minute
-- **THEN** the second is refused with the time left
-Test: NEW
+- **THEN** the second is refused with the time left, and an eleventh ping of one account within an hour is refused whatever the run
+Test: mattermost-plugin/server/waits_test.go TestPingOnePerRunStepAndAccountPerTenMinutes, TestPingTenPerAccountPerHourWhateverTheRun
+
+#### Scenario: nothing to ping
+- **WHEN** a run waits for its go, has ended, is a mirror, or the step named is not the one in hand
+- **THEN** the ping is refused with 409
+Test: mattermost-plugin/server/waits_test.go TestPingOnlyTheStepTheRunWaitsForOfARunThatIsOn
+
+#### Scenario: the chat server refuses the message
+- **WHEN** the message of a ping is not taken by the chat server
+- **THEN** the answer is 502, nothing is written to the timeline and a failed send does not use up the limit, so a retry at once is taken
+Test: mattermost-plugin/server/waits_test.go TestPingAFailedSendDoesNotUseUpTheLimit, TestPingTwoAtTheSameMomentTheSecondIsToldAndTheLineIsWrittenOnce, TestPingTheTextOfAStepWithNoActorDoesNotStartWithADash
+
+#### Scenario: the thread is at its limit
+- **WHEN** the thread already ends in four posts of agents
+- **THEN** the requester is told by direct message, the thread gets nothing and the timeline has the ping
+Test: mattermost-plugin/server/waits_test.go TestPingCountsAgainstTheBudgetOfTheThread
 
 ### Requirement: Playbooks are read from git by commit
 The plugin SHALL read playbooks from one configured repository of GitHub or GitLab with a read token from its settings, never write to it, and never read outside the configured root.

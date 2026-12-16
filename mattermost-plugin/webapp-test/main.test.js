@@ -340,18 +340,39 @@ test("the marks have their glyphs and an unknown one a question mark", () => {
     assert.deepStrictEqual(["wait", "run", "done", "stop", "rollback", "skip", "off", "nope"].map(lib.markOf), ["⏳", "▶", "✅", "⛔", "↩", "⏭", "·", "?"]);
 });
 
-test("the timeline is newest first, with proofs, and leaves the tool's own lines out", () => {
-    const t = lib.timeline([
-        {seq: 0, ev: "thread", ts: 1}, {seq: 1, ev: "start", step: "1", by: "a", ts: 1796000000},
-        {seq: 2, ev: "notified", step: "1"}, {seq: 3, ev: "done", step: "1", by: "a", ts: 1796000010, proof: "built"},
-        {seq: 4, ev: "fail", step: "2", by: "b", as: "ops", why: "red", ts: 1796000020}, {seq: 5, ev: "decide", step: "c", value: "yes", ts: 1796000030}, null, "x"]);
-    assert.deepStrictEqual(t.map((e) => e.seq), [5, 4, 3, 1]);
-    assert.deepStrictEqual([t[1].text, t[2].text, t[3].text, t[0].text], ["red", "built", "", "yes"]);
-    assert.strictEqual(t[1].as, "ops");
+const TL = [
+    {seq: 0, at: 1796000000, ev: "run-requested", by: "alice", plugin: true, label: "requested by alice (button)"},
+    {seq: 1, at: 1796000010, ev: "go-pressed", by: "carol", plugin: true, label: "go pressed by carol"},
+    {seq: 2, at: 1796000020, ev: "start", step: "1", by: "a", plugin: false, label: "step 1 started by a", sent_by: "u1"},
+    {seq: 3, at: 1796000030, ev: "fail", step: "2", by: "b", as: "ops", plugin: false, label: "step 2 failed by b", text: "red"},
+    {seq: 4, at: 1796000040, ev: "pinged", step: "2", by: "carol", plugin: true, label: "pinged by carol (2)"}];
+
+test("the timeline is the server's, newest first, with the words, the proof and who sent it", () => {
+    const t = lib.timeline(TL);
+    assert.deepStrictEqual(t.map((e) => e.seq), [4, 3, 2, 1, 0]);
+    assert.deepStrictEqual(t.map((e) => e.plugin), [true, false, false, true, true]);
+    assert.deepStrictEqual([t[0].label, t[1].text, t[1].as, t[2].sent, t[3].sent], ["pinged by carol (2)", "red", "ops", "u1", ""]);
+    assert.strictEqual(t[0].when, lib.when(1796000040));
     assert.deepStrictEqual(lib.timeline(null), []);
-    assert.strictEqual(lib.timeline([{seq: 1, ev: "done", sent_by: "u1"}])[0].sent, "u1");
-    assert.strictEqual(lib.timeline([{seq: 1, ev: "done"}])[0].sent, "");
-    assert.strictEqual(lib.timeline([{seq: 1, ev: "done", t: "2026-12-01T10:00:00+0000"}])[0].when, "2026-12-01T10:00:00+0000");
+    assert.deepStrictEqual(lib.timeline([null, "x", 3]), []);
+    // an entry that names no label is shown by its event's word; a time the server did not give is shown as nothing
+    assert.strictEqual(lib.timeline([{seq: 1, ev: "a-newer-word"}])[0].label, "a-newer-word");
+    assert.strictEqual(lib.timeline([{seq: 1, ev: "done"}])[0].when, "");
+    assert.strictEqual(lib.timeline(TL).length, 5);
+    assert.deepStrictEqual(TL.map((e) => e.seq), [0, 1, 2, 3, 4], "the list the server sent is not reordered in place");
+});
+
+test("how long ago is said in the biggest unit that fits, and nothing for a time that is not one", () => {
+    const now = 1796100000;
+    assert.strictEqual(lib.ago(now - 20, now), "less than a minute");
+    assert.strictEqual(lib.ago(now - 60, now), "1 min");
+    assert.strictEqual(lib.ago(now - 59 * 60, now), "59 min");
+    assert.strictEqual(lib.ago(now - 3600, now), "1 h");
+    assert.strictEqual(lib.ago(now - 47 * 3600, now), "47 h");
+    assert.strictEqual(lib.ago(now - 48 * 3600, now), "2 d");
+    assert.strictEqual(lib.ago(0, now), "");
+    assert.strictEqual(lib.ago("<b>", now), "");
+    assert.strictEqual(lib.ago(now + 5, now), "", "a time in the future is no time since");
 });
 
 test("the list of runs has a row for each run, its link and no button that decides", () => {
@@ -383,7 +404,9 @@ test("the list of runs has a row for each run, its link and no button that decid
 const DETAIL = Object.assign({}, RUN, {state: "failed", steps: [
     {num: "1", what: "build", who: "alice", mark: "done", by: "alice-session", at: 1796000010, why: "built ok"},
     {num: "2", what: "ship it", who: "bob", mark: "stop", by: "bob-session", at: 1796000020, why: "failed → recovery x: red", round: 1}],
-    events: [{seq: 0, ev: "start", step: "1", by: "alice-session", ts: 1796000000, sent_by: "u7"}, {seq: 2, ev: "a-newer-word", step: "1", by: "x", ts: 1796000500}, {seq: 1, ev: "done", step: "1", by: "alice-session", ts: 1796000400, proof: "tests are green"}]});
+    timeline: [{seq: 0, ev: "start", step: "1", by: "alice-session", at: 1796000000, sent_by: "u7", label: "step 1 started by alice-session"},
+        {seq: 1, ev: "done", step: "1", by: "alice-session", at: 1796000400, text: "tests are green", label: "step 1 done by alice-session"},
+        {seq: 2, ev: "a-newer-word", step: "1", by: "x", at: 1796000500, label: "a-newer-word"}]});
 
 test("a run page shows the steps with mark, who, when and proof, and the timeline", () => {
     const back = [];
@@ -409,14 +432,14 @@ test("a run with no agreement on the server says that its marks count for nothin
     assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {status: "draft"}), o)).join("|").includes("no mark below counts"));
     assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {status: "changed"}), o)).join("|").includes("changed after it was agreed"));
     assert.strictEqual(texts(lib.RunPageView(h, DETAIL, o)).join("|").includes("no mark below counts"), false);
-    assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {steps: [], events: []}), o)).join("|").includes("could not be read"));
-    assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {steps: null, events: null}), o)).join("|").includes("No event yet"));
+    assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {steps: [], timeline: []}), o)).join("|").includes("could not be read"));
+    assert.ok(texts(lib.RunPageView(h, Object.assign({}, DETAIL, {steps: null, timeline: null}), o)).join("|").includes("No event yet"));
 });
 
 test("a run page puts every server text in as a child and builds no markup and no handler from it", () => {
     const evil = Object.assign({}, DETAIL, {playbook: PAYLOAD, id: PAYLOAD, state: PAYLOAD, current_what: PAYLOAD, current_who: PAYLOAD, started_by: PAYLOAD,
         steps: [{num: PAYLOAD, what: PAYLOAD, who: PAYLOAD, mark: PAYLOAD, by: PAYLOAD, why: PAYLOAD}],
-        events: [{seq: 1, ev: PAYLOAD, step: PAYLOAD, by: PAYLOAD, as: PAYLOAD, proof: PAYLOAD, t: PAYLOAD}]});
+        timeline: [{seq: 1, ev: PAYLOAD, step: PAYLOAD, by: PAYLOAD, as: PAYLOAD, text: PAYLOAD, label: PAYLOAD, at: PAYLOAD, plugin: true}]});
     for (const view of [lib.RunPageView(h, evil, {account: (id) => id, openPlaybook() {}}),
         lib.RunsView(h, [evil], {withPlaybook: true, open() {}, openPlaybook() {}})]) {
         const names = propNames(view);
@@ -497,7 +520,7 @@ test("a run that waits is drawn with its state, and a queued one with its place 
     assert.strictEqual(lib.runRow(RUN).queue, "");
     const list = texts(lib.RunsView(h, [queued], {withPlaybook: false, open() {}, openPlaybook() {}})).join("|");
     assert.ok(list.includes("position 2 of 3 for prod") && list.includes("queued"));
-    const page = texts(lib.RunPageView(h, Object.assign({}, DETAIL, queued, {steps: [], events: []}), {account: (id) => id, openPlaybook() {}})).join("|");
+    const page = texts(lib.RunPageView(h, Object.assign({}, DETAIL, queued, {steps: [], timeline: []}), {account: (id) => id, openPlaybook() {}})).join("|");
     assert.ok(page.includes("position 2 of 3 for prod"));
     assert.ok(page.includes("kept by the plugin") && !page.includes("a mirror of the journal"), "a plugin run is not a mirror");
 });
@@ -511,7 +534,7 @@ test("a run that stands is drawn in the warning colour with its own word, and it
     assert.strictEqual(lib.runRow(RUN).stood, "");
     const list = texts(lib.RunsView(h, [stood], {withPlaybook: false, open() {}, openPlaybook() {}})).join("|");
     assert.ok(list.includes("stood") && list.includes("stands since "), list);
-    const page = texts(lib.RunPageView(h, Object.assign({}, DETAIL, stood, {steps: [], events: []}), {account: (id) => id, openPlaybook() {}})).join("|");
+    const page = texts(lib.RunPageView(h, Object.assign({}, DETAIL, stood, {steps: [], timeline: []}), {account: (id) => id, openPlaybook() {}})).join("|");
     assert.ok(page.includes("stands since ") && page.includes("a card in the thread"), page);
 });
 
@@ -555,4 +578,99 @@ test("a pasted link opens the page at once: a playbook and a run, cold, on a sit
         assert.strictEqual(open("/plug/ai-playbooks/a%20b")[0], "none");   // a name the builders escape is not a name the plugin holds
         assert.strictEqual(open("/plug/ai-playbooks/run/run%2F1")[0], "none");
     } finally { delete globalThis.location; delete globalThis.window; }
+
+// ── slice 4: what waits for whom ────────────────────────────────────────────────────────────────────────────────────────────
+
+const NOW = 1796000000 + 3 * 3600;
+const WAITS = [
+    Object.assign({}, RUN, {id: "run-aaaaaaaaaaaa", state: "requested", expects: "go", expects_since: 1796000000, current_step: ""}),
+    Object.assign({}, RUN, {id: "run-bbbbbbbbbbbb", playbook: "other", state: "running", expects: "step", expects_step: "0100-pre", expects_since: NOW - 120, current_what: "Roll staging"}),
+    Object.assign({}, RUN, {id: "run-cccccccccccc", state: "stood", expects: "card", expects_since: NOW - 7200, stood_at: NOW - 7200})];
+
+test("the list that waits for you says what is expected and for how long, and has no button that decides", () => {
+    const opened = [];
+    const view = lib.WaitsView(h, WAITS, {now: NOW, open: (id) => opened.push(["run", id]), openPlaybook: (n) => opened.push(["pb", n])});
+    const all = texts(view).join("|");
+    for (const want of ["press the go", "decide what to do with the run that stands", "take step 0100-pre: Roll staging", "waiting 3 h", "waiting 2 h", "waiting 2 min", "since " + lib.when(1796000000), "other"]) {
+        assert.ok(all.includes(want), want + " in " + all);
+    }
+    const buttons = [];
+    walk(view, (n) => { if (n && n.type === "button") buttons.push(n); });
+    assert.strictEqual(buttons.length, 6, "a link to the playbook and one to the run, for each row: no Go, Agree or Done here");
+    assert.ok(buttons.every((b) => Object.keys(b.props).every((k) => ["style", "onClick"].includes(k))));
+    buttons.forEach((b) => b.props.onClick());
+    assert.deepStrictEqual(opened.filter((x) => x[0] === "run").map((x) => x[1]), ["run-aaaaaaaaaaaa", "run-bbbbbbbbbbbb", "run-cccccccccccc"]);
+    assert.ok(texts(lib.WaitsView(h, [], {now: NOW})).join("").includes("Nothing waits for you"));
+    assert.ok(texts(lib.WaitsView(h, null, {now: NOW})).join("").includes("Nothing waits for you"));
+    // an expectation the page does not know is said as unknown, never as the server's own word
+    assert.ok(texts(lib.WaitsView(h, [Object.assign({}, WAITS[0], {expects: PAYLOAD})], {now: NOW})).join("|").includes("something is expected of you"));
+    const evil = lib.WaitsView(h, [Object.assign({}, WAITS[1], {playbook: PAYLOAD, id: PAYLOAD, expects_step: PAYLOAD, current_what: PAYLOAD, expects_since: PAYLOAD})], {now: NOW, open() {}, openPlaybook() {}});
+    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick"].includes(n)), propNames(evil).join());
+});
+
+test("the list of all runs is grouped, each row with its state, its place in the queue and its age", () => {
+    const runs = [Object.assign({}, RUN, {id: "run-aaaaaaaaaaaa", playbook: "delivery", state: "stood", started_at: NOW - 600}),
+        Object.assign({}, RUN, {id: "run-bbbbbbbbbbbb", playbook: "other", state: "queued", lock: "prod", queue_position: 2, queue_length: 3, started_at: NOW - 7200}),
+        Object.assign({}, RUN, {id: "run-cccccccccccc", playbook: "delivery", state: "done", started_at: NOW - 3 * 86400}),
+        Object.assign({}, RUN, {id: "run-dddddddddddd", playbook: "sorted", category: "ops/rollout", state: "running", started_at: NOW - 30})];
+    const view = lib.AllRunsView(h, runs, {now: NOW, open() {}, openPlaybook() {}});
+    const all = texts(view).join("|");
+    // one heading per group, in the order the list came; a category, when the server gives one, is the group
+    assert.deepStrictEqual(lib.runGroups(runs).map((g) => [g.name, g.runs.map((r) => r.id)]),
+        [["delivery", ["run-aaaaaaaaaaaa", "run-cccccccccccc"]], ["other", ["run-bbbbbbbbbbbb"]], ["ops/rollout", ["run-dddddddddddd"]]]);
+    for (const want of ["delivery", "other", "ops/rollout", "stood", "position 2 of 3 for prod", "done", "10 min", "2 h", "3 d", "less than a minute"]) {
+        assert.ok(all.includes(want), want + " in " + all);
+    }
+    assert.ok(all.indexOf("delivery") < all.indexOf("other") && all.indexOf("other") < all.indexOf("ops/rollout"));
+    assert.ok(texts(lib.AllRunsView(h, [], {now: NOW})).join("").includes("No run has been mirrored"));
+    assert.deepStrictEqual(lib.runGroups(null), []);
+});
+
+test("the page of a run draws the one new button, Ping, only for who may press it, and it asks and decides nothing", () => {
+    const base = Object.assign({}, DETAIL, {authority: "plugin", state: "running", current_step: "2", may_ping: true});
+    const calls = [];
+    const o = (extra) => Object.assign({account: (id) => id, openPlaybook() {}, onPing: (step) => calls.push(step), ping: {}}, extra);
+    const buttons = (view) => { const out = []; walk(view, (n) => { if (n && n.type === "button") out.push(n); }); return out; };
+    const view = lib.RunPageView(h, base, o());
+    const ping = buttons(view).filter((b) => texts(b).join("") === "Ping");
+    assert.strictEqual(ping.length, 1);
+    assert.strictEqual(buttons(view).length, 2, "the way back to the playbook and Ping: nothing else");
+    ping[0].props.onClick();
+    assert.deepStrictEqual(calls, ["2"]);
+    assert.ok(texts(view).join("|").includes("one mention of who waits"));
+    // nobody may ping: no button; and not before the plugin gives the answer
+    assert.strictEqual(buttons(lib.RunPageView(h, Object.assign({}, base, {may_ping: false}), o())).length, 1);
+    assert.strictEqual(buttons(lib.RunPageView(h, Object.assign({}, base, {may_ping: "yes"}), o())).length, 1, "only a true is a yes");
+    assert.strictEqual(buttons(lib.RunPageView(h, base, o({onPing: null}))).length, 1);
+    // while it asks the button waits; the answer and the refusal are said
+    const busy = buttons(lib.RunPageView(h, base, o({ping: {busy: true}}))).find((b) => texts(b).join("") === "pinging…");
+    assert.strictEqual(busy.props.disabled, true);
+    assert.ok(texts(lib.RunPageView(h, base, o({ping: {result: "thread"}}))).join("|").includes("Pinged: the mention is in the thread of the run."));
+    assert.ok(texts(lib.RunPageView(h, base, o({ping: {result: "requester"}}))).join("|").includes("the thread is at its limit"));
+    const refused = lib.RunPageView(h, base, o({ping: {error: "you pinged step 2 of this run 1 minute ago: wait 9 minutes"}}));
+    assert.ok(texts(refused).join("|").includes("wait 9 minutes"));
+    // the server's words are children
+    const evil = lib.RunPageView(h, base, o({ping: {error: PAYLOAD}}));
+    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "disabled"].includes(n)), propNames(evil).join());
+    assert.ok(texts(evil).some((t) => t.includes(PAYLOAD)));
+    // a plugin run's page says what its one button does
+    assert.ok(texts(view).join("|").includes("Ping only asks"));
+});
+
+test("an event of the plugin's own is told from a mark on the page of a run", () => {
+    const view = lib.RunPageView(h, Object.assign({}, DETAIL, {timeline: TL}), {account: (id) => id, openPlaybook() {}});
+    const all = texts(view).join("|");
+    assert.strictEqual((all.match(/plugin/g) || []).length >= 3, true);
+    const tags = [];
+    walk(view, (n) => { if (n && n.type === "span" && n.children.join("") === " · plugin") tags.push(n); });
+    assert.strictEqual(tags.length, 3, "the three events of the plugin carry the word, the two marks do not");
+    assert.ok(all.indexOf("pinged by carol") < all.indexOf("go pressed by carol") && all.indexOf("go pressed by carol") < all.indexOf("requested by alice"), "newest first");
+});
+
+test("a playbook named like a property of an object is a group of its own", () => {
+    for (const name of ["constructor", "toString", "valueOf", "__proto__", "hasOwnProperty"]) {
+        const g = lib.runGroups([{id: "a", playbook: "deploy"}, {id: "b", playbook: name}, {id: "c", playbook: name}]);
+        assert.deepStrictEqual(g.map((x) => [x.name, x.runs.map((r) => r.id)]), [["deploy", ["a"]], [name, ["b", "c"]]], name);
+    }
+    assert.ok(texts(lib.AllRunsView(h, [{id: "run-aaaaaaaaaaaa", playbook: "constructor"}], {now: 1, open() {}, openPlaybook() {}})).join("|").includes("constructor"));
 });

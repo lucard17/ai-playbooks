@@ -5,7 +5,7 @@ import json
 import os
 from unittest import mock
 
-from aipb import bridge
+from aipb import bridge, config
 from aipb import plan as cli
 from aipb import plan_cards
 from aipb import plan_format as pf
@@ -176,8 +176,16 @@ class Approvers(World):
     # the terminal
     def test_the_terminal_without_an_owner_is_refused_when_the_line_is_there(self):
         out = self.prompt("/playbook agree delivery")
-        self.assertIn("playbook.owner", out)
+        self.assertIn('"owner" in the "playbook" section', out)
+        self.assertIn(os.path.join(config.config_home(), "config.json"), out)
         self.assertEqual(self.approvals(), [])
+
+    def test_the_readme_says_who_needs_the_owner(self):
+        readme = os.path.join(os.path.dirname(__file__), "..", "README.md")
+        if not os.path.exists(readme):
+            self.skipTest("README.md is not in the mutation copy")
+        text = open(readme, encoding="utf-8").read()
+        self.assertIn("needed only when a plan names `Approvers:`", text)
 
     def test_the_terminal_owner_who_is_an_approver_agrees(self):
         self.config({"playbook": {"owner": "bob"}}, user=True)

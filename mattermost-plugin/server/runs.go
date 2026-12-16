@@ -454,6 +454,9 @@ type RunDetail struct {
 	RunView
 	Steps  []StepState `json:"steps"`
 	Events []RunEvent  `json:"events"`
+	// Timeline merges the marks with the plugin's own events, oldest first (design.md, Decision 28); MayPing says the viewer may press Ping now.
+	Timeline []TimelineEntry `json:"timeline"`
+	MayPing  bool            `json:"may_ping"`
 }
 
 // foldRecords are the lines a fold reads: the server's agreement stands in for the local approve records, which are left out.

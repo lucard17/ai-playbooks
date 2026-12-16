@@ -46,9 +46,9 @@ Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:
 -run 'Clock|Budget|Quiet|Stood|Window'` and `python3 tools/mutate.py tools/mutations-playbook-plugin-run.json -p "Clock"` — every line KILL.
 
 ## 4. Slice 4 — what waits for whom (Decision 28)
-- [ ] 4.1 `GET runs?waits=me` and the list "waits for you" with the time since; the list of all runs.
-- [ ] 4.2 The ping route, its permissions and limits, the Ping button.
-- [ ] 4.3 The timeline of a run with the plugin's own events.
+- [x] 4.1 `GET runs?waits=me` and the list "waits for you" with the time since; the list of all runs.
+- [x] 4.2 The ping route, its permissions and limits, the Ping button.
+- [x] 4.3 The timeline of a run with the plugin's own events.
 Verify: `node --test mattermost-plugin/webapp-test` and the Go tests `-run 'Waits|Ping|Timeline'` — red before, green after.
 
 ## 5. Slice 5 — playbooks from git (Decision 27)

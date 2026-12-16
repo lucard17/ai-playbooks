@@ -582,7 +582,8 @@ class Approver(World):
         self.owner("")
         rc, _, err = pb("set-value", NAME, "APPROVER=bob")
         self.assertEqual(rc, 1)
-        self.assertIn("playbook.owner", err)
+        self.assertIn('"owner" in the "playbook" section', err)
+        self.assertIn("config.json", err)
         self.assertEqual(pb("set-value", NAME, "HOST=host-c")[0], 0)  # not an approver's value
 
     def test_an_approver_outside_the_people_is_refused_by_set_value(self):

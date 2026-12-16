@@ -295,26 +295,26 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": ".filter((e) => e && typeof e === \"object\" && !QUIET_EVENTS[str(e.ev)])",
-  "new": ".filter((e) => e && typeof e === \"object\")",
+  "old": ".filter((e) => e && typeof e === \"object\").map((e) => ({",
+  "new": ".filter((e) => e !== undefined).map((e) => ({",
   "why": "the tool's bookkeeping lines are in the timeline"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": ".sort((a, b) => Number(b.seq) - Number(a.seq))",
-  "new": ".sort((a, b) => Number(a.seq) - Number(b.seq))",
+  "old": "plugin: e.plugin === true, text: str(e.text)})).reverse();",
+  "new": "plugin: e.plugin === true, text: str(e.text)}));",
   "why": "the timeline is oldest first"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "text: str(e.proof || e.why || e.value || \"\")}));",
-  "new": "text: str(e.proof || \"\")}));",
+  "old": "text: str(e.text)})).reverse();",
+  "new": "text: \"\"})).reverse();",
   "why": "a reason and a decision are not in the timeline"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "when: when(e.ts) || str(e.t),",
-  "new": "when: when(e.ts),",
+  "old": "when: when(e.at),",
+  "new": "when: when(e.at) || \"unknown\",",
   "why": "a line without a time shows none"
  },
  {
@@ -331,8 +331,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "h(\"span\", {style: x.bad ? S.warn : null}, x.state),",
-  "new": "h(\"span\", {style: null}, x.state),",
+  "old": "` · version ${x.version} · `), h(\"span\", {style: x.bad ? S.warn : null}, x.state),",
+  "new": "` · version ${x.version} · `), h(\"span\", {style: null}, x.state),",
   "why": "a failed run is not drawn as a warning in the list"
  },
  {
@@ -532,5 +532,101 @@
   "old": "`The plugin's clocks last ticked ${when(c.last_tick)}.`",
   "new": "`The plugin's clocks last ticked.`",
   "why": "the page does not say when the clocks last ticked"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "plugin: e.plugin === true, text: str(e.text)})).reverse();",
+  "new": "plugin: e.plugin === true, text: str(e.text)}));",
+  "why": "the timeline is drawn oldest first"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (s < 60) return \"less than a minute\";",
+  "new": "if (s <= 60) return \"less than a minute\";",
+  "why": "a minute ago is less than a minute"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return hh < 48 ? hh + \" h\"",
+  "new": "return hh < 24 ? hh + \" h\"",
+  "why": "a day and a half ago is said in days"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!(t > 0) || !(s >= 0)) return \"\";",
+  "new": "if (!(t > 0)) return \"\";",
+  "why": "a time in the future is a time since"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "d.may_ping === true && typeof o.onPing === \"function\"",
+  "new": "d.may_ping && typeof o.onPing === \"function\"",
+  "why": "any truthy word of the server draws the Ping button"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "onClick: () => o.onPing(str(d.current_step))",
+  "new": "onClick: () => o.onPing(\"\")",
+  "why": "Ping does not name the step"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "h(\"button\", {disabled: !!st.busy, onClick: () => o.onPing",
+  "new": "h(\"button\", {disabled: false, onClick: () => o.onPing",
+  "why": "Ping can be pressed while it asks"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "st.result === \"requester\" ?",
+  "new": "false ?",
+  "why": "a ping that went to the requester says it is in the thread"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const what = r.expects === \"step\" ?",
+  "new": "const what = true ?",
+  "why": "every wait is said as a step"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const name = str(r.category || r.playbook);",
+  "new": "const name = str(r.playbook);",
+  "why": "the category of a run is not its group"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!at.has(name)) {",
+  "new": "if (true) {",
+  "why": "every run of a group makes a heading"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "RunsView(h, g.runs, {withPlaybook: false, now: o.now,",
+  "new": "RunsView(h, g.runs, {withPlaybook: false, now: undefined,",
+  "why": "the runs of a group show no age"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const x = runRow(r, o.now);\n            return h(\"div\", {key: x.id, style: S.box},\n                o.withPlaybook",
+  "new": "const x = runRow(r);\n            return h(\"div\", {key: x.id, style: S.box},\n                o.withPlaybook",
+  "why": "the list of a playbook shows no age"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "e.plugin ? h(\"span\", {style: S.muted}, \" · plugin\") : null",
+  "new": "false ? h(\"span\", {style: S.muted}, \" · plugin\") : null",
+  "why": "an event of the plugin is not told from a mark"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "timeline(d.timeline).length ? timeline(d.timeline).map",
+  "new": "timeline(d.events).length ? timeline(d.events).map",
+  "why": "the page reads the raw events, not the timeline"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!at.has(name)) {",
+  "new": "if (!(name in at)) {",
+  "why": "a group named like a property of an object is taken for one that exists"
  }
 ]

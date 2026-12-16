@@ -60,6 +60,12 @@ def config_home() -> str:
         os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "ai-playbooks")
 
 
+def owner_hint() -> str:
+    """Where `playbook.owner` is set, for a refusal that asks for it: the key, its section and the real file."""
+    return ('set the key "owner" in the "playbook" section of %s (or of the project file .claude/ai-playbooks.json), '
+            'e.g. {"playbook": {"owner": "<your chat login>"}}' % os.path.join(config_home(), "config.json"))
+
+
 def legacy_file() -> str:
     """The old config file of ai-most-agents (read only); $AIPB_LEGACY_CONFIG replaces it (tests, "-" = none)."""
     v = os.environ.get("AIPB_LEGACY_CONFIG")
