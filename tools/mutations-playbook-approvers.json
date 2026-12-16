@@ -760,5 +760,23 @@
   "old": "STEP_ID = r\"[0-9]{4}(?:\\.[0-9]{4})*-",
   "new": "STEP_ID = r\"[0-9]{4}-",
   "why": "a nested id is not a step name on a card"
+ },
+ {
+  "file": "src/aipb/config.py",
+  "old": "set the key \"owner\" in the \"playbook\" section of",
+  "new": "set the key in the section of",
+  "why": "the refusal does not name the key and the section"
+ },
+ {
+  "file": "src/aipb/config.py",
+  "old": "% os.path.join(config_home(), \"config.json\"))",
+  "new": "% \"the config file\")",
+  "why": "the refusal does not name the real file"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "P.config.owner_hint()",
+  "new": "\"set playbook.owner\"",
+  "why": "the values refusal loses the hint"
  }
 ]
