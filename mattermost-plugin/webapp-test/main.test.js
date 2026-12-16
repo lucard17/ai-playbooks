@@ -557,6 +557,29 @@ test("the page says when the clocks last ticked, and nothing when they never did
     assert.ok(!texts(lib.ClocksLine(h, {stalled: false, last_tick: "<b>x</b>"}) || "").join("").includes("<b>"));
 });
 
+test("a pasted link opens the page at once: a playbook and a run, cold, on a site with a path of its own, with or without the closing slash", () => {
+    const path = require.resolve("../webapp/main.js");
+    delete require.cache[path];
+    let got = null;
+    // a page loaded from the address, not reached by a click: no history object of the app yet, nothing has navigated
+    globalThis.window = {React: {createElement: h, useState: (v) => [v, () => {}], useEffect: (fn) => { fn(); }},
+        addEventListener: () => {}, removeEventListener: () => {}, registerPlugin: (id, plugin) => { got = {id, plugin}; }};
+    try { require(path); } finally { delete require.cache[path]; }
+    let page = null;
+    got.plugin.initialize({registerCustomRoute: (route, c) => { page = c; }, registerChannelHeaderButtonAction: () => {}}, {subscribe: () => {}});
+    const open = (pathname) => { globalThis.location = {pathname}; const el = page(); return [el.props.key, el.props.name || el.props.id]; };
+    try {
+        for (const prefix of ["", "/chat", "/a/b"]) {
+            assert.deepStrictEqual(open(prefix + "/plug/ai-playbooks/roll"), ["roll", "roll"], prefix);
+            assert.deepStrictEqual(open(prefix + "/plug/ai-playbooks/roll/"), ["roll", "roll"], prefix);
+            assert.deepStrictEqual(open(prefix + "/plug/ai-playbooks/run/run-0123456789ab"), ["run:run-0123456789ab", "run-0123456789ab"], prefix);
+            assert.deepStrictEqual(open(prefix + "/plug/ai-playbooks/run/run-0123456789ab/"), ["run:run-0123456789ab", "run-0123456789ab"], prefix);
+        }
+        assert.strictEqual(open("/plug/ai-playbooks/a%20b")[0], "none");   // a name the builders escape is not a name the plugin holds
+        assert.strictEqual(open("/plug/ai-playbooks/run/run%2F1")[0], "none");
+    } finally { delete globalThis.location; delete globalThis.window; }
+});
+
 // ── slice 4: what waits for whom ────────────────────────────────────────────────────────────────────────────────────────────
 
 const NOW = 1796000000 + 3 * 3600;

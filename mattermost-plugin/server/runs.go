@@ -196,6 +196,9 @@ func hasControl(s string) bool {
 
 // clip cuts s to at most n bytes, never inside a character (a text cut inside one is not text PostgreSQL stores).
 func clip(s string, n int) string {
+	if n < 0 {
+		n = 0
+	}
 	if len(s) <= n {
 		return s
 	}

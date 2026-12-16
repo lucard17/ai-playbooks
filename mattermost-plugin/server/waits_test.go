@@ -192,6 +192,7 @@ func TestWaitsMeTheOnlyAnswerOfTheQueryIsMe(t *testing.T) {
 
 func TestPingMentionsTheActorInTheThreadWritesTheTimelineAndDecidesNothing(t *testing.T) {
 	c := newClkEnv(t)
+	c.srv.siteURL = siteForLinks
 	c.shareTwo("", "", "")
 	id := c.running()
 	before, after := c.evs(id), 0
@@ -200,8 +201,8 @@ func TestPingMentionsTheActorInTheThreadWritesTheTimelineAndDecidesNothing(t *te
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	if got := c.lastPost(id); !strings.Contains(got, "@alice-builder") || !strings.Contains(got, "0100-pre") || !strings.Contains(got, "@carol") || !strings.Contains(got, runPage(id)) {
-		t.Fatalf("one mention of the actor, naming who asks and the step: %q", got)
+	if got := c.lastPost(id); !strings.Contains(got, "@alice-builder") || !strings.Contains(got, "0100-pre") || !strings.Contains(got, "@carol") || lastLine(got) != RunLink(siteForLinks, id) || strings.Count(got, "/plug/") != 1 {
+		t.Fatalf("one mention of the actor, naming who asks and the step, and the run's link on the last line, once: %q", got)
 	}
 	if decode(t, w)["delivered"] != "thread" {
 		t.Fatalf("%v", decode(t, w))

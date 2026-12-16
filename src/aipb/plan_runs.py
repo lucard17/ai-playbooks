@@ -32,7 +32,7 @@ import sys
 import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_store, state
+from . import bridge, plan_links, plan_store, state
 
 ROUTE = "/api/v1/playbooks/%s/runs/%s/events"
 MARKS = "/api/v1/runs/%s/marks"
@@ -255,6 +255,12 @@ class MarkError(ValueError):
     """The plugin refused a mark, or a step may not start now because the plugin cannot be asked: the reason for the person."""
 
 
+def known_to_plugin(name: str) -> bool:
+    """The plugin has this run: it is the plugin's, or it took a line of its journal. A run it was never reached for has no page there."""
+    st = _read(name)
+    return st.get("authority") == "plugin" or _int(st.get("acked"), 0) > 0
+
+
 def authority(name: str) -> str:
     """`plugin` once the run is the plugin's (adopted, or begun there), else `mirror`."""
     return "plugin" if _read(name).get("authority") == "plugin" else "mirror"
@@ -431,7 +437,7 @@ def flush(cfg: dict, name: str, curator: str = "") -> int:
                 if curator:
                     try:
                         from . import plan_handover
-                        plan_handover.to_actor(cfg, curator, "[curator] " + msg)
+                        plan_handover.to_actor(cfg, curator, plan_links.say(cfg, name, "[curator] " + msg))
                     except Exception as e:  # a notice never undoes the pass
                         state.log("playbook", "%s late refusal notice: %r" % (name, e))
             else:

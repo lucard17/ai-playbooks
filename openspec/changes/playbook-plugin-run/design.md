@@ -217,6 +217,23 @@ Numbers continue those of `playbook-mattermost`.
     An import of a new version that changes the concept, an include or a file withdraws the row at once (Decision 27), and a role's request is then refused with 409 "no current standing agreement"; the plugin never reads any state from a person's machine.
     For a plan with no `autorun:` block the agreement of the version in force is current when every part is agreed (the concept part and the values part of `playbook-values-agreement`).
 
+### Decision 31 — a link in every text about a playbook or a run
+
+31. **Every card, notice and message that names a playbook or a run carries a link to its page, built from the chat's site URL; with no site URL it carries none (decided 16.12).** The page of a playbook is `<site>/plug/ai-playbooks/<name>` and the page of a run `<site>/plug/ai-playbooks/run/<id>` (the pages of `playbook-mattermost`, 1.5 and 3a.5); the site is the server's `SiteURL` setting.
+    The plugin reads the setting itself; the tool asks the plugin once per process on its health route (`site_url`), because ai-most has no call that names its server's public address — the question is one function of `bridge.py` and goes to ai-most the day it has a call of its own.
+    The two builders (the plugin's in `links.go`, the tool's in `plan_links.py`) trim the base's trailing slash, escape a name or an id byte by byte and refuse `.`
+    and `..`; `tests/vectors/links.json` holds both to the same answers.
+    **No site, no link.** A link that is relative, or built on a guessed host, opens nowhere or on the wrong site, and the person who clicks it learns nothing; a text with no link is the text the person had before.
+    A base that is not an `http` or `https` address with a host, or that holds a query or a fragment, is no site.
+    **Where the link goes.** It is the last line of a notice or a post, the last words of a card's `why` (the text before it is cut to leave room: the link is never cut) and a `link:` line of `aipb playbook show` and `start`.
+    It is never in the command block of an edge card: the plugin reads a press against that block, so the block is byte-identical with and without the link.
+    A text about a run links the run; a text about a playbook that has no run yet links the playbook; a playbook that was never shared has no page and gets none.
+    The post of a run's waiting for agreement links both, the playbook to agree to and the run, on one last line.
+    **What a base may be.** Letters, digits and `-._~:/%` after `http://` or `https://`: no `@` (so no user name), `;`, `|`, back-tick, space or other mark, because a card clears such characters out of its text and the link in it would no longer be the one built.
+    A link longer than 200 characters is no link, so that a card's text always has room for its words; a card is never refused, and never fails, for the length or the look of the site.
+    **A run is linked only when the plugin has it.** The tool links a run once the run is the plugin's or the plugin has taken a line of its journal; before that (the plugin was down) the page does not exist, so the text links the playbook, or nothing for a playbook that was never shared.
+    **Known effect.** `form.conform` keeps a line that holds only a link on a line of its own, so any post the tool reflows keeps such a line apart from the paragraph before it, whatever the link is.
+
 ## Data
 
 New columns and tables (the plugin's migrations, `aipb_` prefix, PostgreSQL only):

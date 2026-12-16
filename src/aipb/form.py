@@ -19,6 +19,7 @@ FIRST = FIRST_MAX - 20
 STRUCT = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s|\*\*|#{1,6}\s|\|)")
 TABLE_ROW = re.compile(r"^\s*\|")
 MENTIONS_ONLY = re.compile(r"^\s*(?:@[\w.-]+[\s,]*)+$")
+LINK_LINE = re.compile(r"^\s*https?://\S+\s*$")  # a line that is only a link (the last line of a notice: plan_links.add) stays a line of its own
 HINT = ("the form of a post: the first line — the point in one sentence; then fields in **bold:**, each on its own line; "
         "lists — as `- ` items; a paragraph — up to three lines. A quote or a log — --plain")
 
@@ -158,6 +159,11 @@ def conform(text: str) -> str:
         elif not line.strip():
             flush()
             out.append("")
+        elif LINK_LINE.match(line):
+            flush()
+            if out and out[-1].strip():
+                out.append("")
+            out.append(line.strip())
         elif STRUCT.match(line) and not TABLE_ROW.match(line):
             flush()
             item(line.strip())
@@ -199,7 +205,7 @@ def conform(text: str) -> str:
             if _FENCE.match(x):
                 fence = not fence
                 continue
-            if fence or not x.strip() or x.lstrip().startswith(">"):
+            if fence or not x.strip() or x.lstrip().startswith(">") or LINK_LINE.match(x):
                 continue
             if first:
                 first = False

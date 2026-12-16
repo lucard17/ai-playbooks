@@ -34,6 +34,14 @@ class Conform(unittest.TestCase):
                 out = form.conform(fill(t))
                 self.assertIsNone(rules.problem(out), "%s/%s: %s" % (key, code, rules.problem(out)))
 
+    def test_a_link_on_the_last_line_stays_a_line_of_its_own_and_the_post_is_in_form(self):
+        link = "https://chat.example.test/plug/ai-playbooks/run/run-0123456789ab"
+        out = form.conform("playbook x is yours: " + LONG + "\n" + link)
+        self.assertIsNone(rules.problem(out), rules.problem(out))
+        self.assertEqual(out.splitlines()[-1], link)
+        self.assertEqual(out.count(link), 1)
+        self.assertEqual(form.conform("short\n" + link), "short\n" + link)  # a post in form is untouched
+
     def test_a_long_first_line_goes_below_a_short_one(self):
         out = form.conform("playbook x — " + LONG + "\n**Goal:** " + LONG)
         self.assertIsNone(rules.problem(out), rules.problem(out))

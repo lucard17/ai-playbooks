@@ -17,7 +17,7 @@ import subprocess
 import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_cards, plan_format, plan_source, plan_store, state
+from . import bridge, plan_cards, plan_format, plan_links, plan_source, plan_store, state
 from .lang import say
 
 MARKER = "shared.json"
@@ -262,7 +262,7 @@ def ask(cfg: dict, name: str) -> int:
     thread = plan_handover.ensure_thread(cfg, name)
     if not thread:
         return _fail("no thread for the card: the bridge did not make the plan's thread")
-    card, why = spec(name, state, plan_, (marker(name) or {}).get("page") or "")
+    card, why = spec(name, state, plan_, plan_links.of_playbook(cfg, name))
     if card is None:
         return _fail(why)
     to = approvers(state)
@@ -281,7 +281,7 @@ def ask(cfg: dict, name: str) -> int:
     by = pressed.get("by") if isinstance(pressed, dict) else None
     if p.returncode in (0, 1) and isinstance(by, str) and by and by.lower() not in {a.lower() for a in to}:
         # ai-most lets any of its own confirmers press and then removes the buttons: the thread is told, nothing is agreed
-        bridge.post(cfg, say(cfg, "share.pressed_other", name, by, ", ".join(to), name), thread=thread)
+        bridge.post(cfg, plan_links.say(cfg, name, say(cfg, "share.pressed_other", name, by, ", ".join(to), name)), thread=thread)
         return _fail("not agreed (%s is not an approver: %s)" % (by, ", ".join(to)))
     if p.returncode != 0:
         return _fail("not agreed (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])

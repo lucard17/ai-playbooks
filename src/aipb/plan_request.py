@@ -10,7 +10,7 @@ import json
 import sys
 from typing import Optional, Tuple
 
-from . import bridge, plan_autorun, plan_cards, plan_handover, plan_share, plan_source
+from . import bridge, plan_autorun, plan_cards, plan_handover, plan_links, plan_share, plan_source
 
 ROUTE = "/api/v1/playbooks/%s/runs"
 STANDING = "/api/v1/playbooks/%s/standing"
@@ -50,12 +50,15 @@ def new_case(cfg: dict, case: str, as_json: bool = False) -> Optional[int]:
     except (OSError, UnicodeDecodeError, KeyError):
         values, errors = {}, ["values.env cannot be read"]
     answer, why = (None, "values.env: " + "; ".join(errors)) if errors else ask(cfg, playbook, values)
+    link = plan_links.run_link(plan_links.site(cfg), answer["run"]) if answer else ""  # built here from the chat's site: the page of the answer is relative
     if as_json:
-        print(json.dumps(dict(answer, outcome="requested", playbook=playbook) if answer else {"outcome": "refused", "playbook": playbook, "reason": why},
-                         ensure_ascii=False, sort_keys=True))
+        out = dict(answer, outcome="requested", playbook=playbook) if answer else {"outcome": "refused", "playbook": playbook, "reason": why}
+        if link:
+            out["link"] = link
+        print(json.dumps(out, ensure_ascii=False, sort_keys=True))
     elif answer:
         print("aipb playbook: %s — run %s requested (%s); %s%s" % (playbook, answer["run"], answer.get("state") or "requested",
-              answer.get("message") or "waiting for go", (" — " + answer["page"]) if answer.get("page") else ""))
+              answer.get("message") or "waiting for go", (" — " + link) if link else ""))
     else:
         print("aipb playbook: refused — %s" % why, file=sys.stderr)
     return 0 if answer else 1
@@ -98,7 +101,7 @@ def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
     if not thread:
         return plan_share._fail("no thread for the card: the bridge did not make the plan's thread")
     to = plan_share.approvers(agreement)
-    page = (plan_share.marker(name) or {}).get("page") or ""
+    page = plan_links.of_playbook(cfg, name)
     by = ", ".join(view.get("by") or [])
     do = standing_do(name, state)
     card = plan_cards.fit({"do": do, "why": " ".join(["Read the concept first: %s." % (page or "the plugin's page"), "Roles that may ask for a run: %s." % by]),

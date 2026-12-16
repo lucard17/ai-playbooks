@@ -470,3 +470,54 @@ The plugin SHALL give each playbook from git the category of its folder under th
 - **WHEN** a playbook lives in `ops/rollout/`
 - **THEN** its category is `ops/rollout` and the list shows it in that group
 Test: NEW
+
+### Requirement: A text about a playbook or a run links its page
+Every card, notice and message that names a playbook or a run SHALL carry the link to its page — `<site>/plug/ai-playbooks/<name>` or `<site>/plug/ai-playbooks/run/<id>`, the site being the chat server's site URL — as the last line of the text or the last words of a card's description, and never inside a card's command block.
+When the site URL is not known the text SHALL carry no link at all.
+This holds for the plugin's own posts and cards (the request thread, the go card, the reminders, the lapse, the stand and its card, the notices of the clocks, the direct messages) and for the tool's (the agreement card, the notice to the next actor, the person's step card, the reminders and the overdue notice, `show`, `start` and the line of a request).
+
+#### Scenario: a post of the bot
+- **WHEN** the plugin's bot says anything about a run
+- **THEN** the last line of the post is the link of that run, and a direct message ends the same way
+Test: mattermost-plugin/server/links_test.go TestLinksEveryPostOfTheBotEndsWithTheLinkOfItsRun, TestLinksTheRequestThreadStartsWithTheLinkAndTheWaitingPostLinksThePlaybookToo
+
+#### Scenario: a card
+- **WHEN** a card is drawn with a link
+- **THEN** the link ends its `why` within the card's limit and the command block is byte-identical to the one drawn without it
+Test: mattermost-plugin/server/links_test.go TestLinksTheGoCardCarriesTheLinkOutsideItsCommandBlock, TestLinksALongGoalIsCutBeforeTheLinkNeverTheLink, TestLinksTheStandCardAndItsNoticeCarryTheLink; tests/test_plan_links.py Person.test_the_command_block_of_an_edge_card_is_the_same_with_and_without_the_link, Person.test_a_long_why_is_cut_before_the_link_never_the_link
+
+#### Scenario: the site is not known
+- **WHEN** the server has no site URL, or the answer is not an `http` or `https` address
+- **THEN** no text, card or output carries a link, a relative one included, and no text ends with what a link would have left
+Test: mattermost-plugin/server/links_test.go TestLinksNoSiteNoLinkAtAll, TestLinksTheSiteIsReadFromTheServersSetting; tests/test_plan_links.py Bridge.test_no_answer_no_aimost_no_bridge_an_old_aimost_and_a_bad_answer_are_no_site, Handover.test_without_a_site_the_notice_is_what_it_was, Requested.test_without_a_site_the_line_has_no_page_at_all, AgreementCard.test_without_a_site_the_card_names_no_page_address
+
+#### Scenario: two builders, one address
+- **WHEN** a name or an id has a space, a slash, a dot-dot or a non-ASCII letter, or the base has a trailing slash or a path
+- **THEN** both builders give the same link, escaped byte by byte, or none
+Test: mattermost-plugin/server/links_test.go TestLinkVectors; tests/test_plan_links.py Builders.test_the_vectors_both_sides_run
+
+#### Scenario: the tool names the page
+- **WHEN** the tool tells a person about a shared playbook that has a run, or one that has none, or one that was never shared
+- **THEN** the notice, the card, the reminder and the output end with the run's link, the playbook's link, or none
+Test: tests/test_plan_links.py Handover.test_the_notice_to_the_next_actor_ends_with_the_link, Handover.test_the_run_is_what_the_notice_links_once_it_has_one, Handover.test_a_playbook_that_was_never_shared_has_no_link_in_its_notices, Person.test_a_reminder_ends_with_the_link, Overdue.test_an_overdue_step_is_told_with_the_link, Curated.test_the_curators_line_of_a_mark_ends_with_the_link, Curated.test_a_take_over_is_told_to_the_curator_with_the_link_last, Person.test_show_has_one_link_line, Start.test_start_prints_the_link_as_its_last_line, Requested.test_the_line_ends_with_the_link_of_the_run, AgreementCard.test_the_card_ends_its_page_with_the_link_and_the_command_block_is_the_same, Standing.test_the_card_links_the_concept_by_the_site_the_plugin_tells
+
+#### Scenario: a pasted link opens the page
+- **WHEN** a person pastes a link of either page, on a site with or without a path of its own
+- **THEN** the page opens from the address at once, with no navigation inside the app before it
+Test: mattermost-plugin/webapp-test/main.test.js "a pasted link opens the page at once"
+
+#### Scenario: a site that would spoil a card
+- **WHEN** the site URL has a user name, a `;`, a `|`, a back-tick, a space, or makes a link over 200 characters
+- **THEN** there is no link, and no card is refused or fails for it
+Test: mattermost-plugin/server/links_test.go TestLinkVectors, TestLinksACardNeverFailsForTheLengthOfTheSite, TestLinksAServerWithAVeryLongSiteStillOrdersEveryCard; tests/test_plan_links.py Builders.test_the_vectors_both_sides_run, Builders.test_a_card_never_fails_for_the_length_of_the_site, AgreementCard.test_a_site_so_long_that_the_link_cannot_fit_gives_a_card_without_the_link, Standing.test_a_site_so_long_that_the_link_cannot_fit_gives_a_card_without_the_link
+
+#### Scenario: a run the plugin does not have
+- **WHEN** the plugin was down and has taken no line of the run's journal
+- **THEN** the text links the playbook, not the run
+Test: tests/test_plan_links.py Bridge.test_a_run_the_plugin_does_not_know_yet_is_not_linked, Bridge.test_known_to_the_plugin_means_adopted_or_a_line_taken
+
+#### Scenario: the notes of a press that was not the right one
+- **WHEN** the tool tells a thread that a card was pressed by someone who may not, or that a late report was refused
+- **THEN** the note ends with the link
+Test: tests/test_plan_links.py AgreementCard.test_a_press_of_someone_who_is_not_an_approver_is_told_to_the_thread_with_the_link, WrongPressTexts.test_the_no_of_someone_who_may_not_agree_is_told_with_the_link, WrongPressTexts.test_the_yes_of_someone_who_may_not_agree_is_told_with_the_link, WrongPressOnAGoCard.test_a_wrong_press_on_a_go_card_is_told_with_the_link, WrongPressOnAStepCard.test_a_wrong_press_on_a_step_card_is_told_with_the_link, LateRefusal.test_the_curator_is_told_of_a_late_refusal_with_the_link
+

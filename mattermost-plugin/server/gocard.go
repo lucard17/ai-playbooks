@@ -139,7 +139,8 @@ func (p *Plugin) logf(format string, a ...any) {
 }
 
 // say posts into a run's thread as the plugin's bot (nothing when the run has none).
-func (p *Plugin) say(run Run, msg string) {
+func (p *Plugin) say(run Run, msg string, extra ...string) {
+	msg = p.withRun(run, msg, extra...)
 	bot, err := p.botUserID()
 	if err != nil || run.Channel == "" {
 		p.logf("run %s: %q was not posted: %v", run.ID, clip(msg, 60), err)
@@ -151,7 +152,8 @@ func (p *Plugin) say(run Run, msg string) {
 }
 
 // tell sends a direct message from the plugin's bot to an account.
-func (p *Plugin) tell(userID, msg string) {
+func (p *Plugin) tell(run Run, userID, msg string) {
+	msg = p.withRun(run, msg)
 	userID = p.reader(userID)
 	bot, err := p.botUserID()
 	if err != nil || userID == "" {
@@ -203,11 +205,12 @@ func (p *Plugin) goAddressees(v Version, owner string) ([]string, *refusal) {
 
 // goSpec is the description of the action the go card asks for (ai-most's confirm_spec): the command block is the one line the press
 // is read against.
-func goSpec(run Run, name, requesterLogin, goal, line string) map[string]any {
-	why := fmt.Sprintf("@%s asks for run %s of %s (%s). Read what it does first: %s", requesterLogin, run.ID, name, run.Trigger, runPage(run.ID))
+func goSpec(run Run, name, requesterLogin, goal, line, link string) map[string]any {
+	why := fmt.Sprintf("@%s asks for run %s of %s (%s).", requesterLogin, run.ID, name, run.Trigger)
 	if goal != "" {
-		why = clip(why+" — "+goal, 300)
+		why += " — " + goal
 	}
+	why = whyWithLink(why, link, "Read what it does first:")
 	return map[string]any{
 		"do":  goDo(run.ID, name, run.Version),
 		"why": why,
@@ -275,7 +278,7 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 	}
 	to, bad := p.goAddressees(rc.version, rc.owner)
 	if bad != nil || len(to) == 0 {
-		p.tell(run.StartedBy, fmt.Sprintf("Run %s of %s waits for a go, but nobody can press its card: the approvers are not among the confirmers of this server.", run.ID, run.Playbook))
+		p.tell(run, run.StartedBy, fmt.Sprintf("Run %s of %s waits for a go, but nobody can press its card: the approvers are not among the confirmers of this server.", run.ID, run.Playbook))
 		return nil
 	}
 	ch, appErr := p.API.GetChannel(run.Channel)
@@ -286,7 +289,7 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 	line := goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values)
 	cid := newConfirmID()
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: cid,
-		Spec: goSpec(run, run.Playbook, run.RequestedBy, rc.plan.Goal, line), To: to, Mention: to})
+		Spec: goSpec(run, run.Playbook, run.RequestedBy, rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to})
 	if err != nil {
 		if say {
 			p.say(run, "The go card could not be drawn: "+err.Error()+". Nothing starts; ask for the run again.")
@@ -408,7 +411,7 @@ func (p *Plugin) goRefused(run Run, record, why string) {
 		p.orderGo(run.ID, "")
 		return
 	}
-	p.tell(run.StartedBy, fmt.Sprintf("A press on the go card of run %s was refused (%s). No more cards are ordered for it.", run.ID, why))
+	p.tell(run, run.StartedBy, fmt.Sprintf("A press on the go card of run %s was refused (%s). No more cards are ordered for it.", run.ID, why))
 }
 
 // beginHow says what starts or declines a run: a press (by, record, card, answer) or the plan's own `Go: none`.
@@ -523,7 +526,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 		p.promote(got.Lock) // the lock may have been freed between the look and the queue: nothing else would advance it before the clocks do
 	case "declined":
 		p.say(got, fmt.Sprintf("Run %s was declined by @%s.", got.ID, how.by))
-		p.tell(got.StartedBy, fmt.Sprintf("Run %s of %s was declined.", got.ID, got.Playbook))
+		p.tell(got, got.StartedBy, fmt.Sprintf("Run %s of %s was declined.", got.ID, got.Playbook))
 	case "stale", "stale-fresh":
 		if staleCard != "" {
 			_ = p.orderer().Close(staleCard)
@@ -560,7 +563,7 @@ func (p *Plugin) waitsForAgreement(run Run) {
 	}
 	sortStrings(who)
 	p.say(run, fmt.Sprintf("Run %s of %s waits for agreement since the request; no go card is ordered until it is current. %s: the person agrees to %s", run.ID, run.Playbook,
-		strings.Join(append(who, "@"+run.RequestedBy), " "), vi.waitsFor(run.Playbook)))
+		strings.Join(append(who, "@"+run.RequestedBy), " "), vi.waitsFor(run.Playbook)), p.playbookLink(run.Playbook))
 }
 
 // announce says in the thread that the run started and mentions the actors of the steps that are ready (design.md, Decision 6: a post of
@@ -750,7 +753,7 @@ func (p *Plugin) repinAndOpen(runID string) {
 	}
 	if declined {
 		p.say(got, "Run "+got.ID+" was declined: "+bad)
-		p.tell(got.StartedBy, "Run "+got.ID+" of "+got.Playbook+" was declined: "+bad)
+		p.tell(got, got.StartedBy, "Run "+got.ID+" of "+got.Playbook+" was declined: "+bad)
 		return
 	}
 	if repinned {

@@ -481,8 +481,8 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "    if card[\"do\"] != do or (page and page not in card[\"why\"]):",
-  "new": "    if card[\"do\"] != do:",
+  "old": "\"Read the concept first: %s.\" % (page or \"the plugin's page\")",
+  "new": "\"Read the concept first: %s.\" % page",
   "why": "a page link that does not fit the card is dropped"
  },
  {
