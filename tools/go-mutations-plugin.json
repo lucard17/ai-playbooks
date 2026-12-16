@@ -3522,5 +3522,77 @@
   "old": "what, run) // the post carries the run's link (links.go)",
   "new": "what, run) + \" \" + runPage(run)",
   "why": "a ping names the relative page of the run beside the link the post carries"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if now := p.now(); now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "if now := p.now(); false {",
+  "why": "a swallowed bot error is never logged"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if now := p.now(); now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "if now := p.now(); true {",
+  "why": "a swallowed bot error is logged every time, not once a minute"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "if id, err := p.botUserID(); err == nil {\n\t\tp.logInfo(",
+  "new": "if id, err := p.botUserID(); err != nil {\n\t\treturn err\n\t} else {\n\t\tp.logInfo(",
+  "why": "activation fails because of the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "return \"missing\", p.botErr",
+  "new": "return \"ok\", p.botErr",
+  "why": "health says ok while the bot is missing"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "now.Sub(p.botLoggedAt) > time.Minute {",
+  "why": "the rate limit of a swallowed bot error waits more than a minute (the 60 s line is lost)"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "now.Sub(p.botLoggedAt) >= time.Second {",
+  "why": "the rate limit of a swallowed bot error is a second, not a minute"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tp.botMu.Lock()\n\tdefer p.botMu.Unlock()\n\tif p.botID != \"\" {\n\t\treturn \"ok\", \"\"",
+  "new": "\tif _, err := p.botUserID(); err != nil {\n\t\t_ = err\n\t}\n\tp.botMu.Lock()\n\tdefer p.botMu.Unlock()\n\tif p.botID != \"\" {\n\t\treturn \"ok\", \"\"",
+  "why": "health makes the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if why != \"\" && p.isAdmin(userID(r)) {",
+  "new": "if why != \"\" {",
+  "why": "the bot error text goes to every account"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if why != \"\" && p.isAdmin(userID(r)) {",
+  "new": "if why != \"\" && !p.isAdmin(userID(r)) {",
+  "why": "the bot error text goes to everyone but an administrator"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "p.now().Sub(p.botTriedAt) < botRetryEvery",
+  "new": "false",
+  "why": "the tick tries the bot at every pass"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "p.now().Sub(p.botTriedAt) < botRetryEvery",
+  "new": "true",
+  "why": "the tick never retries the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tp.retryBot()\n",
+  "new": "",
+  "why": "the clock tick does not retry a missing bot"
  }
 ]

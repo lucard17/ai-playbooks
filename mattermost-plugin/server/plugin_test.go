@@ -32,6 +32,8 @@ type fakeServer struct {
 	slash    func(args *model.CommandArgs) (*model.CommandResponse, error) // the answer of the command API (nil: no answer)
 	failPost func(p *model.Post) bool                                      // a post this says true of is refused by the server (nil: none is)
 	admins   map[string]bool                                               // the accounts that hold the system administrator's permission
+	botCalls int                                                           // how many times EnsureBotUser was called
+	botErr   error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
 }
 
 func newFakeServer() *fakeServer {
@@ -168,6 +170,10 @@ func TestActivateRefusesNonPostgres(t *testing.T) {
 // The plugin's own posts: its bot, its direct messages and the channel of the runs' threads.
 
 func (f fakeAPI) EnsureBotUser(b *model.Bot) (string, error) {
+	f.srv.botCalls++
+	if f.srv.botErr != nil {
+		return "", f.srv.botErr
+	}
 	f.srv.users["pbot"] = b.Username
 	return "pbot", nil
 }
@@ -205,7 +211,9 @@ func (f fakeAPI) GetChannel(id string) (*model.Channel, *model.AppError) {
 	return &model.Channel{Id: id, TeamId: "team1"}, nil
 }
 
-func (f fakeAPI) LogWarn(msg string, _ ...any) { f.srv.logs = append(f.srv.logs, msg) }
+func (f fakeAPI) LogWarn(msg string, _ ...any)  { f.srv.logs = append(f.srv.logs, msg) }
+func (f fakeAPI) LogInfo(msg string, _ ...any)  { f.srv.logs = append(f.srv.logs, msg) }
+func (f fakeAPI) LogError(msg string, _ ...any) { f.srv.logs = append(f.srv.logs, msg) }
 
 func (f fakeAPI) ExecuteSlashCommand(args *model.CommandArgs) (*model.CommandResponse, error) {
 	if f.srv.slash == nil {
