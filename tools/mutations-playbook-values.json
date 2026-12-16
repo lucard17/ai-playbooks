@@ -544,5 +544,11 @@
   "old": "approvers=[\"\\0nobody\"] if stood is None else stood",
   "new": "approvers=[] if stood is None else stood",
   "why": "nobody can be told leaves any press accepted"
+ },
+ {
+  "file": "src/aipb/plan_values.py",
+  "old": "P.config.owner_hint()",
+  "new": "\"set playbook.owner\"",
+  "why": "the values refusal loses the hint"
  }
 ]

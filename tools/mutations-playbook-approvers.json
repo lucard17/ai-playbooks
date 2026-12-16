@@ -772,11 +772,5 @@
   "old": "% os.path.join(config_home(), \"config.json\"))",
   "new": "% \"the config file\")",
   "why": "the refusal does not name the real file"
- },
- {
-  "file": "src/aipb/plan_values.py",
-  "old": "P.config.owner_hint()",
-  "new": "\"set playbook.owner\"",
-  "why": "the values refusal loses the hint"
  }
 ]
