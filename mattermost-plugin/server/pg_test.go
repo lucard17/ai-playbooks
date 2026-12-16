@@ -566,3 +566,11 @@ func TestSQLStoreImportOlderRowsReadAsShared(t *testing.T) {
 		t.Fatalf("%+v %v", st, err)
 	}
 }
+
+func TestSQLStoreImportWritesNothingWhenTheBaselineIsNotTheOneDecidedOn(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	moveContract(t, NewSQLStore(db))
+}

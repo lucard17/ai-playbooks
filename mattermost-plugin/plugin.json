@@ -115,7 +115,7 @@
             "value": "gitlab"
           }
         ],
-        "help_text": "The repository the plugin reads playbooks from (never writes to). A merge to the ref becomes a new version of each playbook it changes, and the plugin's bot orders the agreement card. Empty: no source."
+        "help_text": "The repository the plugin reads playbooks from (never writes to). A merge to the ref becomes a new version of each playbook it changes, and the plugin's bot orders the agreement card. Empty: no source. The versions are agreed only when the setting Confirmers names who may agree: the approvers come from the repository, so the server bounds them."
       },
       {
         "key": "SourceBaseURL",
@@ -151,7 +151,7 @@
         "type": "text",
         "default": "",
         "secret": true,
-        "help_text": "A token that can read this one repository and nothing else (a fine-grained token with Contents: read on GitHub, a project access token with read_repository on GitLab). Stored as a secret; no page or route shows it."
+        "help_text": "A token that can read this one repository and nothing else (a fine-grained token with Contents: read on GitHub; on GitLab a project access token with the Reporter role and the scope read_api, which the commit, tree, file and compare endpoints the plugin uses all accept). Stored as a secret; no page or route shows it."
       },
       {
         "key": "SourceHookSecret",

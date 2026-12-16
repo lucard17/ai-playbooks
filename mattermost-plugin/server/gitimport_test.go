@@ -169,6 +169,7 @@ func newGitEnv(t *testing.T) *gitEnv {
 	c.srv.settings["SourceToken"] = repoToken
 	c.srv.settings["SourceHookSecret"] = hookSecret
 	c.srv.settings["SourceRoot"] = "ops"
+	c.srv.settings["Confirmers"] = "alice,carol"
 	g := &gitEnv{clkEnv: c, src: newFakeSource()}
 	c.p.src = g.src
 	c.p.spawn = func(f func()) { f() }
@@ -665,19 +666,28 @@ func TestImportAnAdministratorsReimportDecidesAHeldImport(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("the administrator's re-import: %d %s", w.Code, w.Body.String())
 	}
-	// the commit at the head was imported before: it writes nothing, the baseline follows the ref
-	if st := g.state(); st.Status != StatusOK || st.LastSHA != c1 || st.HeldSHA != "" || len(g.versions("backend")) != 2 {
-		t.Fatalf("%+v %d", st, len(g.versions("backend")))
+	// the commit at the head was imported before, and the latest version has the content of c2: the re-import makes the content of c1 the
+	// current version, as a new version (nothing is deleted), and asks for its agreement like for any other
+	vs := g.versions("backend")
+	if st := g.state(); st.Status != StatusOK || st.LastSHA != c1 || st.HeldSHA != "" || len(vs) != 3 || vs[2].Text != vs[0].Text || vs[2].SourceSHA != c1 || vs[1].SourceSHA != c2 {
+		t.Fatalf("%+v %d", st, len(vs))
 	}
-	// the ref goes forward again to the commit imported before: no import twice either
+	if len(g.agreeCards()) != 3 || g.versions("backend")[2].SourceCard == "" {
+		t.Fatalf("a card for version 3: %v", g.agreeCards())
+	}
+	// the ref goes forward again to the commit imported before: its content is current again, as version 4
 	g.mustPush(c2)
-	if st := g.state(); st.LastSHA != c2 || len(g.versions("backend")) != 2 || len(g.agreeCards()) != 2 {
-		t.Fatalf("a commit already imported is a no-op: %+v %d %v", st, len(g.versions("backend")), g.cards.order)
+	if st := g.state(); st.LastSHA != c2 || len(g.versions("backend")) != 4 || g.versions("backend")[3].Text != vs[1].Text || len(g.agreeCards()) != 4 {
+		t.Fatalf("a commit imported before is taken again when the ref is at it: %+v %d", st, len(g.versions("backend")))
+	}
+	g.mustPush(c2)
+	if len(g.versions("backend")) != 4 {
+		t.Fatal("and once: the same content again makes nothing")
 	}
 	// a commit the administrator names that was never imported is imported, though it is not ahead
 	c3 := g.commit(sh(3), g.src.commits[c1].put("ops/rollout/backend/plan.md", planOf("roll thrice")), "")
 	w = g.do("POST", "/api/v1/sources/import", "root", map[string]any{"sha": c3})
-	if w.Code != http.StatusOK || len(g.versions("backend")) != 3 || g.state().LastSHA != c3 {
+	if w.Code != http.StatusOK || len(g.versions("backend")) != 5 || g.state().LastSHA != c3 {
 		t.Fatalf("a named commit: %d %s", w.Code, w.Body.String())
 	}
 	if w := g.do("POST", "/api/v1/sources/import", "root", map[string]any{"sha": "main; drop"}); w.Code != http.StatusBadRequest {
@@ -1240,7 +1250,7 @@ func TestHookOnlyTheWebhookIsOpenToACallWithoutAnAccount(t *testing.T) {
 
 func TestHookABodyOverTheLimitIsRefusedUnread(t *testing.T) {
 	g := newGitEnv(t)
-	big := append([]byte(`{"ref":"refs/heads/main","after":"`+sh(1)+`","pad":"`), bytes.Repeat([]byte("x"), maxHookBody)...)
+	big := append([]byte(`{"ref":"refs/heads/main","after":"`+sh(1)+`","pad":"`), bytes.Repeat([]byte("x"), 1048576)...)
 	big = append(big, []byte(`"}`)...)
 	w := g.hookPost(big, map[string]string{"X-Hub-Signature-256": signature(hookSecret, big), "X-GitHub-Event": "push"})
 	if w.Code != http.StatusRequestEntityTooLarge {
@@ -1251,8 +1261,8 @@ func TestHookABodyOverTheLimitIsRefusedUnread(t *testing.T) {
 	}
 	// a body just inside the limit is read
 	ok := pushBody("refs/heads/main", sh(1))
-	ok = append(ok[:len(ok)-1], append([]byte(`,"pad":"`), append(bytes.Repeat([]byte("x"), maxHookBody-len(ok)-12), []byte(`"}`)...)...)...)
-	if len(ok) > maxHookBody {
+	ok = append(ok[:len(ok)-1], append([]byte(`,"pad":"`), append(bytes.Repeat([]byte("x"), 1048576-len(ok)-12), []byte(`"}`)...)...)...)
+	if len(ok) > 1048576 {
 		t.Fatalf("the test body is %d", len(ok))
 	}
 	g.commit(sh(1), oneBackend("roll"), "")
@@ -1569,5 +1579,305 @@ func TestImportASymlinkInACasesConceptFolderRefusesThatCase(t *testing.T) {
 		if strings.Contains(a, "ln.sh") {
 			t.Fatalf("the link was read: %s", a)
 		}
+	}
+}
+
+// ── review findings ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Finding 1: another node moved the baseline between the decision (a comparison against the baseline read) and the write.
+type movingStore struct {
+	*MemoryStore
+	moved bool
+	to    string
+}
+
+func (m *movingStore) ImportCommit(c CommitImport) (CommitResult, error) {
+	if !m.moved {
+		m.moved = true
+		st, _ := m.MemoryStore.SourceState()
+		st.LastSHA = m.to
+		_ = m.MemoryStore.SetSourceState(st)
+	}
+	return m.MemoryStore.ImportCommit(c)
+}
+
+func TestImportABaselineThatMovedUnderTheDecisionIsDecidedAgain(t *testing.T) {
+	g := newGitEnv(t)
+	c1 := g.commit(sh(1), oneBackend("roll the release"), "")
+	g.mustPush(c1)
+	other := sh(8) // a commit another node imported while this node compared against c1
+	g.p.store = &movingStore{MemoryStore: g.p.store.(*MemoryStore), to: other}
+	c2 := g.commit(sh(2), g.src.commits[c1].put("ops/rollout/backend/plan.md", planOf("roll twice")), c1)
+	g.mustPush(c2)
+	if vs := g.versions("backend"); len(vs) != 1 {
+		t.Fatalf("the decision rested on a baseline that was gone: nothing is written (%d versions)", len(vs))
+	}
+	if st := g.state(); st.Status != StatusHeld || st.HeldSHA != c2 || st.LastSHA != other {
+		t.Fatalf("it is decided again against the new baseline (which the platform does not tie to c2): %+v", st)
+	}
+	if g.src.calls("compare:") != 2 {
+		t.Fatalf("compared twice: %v", g.src.asked)
+	}
+}
+
+func TestImportTheStoreWritesNothingWhenTheBaselineIsNotTheOneDecidedOn(t *testing.T) {
+	moveContract(t, NewMemoryStore())
+}
+
+func moveContract(t *testing.T, s Store) {
+	t.Helper()
+	first := oneItemCommit(sh(1), "roll")
+	first.Base, first.CheckBase = "", true
+	if res, err := s.ImportCommit(first); err != nil || res.Moved || len(res.Created) != 1 {
+		t.Fatalf("an empty baseline that is still empty: %+v %v", res, err)
+	}
+	stale := oneItemCommit(sh(2), "roll twice")
+	stale.Base, stale.CheckBase = "", true // decided when nothing had been imported
+	res, err := s.ImportCommit(stale)
+	if err != nil || !res.Moved || len(res.Created) != 0 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if vs, _ := s.Versions("backend"); len(vs) != 1 {
+		t.Fatalf("%d versions", len(vs))
+	}
+	if done, _ := s.CommitImported(sh(2)); done {
+		t.Fatal("nor is the commit recorded")
+	}
+	right := oneItemCommit(sh(2), "roll twice")
+	right.Base, right.CheckBase = sh(1), true
+	if res, err := s.ImportCommit(right); err != nil || res.Moved || len(res.Created) != 1 {
+		t.Fatalf("the baseline it was decided on: %+v %v", res, err)
+	}
+	// Force: a commit imported before is taken again; the content of the first becomes the current version, the row stays one
+	again := oneItemCommit(sh(1), "roll")
+	again.Force = true
+	res, err = s.ImportCommit(again)
+	if err != nil || res.Dup || len(res.Created) != 1 || res.Created[0].N != 3 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if vs, _ := s.Versions("backend"); len(vs) != 3 || vs[2].Text != vs[0].Text || vs[2].SourceSHA != sh(1) {
+		t.Fatalf("a new version with the old content, none deleted: %d", len(vs))
+	}
+	res, err = s.ImportCommit(again)
+	if err != nil || res.Dup || len(res.Created) != 0 {
+		t.Fatalf("the same content again makes no version: %+v %v", res, err)
+	}
+	plain := oneItemCommit(sh(1), "roll")
+	if res, err := s.ImportCommit(plain); err != nil || !res.Dup {
+		t.Fatalf("without Force an imported commit is a duplicate: %+v %v", res, err)
+	}
+}
+
+// Finding 3: a folder that cannot be read is still in the tree.
+func TestImportAFolderThatCannotBeReadIsNotGoneAndKeepsItsVersions(t *testing.T) {
+	g := newGitEnv(t)
+	c1 := g.commit(sh(1), oneBackend("roll").put("ops/rollout/other/plan.md", planOf("roll another")), "")
+	g.mustPush(c1)
+	g.src.tooBig["ops/rollout/backend/plan.md"] = true
+	c2 := g.commit(sh(2), g.src.commits[c1].put("ops/rollout/other/plan.md", planOf("roll another twice")), c1)
+	g.mustPush(c2)
+	if m, _ := g.p.store.PlaybookMeta("backend"); m.GoneAt != 0 || len(g.versions("backend")) != 1 {
+		t.Fatalf("not gone, and its version stays: %+v", m)
+	}
+	if len(g.versions("other")) != 2 {
+		t.Fatal("the rest is taken")
+	}
+	if p := strings.Join(g.state().Problems, "\n"); !strings.Contains(p, "ops/rollout/backend/plan.md: a file is bigger than a share may be (the playbook keeps its versions)") {
+		t.Fatalf("%s", p)
+	}
+	// a case whose values.env cannot be read
+	g.src.tooBig["ops/rollout/backend/plan.md"] = false
+	c3 := g.commit(sh(3), baseTree(), c2)
+	g.mustPush(c3)
+	g.src.tooBig["ops/backend/runs/20261221-0900_backend-rollout/values.env"] = true
+	c4 := g.commit(sh(4), baseTree().put("ops/lone-plan/note.txt", "x"), c3)
+	g.mustPush(c4)
+	if m, _ := g.p.store.PlaybookMeta("backend-rollout"); m.GoneAt != 0 || m.Source != SourceGit {
+		t.Fatalf("a case with an unreadable values file is not gone: %+v", m)
+	}
+}
+
+func TestImportTheBudgetOfACommitLeavesTheRestOfItsFoldersPresentAndTakesWhatFits(t *testing.T) {
+	old := importBudget
+	defer func() { importBudget = old }()
+	big := planOf("roll a big one")
+	small := planOf("s")
+	importBudget = len(small)*2 + 10 // room for the small plans only
+	g := newGitEnv(t)
+	tr := ftree{}.put("ops/rollout/a-big/plan.md", big+strings.Repeat("# padding\n", 200)).put("ops/rollout/b-small/plan.md", small).put("ops/rollout/c-small/plan.md", planOf("t"))
+	g.mustPush(g.commit(sh(1), tr, ""))
+	if names := g.gitNames(); strings.Join(names, ",") != "b-small,c-small" {
+		t.Fatalf("what fits is taken, also after the one that did not: %v", names)
+	}
+	c2 := g.commit(sh(2), tr.put("ops/rollout/b-small/plan.md", planOf("changed")), sh(1))
+	g.mustPush(c2)
+	if m, _ := g.p.store.PlaybookMeta("b-small"); m.GoneAt != 0 {
+		t.Fatalf("%+v", m)
+	}
+	_ = g.state()
+	if p := strings.Join(g.state().Problems, "\n"); !strings.Contains(p, "a-big") {
+		t.Fatalf("%s", p)
+	}
+}
+
+// Finding 4: a version without a card gets it with the next look at the same commit.
+func TestImportAVersionWithoutACardGetsItWithTheNextLookAtTheSameCommit(t *testing.T) {
+	g := newGitEnv(t)
+	delete(g.srv.settings, "RunChannel")
+	g.mustPush(g.commit(sh(1), oneBackend("roll"), ""))
+	if len(g.agreeCards()) != 0 || !strings.Contains(strings.Join(g.state().Problems, "\n"), "RunChannel") {
+		t.Fatalf("%v %v", g.cards.order, g.state().Problems)
+	}
+	g.srv.settings["RunChannel"] = "ops/runs"
+	g.poll() // the head is the commit imported: nothing new, the card is what is missing
+	if len(g.agreeCards()) != 1 || g.versions("backend")[0].SourceCard == "" || len(g.state().Problems) != 0 {
+		t.Fatalf("%v %v", g.cards.order, g.state().Problems)
+	}
+	g.poll()
+	g.mustPush(sh(1))
+	if len(g.agreeCards()) != 1 {
+		t.Fatalf("a card once: %v", g.cards.order)
+	}
+	// an agreed version needs none
+	g2 := newGitEnv(t)
+	g2.mustPush(g2.commit(sh(1), oneBackend("roll"), ""))
+	g2.agree(1)
+	g2.poll()
+	if len(g2.agreeCards()) != 1 {
+		t.Fatalf("%v", g2.cards.order)
+	}
+}
+
+func TestImportACardTheEdgeRefusesIsTriedAFewTimesThenGivenUpAndAReimportTriesAgain(t *testing.T) {
+	g := newGitEnv(t)
+	g.cards.fail = errors.New("the edge refused: no such place")
+	g.mustPush(g.commit(sh(1), oneBackend("roll"), ""))
+	for i := 0; i < 5; i++ {
+		g.poll()
+	}
+	st := g.state()
+	if st.CardTries["backend/1"] != maxCardTries || !strings.Contains(strings.Join(st.Problems, "\n"), "given up after 3 tries") {
+		t.Fatalf("bounded: %+v", st)
+	}
+	g.cards.fail = nil
+	g.poll()
+	if len(g.agreeCards()) != 0 {
+		t.Fatal("given up is given up until an administrator asks")
+	}
+	if w := g.do("POST", "/api/v1/sources/import", "root", nil); w.Code != http.StatusOK {
+		t.Fatalf("%d", w.Code)
+	}
+	if len(g.agreeCards()) != 1 || len(g.state().Problems) != 0 {
+		t.Fatalf("%v %v", g.cards.order, g.state().Problems)
+	}
+}
+
+// Finding 5: the approvers come from the repository, so the server must name who may agree.
+func TestImportWithoutConfirmersNoCardIsOrderedAndNoPressAgreesAndTheCardComesWhenTheyAreSet(t *testing.T) {
+	g := newGitEnv(t)
+	g.mustPush(g.commit(sh(1), oneBackend("roll"), ""))
+	card := g.cardOf("backend", 1)
+	delete(g.srv.settings, "Confirmers")
+	g.pressAgreement(card, "alice", "yes")
+	if g.agreedNow() {
+		t.Fatal("no press agrees a version from git while the server names no confirmers")
+	}
+	g2 := newGitEnv(t)
+	delete(g2.srv.settings, "Confirmers")
+	g2.mustPush(g2.commit(sh(1), oneBackend("roll"), ""))
+	if len(g2.versions("backend")) != 1 || len(g2.agreeCards()) != 0 {
+		t.Fatalf("imported, no card: %v", g2.cards.order)
+	}
+	if p := strings.Join(g2.state().Problems, "\n"); !strings.Contains(p, "set Confirmers to let this source's versions be agreed") {
+		t.Fatalf("%s", p)
+	}
+	g2.poll()
+	g2.poll()
+	g2.poll()
+	g2.poll()
+	if st := g2.state(); len(st.CardTries) != 0 || !strings.Contains(strings.Join(st.Problems, "\n"), "set Confirmers") {
+		t.Fatalf("a problem of the settings is no failed try, and is said at every look: %+v", st)
+	}
+	g2.srv.settings["Confirmers"] = "alice,carol"
+	g2.poll()
+	if len(g2.agreeCards()) != 1 || len(g2.state().Problems) != 0 {
+		t.Fatalf("%v %v", g2.cards.order, g2.state().Problems)
+	}
+}
+
+// Finding 6: what the card says of runs under way is what happens to them.
+func TestImportTheCardSaysWhatHappensToARunUnderWay(t *testing.T) {
+	g := newGitEnv(t)
+	g.mustPush(g.commit(sh(1), oneBackend("roll"), ""))
+	keeps := g.cards.orders[g.cardOf("backend", 1)].Spec["keeps"].(string)
+	if !strings.Contains(keeps, "its marks are refused until the owner decides") || strings.Contains(keeps, "keeps the version it started on;") {
+		t.Fatal(keeps)
+	}
+}
+
+// Finding 8: a flood of pushes is one import after the one in hand; a panic is a log line; one import has a deadline.
+func TestHookPushesQueueAsOneImportAfterTheOneInHand(t *testing.T) {
+	g := newGitEnv(t)
+	var queued []func()
+	g.p.spawn = func(f func()) { queued = append(queued, f) }
+	c1 := g.commit(sh(1), oneBackend("roll"), "")
+	c2 := g.commit(sh(2), g.src.commits[c1].put("ops/rollout/backend/plan.md", planOf("roll twice")), c1)
+	c3 := g.commit(sh(3), g.src.commits[c2].put("ops/rollout/backend/plan.md", planOf("roll thrice")), c2)
+	for _, c := range []string{c1, c2, c3} {
+		if w := g.push(c); w.Code != http.StatusAccepted {
+			t.Fatal(w.Code)
+		}
+	}
+	if len(queued) != 1 {
+		t.Fatalf("one job for three pushes: %d", len(queued))
+	}
+	queued[0]()
+	if vs := g.versions("backend"); len(vs) != 1 || vs[0].SourceSHA != c3 {
+		t.Fatalf("the newest commit holds the content of the ones before it: %+v", vs)
+	}
+	if g.push(c3).Code != http.StatusAccepted || len(queued) != 2 {
+		t.Fatal("a later push starts a job again")
+	}
+}
+
+func TestHookAPanicInTheImportIsALogLineAndTheQueueGoesOn(t *testing.T) {
+	g := newGitEnv(t)
+	c1 := g.commit(sh(1), oneBackend("roll"), "")
+	g.p.src = &panicSource{fakeSource: g.src}
+	g.p.spawn = func(f func()) { f() }
+	if w := g.push(c1); w.Code != http.StatusAccepted {
+		t.Fatalf("%d", w.Code)
+	}
+	if !g.logged("a background job of the source failed") {
+		t.Fatalf("%v", g.srv.logs)
+	}
+	g.p.src = g.src
+	g.mustPush(c1)
+	if len(g.versions("backend")) != 1 {
+		t.Fatal("a later push is imported: the queue was not left stuck")
+	}
+}
+
+type panicSource struct{ *fakeSource }
+
+func (p *panicSource) List(string) ([]TreeEntry, error) { panic("boom") }
+
+func (g *gitEnv) logged(sub string) bool {
+	for _, l := range g.srv.logs {
+		if strings.Contains(l, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestImportOneImportHasADeadline(t *testing.T) {
+	old := importTimeout
+	importTimeout = -time.Second
+	defer func() { importTimeout = old }()
+	g := newGitEnv(t)
+	g.mustPush(g.commit(sh(1), oneBackend("roll"), ""))
+	if st := g.state(); st.Status != StatusFailed || !strings.Contains(st.Error, "took longer than it may") || len(g.versions("backend")) != 0 {
+		t.Fatalf("%+v", st)
 	}
 }

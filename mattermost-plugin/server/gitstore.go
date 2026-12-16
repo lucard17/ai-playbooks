@@ -38,6 +38,8 @@ type SourceState struct {
 	NextAt   int64    `json:"next_at,omitempty"`  // the poll does not look before this time
 	ETag     string   `json:"etag,omitempty"`     // of the ref's last answer
 	Problems []string `json:"problems,omitempty"` // playbooks of the last commit that were not taken, and why
+	// CardTries counts the failed tries to order the agreement card of a version ("name/n"): a few are made, then the page says it was given up
+	CardTries map[string]int `json:"card_tries,omitempty"`
 }
 
 // ImportItem is one playbook of a commit: the version as built from the tree, and where it lives.
@@ -57,6 +59,13 @@ type CommitImport struct {
 	Blobs   map[string][]byte
 	Present []string // every name the tree holds, also those that were not taken: those are not gone
 	State   SourceState
+	// Base is the commit the decision to import was made against (the baseline the comparison read). With CheckBase the store looks at the
+	// baseline again in the step that writes, and a baseline that moved meanwhile (another node imported) writes nothing: Moved.
+	Base      string
+	CheckBase bool
+	// Force imports a commit that was imported before, to make its content the current version (an administrator's re-import, or a ref
+	// that came back to it): a playbook whose latest version already has that content gets no version, so it is no second import of anything.
+	Force bool
 }
 
 // CreatedVersion is a version an import made.
@@ -68,6 +77,7 @@ type CreatedVersion struct {
 // CommitResult says what an import did. Dup: the commit was imported before and nothing was written.
 type CommitResult struct {
 	Dup       bool
+	Moved     bool // the baseline was not the one the decision was made against: nothing was written, decide again
 	Created   []CreatedVersion
 	Conflicts []string // names that belong to a shared playbook: not taken
 	Gone      []string // names marked gone from the repository by this commit
@@ -101,8 +111,12 @@ func (m *MemoryStore) ImportCommit(c CommitImport) (CommitResult, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var res CommitResult
-	if m.git.imported[c.SHA] {
+	if m.git.imported[c.SHA] && !c.Force {
 		res.Dup = true
+		return res, nil
+	}
+	if c.CheckBase && m.git.state.LastSHA != c.Base {
+		res.Moved = true
 		return res, nil
 	}
 	if m.git.meta == nil {
@@ -243,11 +257,30 @@ func (s *SQLStore) ImportCommit(c CommitImport) (CommitResult, error) {
 	var one int
 	switch err := tx.QueryRow("SELECT 1 FROM aipb_import WHERE sha = $1", c.SHA).Scan(&one); err {
 	case nil:
-		res.Dup = true
-		return res, nil
+		if !c.Force {
+			res.Dup = true
+			return res, nil
+		}
 	case sql.ErrNoRows:
 	default:
 		return res, err
+	}
+	if c.CheckBase {
+		var body string
+		var cur SourceState
+		switch err := tx.QueryRow("SELECT body FROM aipb_source_state WHERE id = 1").Scan(&body); err {
+		case nil:
+			if err := json.Unmarshal([]byte(body), &cur); err != nil {
+				return res, err
+			}
+		case sql.ErrNoRows:
+		default:
+			return res, err
+		}
+		if cur.LastSHA != c.Base {
+			res.Moved = true
+			return res, nil
+		}
 	}
 	for sha, data := range c.Blobs {
 		if _, err := tx.Exec("INSERT INTO aipb_blob (sha256, bytes) VALUES ($1, $2) ON CONFLICT (sha256) DO NOTHING", sha, data); err != nil {
@@ -333,7 +366,11 @@ func (s *SQLStore) ImportCommit(c CommitImport) (CommitResult, error) {
 		}
 	}
 	sort.Strings(res.Gone)
-	if _, err := tx.Exec("INSERT INTO aipb_import (sha, at, created) VALUES ($1, $2, $3)", c.SHA, c.At, len(res.Created)); err != nil {
+	record := "INSERT INTO aipb_import (sha, at, created) VALUES ($1, $2, $3)"
+	if c.Force { // the commit's row exists when it is taken again
+		record += " ON CONFLICT (sha) DO UPDATE SET at = EXCLUDED.at"
+	}
+	if _, err := tx.Exec(record, c.SHA, c.At, len(res.Created)); err != nil {
 		return res, err
 	}
 	if err := putSourceState(tx, c.State); err != nil {

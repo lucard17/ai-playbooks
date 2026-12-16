@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 // A tree at a commit becomes playbooks the way `aipb playbook share` makes them from a checkout (plan_source.py), so that the digest the
@@ -126,25 +127,33 @@ type gitFound struct {
 
 // fetcher reads files at a commit, once each, and counts the bytes brought in.
 type fetcher struct {
-	src   Source
-	sha   string
-	cache map[string][]byte
-	total int
+	src      Source
+	sha      string
+	cache    map[string][]byte
+	total    int
+	deadline time.Time
 }
 
 var errOverBudget = errors.New("the commit brings in more bytes than one import takes")
+
+// importBudget is how many bytes one commit may bring in over all its playbooks.
+var importBudget = maxImportBytes
 
 func (f *fetcher) get(p string) ([]byte, error) {
 	if b, ok := f.cache[p]; ok {
 		return b, nil
 	}
+	if !f.deadline.IsZero() && time.Now().After(f.deadline) {
+		return nil, errors.New("the import took longer than it may")
+	}
 	b, err := f.src.Get(f.sha, p)
 	if err != nil {
 		return nil, err
 	}
-	if f.total += len(b); f.total > maxImportBytes {
+	if f.total+len(b) > importBudget { // a file that does not fit is not counted: a smaller one after it may
 		return nil, errOverBudget
 	}
+	f.total += len(b)
 	b = gitBytes(b)
 	f.cache[p] = b
 	return b, nil
@@ -152,7 +161,7 @@ func (f *fetcher) get(p string) ([]byte, error) {
 
 // readPlaybooks makes the playbooks of a tree. A playbook that cannot be taken is a line of `problems` and the rest go on; an error is
 // the platform failing, which fails the commit (nothing of it is taken).
-func readPlaybooks(src Source, sha, root string, entries []TreeEntry) (found []gitFound, present []string, problems []string, err error) {
+func readPlaybooks(src Source, sha, root string, entries []TreeEntry, deadline time.Time) (found []gitFound, present []string, problems []string, err error) {
 	t := &tree{files: map[string]TreeEntry{}}
 	unsafe := 0
 	for _, e := range entries {
@@ -173,25 +182,25 @@ func readPlaybooks(src Source, sha, root string, entries []TreeEntry) (found []g
 	if unsafe > 0 {
 		problems = append(problems, fmt.Sprintf("%d file(s) with a path that is not a clean path inside the repository were left out", unsafe))
 	}
-	f := &fetcher{src: src, sha: sha, cache: map[string][]byte{}}
+	f := &fetcher{src: src, sha: sha, cache: map[string][]byte{}, deadline: deadline}
 
 	type candidate struct {
 		dir, name string
 		isCase    bool
 		concept   string
+		broken    string // why its first file cannot be read: the folder is still there, so it is not gone
 	}
 	var cands []candidate
 	isCase := map[string]bool{} // folders whose values.env names a concept
-	read := func(p string) ([]byte, bool, error) {
+	read := func(p string) ([]byte, string, error) {
 		b, gerr := f.get(p)
 		switch {
 		case errors.Is(gerr, errTooBig) || errors.Is(gerr, errOverBudget):
-			problems = append(problems, p+": "+gerr.Error())
-			return nil, false, nil
+			return nil, gerr.Error(), nil
 		case gerr != nil:
-			return nil, false, gerr
+			return nil, "", gerr
 		}
-		return b, true, nil
+		return b, "", nil
 	}
 	for _, p := range t.paths { // the cases first: a folder with both files is a case
 		dir, base := path.Split(p)
@@ -203,11 +212,16 @@ func readPlaybooks(src Source, sha, root string, entries []TreeEntry) (found []g
 			problems = append(problems, dir+": "+valuesName+" is a symlink")
 			continue
 		}
-		b, ok, rerr := read(p)
+		b, broken, rerr := read(p)
 		if rerr != nil {
 			return nil, nil, nil, rerr
 		}
-		if m := reConceptLine.FindSubmatch(b); ok && m != nil {
+		if broken != "" { // its name is the folder's, a case's own is not known: the folder keeps its name and its versions
+			cands = append(cands, candidate{dir: dir, name: reCasePrefix.ReplaceAllString(path.Base(dir), ""), isCase: true, broken: p + ": " + broken})
+			isCase[dir] = true
+			continue
+		}
+		if m := reConceptLine.FindSubmatch(b); m != nil {
 			isCase[dir] = true
 			cands = append(cands, candidate{dir: dir, name: reCasePrefix.ReplaceAllString(path.Base(dir), ""), isCase: true, concept: path.Clean(string(m[1]))})
 		}
@@ -222,11 +236,15 @@ func readPlaybooks(src Source, sha, root string, entries []TreeEntry) (found []g
 			problems = append(problems, dir+": "+conceptName+" is a symlink")
 			continue
 		}
-		b, ok, rerr := read(p)
+		b, broken, rerr := read(p)
 		if rerr != nil {
 			return nil, nil, nil, rerr
 		}
-		if ok && !rePlaceholder.Match(b) { // a plan with a `${NAME}` is a concept: its cases are the playbooks, not the concept itself
+		if broken != "" {
+			cands = append(cands, candidate{dir: dir, name: path.Base(dir), broken: p + ": " + broken})
+			continue
+		}
+		if !rePlaceholder.Match(b) { // a plan with a `${NAME}` is a concept: its cases are the playbooks, not the concept itself
 			cands = append(cands, candidate{dir: dir, name: path.Base(dir)})
 		}
 	}
@@ -246,6 +264,10 @@ func readPlaybooks(src Source, sha, root string, entries []TreeEntry) (found []g
 			continue
 		}
 		present = append(present, c.name)
+		if c.broken != "" {
+			problems = append(problems, c.broken+" (the playbook keeps its versions)")
+			continue
+		}
 		if count[c.name] > 1 {
 			if !made[c.name] {
 				problems = append(problems, fmt.Sprintf("%s: more than one folder makes the playbook name %s, none is taken", c.name, c.name))

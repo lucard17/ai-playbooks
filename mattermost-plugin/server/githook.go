@@ -106,7 +106,7 @@ func (p *Plugin) hookGit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src := p.source(cfg)
-	p.run(func() { p.consider(cfg, src, sha, "hook") })
+	p.queueImport(cfg, src, sha)
 	writeJSON(w, http.StatusAccepted, map[string]string{"accepted": short(sha)})
 }
 

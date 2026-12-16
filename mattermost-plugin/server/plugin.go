@@ -47,6 +47,11 @@ type Plugin struct {
 	spawn    func(func())
 	polling  atomic.Bool
 
+	// the push waiting for the one import that runs at a time (queueImport)
+	hookMu      sync.Mutex
+	hookPending string
+	hookRunning bool
+
 	// the presses on an agreement card that were refused and answered already (a card's list is read again at each press)
 	pressSaid sync.Map
 

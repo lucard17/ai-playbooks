@@ -3063,14 +3063,14 @@
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": "if m.git.imported[c.SHA] {",
+  "old": "if m.git.imported[c.SHA] && !c.Force {",
   "new": "if false {",
   "why": "a commit is imported again when it comes again (memory store)"
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": "\tswitch err := tx.QueryRow(\"SELECT 1 FROM aipb_import WHERE sha = $1\", c.SHA).Scan(&one); err {\n\tcase nil:\n\t\tres.Dup = true\n\t\treturn res, nil",
-  "new": "\tswitch err := tx.QueryRow(\"SELECT 1 FROM aipb_import WHERE sha = $1 AND at < 0\", c.SHA).Scan(&one); err {\n\tcase nil:\n\t\tres.Dup = true\n\t\treturn res, nil",
+  "old": "\tswitch err := tx.QueryRow(\"SELECT 1 FROM aipb_import WHERE sha = $1\", c.SHA).Scan(&one); err {",
+  "new": "\tswitch err := tx.QueryRow(\"SELECT 1 FROM aipb_import WHERE sha = $1 AND at < 0\", c.SHA).Scan(&one); err {",
   "why": "a commit is imported again when it comes again (SQL store)",
   "pg": true
  },
@@ -3220,5 +3220,133 @@
   "old": "bot != \"\" && owner == bot {",
   "new": "bot != \"\" && owner == bot && false {",
   "why": "the plugin's own bot is an approver of the names from git"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if c.CheckBase && m.git.state.LastSHA != c.Base {",
+  "new": "if false {",
+  "why": "an import whose baseline moved under it is written anyway (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif cur.LastSHA != c.Base {",
+  "new": "\t\tif false {",
+  "why": "an import whose baseline moved under it is written anyway (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif !c.Force {\n\t\t\tres.Dup = true",
+  "new": "\t\tif true {\n\t\t\tres.Dup = true",
+  "why": "a commit taken again to make its content current is a duplicate (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if m.git.imported[c.SHA] && !c.Force {",
+  "new": "if m.git.imported[c.SHA] {",
+  "why": "a commit taken again to make its content current is a duplicate (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "again0, _ := p.store.CommitImported(sha)",
+  "new": "again0 := false",
+  "why": "a ref that came back to a commit imported before leaves older content current"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "before, _ := p.store.CommitImported(sha)",
+  "new": "before := false",
+  "why": "an administrator's re-import of a commit imported before leaves the content as it was"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\tif res.Moved {\n\t\treturn false, true\n\t}\n",
+  "new": "",
+  "why": "a moved baseline is taken for a written import"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "for try := 0; try < maxMoved; try++ {",
+  "new": "for try := 0; try < 1; try++ {",
+  "why": "a moved baseline is not decided again"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "cands = append(cands, candidate{dir: dir, name: path.Base(dir), broken: p + \": \" + broken})\n\t\t\tcontinue",
+  "new": "_ = broken\n\t\t\tcontinue",
+  "why": "a plan.md that cannot be read makes its folder vanish from the tree"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\t\tcands = append(cands, candidate{dir: dir, name: reCasePrefix.ReplaceAllString(path.Base(dir), \"\"), isCase: true, broken: p + \": \" + broken})\n",
+  "new": "",
+  "why": "a values.env that cannot be read makes its folder vanish from the tree"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif f.total+len(b) > importBudget {",
+  "new": "\tf.total += len(b)\n\tif f.total > importBudget {",
+  "why": "a file that does not fit the budget is counted and starves the ones after it"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "time.Now().After(f.deadline)",
+  "new": "false",
+  "why": "one import has no deadline"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if latest.SourceCard != \"\" || p.agreedNow(name, latest.N) {",
+  "new": "if p.agreedNow(name, latest.N) {",
+  "why": "a card is ordered again for a version that has one"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if !errors.As(err, &cfgErr) {",
+  "new": "if true || !errors.As(err, &cfgErr) {",
+  "why": "a problem of the settings is counted as a failed try"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if tries[key] >= maxCardTries {",
+  "new": "if false {",
+  "why": "the tries to order a card have no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "if len(p.confirmerLogins()) == 0 { // whoever",
+  "new": "if false { // whoever",
+  "why": "a card is ordered for a git source with no confirmers set"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "\tif len(p.confirmerLogins()) == 0 {\n\t\treturn true // no one may agree",
+  "new": "\tif false {\n\t\treturn true // no one may agree",
+  "why": "a press agrees a version from git with no confirmers set"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\tif p.hookRunning {\n\t\tp.hookMu.Unlock()\n\t\treturn\n\t}",
+  "new": "\tif false {\n\t\tp.hookMu.Unlock()\n\t\treturn\n\t}",
+  "why": "every push starts an import of its own"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if r := recover(); r != nil {\n\t\t\t\tp.logf(\"a background job",
+  "new": "if r := recover(); false && r != nil {\n\t\t\t\tp.logf(\"a background job",
+  "why": "a panic in a background job of the source is not caught"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "p.hookRunning, p.hookPending = false, \"\"\n\t\t\t\tp.hookMu.Unlock()\n\t\t\t\tpanic(r)",
+  "new": "p.hookMu.Unlock()\n\t\t\t\tpanic(r)",
+  "why": "a panic in an import leaves the queue stuck"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "its marks are refused until the owner decides",
+  "new": "a run under way is not touched",
+  "why": "the card says nothing true about the runs under way"
  }
 ]

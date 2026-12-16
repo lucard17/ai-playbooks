@@ -34,11 +34,18 @@ func agreeSpec(name string, n int, sha, goal, line string) map[string]any {
 		"steps": []string{"Read the plan on its page: every step with who does it, and every script in full.",
 			"Press ✅ if this version may run, ❌ if not.",
 			"The plugin checks your press on the server and records the agreement."},
-		"keeps":    "A run that is under way keeps the version it started on; nothing starts without a go card of its own.",
+		"keeps":    "A run under way stays on the version it began on, and its marks are refused until the owner decides, because this version ends the agreement of the one before; nothing starts without a go card of its own.",
 		"rollback": "Merge a change that undoes this version in the repository: it becomes the next version and asks again.",
 		"commands": []string{line},
 	}
 }
+
+// cardSettingError is a reason no card can be ordered that lies in the settings or the plan, not in a try that may be made again.
+type cardSettingError struct{ msg string }
+
+func (e *cardSettingError) Error() string { return e.msg }
+
+const needConfirmers = "set Confirmers to let this source's versions be agreed: the approvers of a playbook come from the repository, so the server must say who may agree"
 
 // orderAgreement orders the agreement card of version n of a playbook the import made. A version of an earlier card that nobody pressed is
 // closed. An error says why no card was ordered; the import stays.
@@ -52,16 +59,19 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 	if err != nil {
 		return err
 	}
+	if len(p.confirmerLogins()) == 0 { // whoever may merge to the repository chooses the approvers: the server's own list bounds them
+		return &cardSettingError{needConfirmers}
+	}
 	to, bad := p.goAddressees(v, owner)
 	if bad != nil {
-		return errors.New(bad.msg)
+		return &cardSettingError{bad.msg}
 	}
 	if len(to) == 0 {
-		return errors.New("nobody can press it: the plan has no Approvers line, or none of its approvers is among the confirmers of this server")
+		return &cardSettingError{"nobody can press it: the plan has no Approvers line, or none of its approvers is among the confirmers of this server"}
 	}
 	ch, why := p.runChannel()
 	if why != nil {
-		return errors.New(why.msg)
+		return &cardSettingError{why.msg}
 	}
 	bot, err := p.botUserID()
 	if err != nil {
@@ -104,6 +114,9 @@ func (p *Plugin) agreePress(card, record string) bool {
 	edge := p.edgeID()
 	if edge == "" {
 		return true
+	}
+	if len(p.confirmerLogins()) == 0 {
+		return true // no one may agree a version from git while the server names no confirmers
 	}
 	press, _, _, why := p.pressRecord(record, edge, p.settings().PropsPrefix)
 	answer := strProp(press, "answer")
