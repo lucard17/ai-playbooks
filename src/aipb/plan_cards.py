@@ -55,7 +55,7 @@ def clamp_life(seconds: float) -> int:
 def setting_life(value: object, default: float) -> float:
     """A life a setting names, in seconds: a number from a minute up, else `default` (a slip such as 30 or "soon" is no wish for a card
     that dies at once)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value >= CARD_LIFE_MIN:
+    if not isinstance(value, (int, float)) or not value >= CARD_LIFE_MIN:
         return default
     return float(value)
 

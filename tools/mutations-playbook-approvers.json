@@ -871,12 +871,6 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "isinstance(value, bool) or not isinstance(value, (int, float))",
-  "new": "not isinstance(value, (int, float))",
-  "why": "a setting of true is a life of one second"
- },
- {
-  "file": "src/aipb/plan_cards.py",
   "old": "    return float(value)\n",
   "new": "    return default\n",
   "why": "a good setting is ignored"
