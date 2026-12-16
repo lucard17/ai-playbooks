@@ -143,7 +143,7 @@
         fold: {margin: "12px 0"},
         summary: {cursor: "pointer", fontWeight: 600, color: "var(--text)"},
         callout: {borderLeft: "4px solid var(--accent)", padding: "4px 12px", margin: "8px 0", background: "var(--panel)"},
-        input: {border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)", borderRadius: 4, padding: "4px 8px", font: "inherit", minWidth: 220},
+        input: {border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)", borderRadius: 4, padding: "4px 8px", font: "inherit", fontSize: 13},
         link: {color: "var(--accent)", cursor: "pointer", background: "none", border: 0, padding: 0, font: "inherit", textDecoration: "underline"},
     };
 
@@ -256,8 +256,8 @@
         return {id, text};
     }
 
-    // The short label of a run: the id without its "run-" and cut to six characters, so a title is "<playbook> · run 458997".
-    const shortId = (id) => str(id).replace(/^run-/, "").slice(0, 6);
+    // The short label of a run: the id without its "run-"; a long hex id is cut to six characters, a readable one stays, so a title is "<playbook> · run 458997".
+    const shortId = (id) => { const x = str(id).replace(/^run-/, ""); return /^[0-9a-f]{7,}$/.test(x) ? x.slice(0, 6) : x.slice(0, 16); };
 
     // Who must act, as the page says it: an approver (a person) for a go or a stood run, the one the plan names (a role) for a step, the session that holds a step.
     function actorOf(r) {
@@ -480,7 +480,7 @@
         const options = [["all", "All"], ["active", "Active"], ["waiting", "Waiting for me"], ["finished", "Finished"]];
         return h("div", {},
             h("div", {style: S.bar}, Chips(h, "Which runs", options, st.status, pick("status")),
-                o.fixedPlaybook ? null : h("label", {style: S.muted}, " playbook ", h("select", {value: st.playbook, "aria-label": "playbook", onChange: (e) => o.go({playbook: e.target.value})},
+                o.fixedPlaybook ? null : h("label", {style: S.muted}, " playbook ", h("select", {style: S.input, value: st.playbook, "aria-label": "playbook", onChange: (e) => o.go({playbook: e.target.value})},
                     h("option", {key: "", value: ""}, "all"), (o.playbooks || []).map((n) => h("option", {key: n, value: n}, n))))),
             data.rows.length ? AllRunsView(h, data.rows, {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, fixedPlaybook: o.fixedPlaybook, openFinished: st.status === "finished"})
                 : Note(h, st.status === "waiting" ? "Nothing waits for you here." : st.status !== "all" || st.playbook ? "No run matches this filter." : "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`."),
@@ -635,7 +635,7 @@
             h("div", {style: S.bar},
                 h("input", {type: "search", value: st.q, placeholder: "Search name, title or goal", "aria-label": "search playbooks", style: S.input, onChange: (e) => o.go({q: e.target.value}, true)}),
                 Chips(h, "Sort", [["name", "Name"], ["changed", "Recently changed"], ["runs", "Most runs"]], st.sort, (v) => o.go({sort: v})),
-                cats.length ? h("label", {style: S.muted}, " category ", h("select", {value: st.cat, "aria-label": "category", onChange: (e) => o.go({cat: e.target.value})},
+                cats.length ? h("label", {style: S.muted}, " category ", h("select", {style: S.input, value: st.cat, "aria-label": "category", onChange: (e) => o.go({cat: e.target.value})},
                     h("option", {key: "", value: ""}, "all"), cats.map((c) => h("option", {key: c, value: c}, c)))) : null,
                 h("span", {style: S.muted}, shown.length === all.length ? `${all.length} playbooks` : `${shown.length} of ${all.length} playbooks`)),
             !shown.length ? h("div", {style: S.muted}, all.length ? h("span", {}, `No playbook matches ${st.q ? "“" + st.q + "”" : "this filter"}. `,

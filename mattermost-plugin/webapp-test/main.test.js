@@ -797,6 +797,8 @@ test("stepLabel says the step's id once and the meaning after it", () => {
     const row = lib.runRow({id: "run-4589978166e80297", playbook: "p", state: "running", current_step: "0100-first", current_what: "0100-first: open the page", current_who: "ai-playbooks"});
     assert.strictEqual(row.step, "step 0100-first: open the page", "the id is not said twice");
     assert.strictEqual(row.short, "458997");
+    assert.strictEqual(lib.shortId("run-demo-0046"), "demo-0046", "a readable id stays whole, so two runs differ");
+    assert.strictEqual(lib.shortId("0123456789abcdef"), "012345");
 });
 
 test("a status badge has its own tone, its glyph and always the word", () => {

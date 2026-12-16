@@ -697,8 +697,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": ".replace(/^run-/, \"\").slice(0, 6)",
-  "new": ".slice(0, 6)",
+  "old": ".replace(/^run-/, \"\");",
+  "new": ";",
   "why": "the short label keeps the run- prefix"
  },
  {
