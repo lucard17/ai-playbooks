@@ -14,3 +14,7 @@ An idea becomes a change only through its own proposal; rejected ideas are not k
 - 2026-12-16 — a card for a version that an approver declined has no way to be asked again without a new commit.
 - 2026-12-16 — a role's autorun and the standing agreement for a concept that comes from git: both ask for a bot that may publish the name, which a name from git has none of.
 - 2026-12-16 — the compare of GitLab is asked twice and each answer carries the diffs (the API has no switch to leave them out); a lighter way to tell ahead from behind would save the transfer.
+- 2026-12-16 — the count of a runs list and its page are two reads, so a run made between them can make the total one off for a moment; a single query with a window count would close it.
+- 2026-12-16 — the playbook list on the start page has no pages of its own (it shows eight rows, then all); a page parameter would be needed only for a list far longer than a team keeps.
+- 2026-12-16 — a time that is too large for a date shows a dash on the page; the plugin does not refuse such a time when a mirrored journal sends it.
+- 2026-12-16 — the start page counters (active and finished) read every run with its events; a stored state column would make them cheap.

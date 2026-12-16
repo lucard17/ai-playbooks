@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"reflect"
 	"strconv"
 	"sync"
 	"testing"
@@ -316,3 +318,69 @@ func TestSQLStoreEveryOlderRunReadsAsNotRequested(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
+
+// The page of run rows both stores give: the run that stands first even when it is not the newest, then the newest, runs that began in the same
+// second by id; the same literal lists from the memory store and from the SQL one.
+func runPageContract(t *testing.T, s Store) {
+	t.Helper()
+	first := RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}
+	add := func(id, playbook string, at int64, phase string) {
+		t.Helper()
+		r := requestRow(id, "", at)
+		r.Playbook, r.Phase = playbook, phase
+		if err := s.CreateRequest(r, first, RequestLimit{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 10; i++ {
+		phase := PhaseRunning
+		if i == 5 {
+			phase = PhaseStood // the 6th of ten by start time: neither the newest nor the oldest
+		}
+		add(fmt.Sprintf("run-pg-%02d", i), "pg1", int64(100+i), phase)
+	}
+	add("run-tie-b", "pg1", 200, PhaseRunning) // two that began in the same second: the id settles
+	add("run-tie-a", "pg1", 200, PhaseRunning)
+	add("run-oth-0", "pg2", 150, PhaseRunning)
+	order := []string{"run-pg-05", "run-tie-a", "run-tie-b", "run-oth-0", "run-pg-09", "run-pg-08", "run-pg-07", "run-pg-06", "run-pg-04", "run-pg-03", "run-pg-02", "run-pg-01", "run-pg-00"}
+	ids := func(playbook string, offset, limit int) ([]string, int) {
+		t.Helper()
+		rs, total, err := s.RunsPage(playbook, offset, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, r := range rs {
+			out = append(out, r.ID)
+		}
+		return out, total
+	}
+	check := func(got []string, total int, want []string, wantTotal int, what string) {
+		t.Helper()
+		if !reflect.DeepEqual(got, want) || total != wantTotal {
+			t.Fatalf("%s: %v of %d, want %v of %d", what, got, total, want, wantTotal)
+		}
+	}
+	got, total := ids("", 0, 5)
+	check(got, total, order[:5], 13, "page 1: the run that stands is first")
+	got, total = ids("", 5, 5)
+	check(got, total, order[5:10], 13, "page 2")
+	got, total = ids("", 10, 5)
+	check(got, total, order[10:], 13, "page 3")
+	got, total = ids("", 0, 0)
+	check(got, total, order, 13, "no limit: all")
+	got, total = ids("", 13, 5)
+	check(got, total, []string{}, 13, "past the end")
+	got, total = ids("pg1", 0, 3)
+	check(got, total, []string{"run-pg-05", "run-tie-a", "run-tie-b"}, 12, "one playbook: its own count and its own page")
+	got, total = ids("pg2", 0, 5)
+	check(got, total, []string{"run-oth-0"}, 1, "the other playbook")
+	got, total = ids("nobody", 0, 5)
+	check(got, total, []string{}, 0, "a playbook with no run")
+	counts, err := s.RunCounts()
+	if err != nil || !reflect.DeepEqual(counts, map[string]int{"pg1": 12, "pg2": 1}) {
+		t.Fatalf("counts %v %v", counts, err)
+	}
+}
+
+func TestStoreRunPages(t *testing.T) { runPageContract(t, NewMemoryStore()) }

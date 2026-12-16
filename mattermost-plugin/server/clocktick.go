@@ -46,6 +46,7 @@ func (p *Plugin) Tick() {
 	if p.store == nil || p.API == nil {
 		return
 	}
+	p.retryBot()
 	now := p.now().Unix()
 	if err := p.store.NoteTick(now); err != nil {
 		p.logf("the tick could not be noted: %v", err)

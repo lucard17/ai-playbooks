@@ -3525,6 +3525,173 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
+  "old": "if now := p.now(); now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "if now := p.now(); false {",
+  "why": "a swallowed bot error is never logged"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if now := p.now(); now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "if now := p.now(); true {",
+  "why": "a swallowed bot error is logged every time, not once a minute"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "if id, err := p.botUserID(); err == nil {\n\t\tp.logInfo(",
+  "new": "if id, err := p.botUserID(); err != nil {\n\t\treturn err\n\t} else {\n\t\tp.logInfo(",
+  "why": "activation fails because of the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "return \"missing\", p.botErr",
+  "new": "return \"ok\", p.botErr",
+  "why": "health says ok while the bot is missing"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "now.Sub(p.botLoggedAt) > time.Minute {",
+  "why": "the rate limit of a swallowed bot error waits more than a minute (the 60 s line is lost)"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "now.Sub(p.botLoggedAt) >= time.Minute {",
+  "new": "now.Sub(p.botLoggedAt) >= time.Second {",
+  "why": "the rate limit of a swallowed bot error is a second, not a minute"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tp.botMu.Lock()\n\tdefer p.botMu.Unlock()\n\tif p.botID != \"\" {\n\t\treturn \"ok\", \"\"",
+  "new": "\tif _, err := p.botUserID(); err != nil {\n\t\t_ = err\n\t}\n\tp.botMu.Lock()\n\tdefer p.botMu.Unlock()\n\tif p.botID != \"\" {\n\t\treturn \"ok\", \"\"",
+  "why": "health makes the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if why != \"\" && p.isAdmin(userID(r)) {",
+  "new": "if why != \"\" {",
+  "why": "the bot error text goes to every account"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if why != \"\" && p.isAdmin(userID(r)) {",
+  "new": "if why != \"\" && !p.isAdmin(userID(r)) {",
+  "why": "the bot error text goes to everyone but an administrator"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "p.now().Sub(p.botTriedAt) < botRetryEvery",
+  "new": "false",
+  "why": "the tick tries the bot at every pass"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "p.now().Sub(p.botTriedAt) < botRetryEvery",
+  "new": "true",
+  "why": "the tick never retries the bot"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tp.retryBot()\n",
+  "new": "",
+  "why": "the clock tick does not retry a missing bot"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "sort.SliceStable(all, func(i, j int) bool { return all[i].Phase == PhaseStood && all[j].Phase != PhaseStood })",
+  "new": "sort.SliceStable(all, func(i, j int) bool { return false })",
+  "why": "the memory page does not put a run that stands first"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "all = all[offset:]",
+  "new": "all = all[0:]",
+  "why": "the memory page ignores the offset"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "if limit > 0 && len(all) > limit {",
+  "new": "if false && len(all) > limit {",
+  "why": "the memory page ignores the limit"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "all, err := m.Runs(playbook, 0)\n\tif err != nil {\n\t\treturn nil, 0, err",
+  "new": "all, err := m.Runs(\"\", 0)\n\tif err != nil {\n\t\treturn nil, 0, err",
+  "why": "the memory page counts the runs of every playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\tout[r.Playbook]++",
+  "new": "\t\tout[r.Playbook] = 1",
+  "why": "the memory counts say one run for each playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "ORDER BY (r.state = '\"+PhaseStood+\"') DESC, r.started_at DESC, r.id OFFSET",
+  "new": "ORDER BY r.started_at DESC, r.id OFFSET",
+  "why": "the SQL page does not put a run that stands first",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END",
+  "new": "OFFSET $3 LIMIT CASE WHEN $2 > 0 THEN $2 END",
+  "why": "the SQL page swaps the offset and the limit",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "r.id OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END\", playbook, offset, limit)",
+  "new": "r.id OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END\", playbook, 0, limit)",
+  "why": "the SQL page ignores the offset",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\"SELECT COUNT(*) FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1)\"",
+  "new": "\"SELECT COUNT(*) FROM aipb_run r WHERE ($1 = '' OR TRUE)\"",
+  "why": "the SQL total counts the runs of every playbook",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\t\tout[n] = c\n",
+  "new": "\t\tout[n] = 1\n",
+  "why": "the SQL counts say one run for each playbook",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(total))",
+  "new": "_ = total",
+  "why": "the page of all runs has no X-Total-Count"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(out)))",
+  "new": "_ = len(out)",
+  "why": "a page of a state filter has no X-Total-Count"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(out)))",
+  "new": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(all)))",
+  "why": "a state filter counts the runs before the filter"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "p.store.RunsPage(playbook, pg.offset, pg.limit)",
+  "new": "p.store.RunsPage(playbook, 0, 0)",
+  "why": "the page of all runs loads the events of every row"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "case pg.status == \"all\":",
+  "new": "case false:",
+  "why": "the page of all runs reads every run with its events"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
   "old": "\tspec[\"ttl\"] = min(ttl, maxCardTTL)",
   "new": "\tspec[\"ttl\"] = ttl",
   "why": "a card is ordered with a life over a week"

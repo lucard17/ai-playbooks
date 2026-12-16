@@ -7,7 +7,8 @@ Do it on a server where agents are not trusted with admin rights, or accept the 
 1. Build the plugin: `mattermost-plugin/build.sh` prints the path of `dist/ai-playbooks.tar.gz`.
 2. Upload it: System Console, Plugins, Plugin Management, Upload Plugin (uploads must be enabled), then Enable.
    Or `mmctl plugin add dist/ai-playbooks.tar.gz && mmctl plugin enable ai-playbooks`.
-   Expect: the plugin is "Running".
+   Expect: the plugin is "Running", and its own bot `ai-playbooks` exists (`mmctl bot list`) at once: the bot is made at activation, and the server log has the line "the plugin's bot is ready" (or "the plugin's bot could not be made" with the cause).
+   `GET /plugins/ai-playbooks/api/v1/health` says `"bot":"ok"`, or `"bot":"missing"` with `bot_error`.
    If the server's database is not PostgreSQL, it refuses to start and the log says so.
 3. Check that `ai-playbooks` is a line of the `api-plugins` file in ai-most's configuration folder.
 4. In a repository, with a playbook made by `aipb playbook new <name> --case <dir>` (or a plain one), run `aipb playbook share <name>` as a session whose ai-most role has a bot.
@@ -73,7 +74,8 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 The Go tests run these rules against a fake chat server and a fake edge.
 What follows needs a real server, a real ai-most edge and a plugin bot that the edge may take a card request from.
 The layout of the card request (a post with `<prefix>_card_request` in the bot's direct message with the edge account, then `/agent card <id>`, and the answer `card <post id>`) and of a press record was read from ai-most's code (`src/aimost/cardreq.py`, `edgecards.py`), not from a running edge: write down what differs.
-1. Set the plugin settings `EdgeAccount`, `RunChannel` (`<team>/<channel>`; the plugin's bot `ai-playbooks` is made on first use and must be a member of that channel), and `Confirmers`.
+1. Set the plugin settings `EdgeAccount`, `RunChannel` (`<team>/<channel>`; the plugin's bot `ai-playbooks` is made at activation and must be a member of that channel), and `Confirmers`.
+   Also `PropsPrefix`: it must equal the server's `AIMOST_PROPS_PREFIX` (default `aimost`); with another prefix on the edge (e.g. `chat`) the plugin reads "carries no press record" from every press.
    Share a concept with an `autorun:` block (`by:` one role, a `values:` bound, `limit:`) and a plan that says `Lock: prod`.
 2. `aipb playbook autorun-ask <name>` as the role that shared it: expect a card of the edge in the plan's thread whose command block is `standing playbook <name> on digest <sha>`; press ✅ as an approver.
    Expect: "given by <login> — on the server", and `GET …/playbooks/<name>/standing` says `active`.

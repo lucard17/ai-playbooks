@@ -43,7 +43,12 @@ type publishRequest struct {
 func (p *Plugin) routes() *http.ServeMux {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "site_url": p.siteURL()}) // site_url: where the tool takes the base of its links (empty when the server has none)
+		bot, why := p.botState()
+		out := map[string]string{"status": "ok", "bot": bot, "site_url": p.siteURL()}
+		if why != "" && p.isAdmin(userID(r)) { // the cause is for an administrator: it may name a setting or a permission
+			out["bot_error"] = why
+		}
+		writeJSON(w, http.StatusOK, out) // site_url: where the tool takes the base of its links (empty when the server has none)
 	})
 	m.HandleFunc("GET /api/v1/playbooks", p.list)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/versions", p.publish)
@@ -280,6 +285,10 @@ func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	counts := map[string]int{} // how many runs each playbook has, for the sort "most runs"
+	if c, err := p.store.RunCounts(); err == nil {
+		counts = c
+	}
 	out := []map[string]any{}
 	for _, name := range names {
 		vs, err := p.store.Versions(name)
@@ -287,7 +296,10 @@ func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		last := vs[len(vs)-1]
-		item := map[string]any{"name": name, "version": last.N, "shared_by": last.SharedBy, "shared_at": last.SharedAt, "page": page(name)}
+		item := map[string]any{"name": name, "version": last.N, "shared_by": last.SharedBy, "shared_at": last.SharedAt, "page": page(name), "runs": counts[name]}
+		if plan, _ := ParsePlan(last.Text); plan != nil { // what a search looks in: the title and the goal of the plan
+			item["title"], item["goal"] = plan.Title, plan.Goal
+		}
 		if m := metas[name]; m.Source == SourceGit {
 			item["source"], item["category"], item["source_sha"] = SourceGit, m.Category, last.SourceSHA
 			if m.GoneAt != 0 {

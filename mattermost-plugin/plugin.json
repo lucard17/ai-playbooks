@@ -45,7 +45,7 @@
         "display_name": "ai-most post-props prefix",
         "type": "text",
         "default": "aimost",
-        "help_text": "The prefix of ai-most's post props (its AIMOST_PROPS_PREFIX). Leave it as it is unless ai-most was set up with another."
+        "help_text": "The prefix of ai-most's post props (its AIMOST_PROPS_PREFIX). Must equal the server-side AIMOST_PROPS_PREFIX of ai-most, or the plugin reads no press record (\"carries no press record\"): an edge set up with another prefix (e.g. chat) needs that prefix here. Leave the default only if ai-most uses it."
       },
       {
         "key": "RemindEvery",

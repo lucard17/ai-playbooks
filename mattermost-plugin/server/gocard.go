@@ -158,19 +158,59 @@ func (p *Plugin) orderer() Orderer {
 	return ttlOrderer{o, p.cardTTL()}
 }
 
-// botUserID is the plugin's own bot, made on first use.
+// botUserID is the plugin's own bot, made at activation and, failing that, again on first use. A failure is kept (botError) and logged at
+// most once a minute, so a caller that swallows the error still leaves a line in the server's log.
 func (p *Plugin) botUserID() (string, error) {
 	p.botMu.Lock()
 	defer p.botMu.Unlock()
 	if p.botID != "" {
 		return p.botID, nil
 	}
+	p.botTriedAt = p.now()
 	id, err := p.API.EnsureBotUser(&model.Bot{Username: "ai-playbooks", DisplayName: "ai-playbooks", Description: "Runs of agreed playbooks: asks for the go, mentions the next actor."})
 	if err != nil {
+		p.botErr = err.Error()
+		if now := p.now(); now.Sub(p.botLoggedAt) >= time.Minute {
+			p.botLoggedAt = now
+			p.API.LogError("ai-playbooks: the plugin's bot could not be made: " + p.botErr)
+		}
 		return "", fmt.Errorf("the plugin's bot could not be made: %w", err)
 	}
-	p.botID = id
+	p.botID, p.botErr = id, ""
 	return id, nil
+}
+
+// botState is what the health request says of the bot: "ok" or "missing", and the last error's text (empty when ok), read in one look
+// from what is stored. It never makes the bot: the retry is the clock tick's (retryBot) and the lazy path's.
+func (p *Plugin) botState() (state, why string) {
+	p.botMu.Lock()
+	defer p.botMu.Unlock()
+	if p.botID != "" {
+		return "ok", ""
+	}
+	return "missing", p.botErr
+}
+
+// botRetryEvery is the least gap between two tries of the clock tick to make a missing bot.
+const botRetryEvery = 30 * time.Second
+
+// retryBot is the clock tick's try at a missing bot, at most every botRetryEvery.
+func (p *Plugin) retryBot() {
+	p.botMu.Lock()
+	skip := p.botID != "" || p.now().Sub(p.botTriedAt) < botRetryEvery
+	p.botMu.Unlock()
+	if skip {
+		return
+	}
+	if id, err := p.botUserID(); err == nil {
+		p.logInfo("ai-playbooks: the plugin's bot is ready, id " + id)
+	}
+}
+
+func (p *Plugin) logInfo(msg string) {
+	if p.API != nil {
+		p.API.LogInfo(msg)
+	}
 }
 
 func (p *Plugin) logf(format string, a ...any) {
