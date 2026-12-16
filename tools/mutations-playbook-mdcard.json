@@ -37,15 +37,9 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "if _git(top, \"status\", \"--porcelain\", \"--untracked-files=no\", \"--\", rel) != \"\":",
-  "new": "if False:",
-  "why": "a file with an uncommitted change gets a link"
- },
- {
-  "file": "src/aipb/plan_md.py",
-  "old": "if _git(top, \"ls-files\", \"--error-unmatch\", \"--\", rel) is None:",
-  "new": "if False:",
-  "why": "an untracked or ignored file gets a link"
+  "old": "    return bool(mine) and mine == _git(top, \"rev-parse\", \"--verify\", \"-q\", \"%s:%s\" % (rev, rel))",
+  "new": "    return True",
+  "why": "a file that differs from its commit in any byte gets a link"
  },
  {
   "file": "src/aipb/plan_md.py",
@@ -55,14 +49,14 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "urllib.parse.quote(s, safe=\"/\")",
-  "new": "urllib.parse.quote(s, safe=\"/ #\")",
+  "old": "urllib.parse.quote(x, safe=\"/\")",
+  "new": "urllib.parse.quote(x, safe=\"/ #\")",
   "why": "spaces and marks of a path are not escaped"
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "rel = os.path.relpath(real, top)",
-  "new": "rel = os.path.relpath(real, here)",
+  "old": "os.path.relpath(real, top)",
+  "new": "os.path.relpath(real, here)",
   "why": "the path is not from the root of the repository"
  },
  {
@@ -70,6 +64,30 @@
   "old": "timeout=GIT_TIMEOUT,",
   "new": "timeout=None,",
   "why": "git runs without a timeout"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "SAFE_GIT = [\"-c\", \"core.fsmonitor=false\", \"-c\", \"core.hooksPath=/dev/null\", \"-c\", \"protocol.ext.allow=never\"]",
+  "new": "SAFE_GIT = []",
+  "why": "a repository's own config can start a program"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if not k.startswith(\"GIT_\")}",
+  "new": "}",
+  "why": "GIT_DIR and the like redirect the calls"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "GIT_CONFIG_NOSYSTEM=\"1\", GIT_OPTIONAL_LOCKS=\"0\"",
+  "new": "GIT_CONFIG_NOSYSTEM=\"0\", GIT_OPTIONAL_LOCKS=\"1\"",
+  "why": "the system config is read and locks are taken"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if w and w[0] == top and not (_tracked(top, w[1]) and _same_as(top, \"HEAD\", w[1], d)):",
+  "new": "if False:",
+  "why": "a changed file beside the plan keeps the link"
  },
  {
   "file": "src/aipb/plan_md.py",
@@ -103,9 +121,27 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "if size + len(b) + 2 > room and kept:",
+  "old": "    plan = masked(plan, mask)\n",
+  "new": "    plan = plan\n",
+  "why": "the plan is not masked before it is written (a value with markdown marks would escape the mask)"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if cur and len(cur) + len(piece) + 2 > room:",
   "new": "if False:",
-  "why": "a long post is not cut at a step boundary"
+  "why": "a long plan is not split into posts at step boundaries"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    posts[-1] += tail",
+  "new": "    posts[0] += tail",
+  "why": "the link is on the first post and not the last"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "tail = \"\\n\\n\" + links[0] if links else \"\"",
+  "new": "tail = \"\"",
+  "why": "the link is not the last line of the post"
  },
  {
   "file": "src/aipb/plan_md.py",
@@ -115,15 +151,27 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "tail = [\"\", links[0]] if links else []",
-  "new": "tail = []",
-  "why": "the link is not the last line of the post"
+  "old": "if \"\\n\" in value.strip():",
+  "new": "if False:",
+  "why": "a field of several lines is put on one line"
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "    if links:\n        return [\"\", \"%s %s\" % (tr(cfg, \"md.cut_link\"), links[0].rsplit(\" \", 1)[-1])]",
-  "new": "    if False:\n        return []",
-  "why": "a cut post does not end with the link"
+  "old": "if any(x.lstrip().startswith(\"```\") for x in lines):",
+  "new": "if False:",
+  "why": "a text with a fence line is put in a fenced block and breaks out of it"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": ".replace(\"@\", \"@\" + ZWSP)",
+  "new": ".replace(\"@\", \"@\")",
+  "why": "a mention in the plan's words notifies"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "_MARKS = re.compile(r\"([\\\\`*_<>\\[\\]|#~])\")",
+  "new": "_MARKS = re.compile(r\"([\\\\`*_<>\\[\\]|#])\")",
+  "why": "a strike-through mark of the plan's words is live"
  },
  {
   "file": "src/aipb/plan_md.py",
@@ -133,9 +181,15 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "if \"\\n\" in value.strip() or \"\\r\" in value:",
-  "new": "if False:",
-  "why": "a field of several lines is put on one line"
+  "old": "        if len(\"\\n\".join(cur + [line])) + 8 > limit and cur:",
+  "new": "        if False:",
+  "why": "one step longer than a post is not split"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "out.append(\"\\n\".join(cur + ([re.match(r\"\\s*`+\", opener).group(0)] if opener else [])))",
+  "new": "out.append(\"\\n\".join(cur))",
+  "why": "a split inside a fence leaves the fence open"
  },
  {
   "file": "src/aipb/plan.py",
@@ -151,21 +205,39 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "posts.append((plan_md.text(cfg, name, plan), False))",
+  "old": "plan_cards.fenced(mask(plan[\"goal\"]))",
+  "new": "plan_cards.fenced(plan[\"goal\"])",
+  "why": "a secret in a goal with a command reaches the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "posts += [(t, False) for t in plan_md.text(cfg, name, plan)]",
   "new": "pass",
   "why": "the playbook is not posted before the card"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "plan_md.link_lines(cfg, plan_md.plan_file(name))),",
+  "old": "plan_md.name_links(cfg, name)),",
   "new": "[]),",
   "why": "the card has no link"
  },
  {
+  "file": "src/aipb/plan.py",
+  "old": "    if not _send(cfg, name, posts, root):",
+  "new": "    if False:",
+  "why": "the card is sent although the post did not reach the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return done\n",
+  "new": "    return True\n",
+  "why": "a failed post is reported as sent"
+ },
+ {
   "file": "src/aipb/plan_share.py",
-  "old": "shown = bridge.post(cfg, plan_md.text(cfg, name, plan_, path), thread=thread)",
-  "new": "shown = None",
-  "why": "a shared playbook's card has no post before it"
+  "old": "        if shown is None or shown.returncode != 0:",
+  "new": "        if False:",
+  "why": "the shared card is sent although the post did not reach the thread"
  },
  {
   "file": "src/aipb/plan_share.py",
@@ -178,5 +250,11 @@
   "old": "why = plan_md.card_why(cfg, body, links)",
   "new": "why = body",
   "why": "a shared card has no file link"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "plan_md.masker(name)(plan_.get(\"goal\") or plan_.get(\"title\") or \"\")",
+  "new": "(plan_.get(\"goal\") or plan_.get(\"title\") or \"\")",
+  "why": "a secret in the goal reaches the shared card"
  }
 ]

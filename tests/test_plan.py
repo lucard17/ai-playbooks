@@ -429,7 +429,7 @@ class Person(PlanWorld):
         self.assertIn("anything not in the plan still asks", sent)
 
     def test_declined_in_the_chat(self):
-        self.bridge(1)
+        self.aimost(1, post_rc=0)  # the press is a no; the post before the card is delivered
         ps.append("delivery", {"ev": "thread", "root": "t" * 26, "sha": ps.digest("delivery", ps.read("delivery")[0])})  # the card is asked
         rc, _, err = pb("ask", "delivery")
         self.assertEqual(rc, 1)

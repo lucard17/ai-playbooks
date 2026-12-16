@@ -49,10 +49,7 @@ T = {
     "md.go": {"en": "Waits for the go of a person at its start", "ru": "В начале ждёт «добро» человека"},
     "md.done": {"en": "Done when", "ru": "Готово, когда"},
     "md.else": {"en": "If not", "ru": "Если нет"},
-    "md.link": {"en": "The plan at this version:", "ru": "План этой версии:"},
-    "md.cut_link": {"en": "… the rest is in the full plan:", "ru": "… остальное — в полном плане:"},
-    "md.cut_nolink": {"en": "… the rest is in the full plan (the path of the plan file is not shown here).",
-                      "ru": "… остальное — в полном плане (путь к файлу плана здесь не показан)."},
+    "md.link": {"en": "plan.md at commit %s:", "ru": "plan.md в коммите %s:"},
     "ask.card_steps": {"en": "The steps, who does each, and the values are in the post above — read it before you press.",
                        "ru": "Шаги, кто что делает, и значения — в сообщении выше: прочитайте его, прежде чем нажимать."},
     # --- the agreement card (plan.ask) ---

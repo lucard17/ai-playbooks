@@ -124,6 +124,8 @@ FAKE_AIMOST = textwrap.dedent('''\
     log("envs", json.dumps({"AIMOST_ROLE": os.environ.get("AIMOST_ROLE")}) + "\\n")
     if conf.get("stderr"):
         print(conf["stderr"], file=sys.stderr)
+    if args[:1] == ["post"]:  # the code of `post_rc`; else, where a test set a press answer, the code is the press's, not the post's
+        sys.exit(conf["post_rc"] if "post_rc" in conf else 0 if ("confirm_json" in conf or "confirm_stdout" in conf or "confirm_seq" in conf) else conf.get("rc", 0))
     sys.exit(conf.get("rc", 0))
 ''')
 

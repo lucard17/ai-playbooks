@@ -29,14 +29,26 @@ SECRET = "(secret)"
 
 # ── the permanent link ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-def _git(cwd: str, *args: str) -> Optional[str]:
-    """The standard output of a read-only git call, stripped; None — it failed, timed out or git is not there."""
+SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"]
+
+
+def _git_env() -> dict:
+    """The environment of a git call on a checkout nobody vouched for: no GIT_* variable that redirects the repository, no system
+    config, no locks, no prompt."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    return env
+
+
+def _git(cwd: str, *args: str, data: Optional[bytes] = None) -> Optional[str]:
+    """The standard output of a read-only git call, stripped; None — it failed, timed out or git is not there. The repository's own
+    config cannot start a program here (`core.fsmonitor`, hooks), and no content filter runs (callers hash with `--no-filters`)."""
     try:
-        p = subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=GIT_TIMEOUT,
-                           env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0"))
+        p = subprocess.run(["git"] + SAFE_GIT + ["-C", cwd] + list(args), capture_output=True, timeout=GIT_TIMEOUT, env=_git_env(),
+                           input=data)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
-    return p.stdout.strip() if p.returncode == 0 else None
+    return p.stdout.decode("utf-8", "replace").strip() if p.returncode == 0 else None
 
 
 _URL_FORM = re.compile(r"^(?P<scheme>https?|ssh|git|git\+ssh|ssh\+git)://(?:[^/@]*@)?(?P<host>[^/:@]+)(?::(?P<port>\d*))?/(?P<path>.+)$")
@@ -72,33 +84,69 @@ def style_of(cfg: dict, host: str) -> str:
     return "gitlab" if "gitlab" in host.lower() else "github"
 
 
-def web_link(cfg: dict, path: str) -> str:
-    """The link to `path` at its last commit in the web UI of the git host, or "" — the file is not in a git repository, is not
-    committed, has an uncommitted change, or the repository's `origin` is not a web host."""
-    if not path or not os.path.isfile(path):
-        return ""
+def _read(path: str) -> Optional[bytes]:
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _located(path: str) -> Optional[Tuple[str, str]]:
+    """(the root of the file's repository, the file's path from it) — the file itself is not followed, a link to it and not to its target."""
     here = os.path.dirname(os.path.realpath(path))
-    real = os.path.join(here, os.path.basename(path))  # the file itself is not followed: a link to it, not to its target
     top = _git(here, "rev-parse", "--show-toplevel")
     if not top:
-        return ""
+        return None
     top = os.path.realpath(top)
+    real = os.path.join(here, os.path.basename(path))
     if not real.startswith(top + os.sep):
-        return ""
-    rel = os.path.relpath(real, top).replace(os.sep, "/")
-    if _git(top, "ls-files", "--error-unmatch", "--", rel) is None:  # not tracked: new, or ignored
-        return ""
-    if _git(top, "status", "--porcelain", "--untracked-files=no", "--", rel) != "":  # staged or unstaged change (None — failed)
-        return ""
+        return None
+    return top, os.path.relpath(real, top).replace(os.sep, "/")
+
+
+def _tracked(top: str, rel: str) -> bool:
+    return _git(top, "ls-files", "--error-unmatch", "--", rel) is not None
+
+
+def _same_as(top: str, rev: str, rel: str, data: bytes) -> bool:
+    """Is the content just read the very blob of `rev:rel`? Decided by the hash of the bytes (no content filter), so a file git was told
+    to ignore changes of (`assume-unchanged`, `skip-worktree`) or one that changed after it was read cannot pass."""
+    mine = _git(top, "hash-object", "--no-filters", "--stdin", data=data)
+    return bool(mine) and mine == _git(top, "rev-parse", "--verify", "-q", "%s:%s" % (rev, rel))
+
+
+def web_link_sha(cfg: dict, path: str, beside: Tuple[str, ...] = ()) -> Tuple[str, str]:
+    """(the link to `path` at the last commit that changed it in the web UI of the git host, that commit) or ("", ""): the file is not in
+    a git repository, is not committed, differs from its commit in any byte, or the `origin` is not a web host. `beside` — the files the
+    plan is agreed with (includes, case files): one of them that is untracked or differs from the committed one also gives no link."""
+    data = _read(path) if path else None
+    if data is None:
+        return "", ""
+    where = _located(path)
+    if not where:
+        return "", ""
+    top, rel = where
     sha = _git(top, "log", "-1", "--format=%H", "--", rel)
-    if not sha or not re.fullmatch(r"[0-9a-f]{40}", sha):
-        return ""
+    if not sha or not re.fullmatch(r"[0-9a-f]{40}", sha) or not _same_as(top, sha, rel, data):
+        return "", ""
+    for other in beside:
+        d = _read(other)
+        w = _located(other) if d is not None else None
+        if d is None:
+            return "", ""
+        if w and w[0] == top and not (_tracked(top, w[1]) and _same_as(top, "HEAD", w[1], d)):
+            return "", ""
     host, repo = web_base(_git(top, "remote", "get-url", "origin") or "")
     if not host:
-        return ""
-    quote = lambda s: urllib.parse.quote(s, safe="/")
+        return "", ""
+    quote = lambda x: urllib.parse.quote(x, safe="/")
     blob = "/-/blob/" if style_of(cfg, host) == "gitlab" else "/blob/"
-    return "https://%s/%s%s%s/%s" % (host, quote(repo), blob, sha, quote(rel))
+    return "https://%s/%s%s%s/%s" % (host, quote(repo), blob, sha, quote(rel)), sha
+
+
+def web_link(cfg: dict, path: str, beside: Tuple[str, ...] = ()) -> str:
+    return web_link_sha(cfg, path, beside)[0]
 
 
 def plan_file(name: str) -> str:
@@ -107,17 +155,28 @@ def plan_file(name: str) -> str:
     return str((src or {}).get("concept") or "") or plan_store.path(name, "plan.md")
 
 
-def link_lines(cfg: dict, path: str) -> List[str]:
+def beside(name: str) -> Tuple[str, ...]:
+    """The files the playbook is agreed with besides its plan.md: the values, the README, the includes, the files of the folders."""
+    src = plan_store.source(name)
+    return tuple(str(src[k]) for k in plan_source.keys(src) if k != "concept" and isinstance(src.get(k), str)) if src else ()
+
+
+def link_lines(cfg: dict, path: str, beside_: Tuple[str, ...] = ()) -> List[str]:
     """The link lines under a post and on a card, in order: the link to the plan file at its commit. The plugin's page link is
     added HERE, beside the file link, and nowhere else."""
-    link = web_link(cfg, path)
-    return ["%s %s" % (tr(cfg, "md.link"), link)] if link else []
+    link, sha = web_link_sha(cfg, path, beside_)
+    return ["%s %s" % (tr(cfg, "md.link", sha[:8]), link)] if link else []
+
+
+def name_links(cfg: dict, name: str) -> List[str]:
+    return link_lines(cfg, plan_file(name), beside(name))
 
 
 # ── the post ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 _CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-_MARKS = re.compile(r"([\\`*_<>\[\]|#])")
+_MARKS = re.compile(r"([\\`*_<>\[\]|#~])")
+ZWSP = "\u200b"  # after an at-sign: a word of the plan never notifies anybody
 
 
 def escape(text: str) -> str:
@@ -125,11 +184,16 @@ def escape(text: str) -> str:
     span (back-ticks) stays as it is."""
     out, at = [], 0
     for m in _CODE.finditer(text):
-        out.append(_MARKS.sub(r"\\\1", text[at:m.start()]))
+        out.append(plain(text[at:m.start()]))
         out.append(m.group(0))
         at = m.end()
-    out.append(_MARKS.sub(r"\\\1", text[at:]))
+    out.append(plain(text[at:]))
     return "".join(out)
+
+
+def plain(text: str) -> str:
+    """`text` with no markup that is alive: every mark escaped (a back-tick too) and no mention (a zero-width space after an at-sign)."""
+    return _MARKS.sub(r"\\\1", text).replace("@", "@" + ZWSP)
 
 
 def _code(text: str) -> str:
@@ -146,10 +210,15 @@ def _cut_line(text: str, limit: int) -> str:
 
 
 def _field(label: str, value: str) -> List[str]:
-    """A field of a step: one line, escaped; a value of several lines goes in a fenced block, as written."""
-    value = str(value)
-    if "\n" in value.strip() or "\r" in value:
-        return ["- **%s:**" % label] + ["  " + x for x in plan_cards.fenced(value.strip("\n")).split("\n")]  # nested in the item
+    """A field of a step: one line, escaped; a value of several lines goes in a fenced block, as written. A block with a line that itself
+    starts a fence (three back-ticks) cannot be fenced — ai-most and the chat would read that line as the end of the block — so it
+    goes as a quote with every mark escaped."""
+    value = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    if "\n" in value.strip():
+        lines = value.strip("\n").split("\n")
+        if any(x.lstrip().startswith("```") for x in lines):
+            return ["- **%s:**" % label] + ["  > " + plain(x) if x.strip() else "  >" for x in lines]
+        return ["- **%s:**" % label] + ["  " + x for x in plan_cards.fenced("\n".join(lines)).split("\n")]  # nested in the item
     return ["- **%s:** %s" % (label, escape(" ".join(value.split())))]
 
 
@@ -202,7 +271,8 @@ def secrets_of(name: str) -> List[str]:
 
 
 def masker(name: str) -> Callable[[str], str]:
-    """A function that puts `(secret)` for every value of a secret in a text: a value put into a step's words must not reach a chat."""
+    """A function that puts `(secret)` for every value of a secret in a text: a value put into a step's words must not reach a chat.
+    It is applied to the RAW text, before any escape, fence or cut (an escaped value no longer matches)."""
     hidden = secrets_of(name)
 
     def mask(text: str) -> str:
@@ -212,11 +282,22 @@ def masker(name: str) -> Callable[[str], str]:
     return mask
 
 
-def values_block(cfg: dict, name: str) -> List[str]:
+def masked(obj, mask: Callable[[str], str]):
+    """`obj` (a plan: dicts, lists, strings) with every string masked."""
+    if isinstance(obj, str):
+        return mask(obj)
+    if isinstance(obj, dict):
+        return {k: masked(v, mask) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return type(obj)(masked(v, mask) for v in obj)
+    return obj
+
+
+def values_block(cfg: dict, name: str, mask: Callable[[str], str] = lambda t: t) -> List[str]:
     values, missing = values_of(name)
     if not values and not missing:
         return []
-    rows = ["- %s — %s" % (_code(k), SECRET if plan_autorun.secret(k) else _code(v) if v else tr(cfg, "md.empty")) for k, v in sorted(values.items())]
+    rows = ["- %s — %s" % (_code(k), SECRET if plan_autorun.secret(k) else _code(mask(v)) if v else tr(cfg, "md.empty")) for k, v in sorted(values.items())]
     rows += ["- %s — %s" % (_code(k), tr(cfg, "md.unset")) for k in missing]
     return ["**%s**" % tr(cfg, "md.values")] + rows
 
@@ -232,42 +313,48 @@ def head(cfg: dict, name: str, plan: dict) -> List[str]:
     return out
 
 
-def units(cfg: dict, name: str, plan: dict) -> List[List[str]]:
-    """The post as units that the cut keeps or drops whole: the head, the values, then each step."""
+def units(cfg: dict, name: str, plan: dict, mask: Callable[[str], str] = lambda t: t) -> List[List[str]]:
+    """The post as units that a split keeps whole: the head, the values, then each step. The plan is masked first, raw."""
+    plan = masked(plan, mask)
     out = [head(cfg, name, plan)]
-    vals = values_block(cfg, name)
+    vals = values_block(cfg, name, mask)
     if vals:
         out.append(vals)
     out += [step_block(cfg, s) for s in plan["steps"]]
     return out
 
 
-def cut_tail(cfg: dict, links: List[str]) -> List[str]:
-    """The last lines of a post that was cut: the rest is in the full plan, with its link, or the word that the path is not shown."""
-    if links:
-        return ["", "%s %s" % (tr(cfg, "md.cut_link"), links[0].rsplit(" ", 1)[-1])]
-    return ["", tr(cfg, "md.cut_nolink")]
+def _split_block(block: str, limit: int) -> List[str]:
+    """A block longer than a post, cut at its lines; a fence that is open where a piece ends is closed there and opened again."""
+    out, cur, opener = [], [], ""
+    for line in block.split("\n"):
+        if len("\n".join(cur + [line])) + 8 > limit and cur:
+            out.append("\n".join(cur + ([re.match(r"\s*`+", opener).group(0)] if opener else [])))
+            cur = [opener] if opener else []
+        cur.append(line)
+        if line.lstrip().startswith("```"):
+            opener = "" if opener else line
+    return out + ["\n".join(cur)]
 
 
-def text(cfg: dict, name: str, plan: dict, path: str = "") -> str:
-    """The markdown post of a playbook: in the form ai-most accepts, under LIMIT characters (cut at a step boundary), no secret
-    value in it, the permanent link (if there is one) as its last line."""
-    mask = masker(name)
-    links = link_lines(cfg, path or plan_file(name))
-    blocks = [form.conform("\n".join(mask(x) for x in u)) for u in units(cfg, name, plan)]
-    tail = ["", links[0]] if links else []
-    whole = "\n\n".join(blocks)
-    if len(whole) + len("\n".join(tail)) + 2 <= LIMIT:
-        return whole + "\n" + "\n".join(tail) if tail else whole
-    cut = cut_tail(cfg, links)
-    room = LIMIT - len("\n".join(cut)) - 2
-    kept, size = [], 0
+def text(cfg: dict, name: str, plan: dict, path: str = "") -> List[str]:
+    """The markdown posts of a playbook, in order — no step is ever left out: each post is in the form ai-most accepts, under LIMIT
+    characters, split at step boundaries; no secret value is in them; the permanent link (if there is one) is the last line of the last."""
+    links = link_lines(cfg, path, beside(name)) if path else name_links(cfg, name)
+    tail = "\n\n" + links[0] if links else ""
+    blocks = ["\n".join(u) for u in units(cfg, name, plan, masker(name))]
+    room = LIMIT - len(tail) - 2
+    posts, cur = [], ""
     for b in blocks:
-        if size + len(b) + 2 > room and kept:
-            break
-        kept.append(b)
-        size += len(b) + 2
-    return "\n\n".join(kept) + "\n" + "\n".join(cut)
+        # conform last: it cuts a text over the server's limit, and it grows a text a little (long lines become items)
+        for piece in [form.conform(x) for x in ([b] if len(b) <= room * 0.9 else _split_block(b, int(room * 0.9)))]:
+            if cur and len(cur) + len(piece) + 2 > room:
+                posts.append(cur)
+                cur = ""
+            cur = cur + "\n\n" + piece if cur else piece
+    posts.append(cur)
+    posts[-1] += tail
+    return posts
 
 
 def card_why(cfg: dict, body: str, links: List[str], limit: int = 300) -> str:

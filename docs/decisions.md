@@ -249,14 +249,18 @@ The skill, the tool's hints and notices, the README and the spec name the card f
 
 ## D32. The playbook is a markdown post before the card, with a link to the commit — 2026-12-16
 The agreement card showed one line per step and, for the text itself, code-block posts of the steps; the card that the person presses has no room for the plan, and the plugin's page, which showed it, is not installed everywhere.
-Decided, `ask` posts ONE markdown post into the thread before the card (`plan_md.text`): title, goal, the values of the case, then each step with who, what it says and does, "done when" and "if not"; the card shrinks to the question, one line that points at the post, and the link.
+Decided, `ask` posts the playbook as markdown into the thread before the card (`plan_md.text`): title, goal, the values of the case, then each step with who, what it says and does, "done when" and "if not"; the card shrinks to the question, one line that points at the post, and the link.
 The person agrees to what they read, in the chat, with no plugin; the card's command block and the press mapping are untouched.
-A value the tool treats as secret by its name (`plan_autorun.secret`) shows as `(secret)` and is replaced by it wherever it stands in the text, because a value put into a step's words would otherwise reach the chat.
-A text that markdown would change (marks outside a code span) is escaped; a field of several lines goes in a fenced block as written.
-A post is cut at a step boundary under about 15000 characters, ending with the link, or with the note that the path of the plan file is not shown — a path of the maintainer's disk is never put into a chat.
+A long plan is several posts split at step boundaries, never a cut one: a person must see every step they agree to.
+If a post does not reach the thread the card is not sent, in the local and in the shared flow.
+A value the tool treats as secret by its name (`plan_autorun.secret`) is replaced by `(secret)` in the raw text of the plan before it is escaped, fenced or cut, because an escaped value no longer matches.
+A text that markdown would change is escaped, `@` gets a zero-width space, a field of several lines goes in a fenced block as written, and one that holds a fence line goes as a quote with every mark escaped (ai-most and the chat both end a block at such a line).
+The words of the plan reach the chat only this way.
 
-Decided, the link names a commit, not a branch: `https://<host>/<owner>/<repo>/blob/<sha>/<path>` (GitLab: `/-/blob/`), the sha being the last commit that changed the file, so the page never changes under the person's eyes.
-It exists only when the file is tracked and has no staged or unstaged change: the text agreed to must be what the link shows, so a dirty file has no link rather than a link to something else.
-The host and path come from `origin` (ssh, scp-like and https forms; credentials and the ssh port dropped), the form from the host name (`gitlab` in it) unless `playbook.web_url_style` says; git runs read-only with a timeout, and any failure is "no link".
+Decided, the link names a commit, not a branch: `https://<host>/<owner>/<repo>/blob/<sha>/<path>` (GitLab: `/-/blob/`), the sha being the last commit that changed the file, labelled `plan.md at commit <sha>:`.
+It exists only when the bytes of the file just read are the blob of that commit (a hash comparison, which `assume-unchanged` and a race with an edit cannot fool) and the files beside the plan are tracked and unchanged: the text agreed to must be what the link shows, so a changed file has no link rather than a link to something else.
+The link shows `plan.md` only; includes, values and files beside it are as committed then, and an unpushed commit is a 404 — the label promises no more than the commit.
+The host and path come from `origin` (ssh, scp-like and https forms; credentials and the ssh port dropped), the form from the host name (`gitlab` in it) unless `playbook.web_url_style` says.
+Git runs read-only with a timeout, without the repository's own programs (`core.fsmonitor`, hooks, content filters), without `GIT_*` variables and system config; any failure is "no link".
 `plan_md.link_lines` is the one place that lists the lines under a post and a card, so the plugin's page link can stand beside the file link.
 Tests: `tests/test_plan_md.py`; the mutation list `tools/mutations-playbook-mdcard.json`.

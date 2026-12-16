@@ -154,7 +154,7 @@ class Damage(World):
 class UnknownPresser(World):
     def test_a_no_of_an_unnamed_presser_says_ai_most_did_not_say(self):
         self.thread()
-        self.aimost(1, no_json_flag=True, confirm_id="c1")
+        self.aimost(1, no_json_flag=True, confirm_id="c1", post_rc=0)
         pb("ask", "delivery")
         note = self.sent().split("post --thread", 1)[1]
         self.assertIn("ai-most did not say who pressed", note)

@@ -1427,7 +1427,7 @@ def _steps_posts(cfg: dict, name: str, steps: list, commands: Optional[list] = N
     return [(tr(cfg, "card.full", name, i, len(pieces), plan_cards.fenced(x)), True) for i, x in enumerate(pieces, 1)]
 
 
-def _send(cfg: dict, name: str, posts: list, root: str) -> None:
+def _send(cfg: dict, name: str, posts: list, root: str) -> bool:
     """The step posts into the plan's thread — once per text: a repeated ask whose posts are the very same as the last ones
     sent into this thread (the hash of their text is in the journal) sends none again; the card itself is not one of them."""
     import hashlib
@@ -1437,13 +1437,14 @@ def _send(cfg: dict, name: str, posts: list, root: str) -> None:
         if r.get("ev") == "posted" and r.get("root") == root:
             last = r.get("h") or ""
     if not posts or last == h:
-        return
+        return True
     done = True
     for text, plain in posts:
         out = bridge.post(cfg, text, thread=root, plain=plain)
         done = done and out is not None and out.returncode == 0
     if done:  # a refused or lost post is sent again by the next ask
         plan_store.append(name, {"ev": "posted", "root": root, "h": h})
+    return done
 
 
 NO_THREAD = "cannot ask: no chat thread for the playbook — the card is not sent, because the commands of the steps could not be shown"
@@ -1509,11 +1510,11 @@ def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, 
     goal, goal_post = plan["goal"], []
     if plan_cards.commandish(goal):  # a goal that holds a command goes as written into the thread
         goal = tr(cfg, "ask.goal_aside")
-        goal_post = [(tr(cfg, "card.commands", name, plan_cards.fenced(plan["goal"])), True)]
+        goal_post = [(tr(cfg, "card.commands", name, plan_cards.fenced(mask(plan["goal"]))), True)]
     spec = {"do": mask(tr(cfg, "ask.do", name, sha[:8], plan["title"])),
             "why": plan_md.card_why(cfg, mask(goal + "".join(tr(cfg, "ask.headsup") + w for w in headsup) +
                                               (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else "")),
-                                    plan_md.link_lines(cfg, plan_md.plan_file(name))),
+                                    plan_md.name_links(cfg, name)),
             "steps": [plan_cards.say(x, plan_cards.STEP_LINE) for x in (
                 ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))] if values else [])
                 + [tr(cfg, "ask.card_steps")])],
@@ -1522,7 +1523,7 @@ def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, 
             "rollback": tr(cfg, "ask.rollback", name)}
     posts = goal_post + ([(tr(cfg, "ask.changed_post", name, "\n".join(shown)), False)] if shown else [])
     posts += _steps_posts(cfg, name, [], wake)  # the commands a card cannot carry
-    posts.append((plan_md.text(cfg, name, plan), False))  # the playbook as the person reads it, the last post before the card
+    posts += [(t, False) for t in plan_md.text(cfg, name, plan)]  # the playbook as the person reads it, the last posts before the card
     spec = plan_cards.fit(spec, cfg)
     return posts, spec, plan_cards.lint(plan, spec, steps=plan["steps"], author=("do", "why"))
 
@@ -1588,7 +1589,8 @@ def ask(cfg: dict, name: str) -> int:
     posts, spec, bad = card_agree(cfg, name, plan, text, sha, st, cand)
     if bad:
         return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
-    _send(cfg, name, posts, root)
+    if not _send(cfg, name, posts, root):  # a person never agrees to what was not shown
+        return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")
     t = plan_cards.card_timeout(cfg)
     card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:

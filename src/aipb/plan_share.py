@@ -222,8 +222,8 @@ def spec(name: str, state: dict, plan_: dict, page: str, cfg: Optional[dict] = N
     because the plugin reads the title and the person needs the link."""
     where = page or "the plugin's page"
     do = "agree to playbook %s, version %s" % (name, state.get("latest"))
-    body = " ".join(["Read the plan first: %s." % where, plan_.get("goal") or plan_.get("title") or ""])
-    links = plan_md.link_lines(cfg or {}, path) if path else []
+    body = " ".join(["Read the plan first: %s." % where, plan_md.masker(name)(plan_.get("goal") or plan_.get("title") or "")])
+    links = plan_md.link_lines(cfg or {}, path, plan_md.beside(name)) if path else []
     why = plan_md.card_why(cfg, body, links)  # the link lines end it
     if where not in plan_cards.say(why, 300):
         why = body  # the page link is the one that must stay: a file link that crowds it out is left to the post
@@ -271,9 +271,10 @@ def ask(cfg: dict, name: str) -> int:
     if card is None:
         return _fail(why)
     to = approvers(state)
-    shown = bridge.post(cfg, plan_md.text(cfg, name, plan_, path), thread=thread)  # what the person reads before the card
-    if shown is None or shown.returncode != 0:  # the card still goes: it links the page; the person is told that the post is missing
-        print("aipb playbook: the playbook post did not reach the thread; the card points to the plugin's page", file=sys.stderr)
+    for part in plan_md.text(cfg, name, plan_, path):  # what the person reads before the card
+        shown = bridge.post(cfg, part, thread=thread)
+        if shown is None or shown.returncode != 0:
+            return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")
     t = plan_cards.card_timeout(cfg)
     card_key = plan_cards.open_card(name, "agree", sha, _clock.now() + t, to)  # ai-most closes the card at t
     try:

@@ -111,16 +111,20 @@ A repair that should start by itself (an alert, a failed check) needs no button 
 Anything outside the bounds stays a draft for the person; an edit of the concept or of the files beside it withdraws the agreement.
 ### The card in chat
 
-`aipb playbook ask <name>` first posts ONE markdown post into the case's thread, then the short card that asks for the agreement.
+`aipb playbook ask <name>` first posts the playbook into the case's thread as markdown, then the short card that asks for the agreement.
 The post is the playbook as a person reads it: its title and goal, the values of the case (a value whose name holds `TOKEN`, `KEY`, `SECRET` or `PASS` shows as `(secret)`, wherever it was put into a step), then every step in order with who does it, what it does, "done when" and "if not".
 The person agrees to what they read there; nothing else is needed — the Mattermost plugin is not required, and a shared playbook gets the same post before its card.
 The card is the question (`agree to playbook <name> @<digest>: <title>`), one line that points at the post, and the link; its command block, which the press is read from, is unchanged.
-A post over about 15000 characters is cut at a step boundary and ends with "… the rest is in the full plan" and the link, or, with no link, with a note that the path of the plan file is not shown.
+A long plan goes in several posts, split at step boundaries (each under about 15000 characters); no step is ever left out.
+If a post does not reach the thread, no card is sent and the command fails: a person never agrees to a plan they were not shown.
+The words of the plan are shown as written: a secret is masked before anything else is done to the text, markdown marks are escaped, `@name` gets a zero-width space so that it notifies nobody, and a field of several lines is a fenced block (or, when it holds a line that starts a fence itself, a quote with every mark escaped).
 
-The last line of the post and of the card is a permanent link to the plan file at a commit in the web UI of the git host, when the file lies in a git repository whose `origin` is a GitHub- or GitLab-style remote and the file is committed with no change.
+The last line of the last post and of the card is a link to `plan.md` at a commit in the web UI of the git host, labelled `plan.md at commit <short sha>:`, when the file lies in a git repository whose `origin` is a GitHub- or GitLab-style remote and the file is committed with no change.
 It is built from `git remote get-url origin` (ssh and https forms; credentials and an ssh port never reach the link): `https://<host>/<owner>/<repo>/blob/<sha>/<path>`, or `https://<host>/<group>/<project>/-/blob/<sha>/<path>` for a host with `gitlab` in its name; the key `playbook.web_url_style` (`github` or `gitlab`) overrides the guess.
-`<sha>` is the last commit that changed the file, so the link shows exactly the text that was agreed.
-A file with an uncommitted change, an untracked or ignored file, a repository with no usable `origin`, or any failure of git gives no link and no error.
+`<sha>` is the last commit that changed the file.
+The tool compares the bytes of the file it read with the blob of that commit (not `git status`, which an `assume-unchanged` flag can fool); any difference, or a values file, README, include or other file of the plan that is untracked or differs from its commit, gives no link and no error.
+Every git call runs with the repository's own program hooks switched off (`core.fsmonitor`, `core.hooksPath`), no `GIT_*` variable from the environment and a timeout.
+The link shows `plan.md` only: the includes, the values and the files beside it are at that commit what was committed then, which can differ from the agreed ones when they were committed later, and a commit that was never pushed is a 404 for everyone else.
 
 ### A run asked for from Mattermost
 
