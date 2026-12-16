@@ -1,0 +1,433 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"sort"
+	"strconv"
+)
+
+// What the plugin keeps of a source of playbooks in git (design.md, Decision 27): the name's origin, the commits imported, the state of
+// the import and the card of a version's agreement. Nothing here deletes a version: the store has no way to.
+
+// SourceGit marks a playbook whose name belongs to the repository: only an import writes its versions.
+const SourceGit = "git"
+
+// ErrFromGit is what AddVersion returns for a name that comes from git: `share` of it is refused.
+var ErrFromGit = errors.New("this playbook comes from git")
+
+// PlaybookMeta is what the plugin knows of a playbook besides its versions.
+type PlaybookMeta struct {
+	Name       string `json:"name"`
+	Source     string `json:"source,omitempty"`      // "git", or "" for a name that was shared
+	Category   string `json:"category,omitempty"`    // the folder of the playbook's folder under the root of the source
+	SourcePath string `json:"source_path,omitempty"` // the folder of the playbook in the repository, as of the last import that saw it
+	GoneAt     int64  `json:"gone_at,omitempty"`     // the time an import did not find it in the tree (0: it is there)
+}
+
+// SourceState is the state of the one source: the last commit imported, the import's status and what the next poll waits for.
+type SourceState struct {
+	LastSHA  string   `json:"last_sha,omitempty"` // the last commit imported (the baseline of the next compare)
+	HeldSHA  string   `json:"held_sha,omitempty"` // the commit whose import is held (history rewound)
+	Status   string   `json:"status,omitempty"`   // "ok", "failed" or "held"; "" before the first attempt
+	Error    string   `json:"error,omitempty"`    // what failed or why held, without any secret
+	At       int64    `json:"at,omitempty"`       // the time of the last attempt
+	OKAt     int64    `json:"ok_at,omitempty"`    // the time of the last import that went through
+	Fails    int      `json:"fails,omitempty"`    // failed attempts in a row
+	NextAt   int64    `json:"next_at,omitempty"`  // the poll does not look before this time
+	ETag     string   `json:"etag,omitempty"`     // of the ref's last answer
+	Problems []string `json:"problems,omitempty"` // playbooks of the last commit that were not taken, and why
+}
+
+// ImportItem is one playbook of a commit: the version as built from the tree, and where it lives.
+type ImportItem struct {
+	Version  Version
+	Path     string
+	Category string
+}
+
+// CommitImport is everything one commit gives, written in one step or not at all: the contents, the versions, the marks of the names
+// that are gone, the commit's own row (a commit is imported once) and the state after it.
+type CommitImport struct {
+	SHA     string
+	At      int64
+	By      string // the account the versions are shared by (the plugin's bot)
+	Items   []ImportItem
+	Blobs   map[string][]byte
+	Present []string // every name the tree holds, also those that were not taken: those are not gone
+	State   SourceState
+}
+
+// CreatedVersion is a version an import made.
+type CreatedVersion struct {
+	Name string
+	N    int
+}
+
+// CommitResult says what an import did. Dup: the commit was imported before and nothing was written.
+type CommitResult struct {
+	Dup       bool
+	Created   []CreatedVersion
+	Conflicts []string // names that belong to a shared playbook: not taken
+	Gone      []string // names marked gone from the repository by this commit
+}
+
+// GitStore is the part of Store that a source needs.
+type GitStore interface {
+	// ImportCommit writes a commit in one step. A commit that is imported already (its sha is a key) is Dup and writes nothing, whatever
+	// reaches the store at the same moment: one commit, one import. A name that is not from git is not taken (Conflicts); a playbook
+	// whose content equals its latest version's gets no version; a name that is not Present is marked gone, a name that is back is not.
+	ImportCommit(c CommitImport) (CommitResult, error)
+	CommitImported(sha string) (bool, error)
+	SourceState() (SourceState, error)
+	SetSourceState(s SourceState) error
+	// PlaybookMeta is ErrNotFound for a name the store does not know. PlaybookMetas lists every name.
+	PlaybookMeta(name string) (PlaybookMeta, error)
+	PlaybookMetas() (map[string]PlaybookMeta, error)
+	// SetVersionCard keeps the agreement card ordered for a version; VersionOfCard reads it back (ErrNotFound for any other post).
+	SetVersionCard(playbook string, n int, card string) error
+	VersionOfCard(card string) (playbook string, n int, err error)
+}
+
+// memGit is the MemoryStore's part of it.
+type memGit struct {
+	meta     map[string]PlaybookMeta
+	imported map[string]bool
+	state    SourceState
+}
+
+func (m *MemoryStore) ImportCommit(c CommitImport) (CommitResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var res CommitResult
+	if m.git.imported[c.SHA] {
+		res.Dup = true
+		return res, nil
+	}
+	if m.git.meta == nil {
+		m.git.meta, m.git.imported = map[string]PlaybookMeta{}, map[string]bool{}
+	}
+	for sha, data := range c.Blobs {
+		if _, ok := m.blobs[sha]; !ok {
+			m.blobs[sha] = append([]byte(nil), data...)
+		}
+	}
+	for _, it := range c.Items {
+		v := it.Version
+		name := v.Playbook
+		if _, shared := m.owners[name]; shared && m.git.meta[name].Source != SourceGit {
+			res.Conflicts = append(res.Conflicts, name)
+			continue
+		}
+		m.git.meta[name] = PlaybookMeta{Name: name, Source: SourceGit, Category: it.Category, SourcePath: it.Path}
+		if _, ok := m.owners[name]; !ok {
+			m.owners[name] = c.By
+		}
+		v.Files = sortedFiles(v.Files)
+		v.SharedBy, v.SharedAt, v.SourceSHA, v.SourcePath = c.By, c.At, c.SHA, it.Path
+		vs := m.versions[name]
+		if len(vs) > 0 && sameContent(vs[len(vs)-1], v) {
+			continue
+		}
+		v.N = len(vs) + 1
+		m.versions[name] = append(vs, v)
+		for i := range m.agreed[name] { // a new version ends the agreement of the earlier one
+			if a := &m.agreed[name][i]; a.EndedAt == 0 {
+				a.EndedAt, a.EndedWhy = c.At, "version "+strconv.Itoa(v.N)+" was imported from git"
+			}
+		}
+		res.Created = append(res.Created, CreatedVersion{Name: name, N: v.N})
+	}
+	present := map[string]bool{}
+	for _, n := range c.Present {
+		present[n] = true
+	}
+	for name, meta := range m.git.meta {
+		if meta.Source == SourceGit && meta.GoneAt == 0 && !present[name] {
+			meta.GoneAt = c.At
+			m.git.meta[name] = meta
+			res.Gone = append(res.Gone, name)
+		}
+	}
+	sort.Strings(res.Gone)
+	m.git.imported[c.SHA] = true
+	m.git.state = c.State
+	return res, nil
+}
+
+func (m *MemoryStore) CommitImported(sha string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.git.imported[sha], nil
+}
+
+func (m *MemoryStore) SourceState() (SourceState, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.git.state, nil
+}
+
+func (m *MemoryStore) SetSourceState(s SourceState) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.git.state = s
+	return nil
+}
+
+func (m *MemoryStore) PlaybookMeta(name string) (PlaybookMeta, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if meta, ok := m.git.meta[name]; ok {
+		return meta, nil
+	}
+	if _, ok := m.owners[name]; ok {
+		return PlaybookMeta{Name: name}, nil
+	}
+	return PlaybookMeta{}, ErrNotFound
+}
+
+func (m *MemoryStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]PlaybookMeta{}
+	for name := range m.owners {
+		out[name] = PlaybookMeta{Name: name}
+	}
+	for name, meta := range m.git.meta {
+		out[name] = meta
+	}
+	return out, nil
+}
+
+func (m *MemoryStore) SetVersionCard(playbook string, n int, card string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	vs := m.versions[playbook]
+	if n < 1 || n > len(vs) {
+		return ErrNotFound
+	}
+	vs[n-1].SourceCard = card
+	return nil
+}
+
+func (m *MemoryStore) VersionOfCard(card string) (string, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if card == "" {
+		return "", 0, ErrNotFound
+	}
+	for name, vs := range m.versions {
+		for _, v := range vs {
+			if v.SourceCard == card {
+				return name, v.N, nil
+			}
+		}
+	}
+	return "", 0, ErrNotFound
+}
+
+// ── SQL ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+func (s *SQLStore) ImportCommit(c CommitImport) (CommitResult, error) {
+	var res CommitResult
+	tx, err := s.db.Begin()
+	if err != nil {
+		return res, err
+	}
+	defer tx.Rollback()
+	// One import at a time: a webhook and a poll (on this node or another) that meet the same commit are told apart here.
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext('aipb_import'))"); err != nil {
+		return res, err
+	}
+	var one int
+	switch err := tx.QueryRow("SELECT 1 FROM aipb_import WHERE sha = $1", c.SHA).Scan(&one); err {
+	case nil:
+		res.Dup = true
+		return res, nil
+	case sql.ErrNoRows:
+	default:
+		return res, err
+	}
+	for sha, data := range c.Blobs {
+		if _, err := tx.Exec("INSERT INTO aipb_blob (sha256, bytes) VALUES ($1, $2) ON CONFLICT (sha256) DO NOTHING", sha, data); err != nil {
+			return res, err
+		}
+	}
+	for _, it := range c.Items {
+		v := it.Version
+		name := v.Playbook
+		if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_version:"+name); err != nil {
+			return res, err
+		}
+		if _, err := tx.Exec("INSERT INTO aipb_playbook (name, created_by, created_at, source) VALUES ($1, $2, $3, $4) ON CONFLICT (name) DO NOTHING",
+			name, c.By, c.At, SourceGit); err != nil {
+			return res, err
+		}
+		var source string
+		if err := tx.QueryRow("SELECT source FROM aipb_playbook WHERE name = $1", name).Scan(&source); err != nil {
+			return res, err
+		}
+		if source != SourceGit {
+			res.Conflicts = append(res.Conflicts, name)
+			continue
+		}
+		if _, err := tx.Exec("UPDATE aipb_playbook SET category = $2, source_path = $3, gone_at = 0 WHERE name = $1", name, it.Category, it.Path); err != nil {
+			return res, err
+		}
+		var latest int
+		if err := tx.QueryRow("SELECT COALESCE(MAX(n), 0) FROM aipb_version WHERE playbook = $1", name).Scan(&latest); err != nil {
+			return res, err
+		}
+		v.Files = sortedFiles(v.Files)
+		if latest > 0 {
+			last, err := loadVersion(tx, name, latest)
+			if err != nil {
+				return res, err
+			}
+			if sameContent(last, v) {
+				continue
+			}
+		}
+		n := latest + 1
+		if _, err := tx.Exec("INSERT INTO aipb_version (playbook, n, text, text_sha, structure, shared_by, shared_at, source_sha, source_path) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+			name, n, v.Text, v.TextSHA, v.Structure, c.By, c.At, c.SHA, it.Path); err != nil {
+			return res, err
+		}
+		for _, f := range v.Files {
+			if _, err := tx.Exec("INSERT INTO aipb_version_file (playbook, n, key, path, sha256, exec) VALUES ($1, $2, $3, $4, $5, $6)",
+				name, n, f.Key, f.Path, f.SHA256, f.Exec); err != nil {
+				return res, err
+			}
+		}
+		if _, err := tx.Exec("UPDATE aipb_agreement SET ended_at = $1, ended_why = $2 WHERE playbook = $3 AND ended_at = 0",
+			c.At, "version "+strconv.Itoa(n)+" was imported from git", name); err != nil {
+			return res, err
+		}
+		res.Created = append(res.Created, CreatedVersion{Name: name, N: n})
+	}
+	present := map[string]bool{}
+	for _, n := range c.Present {
+		present[n] = true
+	}
+	rows, err := tx.Query("SELECT name FROM aipb_playbook WHERE source = $1 AND gone_at = 0", SourceGit)
+	if err != nil {
+		return res, err
+	}
+	var live []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return res, err
+		}
+		live = append(live, name)
+	}
+	rows.Close()
+	for _, name := range live {
+		if !present[name] {
+			if _, err := tx.Exec("UPDATE aipb_playbook SET gone_at = $2 WHERE name = $1", name, c.At); err != nil {
+				return res, err
+			}
+			res.Gone = append(res.Gone, name)
+		}
+	}
+	sort.Strings(res.Gone)
+	if _, err := tx.Exec("INSERT INTO aipb_import (sha, at, created) VALUES ($1, $2, $3)", c.SHA, c.At, len(res.Created)); err != nil {
+		return res, err
+	}
+	if err := putSourceState(tx, c.State); err != nil {
+		return res, err
+	}
+	return res, tx.Commit()
+}
+
+type execer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+func putSourceState(x execer, st SourceState) error {
+	body, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	_, err = x.Exec("INSERT INTO aipb_source_state (id, body) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET body = EXCLUDED.body", string(body))
+	return err
+}
+
+func (s *SQLStore) CommitImported(sha string) (bool, error) {
+	var one int
+	switch err := s.db.QueryRow("SELECT 1 FROM aipb_import WHERE sha = $1", sha).Scan(&one); err {
+	case nil:
+		return true, nil
+	case sql.ErrNoRows:
+		return false, nil
+	default:
+		return false, err
+	}
+}
+
+func (s *SQLStore) SourceState() (SourceState, error) {
+	var body string
+	switch err := s.db.QueryRow("SELECT body FROM aipb_source_state WHERE id = 1").Scan(&body); err {
+	case nil:
+	case sql.ErrNoRows:
+		return SourceState{}, nil
+	default:
+		return SourceState{}, err
+	}
+	var st SourceState
+	return st, json.Unmarshal([]byte(body), &st)
+}
+
+func (s *SQLStore) SetSourceState(st SourceState) error { return putSourceState(s.db, st) }
+
+func (s *SQLStore) PlaybookMeta(name string) (PlaybookMeta, error) {
+	m := PlaybookMeta{Name: name}
+	err := s.db.QueryRow("SELECT source, category, source_path, gone_at FROM aipb_playbook WHERE name = $1", name).Scan(&m.Source, &m.Category, &m.SourcePath, &m.GoneAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PlaybookMeta{}, ErrNotFound
+	}
+	return m, err
+}
+
+func (s *SQLStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
+	rows, err := s.db.Query("SELECT name, source, category, source_path, gone_at FROM aipb_playbook")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]PlaybookMeta{}
+	for rows.Next() {
+		var m PlaybookMeta
+		if err := rows.Scan(&m.Name, &m.Source, &m.Category, &m.SourcePath, &m.GoneAt); err != nil {
+			return nil, err
+		}
+		out[m.Name] = m
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) SetVersionCard(playbook string, n int, card string) error {
+	res, err := s.db.Exec("UPDATE aipb_version SET source_card = $3 WHERE playbook = $1 AND n = $2", playbook, n, card)
+	if err != nil {
+		return err
+	}
+	if k, err := res.RowsAffected(); err == nil && k == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *SQLStore) VersionOfCard(card string) (string, int, error) {
+	if card == "" {
+		return "", 0, ErrNotFound
+	}
+	var name string
+	var n int
+	err := s.db.QueryRow("SELECT playbook, n FROM aipb_version WHERE source_card = $1", card).Scan(&name, &n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, ErrNotFound
+	}
+	return name, n, err
+}

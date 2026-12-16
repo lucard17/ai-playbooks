@@ -365,6 +365,7 @@ func TestSourceSettingsAreChecked(t *testing.T) {
 		"login":   {"SourceBaseURL": "https://user:pw@example.com"},
 		"repo":    {"SourceRepo": "acme/../etc"},
 		"repo2":   {"SourceRepo": "acme/tools with space"},
+		"repo3":   {"SourceRepo": "acme/./tools"},
 		"ref":     {"SourceRef": "main/../x"},
 		"root":    {"SourceRoot": "../outside"},
 		"rootabs": {"SourceRoot": "ops/./x"},

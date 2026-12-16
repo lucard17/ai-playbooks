@@ -71,6 +71,9 @@ func (p *Plugin) Tick() {
 		p.fireRow(row, now)
 	}
 	p.sweepEvery(now)
+	if p.pollDue() { // the poll of the repository: it waits on the network, so it does not hold the tick
+		p.run(p.pollSource)
+	}
 	locks, err := p.store.QueuedLocks() // a queue that nothing else advances: the lock may have been freed with nobody to tell
 	if err == nil {
 		for _, l := range locks {

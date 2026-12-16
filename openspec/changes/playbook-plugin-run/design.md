@@ -155,6 +155,37 @@ Numbers continue those of `playbook-mattermost`.
     **A name from git belongs to the source, not to the first publisher:** `share` of such a name is refused with "this playbook comes from git" (Decision 10 stays for names that never came from git), and the plugin never writes to the repository.
     A run reads the files of the version it started on from the plugin's own copies, so nothing in a run depends on the repository being reachable.
     When the repository or the token fails, the import is marked failed with the time and the error on the playbooks page, the stored versions keep being served and run, and the next webhook or poll tries again with backoff; a playbook that disappears from the tree is marked "gone from the repository" and gets no new runs, while its runs continue.
+    Built in slice 5, with these readings:
+    - **What a playbook is in a tree.** Two shapes, read the way `share` reads a checkout.
+      A **plan** is a folder that holds `plan.md` with no `${NAME}` in it; its one file is `plan`, as for a playbook that is only a `plan.md`.
+      A **case** is a folder that holds `values.env` with a `# concept: <path from the repository root>` line; it makes the keys `concept`, `values`, `readme` (when the folder has a `README.md`), `include:` (each `# include:` line of the concept), `file:` (the other files of the case folder) and, when the concept is called `plan.md`, `concept-file:` (the files of its folder but `runs/`, `result.md` and the fixed ignore list).
+      A `plan.md` with a placeholder is a concept and is no playbook itself; its cases are.
+      The name is the folder's name, a case's without its `YYYYMMDD-HHMM_` prefix, and must be a playbook name; two folders that make one name make none, and so does a name that a shared playbook holds already (the page lists each as "not taken").
+      The category is the folder that holds that folder, below `SourceRoot` (`ops/rollout/backend` with the root `ops` is in `rollout`; with no root it is in `ops/rollout`; a playbook at the top of the root has no category).
+      A symlink, a file over the share's size, more than 200 files and an include or a concept outside the root refuse that playbook only; a commit brings in at most 64 MB.
+      The files go through the same `buildFiles` and `textOfVersion` as a share, so the limits, the text and the digest are one code; the digest equals the tool's on a checkout (`caseDigestOfTheTool` in the tests is the tool's own answer for the case folder of `testdata/tree`).
+    - **The source interface.** `Head(ref, etag)` is added to `List`, `Get` and `Compare`, because the poll must resolve the ref and the ETag is of that answer; `List` and `Get` take a commit id (the ref is resolved once, so nothing an import reads can move).
+      GitLab gives the commits of one side and not a status, so its `Compare` is two comparisons; a commit the platform no longer knows (404) is `diverged`.
+      A tree the platform reports as cut short (GitHub's `truncated`) fails the import: a part of a tree is not taken for the tree.
+    - **The webhook.** It is the one route open to a caller with no account, only for `POST`, and the answer to a bad signature is the same 401 whatever else is wrong (no source set, no secret set).
+      The body is read up to 1 MiB (413 over it) as bytes; the signature is checked over those bytes; only then is it parsed.
+      It takes a push to `refs/heads/<SourceRef>` and answers 202 at once, the import runs after the answer; other events and refs are answered 200 and ignored; a commit id must be 40 or 64 hex characters before it goes to the platform's address.
+      A push delivered late (the commit is not ahead of the last imported) is held only while the ref still is at that commit; if the ref has moved on, it is ignored, so a redelivery of yesterday's push is no "history rewound".
+      The backoff holds the poll back and not a webhook.
+    - **The poll and the state.** The tick starts the poll when `next_at` has come (every 15 minutes; after a failure the gap doubles at each failure in a row, to 6 hours).
+      The ETag of the ref is kept only once what it stood for was taken, so a failed import is looked at again.
+      The state of the source is one row (last commit, status `ok`, `failed` or `held`, error, times, failures, the problems of the last commit); a commit's row and the state are written in the step that writes its versions.
+    - **Once.** The key is the commit's sha (`aipb_import`), taken inside the step that writes the versions, under a lock that serialises imports across nodes; the plugin's own lock keeps a node from reading a tree twice.
+      A commit that is imported already and is meant again (a ref that came back to it, an administrator's re-import) writes nothing and only moves the baseline; to take the content of an older commit as a new version, make a revert commit.
+      An administrator's re-import (`POST sources/import`, optionally with a commit id) skips the `ahead` check and nothing else.
+    - **Who owns a name from git.** The plugin's own bot, which is only the account the versions are shared by: `share` of the name is refused (409) and the person fallback of `Approvers:` does not apply, so a git playbook must name its approvers; without them its version is imported and no card is ordered (the page says so).
+      A role's autorun and the standing agreement of a git concept ask for a bot that may publish the name, which none does; they are left for a later slice.
+    - **The agreement card.** The plugin's bot posts a line in `RunChannel` (naming the commit and the page) and orders the card in that thread, to the approvers the server's confirmers allow; the card of the version before is closed.
+      A press is read as a press on a go card is: the same check of the edge's record, the card asked for by the plugin's own bot, the first valid press decides; a ❌ is answered on the card and a later commit asks again (there is no way to ask again for the same version).
+      No channel, no approver, or a refusal of the edge leaves the version imported and says why on the page.
+    - **Runs under way.** A run is pinned to its version and the import never moves it.
+      The rule of the agreement that ended is the rule of a share (`agreementOf`): after a new version ends the agreement of version n, the marks of a run on version n are refused with the reason until the owner decides; this slice does not change it (see Open questions).
+    - **Secrets.** `SourceToken` and `SourceHookSecret` are secret plugin settings, read in one place; the token goes in a header, no redirect is followed (a header of GitLab's kind is not stripped by the client when a redirect leaves for another host), an error text or a log line is cleaned of both before it is stored or written, and the page says only whether they are set.
 28. **The list, the buttons and the timeline.** The list "waits for you" shows, per run, the step that waits for the viewer, since when, and what is expected (a card to press, a mark to make, a go); the list "all runs" groups by category and shows state, queue position and age.
     The page of a run adds to what exists a **timeline** that merges the marks with the plugin's own events (requested, go ordered, go pressed by whom, window open, reminder sent, pinged by whom, overdue, stood, adopted, late report accepted or refused).
     **Start** and **Ping** are the only new buttons.
@@ -264,6 +295,9 @@ This is the maintainer's; the design does not assume an answer.
 
 1. **Cancelling a run.** A person's cancel of a run that is `running` is a person's act, hence a card; the design adds no cancel and leaves a run to finish, stop or stand.
    Recommendation: add it as a card in slice 4 once the pilot has used runs for a week.
+2. **A run under way when its version's agreement ends.** `Runs under way SHALL keep their version` and "a run under way finishes on version n" (Decision 27's scenario) cannot both hold with the rule of slice 1: a new version (from `share` or from git) ends the agreement of version n, and every mark of a run on version n is then refused with "the agreement of version n ended".
+   The slice keeps the run on its version and leaves the rule; the choice is whether a run that began on version n may finish on it after n+1 is imported, and then which agreement it rests on.
+   Recommendation: a run keeps resting on the agreement of the version it began on, which stays valid for it (ended for new runs only), and the person who wants it stopped uses the cancel of the question above.
 
 ## Risks
 

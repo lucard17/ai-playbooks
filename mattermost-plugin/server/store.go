@@ -35,6 +35,11 @@ type Version struct {
 	SharedBy  string    `json:"shared_by"`
 	SharedAt  int64     `json:"shared_at"`
 	Files     []FileRef `json:"files"`
+	// SourceSHA and SourcePath say where a version from git was read: the commit and the folder of the playbook in the repository
+	// (empty for a share). SourceCard is the agreement card the plugin ordered for it (empty: none, or a share).
+	SourceSHA  string `json:"source_sha,omitempty"`
+	SourcePath string `json:"source_path,omitempty"`
+	SourceCard string `json:"-"`
 }
 
 // ErrStale is what AddAgreement returns when the version it is for is not the latest one any more.
@@ -202,6 +207,9 @@ type Store interface {
 	QueuedLocks() ([]string, error)
 	// ClockNotice replaces the notice kept on a fired row (what is still to be said of it: recipients that were told are taken out).
 	ClockNotice(id int64, notice string) error
+	// The playbooks of a git source (design.md, Decision 27); gitstore.go.
+	GitStore
+
 	// UnclockedRuns lists the runs of the plugin that should have a clock and have none that has not fired: a run waiting for its go with a
 	// card, a run that runs or stands. The tick looks at them again (runs older than the clocks, or one whose rows could not be made).
 	UnclockedRuns() ([]Run, error)
@@ -240,6 +248,7 @@ type MemoryStore struct {
 	clocks   []Clock
 	nextClk  int64
 	tick     int64
+	git      memGit
 }
 
 // NewMemoryStore returns an empty MemoryStore.
@@ -292,6 +301,9 @@ func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, b
 	owner, ok := m.owners[v.Playbook]
 	if !ok {
 		owner = v.SharedBy
+	}
+	if m.git.meta[v.Playbook].Source == SourceGit {
+		return 0, false, ErrFromGit
 	}
 	if !may(owner) {
 		return 0, false, ErrForbidden

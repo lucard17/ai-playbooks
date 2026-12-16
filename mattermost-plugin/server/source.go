@@ -101,13 +101,13 @@ func (p *Plugin) sourceSettings() (c sourceConfig, configured bool, err error) {
 	if u, perr := url.Parse(c.BaseURL); perr != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
 		return c, true, errors.New("the plugin setting SourceBaseURL is not an http(s) address without a login in it")
 	}
-	if c.Repo = strings.Trim(strings.TrimSpace(s.SourceRepo), "/"); !repoRe.MatchString(c.Repo) || strings.Contains(c.Repo, "..") {
+	if c.Repo = strings.Trim(strings.TrimSpace(s.SourceRepo), "/"); !repoRe.MatchString(c.Repo) || hasDotSegment(c.Repo) {
 		return c, true, errors.New("the plugin setting SourceRepo is not a repository path such as owner/name")
 	}
 	if c.Ref = strings.TrimSpace(s.SourceRef); c.Ref == "" {
 		c.Ref = "main"
 	}
-	if !refRe.MatchString(c.Ref) || strings.Contains(c.Ref, "..") || strings.HasPrefix(c.Ref, "/") {
+	if !refRe.MatchString(c.Ref) || hasDotSegment(c.Ref) || strings.Contains(c.Ref, "..") || strings.HasPrefix(c.Ref, "/") || strings.HasSuffix(c.Ref, "/") {
 		return c, true, errors.New("the plugin setting SourceRef is not a branch name")
 	}
 	root := strings.Trim(strings.TrimSpace(s.SourceRoot), "/")
@@ -119,6 +119,16 @@ func (p *Plugin) sourceSettings() (c sourceConfig, configured bool, err error) {
 		return c, true, errors.New("the plugin setting SourceToken is empty: the repository is read with a read token")
 	}
 	return c, true, nil
+}
+
+// hasDotSegment says whether a path has a segment that is `.` or `..`, which an address would be read through.
+func hasDotSegment(p string) bool {
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "." || seg == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 // scrub takes a secret out of a text that is going to be stored, logged or shown.

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mattermost/mattermost/server/public/plugin"
@@ -37,6 +38,17 @@ type Plugin struct {
 	clock    func() time.Time
 	schedule func(p *Plugin) (closer, error)
 	ticker   closer
+
+	// the source of playbooks in git (design.md, Decision 27): src is the one a test puts in place of the platform's (nil: made from the
+	// settings); importMu lets one import run at a time; spawn runs what must not hold a request or the tick (nil: a goroutine);
+	// polling keeps one poll from starting over another.
+	src      Source
+	importMu sync.Mutex
+	spawn    func(func())
+	polling  atomic.Bool
+
+	// the presses on an agreement card that were refused and answered already (a card's list is read again at each press)
+	pressSaid sync.Map
 
 	// the last look for runs that have no clocks (see sweepEvery)
 	sweepMu sync.Mutex
@@ -104,7 +116,9 @@ func userID(r *http.Request) string {
 
 // ServeHTTP answers the requests that Mattermost forwards under /plugins/ai-playbooks/.
 func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Request) {
-	if userID(r) == "" {
+	// The one door that is open to a caller the server has not authenticated: the platform's webhook, which proves itself by its signature
+	// (design.md, Decision 27). It has no account, so it can do nothing an account may only do.
+	if userID(r) == "" && !(r.Method == http.MethodPost && r.URL.Path == hookRoute) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not authenticated"})
 		return
 	}

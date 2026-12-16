@@ -49,8 +49,8 @@ type queryer interface {
 
 func loadVersion(q queryer, playbook string, n int) (Version, error) {
 	v := Version{Playbook: playbook}
-	err := q.QueryRow("SELECT n, text, text_sha, structure, shared_by, shared_at FROM aipb_version WHERE playbook = $1 AND n = $2",
-		playbook, n).Scan(&v.N, &v.Text, &v.TextSHA, &v.Structure, &v.SharedBy, &v.SharedAt)
+	err := q.QueryRow("SELECT n, text, text_sha, structure, shared_by, shared_at, source_sha, source_path, source_card FROM aipb_version WHERE playbook = $1 AND n = $2",
+		playbook, n).Scan(&v.N, &v.Text, &v.TextSHA, &v.Structure, &v.SharedBy, &v.SharedAt, &v.SourceSHA, &v.SourcePath, &v.SourceCard)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Version{}, ErrNotFound
 	}
@@ -96,9 +96,12 @@ func (s *SQLStore) AddVersion(v Version, may func(owner string) bool) (int, bool
 		v.Playbook, v.SharedBy, time.Now().Unix()); err != nil {
 		return 0, false, err
 	}
-	var owner string
-	if err := tx.QueryRow("SELECT created_by FROM aipb_playbook WHERE name = $1", v.Playbook).Scan(&owner); err != nil {
+	var owner, source string
+	if err := tx.QueryRow("SELECT created_by, source FROM aipb_playbook WHERE name = $1", v.Playbook).Scan(&owner, &source); err != nil {
 		return 0, false, err
+	}
+	if source == SourceGit {
+		return 0, false, ErrFromGit
 	}
 	if !may(owner) {
 		return 0, false, ErrForbidden // the deferred Rollback also undoes a claim made just now

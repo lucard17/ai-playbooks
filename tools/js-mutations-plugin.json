@@ -628,5 +628,35 @@
   "old": "if (!at.has(name)) {",
   "new": "if (!(name in at)) {",
   "why": "a group named like a property of an object is taken for one that exists"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "s.can_reimport && s.status === \"held\" && o && o.onReimport ?",
+  "new": "s.status === \"held\" && o && o.onReimport ?",
+  "why": "the re-import button is shown to a person who is not an administrator"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "s.can_reimport && s.status === \"held\" && o && o.onReimport ?",
+  "new": "s.can_reimport && o && o.onReimport ?",
+  "why": "the re-import button is shown for an import that is not held"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!s || typeof s !== \"object\" || (!s.configured && !s.config_error)) return null;",
+  "new": "if (!s || typeof s !== \"object\") return null;",
+  "why": "the page shows an import box when no source is set"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return Array.from(by.keys()).sort().map(",
+  "new": "return Array.from(by.keys()).map(",
+  "why": "the groups of the list are not in the order of their names"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "s.config_error ? h(\"div\", {style: S.warn}, str(s.config_error)) : null,",
+  "new": "null,",
+  "why": "a wrong source setting is not on the page"
  }
 ]

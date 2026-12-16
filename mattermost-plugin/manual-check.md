@@ -112,3 +112,17 @@ Set the settings `RemindEvery` to `2m`, `GoWithin` to `20m`, `ReadyWait` to `1m`
    Do the same with the press of a person after the card: does ai-most count that record as a person's post, so that its count begins again (the plugin assumes it does, `design.md` Decision 23)?
    Write both answers into Decision 23 and tick task 3.4; if a card counts, the card of a decision is to be sent with its link by direct message as well (Decision 23, last paragraph before the quiet hours).
 9. Run the example `docs/examples/backend-rollout` with the roles it names (`rollout-bot`, `rollout-curator`) and the approvers of your server on a day at a time a few minutes ahead; write down what differs from `clock_example_test.go`.
+
+## Slice 5 — playbooks from git (only a live server and a live repository show these)
+
+The Go tests read two fake platforms and the recorded answers of the real ones (`testdata/github`, `testdata/gitlab`); what follows needs a real repository, its webhook and a real ai-most.
+Make a repository with `ops/rollout/backend/plan.md` (a plan with `Approvers:` naming you), set `SourceKind`, `SourceRepo`, `SourceToken` (a read token of that repository only), `SourceHookSecret`, `SourceRoot` to `ops`, and `RunChannel`; add the webhook (a push event, content type JSON, the same secret) for `<server>/plugins/ai-playbooks/api/v1/hooks/git`.
+1. Press "Redeliver" of the webhook's ping or first push in the platform: expect `ping` answered 200, and the first push 202 and, within seconds, the playbook `backend` at version 1 on the page, in the group `rollout`, and the plugin's bot's card for version 1 in the channel of the runs, addressed to you.
+   Press ✅: the page says agreed. Redeliver the same push: expect no new version and no new card.
+2. Merge a change to `plan.md`: version 2, the agreement of version 1 ended, a new card, the old card closed. A run that was under way stays on version 1.
+3. Put a wrong secret into the platform's webhook settings and push: expect the platform to show 401 for the delivery and nothing on the page. Put it back.
+4. Force-push the branch back one commit: expect the page to say "history rewound" and no version to change; as a system administrator call `POST /plugins/ai-playbooks/api/v1/sources/import` (with your session) and expect the status to return to ok.
+5. Revoke the token and wait for the poll (15 minutes): expect the page to show the import failed with the time and the platform's 401 and no token anywhere, the stored playbooks still readable, and a longer wait before each next look; put a good token back and expect the next look to recover.
+6. Delete the playbook's folder in a merge: expect "gone from the repository" on the page and in the list, a refused Start, and a run under way still marked.
+7. `aipb playbook share backend` on a machine: expect it to be refused with "this playbook comes from git".
+8. Ask the platform for the webhook's recent deliveries and check that no delivery body or header the plugin answered carries the token or the secret.

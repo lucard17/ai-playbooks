@@ -24,7 +24,7 @@ func openPG(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, tb := range []string{"aipb_clock", "aipb_tick", "aipb_run_event", "aipb_run", "aipb_agreement", "aipb_standing", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
+	for _, tb := range []string{"aipb_import", "aipb_source_state", "aipb_clock", "aipb_tick", "aipb_run_event", "aipb_run", "aipb_agreement", "aipb_standing", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
 		if _, err := db.Exec("DROP TABLE IF EXISTS " + tb + " CASCADE"); err != nil {
 			t.Fatal(err)
 		}
@@ -453,5 +453,116 @@ func TestSQLStoreAMarkAndAMirrorBatchDoNotInterleave(t *testing.T) {
 	}
 	if mirrored > 2 {
 		t.Fatalf("%d mirrored lines: %+v", mirrored, all)
+	}
+}
+
+// Slice 5: the commits of a source, on a real PostgreSQL.
+func TestSQLStoreImportKeepsTheContractOfTheMemoryStore(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	importContract(t, NewSQLStore(db))
+}
+
+func TestSQLStoreImportOfOneCommitAtTheSameMomentWritesOnce(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	fresh := 0
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := s.ImportCommit(oneItemCommit(sh(1), "roll"))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !res.Dup {
+				fresh++
+			}
+		}()
+	}
+	wg.Wait()
+	if vs, _ := s.Versions("backend"); fresh != 1 || len(vs) != 1 {
+		t.Fatalf("%d imports went through, %d versions", fresh, len(vs))
+	}
+	var n int
+	_ = db.QueryRow("SELECT COUNT(*) FROM aipb_import").Scan(&n)
+	if n != 1 {
+		t.Fatalf("%d rows for one commit", n)
+	}
+}
+
+// A failure in the middle of a commit leaves nothing of it: not a version, not the commit's row, not the state.
+func TestSQLStoreImportIsAllOrNothing(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	c := oneItemCommit(sh(1), "roll")
+	second := c.Items[0]
+	second.Version.Playbook = "second"
+	second.Version.Files = []FileRef{{Key: planKey, Path: "plan.md", SHA256: "no-such-copy"}} // its file reference breaks the foreign key
+	c.Items = append(c.Items, second)
+	c.Present = []string{"backend", "second"}
+	if _, err := s.ImportCommit(c); err == nil {
+		t.Fatal("a version of a copy that is not stored cannot be written")
+	}
+	if names, _ := s.Playbooks(); len(names) != 0 {
+		t.Fatalf("nothing of the commit: %v", names)
+	}
+	if metas, _ := s.PlaybookMetas(); len(metas) != 0 {
+		t.Fatalf("not even the claim of a name: %v", metas)
+	}
+	if done, _ := s.CommitImported(sh(1)); done {
+		t.Fatal("the commit is not recorded as imported")
+	}
+	if st, _ := s.SourceState(); st.LastSHA != "" {
+		t.Fatalf("%+v", st)
+	}
+}
+
+// Rows of an older version of the plugin read as a share: no source, no category, not gone.
+func TestSQLStoreImportOlderRowsReadAsShared(t *testing.T) {
+	db := openPG(t)
+	for _, m := range Migrations[:8] {
+		if _, err := db.Exec(m.SQL); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec("CREATE TABLE aipb_migration (version INTEGER PRIMARY KEY, applied_at BIGINT NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range Migrations[:8] {
+		_, _ = db.Exec("INSERT INTO aipb_migration VALUES ($1, 1)", m.Version)
+	}
+	if _, err := db.Exec("INSERT INTO aipb_playbook (name, created_by, created_at) VALUES ('old', 'u', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO aipb_version (playbook, n, text, text_sha, shared_by, shared_at) VALUES ('old', 1, 't', 'x', 'u', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	m, err := s.PlaybookMeta("old")
+	if err != nil || m.Source != "" || m.Category != "" || m.GoneAt != 0 {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if v, _ := s.Version("old", 1); v.SourceSHA != "" || v.SourcePath != "" || v.SourceCard != "" {
+		t.Fatalf("%+v", v)
+	}
+	if st, err := s.SourceState(); err != nil || st.Status != "" {
+		t.Fatalf("%+v %v", st, err)
 	}
 }
