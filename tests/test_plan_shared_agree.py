@@ -14,6 +14,8 @@ from test_plan import PlanWorld, pb
 from test_plan_blocks_run import CONCEPT, README, VALUES
 
 SCRIPT = "#!/bin/sh\necho move\n"
+HEALTH = "GET /plugins/ai-playbooks/api/v1/health"
+SITE = "https://chat.example.test"
 AGREEMENT = "GET /plugins/ai-playbooks/api/v1/playbooks/app-to-b/agreement"
 AGREE = "POST /plugins/ai-playbooks/api/v1/playbooks/app-to-b/versions/1/agreement"
 RECORD = "rec00000000000000000000001"
@@ -52,7 +54,7 @@ class Shared(PlanWorld):
         return body, digest, line
 
     def routes(self, state, agree=None, **extra):
-        r = {AGREEMENT: {"stdout": json.dumps(state)}}
+        r = {AGREEMENT: {"stdout": json.dumps(state)}, HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": SITE})}}
         if agree is not None:
             r[AGREE] = agree
         return dict(api={"routes": r}, **extra)

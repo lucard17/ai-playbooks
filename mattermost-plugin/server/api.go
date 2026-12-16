@@ -43,7 +43,7 @@ type publishRequest struct {
 func (p *Plugin) routes() *http.ServeMux {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "site_url": p.siteURL()}) // site_url: where the tool takes the base of its links (empty when the server has none)
 	})
 	m.HandleFunc("GET /api/v1/playbooks", p.list)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/versions", p.publish)

@@ -1433,11 +1433,11 @@ func TestClockADirectMessageIsNotSentTwiceToTheSameRecipientOnARetry(t *testing.
 	c.shareTwo("", "", "")
 	n := Notice{Way: "dm", To: []string{"alice", "carol"}, Msg: "hello"}
 	c.srv.failPost = func(p *model.Post) bool { return p.ChannelId == "dm-pbot-carol" }
-	if err := c.p.tellAll(&n, 0); err == nil {
+	if err := c.p.tellAll(Run{ID: "run-1"}, &n, 0); err == nil {
 		t.Fatal("carol's message fails")
 	}
 	c.srv.failPost = nil
-	if err := c.p.tellAll(&n, 0); err != nil {
+	if err := c.p.tellAll(Run{ID: "run-1"}, &n, 0); err != nil {
 		t.Fatal(err)
 	}
 	if c.dms("alice", "hello") != 1 || c.dms("carol", "hello") != 1 {

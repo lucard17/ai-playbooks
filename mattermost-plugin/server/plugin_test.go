@@ -24,6 +24,7 @@ type fakeServer struct {
 	posts    map[string]*model.Post
 	users    map[string]string // id -> login
 	settings map[string]any
+	siteURL  string          // the server's SiteURL setting ("": not set)
 	failing  map[string]bool // logins whose lookup fails the way a busy server's does (a 500, not "no such user")
 	seq      int
 	sent     []*model.Post                                                 // the posts the plugin made, in order
@@ -97,6 +98,9 @@ func (f fakeAPI) GetUser(id string) (*model.User, *model.AppError) {
 func (f fakeAPI) GetConfig() *model.Config {
 	c := &model.Config{}
 	c.SqlSettings.DriverName = f.driver
+	if f.srv != nil && f.srv.siteURL != "" {
+		c.ServiceSettings.SiteURL = &f.srv.siteURL
+	}
 	return c
 }
 

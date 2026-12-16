@@ -463,5 +463,5 @@ func pingMessage(who, login, step, what, run string) string {
 	if strings.TrimSpace(who) != "" {
 		head = mentions(performerNames(who)) + " — "
 	}
-	return fmt.Sprintf("%s@%s asks for step %s «%s» of run %s. %s", head, login, step, what, run, runPage(run))
+	return fmt.Sprintf("%s@%s asks for step %s «%s» of run %s.", head, login, step, what, run) // the post carries the run's link (links.go)
 }

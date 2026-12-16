@@ -51,7 +51,7 @@ import re
 import sys
 from typing import List, Optional, Set, Tuple
 
-from . import bridge, config, plan_format, plan_guard, plan_runs, plan_store, procs, session, state
+from . import bridge, config, plan_format, plan_guard, plan_links, plan_runs, plan_store, procs, session, state
 from .lang import say as tr
 
 TEMPLATE = """# Plan: <title>
@@ -370,6 +370,9 @@ def show(name: str, full: bool = False) -> int:
         for k in plan_source.keys(src):
             print("%-8s %s  sha256 %s" % (k, src[k], shas[k] or "MISSING"))
     print("playbook %s — %s" % (name, plan["title"]))
+    link = plan_links.about(config.load(), name)
+    if link:
+        print("link: " + link)
     print("Goal: " + plan["goal"])
     if plan.get("channel"):
         print("Channel: " + (bridge.channel_name(plan["channel"]) or plan["channel"]))
@@ -585,6 +588,9 @@ def _start(cfg: dict, name: str, n: str) -> int:
         print("do:\n  " + s["do"].replace("\n", "\n  "))
     print("aipb playbook: step %s «%s» started. Do exactly this step, without asking; done when: %s. Then: aipb playbook done "
           "%s %s --proof \"…\"" % (s["num"], s["what"], s["done"], name, s["num"]))
+    link = plan_links.about(cfg, name)
+    if link:
+        print("link: " + link)
     return 0
 
 
@@ -657,7 +663,7 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
             # give the go burns it, so a fresh card for the approvers goes up (as for a person's step) before the step is refused
             if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:
                 wrong += 1
-                bridge.post(cfg, tr(cfg, "ask.wrong_press_post", name, s["num"], by, ", ".join(cand), ", ".join(cand)), thread=root)
+                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], by, ", ".join(cand), ", ".join(cand))), thread=root)
                 continue
             print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
             return False
@@ -1461,7 +1467,7 @@ def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
                          "run": lambda: tr(cfg, "go.rb_run", plan_cards.name({"num": s["if_not"].get("run")}))}.get(
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
     posts = _steps_posts(cfg, name, [s])  # the whole text of the step is in the thread, as written
-    spec = plan_cards.fit(spec, cfg)  # one step's own card: its words go on as further lines, uncut
+    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))  # one step's own card: its words go on as further lines, uncut
     problems = plan_cards.lint(plan, spec, steps=[s])  # the words of the card; the title's tail is the protocol's (`_act_card`)
     return posts, _act_card(name, s, spec, "go"), problems
 
@@ -1477,7 +1483,7 @@ def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
             "keeps": tr(cfg, "step.keeps"),
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
     posts = _steps_posts(cfg, name, [s])
-    spec = plan_cards.fit(spec, cfg)
+    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))
     problems = plan_cards.lint(plan, spec, steps=[s])
     return posts, _act_card(name, s, spec, "decide" if cond else "done"), problems
 
@@ -1604,7 +1610,7 @@ def ask(cfg: dict, name: str) -> int:
             if root:
                 who_pressed = tr(cfg, "ask.pressed_by_other", by, ", ".join(cand)) if by and by != UNKNOWN else \
                     tr(cfg, "ask.pressed_unknown", ", ".join(cand))
-                bridge.post(cfg, tr(cfg, "ask.pressed_no", name, who_pressed, name), thread=root)
+                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.pressed_no", name, who_pressed, name)), thread=root)
             return _fail("not agreed (%s)" % err)
         return _fail("not agreed (declined%s)" % ((" by " + by) if by else ""))
     if p.returncode != 0:
@@ -1612,7 +1618,7 @@ def ask(cfg: dict, name: str) -> int:
     who, err = agreer(cfg, view, by or "", "chat")
     if err:
         if root:  # the thread is told, so nobody waits for an agreement that did not happen
-            bridge.post(cfg, tr(cfg, "ask.pressed_err", name, by or tr(cfg, "ask.someone"), err), thread=root)
+            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.pressed_err", name, by or tr(cfg, "ask.someone"), err)), thread=root)
         return _fail(err)
     if plan_store.digest(name, plan_store.read(name)[0] or "") != sha:  # the agreement's own digest (a case: its files)
         return _fail("the plan changed while the person was asked — not agreed; ask again")
@@ -1681,7 +1687,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
             if (p is not None and p.returncode in (0, 1) and by and by.lower() != s["who"].lower()
                     and wrong < WRONG_PRESSES and deadline - state.now() > 5):
                 wrong += 1
-                bridge.post(cfg, tr(cfg, "ask.wrong_press_post", name, s["num"], by, s["who"], s["who"]), thread=root)
+                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], by, s["who"], s["who"])), thread=root)
                 continue
             break
     finally:

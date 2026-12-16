@@ -2293,8 +2293,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "return done(&Notice{Way: \"say\", Msg: fmt.Sprintf(\"%s — the go card of run %s of %s still waits for a press: %s\", mentions(e.approvers)",
-  "new": "return done(&Notice{Way: \"say\", Msg: fmt.Sprintf(\"%s — the go card of run %s of %s still waits for a press: %s\", \"\"",
+  "old": "still waits for a press.\", mentions(e.approvers)",
+  "new": "still waits for a press.\", \"\"",
   "why": "the reminder mentions nobody"
  },
  {
@@ -2748,6 +2748,174 @@
   "old": "(!found || u < best)",
   "new": "(!found || u > best)",
   "why": "an ambiguous local time is its later moment"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if !ok || rest == \"\" || rest[0] == '/' {",
+  "new": "if !ok || rest == \"\" {",
+  "why": "a site with no host is taken for a base of links"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if !siteChar(rest[i]) {",
+  "new": "if false {",
+  "why": "a site with a query, a fragment or a space is taken for a base of links"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "return strings.TrimRight(site, \"/\")",
+  "new": "return site",
+  "why": "the trailing slash of the site makes a double slash in the link"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if s == \"\" || s == \".\" || s == \"..\" {",
+  "new": "if s == \"\" {",
+  "why": "a name of two dots climbs out of the page path"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_' || c == '~' {",
+  "new": "if true {",
+  "why": "a name or an id is put into the link unescaped"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "base, part := siteBase(site), pagePart(name)\n\tif base == \"\" || part == \"\" {",
+  "new": "base, part := siteBase(site), pagePart(name)\n\tif part == \"\" {",
+  "why": "a playbook link with no known site is a relative one"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "base, part := siteBase(site), pagePart(id)\n\tif base == \"\" || part == \"\" {",
+  "new": "base, part := siteBase(site), pagePart(id)\n\tif part == \"\" {",
+  "why": "a run link with no known site is a relative one"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "if l != \"\" && !strings.Contains(msg, l) {",
+  "new": "if l != \"\" {",
+  "why": "a link is put twice into a text that has it"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "return strings.TrimRight(msg, \" \\n\") + \"\\n\" + strings.Join(have, \" \")",
+  "new": "return strings.TrimRight(msg, \" \\n\") + \" \" + strings.Join(have, \" \")",
+  "why": "the link is not on a line of its own"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "return siteBase(*cfg.ServiceSettings.SiteURL)",
+  "new": "return *cfg.ServiceSettings.SiteURL",
+  "why": "the site setting is used as it stands"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\"site_url\": p.siteURL()",
+  "new": "\"site_url\": \"\"",
+  "why": "the health route tells the tool no site"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "clip(why, 300-len(tail)-1) + \" \" + tail",
+  "new": "clip(why, 300) + \" \" + tail",
+  "why": "a card's text is cut with no room kept for the link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\"why\": whyWithLink(why, link),",
+  "new": "\"why\": clip(why, 300),",
+  "why": "the stand card has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\"rollback\": \"A stopped run does not start again; ask for a new one.\", \"commands\": []string{line}}",
+  "new": "\"rollback\": \"A stopped run does not start again; ask for a new one.\", \"commands\": []string{line + \" \" + link}}",
+  "why": "the link goes into the command block of the stand card"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "Message: p.withRun(run, msg)}",
+  "new": "Message: msg}",
+  "why": "a post of a clock has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "p.dm(id, p.withRun(run, n.Msg))",
+  "new": "p.dm(id, n.Msg)",
+  "why": "a direct message of a clock has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "p.withRun(run, fmt.Sprintf(\"%s\\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)\", msg, run.ID, maxAgentPosts))",
+  "new": "fmt.Sprintf(\"%s\\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)\", msg, run.ID, maxAgentPosts)",
+  "why": "the message that takes the place of a post over the budget has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "p.dm(run.StartedBy, p.withRun(run, fmt.Sprintf(\"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.\", run.ID, run.Playbook)))",
+  "new": "p.dm(run.StartedBy, fmt.Sprintf(\"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.\", run.ID, run.Playbook))",
+  "why": "the direct message of a stand nobody can press has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "why = whyWithLink(why, link, \"Read what it does first:\")",
+  "new": "why = clip(why, 300)",
+  "why": "the go card has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\"commands\": []string{line},\n\t}",
+  "new": "\"commands\": []string{line + \" \" + link},\n\t}",
+  "why": "the link goes into the command block of the go card"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tmsg = p.withRun(run, msg, extra...)\n",
+  "new": "",
+  "why": "a post of the bot into a run's thread has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "func (p *Plugin) tell(run Run, userID, msg string) {\n\tmsg = p.withRun(run, msg)\n",
+  "new": "func (p *Plugin) tell(run Run, userID, msg string) {\n",
+  "why": "a direct message of the bot about a run has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "vi.waitsFor(run.Playbook)), p.playbookLink(run.Playbook))",
+  "new": "vi.waitsFor(run.Playbook)))",
+  "why": "the post of a run that waits for agreement does not link the playbook to agree to"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "Message: p.withRun(run, fmt.Sprintf(",
+  "new": "Message: p.withRun(Run{}, fmt.Sprintf(",
+  "why": "the first post of a run's thread has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "strings.IndexByte(\"-._~:/%\", c) >= 0",
+  "new": "true",
+  "why": "a site with a user name or a mark a card clears out is a base of links"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "\tif len(link) > maxLink {",
+  "new": "\tif false {",
+  "why": "a link too long for a card is kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tif n < 0 {\n\t\tn = 0\n\t}\n",
+  "new": "",
+  "why": "a negative limit of a cut panics"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if 300-len(tail)-1 < 20 {",
+  "new": "if 300-len(tail)-1 < 0 {",
+  "why": "a link that leaves no room for the words is put in and the text is cut to nothing"
  },
  {
   "file": "mattermost-plugin/server/waits.go",
@@ -3348,5 +3516,11 @@
   "old": "its marks are refused until the owner decides",
   "new": "a run under way is not touched",
   "why": "the card says nothing true about the runs under way"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "what, run) // the post carries the run's link (links.go)",
+  "new": "what, run) + \" \" + runPage(run)",
+  "why": "a ping names the relative page of the run beside the link the post carries"
  }
 ]
