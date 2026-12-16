@@ -1,5 +1,5 @@
 """The playbook as a readable markdown post before the agreement card, and the permanent link to the plan file at a commit
-(change md-card, Decision 32): the person agrees to what they read, with no plugin needed."""
+(Decision 32): the person agrees to what they read, with no plugin needed."""
 
 import json
 import os
