@@ -280,6 +280,12 @@ func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	counts := map[string]int{} // how many runs each playbook has, for the sort "most runs"
+	if all, err := p.store.Runs("", 0); err == nil {
+		for _, r := range all {
+			counts[r.Playbook]++
+		}
+	}
 	out := []map[string]any{}
 	for _, name := range names {
 		vs, err := p.store.Versions(name)
@@ -287,7 +293,10 @@ func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		last := vs[len(vs)-1]
-		item := map[string]any{"name": name, "version": last.N, "shared_by": last.SharedBy, "shared_at": last.SharedAt, "page": page(name)}
+		item := map[string]any{"name": name, "version": last.N, "shared_by": last.SharedBy, "shared_at": last.SharedAt, "page": page(name), "runs": counts[name]}
+		if plan, _ := ParsePlan(last.Text); plan != nil { // what a search looks in: the title and the goal of the plan
+			item["title"], item["goal"] = plan.Title, plan.Goal
+		}
 		if m := metas[name]; m.Source == SourceGit {
 			item["source"], item["category"], item["source_sha"] = SourceGit, m.Category, last.SourceSHA
 			if m.GoneAt != 0 {

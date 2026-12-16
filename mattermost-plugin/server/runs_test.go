@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -747,5 +748,107 @@ func TestTheListOfRunsHoldsAtMostMaxRunList(t *testing.T) {
 		if len(got) != maxRunList {
 			t.Fatalf("%s: %d runs", path, len(got))
 		}
+	}
+}
+
+// The list pages: ?limit and ?offset slice it, ?status and ?playbook filter it, X-Total-Count says how many match, the runs that stand come first,
+// then the active ones, then the finished ones. A call with none of these is the list it always was.
+func TestRunListPagesAndFilters(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.shareRunPlan("other", "alice")
+	e.agree("delivery", 1)
+	sha := e.digest("delivery", 1)
+	done := []map[string]any{ev(0, "start", "1", "sha", sha), ev(1, "done", "1", "sha", sha, "proof", "ok"), ev(2, "start", "2", "sha", sha), ev(3, "done", "2", "sha", sha, "proof", "ok")}
+	for i := 0; i < 7; i++ {
+		pb, id := "delivery", fmt.Sprintf("run-act%02d", i)
+		if i%2 == 1 {
+			pb = "other"
+		}
+		e.send(pb, id, "alice", 1, ev(0, "notified", ""))
+		e.p.store.(*MemoryStore).runs[id].StartedAt = int64(1000 + i)
+	}
+	for i := 0; i < 3; i++ {
+		id := fmt.Sprintf("run-fin%02d", i)
+		e.send("delivery", id, "alice", 1, done...)
+		e.p.store.(*MemoryStore).runs[id].StartedAt = int64(5000 + i) // newer than the active ones
+	}
+	ids := func(path string) ([]string, string) {
+		w := e.do("GET", path, "bob", nil)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		var rows []map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, r := range rows {
+			out = append(out, r["id"].(string))
+		}
+		return out, w.Header().Get("X-Total-Count")
+	}
+	all, total := ids("/api/v1/runs")
+	if len(all) != 10 || total != "" {
+		t.Fatalf("the plain list: %d runs, total %q", len(all), total)
+	}
+	page, total := ids("/api/v1/runs?limit=4&offset=0")
+	if total != "10" || len(page) != 4 || page[0] != "run-act06" {
+		t.Fatalf("first page %v total %q: the active runs come first, the newest of them at the top", page, total)
+	}
+	page, _ = ids("/api/v1/runs?limit=4&offset=4")
+	if len(page) != 4 || page[3] != "run-fin02" && page[3] != "run-fin01" && page[3] != "run-fin00" {
+		t.Fatalf("second page %v", page)
+	}
+	page, _ = ids("/api/v1/runs?limit=4&offset=8")
+	if len(page) != 2 || page[0] != "run-fin01" {
+		t.Fatalf("last page %v: finished runs after the active ones, newest first", page)
+	}
+	if page, _ = ids("/api/v1/runs?limit=4&offset=40"); len(page) != 0 {
+		t.Fatalf("past the end: %v", page)
+	}
+	fin, total := ids("/api/v1/runs?limit=20&status=finished")
+	if len(fin) != 3 || total != "3" {
+		t.Fatalf("finished: %v %q", fin, total)
+	}
+	act, total := ids("/api/v1/runs?limit=20&status=active")
+	if len(act) != 7 || total != "7" {
+		t.Fatalf("active: %v %q", act, total)
+	}
+	mine, total := ids("/api/v1/runs?limit=20&playbook=other")
+	if len(mine) != 3 || total != "3" {
+		t.Fatalf("one playbook: %v %q", mine, total)
+	}
+	if mine, total = ids("/api/v1/runs?limit=20&playbook=other&status=finished"); len(mine) != 0 || total != "0" {
+		t.Fatalf("both: %v %q", mine, total)
+	}
+	for _, bad := range []string{"limit=0", "limit=101", "limit=x", "offset=-1", "limit=5&offset=x", "limit=5&status=any", "limit=5&playbook=Bad_Name"} {
+		if w := e.do("GET", "/api/v1/runs?"+bad, "bob", nil); w.Code != 400 {
+			t.Fatalf("%s: %d", bad, w.Code)
+		}
+	}
+	// the page of one playbook pages the same way
+	if page, total = ids("/api/v1/playbooks/delivery/runs?limit=3"); len(page) != 3 || total != "7" {
+		t.Fatalf("a playbook's page: %v %q", page, total)
+	}
+}
+
+// The list of playbooks carries what a search and a sort need: the title, the goal and how many runs each has.
+func TestPlaybookListHasTitleGoalAndRunCount(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.shareRunPlan("other", "alice")
+	e.send("delivery", "run-aaaa1", "alice", 1, ev(0, "notified", ""))
+	e.send("delivery", "run-aaaa2", "alice", 1, ev(0, "notified", ""))
+	var rows []map[string]any
+	if err := json.Unmarshal(e.do("GET", "/api/v1/playbooks", "bob", nil).Body.Bytes(), &rows); err != nil || len(rows) != 2 {
+		t.Fatalf("%v %d", err, len(rows))
+	}
+	by := map[string]map[string]any{}
+	for _, r := range rows {
+		by[r["name"].(string)] = r
+	}
+	if by["delivery"]["title"] != "t" || by["delivery"]["goal"] != "g" || by["delivery"]["runs"] != float64(2) || by["other"]["runs"] != float64(0) {
+		t.Fatalf("%v", by)
 	}
 }
