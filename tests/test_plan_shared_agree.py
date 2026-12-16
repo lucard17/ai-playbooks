@@ -150,7 +150,7 @@ class Ask(Shared):
 
     def test_the_press_window_is_the_card_timeout_a_day_by_default_as_for_a_local_card(self):
         state, _, _ = self.server()
-        for conf, want in (({}, "86400"), ({"ask_timeout": 120}, "120"), ({"ask_timeout": 120, "card_timeout": 600}, "600")):
+        for conf, want in (({}, "7200"), ({"ask_timeout": 120}, "120"), ({"ask_timeout": 120, "card_timeout": 600}, "600")):
             self.config({"playbook": conf}, user=True)
             self.aimost(rc=1, **self.routes(state, confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice"})))
             pb("ask", "app-to-b")
@@ -173,7 +173,7 @@ class Ask(Shared):
             (key, card), = seen.items()
             self.assertEqual(plan_cards.base(key), "agree")
             self.assertEqual((card["to"], card["sha"]), (["alice"], plan.load("app-to-b")[2]))
-            self.assertAlmostEqual(card["until"] - card["asked"], 86400, delta=1)
+            self.assertAlmostEqual(card["until"] - card["asked"], 7200, delta=1)
             self.assertEqual(plan_cards.cards("app-to-b"), {})  # closed whatever the press said
         with mock.patch.object(bridge, "confirm_card", side_effect=RuntimeError("boom")):
             with self.assertRaises(RuntimeError):

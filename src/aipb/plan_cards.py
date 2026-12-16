@@ -40,11 +40,37 @@ def remind_after(cfg: dict) -> float:
     return float((cfg.get("playbook") or {}).get("remind_after") or HOUR)
 
 
+WEEK = 7 * DAY  # the longest life ai-most gives a card (`aimost confirm --help`)
+
+
+def clamp_life(seconds: float) -> int:
+    """A card's life in whole seconds: from a second to a week (ai-most refuses a `ttl` outside that)."""
+    return int(min(WEEK, max(1, seconds)))
+
+
+def life(cfg: dict, plan: dict, kind: str, step: Optional[dict] = None, fallback: Optional[float] = None) -> int:
+    """How long a card can be pressed, in seconds: what the plan says, else the configuration (`fallback`, else `card_timeout`).
+    `agree` — `Agree within:`; `go` — `Go within:`; `step` — the step's own `within:`, else `Go within:`."""
+    from . import plan_format
+    keys = {"agree": [("agree_within", plan)], "go": [("go_within", plan)],
+            "step": [("within", step or {}), ("go_within", plan)]}[kind]
+    for key, src in keys:
+        n = plan_format.seconds(src.get(key) or "")
+        if n:
+            return clamp_life(n)
+    return clamp_life(card_timeout(cfg) if fallback is None else fallback)
+
+
+def with_ttl(spec: dict, seconds: float) -> dict:
+    """The spec as it is sent: a copy that holds the card's `ttl` (without one ai-most closes the card after its own 15 minutes)."""
+    return dict(spec, ttl=clamp_life(seconds))
+
+
 def card_timeout(cfg: dict) -> float:
-    """The press window of the agreement card and of a person's card (`playbook.card_timeout`, else `playbook.ask_timeout`,
-    else a day — longer than a reminder interval, so that a reminder can come before the card ends)."""
+    """The press window of a card when the plan says none (`playbook.card_timeout`, else `playbook.ask_timeout`, else two hours).
+    A reminder comes inside it: at `remind_after`, or at half the window when that is shorter."""
     pb = cfg.get("playbook") or {}
-    return float(pb.get("card_timeout") or pb.get("ask_timeout") or DAY)
+    return float(pb.get("card_timeout") or pb.get("ask_timeout") or 2 * HOUR)
 
 
 @contextlib.contextmanager
@@ -304,12 +330,12 @@ def stop_ask(c: dict) -> bool:
     return True
 
 
-def order_step_card(cfg: dict, name: str, n: str, sha: str, who: str) -> str:
+def order_step_card(cfg: dict, name: str, n: str, sha: str, who: str, life: Optional[float] = None) -> str:
     """Order the card of a person's step from the timer pass without waiting for the press: a detached `ask` waits and records
     the press; its record is made here with its pid (so nothing is a second card while it lives). "" — not ordered because an
     open card of this step and sha exists; else the record's key. Raises OSError when the child cannot be started."""
     key = "step:%s" % n
-    t = card_timeout(cfg)
+    t = card_timeout(cfg) if life is None else life  # the life the card will be sent with (the step's `within:`, the plan's, the config's)
     rec_key = "%s#%s" % (key, uuid.uuid4().hex[:8])
     with _locked(name):  # short: a record that holds this process's pid reserves the card while the child is started
         data = _read(name)
@@ -372,7 +398,8 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
                     stop_ask(c)
                 del data[key]
                 continue
-            if now - max(float(c.get("asked") or 0), float(c.get("reminded") or 0)) < interval or not root:
+            span = float(c.get("until") or 0) - float(c.get("asked") or 0)  # a card shorter than the interval is reminded at half its life
+            if now - max(float(c.get("asked") or 0), float(c.get("reminded") or 0)) < (min(interval, span / 2) if span > 0 else interval) or not root:
                 continue
             p = bridge.post(cfg, plan_links.add(_text(cfg, name, key, c, plan, now), link), thread=root)
             if p is not None and p.returncode == 0:  # a failed post is not recorded: the next pass tries again

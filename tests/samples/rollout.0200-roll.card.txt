@@ -15,6 +15,7 @@ else: run 0400-undo
   "Roll release 1.2.3 to both hosts of the stage"
  ],
  "keeps": "the other steps of the plan",
- "rollback": "recovery `0400-undo` takes over"
+ "rollback": "recovery `0400-undo` takes over",
+ "ttl": 3600
 }
 --- check of the card: ok ---

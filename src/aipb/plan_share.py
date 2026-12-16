@@ -266,10 +266,10 @@ def ask(cfg: dict, name: str) -> int:
     if card is None:
         return _fail(why)
     to = approvers(state)
-    t = plan_cards.card_timeout(cfg)
+    t = plan_cards.life(cfg, plan_, "agree")
     card_key = plan_cards.open_card(name, "agree", sha, _clock.now() + t, to)  # ai-most closes the card at t
     try:
-        p = bridge.confirm_card(cfg, json.dumps(card, ensure_ascii=False), thread, timeout=t, wait=t + 60, to=to)
+        p = bridge.confirm_card(cfg, json.dumps(plan_cards.with_ttl(card, t), ensure_ascii=False), thread, timeout=t, wait=t + 60, to=to)
     finally:
         plan_cards.close_card(name, card_key)
     if p is None:

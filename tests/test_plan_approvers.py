@@ -223,6 +223,25 @@ class CardsWorld(World):
         plan_cards.open_card("delivery", key, sha or self.sha, until, list(to))
 
 
+class CardLife(CardsWorld):
+    def test_a_card_shorter_than_the_interval_is_reminded_at_half_its_life(self):
+        self.aimost(0)
+        self.card(until=T0 + 1800)  # reminders every hour, the card lives half of one
+        self.at(T0 + 800)
+        self.watch()
+        self.assertEqual(self.reminders(), 0)
+        self.at(T0 + 901)
+        self.watch()
+        self.assertEqual(self.reminders(), 1)
+
+    def test_a_card_longer_than_two_intervals_keeps_the_interval(self):
+        self.aimost(0)
+        self.card(until=T0 + 86400)
+        self.at(T0 + 3000)
+        self.watch()
+        self.assertEqual(self.reminders(), 0)
+
+
 class Reminders(CardsWorld):
     def test_not_yet_due(self):
         self.aimost(0)
@@ -304,7 +323,7 @@ class Reminders(CardsWorld):
         self.at(T0)
         with mock.patch.object(bridge, "confirm_person", spy):
             pb("ask", "delivery", "4")
-        self.assertEqual([c["until"] for c in seen.values()], [T0 + 86400])
+        self.assertEqual([c["until"] for c in seen.values()], [T0 + 7200])
 
     def test_a_person_step_card_is_reminded_until_the_step_is_done(self):
         self.reach_step_4()
@@ -346,9 +365,9 @@ class Reminders(CardsWorld):
         self.assertEqual(card["to"], ["alice", "bob"])
         self.assertEqual(plan_cards.cards("delivery"), {})
 
-    def test_the_card_window_is_a_day_by_default_and_follows_ask_timeout(self):
+    def test_the_card_window_is_two_hours_by_default_and_follows_ask_timeout(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
-        for conf, expected in (({}, "86400"), ({"ask_timeout": 120}, "120"), ({"ask_timeout": 120, "card_timeout": 600}, "600")):
+        for conf, expected in (({}, "7200"), ({"ask_timeout": 120}, "120"), ({"ask_timeout": 120, "card_timeout": 600}, "600")):
             ps.write("delivery", self.text + "\n" * (len(conf) + 1))  # a new digest: not agreed yet
             self.thread()
             self.config({"playbook": conf}, user=True)
@@ -718,17 +737,12 @@ class CardWindow(World):
         self.at(T0)
         with mock.patch.object(bridge, "confirm_person", spy):
             self.assertEqual(pb("ask", "delivery")[0], 0)
-        self.assertEqual([c["until"] for c in seen.values()], [T0 + 86400])
+        self.assertEqual([c["until"] for c in seen.values()], [T0 + 7200])
 
-    def test_check_warns_when_the_window_is_not_longer_than_the_reminder_interval(self):
+    def test_check_does_not_warn_about_a_window_shorter_than_the_reminder_interval(self):
+        # such a card is reminded at half its life instead (CardLife.test_a_card_shorter_than_the_interval_is_reminded_at_half_its_life)
         self.config({"playbook": {"card_timeout": 600, "remind_after": 3600}}, user=True)
-        rc, _, err = pb("check", "delivery")
-        self.assertIn("remind_after", err)
-        self.assertIn("card_timeout", err)
-
-    def test_check_warns_at_equal_values_too(self):
-        self.config({"playbook": {"card_timeout": 3600, "remind_after": 3600}}, user=True)
-        self.assertIn("remind_after", pb("check", "delivery")[2])
+        self.assertNotIn("remind_after", pb("check", "delivery")[2])
 
     def test_check_is_quiet_when_a_reminder_can_come(self):
         rc, _, err = pb("check", "delivery")
