@@ -85,7 +85,7 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "if w and w[0] == top and not (_tracked(top, w[1]) and _same_as(top, \"HEAD\", w[1], d)):",
+  "old": "if not w or w[0] != top or not (_tracked(top, w[1]) and _same_as(top, \"HEAD\", w[1], d)):",
   "new": "if False:",
   "why": "a changed file beside the plan keeps the link"
  },
@@ -259,8 +259,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "[mask(plan_cards.full(s)) for s in steps]",
-  "new": "[plan_cards.full(s) for s in steps]",
+  "old": "[mask(plan_cards.full(s)).replace(\"@\", \"@\" + plan_md.ZWSP) for s in steps]",
+  "new": "[plan_cards.full(s).replace(\"@\", \"@\" + plan_md.ZWSP) for s in steps]",
   "why": "the post of a person's step or a go carries a secret"
  },
  {
@@ -373,7 +373,7 @@
  },
  {
   "file": "src/aipb/plan_md.py",
-  "old": "if i and not fenced and re.match(",
+  "old": "if i and not fenced and not quote and re.match(",
   "new": "if False and re.match(",
   "why": "a piece of a long line starts like a list item"
  },

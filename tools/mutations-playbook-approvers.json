@@ -571,9 +571,15 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    if not _send(cfg, name, posts, root):",
-  "new": "    if not _send(cfg, name, posts, root):",
-  "why": "ask sends a card that fails the check"
+  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    if not _send(cfg, name, posts, root):  # a person never agrees to what was not shown",
+  "new": "    if not _send(cfg, name, posts, root):  # a person never agrees to what was not shown",
+  "why": "ask sends an agreement card that fails the check"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if bad:\n        return _fail(\"the card is not in form, nothing is sent:\\n- \" + \"\\n- \".join(bad))\n    if not _send(cfg, name, posts, root):\n        return _fail(\"the step did not reach the thread: no card is sent, because the person must read what is agreed\")",
+  "new": "    if not _send(cfg, name, posts, root):\n        return _fail(\"the step did not reach the thread: no card is sent, because the person must read what is agreed\")",
+  "why": "ask sends a step card that fails the check"
  },
  {
   "file": "src/aipb/plan.py",
