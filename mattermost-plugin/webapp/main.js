@@ -173,7 +173,7 @@
     const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;
     const MARKS = {wait: "⏳", run: "▶", done: "✅", stop: "⛔", rollback: "↩", skip: "⏭", off: "·"};
     const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed", stood: "stood"};
-    const QUIET_EVENTS = {notified: true, thread: true};   // lines of the tool's own bookkeeping: kept in the mirror, not in the timeline
+    const WAIT_WORDS = {go: "press the go on the card of this run", card: "decide what to do with the run that stands"};
 
     // The run id of a page address: /plug/ai-playbooks/run/<id> or, in the product, /aipb/run/<id>; "" when there is none.
     function runIdOf(pathname) {
@@ -187,13 +187,24 @@
     const stateWord = (s) => STATE_WORDS[str(s)] || "unknown";
     const stateBad = (s) => s === "failed" || s === "stopped" || s === "stood";
 
-    // One run as a row: the step in hand, who has it, and since when (the server says when the tool's clock did).
-    function runRow(r) {
+    // How long ago a time was, in the biggest unit that fits; "" for a time that is not one or is still to come.
+    function ago(ts, now) {
+        const t = Number(ts), s = Math.floor(Number(now) - t);
+        if (!(t > 0) || !(s >= 0)) return "";
+        if (s < 60) return "less than a minute";
+        const m = Math.floor(s / 60);
+        if (m < 60) return m + " min";
+        const hh = Math.floor(m / 60);
+        return hh < 48 ? hh + " h" : Math.floor(hh / 24) + " d";
+    }
+
+    // One run as a row: the step in hand, who has it, and since when (the server says when the tool's clock did). `now` gives its age.
+    function runRow(r, now) {
         const step = r.current_step ? `step ${str(r.current_step)}${r.current_what ? ": " + str(r.current_what) : ""}` : "";
         const who = r.current_by ? `held by ${str(r.current_by)}` : r.current_who ? `waits for ${str(r.current_who)}` : "";
         const queue = Number(r.queue_position) > 0 ? `position ${Number(r.queue_position)} of ${Number(r.queue_length) || Number(r.queue_position)} for ${str(r.lock)}` : "";
         return {id: str(r.id), playbook: str(r.playbook), version: str(r.version), state: stateWord(r.state), bad: stateBad(r.state), step, who, queue,
-            since: Number(r.waiting_since) > 0 ? when(r.waiting_since) : "",
+            since: Number(r.waiting_since) > 0 ? when(r.waiting_since) : "", age: now === undefined ? "" : ago(r.started_at, now),
             stood: r.state === "stood" && Number(r.stood_at) > 0 ? "stands since " + when(r.stood_at) : ""};
     }
 
@@ -211,18 +222,18 @@
         return Note(h, `The plugin's clocks stalled (${last}): reminders, windows and the lapse of a go card are not running until they tick again.`, true);
     }
 
-    // The timeline of a run, newest first: the marks and decisions, with the proof or the reason; the tool's bookkeeping lines are left out.
-    function timeline(events) {
-        const list = Array.isArray(events) ? events : [];
-        return list.filter((e) => e && typeof e === "object" && !QUIET_EVENTS[str(e.ev)]).sort((a, b) => Number(b.seq) - Number(a.seq)).map((e) => ({
-            seq: Number(e.seq), when: when(e.ts) || str(e.t), ev: str(e.ev), step: str(e.step), by: str(e.by), as: str(e.as), sent: str(e.sent_by),
-            text: str(e.proof || e.why || e.value || "")}));
+    // The timeline of a run as the server made it (the marks and the plugin's own events, oldest first, each with its words): shown newest first.
+    function timeline(entries) {
+        const list = Array.isArray(entries) ? entries : [];
+        return list.filter((e) => e && typeof e === "object").map((e) => ({
+            seq: Number(e.seq), when: when(e.at), ev: str(e.ev), label: str(e.label || e.ev), step: str(e.step), by: str(e.by), as: str(e.as), sent: str(e.sent_by),
+            plugin: e.plugin === true, text: str(e.text)})).reverse();
     }
 
     function RunsView(h, runs, o) {
         if (!Array.isArray(runs) || !runs.length) return Note(h, "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`.");
         return h("div", {}, runs.map((r) => {
-            const x = runRow(r);
+            const x = runRow(r, o.now);
             return h("div", {key: x.id, style: S.box},
                 o.withPlaybook ? h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook) : null, o.withPlaybook ? " " : null,
                 h("button", {style: S.link, onClick: () => o.open(x.id)}, o.withPlaybook ? `run ${x.id.slice(0, 8)}` : `Run ${x.id}`),
@@ -230,8 +241,55 @@
                 x.queue ? h("div", {style: S.muted}, x.queue) : null,
                 x.stood ? h("div", {style: S.warn}, x.stood) : null,
                 x.step ? h("div", {}, x.step, h("span", {style: S.muted}, x.who ? " — " + x.who : "")) : null,
-                x.since ? h("div", {style: S.muted}, (x.who.startsWith("held") ? "running since " : "waiting since ") + x.since) : null);
+                x.since ? h("div", {style: S.muted}, (x.who.startsWith("held") ? "running since " : "waiting since ") + x.since) : null,
+                x.age ? h("div", {style: S.muted}, "age " + x.age) : null);
         }));
+    }
+
+    // The runs in groups: the category the server gives a run, else its playbook; the groups in the order the list came.
+    function runGroups(runs) {
+        const groups = [], at = new Map();
+        for (const r of Array.isArray(runs) ? runs : []) {
+            if (!r || typeof r !== "object") continue;
+            const name = str(r.category || r.playbook);
+            if (!at.has(name)) { at.set(name, groups.length); groups.push({name, runs: []}); }
+            groups[at.get(name)].runs.push(r);
+        }
+        return groups;
+    }
+
+    // All the runs, a heading for each group, each row with its state, its place in the queue and its age.
+    function AllRunsView(h, runs, o) {
+        const groups = runGroups(runs);
+        if (!groups.length) return RunsView(h, [], o);
+        return h("div", {}, groups.map((g) => h("div", {key: g.name}, h("div", {style: Object.assign({}, S.muted, {margin: "10px 0 2px"})}, h("strong", {}, g.name)),
+            RunsView(h, g.runs, {withPlaybook: false, now: o.now, open: o.open, openPlaybook: o.openPlaybook}))));
+    }
+
+    // What waits for the viewer: for each run what is expected and since when. A link to the playbook and one to the run; nothing here decides.
+    function WaitsView(h, waits, o) {
+        if (!Array.isArray(waits) || !waits.length) return Note(h, "Nothing waits for you.");
+        return h("div", {}, waits.map((r) => {
+            const x = runRow(r, o.now);
+            const what = r.expects === "step" ? `take step ${str(r.expects_step)}${r.current_what ? ": " + str(r.current_what) : ""}` : WAIT_WORDS[str(r.expects)] || "something is expected of you";
+            const ago_ = ago(r.expects_since, o.now);
+            return h("div", {key: x.id, style: S.box},
+                h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook), " ",
+                h("button", {style: S.link, onClick: () => o.open(x.id)}, `run ${x.id.slice(0, 8)}`),
+                h("span", {style: S.muted}, " · "), h("span", {style: x.bad ? S.warn : null}, x.state),
+                h("div", {}, what),
+                ago_ ? h("div", {style: S.muted}, `waiting ${ago_} · since ${when(r.expects_since)}`) : null);
+        }));
+    }
+
+    // Ping: the one new button of a run's page. It asks the plugin for one mention of who waits for the step in hand; the plugin checks who asks.
+    function PingView(h, d, o) {
+        const st = o.ping || {};
+        return h("div", {key: "ping", style: S.box},
+            h("button", {disabled: !!st.busy, onClick: () => o.onPing(str(d.current_step))}, st.busy ? "pinging…" : "Ping"),
+            h("span", {style: S.muted}, " Ping posts one mention of who waits for the step in the thread of the run. Ping only asks; it decides nothing."),
+            st.result ? h("div", {}, st.result === "requester" ? "Pinged: the thread is at its limit, so the requester was told by direct message." : "Pinged: the mention is in the thread of the run.") : null,
+            st.error ? Note(h, str(st.error), true) : null);
     }
 
     // The page of one run: its steps with the mark, who, when and the proof, then the timeline.
@@ -248,16 +306,18 @@
             x.queue ? h("div", {key: "q", style: S.muted}, x.queue) : null,
             x.stood ? h("div", {key: "st", style: S.warn}, x.stood + ": a card in the thread of the run asks the approvers what to do (run the step now, wait once more or stop the run).") : null,
             h("div", {key: "k", style: S.muted}, d.authority === "plugin"
-                ? "This run is kept by the plugin: its journal is here, and its go is pressed on the card in its thread. This page has no button that changes anything."
+                ? "This run is kept by the plugin: its journal is here, and its go is pressed on the card in its thread. This page has no button that decides."
                 : "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
+            d.may_ping === true && typeof o.onPing === "function" ? PingView(h, d, o) : null,
             h("h2", {key: "sh", style: S.h2}, "Steps"),
             steps.length ? steps.map((s, i) => h("div", {key: "s" + i, style: S.box},
                 h("div", {}, markOf(s.mark), " ", h("strong", {}, "Step " + str(s.num)), " — ", str(s.what)),
                 h("div", {style: S.muted}, `who: ${str(s.who)}${s.by ? " · marked by " + str(s.by) : ""}${Number(s.at) > 0 ? " · " + when(s.at) : ""}${s.round ? " · fix rounds " + str(s.round) : ""}`),
                 s.why ? h("div", {}, str(s.why)) : null)) : Note(h, "The plan of this version could not be read, so there are no steps to show."),
             h("h2", {key: "th", style: S.h2}, "Timeline, newest first"),
-            timeline(d.events).length ? timeline(d.events).map((e) => h("div", {key: "e" + e.seq, style: S.box},
-                h("span", {style: S.muted}, `${e.when} · `), h("strong", {}, e.ev), e.step ? ` step ${e.step}` : "", h("span", {style: S.muted}, e.by ? ` · ${e.by}${e.as ? " as " + e.as : ""}` : ""),
+            timeline(d.timeline).length ? timeline(d.timeline).map((e) => h("div", {key: "e" + e.seq, style: S.box},
+                h("span", {style: S.muted}, `${e.when} · `), h("strong", {}, e.label), h("span", {style: S.muted}, e.as ? ` · as ${e.as}` : ""),
+                e.plugin ? h("span", {style: S.muted}, " · plugin") : null,
                 e.sent ? h("span", {style: S.muted}, ` · sent by ${o.account(e.sent)}`) : null,
                 e.text ? h("div", {}, e.text) : null)) : Note(h, "No event yet."),
         ]);
@@ -304,7 +364,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -394,19 +454,33 @@
     // The runs under a heading: all of them (the front page) or those of one playbook.
     function RunsSection({path, withPlaybook}) {
         const st = useGet(path), clocks = useGet("/clocks");
+        const now = Math.floor(Date.now() / 1000);
         return h("div", {}, ClocksView(h, clocks.data),
-            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : RunsView(h, st.data, {withPlaybook, open: openRun, openPlaybook}),
+            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true)
+                : withPlaybook ? AllRunsView(h, st.data, {now, open: openRun, openPlaybook}) : RunsView(h, st.data, {withPlaybook, now, open: openRun, openPlaybook}),
             ClocksLine(h, clocks.data));
+    }
+
+    // The runs that wait for the viewer, at the top of the front page.
+    function WaitsSection() {
+        const st = useGet("/runs?waits=me");
+        return st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : WaitsView(h, st.data, {now: Math.floor(Date.now() / 1000), open: openRun, openPlaybook});
     }
 
     function RunPage({id}) {
         const theme = useTheme();
         useAccounts();
-        const st = useGet(`/runs/${encodeURIComponent(id)}`), clocks = useGet("/clocks");
+        const [again, setAgain] = React.useState(0), [ping, setPing] = React.useState({});
+        const st = useGet(`/runs/${encodeURIComponent(id)}?n=${again}`), clocks = useGet("/clocks");
+        const onPing = (step) => {
+            setPing({busy: true});
+            postApi(`/runs/${encodeURIComponent(id)}/ping`, {step})
+                .then((r) => { setPing({result: str(r.delivered)}); setAgain((n) => n + 1); }, (e) => setPing({error: e.message}));
+        };
         const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, ClocksView(h, clocks.data), children);
         if (st.loading) return box(Note(h, "loading…"));
         if (st.error) return box(Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true));
-        return box(RunPageView(h, st.data, {account, openPlaybook}));
+        return box(RunPageView(h, st.data, {account, openPlaybook, ping, onPing}));
     }
 
     // Start: the one new button of the page. It posts a request; the answer says the run waits for its go (or for an agreement).
@@ -477,11 +551,12 @@
         useAccounts();
         const st = useGet("/playbooks");
         const goTo = openPlaybook;
-        return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Shared playbooks"),
+        return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Waits for you"), h(WaitsSection, null),
+            h("h3", {style: {margin: "20px 0 8px"}}, "Shared playbooks"),
             st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : !st.data.length ? Note(h, "Nothing has been shared yet. Share one with `aipb playbook share <name>`.") :
                 st.data.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => goTo(p.name)}, p.name),
                     h("div", {style: S.muted}, `version ${p.version} · ${account(p.shared_by)} · ${when(p.shared_at)}`))),
-            h("h3", {style: {margin: "20px 0 8px"}}, "Runs"), h(RunsSection, {path: "/runs", withPlaybook: true}));
+            h("h3", {style: {margin: "20px 0 8px"}}, "All runs"), h(RunsSection, {path: "/runs", withPlaybook: true}));
     }
 
     // a glyph that exists in the compass-icons font of Mattermost 12.1.0 (clipboard-text-outline does not)
