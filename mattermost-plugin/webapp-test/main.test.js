@@ -578,6 +578,7 @@ test("a pasted link opens the page at once: a playbook and a run, cold, on a sit
         assert.strictEqual(open("/plug/ai-playbooks/a%20b")[0], "none");   // a name the builders escape is not a name the plugin holds
         assert.strictEqual(open("/plug/ai-playbooks/run/run%2F1")[0], "none");
     } finally { delete globalThis.location; delete globalThis.window; }
+});
 
 // ── slice 4: what waits for whom ────────────────────────────────────────────────────────────────────────────────────────────
 

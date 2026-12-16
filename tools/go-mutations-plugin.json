@@ -3120,5 +3120,11 @@
   "old": "if l := pingGap(tc.Events, uid, step, now); l != nil {",
   "new": "if l := pingGap(tc.Events, uid, step, now); l != nil && false {",
   "why": "two pings of one account at one moment are both written"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "what, run) // the post carries the run's link (links.go)",
+  "new": "what, run) + \" \" + runPage(run)",
+  "why": "a ping names the relative page of the run beside the link the post carries"
  }
 ]
