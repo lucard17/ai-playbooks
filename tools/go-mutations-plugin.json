@@ -1123,7 +1123,7 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "evs, err := p.store.EventsOfRuns(ids) // one read for the whole list",
+  "old": "evs, err := p.store.EventsOfRuns(ids) // one read for these runs",
   "new": "evs, err := map[string][]RunEvent{}, error(nil)",
   "why": "the list of runs is read without their events"
  },
