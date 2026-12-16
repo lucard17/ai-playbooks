@@ -675,3 +675,58 @@ test("a playbook named like a property of an object is a group of its own", () =
     }
     assert.ok(texts(lib.AllRunsView(h, [{id: "run-aaaaaaaaaaaa", playbook: "constructor"}], {now: 1, open() {}, openPlaybook() {}})).join("|").includes("constructor"));
 });
+
+// ── playbooks from git: the groups of the list and the status of the import ────────────────────────────────────────────
+
+test("categoryGroups puts each playbook in the group of its folder and the shared ones in the group with no name, first", () => {
+    const g = lib.categoryGroups([
+        {name: "b", category: "ops/rollout"}, {name: "a", category: "ops/rollout"}, {name: "shared"}, {name: "c", category: "deep/x"}, null, "junk"]);
+    assert.deepStrictEqual(g.map((x) => [x.category, x.items.map((p) => p.name)]), [["", ["shared"]], ["deep/x", ["c"]], ["ops/rollout", ["b", "a"]]]);
+    assert.deepStrictEqual(lib.categoryGroups(undefined), []);
+    assert.deepStrictEqual(lib.categoryGroups({}), []);
+});
+
+const SRC = {configured: true, kind: "github", repo: "acme/tools", ref: "main", root: "ops", token_set: true, hook_secret_set: true, can_reimport: false};
+
+test("SourceView says nothing while no source is set, and says why while the setting is wrong", () => {
+    assert.strictEqual(lib.SourceView(h, undefined, {}), null);
+    assert.strictEqual(lib.SourceView(h, {configured: false}, {}), null);
+    const bad = lib.SourceView(h, {configured: false, config_error: "the plugin setting SourceRepo is not a repository path"}, {});
+    assert.ok(texts(bad).join(" ").includes("SourceRepo"));
+});
+
+test("SourceView tells the state of the import: imported, failed with its reason and the next look, held, and what was not taken", () => {
+    const ok = texts(lib.SourceView(h, Object.assign({}, SRC, {status: "ok", last_sha: "0123456789abcdef0123", ok_at: 1800000000}), {})).join(" ");
+    assert.ok(ok.includes("github acme/tools @ main") && ok.includes("folder ops") && ok.includes("Commit 0123456789ab imported"));
+    const failed = lib.SourceView(h, Object.assign({}, SRC, {status: "failed", error: "the repository answered 401 (head of main): Bad credentials", at: 1800000000, fails: 3, next_at: 1800003600}), {});
+    const ft = texts(failed).join(" ");
+    assert.ok(ft.includes("failed") && ft.includes("3 times in a row") && ft.includes("401") && ft.includes("stored copies") && ft.includes("next look"), ft);
+    const held = texts(lib.SourceView(h, Object.assign({}, SRC, {status: "held", error: "history rewound: the ref is at abc"}), {})).join(" ");
+    assert.ok(held.includes("history rewound"));
+    const rest = texts(lib.SourceView(h, Object.assign({}, SRC, {status: "ok", problems: ["ops/a: not a plan"], gone: ["old-one", "older"]}), {})).join(" ");
+    assert.ok(rest.includes("Not taken: ops/a: not a plan") && rest.includes("old-one, older") && rest.includes("no new runs"));
+    assert.ok(texts(lib.SourceView(h, SRC, {})).join(" ").includes("Nothing has been imported yet"));
+});
+
+test("SourceView offers the re-import to an administrator, of a held import only, and shows no secret", () => {
+    const held = Object.assign({}, SRC, {status: "held", error: "history rewound", can_reimport: true});
+    let clicked = 0;
+    const buttons = [];
+    walk(lib.SourceView(h, held, {onReimport: () => clicked++}), (n) => { if (n && n.type === "button") buttons.push(n); });
+    assert.strictEqual(buttons.length, 1);
+    buttons[0].props.onClick();
+    assert.strictEqual(clicked, 1);
+    for (const s of [Object.assign({}, held, {can_reimport: false}), Object.assign({}, held, {status: "ok"})]) {
+        const none = [];
+        walk(lib.SourceView(h, s, {onReimport: () => {}}), (n) => { if (n && n.type === "button") none.push(n); });
+        assert.strictEqual(none.length, 0);
+    }
+    const all = JSON.stringify(lib.SourceView(h, Object.assign({}, held, {token: "tok-SECRET"}), {}));
+    assert.ok(!all.includes("tok-SECRET"), "only the fields the view reads are shown");
+});
+
+test("SourceView shows what the server says as text, never as markup", () => {
+    const v = lib.SourceView(h, Object.assign({}, SRC, {status: "failed", error: PAYLOAD, problems: [PAYLOAD], gone: [PAYLOAD], at: 1, next_at: 2}), {});
+    assert.ok(!propNames(v).includes("dangerouslySetInnerHTML"));
+    assert.ok(texts(v).join(" ").includes(PAYLOAD));
+});

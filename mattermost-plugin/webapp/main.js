@@ -363,8 +363,39 @@
             st.result ? h("div", {}, str(st.result.message), " ", h("button", {style: S.link, onClick: () => o.open(str(st.result.run))}, "Run " + str(st.result.run))) : null);
     }
 
+
+    // The playbooks of the list in the groups the server's categories make: a playbook from git is in the folder that holds its own, one that
+    // was shared in the group with no name. Groups are in the order of their names; the shared come first.
+    function categoryGroups(list) {
+        const by = new Map();
+        (Array.isArray(list) ? list : []).filter((p) => p && typeof p === "object").forEach((p) => {
+            const c = str(p.category);
+            if (!by.has(c)) by.set(c, []);
+            by.get(c).push(p);
+        });
+        return Array.from(by.keys()).sort().map((c) => ({category: c, items: by.get(c)}));
+    }
+
+    // The import of playbooks from git as the page tells it: the source, the state (imported, failed, held) with its time and its reason,
+    // what was not taken and what is gone. The token and the webhook secret are never in what the server sends, only whether they are set.
+    function SourceView(h, s, o) {
+        if (!s || typeof s !== "object" || (!s.configured && !s.config_error)) return null;
+        const place = `${str(s.kind)} ${str(s.repo)} @ ${str(s.ref)}${s.root ? " · folder " + str(s.root) : ""}`;
+        const state = s.status === "failed" ? h("div", {style: S.warn}, `The last import failed ${when(s.at)}${Number(s.fails) > 1 ? ` (${Number(s.fails)} times in a row)` : ""}: ${str(s.error)}. The playbooks below are the stored copies; the next look is ${when(s.next_at)}.`)
+            : s.status === "held" ? h("div", {style: S.warn}, `${str(s.error)}`)
+            : s.status === "ok" ? h("div", {style: S.muted}, `Commit ${str(s.last_sha).slice(0, 12)} imported ${when(s.ok_at)}.`)
+            : h("div", {style: S.muted}, "Nothing has been imported yet.");
+        return h("div", {style: S.box},
+            h("strong", {}, "Playbooks from git"), h("span", {style: S.muted}, " · " + place),
+            s.config_error ? h("div", {style: S.warn}, str(s.config_error)) : null,
+            state,
+            (s.problems || []).map((x, i) => h("div", {key: "p" + i, style: S.warn}, "Not taken: " + str(x))),
+            (s.gone || []).length ? h("div", {style: S.muted}, "Gone from the repository (no new runs, their runs go on): " + s.gone.map(str).join(", ")) : null,
+            s.can_reimport && s.status === "held" && o && o.onReimport ? h("button", {onClick: o.onReimport}, "Re-import the head of the branch") : null);
+    }
+
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -549,13 +580,19 @@
     function List() {
         const theme = useTheme();
         useAccounts();
-        const st = useGet("/playbooks");
+        const [again, setAgain] = React.useState(0);
+        const st = useGet("/playbooks?n=" + again), source = useGet("/source?n=" + again);
+        const [reimported, setReimported] = React.useState("");
+        const reimport = () => postApi("/sources/import", {}).then(() => setAgain((x) => x + 1), (e) => setReimported(e.message || "the re-import failed"));
         const goTo = openPlaybook;
         return h("div", {style: Object.assign({}, S.page, theme.vars)}, h("h3", {style: {margin: "0 0 8px"}}, "Waits for you"), h(WaitsSection, null),
-            h("h3", {style: {margin: "20px 0 8px"}}, "Shared playbooks"),
-            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : !st.data.length ? Note(h, "Nothing has been shared yet. Share one with `aipb playbook share <name>`.") :
-                st.data.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => goTo(p.name)}, p.name),
-                    h("div", {style: S.muted}, `version ${p.version} · ${account(p.shared_by)} · ${when(p.shared_at)}`))),
+            h("h3", {style: {margin: "20px 0 8px"}}, "Playbooks"), SourceView(h, source.data, {onReimport: reimport}),
+            reimported ? Note(h, reimported, true) : null,
+            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : !st.data.length ? Note(h, "No playbook yet. Share one with `aipb playbook share <name>`, or point the plugin at a repository.") :
+                categoryGroups(st.data).map((g) => h("div", {key: "c:" + g.category}, g.category ? h("div", {style: Object.assign({margin: "12px 0 0"}, S.muted)}, g.category + "/") : null,
+                    g.items.map((p) => h("div", {key: p.name, style: S.box}, h("button", {style: S.link, onClick: () => goTo(p.name)}, p.name),
+                        p.gone ? h("span", {style: S.warn}, " · gone from the repository") : null,
+                        h("div", {style: S.muted}, `version ${p.version} · ${p.source === "git" ? "from git, commit " + str(p.source_sha).slice(0, 12) : account(p.shared_by)} · ${when(p.shared_at)}`))))),
             h("h3", {style: {margin: "20px 0 8px"}}, "All runs"), h(RunsSection, {path: "/runs", withPlaybook: true}));
     }
 

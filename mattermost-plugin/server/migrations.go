@@ -158,6 +158,26 @@ CREATE TABLE IF NOT EXISTS aipb_tick (
 	id INTEGER PRIMARY KEY,
 	at BIGINT NOT NULL
 );`},
+	// playbook-plugin-run, slice 5: playbooks from git (Decision 27). A version and a name from git say where they came from; a commit is
+	// imported once (its sha is the key); the state of the one source is a row; the card of a version's agreement is kept on the version.
+	{Version: 9, SQL: `
+ALTER TABLE aipb_version ADD COLUMN IF NOT EXISTS source_sha TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_version ADD COLUMN IF NOT EXISTS source_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_version ADD COLUMN IF NOT EXISTS source_card TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS aipb_version_card ON aipb_version (source_card) WHERE source_card <> '';
+ALTER TABLE aipb_playbook ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_playbook ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_playbook ADD COLUMN IF NOT EXISTS source_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE aipb_playbook ADD COLUMN IF NOT EXISTS gone_at BIGINT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS aipb_import (
+	sha     TEXT    PRIMARY KEY,
+	at      BIGINT  NOT NULL,
+	created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aipb_source_state (
+	id   INTEGER PRIMARY KEY,
+	body TEXT    NOT NULL
+);`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

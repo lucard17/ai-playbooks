@@ -137,6 +137,18 @@ Set `QuietFrom`, `QuietTo` and `QuietZone` so that nobody is woken at night: rem
 If the clocks stop ticking the page of the plugin says so.
 The example concept of a back-end rollout in a window, with its case, is in `docs/examples/backend-rollout/`.
 
+#### Playbooks from git
+
+The plugin can read its playbooks from one repository of GitHub or GitLab instead of from `aipb playbook share`.
+Set `SourceKind`, `SourceRepo`, `SourceToken` (a read token for that one repository), `SourceHookSecret`, and if needed `SourceBaseURL`, `SourceRef` (default `main`) and `SourceRoot` (a folder; the plugin reads nothing outside it).
+The repository's webhook (a push event) goes to `<server>/plugins/ai-playbooks/api/v1/hooks/git`, signed with the same secret; a poll every 15 minutes covers a lost webhook.
+A folder with a `plan.md` is a playbook, and so is a case folder (`values.env` with a `# concept: <path>` line) with its concept, includes and files; the folder's name is its name and the folder above it is its category.
+A merge that changes a playbook makes its next version, ends the agreement of the old one, and the plugin's own bot orders the agreement card in the channel `RunChannel` names, to the playbook's approvers; a run under way keeps its version.
+A merge that changes none of its files makes nothing, a commit is imported once, and a ref that went back or was rewritten holds the import ("history rewound") until a system administrator re-imports; no version is ever deleted.
+A name from git belongs to the repository: `aipb playbook share` of it is refused.
+The playbooks page shows the state of the import, what was not taken and what is gone from the repository; a repository that cannot be reached stops no run, and the poll tries again with a longer wait each time.
+The token and the secret are plugin secrets: no page or message shows them.
+
 #### Links
 
 A card, a notice or a message about a shared playbook or its run ends with the link to its page, so that a person reading the chat can open it: `<site>/plug/ai-playbooks/<name>` for a playbook and `<site>/plug/ai-playbooks/run/<id>` for a run (the site is the chat server's site URL setting).

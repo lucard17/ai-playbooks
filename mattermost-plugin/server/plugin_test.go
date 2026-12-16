@@ -31,6 +31,7 @@ type fakeServer struct {
 	logs     []string                                                      // what it logged
 	slash    func(args *model.CommandArgs) (*model.CommandResponse, error) // the answer of the command API (nil: no answer)
 	failPost func(p *model.Post) bool                                      // a post this says true of is refused by the server (nil: none is)
+	admins   map[string]bool                                               // the accounts that hold the system administrator's permission
 }
 
 func newFakeServer() *fakeServer {
@@ -53,6 +54,8 @@ func (f fakeAPI) GetUserByUsername(name string) (*model.User, *model.AppError) {
 	}
 	return nil, model.NewAppError("GetUserByUsername", "app.user.missing", nil, "", http.StatusNotFound)
 }
+
+func (f fakeAPI) HasPermissionTo(uid string, _ *model.Permission) bool { return f.srv.admins[uid] }
 
 func (f fakeAPI) GetPost(id string) (*model.Post, *model.AppError) {
 	if p, ok := f.srv.posts[id]; ok {

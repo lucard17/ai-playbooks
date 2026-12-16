@@ -95,6 +95,71 @@
         "type": "text",
         "default": "UTC",
         "help_text": "A zone name such as Europe/Moscow, or UTC."
+      },
+      {
+        "key": "SourceKind",
+        "display_name": "Playbooks from git: platform",
+        "type": "dropdown",
+        "default": "",
+        "options": [
+          {
+            "display_name": "Not used",
+            "value": ""
+          },
+          {
+            "display_name": "GitHub",
+            "value": "github"
+          },
+          {
+            "display_name": "GitLab",
+            "value": "gitlab"
+          }
+        ],
+        "help_text": "The repository the plugin reads playbooks from (never writes to). A merge to the ref becomes a new version of each playbook it changes, and the plugin's bot orders the agreement card. Empty: no source. The versions are agreed only when the setting Confirmers names who may agree: the approvers come from the repository, so the server bounds them."
+      },
+      {
+        "key": "SourceBaseURL",
+        "display_name": "Playbooks from git: API address",
+        "type": "text",
+        "default": "",
+        "help_text": "The address of the platform's API, without a login in it. Empty: https://api.github.com for GitHub, https://gitlab.com for GitLab; for an Enterprise server of GitHub it ends in /api/v3."
+      },
+      {
+        "key": "SourceRepo",
+        "display_name": "Playbooks from git: repository",
+        "type": "text",
+        "default": "",
+        "help_text": "owner/name on GitHub, group/subgroup/project on GitLab."
+      },
+      {
+        "key": "SourceRef",
+        "display_name": "Playbooks from git: branch",
+        "type": "text",
+        "default": "main",
+        "help_text": "The branch whose merges are imported. Empty: main."
+      },
+      {
+        "key": "SourceRoot",
+        "display_name": "Playbooks from git: folder",
+        "type": "text",
+        "default": "",
+        "help_text": "A folder of the repository. The plugin reads nothing outside it, and the category of a playbook is its folder below this one. Empty: the whole repository."
+      },
+      {
+        "key": "SourceToken",
+        "display_name": "Playbooks from git: read token",
+        "type": "text",
+        "default": "",
+        "secret": true,
+        "help_text": "A token that can read this one repository and nothing else (a fine-grained token with Contents: read on GitHub; on GitLab a project access token with the Reporter role and the scope read_api, which the commit, tree, file and compare endpoints the plugin uses all accept). Stored as a secret; no page or route shows it."
+      },
+      {
+        "key": "SourceHookSecret",
+        "display_name": "Playbooks from git: webhook secret",
+        "type": "text",
+        "default": "",
+        "secret": true,
+        "help_text": "The secret of the repository's webhook (a push event to <server>/plugins/ai-playbooks/api/v1/hooks/git). GitHub signs the body with it, GitLab sends it as the secret token. Without it every call to the webhook is refused; the poll every 15 minutes still finds the merges."
       }
     ]
   }

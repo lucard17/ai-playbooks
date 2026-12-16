@@ -820,6 +820,9 @@ func (p *Plugin) MessageHasBeenPosted(_ *plugin.Context, post *model.Post) {
 
 // cardPress reads a press on a card of a run: the go card, or the card of a run that stands.
 func (p *Plugin) cardPress(card, record string) {
+	if p.agreePress(card, record) {
+		return
+	}
 	if _, err := p.store.RunOfStandCard(card); err == nil {
 		p.standPress(card, record, true)
 		return

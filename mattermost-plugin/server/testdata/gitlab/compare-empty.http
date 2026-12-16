@@ -1,0 +1,10 @@
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "commit": null,
+  "commits": [],
+  "diffs": [],
+  "compare_timeout": false,
+  "compare_same_ref": false
+}

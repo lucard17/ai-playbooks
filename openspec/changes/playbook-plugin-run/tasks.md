@@ -52,10 +52,10 @@ Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:
 Verify: `node --test mattermost-plugin/webapp-test` and the Go tests `-run 'Waits|Ping|Timeline'` — red before, green after.
 
 ## 5. Slice 5 — playbooks from git (Decision 27)
-- [ ] 5.1 The source interface (`List`, `Get`, `Compare`) with a GitHub and a GitLab implementation, each tested against recorded answers of the platform.
-- [ ] 5.2 The webhook (signature checks), the poll, the import by commit, the assembly shared with `share`, the version by digest, the categories.
-- [ ] 5.3 Commits imported once, a held import on a rewound ref, no version deleted by a history change; the import status on the page, backoff, "gone from the repository", `share` refused for a git name.
-- [ ] 5.4 The new version's agreement card ordered by the plugin's bot; the runs under way keep their version.
+- [x] 5.1 The source interface (`List`, `Get`, `Compare`, and `Head` for the poll) with a GitHub and a GitLab implementation, each tested against recorded answers of the platform (`testdata/github`, `testdata/gitlab`, whole HTTP answers played back by `source_test.go`).
+- [x] 5.2 The webhook (signature checks), the poll, the import by commit, the assembly shared with `share`, the version by digest, the categories.
+- [x] 5.3 Commits imported once, a held import on a rewound ref, no version deleted by a history change; the import status on the page, backoff, "gone from the repository", `share` refused for a git name.
+- [x] 5.4 The new version's agreement card ordered by the plugin's bot; the runs under way keep their version.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Source|Hook|Import|Category'` — red before, green after.
 

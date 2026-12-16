@@ -44,6 +44,10 @@ type settings struct {
 	RemindEvery, GoWithin, ReadyWait string
 	TickSeconds                      string
 	QuietFrom, QuietTo, QuietZone    string
+	// the source of playbooks in git (design.md, Decision 27). SourceToken and SourceHookSecret are secrets: they are read here and
+	// nowhere else, and no route, log or page shows them.
+	SourceKind, SourceBaseURL, SourceRepo, SourceRef, SourceRoot string
+	SourceToken, SourceHookSecret                                string
 }
 
 func (p *Plugin) settings() settings {
@@ -261,6 +265,9 @@ func (p *Plugin) approvers(v Version, owner string) map[string]bool {
 		out[strings.ToLower(a)] = true
 	}
 	if len(out) == 0 {
+		if bot, _ := p.botUserID(); bot != "" && owner == bot {
+			return out // a name from git is the plugin's own: it has no person to fall back on, the plan must name its approvers
+		}
 		if u, appErr := p.API.GetUser(p.principal(owner)); appErr == nil && u != nil {
 			out[strings.ToLower(u.Username)] = true
 		}

@@ -425,51 +425,96 @@ Test: mattermost-plugin/server/waits_test.go TestPingAFailedSendDoesNotUseUpTheL
 Test: mattermost-plugin/server/waits_test.go TestPingCountsAgainstTheBudgetOfTheThread
 
 ### Requirement: Playbooks are read from git by commit
-The plugin SHALL read playbooks from one configured repository of GitHub or GitLab with a read token from its settings, never write to it, and never read outside the configured root.
-A webhook with a wrong signature SHALL be refused with 401 and change nothing.
-A valid one SHALL make the plugin fetch the tree at the pushed commit and assemble each playbook as `share` does, with the digest v2. A commit that changes none of a playbook's files SHALL create no version and ask for no agreement.
-A changed one SHALL create the next version with its commit, end the agreement of the old version, show the difference and order an agreement card for the new one.
-Runs under way SHALL keep their version.
+The plugin SHALL read playbooks from one configured repository of GitHub or GitLab with a read token from its settings, never write to it, and never read outside the configured root; the token and the webhook secret SHALL be plugin settings kept as secrets and SHALL appear in no route, page, log line or error text.
+A webhook with a wrong signature SHALL be refused with 401 and change nothing: the signature (GitHub's HMAC-SHA256 of the body, GitLab's secret token, both compared in constant time) SHALL be checked before the body is read as anything but bytes, a body over a size limit SHALL be refused unread, and a webhook with no secret set SHALL be refused.
+A valid one SHALL make the plugin fetch the tree at the pushed commit and assemble each playbook as `share` does (the same checks, the same assembly), with the digest v2 the tool computes from a checkout of that commit.
+A commit that changes none of a playbook's files SHALL create no version and ask for no agreement.
+A changed one SHALL create the next version with its commit, end the agreement of the old version, show the difference and order an agreement card for the new one from the plugin's own bot; the press of an approver on it SHALL agree the version as a press on a card of a person's bot does.
+Runs under way SHALL stay on their version: the import never moves a run, and its marks are refused (the agreement of its version ended) until the owner decides.
+The plugin SHALL order the agreement card of a version only while the setting `Confirmers` names who may agree, and no press SHALL agree a version from git while it is empty (the approvers come from the repository, so the server bounds them); a version without a card, for that reason or another, SHALL get it at the next look at the same commit, a failure that is not a setting tried a few times and then said on the page.
+A re-import by an administrator, or a ref that came back to a commit imported before, SHALL make that commit's content the current version as a new version (none deleted) that asks for its agreement; the write SHALL be refused when the baseline it was decided on moved meanwhile (another node), and decided again.
+A playbook whose folder is in the tree but cannot be read SHALL keep its versions, say why on the page and SHALL not be marked gone.
 A poll SHALL cover a lost webhook, and an import SHALL be all or nothing per commit.
-A commit SHALL be imported once: a redelivered webhook or a commit already imported SHALL be a no-op.
+A commit SHALL be imported once: a redelivered webhook, a poll that meets a commit already imported, or two imports of one commit at the same moment SHALL write one import and the rest no-ops.
 A commit that is not `ahead` of the last imported one by the platform's compare (a rewound or force-pushed ref) SHALL be held with the status "history rewound" and create nothing until an administrator re-imports, and no version SHALL ever be deleted by a history change.
+A path that the platform names SHALL be used only if it is a clean path inside the configured root, and SHALL never build a path on the plugin's host or a statement of the database.
 
 #### Scenario: an unrelated merge
 - **WHEN** a merge touches other folders only
 - **THEN** no version is created and no card is ordered
-Test: NEW
+Test: mattermost-plugin/server/gitimport_test.go TestImportAnUnrelatedMergeMakesNoVersionAndNoCard
 
 #### Scenario: a changed script
 - **WHEN** a merge changes a script of an agreed playbook
-- **THEN** version n+1 exists with its commit, the old agreement ends, and a card is ordered; a run under way finishes on version n
-Test: NEW
+- **THEN** version n+1 exists with its commit, the old agreement ends, and a card is ordered; a run under way stays on version n and its marks are refused until the owner decides
+Test: mattermost-plugin/server/gitimport_test.go TestImportAChangedScriptMakesTheNextVersionAndARunUnderWayKeepsItsOwn, TestImportARevertCommitIsOrdinaryVersionThreeAndNeedsItsOwnAgreement
 
 #### Scenario: a redelivered or rewound push
 - **WHEN** the platform redelivers yesterday's push, or the ref is force-pushed back one commit
 - **THEN** no version is created, the live agreement stays, and the status says "history rewound" for the second case
-Test: NEW
+Test: mattermost-plugin/server/gitimport_test.go TestImportARedeliveredPushAndAPollOfTheSameCommitAreNoOps, TestImportARewoundRefIsHeldAndNoVersionEndsOrGoes, TestImportADivergedRefIsHeldToo, TestImportAnAdministratorsReimportDecidesAHeldImport, TestImportABaselineThatMovedUnderTheDecisionIsDecidedAgain, TestImportTheStoreWritesNothingWhenTheBaselineIsNotTheOneDecidedOn; mattermost-plugin/server/pg_test.go TestSQLStoreImportWritesNothingWhenTheBaselineIsNotTheOneDecidedOn
+
+#### Scenario: one commit, one import
+- **WHEN** the same commit reaches the store from two places at the same moment
+- **THEN** one import is written and the other is told it is a duplicate
+Test: mattermost-plugin/server/gitimport_test.go TestImportTheSameCommitRaisedAtTheSameMomentIsImportedOnce, TestImportTheStoreKeepsTheContractOnBothStores; mattermost-plugin/server/pg_test.go TestSQLStoreImportOfOneCommitAtTheSameMomentWritesOnce, TestSQLStoreImportIsAllOrNothing
 
 #### Scenario: a forged webhook
 - **WHEN** a call with a wrong signature arrives
 - **THEN** the answer is 401 and nothing is fetched
-Test: NEW
+Test: mattermost-plugin/server/gitimport_test.go TestHookAForgedCallIsRefusedBeforeAnythingIsReadOrFetched, TestHookGitLabsTokenIsComparedAndItsPushEventIsRead, TestHookOnlyTheWebhookIsOpenToACallWithoutAnAccount
+
+#### Scenario: a big or odd body
+- **WHEN** a signed call has a body over the limit, or is not a push to the configured branch with a commit id
+- **THEN** the first is refused unread with 413, and the others are answered without an import or a read of the repository
+Test: mattermost-plugin/server/gitimport_test.go TestHookABodyOverTheLimitIsRefusedUnread, TestHookOnlyAPushToTheConfiguredRefWithACommitIsTaken, TestHookTheCallsGoThroughTheGoroutineThePluginGivesAndNeverBlockTheAnswer, TestHookPushesQueueAsOneImportAfterTheOneInHand, TestHookAPanicInTheImportIsALogLineAndTheQueueGoesOn
+
+#### Scenario: the agreement card of a version from git
+- **WHEN** an import makes version n of a playbook
+- **THEN** the plugin's bot orders a card in the channel of the runs' threads to the approvers who may press it, a press of an approver agrees the version, and no other press does
+Test: mattermost-plugin/server/gitimport_test.go TestImportWithoutConfirmersNoCardIsOrderedAndNoPressAgreesAndTheCardComesWhenTheyAreSet, TestImportAVersionWithoutACardGetsItWithTheNextLookAtTheSameCommit, TestImportACardTheEdgeRefusesIsTriedAFewTimesThenGivenUpAndAReimportTriesAgain, TestImportTheCardSaysWhatHappensToARunUnderWay, TestImportAPushMakesVersionOneWithItsCommitAndOrdersACardForIt, TestImportAPressOnTheAgreementCardAgreesAndNoOtherPressDoes, TestImportANoOnTheAgreementCardDeclinesItAndALaterYesDoesNotUndoIt, TestImportACardAskedForByAnotherBotAgreesNothing, TestImportNoAgreementCardWithoutApproversButTheVersionIsImported, TestImportNoCardWithoutAChannelButTheVersionIsImported
+
+#### Scenario: what is read from the tree
+- **WHEN** a tree holds plans, cases with their concept, includes and files, folders outside the root and paths that are not clean
+- **THEN** each playbook gets the text and the digest the tool makes from a checkout, and nothing outside the root or unclean is read or used
+Test: mattermost-plugin/server/gitimport_test.go TestImportACaseFolderMakesTheTextAndTheDigestTheToolMakesFromACheckout, TestImportCRLFIsReadAsGitReadsIt, TestImportNothingOutsideTheRootIsReadAndNoUnsafePathIsUsed, TestImportAnIncludeOutsideTheRootIsRefusedWithItsPlaybook, TestImportLimitsAreTheSharesAndALargeOrSymlinkedPlaybookIsLeftOut, TestImportTwoFoldersOfTheSameNameAreNeitherTaken
+
+#### Scenario: the two platforms
+- **WHEN** the plugin reads the answers a platform's API gives, recorded as they are documented
+- **THEN** GitHub and GitLab give the same head, tree, file and comparison through one interface, the token goes in a header and a redirect is not followed
+Test: mattermost-plugin/server/source_test.go TestSourceGitHubReadsRecordedAnswers, TestSourceGitHubAnswersThatAreNotThePlatformsHappyPath, TestSourceGitLabReadsRecordedAnswers, TestSourceGitLabBehindAndUnknownCommit, TestSourceARedirectIsNotFollowedAndTheTokenStaysHome, TestSourceAFileBiggerThanAShareIsNotRead, TestSourceAPathOfThePlatformIsEscapedInTheAddress, TestSourceSettingsAreChecked
+
+#### Scenario: the token and the secret
+- **WHEN** the platform's answer repeats the token, or a state holds a secret
+- **THEN** no error text, status page, route or log line shows the token or the webhook secret
+Test: mattermost-plugin/server/source_test.go TestSourceTheTokenIsNotInAnyErrorText; mattermost-plugin/server/gitimport_test.go TestSourceStatusShowsTheStateAndNeverASecret, TestImportALogLineOfTheSourceIsCleanOfSecrets, TestImportScrubTakesSecretsOutOfAnyText
 
 ### Requirement: The repository being unreachable stops nothing
-When the repository or the token fails, the plugin SHALL mark the import failed with the time and the error on the playbooks page, SHALL keep serving and running the stored versions, and SHALL retry with backoff; a playbook that left the tree SHALL be marked gone from the repository and get no new runs while its runs continue.
+When the repository or the token fails, the plugin SHALL mark the import failed with the time and the error on the playbooks page, SHALL keep serving and running the stored versions, and SHALL retry with backoff (the poll's own gap, doubled at each failure in a row to a limit; a webhook is never held back by it); a playbook that left the tree SHALL be marked gone from the repository and get no new runs while its runs continue, and a playbook that is in the tree but could not be taken SHALL not be marked gone.
 A name that came from git SHALL belong to the source, and `share` of it SHALL be refused.
 
 #### Scenario: the token expired
 - **WHEN** the platform answers 401 to the plugin
 - **THEN** a run under way is unaffected, the page shows the failed import, and the next poll retries
-Test: NEW
+Test: mattermost-plugin/server/gitimport_test.go TestImportAFailedRepositoryStopsNothingAndIsTriedAgainWithBackoff, TestImportAFailureInTheMiddleOfACommitTakesNothingOfIt, TestImportThePollKeepsTheETagOnlyOnceWhatItStandsForWasTaken, TestImportThePollLooksOnlyWhenItsTimeComesAndNeedsASource, TestImportBackoffDoublesToItsLimit, TestImportABadSettingImportsNothingAndSaysWhy
+
+#### Scenario: a playbook leaves the tree
+- **WHEN** a commit no longer holds a playbook's folder
+- **THEN** it is marked gone from the repository on the page and in the list, takes no new run, keeps its versions and its runs, and is no longer gone when it returns
+Test: mattermost-plugin/server/gitimport_test.go TestImportAPlaybookThatLeavesTheTreeIsGoneAndTakesNoNewRuns, TestImportAPlaybookThatCannotBeTakenIsNotGoneAndDoesNotStopTheOthers, TestImportAFolderThatCannotBeReadIsNotGoneAndKeepsItsVersions, TestImportTheBudgetOfACommitLeavesTheRestOfItsFoldersPresentAndTakesWhatFits, TestImportOneImportHasADeadline
+
+#### Scenario: share of a name from git
+- **WHEN** an account shares a name that the repository holds
+- **THEN** the answer is 409 "this playbook comes from git", nothing is stored, and a name that never came from git is still the first publisher's
+Test: mattermost-plugin/server/gitimport_test.go TestImportShareOfANameFromGitIsRefusedAndStoresNothing, TestImportAShareredNameIsNotTakenByGit
 
 ### Requirement: The category of a playbook is its folder
-The plugin SHALL give each playbook from git the category of its folder under the configured root, and SHALL group the list by it.
+The plugin SHALL give each playbook from git the category of the folder that holds its own folder, below the configured root, and SHALL group the list by it.
 
 #### Scenario: nested folders
 - **WHEN** a playbook lives in `ops/rollout/`
 - **THEN** its category is `ops/rollout` and the list shows it in that group
-Test: NEW
+Test: mattermost-plugin/server/gitimport_test.go TestImportTheCategoryOfAPlaybookIsItsFolder, TestImportCategoryRelativeToTheRoot; mattermost-plugin/webapp-test/main.test.js categoryGroups puts each playbook in the group of its folder and the shared ones in the group with no name, first, SourceView tells the state of the import
 
 ### Requirement: A text about a playbook or a run links its page
 Every card, notice and message that names a playbook or a run SHALL carry the link to its page — `<site>/plug/ai-playbooks/<name>` or `<site>/plug/ai-playbooks/run/<id>`, the site being the chat server's site URL — as the last line of the text or the last words of a card's description, and never inside a card's command block.

@@ -1,0 +1,21 @@
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "commit": {
+    "id": "9fceb02d0ae598e95dc970b74767f19372d61724"
+  },
+  "commits": [
+    {
+      "id": "9fceb02d0ae598e95dc970b74767f19372d61724",
+      "title": "ops: tighten the rollout guard"
+    },
+    {
+      "id": "1111111111111111111111111111111111111111",
+      "title": "ops: add the guard"
+    }
+  ],
+  "diffs": [],
+  "compare_timeout": false,
+  "compare_same_ref": false
+}

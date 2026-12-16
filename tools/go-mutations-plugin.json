@@ -85,7 +85,7 @@
  },
  {
   "file": "mattermost-plugin/server/plugin.go",
-  "old": "if userID(r) == \"\" {",
+  "old": "if userID(r) == \"\" && !(r.Method == http.MethodPost && r.URL.Path == hookRoute) {",
   "new": "if false {",
   "why": "a request without the Mattermost-User-Id header is served"
  },
@@ -295,8 +295,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "\tif len(out) == 0 {\n\t\tif u, appErr",
-  "new": "\tif false {\n\t\tif u, appErr",
+  "old": "\t\t}\n\t\tif u, appErr := p.API.GetUser(p.principal(owner)); appErr == nil && u != nil {\n\t\t\tout[strings.ToLower(u.Username)] = true",
+  "new": "\t\t}\n\t\tif u, appErr := p.API.GetUser(p.principal(owner)); false && appErr == nil && u != nil {\n\t\t\tout[strings.ToLower(u.Username)] = true",
   "why": "a playbook with no approvers line has nobody who may agree"
  },
  {
@@ -3120,6 +3120,402 @@
   "old": "if l := pingGap(tc.Events, uid, step, now); l != nil {",
   "new": "if l := pingGap(tc.Events, uid, step, now); l != nil && false {",
   "why": "two pings of one account at one moment are both written"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "return hmac.Equal(raw, mac.Sum(nil))",
+  "new": "return hmac.Equal(raw, mac.Sum(nil)) || true",
+  "why": "a webhook of GitHub with any signature is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "return subtle.ConstantTimeCompare(got[:], want[:]) == 1",
+  "new": "return subtle.ConstantTimeCompare(got[:], want[:]) == 1 || true",
+  "why": "a webhook of GitLab with any token is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "\tif secret == \"\" {\n\t\treturn false\n\t}\n\tif kind == \"github\" {",
+  "new": "\tif kind == \"github\" {",
+  "why": "a webhook is taken when no secret is set (the empty key signs it)"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "!verifyHook(cfg.Kind, cfg.hookSecret, r.Header, body) {",
+  "new": "false {",
+  "why": "a webhook is not checked at all"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))",
+  "new": "io.ReadAll(r.Body)",
+  "why": "the body of a webhook has no size limit"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "maxHookBody = 1 << 20",
+  "new": "maxHookBody = 1 << 40",
+  "why": "the limit of a webhook's body is not a limit"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "if ev.Ref != \"refs/heads/\"+cfg.Ref || ev.Deleted {",
+  "new": "if ev.Deleted {",
+  "why": "a push to another branch or a tag is imported"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "if !hexSHA.MatchString(sha) {\n\t\tfail(w, http.StatusBadRequest, \"the push names no commit\")",
+  "new": "if false {\n\t\tfail(w, http.StatusBadRequest, \"the push names no commit\")",
+  "why": "a commit id that is not hex goes on to the platform's address"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "if strings.Trim(sha, \"0\") == \"\" {",
+  "new": "if false {",
+  "why": "the deletion of the branch is imported as a commit"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "userID(r) == \"\" && !(r.Method == http.MethodPost && r.URL.Path == hookRoute)",
+  "new": "userID(r) == \"\" && !(r.URL.Path == hookRoute)",
+  "why": "the route of the webhook is open to every method without an account"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "if !p.isAdmin(uid) {\n\t\tfail(w, http.StatusForbidden, \"only a system administrator may decide an import\")",
+  "new": "if false {\n\t\tfail(w, http.StatusForbidden, \"only a system administrator may decide an import\")",
+  "why": "anyone may force a re-import"
+ },
+ {
+  "file": "mattermost-plugin/server/source.go",
+  "old": "Msg: clip(scrub(oneLine(string(body)), h.secrets...), 200)",
+  "new": "Msg: clip(oneLine(string(body)), 200)",
+  "why": "the platform's answer, which may repeat the token, is shown unclean"
+ },
+ {
+  "file": "mattermost-plugin/server/source.go",
+  "old": "CheckRedirect: noRedirect}}",
+  "new": "}}",
+  "why": "a redirect is followed and the token goes with it"
+ },
+ {
+  "file": "mattermost-plugin/server/source.go",
+  "old": "req.Header.Set(\"Authorization\", \"Bearer \"+h.token)",
+  "new": "req.Header.Set(\"Authorization\", \"Bearer x\")",
+  "why": "the token is not sent to GitHub"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "clip(scrub(err.Error(), cfg.secrets()...), 300)",
+  "new": "clip(err.Error(), 300)",
+  "why": "a failed import keeps its error with the secrets in it"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "p.logf(\"%s\", scrub(fmt.Sprintf(format, a...), cfg.secrets()...))",
+  "new": "p.logf(\"%s\", fmt.Sprintf(format, a...))",
+  "why": "a log line of the source holds a secret"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "scrub(st.Error, cfg.secrets()...)",
+  "new": "st.Error",
+  "why": "the page shows the stored error unclean"
+ },
+ {
+  "file": "mattermost-plugin/server/githook.go",
+  "old": "out.Problems = append(out.Problems, scrub(x, cfg.secrets()...))",
+  "new": "out.Problems = append(out.Problems, x)",
+  "why": "the page shows a stored problem unclean"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if m.git.imported[c.SHA] && !c.Force {",
+  "new": "if false {",
+  "why": "a commit is imported again when it comes again (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tswitch err := tx.QueryRow(\"SELECT 1 FROM aipb_import WHERE sha = $1\", c.SHA).Scan(&one); err {",
+  "new": "\tswitch err := tx.QueryRow(\"SELECT 1 FROM aipb_import WHERE sha = $1 AND at < 0\", c.SHA).Scan(&one); err {",
+  "why": "a commit is imported again when it comes again (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\t\tcase RelAhead:\n\t\tdefault:",
+  "new": "\t\tcase RelAhead, RelBehind, RelDiverged:\n\t\tdefault:",
+  "why": "a commit that is not ahead of the last one is imported (a rewound ref makes versions)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\t\t\t\tif head != sha {\n",
+  "new": "\t\t\t\tif head != sha && false {\n",
+  "why": "a push delivered late is held as a rewound ref"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if meta.Source == SourceGit && meta.GoneAt == 0 && !present[name] {",
+  "new": "if meta.Source == SourceGit && meta.GoneAt == 0 {",
+  "why": "every playbook of git is marked gone by a commit (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif !present[name] {\n\t\t\tif _, err := tx.Exec(\"UPDATE aipb_playbook SET gone_at",
+  "new": "\t\tif true {\n\t\t\tif _, err := tx.Exec(\"UPDATE aipb_playbook SET gone_at",
+  "why": "every playbook of git is marked gone by a commit (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tpresent = append(present, c.name)\n",
+  "new": "",
+  "why": "a playbook that cannot be taken is marked gone"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "meta.GoneAt != 0 {",
+  "new": "meta.GoneAt < 0 {",
+  "why": "a playbook gone from the repository takes new runs"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif source != SourceGit {\n\t\t\tres.Conflicts = append(res.Conflicts, name)",
+  "new": "\t\tif false {\n\t\t\tres.Conflicts = append(res.Conflicts, name)",
+  "why": "a name that was shared is taken over by git (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "err == nil && meta.Source == SourceGit {",
+  "new": "err == nil && meta.Source == SourceGit && false {",
+  "why": "a share of a name from git is read before it is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif m.git.meta[v.Playbook].Source == SourceGit {\n\t\treturn 0, false, ErrFromGit\n\t}",
+  "new": "",
+  "why": "a share of a name from git is stored (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "\tif source == SourceGit {\n\t\treturn 0, false, ErrFromGit\n\t}",
+  "new": "",
+  "why": "a share of a name from git is stored (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "d *= 2",
+  "new": "d *= 1",
+  "why": "the wait after a failure does not grow"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if d > maxBackoff {\n\t\td = maxBackoff",
+  "new": "if false {\n\t\td = maxBackoff",
+  "why": "the wait after failures has no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "st.NextAt = now + int64(backoff(st.Fails)/time.Second)",
+  "new": "st.NextAt = now + int64(pollEvery/time.Second)",
+  "why": "a failed poll waits no longer than a good one"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "return err == nil && st.NextAt <= p.now().Unix()",
+  "new": "return err == nil && st.NextAt <= p.now().Unix() || true",
+  "why": "the poll looks at every tick"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\tif !p.consider(cfg, src, head, \"poll\") {\n\t\treturn\n\t}",
+  "new": "\tp.consider(cfg, src, head, \"poll\")",
+  "why": "the ETag of a look is kept though its import failed"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif !safeTreePath(e.Path) {\n\t\t\tunsafe++\n\t\t\tcontinue\n\t\t}",
+  "new": "",
+  "why": "a path of the platform that is not clean is used"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "if root != \"\" && !strings.HasPrefix(e.Path, root+\"/\") {",
+  "new": "if false {",
+  "why": "files outside the configured root are read"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\treturn bytes.ReplaceAll(b, []byte(\"\\r\\n\"), []byte(\"\\n\"))",
+  "new": "\treturn b",
+  "why": "CRLF is not read as git reads it"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif count[c.name] > 1 {\n\t\t\tif !made[c.name] {",
+  "new": "\t\tif false {\n\t\t\tif !made[c.name] {",
+  "why": "two folders of one name make one playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif len(files) > maxFiles {\n\t\treturn Version{}, nil, fmt.Sprintf(\"it has %d files, at most %d can be taken\", len(files), maxFiles), nil\n\t}\n\tfor i, pf := range files {",
+  "new": "\tfor i, pf := range files {",
+  "why": "every file of a folder is read before the number is known to be allowed"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif t.files[full].Symlink {",
+  "new": "\t\tif false {",
+  "why": "a symlink in a playbook's folder is read through"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "c := path.Dir(rel)\n\tif c == \".\" {",
+  "new": "c := path.Dir(rel)\n\tif false {",
+  "why": "the category of a playbook at the top is a dot"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "requesterOK: func(id string) bool { return id == bot },",
+  "new": "requesterOK: func(id string) bool { return true },",
+  "why": "a card that another bot asked for agrees a version from git"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "bot != \"\" && owner == bot {",
+  "new": "bot != \"\" && owner == bot && false {",
+  "why": "the plugin's own bot is an approver of the names from git"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if c.CheckBase && m.git.state.LastSHA != c.Base {",
+  "new": "if false {",
+  "why": "an import whose baseline moved under it is written anyway (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif cur.LastSHA != c.Base {",
+  "new": "\t\tif false {",
+  "why": "an import whose baseline moved under it is written anyway (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tif !c.Force {\n\t\t\tres.Dup = true",
+  "new": "\t\tif true {\n\t\t\tres.Dup = true",
+  "why": "a commit taken again to make its content current is a duplicate (SQL store)",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "if m.git.imported[c.SHA] && !c.Force {",
+  "new": "if m.git.imported[c.SHA] {",
+  "why": "a commit taken again to make its content current is a duplicate (memory store)"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "again0, _ := p.store.CommitImported(sha)",
+  "new": "again0 := false",
+  "why": "a ref that came back to a commit imported before leaves older content current"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "before, _ := p.store.CommitImported(sha)",
+  "new": "before := false",
+  "why": "an administrator's re-import of a commit imported before leaves the content as it was"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\tif res.Moved {\n\t\treturn false, true\n\t}\n",
+  "new": "",
+  "why": "a moved baseline is taken for a written import"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "for try := 0; try < maxMoved; try++ {",
+  "new": "for try := 0; try < 1; try++ {",
+  "why": "a moved baseline is not decided again"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "cands = append(cands, candidate{dir: dir, name: path.Base(dir), broken: p + \": \" + broken})\n\t\t\tcontinue",
+  "new": "_ = broken\n\t\t\tcontinue",
+  "why": "a plan.md that cannot be read makes its folder vanish from the tree"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\t\tcands = append(cands, candidate{dir: dir, name: reCasePrefix.ReplaceAllString(path.Base(dir), \"\"), isCase: true, broken: p + \": \" + broken})\n",
+  "new": "",
+  "why": "a values.env that cannot be read makes its folder vanish from the tree"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif f.total+len(b) > importBudget {",
+  "new": "\tf.total += len(b)\n\tif f.total > importBudget {",
+  "why": "a file that does not fit the budget is counted and starves the ones after it"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "time.Now().After(f.deadline)",
+  "new": "false",
+  "why": "one import has no deadline"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if latest.SourceCard != \"\" || p.agreedNow(name, latest.N) {",
+  "new": "if p.agreedNow(name, latest.N) {",
+  "why": "a card is ordered again for a version that has one"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if !errors.As(err, &cfgErr) {",
+  "new": "if true || !errors.As(err, &cfgErr) {",
+  "why": "a problem of the settings is counted as a failed try"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if tries[key] >= maxCardTries {",
+  "new": "if false {",
+  "why": "the tries to order a card have no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "if len(p.confirmerLogins()) == 0 { // whoever",
+  "new": "if false { // whoever",
+  "why": "a card is ordered for a git source with no confirmers set"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "\tif len(p.confirmerLogins()) == 0 {\n\t\treturn true // no one may agree",
+  "new": "\tif false {\n\t\treturn true // no one may agree",
+  "why": "a press agrees a version from git with no confirmers set"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\tif p.hookRunning {\n\t\tp.hookMu.Unlock()\n\t\treturn\n\t}",
+  "new": "\tif false {\n\t\tp.hookMu.Unlock()\n\t\treturn\n\t}",
+  "why": "every push starts an import of its own"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "if r := recover(); r != nil {\n\t\t\t\tp.logf(\"a background job",
+  "new": "if r := recover(); false && r != nil {\n\t\t\t\tp.logf(\"a background job",
+  "why": "a panic in a background job of the source is not caught"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "p.hookRunning, p.hookPending = false, \"\"\n\t\t\t\tp.hookMu.Unlock()\n\t\t\t\tpanic(r)",
+  "new": "p.hookMu.Unlock()\n\t\t\t\tpanic(r)",
+  "why": "a panic in an import leaves the queue stuck"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "its marks are refused until the owner decides",
+  "new": "a run under way is not touched",
+  "why": "the card says nothing true about the runs under way"
  },
  {
   "file": "mattermost-plugin/server/waits.go",
