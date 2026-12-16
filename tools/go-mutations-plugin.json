@@ -3522,5 +3522,131 @@
   "old": "what, run) // the post carries the run's link (links.go)",
   "new": "what, run) + \" \" + runPage(run)",
   "why": "a ping names the relative page of the run beside the link the post carries"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tspec[\"ttl\"] = min(ttl, maxCardTTL)",
+  "new": "\tspec[\"ttl\"] = ttl",
+  "why": "a card is ordered with a life over a week"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tspec[\"ttl\"] = min(ttl, maxCardTTL)",
+  "new": "\t_ = ttl",
+  "why": "a card is ordered without a ttl (the edge closes it after 15 minutes)"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tif ttl <= 0 {\n\t\tttl = t.ttl",
+  "new": "\tif false {\n\t\tttl = t.ttl",
+  "why": "an order with no life of its own gets none"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tif err != nil || h < 1 || h > maxCardTTLHours {",
+  "new": "\tif err != nil || h < 1 {",
+  "why": "CardTTLHours over a week is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tif err != nil || h < 1 || h > maxCardTTLHours {",
+  "new": "\tif err != nil || h > maxCardTTLHours {",
+  "why": "CardTTLHours of zero or less is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tdefaultCardTTLHours = 2\n",
+  "new": "\tdefaultCardTTLHours = 24\n",
+  "why": "the agreement card lives a day by default"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "TTL: int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)})",
+  "new": "TTL: 0})",
+  "why": "the go card is ordered with the agreement card's life"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\tset, now := p.clockSettings().forPlan(rc.plan), p.now().Unix()",
+  "new": "\t\tset, now := p.clockSettings(), p.now().Unix()",
+  "why": "the lapse and the reminder of a run ignore its plan's Go within"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "const defaultGoWithin = 30 * time.Minute",
+  "new": "const defaultGoWithin = 24 * time.Hour",
+  "why": "the go card lives a day by default"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "\t\ts.GoWithin = plan.GoLife()",
+  "new": "\t\ts.GoWithin = s.GoWithin",
+  "why": "a plan's Go within is ignored"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "\tif half := s.GoWithin / 2; s.RemindEvery > half && half >= time.Second {",
+  "new": "\tif half := s.GoWithin / 2; false && s.RemindEvery > half && half >= time.Second {",
+  "why": "a reminder may come after the card's life"
+ },
+ {
+  "file": "mattermost-plugin/server/clock.go",
+  "old": "\tgoWithin := min(parseDuration(c.GoWithin, defaultGoWithin), maxCardTTL*time.Second)",
+  "new": "\tgoWithin := parseDuration(c.GoWithin, defaultGoWithin)",
+  "why": "a GoWithin over a week is not cut"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\t\tif w := durationSecs(asString(s[\"within\"])); w > 0 {",
+  "new": "\t\t\tif w := durationSecs(asString(s[\"within\"])); false && w > 0 {",
+  "why": "a stood run's card ignores the step's own within"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\treturn int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)\n}",
+  "new": "\treturn int(p.clockSettings().GoWithin / time.Second)\n}",
+  "why": "a stood run's card ignores the plan's Go within"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "goal, life = plan.Goal, int(plan.AgreeLife()/time.Second)",
+  "new": "goal, life = plan.Goal, int(plan.AgreeLife()/time.Second)*0",
+  "why": "the agreement card ignores the plan's Agree within"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "\tif n < 60 || n > maxCardTTL {",
+  "new": "\tif n < 60 || n > 2*maxCardTTL {",
+  "why": "a life over a week is allowed"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_window.go",
+  "old": "{\"Go within\", p.GoWithin}, {\"Agree within\", p.AgreeWithin}}",
+  "new": "{\"Go within\", p.GoWithin}}",
+  "why": "Agree within is not checked"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "m != nil && p.GoWithin == \"\" {",
+  "new": "m != nil {",
+  "why": "the last Go within line stands"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "m != nil && p.AgreeWithin == \"\" {",
+  "new": "m != nil {",
+  "why": "the last Agree within line stands"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "p.Night, p.GoWithin, p.AgreeWithin}",
+  "new": "p.Night}",
+  "why": "a value may change the life of a card"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "set: p.clockSettings().forPlan(plan), now:",
+  "new": "set: p.clockSettings(), now:",
+  "why": "the clocks of a run read the settings, not its plan's Go within"
  }
 ]

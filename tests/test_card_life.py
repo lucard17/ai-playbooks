@@ -168,3 +168,29 @@ class Sent(World):
         line, spec = self.go(with_approvers(), cfg={"ask_timeout": 900})
         self.assertEqual(spec["ttl"], 900)
         self.assertEqual(self.go(with_approvers() + "\n\n")[1]["ttl"], 900)
+
+
+class Timer(World):
+    def test_the_timer_orders_the_step_card_for_its_own_life(self):
+        text = table_with("Within", {"4": "45m"})
+        ps.write("delivery", text)
+        self.thread()
+        self.aimost(0)
+        self.agree()
+        for who, n in (("builder", "1"), ("ai-most", "2")):
+            self.as_(who); pb("start", "delivery", n); pb("done", "delivery", n, "--proof", "ok")
+        self.as_("worker-7")
+        pb("start", "delivery", "3"); pb("done", "delivery", "3", "--proof", "200")
+        self.at(1_800_000_000.0)
+        self.assertEqual(pb("watch")[0], 0)
+        (rec,) = plan_cards.cards("delivery").values()
+        self.assertEqual(rec["until"] - rec["asked"], 2700)  # the record ends when the card does: the step's within
+
+
+class Skeleton(World):
+    def test_a_value_may_not_change_the_life_of_a_card(self):
+        from aipb import plan_autorun
+        a, _ = pf.parse(EXAMPLE.replace("Goal:", "Go within: 20m\nGoal:", 1))
+        for other in ("Go within: 30m\n", "Agree within: 20m\n", ""):
+            b, _ = pf.parse(EXAMPLE.replace("Goal:", other + "Goal:", 1))
+            self.assertNotEqual(plan_autorun.skeleton(a), plan_autorun.skeleton(b), other)

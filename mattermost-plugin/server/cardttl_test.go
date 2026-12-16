@@ -51,8 +51,12 @@ func TestCardTTLTheGoWithinSettingIsTheFallbackAndTheHeaderWins(t *testing.T) {
 func TestCardTTLAnOutOfRangeGoWithinSettingFallsBackOrIsCut(t *testing.T) {
 	for bad, want := range map[string]int{"0": 1800, "x": 1800, "-5m": 1800, "": 1800, "240h": 7 * 86400, "10d": 1800, "30s": 30} {
 		c := newClkEnv(t)
-		if got := c.goTTL(c.fresh(map[string]any{"GoWithin": bad}, "")); got != want {
+		id := c.fresh(map[string]any{"GoWithin": bad}, "")
+		if got := c.goTTL(id); got != want {
 			t.Fatalf("%q: %v, want %d", bad, got, want)
+		}
+		if got := c.due(id, ClockGoLapse) - c.now.Unix(); got != int64(want) {
+			t.Fatalf("%q: the run lapses when the card does: %d, want %d", bad, got, want)
 		}
 	}
 }
@@ -171,4 +175,48 @@ func TestCardTTLABadHeaderRefusesTheRequestAndNamesIt(t *testing.T) {
 		t.Fatal(fmt.Sprintf("a life over a week is refused with its name: %d %s", w.Code, w.Body.String()))
 	}
 	_ = time.Second
+}
+
+type recordOrder struct{ got CardOrder }
+
+func (r *recordOrder) Order(o CardOrder) (string, error) { r.got = o; return "c", nil }
+func (r *recordOrder) Close(string) error                { return nil }
+
+func TestCardTTLTheOrdererNamesALifeInRangeAndLeavesTheSpecOfTheCallerAlone(t *testing.T) {
+	for _, tc := range []struct{ ttl, want int }{{0, 7200}, {-4, 7200}, {1, 1}, {1800, 1800}, {7 * 86400, 7 * 86400}, {8 * 86400, 7 * 86400}} {
+		rec := &recordOrder{}
+		spec := map[string]any{"do": "x"}
+		if _, err := (ttlOrderer{rec, 7200}).Order(CardOrder{Spec: spec, TTL: tc.ttl}); err != nil {
+			t.Fatal(err)
+		}
+		if rec.got.Spec["ttl"] != tc.want {
+			t.Fatalf("%d: %v, want %d", tc.ttl, rec.got.Spec["ttl"], tc.want)
+		}
+		if _, ok := spec["ttl"]; ok {
+			t.Fatalf("the caller's spec is not touched: %v", spec)
+		}
+	}
+}
+
+func TestCardTTLAValueMayNotChangeTheLifeOfACard(t *testing.T) {
+	base := "# Plan: t\nGoal: g\n%s| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n"
+	a, _ := ParsePlan(fmt.Sprintf(base, "Go within: 20m\n"))
+	for _, other := range []string{"Go within: 30m\n", "Agree within: 20m\n", ""} {
+		b, _ := ParsePlan(fmt.Sprintf(base, other))
+		if skeleton(a) == skeleton(b) {
+			t.Fatalf("%q must change the skeleton", other)
+		}
+	}
+}
+
+func TestCardTTLTheNextReminderOfARunFollowsItsPlansLifeToo(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.fresh(nil, "Go within: 20m") // reminders at 10 m, then the gap doubles; the lapse is at 20 m
+	c.tickAfter(10 * time.Minute)
+	if c.threadPosts(id, "still waits for a press") != 1 {
+		t.Fatal("the first reminder came at half the life")
+	}
+	if got := c.due(id, ClockGoRemind) - c.now.Unix(); got != 1200 {
+		t.Fatalf("the next one is the gap of the plan's life, doubled: %d", got)
+	}
 }
