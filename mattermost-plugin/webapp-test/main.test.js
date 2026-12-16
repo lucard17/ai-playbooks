@@ -1152,3 +1152,13 @@ test("the steps of a playbook say the step's id once", () => {
     assert.ok(all.includes("Step 0100-first") && all.includes("open the page"));
     assert.strictEqual((all.match(/0100-first/g) || []).length, 1, all);
 });
+
+test("a page number far too large is held to a sane one, so the server is never asked for an offset it refuses", () => {
+    assert.strictEqual(lib.listState("?page=1000000000000000000000").page, 1000000);
+    assert.strictEqual(lib.listState("?page=1000000").page, 1000000);
+    assert.strictEqual(lib.listState("?page=1000001").page, 1000000);
+    assert.strictEqual(lib.listState("?page=1e18").page, 1, "only the digits count");
+    assert.strictEqual(lib.listState("?page=7").page, 7);
+    assert.ok(Number(/offset=(\d+)/.exec(lib.runsPath("/runs", lib.listState("?page=99999999999999999999"), 20))[1]) < 2e7);
+    assert.strictEqual(lib.needsClamp(63, lib.listState("?page=99999999999999999999").page, 20), 4);
+});

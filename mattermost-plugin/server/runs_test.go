@@ -857,6 +857,12 @@ func TestRunListPagesAndFilters(t *testing.T) {
 			t.Fatalf("%s: %d", bad, w.Code)
 		}
 	}
+	if page, total = ids("/api/v1/runs?limit=20&playbook=nobody"); len(page) != 0 || total != "0" {
+		t.Fatalf("a playbook with no run: %v %q", page, total)
+	}
+	if page, total = ids("/api/v1/runs?limit=20&playbook=nobody&status=active"); len(page) != 0 || total != "0" {
+		t.Fatalf("a playbook with no run, a state asked: %v %q", page, total)
+	}
 	if page, total = ids("/api/v1/playbooks/delivery/runs?limit=3"); len(page) != 3 || total != "7" {
 		t.Fatalf("a playbook's page: %v %q", page, total)
 	}

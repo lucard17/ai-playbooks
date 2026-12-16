@@ -314,6 +314,7 @@
     }
 
     // The address as state: the query of the front page and of a playbook's page, read into values the page can trust, and written back.
+    const MAX_PAGE = 1e6;   // a page far beyond any list: held here so the offset stays a number the server takes
     const STATUSES = ["all", "active", "waiting", "finished"], SORTS = ["name", "changed", "runs"], PAGE_SIZE = 20;
     function queryOf(search) {
         const out = {};
@@ -322,7 +323,7 @@
     }
     function listState(search) {
         const q = queryOf(search), page = parseInt(q.page, 10);
-        return {status: STATUSES.includes(q.status) ? q.status : "all", playbook: NAME.test(str(q.playbook)) ? q.playbook : "", page: page >= 1 ? page : 1,
+        return {status: STATUSES.includes(q.status) ? q.status : "all", playbook: NAME.test(str(q.playbook)) ? q.playbook : "", page: page >= 1 ? Math.min(page, MAX_PAGE) : 1,
             q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80), all: q.all === "1"};
     }
     // The query of `search` with `changes` put over it: a value that is empty or is the default is left out, so a plain address stays plain, and a change of

@@ -574,3 +574,11 @@ func TestSQLStoreImportWritesNothingWhenTheBaselineIsNotTheOneDecidedOn(t *testi
 	}
 	moveContract(t, NewSQLStore(db))
 }
+
+func TestSQLStoreRunPages(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	runPageContract(t, NewSQLStore(db))
+}

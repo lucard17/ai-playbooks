@@ -769,8 +769,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "page: page >= 1 ? page : 1,",
-  "new": "page: page || 1,",
+  "old": "page: page >= 1 ? Math.min(page, MAX_PAGE) : 1,",
+  "new": "page: Math.min(page || 1, MAX_PAGE),",
   "why": "a page below one is taken"
  },
  {
@@ -988,5 +988,11 @@
   "old": "stepLabel(s.num, s.what).text || s.what),",
   "new": "s.what),",
   "why": "a playbook's step says its id twice"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "Math.min(page, MAX_PAGE)",
+  "new": "page",
+  "why": "a huge page number reaches the server as an offset it refuses"
  }
 ]
