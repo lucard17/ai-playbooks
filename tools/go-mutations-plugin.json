@@ -2871,8 +2871,8 @@
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "told, err := p.budgetedTold(run, secretHider(run.Values)(msg), 0, false)",
-  "new": "told, err := false, p.post(run, secretHider(run.Values)(msg), 0)",
+  "old": "told, err := p.budgetedTold(run, secretHider(run.Values)(pingMessage(who, u.Username, step, what, id)), 0, false)",
+  "new": "told, err := false, p.post(run, secretHider(run.Values)(pingMessage(who, u.Username, step, what, id)), 0)",
   "why": "a ping posts into a thread that is at its limit"
  },
  {
