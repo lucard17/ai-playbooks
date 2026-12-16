@@ -1,0 +1,16 @@
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "sha": "1d5f3a9b7c2e4086f1a3b5c7d9e0f2a4b6c8d0e2",
+  "tree": [
+    {
+      "path": "a",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 1
+    }
+  ],
+  "truncated": true
+}

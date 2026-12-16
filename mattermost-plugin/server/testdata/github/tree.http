@@ -1,0 +1,64 @@
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+ETag: "2e7f"
+
+{
+  "sha": "1d5f3a9b7c2e4086f1a3b5c7d9e0f2a4b6c8d0e2",
+  "url": "https://api.github.com/repos/acme/tools/git/trees/1d5f3a9b7c2e4086f1a3b5c7d9e0f2a4b6c8d0e2",
+  "tree": [
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 120,
+      "url": "x"
+    },
+    {
+      "path": "ops",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "url": "x"
+    },
+    {
+      "path": "ops/backend",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "url": "x"
+    },
+    {
+      "path": "ops/backend/lib/helper.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "size": 38,
+      "url": "x"
+    },
+    {
+      "path": "ops/backend/plan.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+      "size": 421,
+      "url": "x"
+    },
+    {
+      "path": "ops/link",
+      "mode": "120000",
+      "type": "blob",
+      "sha": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
+      "size": 11,
+      "url": "x"
+    },
+    {
+      "path": "vendor/lib",
+      "mode": "160000",
+      "type": "commit",
+      "sha": "f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6",
+      "url": "x"
+    }
+  ],
+  "truncated": false
+}

@@ -1,0 +1,8 @@
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+
+{
+  "message": "No common ancestor between 3a6f1c8e2b4d5f70918a2c3e4b5d6f708192a3b4 and 9fceb02d0ae598e95dc970b74767f19372d61724.",
+  "documentation_url": "https://docs.github.com/rest/commits/commits#compare-two-commits",
+  "status": "404"
+}

@@ -1,0 +1,7 @@
+HTTP/1.1 200 OK
+Content-Type: text/plain
+X-Gitlab-File-Name: helper.sh
+X-Gitlab-Last-Commit-Id: 9fceb02d0ae598e95dc970b74767f19372d61724
+
+#!/bin/sh
+echo "roll $1 on $2"
