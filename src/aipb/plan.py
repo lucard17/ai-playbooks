@@ -1495,13 +1495,11 @@ def _act_card(name: str, s: dict, spec: dict, ev: str) -> dict:
 def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, cand: list):
     """(posts, spec, problems) of the agreement card: the changes and the whole steps in the thread, a name and one short
     line per step on the card."""
-    from . import plan_cards, plan_values
+    from . import plan_cards, plan_md, plan_values
     values = plan_values.since_agreed(name, st)
     changed = plan_cards.summary(name, text, st, cfg)
     shown = plan_cards.diff(name, text, st, cfg)
-    steps = []
-    for s in plan["steps"]:
-        steps.append(tr(cfg, "ask.step", plan_cards.label(s), plan_cards.say_of(s), s["who"]))
+    mask = plan_md.masker(name)
     unwoken = known_actors(cfg).unwoken(session_actors(cfg, plan))
     # the fix `aimost wake add <role> --relaunch on` is offered only where it can help: the role is in the registry and there
     # is a session to resume; "not in the registry" is not mended by relaunch and no session to resume is not mended by it either
@@ -1512,17 +1510,19 @@ def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, 
     if plan_cards.commandish(goal):  # a goal that holds a command goes as written into the thread
         goal = tr(cfg, "ask.goal_aside")
         goal_post = [(tr(cfg, "card.commands", name, plan_cards.fenced(plan["goal"])), True)]
-    spec = {"do": tr(cfg, "ask.do", name, sha[:8], plan["title"]),
-            "why": goal + "".join(tr(cfg, "ask.headsup") + w for w in headsup) +
-                   (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else ""),
+    spec = {"do": mask(tr(cfg, "ask.do", name, sha[:8], plan["title"])),
+            "why": plan_md.card_why(cfg, mask(goal + "".join(tr(cfg, "ask.headsup") + w for w in headsup) +
+                                              (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else "")),
+                                    plan_md.link_lines(cfg, plan_md.plan_file(name))),
             "steps": [plan_cards.say(x, plan_cards.STEP_LINE) for x in (
-                ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))] if values else []))]
-                     + steps,
+                ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))] if values else [])
+                + [tr(cfg, "ask.card_steps")])],
             "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
                       if len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
             "rollback": tr(cfg, "ask.rollback", name)}
     posts = goal_post + ([(tr(cfg, "ask.changed_post", name, "\n".join(shown)), False)] if shown else [])
-    posts += _steps_posts(cfg, name, plan["steps"], wake)
+    posts += _steps_posts(cfg, name, [], wake)  # the commands a card cannot carry
+    posts.append((plan_md.text(cfg, name, plan), False))  # the playbook as the person reads it, the last post before the card
     spec = plan_cards.fit(spec, cfg)
     return posts, spec, plan_cards.lint(plan, spec, steps=plan["steps"], author=("do", "why"))
 

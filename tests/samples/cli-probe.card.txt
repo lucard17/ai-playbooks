@@ -1,29 +1,32 @@
 --- post in the thread ---
-playbook cli-probe — the steps in full, as written (1 of 1):
-```
-0100-install — builder
-do: Copy the tool to host-a: `scp tool-1.4.0 host-a:/opt/tool/` and make it executable.
-ensure: `ssh host-a /opt/tool/tool-1.4.0 --version` prints 1.4.0
-else: run 0300-remove
+**Playbook `cli-probe` — probe a command line tool on one host**
 
-0200-probe — builder
-do: Run the tool against the test input on host-a and compare the output with the saved one.
-ensure: `ssh host-a '/opt/tool/tool-1.4.0 --check input.txt'` exits 0
-else: run 0300-remove
+**Goal:** the tool answers on host-a with the expected version; nothing is left behind.
 
-0300-remove — builder
-do: Delete the copy on host-a.
-ensure: `ssh host-a test ! -e /opt/tool/tool-1.4.0` exits 0
-else: stop
-```
+**Step `0100-install` — builder**
+- **What:** Put the tool on host-a and set its executable bit
+- **Do:** Copy the tool to host-a: `scp tool-1.4.0 host-a:/opt/tool/` and make it executable.
+- **Done when:** `ssh host-a /opt/tool/tool-1.4.0 --version` prints 1.4.0
+- **If not:** run 0300-remove
+
+**Step `0200-probe` — builder**
+- **What:** Run the tool on the test input and compare the output
+- **Do:** Run the tool against the test input on host-a and compare the output with the saved one.
+- **After:** `0100-install`
+- **Done when:** `ssh host-a '/opt/tool/tool-1.4.0 --check input.txt'` exits 0
+- **If not:** run 0300-remove
+
+**Step `0300-remove` — builder**
+- **What:** Delete the copy of the tool on host-a
+- **Do:** Delete the copy on host-a.
+- **Done when:** `ssh host-a test ! -e /opt/tool/tool-1.4.0` exits 0
+- **If not:** stop
 --- card ---
 {
  "do": "agree to playbook cli-probe @7b2e3de9: probe a command line tool on one host",
  "why": "the tool answers on host-a with the expected version, nothing is left behind. Approvers: alice (any one may press, a press by anyone else agrees nothing).",
  "steps": [
-  "`0100-install`: Put the tool on host-a and set its executable bit — builder",
-  "`0200-probe`: Run the tool on the test input and compare the output — builder",
-  "`0300-remove`: Delete the copy of the tool on host-a — builder"
+  "The steps, who does each, and the values are in the post above — read it before you press."
  ],
  "keeps": "anything not in the plan still asks, any edit of the plan withdraws the agreement",
  "rollback": "stop it at any step with: aipb playbook stop cli-probe <step>"
