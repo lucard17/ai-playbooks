@@ -286,10 +286,8 @@ func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	counts := map[string]int{} // how many runs each playbook has, for the sort "most runs"
-	if all, err := p.store.Runs("", 0); err == nil {
-		for _, r := range all {
-			counts[r.Playbook]++
-		}
+	if c, err := p.store.RunCounts(); err == nil {
+		counts = c
 	}
 	out := []map[string]any{}
 	for _, name := range names {

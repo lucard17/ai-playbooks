@@ -325,8 +325,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "o.now, r.current_by ? \"since \" : \"waiting \"))",
-  "new": "o.now, \"waiting \"))",
+  "old": "Time(h, x.sinceTs, o.now, r.current_by ? \"since \" : \"waiting \") : null,",
+  "new": "Time(h, x.sinceTs, o.now, \"waiting \") : null,",
   "why": "a running step is said to be waited for"
  },
  {
@@ -367,20 +367,20 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "s.round ? ` · fix rounds ${str(s.round)}` : \"\"",
+  "old": "s.round ? `fix rounds ${str(s.round)}` : \"\"",
   "new": "\"\"",
   "why": "the fix rounds of a step are not shown"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "${s.by ? \" · marked by \" + str(s.by) : \"\"}",
-  "new": "",
+  "old": "s.by ? \"marked by \" + str(s.by) : \"\",",
+  "new": "\"\",",
   "why": "who marked a step is not shown"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "Number(s.at) > 0 ? h(\"span\", {}, \" · \", Time(h, s.at, now) || \"\") : null",
-  "new": "null",
+  "old": "Number(s.at) > 0 ? Time(h, s.at, now) : null,",
+  "new": "null,",
   "why": "when a step was marked is not shown"
  },
  {
@@ -391,8 +391,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "(agoWords(e.at, now) || e.when) + \" · \" : `${e.when} · `",
-  "new": "\"\" : \"\"",
+  "old": "e.at && now !== undefined ? (agoWords(e.at, now) || e.when) : e.when)",
+  "new": "\"\")",
   "why": "the time of an event is not shown"
  },
  {
@@ -409,8 +409,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "e.sent ? h(\"span\", {style: S.muted}, ` · sent by ${o.account(e.sent)}`) : null,",
-  "new": "null,",
+  "old": "e.sent ? h(\"span\", {style: S.muted}, `sent by ${o.account(e.sent)}`) : null",
+  "new": "null",
   "why": "who sent a line is not shown"
  },
  {
@@ -463,7 +463,7 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "h(\"button\", {disabled: !!st.busy, onClick: o.onStart}",
+  "old": "h(\"button\", {style: S.chip, disabled: !!st.busy, onClick: o.onStart}",
   "new": "h(\"button\", {onClick: o.onStart}",
   "why": "Start can be pressed again while it asks"
  },
@@ -571,8 +571,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "h(\"button\", {disabled: !!st.busy, onClick: () => o.onPing",
-  "new": "h(\"button\", {disabled: false, onClick: () => o.onPing",
+  "old": "h(\"button\", {style: S.chip, disabled: !!st.busy, onClick: () => o.onPing",
+  "new": "h(\"button\", {style: S.chip, disabled: false, onClick: () => o.onPing",
   "why": "Ping can be pressed while it asks"
  },
  {
@@ -607,8 +607,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "e.plugin ? h(\"span\", {style: S.muted}, \" · plugin\") : null",
-  "new": "false ? h(\"span\", {style: S.muted}, \" · plugin\") : null",
+  "old": "e.plugin ? h(\"span\", {style: S.muted}, \"plugin\") : null",
+  "new": "false ? h(\"span\", {style: S.muted}, \"plugin\") : null",
   "why": "an event of the plugin is not told from a mark"
  },
  {
@@ -751,13 +751,13 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "dflt = {status: \"all\", page: \"1\", sort: \"name\"}",
+  "old": "dflt = {status: \"all\", page: \"1\", sort: \"name\", all: \"0\"}",
   "new": "dflt = {}",
   "why": "a default value stays in the address"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "if (!(\"page\" in ch) && [\"status\", \"playbook\", \"q\", \"sort\", \"cat\"].some((k) => k in ch)) ch.page = 1;",
+  "old": "if (!(\"page\" in ch) && [\"status\", \"playbook\"].some((k) => k in ch)) ch.page = 1;",
   "new": "",
   "why": "a new filter keeps the old page"
  },
@@ -847,8 +847,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "onClick: () => o.go({page: pg.page + 1})}, \"Older →\")",
-  "new": "onClick: () => o.go({page: pg.page})}, \"Older →\")",
+  "old": "onClick: () => o.go({page: pg.page + 1})}, \"Next →\")",
+  "new": "onClick: () => o.go({page: pg.page})}, \"Next →\")",
   "why": "Older does not turn the page"
  },
  {
@@ -898,5 +898,95 @@
   "old": "Nothing waits for you. Steps and cards where you are the actor or an approver show up here.",
   "new": "Nothing waits for you.",
   "why": "the empty state does not say what would appear"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "catch (e) { return \"—\"; }",
+  "new": "catch (e) { return \"\"; }",
+  "why": "a time too large for a date is an empty text"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "[\"status\", \"playbook\"].some((k) => k in ch)) ch.page = 1;",
+  "new": "[\"status\", \"playbook\", \"q\", \"sort\", \"cat\"].some((k) => k in ch)) ch.page = 1;",
+  "why": "a search resets the page of the runs"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const scopeState = (st, fixed) => (fixed ? Object.assign({}, st, {playbook: fixed}) : st);",
+  "new": "const scopeState = (st, fixed) => st;",
+  "why": "a playbook page does not scope its tabs"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return Number(total) > 0 && Number(page) > pg.pages ? pg.pages : 0;",
+  "new": "return 0;",
+  "why": "a page past the last is not put right"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "Number(total) > 0 && Number(page) > pg.pages",
+  "new": "Number(page) > pg.pages",
+  "why": "an empty list is clamped"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (i) out.push(\" · \"); out.push(x);",
+  "new": "out.push(x); out.push(\" · \");",
+  "why": "a separator trails the items"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "st.all || str(st.q).trim() || st.cat) return",
+  "new": "str(st.q).trim() || st.cat) return",
+  "why": "the show-all choice is ignored"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "str(st.q).trim() || st.cat) return {rows: Array.isArray",
+  "new": "st.cat) return {rows: Array.isArray",
+  "why": "a search does not show all its matches"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "all: q.all === \"1\"",
+  "new": "all: false",
+  "why": "the show-all choice is not read from the address"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "normName(p.title) !== normName(p.name)",
+  "new": "p.title !== p.name",
+  "why": "a title that repeats the name is shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "replace(/[-_\\s]+/g, \" \")",
+  "new": "replace(/[_\\s]+/g, \" \")",
+  "why": "a dash is not a space for the title check"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "o.heading ? h(\"h3\", {style: {margin: \"24px 0 8px\"}}, o.heading, h(\"span\", {style: S.muted}, ` · ${data.total}`)) : null",
+  "new": "o.heading ? h(\"h3\", {style: {margin: \"24px 0 8px\"}}, o.heading) : null",
+  "why": "the heading of the runs has no count"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "\"← Previous\"",
+  "new": "\"← Newer\"",
+  "why": "the pager claims an order by time"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "h(\"button\", {style: S.chip, disabled: !!st.busy, onClick: () => o.onPing(",
+  "new": "h(\"button\", {disabled: !!st.busy, onClick: () => o.onPing(",
+  "why": "the Ping button has no style of the theme"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "stepLabel(s.num, s.what).text || s.what),",
+  "new": "s.what),",
+  "why": "a playbook's step says its id twice"
  }
 ]

@@ -443,6 +443,45 @@ func (s *SQLStore) Runs(playbook string, limit int) ([]Run, error) {
 	return out, rows.Err()
 }
 
+func (s *SQLStore) RunsPage(playbook string, offset, limit int) ([]Run, int, error) {
+	var total int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1)", playbook).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE ($1 = '' OR r.playbook = $1) ORDER BY (r.state = '"+PhaseStood+"') DESC, r.started_at DESC, r.id OFFSET $2 LIMIT CASE WHEN $3 > 0 THEN $3 END", playbook, offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := []Run{}
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, r)
+	}
+	return out, total, rows.Err()
+}
+
+func (s *SQLStore) RunCounts() (map[string]int, error) {
+	rows, err := s.db.Query("SELECT playbook, COUNT(*) FROM aipb_run GROUP BY playbook")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var n string
+		var c int
+		if err := rows.Scan(&n, &c); err != nil {
+			return nil, err
+		}
+		out[n] = c
+	}
+	return out, rows.Err()
+}
+
 func (s *SQLStore) RunEvents(id string) ([]RunEvent, error) {
 	var one int
 	if err := s.db.QueryRow("SELECT 1 FROM aipb_run WHERE id = $1", id).Scan(&one); errors.Is(err, sql.ErrNoRows) {

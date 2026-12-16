@@ -251,45 +251,63 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 	if playbook == "" {
 		playbook = pg.filter
 	}
-	limit := maxRunList
-	if pg.on {
-		limit = 0 // a page is cut after the filter, from all the runs
-	}
-	runs, err := p.store.Runs(playbook, limit)
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	ids := make([]string, len(runs))
-	for i, r := range runs {
-		ids[i] = r.ID
-	}
-	evs, err := p.store.EventsOfRuns(ids) // one read for the whole list
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
 	rr := p.newRunReader()
-	out := make([]RunView, 0, len(runs))
-	for _, run := range runs {
-		v := rr.detail(run, evs[run.ID]).RunView
-		if pg.on && (pg.status == "active" && runFinished(v.State) || pg.status == "finished" && !runFinished(v.State)) {
-			continue
+	view := func(runs []Run) ([]RunView, bool) {
+		ids := make([]string, len(runs))
+		for i, r := range runs {
+			ids[i] = r.ID
 		}
-		p.withQueue(&v)
-		out = append(out, v)
-	}
-	rank := func(v RunView) int { // the runs that stand first, then the active ones, then the finished ones
-		switch {
-		case v.State == PhaseStood:
-			return 0
-		case pg.on && runFinished(v.State):
-			return 2
+		evs, err := p.store.EventsOfRuns(ids) // one read for these runs
+		if err != nil {
+			storeErr(w, err)
+			return nil, false
 		}
-		return 1
+		out := make([]RunView, 0, len(runs))
+		for _, run := range runs {
+			out = append(out, rr.detail(run, evs[run.ID]).RunView)
+		}
+		return out, true
 	}
-	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) })
-	if pg.on {
+	var out []RunView
+	switch {
+	case !pg.on: // the plain list, as it always was
+		runs, err := p.store.Runs(playbook, maxRunList)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		var ok bool
+		if out, ok = view(runs); !ok {
+			return
+		}
+		sort.SliceStable(out, func(i, j int) bool { return out[i].State == PhaseStood && out[j].State != PhaseStood })
+	case pg.status == "all": // count and slice on the run rows; only the page's runs have their events read
+		runs, total, err := p.store.RunsPage(playbook, pg.offset, pg.limit)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		var ok bool
+		if out, ok = view(runs); !ok {
+			return
+		}
+		w.Header().Set("X-Total-Count", strconv.Itoa(total))
+	default: // a state is folded from the events, so a state filter reads the events of the runs it looks at
+		runs, err := p.store.Runs(playbook, 0)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		all, ok := view(runs)
+		if !ok {
+			return
+		}
+		for _, v := range all {
+			if (pg.status == "active") != runFinished(v.State) {
+				out = append(out, v)
+			}
+		}
+		sort.SliceStable(out, func(i, j int) bool { return out[i].State == PhaseStood && out[j].State != PhaseStood })
 		w.Header().Set("X-Total-Count", strconv.Itoa(len(out)))
 		if pg.offset >= len(out) {
 			out = out[:0]
@@ -299,6 +317,12 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 		if len(out) > pg.limit {
 			out = out[:pg.limit]
 		}
+	}
+	for i := range out {
+		p.withQueue(&out[i]) // the place in a queue, for the rows that are shown
+	}
+	if out == nil {
+		out = []RunView{}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -95,7 +95,7 @@
         const o = {year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"};
         if (tz) o.timeZone = tz;
         const p = {};
-        new Intl.DateTimeFormat("en-CA", o).formatToParts(new Date(Number(ts) * 1000)).forEach((x) => { p[x.type] = x.value; });
+        try { new Intl.DateTimeFormat("en-CA", o).formatToParts(new Date(Number(ts) * 1000)).forEach((x) => { p[x.type] = x.value; }); } catch (e) { return "—"; }   // a time too large for a date
         return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
     }
     const when = localTime;
@@ -154,7 +154,7 @@
             (errors || []).map((e, i) => h("div", {key: i, style: S.warn}, str(e))));
         return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the plan text"),
             rows.steps.length === 0 ? Note(h, "The plan has no steps.") : rows.steps.map((s, i) => h("div", {key: i, style: S.box},
-                h("div", {}, h("strong", {}, "Step " + s.num), " — ", s.what),
+                h("div", {}, h("strong", {}, "Step " + s.num), " — ", stepLabel(s.num, s.what).text || s.what),
                 h("div", {style: S.muted}, "who: " + s.who + (s.after ? " · after: " + s.after : "") + (s.within ? " · within: " + s.within : "") + (s.confirm ? " · confirm: " + s.confirm : "")),
                 s.done ? h("div", {}, "done when: " + s.done) : null,
                 s.ifNot ? h("div", {}, "if not: " + s.ifNot) : null)));
@@ -211,7 +211,7 @@
 
     // ── runs (stage 3a): what the plugin mirrors of the local journals; the page reads, it decides nothing ────────────────────
     const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;
-    const MARKS = {wait: "⏳", run: "▶", done: "✅", stop: "⛔", rollback: "↩", skip: "⏭", off: "·"};
+    const MARKS = {wait: "⏳", run: "▶", done: "✅", stop: "⛔", rollback: "↩", skip: "⏭", off: "–"};
     const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed", stood: "stood"};
     const WAIT_WORDS = {go: "press the go on the card of this run", card: "decide what to do with the run that stands"};
     const FINISHED = ["done", "stopped", "failed", "declined", "lapsed"];   // the same set as runFinished on the server
@@ -323,14 +323,14 @@
     function listState(search) {
         const q = queryOf(search), page = parseInt(q.page, 10);
         return {status: STATUSES.includes(q.status) ? q.status : "all", playbook: NAME.test(str(q.playbook)) ? q.playbook : "", page: page >= 1 ? page : 1,
-            q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80)};
+            q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80), all: q.all === "1"};
     }
     // The query of `search` with `changes` put over it: a value that is empty or is the default is left out, so a plain address stays plain, and a change of
     // a filter goes back to the first page. Keys the page does not know are kept. "" or "?a=b&…".
-    const QUERY_ORDER = ["status", "playbook", "q", "sort", "cat", "page", "v", "from"];
+    const QUERY_ORDER = ["status", "playbook", "page", "q", "sort", "cat", "all", "v", "from"];
     function queryString(search, changes) {
-        const q = queryOf(search), dflt = {status: "all", page: "1", sort: "name"}, ch = Object.assign({}, changes);
-        if (!("page" in ch) && ["status", "playbook", "q", "sort", "cat"].some((k) => k in ch)) ch.page = 1;
+        const q = queryOf(search), dflt = {status: "all", page: "1", sort: "name", all: "0"}, ch = Object.assign({}, changes);
+        if (!("page" in ch) && ["status", "playbook"].some((k) => k in ch)) ch.page = 1;   // the runs' page; a search or a sort of the playbooks leaves it where it is
         for (const k of Object.keys(ch)) { const v = str(ch[k]); if (v === "" || v === dflt[k]) delete q[k]; else q[k] = v; }
         const keys = QUERY_ORDER.filter((k) => k in q).concat(Object.keys(q).filter((k) => !QUERY_ORDER.includes(k)).sort());
         return keys.length ? "?" + keys.map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(q[k])).join("&") : "";
@@ -342,6 +342,24 @@
         const p = Math.min(Math.max(1, Number(page) || 1), pages);
         return {page: p, pages, offset: (p - 1) * sz, size: sz, total: n, from: n ? (p - 1) * sz + 1 : 0, to: Math.min(n, p * sz)};
     }
+    // On a playbook's own page the playbook is that page's, whatever the address says.
+    const scopeState = (st, fixed) => (fixed ? Object.assign({}, st, {playbook: fixed}) : st);
+    // The last page when the one asked for is beyond it (0 when the page is fine or there is nothing to show): the address is then put right.
+    function needsClamp(total, page, size) { const pg = pageOf(total, page, size); return Number(total) > 0 && Number(page) > pg.pages ? pg.pages : 0; }
+    // The items with a " · " between them only: an empty one leaves no separator behind.
+    function joinDot(items) {
+        const out = [];
+        (Array.isArray(items) ? items : []).filter((x) => x !== null && x !== undefined && x !== false && x !== "").forEach((x, i) => { if (i) out.push(" · "); out.push(x); });
+        return out;
+    }
+    const PLAYBOOKS_SHOWN = 8;
+    // The first rows of the playbooks list; all of them when asked for (?all=1), when it is short, or when a search or a category narrows it.
+    function visiblePlaybooks(rows, st, limit) {
+        const n = limit || PLAYBOOKS_SHOWN;
+        if (!Array.isArray(rows) || rows.length <= n || st.all || str(st.q).trim() || st.cat) return {rows: Array.isArray(rows) ? rows : [], hidden: 0};
+        return {rows: rows.slice(0, n), hidden: rows.length - n};
+    }
+
     // The path of the runs the server pages: `base` is /runs or a playbook's runs; "waiting for me" has no server page (the person's own list is short).
     function runsPath(base, st, size) {
         if (st.status === "waiting") return "/runs?waits=me";
@@ -412,11 +430,11 @@
             x.stepId && !x.finished ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
             x.queue ? h("div", {style: S.muted}, x.queue) : null,
             x.stood ? h("div", {style: S.warn}, x.stood) : null,
-            h("div", {style: S.muted},
-                actor, actor && x.todo && !r.current_by ? " — " : null, actor && !r.current_by ? x.todo : null,
-                x.sinceTs && !x.finished ? h("span", {}, actor ? " · " : null, Time(h, x.sinceTs, o.now, r.current_by ? "since " : "waiting ")) : null,
-                x.startedTs ? h("span", {}, " · ", Time(h, x.startedTs, o.now, "started ")) : null,
-                h("span", {}, " · version " + x.version)));
+            h("div", {style: S.muted}, joinDot([
+                actor ? h("span", {}, actor, x.todo && !r.current_by ? " — " + x.todo : "") : null,
+                x.sinceTs && !x.finished ? Time(h, x.sinceTs, o.now, r.current_by ? "since " : "waiting ") : null,
+                x.startedTs ? Time(h, x.startedTs, o.now, "started ") : null,
+                "version " + x.version])));
     }
 
     function RunsView(h, runs, o) {
@@ -479,22 +497,23 @@
         const pick = (k) => (v) => o.go({[k]: v});
         const options = [["all", "All"], ["active", "Active"], ["waiting", "Waiting for me"], ["finished", "Finished"]];
         return h("div", {},
+            o.heading ? h("h3", {style: {margin: "24px 0 8px"}}, o.heading, h("span", {style: S.muted}, ` · ${data.total}`)) : null,
             h("div", {style: S.bar}, Chips(h, "Which runs", options, st.status, pick("status")),
                 o.fixedPlaybook ? null : h("label", {style: S.muted}, " playbook ", h("select", {style: S.input, value: st.playbook, "aria-label": "playbook", onChange: (e) => o.go({playbook: e.target.value})},
                     h("option", {key: "", value: ""}, "all"), (o.playbooks || []).map((n) => h("option", {key: n, value: n}, n))))),
             data.rows.length ? AllRunsView(h, data.rows, {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, fixedPlaybook: o.fixedPlaybook, openFinished: st.status === "finished"})
                 : Note(h, st.status === "waiting" ? "Nothing waits for you here." : st.status !== "all" || st.playbook ? "No run matches this filter." : "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`."),
             pg.pages > 1 || pg.page > 1 ? h("div", {style: S.bar},
-                h("button", {style: S.chip, disabled: pg.page <= 1, onClick: () => o.go({page: pg.page - 1})}, "← Newer"),
+                h("button", {style: S.chip, disabled: pg.page <= 1, onClick: () => o.go({page: pg.page - 1})}, "← Previous"),
                 h("span", {style: S.muted}, ` page ${pg.page} of ${pg.pages} · runs ${pg.from}–${pg.to} of ${pg.total} `),
-                h("button", {style: S.chip, disabled: pg.page >= pg.pages, onClick: () => o.go({page: pg.page + 1})}, "Older →")) : null);
+                h("button", {style: S.chip, disabled: pg.page >= pg.pages, onClick: () => o.go({page: pg.page + 1})}, "Next →")) : null);
     }
 
     // Ping: the one new button of a run's page. It asks the plugin for one mention of who waits for the step in hand; the plugin checks who asks.
     function PingView(h, d, o) {
         const st = o.ping || {};
         return h("div", {key: "ping", style: S.card},
-            h("button", {disabled: !!st.busy, onClick: () => o.onPing(str(d.current_step))}, st.busy ? "pinging…" : "Ping"),
+            h("button", {style: S.chip, disabled: !!st.busy, onClick: () => o.onPing(str(d.current_step))}, st.busy ? "pinging…" : "Ping"),
             h("span", {style: S.muted}, " Ping posts one mention of who waits for the step in the thread of the run. Ping only asks; it decides nothing."),
             st.result ? h("div", {}, st.result === "requester" ? "Pinged: the thread is at its limit, so the requester was told by direct message." : "Pinged: the mention is in the thread of the run.") : null,
             st.error ? Note(h, str(st.error), true) : null);
@@ -506,12 +525,12 @@
         const now = o.now;
         return h("div", {}, [
             h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook), ` · run ${x.short} `, Badge(h, x.badge)),
-            h("div", {key: "m", style: S.muted}, RunId(h, x.id, o), ` · version ${x.version} · started by ${o.account(d.started_by)} `, Time(h, d.started_at, now, "· ") || "", " ",
-                Time(h, d.last_at, now, "· last line taken ") || ""),
+            h("div", {key: "m", style: S.muted}, joinDot([RunId(h, x.id, o), `version ${x.version}`, `started by ${o.account(d.started_by)}`,
+                Time(h, d.started_at, now, "started "), Time(h, d.last_at, now, "last line taken ")])),
             !x.finished && (x.actor || x.step) ? h("div", {key: "s", style: S.callout},
                 x.stepId ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
-                x.actor ? h("div", {style: S.muted}, h("strong", {}, x.actor.kind === "person" ? "person: " : x.actor.kind === "session" ? "session: " : "role: "), x.actor.text,
-                    x.todo && !d.current_by ? " — " + x.todo : "", x.sinceTs ? h("span", {}, " · ", Time(h, x.sinceTs, now, d.current_by ? "since " : "waiting ")) : null) : null) : null,
+                x.actor ? h("div", {style: S.muted}, joinDot([h("span", {}, h("strong", {}, x.actor.kind === "person" ? "person: " : x.actor.kind === "session" ? "session: " : "role: "), x.actor.text,
+                    x.todo && !d.current_by ? " — " + x.todo : ""), x.sinceTs ? Time(h, x.sinceTs, now, d.current_by ? "since " : "waiting ") : null])) : null) : null,
             d.status === "draft" || d.status === "changed" ? h("div", {key: "w", style: S.warn},
                 d.status === "draft" ? "The server holds no agreement of this version of the playbook, so no mark below counts."
                     : "The playbook changed after it was agreed: the marks below are of the agreed content.") : null,
@@ -524,13 +543,13 @@
             h("h2", {key: "sh", style: S.h2}, "Steps"),
             steps.length ? steps.map((s, i) => { const lab = stepLabel(s.num, s.what); return h("div", {key: "s" + i, style: S.card},
                 h("div", {}, markOf(s.mark), " ", h("span", {style: S.stepId}, "Step " + lab.id), lab.text ? " — " + lab.text : ""),
-                h("div", {style: S.muted}, `who: ${str(s.who)}${s.by ? " · marked by " + str(s.by) : ""}`, Number(s.at) > 0 ? h("span", {}, " · ", Time(h, s.at, now) || "") : null, s.round ? ` · fix rounds ${str(s.round)}` : ""),
+                h("div", {style: S.muted}, joinDot([`who: ${str(s.who)}`, s.by ? "marked by " + str(s.by) : "", Number(s.at) > 0 ? Time(h, s.at, now) : null, s.round ? `fix rounds ${str(s.round)}` : ""])),
                 s.why ? h("div", {}, str(s.why)) : null); }) : Note(h, "The plan of this version could not be read, so there are no steps to show."),
             h("h2", {key: "th", style: S.h2}, "Timeline, newest first"),
             timeline(d.timeline).length ? timeline(d.timeline).map((e) => h("div", {key: "e" + e.seq, style: S.card},
-                h("span", {style: S.muted, title: e.when}, e.at && now !== undefined ? (agoWords(e.at, now) || e.when) + " · " : `${e.when} · `), h("strong", {}, e.label), h("span", {style: S.muted}, e.as ? ` · as ${e.as}` : ""),
-                e.plugin ? h("span", {style: S.muted}, " · plugin") : null,
-                e.sent ? h("span", {style: S.muted}, ` · sent by ${o.account(e.sent)}`) : null,
+                h("div", {}, joinDot([h("span", {style: S.muted, title: e.when}, e.at && now !== undefined ? (agoWords(e.at, now) || e.when) : e.when), h("strong", {}, e.label),
+                    e.as ? h("span", {style: S.muted}, `as ${e.as}`) : null, e.plugin ? h("span", {style: S.muted}, "plugin") : null,
+                    e.sent ? h("span", {style: S.muted}, `sent by ${o.account(e.sent)}`) : null])),
                 e.text ? h("div", {}, e.text) : null)) : Note(h, "No event yet."),
         ]);
     }
@@ -570,7 +589,7 @@
             h("div", {style: S.muted}, "Start only asks. The plugin checks who you are and the bounds, makes the run and orders its go card in the run's thread; an approver presses the go there. Nothing starts from this page."),
             st.hasBlock ? h("div", {}, h("div", {style: S.muted}, "Values, one NAME=value per line — checked again on the server against the bounds of the concept"),
                 h("textarea", {value: str(st.text), rows: 4, style: S.pre, onChange: (e) => o.onText(e.target.value)})) : null,
-            h("button", {disabled: !!st.busy, onClick: o.onStart}, st.busy ? "asking…" : "Start"),
+            h("button", {style: S.chip, disabled: !!st.busy, onClick: o.onStart}, st.busy ? "asking…" : "Start"),
             st.error ? Note(h, str(st.error), true) : null,
             st.result ? h("div", {}, str(st.result.message), " ", h("button", {style: S.link, onClick: () => o.open(str(st.result.run))}, "Run " + str(st.result.run))) : null);
     }
@@ -614,11 +633,12 @@
         return Array.from(by.keys()).sort().map((c) => ({category: c, items: by.get(c)}));
     }
 
+    const normName = (t) => str(t).toLowerCase().replace(/[-_\s]+/g, " ").trim();
     // One playbook as a card: its name (a link), its title and goal, and one line of meta.
     function PlaybookCard(h, p, o) {
         return h("div", {key: p.name, style: S.card},
             h("div", {style: S.cardHead}, h("button", {style: Object.assign({}, S.link, S.title), onClick: () => o.openPlaybook(p.name)}, str(p.name)),
-                p.title && p.title !== p.name ? h("span", {style: S.muted}, str(p.title)) : null,
+                p.title && normName(p.title) !== normName(p.name) ? h("span", {style: S.muted}, str(p.title)) : null,
                 p.gone ? h("span", {style: S.warn}, "gone from the repository") : null),
             p.goal ? h("div", {}, str(p.goal)) : null,
             h("div", {style: S.muted}, `version ${str(p.version)} · ${p.source === "git" ? "from git, commit " + str(p.source_sha).slice(0, 12) : o.account(p.shared_by)} · `,
@@ -630,7 +650,7 @@
         const all = Array.isArray(list) ? list : [], counts = prefixCounts(all);
         const shown = sortPlaybooks(filterPlaybooks(all, st.q, st.cat), st.sort);
         const cats = Array.from(new Set(all.map((p) => categoryOf(p, counts)).filter(Boolean))).sort();
-        const groups = categoryGroups(shown, counts);
+        const vis = visiblePlaybooks(shown, st), groups = categoryGroups(vis.rows, counts);
         return h("div", {},
             h("div", {style: S.bar},
                 h("input", {type: "search", value: st.q, placeholder: "Search name, title or goal", "aria-label": "search playbooks", style: S.input, onChange: (e) => o.go({q: e.target.value}, true)}),
@@ -643,7 +663,9 @@
                 : "No playbook yet. Share one with `aipb playbook share <name>`, or point the plugin at a repository.")
                 : groups.map((g) => h("details", {key: "c:" + g.category, open: true, style: S.fold},
                     h("summary", {style: S.summary}, g.category ? g.category + "/" : "Other", h("span", {style: S.muted}, ` · ${g.items.length}`)),
-                    g.items.map((p) => PlaybookCard(h, p, o)))));
+                    g.items.map((p) => PlaybookCard(h, p, o)))),
+            vis.hidden ? h("div", {style: S.bar}, h("button", {style: S.chip, onClick: () => o.go({all: "1"})}, `Show all ${shown.length} playbooks`)) : null,
+            st.all && shown.length > PLAYBOOKS_SHOWN && !str(st.q).trim() && !st.cat ? h("div", {style: S.bar}, h("button", {style: S.chip, onClick: () => o.go({all: ""})}, `Show the first ${PLAYBOOKS_SHOWN}`)) : null);
     }
 
     // The import of playbooks from git as the page tells it: the source, the state (imported, failed, held) with its time and its reason,
@@ -661,11 +683,11 @@
             state,
             (s.problems || []).map((x, i) => h("div", {key: "p" + i, style: S.warn}, "Not taken: " + str(x))),
             (s.gone || []).length ? h("div", {style: S.muted}, "Gone from the repository (no new runs, their runs go on): " + s.gone.map(str).join(", ")) : null,
-            s.can_reimport && s.status === "held" && o && o.onReimport ? h("button", {onClick: o.onReimport}, "Re-import the head of the branch") : null);
+            s.can_reimport && s.status === "held" && o && o.onReimport ? h("button", {style: S.chip, onClick: o.onReimport}, "Re-import the head of the branch") : null);
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -765,16 +787,18 @@
     const nowSec = () => Math.floor(Date.now() / 1000);
 
     // The runs under a heading: all of them (the front page) or those of one playbook; the filter and the page are in the address.
-    function RunsSection({base, fixedPlaybook, playbooks}) {
-        const st = listState(location.search);
+    function RunsSection({base, fixedPlaybook, playbooks, heading}) {
+        const st = scopeState(listState(location.search), fixedPlaybook);
         const path = runsPath(base, st, PAGE_SIZE);
         const res = useGet(path, st.status === "waiting" ? undefined : "page"), clocks = useGet("/clocks");
         const now = nowSec();
         let data = null;
         if (res.data) data = st.status === "waiting" ? waitsPage(res.data, st, PAGE_SIZE) : res.data;
-        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, playbooks, go: navigate};
+        const clamp = data && st.status !== "waiting" ? needsClamp(data.total, st.page, PAGE_SIZE) : 0;   // a page past the last: the address goes to the last page
+        React.useEffect(() => { if (clamp) navigate({page: clamp}, true); }, [clamp]);
+        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, playbooks, go: navigate, heading};
         return h("div", {}, ClocksView(h, clocks.data),
-            res.loading ? Note(h, "loading…") : res.error ? Note(h, res.error, true) : RunsPanel(h, st, data, o),
+            res.loading || clamp ? Note(h, "loading…") : res.error ? Note(h, res.error, true) : RunsPanel(h, st, data, o),
             ClocksLine(h, clocks.data, now));
     }
 
@@ -879,11 +903,10 @@
             h("div", {style: S.bar, "aria-label": "overview"}, [[nWaits + " waiting for you", nWaits !== 0 && nWaits !== "…" ? "wait" : "neutral"], [count(active) + " active runs", "info"], [count(finished) + " finished", "ok"],
                 [(st.data ? list.length : "…") + " playbooks", "neutral"]].map(([t, tone]) => h("span", {key: t, style: S.badge(tone)}, t))),
             head("Waits for you", nWaits), h(WaitsSection, {waits}),
+            h(RunsSection, {base: "/runs", fixedPlaybook: "", playbooks: list.map((p) => str(p.name)).sort(), heading: "Runs"}),
             head("Playbooks", st.data ? list.length : "…"), SourceView(h, source.data, {onReimport: reimport}),
             reimported ? Note(h, reimported, true) : null,
-            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : PlaybooksPanel(h, list, ls, {account, now: nowSec(), openPlaybook, go: navigate}),
-            head("Runs", count(ls.status === "active" ? active : ls.status === "finished" ? finished : {data: active.data && finished.data ? {total: active.data.total + finished.data.total} : null})),
-            h(RunsSection, {base: "/runs", fixedPlaybook: "", playbooks: list.map((p) => str(p.name)).sort()}));
+            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : PlaybooksPanel(h, list, ls, {account, now: nowSec(), openPlaybook, go: navigate}));
     }
 
     // a glyph that exists in the compass-icons font of Mattermost 12.1.0 (clipboard-text-outline does not)
