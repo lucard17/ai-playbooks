@@ -37,6 +37,15 @@ class Builders(unittest.TestCase):
         for base in ("", "/chat", "chat.example.test", "https://", "ftp://x"):
             self.assertEqual((plan_links.playbook_link(base, "x"), plan_links.run_link(base, "r")), ("", ""), base)
 
+    def test_a_card_never_fails_for_the_length_of_the_site(self):
+        from aipb import plan_cards
+        spec = plan_cards.fit({"do": "d", "why": "w " * 400, "steps": ["s"], "keeps": "k", "rollback": "r"})
+        for link in ("x" * 250, "x" * 299, "x" * 400, "x" * 5000):
+            got = plan_links.card_why(spec, link)
+            self.assertLessEqual(len(got["why"]), 300, len(link))
+            self.assertTrue(got["why"].startswith("w w"), got["why"][:20])
+        self.assertEqual(plan_links.playbook_link("https://" + "x" * 300, "roll"), "")  # a link too long for a card is no link
+
     def test_a_text_gets_the_link_on_its_own_last_line_and_never_twice(self):
         self.assertEqual(plan_links.add("text", "L"), "text\nL")
         self.assertEqual(plan_links.add("text\n", "L"), "text\nL")
@@ -115,10 +124,28 @@ class Bridge(World):
         self.assertEqual(plan_links.of_playbook(config.load(), "delivery"), "")
         self.assertEqual(self.health_calls, 0)
 
+    def test_a_run_the_plugin_does_not_know_yet_is_not_linked(self):
+        cfg = config.load()
+        with mock.patch.object(plan_runs, "run_id", return_value=RUN), mock.patch.object(plan_runs, "known_to_plugin", return_value=False):
+            self.assertEqual(plan_links.of_run(cfg, "delivery"), "")
+            self.assertEqual(plan_links.about(cfg, "delivery"), PAGE)  # the playbook is what it can show
+        self.unshare()
+        with mock.patch.object(plan_runs, "run_id", return_value=RUN), mock.patch.object(plan_runs, "known_to_plugin", return_value=True):
+            self.assertEqual(plan_links.about(cfg, "delivery"), "")
+
+    def test_known_to_the_plugin_means_adopted_or_a_line_taken(self):
+        self.assertFalse(plan_runs.known_to_plugin("delivery"))  # no run yet
+        plan_runs._write("delivery", {"run": RUN, "base": 0, "acked": 0, "failed_at": 0})
+        self.assertFalse(plan_runs.known_to_plugin("delivery"))  # a run the plugin took nothing of (it was down)
+        plan_runs._write("delivery", {"run": RUN, "base": 0, "acked": 2, "failed_at": 0})
+        self.assertTrue(plan_runs.known_to_plugin("delivery"))
+        plan_runs._write("delivery", {"run": RUN, "base": 0, "acked": 0, "failed_at": 0, "authority": "plugin"})
+        self.assertTrue(plan_runs.known_to_plugin("delivery"))
+
     def test_a_shared_playbook_links_its_page_and_its_run_once_it_has_one(self):
         cfg = config.load()
         self.assertEqual(plan_links.of_playbook(cfg, "delivery"), PAGE)
-        with mock.patch.object(plan_runs, "run_id", return_value=RUN):
+        with mock.patch.object(plan_runs, "run_id", return_value=RUN), mock.patch.object(plan_runs, "known_to_plugin", return_value=True):
             self.assertEqual(plan_links.of_run(cfg, "delivery"), SITE + "/plug/ai-playbooks/run/" + RUN)
             self.assertEqual(plan_links.about(cfg, "delivery"), SITE + "/plug/ai-playbooks/run/" + RUN)
         with mock.patch.object(plan_runs, "run_id", return_value=None):
@@ -168,7 +195,7 @@ class Handover(World):
         self.assertNotIn("chat.example.test", self.said())
 
     def test_the_run_is_what_the_notice_links_once_it_has_one(self):
-        with mock.patch.object(plan_runs, "run_id", return_value=RUN):
+        with mock.patch.object(plan_runs, "run_id", return_value=RUN), mock.patch.object(plan_runs, "known_to_plugin", return_value=True):
             plan_handover.notify(config.load(), "delivery")
         (text,) = put_texts(self.said(), "builder")
         self.assertEqual(text.splitlines()[-1], SITE + "/plug/ai-playbooks/run/" + RUN)
@@ -277,7 +304,8 @@ class Person(World):
 
     def test_the_command_block_of_an_edge_card_is_the_same_with_and_without_the_link(self):
         out = {}
-        with mock.patch.object(plan_runs, "authority", return_value="plugin"), mock.patch.object(plan_runs, "run_id", return_value=RUN):
+        with mock.patch.object(plan_runs, "authority", return_value="plugin"), mock.patch.object(plan_runs, "run_id", return_value=RUN), \
+                mock.patch.object(plan_runs, "known_to_plugin", return_value=True):
             for label, url in (("with", SITE), ("without", None)):
                 self.site(url)
                 out[label] = self.spec()
@@ -385,6 +413,15 @@ for _name in [n for n in dir(tpr.Request) if n.startswith("test_") and n not in 
 
 
 class Standing(tpr.AskStanding):
+    def test_a_site_so_long_that_the_link_cannot_fit_gives_a_card_without_the_link(self):
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active"})}
+        conf = self.routes_for(self.view(), ok, confirm_stdout=self.pressed())
+        conf["api"]["routes"][HEALTH_OF_TESTS] = {"stdout": json.dumps({"site_url": "https://" + "x" * 500})}
+        self.aimost(**conf)
+        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
+        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+        self.assertIn("Read the concept first: the plugin's page.", spec["why"])
+
     """The card of the standing agreement names the concept's page by the address the tool builds."""
 
     def test_the_card_links_the_concept_by_the_site_the_plugin_tells(self):
@@ -439,18 +476,108 @@ class AgreementCard(tpr.Shared):
         self.assertNotIn("/plug/", card["why"])
         self.assertEqual(card["commands"], [line])
 
-    def test_a_site_so_long_that_the_link_cannot_fit_asks_nothing(self):
-        state, digest, line = self.server()
-        conf = self.routes(state, {"stdout": "{}"}, confirm_stdout=self.pressed())
-        conf["api"]["routes"][HEALTH_OF_TESTS] = {"stdout": json.dumps({"site_url": "https://" + "x" * 500})}
+    def test_a_site_so_long_that_the_link_cannot_fit_gives_a_card_without_the_link(self):
+        card, line = self.card("https://" + "x" * 500)
+        self.assertIn("Read the plan first: the plugin's page.", card["why"])
+        self.assertEqual(card["commands"], [line])
+        self.assertLessEqual(len(card["why"]), 300)
+
+    def test_a_press_of_someone_who_is_not_an_approver_is_told_to_the_thread_with_the_link(self):
+        state, _, _ = self.server()
+        conf = self.routes(state, confirm_stdout=self.pressed(by="mallory"))
         self.aimost(**conf)
-        rc, out, err = pb("ask", "app-to-b")
-        self.assertEqual((rc, self.asked()), (1, []))
-        self.assertIn("does not fit", err)
+        self.assertEqual(pb("ask", "app-to-b")[0], 1)
+        post = self.sent().split("post --thread abcdefghijklmnopqrstuvwxyz ", 1)[1]
+        self.assertEqual(post.rstrip().splitlines()[-1].split(" --")[0], SITE + "/plug/ai-playbooks/app-to-b")
 
 
 for _name in [n for n in dir(tpr.Shared) if n.startswith("test_") and n not in vars(AgreementCard)]:
     setattr(AgreementCard, _name, None)
+
+
+# ── the texts that name a playbook in the paths of a press that was not the right one ────────────────────────────────────────────────
+# These paths belong to a playbook kept on this machine as much as to a shared one; `plan_links.about` says whether there is a page, and
+# the tests give it one, so that what they check is that every such text asks it and ends with its answer.
+
+import test_plan_approvers as tpa  # noqa: E402
+import test_plan_person_press as tpp  # noqa: E402
+import test_plan_step_card as tsc  # noqa: E402
+
+LINK = "https://chat.example.test/plug/ai-playbooks/delivery"
+
+
+def only_mine(cls):
+    """The tests the base classes brought ran in their own modules: here only the ones written in `cls`."""
+    for n in [n for n in dir(cls) if n.startswith("test_") and n not in vars(cls)]:
+        setattr(cls, n, None)
+    return cls
+
+
+def thread_text(sent, root, needle):
+    import re
+    posts = [re.split(r"\n(?=confirm |post |inbox |\{)", c)[0] for c in sent.split("post --thread " + root + " ")[1:] if needle in c]
+    assert posts, sent
+    return posts[-1].rstrip("\n")
+
+
+@only_mine
+class WrongPressTexts(tpa.World):
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(plan_links, "about", return_value=LINK)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.thread()
+
+    def test_the_no_of_someone_who_may_not_agree_is_told_with_the_link(self):
+        self.aimost(1, confirm_json={"id": "c1", "by": "carol"})
+        self.assertEqual(pb("ask", "delivery")[0], 1)
+        self.assertEqual(thread_text(self.sent(), tpa.ROOT, "not an approver").splitlines()[-1], LINK)
+
+    def test_the_yes_of_someone_who_may_not_agree_is_told_with_the_link(self):
+        self.aimost(0, confirm_json={"id": "c1", "by": "carol"})
+        self.assertEqual(pb("ask", "delivery")[0], 1)
+        self.assertEqual(self.sent().count(LINK), 1, self.sent())
+        self.assertEqual(self.sent().rstrip("\n").splitlines()[-1].split(" --")[0], LINK)
+
+
+@only_mine
+class WrongPressOnAGoCard(tpp.GoCardInTheThread):
+    def test_a_wrong_press_on_a_go_card_is_told_with_the_link(self):
+        with mock.patch.object(plan_links, "about", return_value=LINK):
+            self.aimost(0, confirm_seq=[{"id": "c1", "by": "mallory"}, {"id": "c2", "by": "bob"}])
+            self.assertEqual(pb("start", "gated", "0100-first")[0], 0)
+        self.assertEqual(thread_text(self.sent(), tpp.ROOT, "mallory").splitlines()[-1], LINK)
+
+
+@only_mine
+class WrongPressOnAStepCard(tsc.WrongPress):
+    def test_a_wrong_press_on_a_step_card_is_told_with_the_link(self):
+        self.two_people()
+        with mock.patch.object(plan_links, "about", return_value=LINK):
+            self.aimost(0, confirm_seq=[{"id": "c1", "by": "bob"}, {"id": "c2", "by": "alice"}])
+            self.assertEqual(self.ask()[0], 0)
+        self.assertEqual(thread_text(self.sent(), tsc.ROOT, "pressed by bob").splitlines()[-1], LINK)
+
+
+class LateRefusal(tra.World):
+    def test_the_curator_is_told_of_a_late_refusal_with_the_link(self):
+        from test_plan_handover import CURATED
+        self.config({"playbook": {"people": ["alice"], "actors": ["builder", "ai-most", "devops", "plan-cur"]}}, user=True)
+        ps.write("delivery", CURATED)
+        self.server.digest = ps.digest("delivery", CURATED)
+        self.aimost(0)
+        self.plugin_run()
+        self.as_("builder")
+        pb("start", "delivery", "1")
+        self.server.down = True
+        pb("done", "delivery", "1", "--proof", "ci/1")
+        self.server.down = False
+        self.server.answer = ("client", {"error": "step 1 is now ops's", "reason": "taken", "step": "1", "recorded": True})
+        with mock.patch.object(plan_links, "about", return_value=LINK):
+            plan_runs.flush(plan_runs.remembered() or {}, "delivery", "plan-cur")
+        (text,) = [t for t in put_texts(self.sent(), "plan-cur") if "late" in t.lower() or "refused" in t.lower()]
+        self.assertEqual(text.splitlines()[-1], LINK)
 
 
 if __name__ == "__main__":

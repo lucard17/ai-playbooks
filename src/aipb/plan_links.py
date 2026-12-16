@@ -11,20 +11,22 @@ The two builders are the same as the plugin's (mattermost-plugin/server/links.go
 from __future__ import annotations
 
 import os
-from typing import Optional
+import re
 
 from . import bridge, plan_store
 
 PLUGIN = bridge.PLUGIN_ID
+MAX_LINK = 200  # a link longer than this is no link: a card's text has 300 characters, and the words before the link need their room
+_SITE = re.compile(r"[A-Za-z0-9._~:/%-]+")  # what a base of links is made of; no `@`, `;`, `|`, back-tick or space (a card clears them out of its text)
 _UNRESERVED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
 
 def base(site: str) -> str:
     """A site URL as the base of links: no spaces around it, no trailing slash; "" for what is not an http or https address with a host
-    (a relative path, a bare host name, another scheme, a query or a fragment)."""
+    (a relative path, a bare host name, another scheme, a query or a fragment, a user name or any character a URL does not need)."""
     site = (site or "").strip()
     rest = site[8:] if site.startswith("https://") else site[7:] if site.startswith("http://") else ""
-    if not rest or any(c in rest for c in "?# \t\r\n") or rest[0] == "/":
+    if not rest or rest[0] == "/" or not _SITE.fullmatch(rest):
         return ""
     return site.rstrip("/")
 
@@ -38,12 +40,14 @@ def _part(s: str) -> str:
 
 def playbook_link(site: str, name: str) -> str:
     b, p = base(site), _part(name)
-    return "%s/plug/%s/%s" % (b, PLUGIN, p) if b and p else ""
+    link = "%s/plug/%s/%s" % (b, PLUGIN, p) if b and p else ""
+    return link if len(link) <= MAX_LINK else ""
 
 
 def run_link(site: str, run: str) -> str:
     b, p = base(site), _part(run)
-    return "%s/plug/%s/run/%s" % (b, PLUGIN, p) if b and p else ""
+    link = "%s/plug/%s/run/%s" % (b, PLUGIN, p) if b and p else ""
+    return link if len(link) <= MAX_LINK else ""
 
 
 def site(cfg: dict) -> str:
@@ -63,7 +67,8 @@ def of_playbook(cfg: dict, name: str) -> str:
 def of_run(cfg: dict, name: str) -> str:
     """The link of the page of the playbook's run; "" when it has none yet, was never shared, or the site is not known."""
     from . import plan_runs
-    run = plan_runs.run_id(name) if _shared(name) else None
+    # a run the plugin has not taken a line of (it was down) has no page there: the playbook's is what can be shown
+    run = plan_runs.run_id(name) if _shared(name) and plan_runs.known_to_plugin(name) else None
     return run_link(site(cfg), run) if run else ""
 
 
@@ -79,10 +84,16 @@ def add(text: str, link: str) -> str:
     return text.rstrip("\n") + "\n" + link
 
 
+def say(cfg: dict, name: str, text: str) -> str:
+    """`text` about the playbook with its link (its run's, or its own) on the last line."""
+    return add(text, about(cfg, name))
+
+
 def card_why(spec: dict, link: str) -> dict:
     """A card's description with the link as the last words of its `why` (cut to the card's limit before the link, never the link). The
     command block and every other field are not touched."""
-    if not link:
+    room = 300 - len(link) - 1
+    if not link or room < 20:  # a link that leaves no room for the words is dropped: a card never fails for it
         return spec
     from . import plan_cards
-    return dict(spec, why=plan_cards.say(spec["why"], 300 - len(link) - 1) + " " + link)
+    return dict(spec, why=plan_cards.say(spec["why"], room) + " " + link)

@@ -419,6 +419,9 @@ func whyWithLink(why, link string, label ...string) string {
 		return clip(why, 300)
 	}
 	tail := strings.Join(append(label, link), " ")
+	if 300-len(tail)-1 < 20 { // no room for the words: the link is dropped, the card is not refused for it
+		return clip(why, 300)
+	}
 	return clip(why, 300-len(tail)-1) + " " + tail
 }
 

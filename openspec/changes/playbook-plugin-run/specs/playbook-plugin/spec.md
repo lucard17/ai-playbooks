@@ -464,3 +464,18 @@ Test: tests/test_plan_links.py Handover.test_the_notice_to_the_next_actor_ends_w
 - **THEN** the page opens from the address at once, with no navigation inside the app before it
 Test: mattermost-plugin/webapp-test/main.test.js "a pasted link opens the page at once"
 
+#### Scenario: a site that would spoil a card
+- **WHEN** the site URL has a user name, a `;`, a `|`, a back-tick, a space, or makes a link over 200 characters
+- **THEN** there is no link, and no card is refused or fails for it
+Test: mattermost-plugin/server/links_test.go TestLinkVectors, TestLinksACardNeverFailsForTheLengthOfTheSite, TestLinksAServerWithAVeryLongSiteStillOrdersEveryCard; tests/test_plan_links.py Builders.test_the_vectors_both_sides_run, Builders.test_a_card_never_fails_for_the_length_of_the_site, AgreementCard.test_a_site_so_long_that_the_link_cannot_fit_gives_a_card_without_the_link, Standing.test_a_site_so_long_that_the_link_cannot_fit_gives_a_card_without_the_link
+
+#### Scenario: a run the plugin does not have
+- **WHEN** the plugin was down and has taken no line of the run's journal
+- **THEN** the text links the playbook, not the run
+Test: tests/test_plan_links.py Bridge.test_a_run_the_plugin_does_not_know_yet_is_not_linked, Bridge.test_known_to_the_plugin_means_adopted_or_a_line_taken
+
+#### Scenario: the notes of a press that was not the right one
+- **WHEN** the tool tells a thread that a card was pressed by someone who may not, or that a late report was refused
+- **THEN** the note ends with the link
+Test: tests/test_plan_links.py AgreementCard.test_a_press_of_someone_who_is_not_an_approver_is_told_to_the_thread_with_the_link, WrongPressTexts.test_the_no_of_someone_who_may_not_agree_is_told_with_the_link, WrongPressTexts.test_the_yes_of_someone_who_may_not_agree_is_told_with_the_link, WrongPressOnAGoCard.test_a_wrong_press_on_a_go_card_is_told_with_the_link, WrongPressOnAStepCard.test_a_wrong_press_on_a_step_card_is_told_with_the_link, LateRefusal.test_the_curator_is_told_of_a_late_refusal_with_the_link
+

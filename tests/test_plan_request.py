@@ -220,14 +220,6 @@ class AskStanding(Shared):
             self.assertIn("not given (" if rc else "not given:", err)  # a declined card is said as declined, a yes with no record as that
         self.assertEqual(self.posts(), [], "a press that is not a yes sends nothing to the plugin")
 
-    def test_a_page_link_that_cannot_fit_the_card_asks_nothing(self):
-        conf = self.routes_for(self.view(), {"stdout": "{}"}, confirm_stdout=self.pressed())
-        conf["api"]["routes"][HEALTH] = {"stdout": json.dumps({"site_url": "https://" + "x" * 500})}  # a site so long that the link leaves no room
-        self.aimost(**conf)
-        rc, out, err = pb("autorun-ask", "app-to-b")
-        self.assertEqual((rc, self.asked(), self.posts()), (1, [], []))
-        self.assertIn("does not fit ai-most's limits", err)
-
     def test_a_plan_with_no_block_a_playbook_never_shared_and_a_silent_server_ask_nothing(self):
         self.aimost(**self.routes_for(self.view(has_block=False)))
         rc, out, err = pb("autorun-ask", "app-to-b")

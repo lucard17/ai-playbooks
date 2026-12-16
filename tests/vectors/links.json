@@ -129,6 +129,81 @@
    "base": "https://chat.example.test",
    "name": ".",
    "link": ""
+  },
+  {
+   "base": "https://user:pass@chat.example.test",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test;x",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test|x",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test`x",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat example.test",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://a@b",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test,x",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test'x",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test$x",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test(x)",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test&x=1",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test\\x",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "http://127.0.0.1:8065/chat-x_y.z~w%20",
+   "name": "roll",
+   "link": "http://127.0.0.1:8065/chat-x_y.z~w%20/plug/ai-playbooks/roll"
+  },
+  {
+   "base": "https://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "name": "roll",
+   "link": ""
+  },
+  {
+   "base": "https://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "name": "roll",
+   "link": "https://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/plug/ai-playbooks/roll"
   }
  ],
  "run": [
@@ -220,6 +295,71 @@
   {
    "base": "https://chat.example.test",
    "id": "..",
+   "link": ""
+  },
+  {
+   "base": "https://user:pass@chat.example.test",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test;x",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test|x",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test`x",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat example.test",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://a@b",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test,x",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test'x",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test$x",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test(x)",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test&x=1",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://chat.example.test\\x",
+   "id": "run-1",
+   "link": ""
+  },
+  {
+   "base": "https://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "id": "run-1",
    "link": ""
   }
  ]

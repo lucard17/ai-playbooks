@@ -143,7 +143,8 @@ A card, a notice or a message about a shared playbook or its run ends with the l
 The link is the last line of a post or of a notice to an agent, the last words of a card's text, and a `link:` line in the output of `aipb playbook show` and `start`; it is never inside a card's command block.
 It appears in the posts of the plugin's bot (the thread of a request, the go card and its reminders, the lapse, a stand and its card, the notices of the clocks, direct messages) and in what the tool says (the agreement card and the standing-agreement card, the notice to the next actor, the person's step card, the reminders and the overdue notice, the line of a request).
 A text about a run links the run; one about a playbook with no run yet links the playbook; a playbook that was never shared has no page and gets no link.
-When the server has no site URL set, there is no link at all, never a relative one: set `SiteURL` in the server's settings.
+When the server has no site URL set, or one that is not a plain `http` or `https` address (a user name, a space or a mark such as `;` in it) or makes a link over 200 characters, there is no link at all, never a relative one: set `SiteURL` in the server's settings.
+A run whose journal the plugin has not taken yet (it was down) is not linked: the text links the playbook.
 The tool learns the site from the plugin (its health route), once per run of a command.
 
 `aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`).

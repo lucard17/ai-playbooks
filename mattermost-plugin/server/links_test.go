@@ -285,3 +285,40 @@ func TestLinksTheDirectMessageOfAStandNobodyCanPressEndsWithTheLink(t *testing.T
 		t.Fatalf("%d such messages", n)
 	}
 }
+
+func TestLinksACardNeverFailsForTheLengthOfTheSite(t *testing.T) {
+	if got := clip("abcdef", -5); got != "" {
+		t.Fatalf("a negative limit cuts to nothing, not to a panic: %q", got)
+	}
+	for _, n := range []int{250, 299, 300, 400, 5000} {
+		link := "https://" + strings.Repeat("x", n)
+		for _, why := range []string{whyWithLink("the words", link), whyWithLink("the words", link, "Read what it does first:"),
+			goSpec(Run{ID: "run-1", Trigger: "autorun"}, "roll", "alice", strings.Repeat("goal ", 80), "line", link)["why"].(string),
+			standSpec(Run{ID: "run-1", Playbook: "roll"}, "0100-pre", CauseReady, "line", link)["why"].(string)} {
+			if len(why) > 300 || why == "" {
+				t.Errorf("link of %d: %d characters %q", n, len(why), why)
+			}
+		}
+	}
+	for n := 270; n <= 290; n++ { // the link leaves the words fewer than twenty characters: it is dropped, not the words
+		link := "https://" + strings.Repeat("x", n)
+		if why := whyWithLink(strings.Repeat("word ", 60), link); strings.Contains(why, link) && strings.Index(why, link) < 20 {
+			t.Errorf("link of %d: %d characters of words before it", len(link), strings.Index(why, link))
+		}
+	}
+	if RunLink("https://"+strings.Repeat("x", 300), "run-1") != "" {
+		t.Fatal("a link too long for a card is no link")
+	}
+}
+
+func TestLinksAServerWithAVeryLongSiteStillOrdersEveryCard(t *testing.T) {
+	c, ids := linksScenario(t, "https://"+strings.Repeat("x", 300)+"/")
+	if c.run(ids[1]).Phase != PhaseStood || len(c.cards.order) < 3 {
+		t.Fatalf("the cards were ordered: %d, the run is %s", len(c.cards.order), c.run(ids[1]).Phase)
+	}
+	for _, p := range c.srv.sent {
+		if strings.Contains(p.Message, "http") {
+			t.Errorf("no link, not a half one: %q", p.Message)
+		}
+	}
+}

@@ -2892,5 +2892,29 @@
   "old": "Message: p.withRun(run, fmt.Sprintf(",
   "new": "Message: p.withRun(Run{}, fmt.Sprintf(",
   "why": "the first post of a run's thread has no link"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "strings.IndexByte(\"-._~:/%\", c) >= 0",
+  "new": "true",
+  "why": "a site with a user name or a mark a card clears out is a base of links"
+ },
+ {
+  "file": "mattermost-plugin/server/links.go",
+  "old": "\tif len(link) > maxLink {",
+  "new": "\tif false {",
+  "why": "a link too long for a card is kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tif n < 0 {\n\t\tn = 0\n\t}\n",
+  "new": "",
+  "why": "a negative limit of a cut panics"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if 300-len(tail)-1 < 20 {",
+  "new": "if 300-len(tail)-1 < 0 {",
+  "why": "a link that leaves no room for the words is put in and the text is cut to nothing"
  }
 ]

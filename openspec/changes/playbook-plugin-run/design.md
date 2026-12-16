@@ -211,6 +211,10 @@ Numbers continue those of `playbook-mattermost`.
     It is never in the command block of an edge card: the plugin reads a press against that block, so the block is byte-identical with and without the link.
     A text about a run links the run; a text about a playbook that has no run yet links the playbook; a playbook that was never shared has no page and gets none.
     The post of a run's waiting for agreement links both, the playbook to agree to and the run, on one last line.
+    **What a base may be.** Letters, digits and `-._~:/%` after `http://` or `https://`: no `@` (so no user name), `;`, `|`, back-tick, space or other mark, because a card clears such characters out of its text and the link in it would no longer be the one built.
+    A link longer than 200 characters is no link, so that a card's text always has room for its words; a card is never refused, and never fails, for the length or the look of the site.
+    **A run is linked only when the plugin has it.** The tool links a run once the run is the plugin's or the plugin has taken a line of its journal; before that (the plugin was down) the page does not exist, so the text links the playbook, or nothing for a playbook that was never shared.
+    **Known effect.** `form.conform` keeps a line that holds only a link on a line of its own, so any post the tool reflows keeps such a line apart from the paragraph before it, whatever the link is.
 
 ## Data
 
