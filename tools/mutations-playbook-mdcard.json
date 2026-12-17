@@ -265,14 +265,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    spec = plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg)  # one step's own card",
-  "new": "    spec = plan_cards.fit(spec, cfg)  # one step's own card",
+  "old": "    spec = plan_links.card_why(plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg), plan_links.about(cfg, name))  # one step's own card",
+  "new": "    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))  # one step's own card",
   "why": "a secret in the words of a go card reaches the card"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    spec = plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg)\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\")",
-  "new": "    spec = plan_cards.fit(spec, cfg)\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\")",
+  "old": "    spec = plan_links.card_why(plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg), plan_links.about(cfg, name))\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\")",
+  "new": "    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\")",
   "why": "a secret in the words of a person's step card reaches the card"
  },
  {
