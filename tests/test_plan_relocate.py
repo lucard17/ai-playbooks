@@ -153,6 +153,31 @@ class Pair(World):
         self.assertIn("by", new["carried"])
         self.assertIn("carry-over", out)
 
+    def test_a_shared_playbook_carries_nothing_and_says_the_server_holds_the_agreement(self):
+        self.moved_tree()
+        journal = self.raw("journal.jsonl")
+        from aipb import plan_share
+        # the server holds an agreement at the old digest (its answer stands in for the local record)
+        with mock.patch.object(plan_share, "is_shared", lambda n: True), \
+                mock.patch.object(plan_share, "overlay", lambda cfg, n, recs: (recs, {})):
+            rc, out, err = self.move()
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source(), {"concept": self.nconcept, "values": self.nvalues})
+        self.assertEqual(self.raw("journal.jsonl"), journal)  # no carry-over line that nothing would read
+        self.assertNotIn("carry-over", out)
+        self.assertNotIn("agreement carried", out)
+        self.assertIn("nothing was carried", out)
+        self.assertIn("a person must agree the new version again", out)
+        self.assertIn("aipb playbook share %s" % NAME, out)
+
+    def test_a_draft_whose_old_files_are_gone_is_re_pointed_and_told_it_was_not_compared(self):
+        pb("new", "draft-b", "--concept", self.concept, "--values", self.values)
+        shutil.rmtree(self.a)
+        rc, out, err = pb("relocate", "draft-b", "--concept", self.nconcept, "--values", self.nvalues)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("could not be compared", out)
+        self.assertIn("nothing was agreed", out)
+
     def test_a_move_changes_nothing_when_the_dry_run_says_so(self):
         self.moved_tree()
         before, journal = self.raw("source.json"), self.raw("journal.jsonl")
@@ -182,6 +207,12 @@ class Pair(World):
 
     def test_a_moved_values_file_with_another_edit_next_to_the_concept_line_is_refused(self):
         self.moved_tree(values=VALUES.replace("APP=shop", "APP=shop\n# note: edited"))
+        rc, out, err = self.move()
+        self.assertEqual(rc, 1)
+        self.assertIn("values changed", err)
+
+    def test_a_blank_line_after_the_concept_line_is_not_the_concept_line(self):
+        self.moved_tree(values=VALUES.replace("# concept: plans/move.md\n", "# concept: plans/move.md\n\n\n"))
         rc, out, err = self.move()
         self.assertEqual(rc, 1)
         self.assertIn("values changed", err)

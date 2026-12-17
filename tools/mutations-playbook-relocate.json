@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan_relocate.py",
-  "old": "    if was is None or was == now:",
-  "new": "    if True:",
+  "old": "        if was == plan_source.build(new, name)[0]:",
+  "new": "        if True:",
   "why": "a draft is re-pointed to a different plan text"
  },
  {
@@ -190,5 +190,23 @@
   "old": "    return os.path.normpath(path) if os.path.isabs(path) else \"\"",
   "new": "    return os.path.normpath(os.path.abspath(path))",
   "why": "a relative root is read against the folder the command runs in"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if shared and carries:",
+  "new": "    if False:",
+  "why": "a shared playbook gets a carry-over record that nothing reads, and the output claims the agreement stands"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        if was is None:  # the old place is gone",
+  "new": "        if False:  # the old place is gone",
+  "why": "a draft whose old files are gone is taken for one with the same text"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "[ \\t]*(?:\\r(?=\\n))?$\", re.M)",
+  "new": "\\s*$\", re.M)",
+  "why": "blank lines after the concept line are taken for the concept line"
  }
 ]

@@ -18,7 +18,7 @@
   aipb playbook set-value <name> NAME=value …     change a value of the case in place (no merge request); the concept's
                                              agreement stands, the approver that stood agrees the values
   aipb playbook relocate <name> (--case <dir> | --concept <f> --values <f>) [--dry-run]   the files moved: re-point the
-                                             registration (only to files that are what the agreement holds; the journal stays)
+                                             registration (only to files that are what the agreement holds; the journal gets a carry-over record when the digest changes)
   aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
   aipb playbook share <name>                      publish the plan and its files to the Mattermost plugin (through `aimost api`)
                                              and mark the playbook shared; the page link is printed

@@ -17,6 +17,7 @@ Anything else that differs is refused with the file named, and nothing is change
 from __future__ import annotations
 
 import os
+import re
 import sys
 from typing import Dict, List, Optional, Tuple
 
@@ -48,9 +49,14 @@ def _stand(files: Dict[str, dict]) -> Dict[str, Tuple[str, str]]:
     return {k: (v.get("sha") or "", plan_source._was_path(v)) for k, v in files.items() if isinstance(v, dict)}
 
 
+# the concept line and nothing after it on its line: unlike `plan_source.CONCEPT_LINE`, no blank line after it is swallowed (every other
+# byte of the agreed file must be the same)
+_LINE = re.compile(r"^#[ \t]*concept:[ \t]*\S+[ \t]*(?:\r(?=\n))?$", re.M)
+
+
 def _line_free(text: str) -> str:
     """The text of a values file with the path of its `# concept:` line taken out."""
-    return plan_source.CONCEPT_LINE.sub("# concept: <the concept>", text)
+    return _LINE.sub("# concept: <the concept>", text)
 
 
 def _new_text(new: dict, key: str) -> Optional[str]:
@@ -133,10 +139,10 @@ def _verdict(cfg: dict, name: str, new: dict):
     agreed, recs, shared = _agreement(cfg, name)
     if not agreed:  # a draft agrees nothing: the plan text it reads now is what is held
         old = plan_source.read_source(plan_store.path(name))
-        if old is None:
-            return "draft", [], []
-        was, now = plan_source.build(old, name)[0], plan_source.build(new, name)[0]
-        if was is None or was == now:
+        was = plan_source.build(old, name)[0] if old is not None else None
+        if was is None:  # the old place is gone: there is no text to compare, and nothing is agreed — the person reads and agrees
+            return "draft-gone", [], []
+        if was == plan_source.build(new, name)[0]:
             return "draft", [], []
         return "refused", [], ["the expanded plan at the new place is not the plan the playbook reads now"]
     entries = plan_source.entries_of(new, plan_source.files(new))
@@ -195,18 +201,26 @@ def relocate(cfg: dict, name: str, case: str = "", concept: str = "", values: st
         print("aipb playbook: %s already points there — nothing to change" % name)
         return 0
     lines = ["  %s: %s → %s" % c for c in changes]
+    from . import plan_share
+    shared = plan_share.is_shared(name)
+    if shared and carries:  # the server holds the agreement of a shared playbook; a local carry would never be read (overlay)
+        carries = []
     for c in carries:
         k = c["carried"]
         lines.append("  agreement carried: digest %s → %s%s" % (k["from"][:8], k["to"][:8], "".join(
             "\n    %s: %s → %s" % (key, a, b) for key, (a, b) in sorted(k["paths"].items()))))
+    gone_note = ""
+    if kind == "draft-gone":
+        gone_note = ("\naipb playbook: %s is a draft and its files at the old place are gone, so the text at the new place could not be "
+                     "compared with what it read before; nothing was agreed — read it (aipb playbook show %s) before you agree" % (name, name))
     shared_note = ""
-    if kind == "moved":
-        from . import plan_share
-        if plan_share.is_shared(name):
-            shared_note = "\naipb playbook: %s is shared: the server still holds the old version — run `aipb playbook share %s` again" % (name, name)
+    if kind == "moved" and shared:
+        shared_note = ("\naipb playbook: %s is shared: the agreement is the server's and nothing was carried — the server still holds the old "
+                       "version; run `aipb playbook share %s` and a person must agree the new version again" % (name, name))
     if dry_run:
         print("aipb playbook: dry run: verdict %s: %s — relocate would change (nothing written):\n%s%s" % (
-            name, {"moved": "carry the agreement", "same": "same digest", "draft": "same plan text"}[kind], "\n".join(lines), shared_note))
+            name, {"moved": "carry the agreement", "same": "same digest", "draft": "same plan text",
+                                                          "draft-gone": "the old files are gone, the text is not compared"}[kind], "\n".join(lines), shared_note))
         return 0
     with plan_store.locked(name):
         plan_source.write_source(plans_dir, data if is_case else data["concept"], "" if is_case else data["values"], cfg)
@@ -220,6 +234,7 @@ def relocate(cfg: dict, name: str, case: str = "", concept: str = "", values: st
                 plan_store.keep_agreed(name, carries[-1]["sha"], plan_source.texts(new))
             except OSError:
                 pass
-    print("aipb playbook: %s re-pointed (the marks and the agreement are as they were%s):\n%s%s" % (
-        name, "; the journal got a carry-over line" if carries else "; the journal is untouched", "\n".join(lines), shared_note))
+    print("aipb playbook: %s re-pointed (%s):\n%s%s%s" % (
+        name, "the marks and the agreement are as they were; the journal got a carry-over line" if carries else
+        "the journal is untouched", "\n".join(lines), shared_note, gone_note))
     return 0
