@@ -73,3 +73,26 @@ class RunRequest(Request):
     def test_usage(self):
         rc, out, err = pb("run")
         self.assertEqual(rc, 2)
+
+    def test_unusable_input_is_a_usage_error_and_the_plugin_is_not_asked(self):
+        self.share()
+        bad = os.path.join(self.tmp, "bad.json")
+        self.write(bad, "{nope")
+        dup = os.path.join(self.tmp, "dup.json")
+        self.write(dup, '{"HOST": "a", "HOST": "b"}')
+        self.assertEqual(pb("run", NAME, "--values-json", bad)[0], 2)
+        self.assertEqual(pb("run", NAME, "--values-json", dup)[0], 1)
+        self.assertEqual(pb("run", NAME, "HOST=a", "HOST=b")[0], 1)
+        self.assertEqual(pb("run", NAME, "host=a")[0], 2)
+        self.assertEqual(pb("run", "Bad_Name", "HOST=a")[0], 2)
+        self.assertEqual(pb("run", NAME, "other")[0], 2)
+        self.assertEqual(self.server.calls, [])
+
+    def test_the_refusal_in_json_and_the_marking_line(self):
+        self.share()
+        self.server.answer = ("client", {"error": "no"})
+        rc, out, err = pb("run", NAME, "--json")
+        self.assertEqual((rc, json.loads(out)["outcome"]), (1, "refused"))
+        self.server.answer = None
+        rc, out, err = pb("run", NAME)
+        self.assertIn("aipb playbook start run-0123456789ab <step>; read it: aipb playbook show run-0123456789ab", out)
