@@ -4210,7 +4210,7 @@
  {
   "file": "mattermost-plugin/server/clockrules.go",
   "old": "\"To start a step: `aipb playbook start %s <step>`.\"",
-  "new": "\"To start a step.\"",
+  "new": "\"To start a step: `aipb playbook start %s <stp>`.\"",
   "why": "the ready post does not give the command that starts a step by the run id"
  },
  {

@@ -7,8 +7,8 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "    if not me:\n        return None, \"\", \"step %s is %s's\"",
-  "new": "    if False:\n        return None, \"\", \"step %s is %s's\"",
+  "old": "    if not me:\n        return None, \"\", \"step %s belongs",
+  "new": "    if False:\n        return None, \"\", \"step %s belongs",
   "why": "a step of another actor takes a mark"
  },
  {
@@ -55,8 +55,8 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "listed = [x for x in plan_format.performers(s.get(\"who\") or \"\") if x]\n    me = next((x for x in listed if x in _names(cfg)), \"\")",
-  "new": "listed = [x for x in plan_format.performers(s.get(\"who\") or \"\") if x]\n    me = listed[0] if listed else \"\"",
+  "old": "listed = [x for x in plan_format.performers(s.get(\"who\") or \"\") if x]\n    names, called, bot = _identity(cfg)\n    me = next((x for x in listed if x in names), \"\")",
+  "new": "listed = [x for x in plan_format.performers(s.get(\"who\") or \"\") if x]\n    names, called, bot = _identity(cfg)\n    me = listed[0] if listed else \"\"",
   "why": "any caller is the performer"
  },
  {
