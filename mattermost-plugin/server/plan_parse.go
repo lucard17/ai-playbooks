@@ -379,7 +379,10 @@ var (
 	reSplitSep = regexp.MustCompile(`[\s,]+`)
 	reH2       = regexp.MustCompile(`^##\s`)
 	reProposal = regexp.MustCompile(`^##\s+Proposal\s*$`)
-	blockOne   = []string{"who", "after", "within", "say", "not-before", "not-after"}
+	reForHead  = regexp.MustCompile(`^for\b`)
+	reWhenAt   = regexp.MustCompile(`\bwhen\s*:`)
+	reWhenStmt = regexp.MustCompile(`^when\s*:`)
+	blockOne   = []string{"who", "after", "within", "say", "not-before", "not-after", "when"}
 	blockSect  = []string{"require", "do", "ensure", "else"}
 	proposal   = []string{"Why", "What changes", "What does not change", "Risks", "Rollback"}
 )
@@ -460,6 +463,13 @@ func (p *blockParser) body(indent int) []*node {
 		}
 		head := headOf(l.text)
 		p.i++
+		if reForHead.MatchString(head) && reWhenAt.MatchString(head) {
+			p.err(l.no, "when: is not allowed on a for — put when: on the steps inside the loop")
+			for p.i < len(p.L) && p.L[p.i].indent > indent {
+				p.i++
+			}
+			continue
+		}
 		if m := reStep.FindStringSubmatch(head); m != nil {
 			n := &node{t: m[1], id: m[2], confirm: m[3] != "", line: l.no}
 			n.f = p.fields(indent, nil)
@@ -496,7 +506,11 @@ func (p *blockParser) body(indent int) []*node {
 			nodes = append(nodes, &node{t: "noreturn", id: m[1], line: l.no})
 			continue
 		}
-		p.err(l.no, "not a statement (step, recovery, if, for, noreturn): "+l.text)
+		if reWhenStmt.MatchString(head) {
+			p.err(l.no, "when: is a field of a step or recovery, not a statement of its own — a for takes no when:")
+		} else {
+			p.err(l.no, "not a statement (step, recovery, if, for, noreturn): "+l.text)
+		}
 	}
 	return nodes
 }
@@ -550,10 +564,14 @@ func (p *blockParser) fields(indent int, branches *node) map[string]string {
 		}
 		switch {
 		case has(blockOne, key) && m[2] != "":
-			if _, dup := out[key]; dup && key == "say" {
+			if _, dup := out[key]; dup && (key == "say" || key == "when") {
 				p.err(l.no, key+" given twice")
 			}
-			out[key] = asciiTrim(m[3])
+			if key == "when" && branches != nil {
+				p.err(l.no, "when: is not allowed on an if — an if is decided by its actor; write when: on a step or recovery")
+			} else {
+				out[key] = asciiTrim(m[3])
+			}
 			last = ""
 		case has(blockSect, key) && branches == nil:
 			if _, dup := out[key]; dup {
@@ -636,6 +654,9 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 			"branch": br, "line": n.line, "group": group}
 		if say := subst(n.f["say"], env); say != "" { // the line for the person: only when the step has one
 			common["say"] = say
+		}
+		if w, ok := n.f["when"]; ok { // the condition on the values of a case; evaluated when the case is expanded
+			common["when"] = subst(w, env)
 		}
 		for _, key := range []string{"not-before", "not-after"} { // the window of a step: only when the step has one
 			if v := subst(n.f[key], env); n.f[key] != "" {

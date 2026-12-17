@@ -147,6 +147,74 @@ func skeleton(p *Plan) string {
 	return pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night, p.GoWithin, p.AgreeWithin}, steps, p.Curator, modes})
 }
 
+// skeletonHead is skeleton without the steps: the headers, the curator and the actors' modes.
+func skeletonHead(p *Plan) string {
+	modes := map[string]any{}
+	for k, v := range p.Modes {
+		modes[k] = v
+	}
+	approvers := make([]any, len(p.Approvers))
+	for i, a := range p.Approvers {
+		approvers[i] = a
+	}
+	return pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night, p.GoWithin, p.AgreeWithin}, p.Curator, modes})
+}
+
+func skeletonStep(s Step, skipped map[string]bool) []any {
+	after := []any{}
+	if a, ok := s["after"].([]any); ok {
+		for _, x := range a {
+			if id, isStr := x.(string); isStr && skipped[id] {
+				continue
+			}
+			after = append(after, x)
+		}
+	}
+	return []any{s["num"], s["kind"], s["who"], after, s["within"], s["confirm"], s["if_not"], s["branch"], s["group"]}
+}
+
+// skeletonProblems is plan_autorun.skeleton_problems: the run against the concept parsed with its placeholders unexpanded. A
+// step of the concept with `when:` may be absent from the run whole; any other step must be there, in order, with the same
+// skeleton (after references to a skipped step removed, as the assembly does).
+func skeletonProblems(base, plan *Plan) string {
+	const msg = "out of bounds: the run's structure (steps, who, after, within, confirm, else) differs from the concept's"
+	if skeletonHead(base) != skeletonHead(plan) {
+		return msg
+	}
+	runNums := map[string]bool{}
+	for _, s := range plan.Steps {
+		runNums[StepNum(s)] = true
+	}
+	skipped := map[string]bool{}
+	for _, s := range base.Steps {
+		if _, has := s["when"]; has && !runNums[StepNum(s)] {
+			skipped[StepNum(s)] = true
+		}
+	}
+	j := 0
+	for _, rs := range plan.Steps {
+		for j < len(base.Steps) && StepNum(base.Steps[j]) != StepNum(rs) {
+			if _, has := base.Steps[j]["when"]; !has {
+				return msg
+			}
+			j++
+		}
+		if j >= len(base.Steps) {
+			return msg
+		}
+		if pyJSON(skeletonStep(base.Steps[j], skipped)) != pyJSON(skeletonStep(rs, nil)) {
+			return msg
+		}
+		j++
+	}
+	for ; j < len(base.Steps); j++ {
+		if _, has := base.Steps[j]["when"]; !has {
+			return msg
+		}
+	}
+	return ""
+}
+
 // valuesPlan reads a run's plan from the values of its request: the text the concept makes with them, parsed, with the bounds and the
 // structure checked (design.md, Decision 20). It returns the plan and its text, or the reason a request with these values is refused.
 func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]string) (*Plan, string, string) {
@@ -196,8 +264,8 @@ func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]str
 	if base == nil {
 		return nil, "", "the concept does not parse with its placeholders in place: " + strings.Join(perrs, "; ")
 	}
-	if skeleton(base) != skeleton(plan) {
-		return nil, "", "out of bounds: the run's structure (steps, who, after, within, confirm, else) differs from the concept's"
+	if msg := skeletonProblems(base, plan); msg != "" {
+		return nil, "", msg
 	}
 	return plan, text, ""
 }
