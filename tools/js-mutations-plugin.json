@@ -1096,5 +1096,59 @@
   "old": "if (st.status === \"mine\") return \"/runs?waits=me\";",
   "new": "",
   "why": "waiting for me asks the paged list"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "q.status === \"waiting\" ? \"mine\" : q.status",
+  "new": "q.status",
+  "why": "an old waiting link shows a wider list"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const rangeBad = (st) => !!(st.since && st.until && dayTime(st.since) > dayTime(st.until));",
+  "new": "const rangeBad = (st) => false;",
+  "why": "a period that ends before it begins is asked"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(st.playbook && st.playbook !== fixed)",
+  "new": "st.playbook",
+  "why": "a playbook page looks filtered by its own name"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if ((v === \"\" || dayTime(v)) && v !== st[k]) o.go({[k]: v}, !!st[k]); },",
+  "new": "if (v !== st[k]) o.go({[k]: v}, !!st[k]); },",
+  "why": "a partial date is applied while typing"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "o.go({[k]: v}, !!st[k]); },",
+  "new": "o.go({[k]: v}); },",
+  "why": "every change of a date is a history entry"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "[\"step\", \"This step\", !view.step]",
+  "new": "[\"step\", \"This step\"]",
+  "why": "the step chip is on with no step chosen"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "o.exact === false ? \"true\" : \"page\"",
+  "new": "\"page\"",
+  "why": "a run page marks its tab as the page itself"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "o.refreshFailed ? h(\"span\", {style: S.warn}",
+  "new": "false ? h(\"span\", {style: S.warn}",
+  "why": "a failed refresh is not told"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "o.fixedPlaybook ? \"No run of this playbook yet.\"",
+  "new": "false ? \"No run of this playbook yet.\"",
+  "why": "a playbook with no run says no run matches"
  }
 ]

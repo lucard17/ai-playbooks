@@ -4103,5 +4103,60 @@
   "old": "return strconv.Itoa(r.Events) + \"|\" + r.Phase",
   "new": "return \"|\" + r.Phase",
   "why": "the key does not move when a line is added"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "keys[r.ID] = foldKey(r, rr.agreedFor(r))",
+  "new": "keys[r.ID] = foldKey(r, \"\")",
+  "why": "an agreement that comes later does not move the key"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if rr.failed { // a read",
+  "new": "if false { // a read",
+  "why": "a fold made from a failed read is kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "fail(w, http.StatusBadGateway, \"could not look the account up\")",
+  "new": "_ = w",
+  "why": "a failed account lookup gives an empty list"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "rr.failed = true\n\t\t} else {\n\t\t\trr.agrees[name] = ags",
+  "new": "_ = ags\n\t\t} else {\n\t\t\trr.agrees[name] = ags",
+  "why": "a failed read of the agreements is not noticed"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "strings.TrimSpace(n) == who",
+  "new": "n == who",
+  "why": "a performer after a comma is not found"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "+ \"|\" + agreed",
+  "new": "",
+  "why": "the agreement is not in the key"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "sa, sb := folds[a.ID].State == PhaseStood, folds[b.ID].State == PhaseStood; sa != sb",
+  "new": "sa, sb := a.Phase == PhaseStood, b.Phase == PhaseStood; sa != sb",
+  "why": "a stood phase floats a run that ended"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "older := func(r *Run) bool { return r.StartedAt < at || (r.StartedAt == at && r.ID > id) }",
+  "new": "older := func(r *Run) bool { return r.StartedAt < at }",
+  "why": "runs of one second are not told apart"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "AND id <> $2 AND (started_at < $3 OR (started_at = $3 AND id > $2)) ORDER BY started_at DESC, id LIMIT 1",
+  "new": "AND id <> $2 AND started_at < $3 ORDER BY started_at DESC, id LIMIT 1",
+  "why": "runs of one second are not told apart (SQL)",
+  "pg": true
  }
 ]

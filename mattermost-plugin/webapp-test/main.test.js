@@ -449,7 +449,7 @@ test("a run page puts every server text in as a child and builds no markup and n
         lib.RunsView(h, [evil], {withPlaybook: true, open() {}, openPlaybook() {}})]) {
         const names = propNames(view);
         assert.ok(!names.includes("dangerouslySetInnerHTML"));
-        assert.ok(names.every((n) => ["style", "key", "onClick", "title", "aria-hidden", "aria-label", "aria-current", "aria-pressed", "id", "role", "href", "target", "rel", "scope"].includes(n)), names.join());
+        assert.ok(names.every((n) => ["style", "key", "onClick", "title", "aria-hidden", "aria-label", "aria-current", "aria-pressed", "disabled", "id", "role", "href", "target", "rel", "scope"].includes(n)), names.join());
         assert.ok(texts(view).some((t) => t.includes(PAYLOAD)));   // shown as text
     }
 });
@@ -683,7 +683,7 @@ test("the page of a run draws the one new button, Ping, only for who may press i
     assert.ok(texts(refused).join("|").includes("wait 9 minutes"));
     // the server's words are children
     const evil = lib.RunPageView(h, base, o({ping: {error: PAYLOAD}}));
-    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "disabled", "title", "aria-hidden", "aria-label", "aria-current", "aria-pressed", "id", "role", "href", "target", "rel", "scope"].includes(n)), propNames(evil).join());
+    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "disabled", "title", "aria-hidden", "aria-label", "aria-current", "aria-pressed", "disabled", "id", "role", "href", "target", "rel", "scope"].includes(n)), propNames(evil).join());
     assert.ok(texts(evil).some((t) => t.includes(PAYLOAD)));
     // a plugin run's page says what its one button does
     assert.ok(texts(view).join("|").includes("Ping only asks"));
@@ -850,8 +850,8 @@ test("a card says who must act, what they must do and since when, with the exact
 
 test("the address is the state: the filter, the search, the sort and the page are read from it and written back", () => {
     assert.deepStrictEqual(lib.listState(""), {status: "all", playbook: "", page: 1, q: "", sort: "name", cat: "", all: false, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
-    assert.deepStrictEqual(lib.listState("?status=waiting&playbook=db-vacuum&page=3&q=roll%20out&sort=runs&cat=db&all=1"),
-        {status: "waiting", playbook: "db-vacuum", page: 3, q: "roll out", sort: "runs", cat: "db", all: true, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
+    assert.deepStrictEqual(lib.listState("?status=waits&playbook=db-vacuum&page=3&q=roll%20out&sort=runs&cat=db&all=1"),
+        {status: "waits", playbook: "db-vacuum", page: 3, q: "roll out", sort: "runs", cat: "db", all: true, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
     // what is not valid falls back to the default
     assert.deepStrictEqual(lib.listState("?status=x&playbook=Bad_Name&page=-2&sort=zzz&all=yes"), {status: "all", playbook: "", page: 1, q: "", sort: "name", cat: "", all: false, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
     assert.strictEqual(lib.listState("?page=abc").page, 1);
@@ -1438,8 +1438,8 @@ test("the runs list filters and sorts through the address and sends only what th
     assert.strictEqual(lib.dayTime("2026-12-01", true), day(2026, 12, 1, true));
     assert.strictEqual(lib.dayTime("2026-12-01", true) - lib.dayTime("2026-12-01") >= 23 * 3600 - 1, true);
     for (const bad of ["", "2026-13-01", "2026-02-30", "26-1-1", "2026-12-01x", "1970-01-01", undefined, "x"]) assert.strictEqual(lib.dayTime(bad), 0, String(bad));
-    const st = lib.listState("?status=waiting&by=alice&awaited=builder&since=2026-12-01&until=2026-12-05&rsort=duration&order=asc&page=2&playbook=delivery");
-    assert.deepStrictEqual([st.status, st.by, st.awaited, st.since, st.until, st.rsort, st.order], ["waiting", "alice", "builder", "2026-12-01", "2026-12-05", "duration", "asc"]);
+    const st = lib.listState("?status=waits&by=alice&awaited=builder&since=2026-12-01&until=2026-12-05&rsort=duration&order=asc&page=2&playbook=delivery");
+    assert.deepStrictEqual([st.status, st.by, st.awaited, st.since, st.until, st.rsort, st.order], ["waits", "alice", "builder", "2026-12-01", "2026-12-05", "duration", "asc"]);
     assert.strictEqual(lib.runsPath("/runs", st, 20), `/runs?limit=20&offset=20&status=waiting&playbook=delivery&started_by=alice&awaited=builder&since=${day(2026, 12, 1)}&until=${day(2026, 12, 5, true)}&sort=duration&order=asc`);
     assert.strictEqual(lib.runsPath("/playbooks/x/runs", lib.listState("?by=bob&rsort=status"), 20), "/playbooks/x/runs?limit=20&offset=0&started_by=bob&sort=status");
     // what the server would refuse never leaves the page: a bad value reads as no filter
@@ -1494,4 +1494,86 @@ test("a playbook's card links its runs to the Runs tab filtered by it", () => {
     assert.deepStrictEqual(anchors(none).map((n) => n.props.href), ["/aipb/delivery"]);
     assert.ok(texts(none).join("|").includes("0 runs"));
     assert.ok(texts(lib.PlaybookCard(h, {name: "delivery", version: 1, runs: 1}, Object.assign({}, o, {href: undefined}))).join("|").includes("1 run"));
+});
+
+test("an old link with status=waiting still shows what waits for the viewer", () => {
+    assert.strictEqual(lib.listState("?status=waiting").status, "mine");
+    assert.strictEqual(lib.listState("?status=waits").status, "waits");
+    assert.strictEqual(lib.runsPath("/runs", lib.listState("?status=waits"), 20), "/runs?limit=20&offset=0&status=waiting");
+    assert.strictEqual(lib.runsPath("/runs", lib.listState("?status=waiting"), 20), "/runs?waits=me");
+});
+
+test("a period that ends before it begins is not asked, and the filters stay on screen with the words", () => {
+    assert.strictEqual(lib.rangeBad(lib.listState("?since=2026-12-10&until=2026-12-01")), true);
+    assert.strictEqual(lib.rangeBad(lib.listState("?since=2026-12-01&until=2026-12-01")), false);
+    assert.strictEqual(lib.rangeBad(lib.listState("?since=2026-12-10")), false);
+    const o = {now: NOW, open() {}, openPlaybook() {}, go() {}};
+    const view = lib.RunsPanel(h, lib.listState("?since=2026-12-10&until=2026-12-01"), {rows: [], total: 0}, o);
+    const all = texts(view).join("|");
+    assert.ok(all.includes("The “from” day is after the “to” day") && all.includes("Clear the filters"));
+    assert.ok(propNames(view).includes("defaultValue"), "the dates are still there");
+    // an answer of the server that refuses is said inside the panel, with the filters
+    const err = lib.RunsPanel(h, lib.listState("?by=alice"), {rows: [], total: 0}, Object.assign({}, o, {error: "status is all, active, waiting or finished"}));
+    assert.ok(texts(err).join("|").includes("status is all, active, waiting or finished") && texts(err).join("|").includes("Clear the filters"));
+    assert.ok(!texts(err).join("|").includes("No run matches"));
+});
+
+test("a playbook's own page is not filtered by its own name", () => {
+    const own = Object.assign({}, lib.listState(""), {playbook: "delivery"});
+    assert.strictEqual(lib.runsFiltered(own, "delivery"), false);
+    assert.strictEqual(lib.runsFiltered(own, ""), true);
+    assert.strictEqual(lib.runsFiltered(Object.assign({}, own, {by: "a"}), "delivery"), true);
+    const o = {now: NOW, open() {}, openPlaybook() {}, go() {}, fixedPlaybook: "delivery"};
+    const none = lib.RunsPanel(h, own, {rows: [], total: 0}, o);
+    assert.ok(texts(none).join("|").includes("No run of this playbook yet."));
+    assert.ok(!texts(none).join("|").includes("Clear the filters"));
+    const calls = [];
+    const filtered = lib.RunsPanel(h, Object.assign({}, own, {status: "active"}), {rows: [], total: 0}, Object.assign({}, o, {go: (c) => calls.push(c)}));
+    assert.ok(texts(filtered).join("|").includes("No run matches this filter"));
+    const clear = []; walk(filtered, (n) => { if (n && n.type === "button" && texts(n).join("") === "Clear the filters") clear.push(n); });
+    clear[0].props.onClick();
+    assert.ok(!("playbook" in calls[0]) || calls[0].playbook === undefined, "the page's own playbook is not cleared");
+});
+
+test("a date keeps what is typed and is applied when it is a whole real day, one entry the first time and in place after", () => {
+    const calls = [];
+    const o = {now: NOW, open() {}, openPlaybook() {}, go: (c, r) => calls.push([c, !!r])};
+    const input = (st) => { const out = []; walk(lib.RunsPanel(h, st, {rows: [], total: 0}, o), (n) => { if (n && n.type === "input" && n.props.type === "date" && n.props["aria-label"] === "from") out.push(n); }); return out[0]; };
+    const empty = input(lib.listState(""));
+    assert.strictEqual(empty.props.value, undefined, "uncontrolled: the typed text is the field's own");
+    for (const partial of ["0002-12-17", "0020-12-17", "2026-02-30", "x"]) empty.props.onChange({target: {value: partial}});
+    assert.deepStrictEqual(calls, [], "a partial year or a day that does not exist is not applied");
+    empty.props.onChange({target: {value: "2026-12-17"}});
+    assert.deepStrictEqual(calls, [[{since: "2026-12-17"}, false]], "the first apply is an entry of its own");
+    const set = input(lib.listState("?since=2026-12-17"));
+    set.props.onChange({target: {value: "2026-12-18"}});
+    set.props.onChange({target: {value: "2026-12-17"}});   // the same as the address: nothing
+    assert.deepStrictEqual(calls[1], [{since: "2026-12-18"}, true], "a change of an applied date replaces the entry");
+    assert.strictEqual(calls.length, 2);
+    set.props.onChange({target: {value: ""}});
+    assert.deepStrictEqual(calls[2], [{since: ""}, true]);
+    set.props.onBlur({target: {value: "2026-12-19"}});
+    assert.deepStrictEqual(calls[3], [{since: "2026-12-19"}, false]);
+    let blurred = 0; set.props.onKeyDown({key: "Enter", target: {blur() { blurred++; }}});
+    assert.strictEqual(blurred, 1);
+    assert.notStrictEqual(empty.props.key, set.props.key, "emptying or setting the field remounts it, typing does not");
+});
+
+test("the tab of a page that is not the tab itself says so, and a chip with nothing to act on is off", () => {
+    const o = {href: (r) => "/aipb/" + r, nav() {}};
+    assert.strictEqual(anchors(lib.TabBar(h, "runs", o)).find((n) => n.props["aria-current"]).props["aria-current"], "page");
+    assert.strictEqual(anchors(lib.TabBar(h, "runs", Object.assign({}, o, {exact: false}))).find((n) => n.props["aria-current"]).props["aria-current"], "true");
+    const noStep = lib.RunPageView(h, DETAIL, {account: (id) => id, search: ""});
+    const chip = (v, text) => btns(v).find((b) => texts(b).join("") === text);
+    assert.strictEqual(chip(noStep, "This step").props.disabled, true);
+    assert.strictEqual(chip(noStep, "Marks only").props.disabled, undefined);
+    const withStep = lib.RunPageView(h, DETAIL, {account: (id) => id, search: "?step=1"});
+    assert.strictEqual(chip(withStep, "This step").props.disabled, undefined);
+});
+
+test("a failed refresh is told next to the time of the last one", () => {
+    const o = {account: (id) => id, now: 1796000600, refreshedAt: 1796000500, onRefresh() {}, refreshFailed: "HTTP 502"};
+    const all = texts(lib.RunPageView(h, Object.assign({}, DETAIL, {state: "running"}), o)).join("|");
+    assert.ok(all.includes("could not refresh: HTTP 502") && all.includes("updated "));
+    assert.ok(!texts(lib.RunPageView(h, Object.assign({}, DETAIL, {state: "running"}), Object.assign({}, o, {refreshFailed: ""}))).join("|").includes("could not refresh"));
 });

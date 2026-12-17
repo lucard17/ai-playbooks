@@ -580,7 +580,7 @@ Test: mattermost-plugin/webapp-test/main.test.js the address names its view: the
 #### Scenario: a filter is in the address
 - **WHEN** the Runs tab is filtered by state, playbook, who started, who is awaited or a period, and sorted by start, last activity, status, duration or playbook
 - **THEN** the query holds each choice, a value the server would refuse reads as no filter, and a change of a filter goes back to the first page
-Test: mattermost-plugin/webapp-test/main.test.js the runs list filters and sorts through the address and sends only what the server checks; the runs panel offers the filters and the sort, commits a typed one on leave or Enter, and shows a chosen order flat
+Test: mattermost-plugin/webapp-test/main.test.js an old link with status=waiting still shows what waits for the viewer; a period that ends before it begins is not asked, and the filters stay on screen with the words; a playbook's own page is not filtered by its own name; a date keeps what is typed and is applied when it is a whole real day, one entry the first time and in place after; the runs list filters and sorts through the address and sends only what the server checks; the runs panel offers the filters and the sort, commits a typed one on leave or Enter, and shows a chosen order flat
 
 ### Requirement: The page of a run is a place to read a run from
 The page of one run SHALL show a breadcrumb of links (Playbooks, Runs, the playbook), links to the run's thread and to its go card or stand card in the chat (a card is a chat post), the values the run was asked with as a table (the value of a secret is never shown), who asked, how and who pressed the go and when, the version and a shortened digest with a copy button, the step list with a mark in a glyph and a word, who, when and each step's proof or reason, the last deciding line of the timeline when the run has ended, lapsed or stands, what is asked of the viewer when the viewer's waits name this run, and the links to the run before and after it in its playbook.
@@ -600,12 +600,12 @@ Test: mattermost-plugin/webapp-test/main.test.js endingOf reads the last decidin
 #### Scenario: the refresh keeps the place and stops when it should
 - **WHEN** the page refreshes, the run is finished, or the tab is hidden
 - **THEN** the page keeps the last answer until the new one comes, and the page asks again only for a run that goes on in a tab that is shown
-Test: mattermost-plugin/webapp-test/main.test.js keepData holds the last answer while the page reloads and when a reload fails, and nothing before the first answer; the page refreshes by itself only while the run goes on and the tab is shown
+Test: mattermost-plugin/webapp-test/main.test.js a failed refresh is told next to the time of the last one; keepData holds the last answer while the page reloads and when a reload fails, and nothing before the first answer; the page refreshes by itself only while the run goes on and the tab is shown
 
 #### Scenario: the neighbours of a run
 - **WHEN** a run is read
 - **THEN** the answer names the runs of its playbook that began just before and just after it
-Test: mattermost-plugin/server/runs_test.go TestARunNamesTheOlderAndTheNewerRunOfItsPlaybook
+Test: mattermost-plugin/server/runs_test.go TestARunNamesTheOlderAndTheNewerRunOfItsPlaybook, TestARunNamesItsNeighboursWithoutReadingTheOthers
 
 #### Scenario: the step and the timeline in the address
 - **WHEN** the address names a step or a timeline filter
@@ -613,9 +613,9 @@ Test: mattermost-plugin/server/runs_test.go TestARunNamesTheOlderAndTheNewerRunO
 Test: mattermost-plugin/webapp-test/main.test.js the page keeps the step and the timeline filter in the address, and only a step of the run counts
 
 ### Requirement: The list of runs is filtered and sorted on the server
-`GET /api/v1/runs` and a playbook's runs SHALL take `status` (`all`, `active`, `waiting`, `finished`), `started_by` (a login or an account id), `awaited` (the role, login or session a run waits for, or `approver`), `since` and `until` (the time a run began, in seconds), `sort` (`start`, `activity`, `status`, `duration`, `playbook`) and `order` (`asc`, `desc`), with the paging it has.
+`GET /api/v1/runs` and a playbook's runs SHALL take `status` (`all`, `active`, `waiting`, `finished`), `started_by` (a login or an account id), `awaited` (any one of the performers a waiting run's step names, or `approver`), `since` and `until` (the time a run began, in seconds), `sort` (`start`, `activity`, `status`, `duration`, `playbook`) and `order` (`asc`, `desc`), with the paging it has.
 A value that is not one of the allowed, a time that is not a number of seconds or an `until` before the `since` SHALL be answered with 400, and no value SHALL be put into a query as text.
-The fold of each run SHALL be kept beside its row and be used while the run's line count, phase and last line are as they were, so that a filter or a sort by state reads the events only of runs that changed since the list last looked.
+The fold of each run SHALL be kept beside its row and be used while the run's line count, phase, last line and the agreement it is read against are as they were, and none SHALL be kept from a read that failed, so that a filter or a sort by state reads the events only of runs that changed since the list last looked.
 
 #### Scenario: filters and sorts
 - **WHEN** the list is asked for each filter and each sort
@@ -630,5 +630,5 @@ Test: mattermost-plugin/server/runs_test.go TestRunListFiltersAndSorts
 #### Scenario: the kept fold
 - **WHEN** a list by state is asked twice and no run changed
 - **THEN** the second reads the events only of the runs it shows, and a run that got a line is folded again
-Test: mattermost-plugin/server/runs_test.go TestRunListAwaitedAndTheKeptFold, TestMemoryStoreRuns
+Test: mattermost-plugin/server/runs_test.go TestRunListAwaitedAndTheKeptFold, TestMemoryStoreRuns, TestTheKeptFoldNeverKeepsAWrongState, TestAwaitedMatchesOneOfSeveralPerformersOnlyWhileTheRunWaits, TestStartedByIsAskedByLoginAndAnApiErrorIsNotAnEmptyList, TestTheDefaultOrderFloatsARunByItsFoldedStateNotItsPhase
 

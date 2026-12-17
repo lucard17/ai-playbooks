@@ -1309,3 +1309,15 @@ func TestStartedByIsAskedByLoginAndAnApiErrorIsNotAnEmptyList(t *testing.T) {
 		t.Fatalf("a failed lookup is an error, not an empty list: %d", code)
 	}
 }
+
+func TestTheDefaultOrderFloatsARunByItsFoldedStateNotItsPhase(t *testing.T) {
+	runs := []Run{{ID: "r-old", Playbook: "pb", StartedAt: 1, Phase: PhaseStood}, {ID: "r-new", Playbook: "pb", StartedAt: 2}, {ID: "r-std", Playbook: "pb", StartedAt: 0}}
+	folds := map[string]RunFold{"r-old": {State: "done"}, "r-new": {State: "running"}, "r-std": {State: PhaseStood}}
+	var got []string
+	for _, r := range selectRuns(runs, folds, runPaging{status: "all"}, "", 0) {
+		got = append(got, r.ID)
+	}
+	if !reflect.DeepEqual(got, []string{"r-std", "r-new", "r-old"}) {
+		t.Fatalf("%v", got)
+	}
+}
