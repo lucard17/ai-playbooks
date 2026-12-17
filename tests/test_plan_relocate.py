@@ -106,14 +106,68 @@ class Pair(World):
         self.assertIn("changed", err)
         self.assertEqual(self.raw("source.json"), before)
 
-    def test_a_path_that_changed_in_the_repository_is_refused(self):
-        os.makedirs(os.path.join(self.b, "moved"))
-        shutil.move(self.nconcept, os.path.join(self.b, "moved", "move.md"))
-        before = self.raw("source.json")
-        rc, out, err = pb("relocate", NAME, "--concept", os.path.join(self.b, "moved", "move.md"), "--values", self.nvalues)
+    def moved_tree(self, values=VALUES, concept=CONCEPT):
+        """The concept and the case moved inside one repository (`plans/` -> `playbooks/`), the concept line edited."""
+        os.makedirs(os.path.join(self.b, "playbooks"))
+        shutil.move(self.nconcept, os.path.join(self.b, "playbooks", "move.md"))
+        self.write(os.path.join(self.b, "playbooks", "move.md"), concept)
+        self.write(self.nvalues, values.replace("plans/move.md", "playbooks/move.md"))
+        self.nconcept = os.path.join(self.b, "playbooks", "move.md")
+
+    def approvals(self):
+        return [r for r in ps.journal(NAME) if r.get("ev") == "approve"]
+
+    def test_a_move_inside_the_repository_carries_the_agreement(self):
+        text, plan, sha, st = cli.load(NAME)
+        ps.append(NAME, {"ev": "start", "step": 1, "sha": sha, "sfp": ps.step_fp(plan["steps"][0]), "by": "builder"})
+        old = self.approvals()[-1]
+        self.moved_tree()
+        rc, out, err = self.move()
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source(), {"concept": self.nconcept, "values": self.nvalues})
+        st = cli.load(NAME)[3]
+        self.assertTrue(st["current"], st)
+        self.assertEqual(st["marks"][1], "run")  # the marks follow: the plan text is the same
+        new = self.approvals()[-1]
+        self.assertEqual(len(self.approvals()), 2)
+        self.assertEqual((new["by"], new["via"]), (old["by"], old["via"]))
+        self.assertEqual(new["carried"]["from"], old["sha"])
+        self.assertEqual(new["carried"]["to"], new["sha"])
+        self.assertNotEqual(new["sha"], old["sha"])
+        self.assertEqual(new["carried"]["paths"]["concept"], ["plans/move.md", "playbooks/move.md"])
+        self.assertTrue(new["carried"]["concept_line"])
+        self.assertIn("by", new["carried"])
+        self.assertIn("carry-over", out)
+
+    def test_a_move_changes_nothing_when_the_dry_run_says_so(self):
+        self.moved_tree()
+        before, journal = self.raw("source.json"), self.raw("journal.jsonl")
+        rc, out, err = self.move("--dry-run")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("agreement carried", out)
+        self.assertEqual((self.raw("source.json"), self.raw("journal.jsonl")), (before, journal))
+
+    def test_a_moved_file_with_one_changed_value_byte_is_refused(self):
+        self.moved_tree(values=VALUES.replace("host-b", "host-c"))
+        before, journal = self.raw("source.json"), self.raw("journal.jsonl")
+        rc, out, err = self.move()
         self.assertEqual(rc, 1)
-        self.assertIn("moved", err)  # the digest names the path from the repository root: a path that changed is a new agreement
-        self.assertEqual(self.raw("source.json"), before)
+        self.assertIn("values changed beyond", err)
+        self.assertEqual((self.raw("source.json"), self.raw("journal.jsonl")), (before, journal))
+
+    def test_a_moved_concept_with_changed_content_is_refused(self):
+        self.moved_tree(concept=CONCEPT.replace("answers 200", "answers 204"))
+        before, journal = self.raw("source.json"), self.raw("journal.jsonl")
+        rc, out, err = self.move()
+        self.assertEqual(rc, 1)
+        self.assertIn("concept changed", err)
+        self.assertEqual((self.raw("source.json"), self.raw("journal.jsonl")), (before, journal))
+
+    def test_a_moved_values_file_with_another_edit_next_to_the_concept_line_is_refused(self):
+        self.moved_tree(values=VALUES.replace("APP=shop", "APP=shop\n# note: edited"))
+        rc, out, err = self.move()
+        self.assertEqual(rc, 1)
+        self.assertIn("values changed", err)
 
     def test_a_playbook_without_a_source_is_refused(self):
         ps.write("plain", "# Plan: t\nGoal: g\n")
@@ -175,6 +229,33 @@ class Case(World):
         rc, out, err = pb("relocate", NAME, "--case", self.case(b))
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.source(), {"case": self.case(b), "autorun": True})
+
+    def test_a_case_moved_inside_its_repository_carries_the_agreement(self):
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.agree()
+        old = [r for r in ps.journal(NAME) if r.get("ev") == "approve"][-1]
+        b = self.tree("b")
+        new_case = os.path.join(b, "playbooks", "runs", os.path.basename(CASE))
+        os.makedirs(os.path.dirname(new_case))
+        shutil.move(self.case(b), new_case)
+        shutil.move(os.path.join(b, "plans", "move.md"), os.path.join(b, "move.md"))
+        self.write(os.path.join(new_case, "values.env"), VALUES.replace("plans/move.md", "move.md"))
+        rc, out, err = pb("relocate", NAME, "--case", new_case)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source(), {"case": new_case})
+        self.assertTrue(cli.load(NAME)[3]["current"])
+        carried = [r for r in ps.journal(NAME) if r.get("ev") == "approve"][-1]["carried"]
+        self.assertEqual(carried["from"], old["sha"])
+        self.assertIn("readme", carried["paths"])
+
+    def test_a_file_of_the_case_that_is_gone_is_refused(self):
+        self.write(os.path.join(self.case(self.a), "extra.sh"), "echo hi\n")
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.agree()
+        b = self.tree("b")
+        rc, out, err = pb("relocate", NAME, "--case", self.case(b))
+        self.assertEqual(rc, 1)
+        self.assertIn("file:extra.sh is no longer part of the plan", err)
 
     def test_a_case_with_another_file_is_refused(self):
         self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)

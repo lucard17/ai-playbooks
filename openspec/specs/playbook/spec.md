@@ -570,11 +570,19 @@ NEW
 
 ### Requirement: A moved plan is found again
 A registration (`source.json`) SHALL store a path that lies under the setting `playbook.root` relative to it and any other path absolute, and SHALL resolve a relative path through the setting at every read; one change of the setting then moves every playbook whose files are under it, and a registration with absolute paths SHALL keep working unchanged. A relative path with no root set SHALL be refused with a message naming `playbook.root`, never read as "no playbook".
-`aipb playbook relocate <name> (--case <dir> | --concept <file> --values <file>) [--dry-run]` SHALL re-point the registration of a playbook that is read from files, and change nothing else: the journal, the marks, the agreement and the shared flag stay, and the file is written atomically. It SHALL do so only when the files at the new place give the digest the last agreement holds (so the same plan text and, for a case folder, the same files); a playbook with no agreement yet needs the same expanded plan text. Otherwise it SHALL refuse, name what differs and change nothing. A playbook that is only a `plan.md` SHALL be refused as not file-sourced; `--dry-run` SHALL print the change and write nothing. A path given again under the root converts an absolute registration to the relative form by the same rules.
+`aipb playbook relocate <name> (--case <dir> | --concept <file> --values <file>) [--dry-run]` SHALL re-point the registration of a playbook that is read from files, and change nothing else but a carry-over: the marks, the agreement's person and way, and the shared flag stay, and `source.json` is written atomically. It SHALL accept the new files only when what the person agreed is unchanged: the files give the agreed digest (only `source.json` changes, the journal is untouched), or the digest differs ONLY by the repository-relative path labels of the files in it and by the `# concept:` line of `values.env` — every other byte of every agreed file, the expanded plan text included, being the agreed one. In that second case it SHALL append, for the last record of each agreed part, a copy of that approve record at the new digest (same person, way and approvers) carrying `carried` — the old digest, the new digest, the old and new path of each moved file, whether the concept line changed, and who carried it — so the agreement stands on the new digest and the marks follow; and for a shared playbook it SHALL say that the server still holds the old version and `share` must run again. A playbook with no agreement yet needs the same expanded plan text. Anything else that differs SHALL be refused naming the file, with nothing changed. A playbook that is only a `plan.md` SHALL be refused as not file-sourced; `--dry-run` SHALL print the verdict and the change and write nothing. A path given again under the root converts an absolute registration to the relative form by the same rules.
 
 #### Scenario: the folder moves with the same files
 - **WHEN** the files of agreed playbook `move-a` stand at another place with the same bytes and `relocate move-a --case <new dir>` is run
 - **THEN** `show move-a` reads them there, the agreement stands, and the journal is byte for byte as it was
+
+#### Scenario: the plans moved inside one repository
+- **WHEN** an agreed, started playbook's concept and case moved to another folder of the same repository and the `# concept:` line of `values.env` names the new place
+- **THEN** `relocate` re-points it, appends an approve record with `carried` (old digest, new digest, old and new paths, who), the agreement is current, and the started step is still started
+
+#### Scenario: a moved file is also edited
+- **WHEN** after such a move one value byte of `values.env`, or a byte of the concept, differs from what was agreed
+- **THEN** `relocate` refuses naming `values` (or `concept`) and the journal and `source.json` are as they were; with `--dry-run` nothing is written either way
 
 #### Scenario: a file at the new place is not the agreed one
 - **WHEN** `values.env` at the new place differs from the agreed bytes

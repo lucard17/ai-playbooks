@@ -1,20 +1,68 @@
 [
  {
   "file": "src/aipb/plan_relocate.py",
-  "old": "        return plan_source.changed(new, agreed) or [\"the digest of the files is not the agreed one\"]",
-  "new": "        return []",
-  "why": "the digest guard of an agreed playbook lets any files through"
- },
- {
-  "file": "src/aipb/plan_relocate.py",
-  "old": "        if agreed.get(\"sha\") == digest:\n            return []\n",
-  "new": "        if True:\n            return []\n",
+  "old": "    if agreed.get(\"sha\") == plan_source.digest_of_entries(entries):\n        return \"same\", [], []\n",
+  "new": "    return \"same\", [], []\n",
   "why": "the agreed digest is not compared: any bytes are taken for the agreed ones"
  },
  {
   "file": "src/aipb/plan_relocate.py",
-  "old": "        if not shared and not plan_store.agreements(recs, plan_source.part_digests(entries))[2]:",
-  "new": "        if not shared:",
+  "old": "            if sha != was[k][0]:\n",
+  "new": "            if False:\n",
+  "why": "a changed file is taken for the agreed one when only paths may differ"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                      and _line_free(text) == _line_free(_new_text(new, k) or \"\\0\"))",
+  "new": "                      )",
+  "why": "any edit of values.env is taken for a moved concept line"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                if not ok:\n",
+  "new": "                if False:\n",
+  "why": "a values.env that is not the agreed one beyond its concept line is carried"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "            if e is None:\n                problems.append",
+  "new": "            if False:\n                problems.append",
+  "why": "a file that is gone is carried"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        problems += [\"%s is new since the agreement\" % k",
+  "new": "        problems += [] and [\"%s is new since the agreement\" % k",
+  "why": "a file new in the folder is carried"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                paths[k] = [was[k][1], e[\"path\"]]",
+  "new": "                pass",
+  "why": "the carry-over does not name the old and new path"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        carry = dict((k, v) for k, v in rec.items() if k not in (\"t\", \"ts\"))",
+  "new": "        carry = {\"ev\": \"approve\", \"by\": \"relocate\", \"via\": \"relocate\"}",
+  "why": "the carried agreement is the relocator's, not the person's"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                plan_store.append(name, c)",
+  "new": "                pass",
+  "why": "the carry-over is not written to the journal"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if dry_run:\n        print(\"aipb playbook: dry run",
+  "new": "    if False:\n        print(\"aipb playbook: dry run",
+  "why": "a dry run of a move writes"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if not shared and not plan_store.agreements(recs, plan_source.part_digests(entries))[2]:",
+  "new": "    if not shared:",
   "why": "a local pair is let through without its parts being agreed"
  },
  {
