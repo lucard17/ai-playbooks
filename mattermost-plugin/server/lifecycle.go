@@ -323,6 +323,13 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 		why.write(w)
 		return
 	}
+	// the actor of the step in hand, as the display resolves it (Decision 39): the login of its bot, so that the thread's post reaches it
+	actors := ""
+	if evs, err := p.store.RunEvents(run.ID); err == nil {
+		if d := p.newRunReader().detail(run, evs); strings.TrimSpace(d.CurrentWho) != "" {
+			actors = p.shownActorsOf(owner, d.CurrentWho, " ")
+		}
+	}
 	now := p.now().Unix()
 	var goCard, standCard string
 	got, _, err := p.store.Transit(run.ID, run.Lock, now, func(ctx TransitCtx) (Transition, error) {
@@ -357,7 +364,11 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 			_ = p.orderer().Close(c)
 		}
 	}
-	p.say(got, fmt.Sprintf("Run %s was cancelled by @%s: %s", got.ID, login, req.Why))
+	msg := fmt.Sprintf("Run %s was cancelled by @%s: %s", got.ID, login, req.Why)
+	if actors != "" {
+		msg += "\n" + actors + ": the run is over, stop what you are doing for it."
+	}
+	p.say(got, msg)
 	p.tell(got, got.StartedBy, fmt.Sprintf("Run %s of %s was cancelled by @%s: %s", got.ID, got.Playbook, login, req.Why))
 	p.promote(got.Lock) // the lock it held, or waited for, is free for the run behind it
 	writeJSON(w, http.StatusOK, map[string]any{"run": got.ID, "state": PhaseCancelled, "by": login, "why": req.Why})

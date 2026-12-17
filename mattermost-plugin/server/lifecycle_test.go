@@ -843,3 +843,74 @@ func TestArchiveAQueuedRunDoesNotStartWhenItsLockIsFree(t *testing.T) {
 		t.Fatal("the thread says why")
 	}
 }
+
+// a store whose look at a lock fails a number of times
+type lockFlaky struct {
+	Store
+	fail int
+}
+
+func (f *lockFlaky) LockRuns(lock string) ([]Run, error) {
+	if f.fail > 0 {
+		f.fail--
+		return nil, errors.New("the database is busy")
+	}
+	return f.Store.LockRuns(lock)
+}
+
+// A handover of the lock that fails after a cancel is logged and tried again on the next tick: the run behind does not wait for another trigger.
+func TestCancelAFailedHandoverOfTheLockIsLoggedAndRetriedOnTheNextTick(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none\nLock: prod")
+	a := e.requested("bot-alice", okValues)
+	b := e.requested("bot-alice", okValues)
+	e.p.store = &lockFlaky{Store: e.p.store, fail: 1}
+	e.srv.logs = nil
+	if w := e.cancel(a, "alice", "yes", "stop it", "stop it", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+	if e.run(b).Phase != PhaseQueued {
+		t.Fatalf("the handover failed: the run behind waits: %s", e.run(b).Phase)
+	}
+	if !strings.Contains(strings.Join(e.srv.logs, "\n"), "lock prod") {
+		t.Fatalf("the failure is logged: %v", e.srv.logs)
+	}
+	e.p.Tick()
+	if e.run(b).Phase != PhaseRunning {
+		t.Fatalf("the next tick hands the lock over: %s", e.run(b).Phase)
+	}
+}
+
+// The cancel is said in the run's thread and mentions the actor of the step in hand by the login of its bot, so that the actor learns at once.
+func TestCancelTheThreadMentionsTheActorOfTheStepInHand(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none")
+	id := e.requested("bot-alice", okValues)
+	if e.run(id).Phase != PhaseRunning {
+		t.Fatalf("the run is under way: %s", e.run(id).Phase)
+	}
+	if w := e.cancel(id, "carol", "yes", "wrong host", "wrong host", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+	said := ""
+	for _, p := range e.srv.sent {
+		if strings.Contains(p.Message, "was cancelled by @carol") && p.RootId != "" { // the post in the run's thread, not the direct message
+			said = p.Message
+		}
+	}
+	if !strings.Contains(said, "@alice-builder") {
+		t.Fatalf("the thread says who cancelled and mentions the actor: %q", said)
+	}
+	// a run that has not begun has no step in hand: nobody is mentioned
+	e2 := newTrigEnv(t)
+	goodConcept(e2, "")
+	id2 := e2.requested("bot-alice", okValues)
+	if w := e2.cancel(id2, "carol", "yes", "r", "r", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+	for _, p := range e2.srv.sent {
+		if strings.Contains(p.Message, "was cancelled by @carol") && strings.Contains(p.Message, "@alice-builder") {
+			t.Fatalf("no step is in hand: %q", p.Message)
+		}
+	}
+}

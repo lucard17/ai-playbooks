@@ -716,6 +716,7 @@ func (p *Plugin) promote(lock string) {
 	for guard := 0; guard < maxRunsOf; guard++ {
 		runs, err := p.store.LockRuns(lock)
 		if err != nil {
+			p.logf("lock %s: the next run could not be looked for, the next tick tries again: %v", lock, err) // the tick promotes every queue again
 			return
 		}
 		var head *Run
@@ -732,6 +733,7 @@ func (p *Plugin) promote(lock string) {
 		}
 		pinned, err := p.versionInfoOf(head.Playbook, head.Version)
 		if err != nil {
+			p.logf("lock %s: run %s could not be started, the next tick tries again: %v", lock, head.ID, err)
 			return
 		}
 		vs, _ := p.store.Versions(head.Playbook)
@@ -782,7 +784,7 @@ func (p *Plugin) promote(lock string) {
 			return
 		}
 		if err != nil {
-			p.logf("lock %s: promote failed: %v", lock, err)
+			p.logf("lock %s: promote failed, the next tick tries again: %v", lock, err)
 			return
 		}
 		if started {
