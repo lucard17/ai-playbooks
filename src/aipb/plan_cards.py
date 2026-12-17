@@ -581,12 +581,13 @@ def who_shown(cfg: dict, who: str, esc=None, note: bool = True) -> str:
     names = [x.strip(WHITE) for x in who.split(",")] if "," in who else [who.strip(WHITE)]
     out = []
     for n in names:
+        bare = n[1:] if n.startswith("@") else n  # `@login` is the login (once: `@@x` is not)
         if logins is None:
             out.append(dull(n))
-        elif (n.lstrip("@") in logins.values() and n.lstrip("@")) or n in logins:
+        elif (bare in logins.values() and bare) or bare in logins:
             # a candidate is mentioned only when the chat knows it as a bot: the login guessed from the registry may not exist
             # (a bot of a role can be named without the owner's prefix), and a mention of an unknown login refuses the post
-            cands = [n.lstrip("@")] if n.lstrip("@") in logins.values() else [logins[n], n]
+            cands = [bare] if bare in logins.values() else [bare, logins[bare]]  # the plugin's order: the exact login first
             found = [bridge.login_exists(cfg, c) for c in cands]
             hit = next((c for c, f in zip(cands, found) if f), None)
             if hit:

@@ -214,5 +214,17 @@
   "old": "st[\"agreed\"].get(\"sha\") == plan_store.v1_digest(name, text)",
   "new": "True",
   "why": "every changed plan reads as agreed under digest v1"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "rest[0] in (\"-h\", \"--help\"):",
+  "new": "rest[0] in ():",
+  "why": "`adopt --help` is taken for a playbook name"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "rest and not plan_store.valid(rest[0]):",
+  "new": "rest and False:",
+  "why": "`adopt` and `thread` of a name that is no playbook's make a folder or a traceback"
  }
 ]

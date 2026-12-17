@@ -2,7 +2,7 @@
  {
   "file": "src/aipb/plan_cards.py",
   "old": "                out.append(\"@\" + hit)",
-  "new": "                out.append(\"@\" + n.lstrip(\"@\"))",
+  "new": "                out.append(\"@\" + n)",
   "why": "a role is shown by its own name, not by its bot's login"
  },
  {
@@ -61,9 +61,9 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        elif (n.lstrip(\"@\") in logins.values() and n.lstrip(\"@\")) or n in logins:\n            # a candidate is mentioned only when the chat knows it as a bot: the login guessed from the registry may not exist\n            # (a bot of a role can be named without the owner's prefix), and a mention of an unknown login refuses the post\n            cands = [n.lstrip(\"@\")] if n.lstrip(\"@\") in logins.values() else [logins[n], n]",
-  "new": "        elif (n.lstrip(\"@\") in logins.values() or n.startswith(\"@\")) and n.lstrip(\"@\") or n in logins:\n            cands = [n.lstrip(\"@\")] if n.lstrip(\"@\") in logins.values() or n.startswith(\"@\") else [logins[n], n]",
-  "why": "any name with an at-sign becomes a live mention"
+  "old": "    dull = esc or defuse",
+  "new": "    dull = esc or (lambda s: s)",
+  "why": "a name's at-sign is not defused: any name can become a live mention"
  },
  {
   "file": "src/aipb/plan_cards.py",
@@ -73,38 +73,32 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        elif n in people:\n            out.append(dull(n))",
-  "new": "        elif n in people:\n            out.append(n)",
-  "why": "a person of the config keeps a mention"
+  "old": "\n        elif n in people:",
+  "new": "\n        elif n in people and False:",
+  "why": "a person of the config keeps a mention and is not told to have no bot"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "\n        elif note and n:\n            out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
-  "new": "\n        elif note and n:\n            out.append(\"%s %s\" % (n, tr(cfg, \"who.no_bot\")))",
+  "old": "\n            out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
+  "new": "\n            out.append(\"%s %s\" % (n, tr(cfg, \"who.no_bot\")))",
   "why": "a name with no bot keeps its mention"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "\n        elif note and n:\n            out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
-  "new": "\n        elif note and n:\n            out.append(dull(n))",
+  "old": "\n            out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
+  "new": "\n            out.append(dull(n))",
   "why": "an actor with no bot is not marked"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "\n        elif n in people:\n",
-  "new": "\n        elif n in people and False:\n",
-  "why": "a person of the config is told to have no bot"
- },
- {
-  "file": "src/aipb/plan_cards.py",
-  "old": "\n        elif (n.lstrip(\"@\") in logins.values() and n.lstrip(\"@\")) or n in logins:",
-  "new": "\n        elif (n.lstrip(\"@\") in logins.values() and n.lstrip(\"@\")) or (n in logins and n not in people):",
+  "old": "        elif (bare in logins.values() and bare) or bare in logins:\n",
+  "new": "        elif ((bare in logins.values() and bare) or bare in logins) and n not in people:\n",
   "why": "a person is taken before a role"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "\n        elif note and n:\n            out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
-  "new": "\n        elif n:\n            out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
+  "old": "\n        elif note and n:",
+  "new": "\n        elif n:",
   "why": "a curator line marks a person or an empty name as having no bot"
  },
  {
@@ -150,33 +144,51 @@
   "why": "the registry is read at every name"
  },
  {
-  "file": "src/aipb/plan_cards.py",
-  "old": "\n            elif n in people:\n",
-  "new": "\n            elif n in people and False:\n",
-  "why": "a person of the config whose bot is not in the chat is told to have no bot"
+  "file": "src/aipb/bridge.py",
+  "old": "run([\"who\", login], timeout=20, env=post_env(cfg))",
+  "new": "run([\"who\", login], timeout=20)",
+  "why": "the timer pass asks as no role: aimost who refuses and the actor shows plain"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": " and \"chat did not answer\" not in (r.stderr or \"\") \\\n",
+  "new": " \\\n",
+  "why": "a chat that did not answer is shown as a missing bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "and re.search(r\"(?m)^chat \\(\", r.stdout or \"\"):",
+  "new": ":",
+  "why": "an empty answer is taken for a chat with no such bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "row = re.compile(BOT_ROW % re.escape(login))\n                out = any(row.match(l) for l in r.stdout.splitlines())",
+  "new": "out = any(re.match(r\"\\s*@%s\\s.*\\[bot\\]\" % re.escape(login), l) for l in r.stdout.splitlines())",
+  "why": "a person whose nickname says [bot] is taken for a bot"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "\n            elif note and n:\n                out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
-  "new": "\n            elif note and n:\n                out.append(\"%s %s\" % (n, tr(cfg, \"who.no_bot\")))",
-  "why": "a role whose bot is not in the chat keeps its mention"
+  "old": "[bare, logins[bare]]  # the plugin's order",
+  "new": "[logins[bare], bare]  # the plugin's order",
+  "why": "the owner's login wins over the bare role when both bots exist, unlike the plugin"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    _EXISTS.clear()\n",
+  "new": "",
+  "why": "the answers of one process leak into the next test"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "\n            elif note and n:\n                out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
-  "new": "\n            elif n:\n                out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
-  "why": "a person with a role bot unknown to the chat is marked as having no bot when no note is asked"
+  "old": "        bare = n[1:] if n.startswith(\"@\") else n",
+  "new": "        bare = n.lstrip(\"@\")",
+  "why": "@@login or @@@login is read as a login: the Go side reads one at-sign only"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "            elif None in found:\n                out.append(dull(n))",
-  "new": "            elif None in found:\n                out.append(\"@\" + cands[0])",
-  "why": "a name whose lookup failed is shown as a mention"
- },
- {
-  "file": "src/aipb/plan_cards.py",
-  "old": "            hit = next((c for c, f in zip(cands, found) if f), None)",
-  "new": "            hit = cands[0]",
-  "why": "a candidate the chat does not know is mentioned"
+  "old": "or bare in logins:",
+  "new": "or n in logins:",
+  "why": "an at-sign before a role is a name nobody has, though the plugin strips it"
  }
 ]

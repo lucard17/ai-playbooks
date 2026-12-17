@@ -17,13 +17,14 @@ from typing import List, Optional, Tuple
 
 from . import bridge, plan_format, plan_guard, plan_links, plan_runs
 
-RUN_ID = re.compile(r"run-[0-9a-f]{4,64}")
+RUN_ID = re.compile(r"run-[0-9a-f]{12}")  # the plugin's ids: `run-` and six random bytes in hex (server/request.go newRunID)
 ROUTE = "/api/v1/runs/%s"
 READY = ("run", "rollback")
 
 
 def is_run(arg: str) -> bool:
-    """A plugin run id: `run-` and hex. A local playbook name never is (`[a-z0-9][a-z0-9-]*` could be, but a name of this shape is the id)."""
+    """A plugin run id: `run-` and exactly twelve hex digits. A local playbook of that exact shape cannot be made (`new` refuses it);
+    any other name (`run-2026`, `run-cafe`) is a local playbook and its commands are the local ones."""
     return bool(RUN_ID.fullmatch(arg or ""))
 
 
@@ -43,24 +44,39 @@ def fetch(cfg: dict, run: str) -> Tuple[Optional[dict], str]:
     return d, ""
 
 
-def _names(cfg: dict) -> List[str]:
+def _identity(cfg: dict) -> Tuple[List[str], str, str]:
+    """(every name the caller goes by, the one it is called, the login of its bot or ""): the role it runs under, its session name and
+    role, and the login of its bot (`<owner>-<role>`, unless the chat says it is no bot) — a step may name the role or the login; the
+    plugin judges the mark again."""
     from . import plan
     name, role, _ = plan.caller()
-    return [x for x in (bridge.sender(cfg), name, role) if x]
+    names = [x for x in (bridge.sender(cfg), name, role) if x]
+    logins = bridge.bot_logins(cfg) or {}
+    bot = ""
+    for r in list(names):
+        login = logins.get(r)
+        if login and login not in names and bridge.login_exists(cfg, login) is not False:
+            names.append(login)
+            bot = bot or login
+    return names, names[0] if names else "", bot
 
 
 def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str, str]:
     """(the step, the performer the caller is, "") or (None, "", why the caller may not mark it now)."""
     state = d.get("state") or d.get("phase") or ""
-    if state != "running":
+    if state not in ("running", "stood"):  # a run that stood takes any mark and goes back to its state (the plugin, Decision 25)
         return None, "", "run %s is %s, not running: no step of it takes a mark now" % (d.get("id"), state or "not begun")
     s = next((x for x in d["steps"] if str(x.get("num")) == str(step)), None)
     if s is None:
         return None, "", "no step %s in run %s" % (step, d.get("id"))
     listed = [x for x in plan_format.performers(s.get("who") or "") if x]
-    me = next((x for x in listed if x in _names(cfg)), "")
+    names, called, bot = _identity(cfg)
+    me = next((x for x in listed if x in names), "")
     if not me:
-        return None, "", "step %s is %s's" % (s["num"], s.get("who") or "nobody")
+        return None, "", "step %s belongs to %s; you are %s%s: not the actor" % (
+            s["num"], s.get("who") or "nobody", called or "unknown", " (bot %s)" % bot if bot else "")
+    if ev == "decide" and (s.get("mark") or "wait") != "wait":
+        return None, "", "step %s is %s: it takes no decide now" % (s["num"], s.get("mark"))
     if ev != "decide":
         mark = s.get("mark") or "wait"
         st = {"marks": {s["num"]: mark}, "holder": {s["num"]: {"as": s.get("by")}} if s.get("by") and mark in READY else {}}

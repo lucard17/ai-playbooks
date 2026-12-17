@@ -1,9 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/mattermost/mattermost/server/public/plugin"
 )
 
 // actorsPlugin is a server with person accounts and bots; an account whose id starts with "bot-" is a bot account too.
@@ -210,5 +215,183 @@ func TestAnAccountTheServerReturnsForAnotherNameIsNoActor(t *testing.T) {
 	p.API.(fakeAPI).srv.fuzzy = true
 	if got := p.shownActors("L17-DEVOPS", " "); got != "L17-DEVOPS (no bot)" {
 		t.Fatalf("%q", got)
+	}
+}
+
+// The authority of a mark and the display of an actor share one resolution (`actorBook.accounts`, Decision 39): a step that names a
+// ROLE (`devops`) is marked by the bot of that role, and by no other bot.
+func roleStep(who string) Step { return Step{"num": "1", "who": who, "kind": "step"} }
+
+func TestTheBotOfARoleIsThePerformerOfAStepNamingTheRole(t *testing.T) {
+	p := actorsPlugin(nil, "l17-devops", "l17-builder")
+	botOwners["id-l17-devops"], botOwners["id-l17-builder"] = "alice", "alice"
+	defer delete(botOwners, "id-l17-devops")
+	defer delete(botOwners, "id-l17-builder")
+	info, why := p.actorOf("id-l17-devops", "alice", roleStep("devops"), "start")
+	if why != nil || info.by != "devops" {
+		t.Fatalf("the bot of the role does not mark its step: %+v %v", info, why)
+	}
+	if _, why := p.actorOf("id-l17-builder", "alice", roleStep("devops"), "start"); why == nil || why.reason != "not-actor" {
+		t.Fatalf("the bot of another role marked the step: %v", why)
+	}
+}
+
+func TestTheOwnerOfTheBotOfARoleMarksItsStep(t *testing.T) {
+	p := actorsPlugin(map[string]string{"alice": "alice"}, "l17-devops")
+	info, why := p.actorOf("alice", "alice", roleStep("devops"), "start")
+	if why != nil || info.by != "devops" {
+		t.Fatalf("the person-owner rule is lost: %+v %v", info, why)
+	}
+	if _, why := p.actorOf("bob", "alice", roleStep("devops"), "start"); why == nil {
+		t.Fatal("a person who does not own the bot marked its step")
+	}
+}
+
+func TestTwoBotsOfARoleMarkNothing(t *testing.T) {
+	p := actorsPlugin(nil, "l17-devops", "sam-devops")
+	for _, uid := range []string{"id-l17-devops", "id-sam-devops"} {
+		if _, why := p.actorOf(uid, "alice", roleStep("devops"), "start"); why == nil {
+			t.Fatalf("%s marked a step that two bots could be the actor of", uid)
+		}
+	}
+}
+
+func TestADeactivatedBotOfARoleMarksNothing(t *testing.T) {
+	p := actorsPlugin(nil)
+	p.API.(fakeAPI).srv.deadBots = []string{"l17-devops"}
+	if _, why := p.actorOf("id-l17-devops", "alice", roleStep("devops"), "start"); why == nil {
+		t.Fatal("a deactivated bot marked the step of its role")
+	}
+}
+
+func TestTheBotOfARoleWithADashInThePrefixIsNotTheBotOfTheShortName(t *testing.T) {
+	p := actorsPlugin(nil, "l17-alice-builder")
+	if _, why := p.actorOf("id-l17-alice-builder", "alice", roleStep("builder"), "start"); why == nil {
+		t.Fatal("the bot of the role alice-builder marked a step of builder")
+	}
+}
+
+func TestAnAccountOfExactlyThatNameBeatsTheBotOfTheRole(t *testing.T) {
+	p := actorsPlugin(map[string]string{"bot-x": "devops"}, "l17-devops")
+	perfs, why := p.performersOf(p.actorBook(), "devops")
+	if why != nil || len(perfs) != 1 || perfs[0].id != "bot-x" {
+		t.Fatalf("%+v %v", perfs, why)
+	}
+}
+
+func TestDisplayAndAuthorityResolveAlike(t *testing.T) {
+	p := actorsPlugin(nil, "l17-devops", "l17-builder", "sam-builder", "l17-alice-tool")
+	for who, shown := range map[string]string{"devops": "@l17-devops", "builder": "builder (no bot)", "tool": "tool (no bot)"} {
+		perfs, why := p.performersOf(p.actorBook(), who)
+		if why != nil || len(perfs) != 1 {
+			t.Fatalf("%q: %+v %v", who, perfs, why)
+		}
+		if got := p.shownActors(who, " "); got != shown {
+			t.Errorf("%q shown %q, want %q", who, got, shown)
+		}
+		if mentioned := strings.HasPrefix(shown, "@"); mentioned != (perfs[0].id != "") {
+			t.Errorf("%q: the display mentions a bot (%v) the authority does not know (%+v)", who, mentioned, perfs[0])
+		}
+	}
+}
+
+// noAPI makes any call to the server a failure of the test: what a post inside the run's lock must not do.
+type noAPI struct{ plugin.API }
+
+func TestTheNamesOfAClockEnvAreResolvedBeforeTheRunsLock(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", window3to5, "")
+	c.at("2026-12-20T03:30:00Z")
+	id := c.running()
+	env, err := c.p.clockEnvOf(c.run(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := c.p.API
+	c.p.API = noAPI{}
+	defer func() { c.p.API = api }()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("the server was asked for an actor after the env was loaded: %v", r)
+		}
+	}()
+	for _, s := range env.steps {
+		if got := env.actors(asString(s["who"]), " "); got == "" {
+			t.Fatalf("no name for step %s", StepNum(s))
+		}
+	}
+}
+
+func TestTheStillWaitsNoticeNamesTheActorOnce(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "")
+	id := c.running()
+	c.tickAfter(15 * time.Minute)
+	got := c.lastPost(id)
+	if !strings.Contains(got, "still waits for @alice-builder") || strings.Count(got, "@alice-builder") != 1 {
+		t.Fatalf("the actor must be named once: %q", got)
+	}
+}
+
+// The vectors of tests/vectors/actors.json are run by the Python tests too (tests/test_plan_actor_names.py): the same names, bots
+// and people give the same text on both sides.
+func TestTheActorVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/actors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vs []struct {
+		Name    string   `json:"name"`
+		Bots    []string `json:"bots"`
+		Persons []string `json:"persons"`
+		Who     string   `json:"who"`
+		Sep     string   `json:"sep"`
+		Shown   string   `json:"shown"`
+	}
+	if err := json.Unmarshal(raw, &vs); err != nil || len(vs) < 15 {
+		t.Fatalf("vectors: %v (%d)", err, len(vs))
+	}
+	for _, v := range vs {
+		users := map[string]string{}
+		for _, b := range v.Bots {
+			users["bot-"+b] = b // the account of the bot; its id starts with "bot-", so the fake server says it is a bot
+		}
+		for _, l := range v.Persons {
+			users["u-"+l] = l
+		}
+		p := actorsPlugin(users, v.Bots...)
+		if got := p.shownActors(v.Who, v.Sep); got != v.Shown {
+			t.Errorf("%s: %q shown as %q, want %q", v.Name, v.Who, got, v.Shown)
+		}
+	}
+}
+
+func TestTheReadyPostsTellTheCommandThatStartsAStep(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", window3to5, "")
+	c.at("2026-12-20T03:30:00Z")
+	id := c.running()
+	want := "`aipb playbook start " + id + " <step>`"
+	if !strings.Contains(c.lastPost(id), want) {
+		t.Fatalf("the post that starts the run does not give the command: %q", c.lastPost(id))
+	}
+	c.at("2026-12-20T05:00:00Z")
+	c.tick()
+	c.pressStand(id, "alice", "yes")
+	if !strings.Contains(c.lastPost(id), want) {
+		t.Fatalf("the ready post does not give the command: %q", c.lastPost(id))
+	}
+}
+
+// A playbook of git has no person owner (its owner is the plugin's own bot): no role is resolved to a bot for an authority check,
+// else a bot of anyone named `<prefix>-<role>` would take the step of every git playbook.
+func TestAGitPlaybookRoleIsNoBotsNameForAMark(t *testing.T) {
+	p := actorsPlugin(nil, "sam-devops")
+	bot, _ := p.botUserID()
+	if _, why := p.actorOf("id-sam-devops", bot, roleStep("devops"), "start"); why == nil {
+		t.Fatal("a bot of anyone marked the step of a role of a git playbook")
+	}
+	if got := p.shownActorsOf(bot, "devops", " "); got != "@sam-devops" {
+		t.Fatalf("the display of a git playbook lost the bot of the role: %q", got)
 	}
 }

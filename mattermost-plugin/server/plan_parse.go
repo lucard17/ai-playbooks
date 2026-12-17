@@ -770,6 +770,9 @@ func parseBlockSteps(text string) ([]Step, []string, []string) {
 		first = lines[0].indent
 	}
 	nodes := p.body(first)
+	if p.i < len(p.L) { // a line less indented than the first statement: what follows would be dropped without a word
+		p.err(p.L[p.i].no, "less indented than the first statement: "+p.L[p.i].text)
+	}
 	errs = append(errs, p.errs...)
 	out := &unrolled{base: map[string][]string{}, suffix: map[string]string{}}
 	unroll(nodes, "", map[string]string{}, nil, "", out)

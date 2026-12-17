@@ -119,18 +119,21 @@ type performer struct {
 	bot             bool
 }
 
-func (p *Plugin) performersOf(who string) ([]performer, *markRefusal) {
+func (p *Plugin) performersOf(book *actorBook, who string) ([]performer, *markRefusal) {
 	var out []performer
 	for _, n := range performerNames(who) {
-		u, appErr := p.API.GetUserByUsername(n)
+		// the resolution is the display's (`actorBook.accounts`, Decision 39), among the bots of the owner: the active account of that name, else her bot of the role
+		exact, role, busy := book.accounts(n)
 		switch {
-		case appErr != nil && appErr.StatusCode != http.StatusNotFound:
+		case busy:
 			return nil, refuseMark(http.StatusServiceUnavailable, "busy", "", "the server could not look up @%s: try again", n)
-		case appErr != nil || u == nil || !strings.EqualFold(u.Username, n):
-			out = append(out, performer{name: n})
+		case exact != nil: // an account of that name is the performer, a person's too: the person-owner rule is unchanged
+			o := p.botOwner(exact.Id)
+			out = append(out, performer{name: n, id: exact.Id, owner: o, bot: o != ""})
+		case role != nil:
+			out = append(out, performer{name: n, id: role.UserId, owner: role.OwnerId, bot: role.OwnerId != ""})
 		default:
-			o := p.botOwner(u.Id)
-			out = append(out, performer{name: n, id: u.Id, owner: o, bot: o != ""})
+			out = append(out, performer{name: n})
 		}
 	}
 	return out, nil
@@ -149,7 +152,7 @@ type actorInfo struct {
 func (p *Plugin) actorOf(uid, owner string, s Step, ev string) (actorInfo, *markRefusal) {
 	num := StepNum(s)
 	who, _ := s["who"].(string)
-	perfs, why := p.performersOf(who)
+	perfs, why := p.performersOf(p.authorityBookOf(owner), who)
 	if why != nil {
 		return actorInfo{}, why
 	}
