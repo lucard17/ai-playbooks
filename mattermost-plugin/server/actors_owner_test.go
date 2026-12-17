@@ -264,3 +264,76 @@ func TestTheReadyPostOfAnAdoptedRunGivesTheNameOfThePlaybook(t *testing.T) {
 		t.Fatalf("%+v", n)
 	}
 }
+
+// ── what a post names, who the clocks address ──────────────────────────────────────────────────────────────────
+
+func TestNoPostNamesTheBotOfARoleThatAnotherOwnerHolds(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "")
+	botsOnly(c)
+	botOwners["id-zed-alice-builder"] = "sam" // the only bot of the role belongs to someone else
+	t.Cleanup(func() { delete(botOwners, "id-zed-alice-builder") })
+	id := c.running()
+	if w := c.ping(id, "carol", ""); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	root, n := c.run(id).Thread, 0
+	for _, p := range c.srv.sent {
+		if p.RootId == root && strings.Contains(p.Message, "alice-builder") {
+			n++
+			if strings.Contains(p.Message, "@zed-alice-builder") || !strings.Contains(p.Message, "alice-builder (no bot)") {
+				t.Errorf("a post names the bot of another owner: %q", p.Message)
+			}
+		}
+	}
+	if n < 2 {
+		t.Fatalf("only %d posts name the actor", n)
+	}
+}
+
+func TestAPersonNamedLikeTheRoleIsNotAddressedByTheClocksWhenTheOwnerHasABot(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "")
+	id := c.running()
+	botsOnly(c)
+	srv := c.p.API.(fakeAPI).srv
+	srv.users["mallory"] = "alice-builder" // a person who took the login of the role
+	env, err := c.p.clockEnvOf(c.run(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := env.people["0100-pre"]; len(got) != 0 {
+		t.Fatalf("the clocks address a person who only took the name of a bot's role: %v", got)
+	}
+}
+
+func TestOneBookAsksTheServerOnceForANameAndSaysWhatItCannotRead(t *testing.T) {
+	p := actorsPlugin(map[string]string{"carol": "carol", "kim": "kim_x"})
+	b := p.actorBookOf("alice")
+	b.accounts("carol")
+	b.accounts("@carol")
+	b.accounts("carol")
+	if n := p.API.(fakeAPI).srv.lookups["carol"]; n != 1 {
+		t.Fatalf("the account was asked for %d times", n)
+	}
+	p.API.(fakeAPI).srv.botListErr = true // the bot list is not there: a person stays as written, a stranger is no (no bot), no guess
+	b = p.actorBookOf("alice")
+	if got := b.shown("kim_x, nobody, @kim_x", " "); got != "kim_x nobody @​kim\\_x" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestAutorunABotThatMatchesTheRoleStillNeedsTheOwnersLeave(t *testing.T) {
+	e := roleEnv(t, map[string]string{"alice-builder": "alice"})
+	bot, err := e.p.botUserID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a playbook read from git is owned by the plugin's own bot, so its roles count every bot: the name matches, and the rule of
+	// `mayPublish` (the owner and her bots) is what is left to refuse
+	e.p.store.(*MemoryStore).owners[e.name] = bot
+	w := e.request("id-alice-builder", okValues)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "whose owner may not publish") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}

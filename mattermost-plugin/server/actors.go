@@ -198,9 +198,6 @@ func (b *actorBook) resolve(name string) string {
 		return name
 	}
 	login, at := strings.CutPrefix(name, "@") // `@login` of a bot is its login (as `aipb` reads it)
-	if at && login == "" {
-		return harmless(name) + noBotNote
-	}
 	account, role, _ := b.accounts(name)
 	if account != nil && b.p.botOwner(account.Id) != "" {
 		return "@" + login
