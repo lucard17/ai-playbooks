@@ -690,7 +690,7 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 	}
 	msg += "."
 	if len(ready) > 0 {
-		msg += " Ready now:\n- " + strings.Join(ready, "\n- ") + "\n" + startHint(run.ID)
+		msg += " Ready now:\n- " + strings.Join(ready, "\n- ") + "\n" + startHint(run)
 	}
 	p.say(run, msg)
 }

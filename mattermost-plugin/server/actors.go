@@ -30,13 +30,24 @@ const (
 // actorBook resolves the names of one notice (or one tick): the bots of the server are listed once, the accounts looked up once.
 type actorBook struct {
 	p      *Plugin
+	owner  string
 	bots   []*model.Bot // the active bots, as the server lists them
 	listed bool
 	failed bool
 	seen   map[string]string // name -> what is shown
 }
 
-func (p *Plugin) actorBook() *actorBook { return &actorBook{p: p, seen: map[string]string{}} }
+func (p *Plugin) actorBook() *actorBook { return p.actorBookOf("") }
+
+// actorBookOf is the book of one playbook: `owner` is the account that owns its name ("": no owner context).
+func (p *Plugin) actorBookOf(owner string) *actorBook {
+	return &actorBook{p: p, owner: owner, seen: map[string]string{}}
+}
+
+// shownActorsOf is shownActors among the bots of the owner of a playbook.
+func (p *Plugin) shownActorsOf(owner, who, sep string) string {
+	return p.actorBookOf(owner).shown(who, sep)
+}
 
 // shownActors is the performers a step lists as a person reads them, joined by sep (one book for one call).
 func (p *Plugin) shownActors(who, sep string) string { return p.actorBook().shown(who, sep) }

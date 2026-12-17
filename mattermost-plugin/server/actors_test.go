@@ -273,7 +273,7 @@ func TestTheBotOfARoleWithADashInThePrefixIsNotTheBotOfTheShortName(t *testing.T
 
 func TestAnAccountOfExactlyThatNameBeatsTheBotOfTheRole(t *testing.T) {
 	p := actorsPlugin(map[string]string{"bot-x": "devops"}, "l17-devops")
-	perfs, why := p.performersOf("devops")
+	perfs, why := p.performersOf(p.actorBook(), "devops")
 	if why != nil || len(perfs) != 1 || perfs[0].id != "bot-x" {
 		t.Fatalf("%+v %v", perfs, why)
 	}
@@ -282,7 +282,7 @@ func TestAnAccountOfExactlyThatNameBeatsTheBotOfTheRole(t *testing.T) {
 func TestDisplayAndAuthorityResolveAlike(t *testing.T) {
 	p := actorsPlugin(nil, "l17-devops", "l17-builder", "sam-builder", "l17-alice-tool")
 	for who, shown := range map[string]string{"devops": "@l17-devops", "builder": "builder (no bot)", "tool": "tool (no bot)"} {
-		perfs, why := p.performersOf(who)
+		perfs, why := p.performersOf(p.actorBook(), who)
 		if why != nil || len(perfs) != 1 {
 			t.Fatalf("%q: %+v %v", who, perfs, why)
 		}

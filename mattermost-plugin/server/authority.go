@@ -119,9 +119,8 @@ type performer struct {
 	bot             bool
 }
 
-func (p *Plugin) performersOf(who string) ([]performer, *markRefusal) {
+func (p *Plugin) performersOf(book *actorBook, who string) ([]performer, *markRefusal) {
 	var out []performer
-	book := p.actorBook()
 	for _, n := range performerNames(who) {
 		// the resolution is the display's (`actorBook.accounts`, Decision 37): the active account of that name, else the bot of the role
 		exact, role, busy := book.accounts(n)
@@ -153,7 +152,7 @@ type actorInfo struct {
 func (p *Plugin) actorOf(uid, owner string, s Step, ev string) (actorInfo, *markRefusal) {
 	num := StepNum(s)
 	who, _ := s["who"].(string)
-	perfs, why := p.performersOf(who)
+	perfs, why := p.performersOf(p.actorBookOf(owner), who)
 	if why != nil {
 		return actorInfo{}, why
 	}

@@ -37,7 +37,7 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: book.shown}
 	for _, s := range plan.Steps {
 		book.shown(asString(s["who"]), " ") // every name is resolved here, before the run's lock: a post made inside the lock asks the server nothing
-		perfs, why := p.performersOf(asString(s["who"]))
+		perfs, why := p.performersOf(book, asString(s["who"]))
 		if why != nil || len(perfs) == 0 {
 			continue
 		}
@@ -362,12 +362,12 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 	if len(lines) == 0 {
 		return nil
 	}
-	return &Notice{Way: "say", Msg: fmt.Sprintf("Run %s of %s — ready now:\n- %s\n%s", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHint(run.ID))}
+	return &Notice{Way: "say", Msg: fmt.Sprintf("Run %s of %s — ready now:\n- %s\n%s", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHint(run))}
 }
 
 // startHint is the command an actor starts a ready step with: the run is the plugin's, so the mark is by its id.
-func startHint(runID string) string {
-	return fmt.Sprintf("To start a step: `aipb playbook start %s <step>`.", runID)
+func startHint(run Run) string {
+	return fmt.Sprintf("To start a step: `aipb playbook start %s <step>`.", run.ID)
 }
 
 func prefixAt(names []string) []string {

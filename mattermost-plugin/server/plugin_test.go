@@ -37,6 +37,7 @@ type fakeServer struct {
 	deactivated map[string]bool                                               // logins of accounts the server has deactivated
 	fuzzy       bool                                                          // GetUserByUsername answers for a name that differs only in case
 	bots        []string                                                      // the logins of the bot accounts (GetBots)
+	botLists    int                                                           // how many pages of the bot list the server was asked for
 	botErr      error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
 }
 
@@ -95,12 +96,19 @@ func (f fakeAPI) GetBot(id string, _ bool) (*model.Bot, *model.AppError) {
 }
 
 func (f fakeAPI) GetBots(o *model.BotGetOptions) ([]*model.Bot, *model.AppError) {
+	f.srv.botLists++
 	var all []*model.Bot
+	owned := func(l string) string { // the owner the server holds for the bot (botOwners); alice when a test says nothing
+		if o, ok := botOwners["id-"+l]; ok {
+			return o
+		}
+		return "alice"
+	}
 	for _, l := range f.srv.bots {
-		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: "alice"})
+		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: owned(l)})
 	}
 	for _, l := range f.srv.deadBots {
-		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: "alice", DeleteAt: 1})
+		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: owned(l), DeleteAt: 1})
 	}
 	from := o.Page * o.PerPage
 	if from >= len(all) {
