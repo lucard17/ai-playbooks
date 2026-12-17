@@ -531,7 +531,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 	var staleCard string
 	var readied []string
 	var stood *Notice
-	archived := how.answer != "no" && p.archivedNow(run.Playbook) // a no is still a no; a yes (or a `Go: none`) of an archived playbook starts nothing
+	archived := p.archivedNow(run.Playbook) // a yes (or a `Go: none`) of an archived playbook starts nothing; a no still declines (it is decided first)
 	got, _, err := p.store.Transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		r := ctx.Run
 		if r.Phase != PhaseRequested {

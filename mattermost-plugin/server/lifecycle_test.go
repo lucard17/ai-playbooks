@@ -958,3 +958,35 @@ func TestCancelTheThreadMentionsTheActorOfTheStepInHand(t *testing.T) {
 		}
 	}
 }
+
+// the second an archive is kept as is never 0, which reads "not archived"
+func TestArchiveTheSecondOfAnArchiveIsNeverZero(t *testing.T) {
+	for at, want := range map[int64]int64{0: 1, 1: 1, 999: 1, 1000: 1, 1999: 1, 2000: 2, 10500: 10} {
+		if got := archiveSecond(at); got != want {
+			t.Errorf("archiveSecond(%d) = %d, want %d", at, got, want)
+		}
+	}
+}
+
+// The actor of the step in hand is read among the bots of the owner of the playbook: the bot of the same role that another owner holds is not mentioned.
+func TestCancelTheActorIsResolvedAmongTheBotsOfTheOwnerOnly(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConceptText(strings.Replace(fmt.Sprintf(rollConcept, "Go: none", ""), "  who:     alice-builder\n  say:", "  who:     builder\n  say:", 1), "HOST=host-a\nTAG=v1\n")
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatalf("standing: %d %s", w.Code, w.Body.String())
+	}
+	ownedBots(t, e.p, map[string]string{"alice-builder": "alice", "bob-builder": "bob"})
+	id := e.requested("bot-alice", okValues)
+	if w := e.cancel(id, "carol", "yes", "wrong host", "wrong host", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+	said := ""
+	for _, p := range e.srv.sent {
+		if strings.Contains(p.Message, "was cancelled by @carol") && p.RootId != "" {
+			said = p.Message
+		}
+	}
+	if !strings.Contains(said, "@alice-builder") || strings.Contains(said, "no bot") {
+		t.Fatalf("the owner's bot of the role is mentioned: %q", said)
+	}
+}

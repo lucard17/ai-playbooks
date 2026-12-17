@@ -103,8 +103,8 @@
  },
  {
   "file": "src/aipb/plan_lifecycle.py",
-  "old": "hexdigest()[:12]",
-  "new": "hexdigest()[:11]",
+  "old": "hexdigest()[:16]",
+  "new": "hexdigest()[:15]",
   "why": "the hash of the reason is cut shorter than the plugin's"
  },
  {
@@ -166,5 +166,17 @@
   "old": "if any(shared.values()) else None",
   "new": "if True else None",
   "why": "the server is asked when no concept is shared"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "plan_share.approvers(agreement) + [view.get(\"owner\")]",
+  "new": "[view.get(\"owner\")]",
+  "why": "the approvers of the playbook are not asked to press an archive card"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if agreement is None:\n        return _fail(bad)",
+  "new": "    if agreement is None:\n        agreement = {}",
+  "why": "a server that cannot name the approvers gets an archive card"
  }
 ]

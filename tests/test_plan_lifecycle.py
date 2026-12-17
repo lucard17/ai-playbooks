@@ -105,6 +105,12 @@ class Archive(Shared):
         self.assertEqual(pb("archive")[0], 2)
         self.assertEqual(pb("archive", "app-to-b", "on")[0], 2)
 
+    def test_a_server_that_cannot_name_the_approvers_gets_no_card(self):
+        self.aimost(api={"routes": {ARCHIVE_GET: {"stdout": json.dumps(self.view())}, HEALTH: {"stdout": "{}"}, AGREEMENT: {"rc": 1, "stdout": ""}}})
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("could not be asked", err)
+
     def test_a_name_too_long_for_the_card_title_asks_nothing(self):
         import os
         name = "n" * 170
