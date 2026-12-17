@@ -457,6 +457,9 @@ type RunDetail struct {
 	// Timeline merges the marks with the plugin's own events, oldest first (design.md, Decision 28); MayPing says the viewer may press Ping now.
 	Timeline []TimelineEntry `json:"timeline"`
 	MayPing  bool            `json:"may_ping"`
+	// PrevRun and NextRun are the runs of the same playbook that began just before and just after this one ("" when there is none).
+	PrevRun string `json:"prev_run,omitempty"`
+	NextRun string `json:"next_run,omitempty"`
 }
 
 // foldRecords are the lines a fold reads: the server's agreement stands in for the local approve records, which are left out.

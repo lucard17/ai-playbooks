@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -182,6 +183,43 @@ func runStoreContract(t *testing.T, s Store) {
 	}
 	if _, err := s.RunEvents("run-9999"); err != ErrNotFound {
 		t.Fatalf("a missing run: %v", err)
+	}
+	// the neighbours of a run are its places in the newest-first list
+	for _, pb := range []string{"pb", "full-pb"} {
+		listed, _ := s.Runs(pb, 0)
+		for i, r := range listed {
+			wantNext, wantPrev := "", ""
+			if i > 0 {
+				wantNext = listed[i-1].ID
+			}
+			if i+1 < len(listed) {
+				wantPrev = listed[i+1].ID
+			}
+			if prev, next, err := s.RunNeighbours(pb, r.ID, r.StartedAt); err != nil || prev != wantPrev || next != wantNext {
+				t.Fatalf("%s %s: %q %q %v, want %q %q", pb, r.ID, prev, next, err, wantPrev, wantNext)
+			}
+		}
+	}
+	// the folds the list keeps: none at first, what is saved comes back for its playbook only, a run that is not there is not kept
+	if got, err := s.RunFolds(""); err != nil || len(got) != 0 {
+		t.Fatalf("folds before any: %v %v", got, err)
+	}
+	f := RunFold{Key: "3|x|7", State: "running", Waiting: true, Awaits: "builder"}
+	if err := s.SaveRunFolds(map[string]RunFold{"run-0001": f, "run-nope": f}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.RunFolds(""); !reflect.DeepEqual(got, map[string]RunFold{"run-0001": f}) {
+		t.Fatalf("folds: %v", got)
+	}
+	if got, _ := s.RunFolds("full-pb"); len(got) != 0 {
+		t.Fatalf("folds of another playbook: %v", got)
+	}
+	f2 := RunFold{Key: "4|x|8", State: "done"}
+	if err := s.SaveRunFolds(map[string]RunFold{"run-0001": f2}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.RunFolds("pb"); !reflect.DeepEqual(got["run-0001"], f2) {
+		t.Fatalf("a fold is replaced: %v", got)
 	}
 }
 
@@ -921,5 +959,365 @@ func TestPlaybookListHasTitleGoalAndRunCount(t *testing.T) {
 	}
 	if by["delivery"]["title"] != "t" || by["delivery"]["goal"] != "g" || by["delivery"]["runs"] != float64(2) || by["other"]["runs"] != float64(0) {
 		t.Fatalf("%v", by)
+	}
+}
+
+func TestARunNamesTheOlderAndTheNewerRunOfItsPlaybook(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.shareRunPlan("other", "alice")
+	for i, c := range []struct{ pb, run string }{{"delivery", "run-pn-aaa1"}, {"other", "run-pn-bbb1"}, {"delivery", "run-pn-ccc1"}, {"delivery", "run-pn-ddd1"}} {
+		e.send(c.pb, c.run, "alice", 1, ev(0, "notified", ""))
+		e.p.store.(*MemoryStore).runs[c.run].StartedAt = int64(100 + i)
+	}
+	cases := []struct{ run, prev, next string }{
+		{"run-pn-aaa1", "", "run-pn-ccc1"}, // the oldest of its playbook: no older run; the run of another playbook is not its neighbour
+		{"run-pn-ccc1", "run-pn-aaa1", "run-pn-ddd1"},
+		{"run-pn-ddd1", "run-pn-ccc1", ""},
+		{"run-pn-bbb1", "", ""},
+	}
+	for _, c := range cases {
+		m := decode(t, e.do("GET", "/api/v1/runs/"+c.run, "bob", nil))
+		prev, _ := m["prev_run"].(string)
+		next, _ := m["next_run"].(string)
+		if prev != c.prev || next != c.next {
+			t.Fatalf("%s: prev %q next %q, want %q %q", c.run, prev, next, c.prev, c.next)
+		}
+	}
+}
+
+// the runs the list tests use: id, playbook, who began it, when, and the lines that make its state
+func (e *env) seedRunList(t *testing.T) (sha string) {
+	t.Helper()
+	e.shareRunPlan("delivery", "alice")
+	e.shareRunPlan("other", "alice")
+	e.agree("delivery", 1)
+	e.agree("other", 1)
+	sha = e.digest("delivery", 1)
+	return sha
+}
+
+func TestRunListFiltersAndSorts(t *testing.T) {
+	e := newEnv(t)
+	sha := e.seedRunList(t)
+	osha := e.digest("other", 1)
+	done := func(s string) []map[string]any {
+		return []map[string]any{ev(0, "start", "1", "sha", s), ev(1, "done", "1", "sha", s, "proof", "ok"), ev(2, "start", "2", "sha", s), ev(3, "done", "2", "sha", s, "proof", "ok")}
+	}
+	type seed struct {
+		pb, id, by string
+		at, last   int64
+		lines      []map[string]any
+	}
+	for _, c := range []seed{
+		{"delivery", "run-lst-aa01", "alice", 1000, 1500, done(sha)},                          // finished, 500 s
+		{"delivery", "run-lst-bb02", "alice", 2000, 9000, done(sha)},                          // finished, 7000 s
+		{"other", "run-lst-cc03", "bob", 3000, 3100, []map[string]any{ev(0, "notified", "")}}, // active
+		{"delivery", "run-lst-dd04", "bob", 4000, 4100, []map[string]any{ev(0, "start", "1", "sha", sha)}},
+		{"other", "run-lst-ee05", "alice", 5000, 5200, done(osha)},
+	} {
+		e.send(c.pb, c.id, "alice", 1, c.lines...)
+		r := e.p.store.(*MemoryStore).runs[c.id]
+		r.StartedAt, r.StartedBy, r.LastAt = c.at, c.by, c.last
+	}
+	e.p.store.(*MemoryStore).runs["run-lst-dd04"].Phase = PhaseStood
+	ids := func(q string) ([]string, string) {
+		t.Helper()
+		if !strings.Contains(q, "limit=") {
+			q = "limit=50&" + q
+		}
+		w := e.do("GET", "/api/v1/runs?"+q, "bob", nil)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", q, w.Code, w.Body.String())
+		}
+		var rows []map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, r := range rows {
+			out = append(out, r["id"].(string))
+		}
+		return out, w.Header().Get("X-Total-Count")
+	}
+	same := func(q string, want ...string) {
+		t.Helper()
+		if want == nil {
+			want = []string{}
+		}
+		if got, _ := ids(q); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: %v, want %v", q, got, want)
+		}
+	}
+	same("sort=start", "run-lst-ee05", "run-lst-dd04", "run-lst-cc03", "run-lst-bb02", "run-lst-aa01")
+	same("sort=start&order=asc", "run-lst-aa01", "run-lst-bb02", "run-lst-cc03", "run-lst-dd04", "run-lst-ee05")
+	same("sort=activity", "run-lst-bb02", "run-lst-ee05", "run-lst-dd04", "run-lst-cc03", "run-lst-aa01")
+	same("sort=playbook", "run-lst-dd04", "run-lst-bb02", "run-lst-aa01", "run-lst-ee05", "run-lst-cc03")
+	same("sort=playbook&order=desc", "run-lst-ee05", "run-lst-cc03", "run-lst-dd04", "run-lst-bb02", "run-lst-aa01")
+	same("sort=status", "run-lst-dd04", "run-lst-cc03", "run-lst-ee05", "run-lst-bb02", "run-lst-aa01") // stands, goes on, then the ended
+	same("sort=duration&status=finished", "run-lst-bb02", "run-lst-aa01", "run-lst-ee05")
+	same("sort=duration&order=asc&status=finished", "run-lst-ee05", "run-lst-aa01", "run-lst-bb02")
+	same("status=finished", "run-lst-ee05", "run-lst-bb02", "run-lst-aa01")
+	same("status=active", "run-lst-dd04", "run-lst-cc03")
+	same("status=waiting", "run-lst-dd04", "run-lst-cc03") // the one that stands and the one whose step waits for its role
+	same("awaited=approver", "run-lst-dd04")
+	folds, _ := e.p.store.RunFolds("")
+	role := folds["run-lst-cc03"].Awaits
+	if role == "" || role == "approver" {
+		t.Fatalf("a step that waits names its role: %q", role)
+	}
+	same("awaited="+role, "run-lst-cc03")
+	same("awaited=" + role + "&status=finished")
+	same("started_by=bob", "run-lst-dd04", "run-lst-cc03")
+	same("started_by=bob&status=finished")
+	same("playbook=other&status=finished", "run-lst-ee05")
+	same("since=2000&until=4000&sort=start&order=asc", "run-lst-bb02", "run-lst-cc03", "run-lst-dd04")
+	same("since=4001", "run-lst-ee05")
+	same("until=999")
+	if _, total := ids("status=finished&started_by=alice"); total != "3" {
+		t.Fatalf("total %q", total)
+	}
+	if got, total := ids("status=finished&limit=1&offset=1&sort=start"); !reflect.DeepEqual(got, []string{"run-lst-bb02"}) || total != "3" {
+		t.Fatalf("page: %v %q", got, total)
+	}
+	for _, bad := range []string{"sort=name", "sort=", "order=up", "order=", "status=any", "status=me", "started_by=", "started_by=a%20b", "started_by=a%27%3Bdrop", "awaited=", "awaited=x%20y",
+		"since=0", "since=-1", "since=x", "until=x", "since=9&until=3", "since=99999999999999999999", "sort=start%3Bx"} {
+		if w := e.do("GET", "/api/v1/runs?"+bad, "bob", nil); w.Code != 400 {
+			t.Fatalf("%s: %d", bad, w.Code)
+		}
+	}
+}
+
+func TestRunListAwaitedAndTheKeptFold(t *testing.T) {
+	e := newEnv(t)
+	sha := e.seedRunList(t)
+	e.send("delivery", "run-awt-aa01", "alice", 1, ev(0, "start", "1", "sha", sha), ev(1, "done", "1", "sha", sha, "proof", "ok"), ev(2, "start", "2", "sha", sha), ev(3, "done", "2", "sha", sha, "proof", "ok"))
+	e.send("delivery", "run-awt-bb02", "alice", 1, ev(0, "start", "1", "sha", sha))
+	counting := &countingStore{Store: e.p.store}
+	e.p.store = counting
+	get := func(q string) []string {
+		t.Helper()
+		w := e.do("GET", "/api/v1/runs?"+q, "bob", nil)
+		if w.Code != 200 {
+			t.Fatalf("%s %d %s", q, w.Code, w.Body.String())
+		}
+		var rows []map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &rows)
+		out := []string{}
+		for _, r := range rows {
+			out = append(out, r["id"].(string))
+		}
+		return out
+	}
+	// who is awaited: the one that has a step is the role the plan names, or the session that holds it
+	got := get("awaited=nobody-at-all")
+	if len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
+	if got = get("status=active"); len(got) != 1 || got[0] != "run-awt-bb02" {
+		t.Fatalf("%v", got)
+	}
+	reads := counting.bulkIDs
+	if reads != 3 { // both runs to fold them, then the one run on the page
+		t.Fatalf("the first list reads the events of both runs: %d", reads)
+	}
+	// the second list reads no event: the folds are kept
+	_ = get("status=finished")
+	_ = get("status=active&sort=status")
+	if counting.bulkIDs != reads+2 { // only the page's own rows are shown from their events
+		t.Fatalf("the kept folds were not used: %d reads, was %d", counting.bulkIDs, reads)
+	}
+	folds, _ := e.p.store.RunFolds("")
+	if len(folds) != 2 || folds["run-awt-aa01"].State != "done" || folds["run-awt-bb02"].State != "running" {
+		t.Fatalf("%v", folds)
+	}
+	// a line added to a run makes its kept fold stale: it is read again
+	e.send("delivery", "run-awt-bb02", "alice", 1, ev(1, "done", "1", "sha", sha, "proof", "ok"), ev(2, "start", "2", "sha", sha), ev(3, "done", "2", "sha", sha, "proof", "ok"))
+	if got = get("status=active"); len(got) != 0 {
+		t.Fatalf("a run that ended is not active: %v", got)
+	}
+	f := foldOf(Run{Events: 3}, RunView{State: "running", CurrentWho: "builder"})
+	if !f.Waiting || f.Awaits != "builder" {
+		t.Fatalf("%v", f)
+	}
+	if f = foldOf(Run{}, RunView{State: "running", CurrentBy: "sess-1", CurrentWho: "builder"}); f.Waiting || f.Awaits != "" {
+		t.Fatalf("%v", f)
+	}
+	if f = foldOf(Run{}, RunView{State: PhaseRequested}); !f.Waiting || f.Awaits != "approver" {
+		t.Fatalf("%v", f)
+	}
+	if f = foldOf(Run{}, RunView{State: PhaseQueued}); !f.Waiting || f.Awaits != "" {
+		t.Fatalf("%v", f)
+	}
+	if f = foldOf(Run{}, RunView{State: "done"}); f.Waiting || f.Awaits != "" {
+		t.Fatalf("%v", f)
+	}
+	if foldKey(Run{Events: 3, Phase: "x", LastAt: 9}, "") == foldKey(Run{Events: 4, Phase: "x", LastAt: 9}, "") || foldKey(Run{Phase: "a"}, "") == foldKey(Run{Phase: "b"}, "") || foldKey(Run{LastAt: 1}, "") == foldKey(Run{LastAt: 2}, "") || foldKey(Run{}, "d1") == foldKey(Run{}, "d2") {
+		t.Fatal("the key must change with the lines, the phase and the last line")
+	}
+	// ranks: what stands comes before what waits, before what goes on, before what ended
+	order := []RunFold{{State: PhaseStood}, {State: PhaseRequested}, {State: PhaseQueued}, {State: "running", Waiting: true}, {State: "running"}, {State: "failed"}, {State: "stopped"}, {State: "done"}, {State: PhaseDeclined}, {State: PhaseLapsed}}
+	for i := 1; i < len(order); i++ {
+		if statusRank(order[i-1]) >= statusRank(order[i]) {
+			t.Fatalf("rank %d: %v", i, order[i])
+		}
+	}
+}
+
+// a store whose reads of the agreements fail while `down` is set
+type flakyStore struct {
+	Store
+	down bool
+}
+
+func (f *flakyStore) Agreements(playbook string) ([]Agreement, error) {
+	if f.down {
+		return nil, errors.New("the database is busy")
+	}
+	return f.Store.Agreements(playbook)
+}
+
+func TestTheKeptFoldNeverKeepsAWrongState(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	sha := e.digest("delivery", 1)
+	all := []map[string]any{ev(0, "start", "1", "sha", sha), ev(1, "done", "1", "sha", sha, "proof", "ok"), ev(2, "start", "2", "sha", sha), ev(3, "done", "2", "sha", sha, "proof", "ok")}
+	e.send("delivery", "run-heal-aa01", "alice", 1, all...) // marked to the end before the version was agreed: it reads as running
+	ids := func(q string) []string {
+		t.Helper()
+		w := e.do("GET", "/api/v1/runs?limit=50&"+q, "bob", nil)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", q, w.Code, w.Body.String())
+		}
+		var rows []map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &rows)
+		out := []string{}
+		for _, r := range rows {
+			out = append(out, r["id"].(string))
+		}
+		return out
+	}
+	if got := ids("status=finished"); len(got) != 0 {
+		t.Fatalf("a run with no agreement is not finished: %v", got)
+	}
+	e.agree("delivery", 1)
+	if got := ids("status=finished"); !reflect.DeepEqual(got, []string{"run-heal-aa01"}) {
+		t.Fatalf("after the agreement the run is finished: %v", got)
+	}
+	if got := ids("status=active"); len(got) != 0 {
+		t.Fatalf("and no longer active: %v", got)
+	}
+	// a read that fails while the list is made keeps nothing: the list is served and the next one folds again
+	e2 := newEnv(t)
+	e2.shareRunPlan("delivery", "alice")
+	e2.agree("delivery", 1)
+	sha2 := e2.digest("delivery", 1)
+	e2.send("delivery", "run-heal-bb02", "alice", 1, ev(0, "start", "1", "sha", sha2), ev(1, "done", "1", "sha", sha2, "proof", "ok"), ev(2, "start", "2", "sha", sha2), ev(3, "done", "2", "sha", sha2, "proof", "ok"))
+	flaky := &flakyStore{Store: e2.p.store, down: true}
+	e2.p.store = flaky
+	if w := e2.do("GET", "/api/v1/runs?status=active", "bob", nil); w.Code != 200 {
+		t.Fatalf("a failed cache must not fail the list: %d", w.Code)
+	}
+	if folds, _ := flaky.Store.RunFolds(""); len(folds) != 0 {
+		t.Fatalf("a fold made from a failed read was kept: %v", folds)
+	}
+	flaky.down = false
+	w := e2.do("GET", "/api/v1/runs?status=finished", "bob", nil)
+	var rows []map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &rows)
+	if len(rows) != 1 {
+		t.Fatalf("the run is finished once the read works: %s", w.Body.String())
+	}
+}
+
+func TestARunNamesItsNeighboursWithoutReadingTheOthers(t *testing.T) {
+	m := NewMemoryStore()
+	for i, id := range []string{"run-nb-aaa1", "run-nb-bbb1", "run-nb-ccc1", "run-nb-ccc0"} {
+		if _, err := m.AddRunEvents("pb", id, 1, "u1", int64(100+i/3), evs(0, 1)); err != nil { // the last two began in the same second
+			t.Fatal(err)
+		}
+	}
+	m.runs["run-nb-ccc1"].StartedAt, m.runs["run-nb-ccc0"].StartedAt = 101, 101
+	// order, newest first: ccc0, ccc1 (same second: the id), then bbb1/aaa1 at 100
+	prev, next, err := m.RunNeighbours("pb", "run-nb-ccc1", 101)
+	if err != nil || prev == "" || next != "run-nb-ccc0" {
+		t.Fatalf("%q %q %v", prev, next, err)
+	}
+	if prev, next, _ = m.RunNeighbours("pb", "run-nb-ccc0", 101); prev != "run-nb-ccc1" || next != "" {
+		t.Fatalf("%q %q", prev, next)
+	}
+	if prev, next, _ = m.RunNeighbours("other", "run-nb-ccc0", 101); prev != "" || next != "" {
+		t.Fatalf("another playbook: %q %q", prev, next)
+	}
+}
+
+func TestAwaitedMatchesOneOfSeveralPerformersOnlyWhileTheRunWaits(t *testing.T) {
+	runs := []Run{{ID: "r1", Playbook: "pb", StartedAt: 1}, {ID: "r2", Playbook: "pb", StartedAt: 2}, {ID: "r3", Playbook: "pb", StartedAt: 3}}
+	folds := map[string]RunFold{
+		"r1": foldOf(runs[0], RunView{State: "running", CurrentWho: "alice, bob"}),
+		"r2": foldOf(runs[1], RunView{State: "running", CurrentWho: "carol", CurrentBy: "sess-1"}), // held: nobody is awaited
+		"r3": foldOf(runs[2], RunView{State: "running", CurrentWho: "bob"}),
+	}
+	ids := func(who string) []string {
+		out := []string{}
+		for _, r := range selectRuns(runs, folds, runPaging{status: "all", awaited: who, sort: "start", order: "asc"}, "", 0) {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+	if got := ids("alice"); !reflect.DeepEqual(got, []string{"r1"}) {
+		t.Fatalf("alice: %v", got)
+	}
+	if got := ids("bob"); !reflect.DeepEqual(got, []string{"r1", "r3"}) {
+		t.Fatalf("bob: %v", got)
+	}
+	if got := ids("sess-1"); len(got) != 0 {
+		t.Fatalf("a held step awaits nobody: %v", got)
+	}
+	if got := ids("ali"); len(got) != 0 {
+		t.Fatalf("a part of a name is not the name: %v", got)
+	}
+}
+
+func TestStartedByIsAskedByLoginAndAnApiErrorIsNotAnEmptyList(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.send("delivery", "run-who-aa01", "alice", 1, ev(0, "notified", ""))
+	e.send("delivery", "run-who-bb02", "alice", 1, ev(0, "notified", ""))
+	ms := e.p.store.(*MemoryStore)
+	ms.runs["run-who-aa01"].StartedBy = "id-carol"
+	ms.runs["run-who-bb02"].StartedBy = "id-dave"
+	srv := e.p.API.(fakeAPI).srv
+	srv.users["id-carol"], srv.users["id-dave"] = "carol", "dave"
+	srv.failing = map[string]bool{"erin": true}
+	get := func(q string) (int, []map[string]any) {
+		w := e.do("GET", "/api/v1/runs?"+q, "bob", nil)
+		var rows []map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &rows)
+		return w.Code, rows
+	}
+	if code, rows := get("started_by=carol"); code != 200 || len(rows) != 1 || rows[0]["id"] != "run-who-aa01" {
+		t.Fatalf("by login: %d %v", code, rows)
+	}
+	if code, rows := get("started_by=id-dave"); code != 200 || len(rows) != 1 || rows[0]["id"] != "run-who-bb02" {
+		t.Fatalf("by id: %d %v", code, rows)
+	}
+	if code, rows := get("started_by=nobody"); code != 200 || len(rows) != 0 {
+		t.Fatalf("an unknown login finds nothing: %d %v", code, rows)
+	}
+	if code, _ := get("started_by=erin"); code != 502 {
+		t.Fatalf("a failed lookup is an error, not an empty list: %d", code)
+	}
+}
+
+func TestTheDefaultOrderFloatsARunByItsFoldedStateNotItsPhase(t *testing.T) {
+	runs := []Run{{ID: "r-old", Playbook: "pb", StartedAt: 1, Phase: PhaseStood}, {ID: "r-new", Playbook: "pb", StartedAt: 2}, {ID: "r-std", Playbook: "pb", StartedAt: 0}}
+	folds := map[string]RunFold{"r-old": {State: "done"}, "r-new": {State: "running"}, "r-std": {State: PhaseStood}}
+	var got []string
+	for _, r := range selectRuns(runs, folds, runPaging{status: "all"}, "", 0) {
+		got = append(got, r.ID)
+	}
+	if !reflect.DeepEqual(got, []string{"r-std", "r-new", "r-old"}) {
+		t.Fatalf("%v", got)
 	}
 }

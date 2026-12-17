@@ -34,6 +34,7 @@ jobs:
           - {list: tools/mutations-playbook-when.json, pattern: test_plan_when.py}
           - {list: tools/mutations-playbook-actor-names.json, pattern: "test_plan_actor_names.py,test_plan_handover.py,test_plan_md.py"}
           - {list: tools/mutations-playbook-relocate.json, pattern: test_plan_relocate.py}
+          - {list: tools/mutations-playbook-run-request.json, pattern: test_plan_run_request.py}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:

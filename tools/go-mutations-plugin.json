@@ -4003,9 +4003,160 @@
   "why": "only the first term of a when: with and decides (Go)"
  },
  {
-  "file": "mattermost-plugin/server/plan_when.go",
-  "old": "\t\tfor _, t := range terms {\n\t\t\tv := values[t.name]",
-  "new": "\t\tfor _, t := range terms[len(terms)-1:] {\n\t\t\tv := values[t.name]",
-  "why": "only the last term of a when: with and decides (Go)"
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "!isIn(pg.sort, runSorts...)",
+  "new": "false",
+  "why": "any sort is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "pg.order != \"asc\" && pg.order != \"desc\"",
+  "new": "false",
+  "why": "any order is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "!whoRe.MatchString(pg.startedBy)",
+  "new": "false",
+  "why": "any started_by is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "!whoRe.MatchString(pg.awaited)",
+  "new": "false",
+  "why": "any awaited is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "err != nil || n < 1 || n > 1<<40",
+  "new": "err != nil",
+  "why": "a time of zero or beyond range is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "!isIn(pg.status, runStates...)",
+  "new": "false",
+  "why": "any status is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "(by != \"\" && r.StartedBy != by)",
+  "new": "false",
+  "why": "the started_by filter does nothing"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "(pg.awaited != \"\" && f.Awaits != pg.awaited)",
+  "new": "false",
+  "why": "the awaited filter does nothing"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "(pg.since > 0 && r.StartedAt < pg.since)",
+  "new": "false",
+  "why": "the since filter does nothing"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "(pg.until > 0 && r.StartedAt > pg.until)",
+  "new": "false",
+  "why": "the until filter does nothing"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "case \"waiting\":\n\t\t\tif !f.Waiting {",
+  "new": "case \"waiting\":\n\t\t\tif f.Waiting {",
+  "why": "the waiting filter is turned round"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "(pg.sort == \"playbook\" || pg.sort == \"status\") && pg.order == \"\"",
+  "new": "pg.sort == \"playbook\" && pg.order == \"\"",
+  "why": "what needs a person does not come first in the status sort"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "return runEnd(r, folds[r.ID], now) - r.StartedAt",
+  "new": "return now - r.StartedAt",
+  "why": "the duration of a finished run keeps growing"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "next = runs[i-1].ID",
+  "new": "next = runs[i].ID",
+  "why": "the newer run is the run itself"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "prev = runs[i+1].ID",
+  "new": "prev = \"\"",
+  "why": "a run has no older neighbour"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if pg.until > 0 && pg.since > pg.until {",
+  "new": "if pg.until > 0 && false {",
+  "why": "a period that ends before it begins is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "return strconv.Itoa(r.Events) + \"|\" + r.Phase",
+  "new": "return \"|\" + r.Phase",
+  "why": "the key does not move when a line is added"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "keys[r.ID] = foldKey(r, rr.agreedFor(r))",
+  "new": "keys[r.ID] = foldKey(r, \"\")",
+  "why": "an agreement that comes later does not move the key"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if rr.failed { // a read",
+  "new": "if false { // a read",
+  "why": "a fold made from a failed read is kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "fail(w, http.StatusBadGateway, \"could not look the account up\")",
+  "new": "_ = w",
+  "why": "a failed account lookup gives an empty list"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "rr.failed = true\n\t\t} else {\n\t\t\trr.agrees[name] = ags",
+  "new": "_ = ags\n\t\t} else {\n\t\t\trr.agrees[name] = ags",
+  "why": "a failed read of the agreements is not noticed"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "strings.TrimSpace(n) == who",
+  "new": "n == who",
+  "why": "a performer after a comma is not found"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "+ \"|\" + agreed",
+  "new": "",
+  "why": "the agreement is not in the key"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "sa, sb := folds[a.ID].State == PhaseStood, folds[b.ID].State == PhaseStood; sa != sb",
+  "new": "sa, sb := a.Phase == PhaseStood, b.Phase == PhaseStood; sa != sb",
+  "why": "a stood phase floats a run that ended"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "older := func(r *Run) bool { return r.StartedAt < at || (r.StartedAt == at && r.ID > id) }",
+  "new": "older := func(r *Run) bool { return r.StartedAt < at }",
+  "why": "runs of one second are not told apart"
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "AND id <> $2 AND (started_at < $3 OR (started_at = $3 AND id > $2)) ORDER BY started_at DESC, id LIMIT 1",
+  "new": "AND id <> $2 AND started_at < $3 ORDER BY started_at DESC, id LIMIT 1",
+  "why": "runs of one second are not told apart (SQL)",
+  "pg": true
  }
 ]

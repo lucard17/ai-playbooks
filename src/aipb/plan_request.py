@@ -55,6 +55,11 @@ def new_case(cfg: dict, case: str, as_json: bool = False) -> Optional[int]:
     except (OSError, UnicodeDecodeError, KeyError):
         values, errors = {}, ["values.env cannot be read"]
     answer, why = (None, "values.env: " + "; ".join(errors)) if errors else ask(cfg, playbook, values)
+    return report(cfg, playbook, answer, why, as_json)
+
+
+def report(cfg: dict, playbook: str, answer: Optional[dict], why: str, as_json: bool) -> int:
+    """What a request printed, whoever asked: the run, its link and how to mark it; or the refusal as the plugin said it. 0 / 1."""
     link = plan_links.run_link(plan_links.site(cfg), answer["run"]) if answer else ""  # built here from the chat's site: the page of the answer is relative
     if as_json:
         out = dict(answer, outcome="requested", playbook=playbook) if answer else {"outcome": "refused", "playbook": playbook, "reason": why}
