@@ -83,6 +83,9 @@ class Condition(unittest.TestCase):
         text, problems = expanded(both, {"ROLL_MAIN": "no", "TIER": "main"})
         self.assertEqual(problems, [])
         self.assertNotIn("0100-main", steps_of(text)[1])
+        text, problems = expanded(both, {"ROLL_MAIN": "yes", "TIER": "dt"})   # the first term holds, the second decides
+        self.assertEqual(problems, [])
+        self.assertNotIn("0100-main", steps_of(text)[1])
         spaced = CONCEPT.replace("when:    ROLL_MAIN=yes", "when:    ROLL_MAIN = yes   and   TIER=main")
         self.assertEqual(expanded(spaced, {"ROLL_MAIN": "yes", "TIER": "main"})[1], [])
 

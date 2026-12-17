@@ -4001,5 +4001,17 @@
   "old": "book.shown(asString(s[\"who\"]), \" or \")",
   "new": "strings.Join(prefixAt(performerNames(asString(s[\"who\"]))), \" or \")+book.shown(\"\", \"\")",
   "why": "the announcement of a started run names the actors as written"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\tfor _, t := range terms {\n\t\t\tv := values[t.name]",
+  "new": "\t\tfor _, t := range terms[:1] {\n\t\t\tv := values[t.name]",
+  "why": "only the first term of a when: with and decides (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\tfor _, t := range terms {\n\t\t\tv := values[t.name]",
+  "new": "\t\tfor _, t := range terms[len(terms)-1:] {\n\t\t\tv := values[t.name]",
+  "why": "only the last term of a when: with and decides (Go)"
  }
 ]
