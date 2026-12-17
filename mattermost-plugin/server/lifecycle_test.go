@@ -975,7 +975,8 @@ func TestCancelTheActorIsResolvedAmongTheBotsOfTheOwnerOnly(t *testing.T) {
 	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
 		t.Fatalf("standing: %d %s", w.Code, w.Body.String())
 	}
-	ownedBots(t, e.p, map[string]string{"alice-builder": "alice", "bob-builder": "bob"})
+	e.srv.bots = append(e.srv.bots, "alice-builder") // the bot list shows the account bot-alice has (its owner is alice by default)
+	ownedBots(t, e.p, map[string]string{"bob-builder": "bob"})
 	id := e.requested("bot-alice", okValues)
 	if w := e.cancel(id, "carol", "yes", "wrong host", "wrong host", "bot-alice"); w.Code != http.StatusOK {
 		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
