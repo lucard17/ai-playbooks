@@ -252,3 +252,15 @@ func TestAnAccountThatMayNotPublishTheNameIsRefusedBeforeTheFilesAreAssembled(t 
 		t.Fatalf("%d bytes allocated for a share that is refused by its owner check", alloc)
 	}
 }
+
+func TestAShareOfATextThatIsNoPlanIsRefusedAndStoresNothing(t *testing.T) {
+	e := newEnv(t)
+	text := "just words\n"
+	w := e.share("words", "u1", text, file("plan", "plan.md", text))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "cannot parse") {
+		t.Fatalf("a text the server cannot read: %d %s", w.Code, w.Body.String())
+	}
+	if names, _ := e.p.store.Playbooks(); len(names) != 0 {
+		t.Fatalf("stored %v", names)
+	}
+}
