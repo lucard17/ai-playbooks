@@ -473,12 +473,12 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 			return moot, nil
 		}
 		s := e.step(row.Step)
-		who := f.Holder[row.Step].By
+		who := e.actors(f.Holder[row.Step].By, " ")
 		r.emit(e.stamp("overdue", row.Step, row.Performer, fmt.Sprintf("step %s is past its within (%s)", row.Step, asString(s["within"]))))
 		r.ensure(Clock{Kind: ClockHolderWait, Step: row.Step, Performer: row.Performer, N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})
 		msg := fmt.Sprintf("Run %s of %s: step %s is past its within (%s); %s holds it.", run.ID, run.Playbook, row.Step, asString(s["within"]), who)
 		if c := e.plan.Curator; c != "" {
-			return done(&Notice{Way: "say", Msg: "@" + c + " " + msg})
+			return done(&Notice{Way: "say", Msg: e.actors(c, " ") + " " + msg})
 		}
 		return done(&Notice{Way: "tell", To: []string{run.StartedBy}, Msg: msg})
 	}
@@ -544,7 +544,7 @@ func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 		n = &Notice{Way: "tell", To: e.people[row.Step], Msg: fmt.Sprintf("Run %s still holds you on step %s: say where it stands (done, fail or stop).", run.ID, row.Step)}
 	case holder:
 		ev = "holder-nudged"
-		n = &Notice{Way: "say", Msg: fmt.Sprintf("@%s — run %s still holds step %s: say where it stands (done, fail or stop).", f.Holder[row.Step].By, run.ID, row.Step)}
+		n = &Notice{Way: "say", Msg: fmt.Sprintf("%s — run %s still holds step %s: say where it stands (done, fail or stop).", e.actors(f.Holder[row.Step].By, " "), run.ID, row.Step)}
 	case person:
 		n = &Notice{Way: "tell", To: e.people[row.Step], Msg: fmt.Sprintf("Step %s of run %s waits for you.", row.Step, run.ID)}
 	default:

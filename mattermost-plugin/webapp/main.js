@@ -516,7 +516,7 @@
         return h("div", {key: "ping", style: S.card},
             h("button", {style: S.chip, disabled: !!st.busy, onClick: () => o.onPing(str(d.current_step))}, st.busy ? "pinging…" : "Ping"),
             h("span", {style: S.muted}, " Ping posts one mention of who waits for the step in the thread of the run. Ping only asks; it decides nothing."),
-            st.result ? h("div", {}, st.result === "status" ? "Pinged: the thread is at its limit, so the run's status post in the thread was updated instead." : "Pinged: the mention is in the thread of the run.") : null,
+            st.result ? h("div", {}, "Pinged: the mention is in the thread of the run.") : null,
             st.error ? Note(h, str(st.error), true) : null);
     }
 

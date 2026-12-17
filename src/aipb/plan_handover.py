@@ -250,7 +250,7 @@ def autorun_started(cfg: dict, name: str, caller: str, values: dict, std: dict) 
 def autorun_draft_notice(cfg: dict, name: str, concept: str, caller: str, reason: str, std: dict, period: int) -> str:
     """One line per period for the drafts of a concept (not one per draft)."""
     text = plan_links.add(_one_line(tr(cfg, "n.draft", concept, name, caller, reason, period)), plan_links.about(cfg, name))
-    return to_person(cfg, text, {"sid": (std or {}).get("sid")}, ensure_thread(cfg, name))  # the draft's own thread, never a direct message
+    return to_person(cfg, text, {"sid": (std or {}).get("sid")}, thread_of(name))  # a thread the plan already has: a draft makes none (its text may hold a value out of bounds), and never a direct message
 
 
 _UNWRITTEN: dict = {}  # name -> digest announced while announced.json could not be written (kept for this process)

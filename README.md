@@ -180,7 +180,7 @@ Every card the plugin orders carries its life as the `ttl` of its spec: a go car
 After a pause of the plugin each overdue clock fires once, not once per missed period.
 When the waiting ends with nobody answering, or a window passes with its step not started, the run **stands**: a mark, not an end.
 The curator is told, a card asks the approvers (run the step now, wait once more or stop the run), the run keeps its lock, and any later mark returns it to `running`.
-The plugin keeps below ai-most's loop limit: when four posts of agents already end a run's thread it adds no post there and writes what it has to say into one status post of the run, edited in place; it never writes to a person in a direct message.
+The plugin writes to people in the run's thread, never in a direct message, and holds no notice back by a count of posts: what addresses an actor is a new post with a real mention.
 Cards of the edge are outside this.
 Set `QuietFrom`, `QuietTo` and `QuietZone` so that nobody is woken at night: reminders to people wait for the end of the quiet hours, agents are still called and windows still open.
 If the clocks stop ticking the page of the plugin says so.

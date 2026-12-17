@@ -3998,36 +3998,6 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\tif p.agentTail(run) >= maxAgentPosts {\n\t\treturn true, p.status(run, msg)",
-  "new": "\tif p.agentTail(run) >= maxAgentPosts+100 {\n\t\treturn true, p.status(run, msg)",
-  "why": "a notice goes past the budget into a post of its own"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\tif p.agentTail(run) >= maxAgentPosts {\n\t\treturn p.status(run, msg)\n\t}\n\treturn p.post(run, p.mention",
-  "new": "\tif p.agentTail(run) >= maxAgentPosts+100 {\n\t\treturn p.status(run, msg)\n\t}\n\treturn p.post(run, p.mention",
-  "why": "a person's notice goes past the budget into a post of its own"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\tif post := p.statusOf(run); post != nil {",
-  "new": "\tif post := (*model.Post)(nil); post != nil {",
-  "why": "every notice at the budget makes a new status post instead of editing the one"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "strings.ReplaceAll(msg, \"@\", \"\")",
-  "new": "msg",
-  "why": "the status post mentions the agents and the people of the notice"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "v == \"1\" && post.UserId == bot",
-  "new": "v == \"1\" && (post.UserId == bot || true)",
-  "why": "a status post is taken from any account"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
   "old": "\t\tif id = p.reader(id); id == \"\" {",
   "new": "\t\tif id == \"\" {",
   "why": "a role's bot is mentioned as the person instead of its owner"
@@ -4040,8 +4010,8 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\t\treturn p.budgeted(run, p.mention(n.To)+n.Msg, key, retry)",
-  "new": "\t\treturn p.budgeted(run, n.Msg, key, retry)",
+  "old": "return p.postOnce(run, p.mention(n.To)+n.Msg, key, retry)",
+  "new": "return p.postOnce(run, n.Msg, key, retry)",
   "why": "the lapse does not name the requester"
  },
  {
@@ -4064,8 +4034,32 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "text := p.withRun(run, fmt.Sprintf(\"Status of run %s, %s UTC: %s\", run.ID, p.now().UTC().Format(\"2006-01-02 15:04\"), strings.ReplaceAll(msg, \"@\", \"\")))",
-  "new": "text := fmt.Sprintf(\"Status of run %s, %s UTC: %s\", run.ID, p.now().UTC().Format(\"2006-01-02 15:04\"), strings.ReplaceAll(msg, \"@\", \"\"))",
-  "why": "the status post has no link"
+  "old": "\treturn p.post(run, p.mention([]string{id})+msg, 0)",
+  "new": "\tch, _ := p.API.GetDirectChannel(run.Channel, id)\n\t_, _ = p.API.CreatePost(&model.Post{ChannelId: ch.Id, Message: msg})\n\treturn nil",
+  "why": "a person is written to in a direct message"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\treturn p.post(run, p.mention([]string{id})+msg, 0)",
+  "new": "\treturn p.post(run, msg, 0)",
+  "why": "a person's notice mentions nobody"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\treturn p.post(run, msg, key)\n}\n\nfunc (p *Plugin) alreadyPosted",
+  "new": "\tif len(msg) > 0 {\n\t\treturn nil\n\t}\n\treturn p.post(run, msg, key)\n}\n\nfunc (p *Plugin) alreadyPosted",
+  "why": "a notice to an actor is not posted"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "e.actors(f.Holder[row.Step].By, \" \"), run.ID, row.Step)",
+  "new": "\"@\"+f.Holder[row.Step].By, run.ID, row.Step)",
+  "why": "a holder is mentioned by the name of its session, not the login of its bot"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "Msg: e.actors(c, \" \") + \" \" + msg}",
+  "new": "Msg: \"@\" + c + \" \" + msg}",
+  "why": "the curator is mentioned by the name written, not the login of its bot"
  }
 ]

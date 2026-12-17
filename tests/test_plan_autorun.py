@@ -13,7 +13,7 @@ import threading
 import time
 import unittest
 
-from aipb import config, plan_autorun, plan_source, procs
+from aipb import config, plan_autorun, plan_handover, plan_source, procs
 from aipb import plan as cli
 from aipb import plan_store as ps
 from test_plan import SIDS, PlanWorld, pb
@@ -558,11 +558,20 @@ class Runs(Autorun):
             t.join()
         self.assertEqual(sorted(out), ["agreed", "draft"])
 
+    def test_a_draft_that_has_a_thread_is_announced_in_it(self):
+        name, _ = self.drafted(self.case(VALUES.replace("SERVICE=api", "SERVICE=db"), label="t1"))
+        ps.append(name, {"ev": "thread", "root": "t9"})
+        plan_handover.autorun_draft_notice(self.cfg, name, "restart-service", "worker-7", "out of bounds", {}, 86400)
+        self.assertEqual([l[:30] for l in self.sent().splitlines() if "autorun draft" in l], ["post --thread t9 autorun draft"])
+
     def test_drafts_are_limited_too_and_announced_once(self):
         bad = VALUES.replace("SERVICE=api", "SERVICE=db")
         for i in range(2):
             self.drafted(self.case(bad, label="d%d" % i))
-        self.assertEqual(len([l for l in self.sent().splitlines() if "autorun draft" in l]), 1, self.sent())
+        # a draft has no thread of its own (its text may hold a value out of bounds) and no standing session to tell: nothing is written to a
+        # direct message; the person finds the drafts by `ls`
+        self.assertEqual([l for l in self.sent().splitlines() if "autorun draft" in l], [], self.sent())
+        self.assertNotIn("--channel dm", self.sent())
         rc, out, err = self.new(self.case(bad, label="d3"))
         self.assertEqual(rc, 1)  # the drafts of this period reached the limit: refused, not one more folder
         self.assertEqual(self.new(self.case(label="fine"))[0], 0)  # an acceptable run still passes

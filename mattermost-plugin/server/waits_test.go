@@ -373,24 +373,21 @@ func TestPingTenPerAccountPerHourWhateverTheRun(t *testing.T) {
 	}
 }
 
-func TestPingCountsAgainstTheBudgetOfTheThread(t *testing.T) {
+func TestPingIsAThreadPostWhateverTheThreadHolds(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.running()
 	run := c.run(id)
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 8; i++ {
 		c.p.say(run, "filler")
-	}
-	if n := c.p.agentTail(c.run(id)); n < 4 {
-		t.Fatalf("the thread is at its limit: %d", n)
 	}
 	before := len(c.srv.sent)
 	w := c.ping(id, "carol", "")
-	if w.Code != http.StatusOK || decode(t, w)["delivered"] != "status" {
+	if w.Code != http.StatusOK || decode(t, w)["delivered"] != "thread" {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	if c.threadPosts(id, "Status of run") != 1 || c.threadPosts(id, "asks for step") != 1 || len(c.srv.sent) != before+1 {
-		t.Fatalf("the ping is written into the run's one status post, no other post is made")
+	if c.threadPosts(id, "asks for step") != 1 || len(c.srv.sent) != before+1 {
+		t.Fatalf("the ping is one new post in the thread")
 	}
 	c.eventOf(id, "pinged") // and the timeline has it
 }

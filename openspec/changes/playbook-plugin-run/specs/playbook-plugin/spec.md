@@ -269,8 +269,8 @@ Test: mattermost-plugin/server/clock_test.go TestClockAGoCardThatCouldNotBeOrder
 
 #### Scenario: a post that only looks like the plugin's or a person's
 - **WHEN** a post of another account carries the props of a press or of a clock row
-- **THEN** it is not counted as a person's act and does not stand for the plugin's post
-Test: mattermost-plugin/server/clock_test.go TestBudgetThePropsOfAnotherAccountsPostAreNotAPress, TestClockAPostOfAnotherAccountWithTheRowsPropIsNotThePostOfTheRow
+- **THEN** it does not stand for the plugin's post
+Test: mattermost-plugin/server/clock_test.go TestClockAPostOfAnotherAccountWithTheRowsPropIsNotThePostOfTheRow
 
 ### Requirement: A window delays the step, not the run
 A step with `not-before:` SHALL be ready only from that time on the server's clock, and when ready the plugin SHALL mention its actor; `within:` SHALL count from the later of the start and `not-before:`.
@@ -306,23 +306,21 @@ Test: mattermost-plugin/server/clock_test.go TestWindowGoBeforeTheWindowTheStepI
 - **THEN** its `within:` counts from the not-before
 Test: mattermost-plugin/server/clock_test.go TestClockWithinCountsFromTheLaterOfTheStartAndTheNotBefore
 
-### Requirement: The plugin's posts stay below the loop limit
-The plugin SHALL count the posts at the end of a run's thread since the last post of a person, and SHALL add no post to the thread when four are already there; what it must say then SHALL be written into one status post of the run, edited in place (never a new post for each notice, and never a direct message to a person).
-The status post SHALL mention nobody, name the time of its state and keep the run's link on its last line.
-The plugin SHALL NOT write a direct message to a person: a question, a notice, a reminder, a lapse or a refusal for a person is a post in the run's thread that mentions her by her resolved account name.
-The budget SHALL limit the plugin's mentions and reminders only: a card ordered for a person SHALL be outside it, because it asks a person whose press resets the count.
+### Requirement: The plugin writes to people in the thread and holds nothing back by a count
+The plugin SHALL NOT write a direct message to a person: a question, a notice, a reminder, a lapse or a refusal for a person SHALL be a new post in the run's thread that mentions her by her resolved account name (a name that does not resolve is left out of the mention and the post is still made).
+What addresses an actor of a step (the announcement of a ready step, a reminder, the notice of a holder or of the curator, a stand, a ping) SHALL be a new post with a real mention of the bot's login, however many posts of agents the thread holds, because an edit reaches nobody.
 A reminder to an actor or a holder SHALL name the step by its id and never repeat its text, SHALL double its gap from `ReadyWait` up to half an hour (2m, 4m, 8m, 16m, 30m, 30m for two minutes) and SHALL be said at most six times before the run stands.
-A reminder to a person SHALL be sent at most three times with doubling gaps and never for a final run; quiet hours SHALL hold reminders to people and the go card of a request that arrives inside them, unless the plan allows a night go, and SHALL NOT hold the waking of an agent or the start of a window.
+A reminder to a person SHALL never be sent for a final run; quiet hours SHALL hold reminders to people and the go card of a request that arrives inside them, unless the plan allows a night go, and SHALL NOT hold the waking of an agent or the start of a window.
 
-#### Scenario: four posts in a row
-- **WHEN** four posts of agents end the thread and a fifth reminder is due
-- **THEN** it is written into the run's status post (made once, then edited), and no other post is made
-Test: mattermost-plugin/server/clock_test.go TestBudgetFourPostsOfAgentsInARowThenTheNoticesAreOneStatusPostEditedInPlace, TestNudgeGapDoublesFromReadyWaitAndStopsAtHalfAnHour, TestClockAReminderNamesTheStepByItsIdAndNeverRepeatsItsText, TestBudgetAPostOfAPersonStartsTheCountAgain, TestBudgetAPressRecordCountsAsAPersonAndACardOfTheEdgeAsAnAgent
+#### Scenario: a thread full of posts of agents
+- **WHEN** many posts of agents end the thread and a reminder is due
+- **THEN** it is a new post that mentions the approvers, and no direct channel is opened to anyone
+Test: mattermost-plugin/server/clock_test.go TestNoticeThreadFullOfAgentPostsStillGetsTheActorsMentionAsANewPost, TestClockAPersonIsToldInTheThreadByMentionWhateverTheThreadHolds, TestNudgeGapDoublesFromReadyWaitAndStopsAtHalfAnHour, TestClockAReminderNamesTheStepByItsIdAndNeverRepeatsItsText
 
-#### Scenario: the decision card at four posts
-- **WHEN** four agent posts end the thread and the run stands
-- **THEN** the decision card is still ordered for the approvers
-Test: mattermost-plugin/server/clock_test.go TestStoodTheDecisionCardIsOrderedEvenWhenTheThreadIsAtTheLimit
+#### Scenario: the decision card in a full thread
+- **WHEN** many agent posts end the thread and the run stands
+- **THEN** the decision card is ordered for the approvers and the stand is said in the thread
+Test: mattermost-plugin/server/clock_test.go TestStoodTheDecisionCardIsOrderedAndTheStandIsSaidWhateverTheThreadHolds
 
 #### Scenario: a night request
 - **WHEN** a role requests a run at night and the plan does not allow a night go
@@ -398,7 +396,7 @@ Test: mattermost-plugin/webapp-test/main.test.js the list of all runs is grouped
 Test: mattermost-plugin/server/waits_test.go TestTimelineMergesTheMarksWithThePluginsOwnEventsInTheOrderOfTheJournal, TestTimelineLeavesOutTheToolsOwnBookkeepingAndNamesEveryOwnEvent, TestTimelineTheValueOfASecretIsNotShown, TestTimelineTheRawEventsOfTheRunPageHideTheValueOfASecret, TestTimelineEveryTextFieldOfALineHidesASecret; mattermost-plugin/webapp-test/main.test.js the timeline is the server's, newest first, with the words, the proof and who sent it, an event of the plugin's own is told from a mark on the page of a run
 
 ### Requirement: Ping asks, it does not decide
-A Ping (`POST runs/{run}/ping`) SHALL post one mention of the actor of the step the run waits for in the run's thread and record it in the timeline; it SHALL be allowed to an approver, the account that requested the run, an actor of the run's plan and the curator, limited to one per run, step and account per ten minutes and ten per account per hour, and counted against the budget above: when the thread is at its limit the run's status post is edited instead (the answer says `delivered: status`).
+A Ping (`POST runs/{run}/ping`) SHALL post one mention of the actor of the step the run waits for in the run's thread and record it in the timeline; it SHALL be allowed to an approver, the account that requested the run, an actor of the run's plan and the curator, limited to one per run, step and account per ten minutes and ten per account per hour; it is a new post whatever the thread holds.
 Every other account SHALL be refused with 403, a run that is not on or a step the run does not wait for with 409, and a ping the limits refuse with 429 and the time left.
 The page SHALL draw the Ping button only for an account that may press it.
 
@@ -423,9 +421,9 @@ Test: mattermost-plugin/server/waits_test.go TestPingOnlyTheStepTheRunWaitsForOf
 Test: mattermost-plugin/server/waits_test.go TestPingAFailedSendDoesNotUseUpTheLimit, TestPingTwoAtTheSameMomentTheSecondIsToldAndTheLineIsWrittenOnce, TestPingTheTextOfAStepWithNoActorDoesNotStartWithADash
 
 #### Scenario: the thread is at its limit
-- **WHEN** the thread already ends in four posts of agents
-- **THEN** the run's status post says it, no other post is made and the timeline has the ping
-Test: mattermost-plugin/server/waits_test.go TestPingCountsAgainstTheBudgetOfTheThread
+- **WHEN** the thread already ends in many posts of agents
+- **THEN** the ping is one new post that mentions the actor and the timeline has it
+Test: mattermost-plugin/server/waits_test.go TestPingIsAThreadPostWhateverTheThreadHolds
 
 ### Requirement: Playbooks are read from git by commit
 The plugin SHALL read playbooks from one configured repository of GitHub or GitLab with a read token from its settings, never write to it, and never read outside the configured root; the token and the webhook secret SHALL be plugin settings kept as secrets and SHALL appear in no route, page, log line or error text.
@@ -526,7 +524,7 @@ This holds for the plugin's own posts and cards (the request thread, the go card
 
 #### Scenario: a post of the bot
 - **WHEN** the plugin's bot says anything about a run
-- **THEN** the last line of the post is the link of that run, and the status post ends the same way
+- **THEN** the last line of the post is the link of that run, and a notice to a person ends the same way
 Test: mattermost-plugin/server/links_test.go TestLinksEveryPostOfTheBotEndsWithTheLinkOfItsRun, TestLinksTheRequestThreadStartsWithTheLinkAndTheWaitingPostLinksThePlaybookToo
 
 #### Scenario: a card

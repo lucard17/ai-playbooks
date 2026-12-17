@@ -764,8 +764,8 @@ func TestStoodNobodyTakesAReadyStepAfterTheWaitingChain(t *testing.T) {
 	if n := countOf(c.evs(id), "step-nudged"); n != 6 {
 		t.Fatalf("six mentions in all: %d", n)
 	}
-	if c.threadPosts(id, "Status of run") != 1 || c.srv.updates < 2 || c.threadPosts(id, "still waits for @") > 3 {
-		t.Fatalf("what the thread cannot take is one status post edited in place (%d edits, %d status, %d)", c.srv.updates, c.threadPosts(id, "Status of run"), c.threadPosts(id, "still waits for @"))
+	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre.") != 6 {
+		t.Fatalf("each mention is a new post in the thread: %d", c.threadPosts(id, "still waits for @alice-builder"))
 	}
 	c.tickAfter(30 * time.Minute)
 	r := c.run(id)
@@ -812,30 +812,22 @@ func lastStood(c *clkEnv, id string) RunEvent {
 
 func lastCardOf(c *clkEnv, id string) string { return c.cards.order[len(c.cards.order)-1] }
 
-func TestStoodTheDecisionCardIsOrderedEvenWhenTheThreadIsAtTheLimit(t *testing.T) {
+func TestStoodTheDecisionCardIsOrderedAndTheStandIsSaidWhateverTheThreadHolds(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.running()
-	for _, d := range []time.Duration{15, 30, 30} { // announcement + three nudges: four posts of agents end the thread
-		c.tickAfter(d * time.Minute)
+	for i := 0; i < 8; i++ {
+		c.p.say(c.run(id), "filler")
 	}
-	if n := c.p.agentTail(c.run(id)); n < 4 {
-		t.Fatalf("the thread ends with %d posts of agents", n)
-	}
-	posts := len(c.srv.sent)
 	c.untilStood(id)
 	r := c.run(id)
 	if r.Phase != PhaseStood || r.StandCard == "" {
-		t.Fatalf("the card is outside the budget: %+v", r)
+		t.Fatalf("the card is ordered: %+v", r)
 	}
-	if c.threadPosts(id, "Status of run") != 1 || c.threadPosts(id, "stands") < 1 {
-		t.Fatal("what the thread could not take is written into the run's one status post")
-	}
-	if len(c.srv.sent) > posts+2 { // the status post, and the edge's card order (the card is outside the budget)
-		t.Fatalf("no new post is made for each notice: %d new", len(c.srv.sent)-posts)
+	if c.threadPosts(id, "stands") < 1 {
+		t.Fatal("the stand is said in the thread")
 	}
 }
-
 func TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "  within:  1h\n", "")
@@ -1021,74 +1013,23 @@ func TestClockTheTickAdvancesAQueuedRunWhenItsLockIsFreeWithNoOtherEvent(t *test
 
 // ── the budget of the plugin's posts, and the quiet hours ─────────────────────────────────────────────────────────────────
 
-func TestBudgetFourPostsOfAgentsInARowThenTheNoticesAreOneStatusPostEditedInPlace(t *testing.T) {
+func TestNoticeThreadFullOfAgentPostsStillGetsTheActorsMentionAsANewPost(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.asked()
 	run := c.run(id)
-	for i := 0; i < 3; i++ { // the thread: its root and three more posts of the plugin's bot
+	for i := 0; i < 8; i++ { // the thread holds many posts of agents: nothing holds a notice back
 		c.p.say(run, fmt.Sprintf("filler %d", i))
-	}
-	if n := c.p.agentTail(c.run(id)); n != 4 {
-		t.Fatalf("four posts of agents end the thread: %d", n)
 	}
 	before := len(c.srv.sent)
 	c.tickAfter(time.Hour)
-	if c.threadPosts(id, "Status of run") != 1 || c.threadPosts(id, "still waits for a press") != 1 || len(c.srv.sent) != before+1 {
-		t.Fatalf("it is the one status post of the run: %d new posts", len(c.srv.sent)-before)
+	if c.threadPosts(id, "still waits for a press") != 1 || len(c.srv.sent) != before+1 || c.srv.personDMsCount() != 0 {
+		t.Fatalf("the reminder is a new post in the thread: %d new posts", len(c.srv.sent)-before)
 	}
-	for _, post := range c.srv.sent {
-		if strings.Contains(post.Message, "Status of run") && strings.Contains(post.Message, "@") {
-			t.Fatalf("the status post mentions nobody: %q", post.Message)
-		}
-	}
-	c.tickAfter(2 * time.Hour)
-	if c.threadPosts(id, "Status of run") != 1 || len(c.srv.sent) > before+1 || c.srv.updates < 1 {
-		t.Fatalf("the next notice edits it in place: %d new posts, %d edits", len(c.srv.sent)-before, c.srv.updates)
+	if !strings.Contains(c.lastPost(id), "@") {
+		t.Fatalf("it mentions the approvers: %q", c.lastPost(id))
 	}
 }
-
-func TestBudgetAPostOfAPersonStartsTheCountAgain(t *testing.T) {
-	c := newClkEnv(t)
-	c.shareTwo("", "", "")
-	id := c.asked()
-	run := c.run(id)
-	for i := 0; i < 3; i++ {
-		c.p.say(run, fmt.Sprintf("filler %d", i))
-	}
-	c.srv.seq++
-	reply := &model.Post{Id: fmt.Sprintf("post%d", c.srv.seq), UserId: "carol", RootId: run.Thread, ChannelId: run.Channel, Message: "looking", CreateAt: int64(c.srv.seq)}
-	c.srv.posts[reply.Id] = reply
-	c.srv.seq++
-	if n := c.p.agentTail(run); n != 0 {
-		t.Fatalf("a person's reply ends the run of agents' posts: %d", n)
-	}
-	c.tickAfter(time.Hour)
-	if c.threadPosts(id, "still waits for a press") != 1 {
-		t.Fatal("so the reminder goes into the thread")
-	}
-}
-
-func TestBudgetAPressRecordCountsAsAPersonAndACardOfTheEdgeAsAnAgent(t *testing.T) {
-	c := newClkEnv(t)
-	c.shareTwo("", "", "")
-	id := c.asked()
-	run := c.run(id)
-	c.srv.seq++
-	card := &model.Post{Id: fmt.Sprintf("post%d", c.srv.seq), UserId: "edge", RootId: run.Thread, Message: "card", CreateAt: int64(c.srv.seq)}
-	c.srv.posts[card.Id] = card
-	if n := c.p.agentTail(run); n != 2 {
-		t.Fatalf("the root of the thread and the edge's card: %d", n)
-	}
-	c.srv.seq++
-	rec := &model.Post{Id: fmt.Sprintf("post%d", c.srv.seq), UserId: "edge", RootId: run.Thread, Message: "press", CreateAt: int64(c.srv.seq)}
-	rec.AddProp("aimost_press", map[string]any{"post": card.Id})
-	c.srv.posts[rec.Id] = rec
-	if n := c.p.agentTail(run); n != 0 {
-		t.Fatalf("a press is a person's act: %d", n)
-	}
-}
-
 func TestQuietHoursHoldAReminderToPeopleUntilTheirEnd(t *testing.T) {
 	c := newClkEnv(t)
 	c.srv.settings["QuietFrom"], c.srv.settings["QuietTo"], c.srv.settings["QuietZone"] = "22:00", "08:00", "Europe/Moscow"
@@ -1324,21 +1265,6 @@ func TestClockARunOlderThanTheClocksOrWithoutItsRowsGetsThemAtTheNextSweep(t *te
 	}
 }
 
-func TestBudgetThePropsOfAnotherAccountsPostAreNotAPress(t *testing.T) {
-	c := newClkEnv(t)
-	c.shareTwo("", "", "")
-	id := c.asked()
-	run := c.run(id)
-	c.srv.seq++
-	spoof := &model.Post{Id: fmt.Sprintf("post%d", c.srv.seq), UserId: "pbot", RootId: run.Thread, Message: "x", CreateAt: int64(c.srv.seq)}
-	spoof.AddProp("aimost_press", map[string]any{"post": "x"})
-	c.srv.posts[spoof.Id] = spoof
-	c.srv.seq++
-	if n := c.p.agentTail(run); n != 2 {
-		t.Fatalf("a bot that writes press props is still an agent: %d", n)
-	}
-}
-
 func TestClockAPostOfAnotherAccountWithTheRowsPropIsNotThePostOfTheRow(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
@@ -1519,7 +1445,7 @@ func TestClockAReminderNamesTheStepByItsIdAndNeverRepeatsItsText(t *testing.T) {
 	}
 }
 
-func TestClockAPersonIsToldInTheThreadByMentionAndAtTheBudgetInTheStatusPost(t *testing.T) {
+func TestClockAPersonIsToldInTheThreadByMentionWhateverTheThreadHolds(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.asked()
@@ -1530,33 +1456,44 @@ func TestClockAPersonIsToldInTheThreadByMentionAndAtTheBudgetInTheStatusPost(t *
 	if c.told("carol", "an old row") != 1 {
 		t.Fatal("a person is mentioned in the run's thread")
 	}
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 8; i++ {
 		c.p.say(run, "filler")
 	}
 	before := len(c.srv.sent)
 	if err := c.p.deliver(run, Notice{Way: "tell", To: []string{"carol"}, Msg: "waits for you"}, 0, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.p.deliver(run, Notice{Way: "tell", To: []string{"carol"}, Msg: "still waits for you"}, 0, false); err != nil {
-		t.Fatal(err)
+	if len(c.srv.sent) != before+1 || c.told("carol", "waits for you") != 1 {
+		t.Fatalf("a new post that mentions her: %d new", len(c.srv.sent)-before)
 	}
-	if len(c.srv.sent) != before+1 || c.srv.updates != 1 || c.told("carol", "waits for you") != 0 || c.threadPosts(id, "still waits for you") != 1 {
-		t.Fatalf("at the budget a person's notice is the status post, edited: %d new, %d edits", len(c.srv.sent)-before, c.srv.updates)
+	if err := c.p.deliver(run, Notice{Way: "tell", To: []string{"ghost"}, Msg: "nobody of that name"}, 0, false); err != nil || c.threadPosts(id, "nobody of that name") != 1 {
+		t.Fatalf("a name the server does not resolve: the post goes to the thread all the same (%v)", err)
 	}
 }
 
-func TestClockAPostOfAnotherAccountWithTheStatusPropertyIsNotTheStatusPost(t *testing.T) {
+func TestClockTheCuratorAndTheHolderAreMentionedByTheLoginOfTheirBots(t *testing.T) {
 	c := newClkEnv(t)
-	c.shareTwo("", "", "")
-	id := c.asked()
-	run := c.run(id)
-	fake := &model.Post{UserId: "mallory", ChannelId: run.Channel, RootId: run.Thread, Message: "mine"}
-	fake.AddProp(statusProp, "1")
-	made, _ := c.p.API.CreatePost(fake)
-	if err := c.p.status(run, "waits"); err != nil {
-		t.Fatal(err)
+	c.shareTwo("", "  within:  1h\n", "")
+	id := c.running()
+	c.advance(5 * time.Minute)
+	if w := c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"}); w.code != http.StatusOK {
+		t.Fatalf("%d %s", w.code, w.body)
 	}
-	if c.srv.posts[made.Id].Message != "mine" || c.srv.updates != 0 {
-		t.Fatal("the plugin edits only a post of its own bot")
+	srv := c.p.API.(fakeAPI).srv
+	for id, l := range srv.users {
+		if l == "alice-builder" || l == "alice-ops" {
+			delete(srv.users, id)
+		}
+	}
+	srv.bots = []string{"zed-alice-builder", "zed-alice-ops"}
+	c.advance(59 * time.Minute)
+	c.tickAfter(2 * time.Minute)
+	if c.threadPosts(id, "@zed-alice-ops ") != 1 || c.threadPosts(id, "@alice-ops") != 0 {
+		t.Fatalf("the curator is mentioned by the login of her bot: %q", c.lastPost(id))
+	}
+	c.personSays(id, "carol")
+	c.tickAfter(15 * time.Minute)
+	if c.threadPosts(id, "@zed-alice-builder — run") != 1 {
+		t.Fatalf("the holder is mentioned by the login of its bot: %q", c.lastPost(id))
 	}
 }
