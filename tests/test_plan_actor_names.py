@@ -34,6 +34,12 @@ class Registry(Isolated):
         self.assertEqual(got, {"devops": "alice-devops", "alice-agents": "alice-agents", "builder": "alice-builder"})
         self.assertNotIn("SECRET", repr(got))
 
+    def test_the_files_are_read_once_per_process(self):
+        self.conf()
+        first = bridge.bot_logins({})
+        os.remove(os.path.join(os.environ["AIMOST_CONFIG_DIR"], "default"))
+        self.assertEqual(bridge.bot_logins({}), first)
+
     def test_a_role_file_that_is_no_login_is_not_a_bot(self):
         self.conf(roles=("devops", "Upper", "two words", ".hidden"))
         self.assertEqual(bridge.bot_logins({}), {"devops": "alice-devops"})
@@ -43,6 +49,7 @@ class Registry(Isolated):
         self.conf()
         self.assertIsNone(bridge.bot_logins({"playbook": {"bridge": False}}))
         os.remove(os.path.join(os.environ["AIMOST_CONFIG_DIR"], "default"))
+        bridge.reset_notes()
         self.assertIsNone(bridge.bot_logins({}))
 
     def test_a_connection_without_a_usable_owner_is_none(self):
@@ -58,7 +65,7 @@ class Registry(Isolated):
         self.assertIsNone(bridge.bot_logins({}))
 
 
-class Shown(unittest.TestCase):
+class Shown(Isolated):
     def shown(self, who, cfg=None, logins=LOGINS):
         with fake(logins):
             return plan_cards.who_shown(cfg or {}, who)
@@ -82,6 +89,56 @@ class Shown(unittest.TestCase):
     def test_a_registry_that_cannot_be_read_leaves_the_name_with_no_note(self):
         self.assertEqual(self.shown("devops", logins=None), "devops")
 
+    def test_a_login_wins_over_a_role_and_a_role_over_a_person(self):
+        logins = {"devops": "alice-devops", "alice-devops": "alice-alice-devops", "dave": "alice-dave"}
+        cfg = {"playbook": {"people": ["dave"]}}
+        self.assertEqual(self.shown("alice-devops", cfg, logins), "@alice-devops")  # exactly a login
+        self.assertEqual(self.shown("dave", cfg, logins), "@alice-dave")             # a role before a person
+        self.assertEqual(self.shown("erin", cfg, logins), "erin (no bot)")
+
+    def test_names_are_stripped_once_and_alike(self):
+        self.assertEqual(self.shown(" devops "), "@alice-devops")
+        self.assertEqual(self.shown(" devops ,  builder"), "@alice-devops, @alice-builder")
+
+    def test_a_case_that_differs_is_no_role(self):
+        self.assertEqual(self.shown("Devops"), "Devops (no bot)")
+
+    def test_only_the_registry_of_this_owner_is_used(self):
+        # the plan's deployer may be another owner's bot: nothing is guessed beyond this owner's own prefix
+        self.assertEqual(self.shown("deployer", logins={"deployer": "alice-deployer"}), "@alice-deployer")
+
+    def test_a_name_that_is_neither_login_nor_role_stays_as_written_without_the_note(self):
+        with fake():
+            self.assertEqual(plan_cards.who_shown({}, "carol", note=False), "carol")
+            self.assertEqual(plan_cards.who_shown({}, "devops", note=False), "@alice-devops")
+            self.assertEqual(plan_cards.who_shown({}, "@mallory", note=False), "@\u200bmallory")
+            self.assertEqual(plan_cards.who_shown({}, "", note=False), "")
+
+    def test_the_plain_mode_asks_no_registry(self):
+        with fake(), plan_cards.plain_actors():
+            self.assertEqual(plan_cards.who_shown({}, "devops"), "devops")
+        with fake():
+            self.assertEqual(plan_cards.who_shown({}, "devops"), "@alice-devops")
+
+    def test_a_hostile_name_is_defused_in_every_branch_with_no_caller_help(self):
+        for who in ("x @mallory", "@mallory", "evil, @mallory", "devops\n@mallory"):
+            for logins in (LOGINS, None):
+                out = self.shown(who, logins=logins)
+                self.assertNotIn("@mallory", out, (who, logins))
+        with fake():
+            self.assertNotIn("@mallory", plan_cards.who_shown({"playbook": {"people": ["@mallory"]}}, "@mallory"))
+
+    def test_a_hostile_name_is_defused_in_the_thread_head(self):
+        from aipb import plan_handover
+        with fake():
+            line = plan_handover.step_line({"num": "a", "who": "x @mallory", "what": "w"}, {})
+        self.assertNotIn("@mallory", line)
+        self.assertIn("(no bot)", line)
+
+    def test_a_hostile_name_is_defused_when_no_registry_can_be_read(self):
+        with fake(None):
+            self.assertNotIn("@mallory", plan_cards.who_shown({}, "x @mallory"))
+
     def test_a_hostile_name_mentions_no_one(self):
         for who in ("devops @mallory", "@mallory", "x, @mallory", "devops\n@mallory", "devops-evil"):
             with fake():
@@ -91,7 +148,7 @@ class Shown(unittest.TestCase):
     def test_only_a_name_that_is_exactly_a_known_bot_is_a_mention(self):
         with fake():
             out = plan_cards.who_shown({}, "devops, @mallory, alice-builder", esc=plan_md.escape)
-        self.assertEqual(out.replace("\u200b", ""), "@alice-devops, \\@mallory, @alice-builder".replace("\\@", "@"))
+        self.assertEqual(out.replace("\u200b", ""), "@alice-devops, @mallory (no bot), @alice-builder")
         self.assertEqual(out.count("@"), 3)
         self.assertEqual([m for m in out.split(", ") if m.startswith("@") and "\u200b" not in m], ["@alice-devops", "@alice-builder"])
 
@@ -102,7 +159,28 @@ class Shown(unittest.TestCase):
         self.assertNotIn("@c", out)
 
 
-class InThePost(unittest.TestCase):
+class TheHash(Isolated):
+    def test_the_digest_and_the_shared_hash_do_not_depend_on_the_bots(self):
+        plan = one_step_plan()
+        with fake({}):
+            bare = plan_md.text({}, "n", plan)
+        with fake(), plan_cards.plain_actors():
+            plain = plan_md.text({}, "n", plan)
+        with fake():
+            shown = plan_md.text({}, "n", plan)
+        self.assertIn("(no bot)", bare[0])
+        self.assertNotIn("(no bot)", plain[0])
+        self.assertNotEqual(shown, plain)          # the posts differ with the bots ...
+        self.assertEqual(plan["steps"][0]["who"], "builder")
+        import hashlib
+        digest = lambda p: hashlib.sha256(repr(p["steps"]).encode()).hexdigest()
+        before = digest(plan)
+        with fake():
+            plan_md.text({}, "n", plan)
+        self.assertEqual(digest(plan), before)     # ... the plan, and so its digest, does not
+
+
+class InThePost(Isolated):
     def post(self, **fields):
         with fake():
             return "\n\n".join(plan_md.text({}, "nosuch", one_step_plan(**fields)))

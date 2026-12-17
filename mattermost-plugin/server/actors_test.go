@@ -6,11 +6,15 @@ import (
 	"testing"
 )
 
+// actorsPlugin is a server with person accounts and bots; an account whose id starts with "bot-" is a bot account too.
 func actorsPlugin(users map[string]string, bots ...string) *Plugin {
 	p := newPlugin("postgres")
 	srv := p.API.(fakeAPI).srv
 	for id, l := range users {
 		srv.users[id] = l
+		if strings.HasPrefix(id, "bot-") {
+			botOwners[id] = "alice"
+		}
 	}
 	srv.bots = bots
 	return p
@@ -24,6 +28,7 @@ func TestActorsAreShownByTheLoginOfTheirBot(t *testing.T) {
 		"builder, devops-2": "@l17-builder @l17-devops-2",
 		"tool-x":            "tool-x (no bot)",
 		"devops, tool-x":    "@l17-devops tool-x (no bot)",
+		" devops ":          "@l17-devops", // stripped once, as aipb does
 	} {
 		if got := p.shownActors(who, " "); got != want {
 			t.Errorf("%q: got %q, want %q", who, got, want)
@@ -31,9 +36,33 @@ func TestActorsAreShownByTheLoginOfTheirBot(t *testing.T) {
 	}
 }
 
-func TestAnAccountOfExactlyThatNameIsTheActor(t *testing.T) {
-	p := actorsPlugin(map[string]string{"u1": "alice", "u2": "l17-devops"}, "l17-devops")
-	if got := p.shownActors("alice, l17-devops", " or "); got != "@alice or @l17-devops" {
+func TestTheLoginOfAnotherRoleIsNotTheBotOfThisOne(t *testing.T) {
+	p := actorsPlugin(nil, "l17-alice-builder", "l17-devops-2")
+	for who, want := range map[string]string{"builder": "builder (no bot)", "2": "2 (no bot)", "alice-builder": "@l17-alice-builder", "devops-2": "@l17-devops-2"} {
+		if got := p.shownActors(who, " "); got != want {
+			t.Errorf("%q: got %q, want %q", who, got, want)
+		}
+	}
+}
+
+func TestAnActiveBotAccountOfExactlyThatNameIsTheActorAndAPersonIsWrittenAsIs(t *testing.T) {
+	p := actorsPlugin(map[string]string{"bot-x": "l17-devops", "u1": "alice"}, "l17-devops")
+	if got := p.shownActors("alice, l17-devops", " or "); got != "alice or @l17-devops" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestTheNameIsMatchedCaseSensitively(t *testing.T) {
+	p := actorsPlugin(map[string]string{"bot-x": "l17-devops"}, "l17-devops")
+	if got := p.shownActors("L17-Devops, Devops", " "); got != "L17-Devops (no bot) Devops (no bot)" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestADeactivatedAccountOfExactlyThatNameIsNoActor(t *testing.T) {
+	p := actorsPlugin(map[string]string{"bot-gone": "l17-gone", "u9": "bob"})
+	p.API.(fakeAPI).srv.deactivated = map[string]bool{"l17-gone": true, "bob": true}
+	if got := p.shownActors("l17-gone, bob", " "); got != "l17-gone (no bot) bob (no bot)" {
 		t.Fatalf("%q", got)
 	}
 }
@@ -49,14 +78,29 @@ func TestAHostileNameMentionsNoOneElse(t *testing.T) {
 	p := actorsPlugin(map[string]string{"u1": "mallory"}, "l17-devops")
 	for _, who := range []string{"x @mallory", "@mallory", "devops @mallory", "evil, @mallory", "devops\n@mallory", "-devops", "17-devops"} {
 		got := p.shownActors(who, " ")
-		for _, m := range strings.Fields(strings.ReplaceAll(got, "@​", "")) {
-			if m == "@mallory" {
-				t.Errorf("%q mentions mallory: %q", who, got)
-			}
+		if strings.Contains(strings.ReplaceAll(got, "@\u200b", ""), "@mallory") {
+			t.Errorf("%q mentions mallory: %q", who, got)
 		}
-		if strings.Contains(got, "@mallory") && !strings.Contains(got, "@​mallory") {
+		if strings.Contains(got, "@mallory") {
 			t.Errorf("%q: a live mention of mallory in %q", who, got)
 		}
+	}
+}
+
+func TestMarkdownInANameWithNoBotIsMadeHarmless(t *testing.T) {
+	p := actorsPlugin(nil)
+	if got := p.shownActors("[x](https://evil), **b**", " "); strings.ContainsAny(strings.ReplaceAll(strings.ReplaceAll(got, "\\[", ""), "\\*", ""), "[*") || !strings.Contains(got, "\\[x\\]") {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestTheServerIsAskedOncePerBook(t *testing.T) {
+	p := actorsPlugin(nil, "l17-devops")
+	b := p.actorBook()
+	b.shown("devops, devops, tool", " ")
+	b.shown("devops", " ")
+	if !b.listed || len(b.bots) != 1 {
+		t.Fatalf("%+v", b)
 	}
 }
 
@@ -67,7 +111,7 @@ func TestTheBotListIsReadPageByPage(t *testing.T) {
 	}
 	bots = append(bots, "l17-late")
 	p := actorsPlugin(nil, bots...)
-	if got := p.shownActors("late", " "); got != "@l17-late" {
+	if got := p.shownActors("late", " "); got != "@l17-late" { // the last of more bots than one page holds
 		t.Fatalf("a bot on the second page is lost: %q", got)
 	}
 }
@@ -158,5 +202,13 @@ func TestAPingNamesTheBotOfARole(t *testing.T) {
 	}
 	if !strings.Contains(c.lastPost(id), "@zed-alice-builder — @carol asks") {
 		t.Fatalf("%q", c.lastPost(id))
+	}
+}
+
+func TestAnAccountTheServerReturnsForAnotherNameIsNoActor(t *testing.T) {
+	p := actorsPlugin(map[string]string{"bot-x": "l17-devops"}, "l17-devops")
+	p.API.(fakeAPI).srv.fuzzy = true
+	if got := p.shownActors("L17-DEVOPS", " "); got != "L17-DEVOPS (no bot)" {
+		t.Fatalf("%q", got)
 	}
 }

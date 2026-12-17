@@ -29,6 +29,7 @@ import uuid
 from typing import List, Optional, Tuple
 
 from . import bridge, plan_links, plan_store, state
+from .ascii_re import WHITE
 from .lang import say as tr
 
 DAY = 86400
@@ -548,28 +549,50 @@ def name_of(s: dict) -> str:
     return name(s)
 
 
-def who_shown(cfg: dict, who: str, esc=None) -> str:
+_PLAIN = [False]
+
+
+@contextlib.contextmanager
+def plain_actors():
+    """While inside, `who_shown` shows the names as written (the registry is not asked): the hash of a posted plan is taken so, and
+    does not depend on the machine's bots."""
+    _PLAIN[0] = True
+    try:
+        yield
+    finally:
+        _PLAIN[0] = False
+
+
+def defuse(text: str) -> str:
+    """`text` with no live mention: a zero-width space after every at-sign."""
+    return text.replace("@", "@\u200b")
+
+
+def who_shown(cfg: dict, who: str, esc=None, note: bool = True) -> str:
     """The performers of a step as a person reads them in the chat (Decision 34), for DISPLAY only — the plan, its digest and the
-    agreed text keep the names as written. A name that is exactly a role with a bot (`bridge.bot_logins`) or exactly a bot's login
-    is `@login`, a real mention, and the only one this function ever makes: any other name goes through `esc` (the markdown escape,
-    which defuses an at-sign) and gets "(no bot)", unless it is a person of `playbook.people` (as written) or starts with an
-    at-sign (defused as written, no note). Where the registry cannot be read the names are as written, with no note."""
-    esc = esc or (lambda t: t)
+    agreed text keep the names as written. The order is the plugin's: a name that is exactly a bot's login (`@login` too), else a role
+    with a bot (`bridge.bot_logins`), else a person of `playbook.people` as written, else — with `note` — the name and "(no bot)";
+    with no `note` a name that is neither a login nor a role stays as written. Only the first two ever make a real mention: every
+    other name has its at-signs defused here, whatever the caller does with the text (`esc`, the markdown escape, goes on top of it
+    in the markdown post only, and replaces it there). Where the registry cannot be read the names are as written, defused, with no note."""
+    logins = None if _PLAIN[0] else bridge.bot_logins(cfg)
     people = set((cfg.get("playbook") or {}).get("people") or [])
-    logins = bridge.bot_logins(cfg)
-    names = [x.strip() for x in who.split(",")] if "," in who else [who]
+    dull = esc or defuse
+    names = [x.strip(WHITE) for x in who.split(",")] if "," in who else [who.strip(WHITE)]
     out = []
     for n in names:
-        if logins is None or n in people:
-            out.append(esc(n))
+        if logins is None:
+            out.append(dull(n))
+        elif n.lstrip("@") in logins.values() and n.lstrip("@"):
+            out.append("@" + n.lstrip("@"))
         elif n in logins:
             out.append("@" + logins[n])
-        elif n.lstrip("@") in logins.values():
-            out.append("@" + n.lstrip("@"))
-        elif n.startswith("@"):
-            out.append(esc(n))
+        elif n in people:
+            out.append(dull(n))
+        elif note and n:
+            out.append("%s %s" % (dull(n), tr(cfg, "who.no_bot")))
         else:
-            out.append("%s %s" % (esc(n), tr(cfg, "who.no_bot")))
+            out.append(dull(n))
     return ", ".join(out)
 
 

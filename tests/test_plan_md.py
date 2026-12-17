@@ -1035,6 +1035,16 @@ class SharedCard(Shared):
         self.ask()
         self.assertGreater(self.sent().count("post --thread abcdefghijklmnopqrstuvwxyz"), first)  # the text changed: posted
 
+    def test_a_new_bot_in_the_registry_does_not_post_the_playbook_again(self):
+        from aipb import bridge
+        self.commit()
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {}):
+            self.ask()
+        first = self.sent().count("post --thread abcdefghijklmnopqrstuvwxyz")
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder", "devops": "alice-devops"}):
+            self.ask()
+        self.assertEqual(self.sent().count("post --thread abcdefghijklmnopqrstuvwxyz"), first)
+
     def test_the_file_link_is_beside_the_page_link_and_ends_the_card(self):
         self.commit()
         sent, spec, _ = self.ask()

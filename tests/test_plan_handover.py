@@ -215,9 +215,11 @@ class Curated(Handover):
         with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder"}):
             self.agree_now()
             self.step("builder", "1", "ci/7")
+            self.step("ai-most", "2", "pr/3")  # not in the registry: the curator's line names it as written, with no note
             self.assertEqual(plan_handover.step_line({"num": "a", "who": "builder", "what": "x"}, {}), "- `a` · @alice-builder — x")
             self.assertEqual(plan_handover.step_line({"num": "a", "who": "tool", "what": "x"}, {}), "- `a` · tool (no bot) — x")
         self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 done by @alice-builder: ci/7", self.sent())
+        self.assertIn("playbook delivery: step 2 done by ai-most: pr/3", self.sent())
 
     def test_curator_gets_the_marks_and_the_stop(self):
         self.agree_now()
@@ -340,6 +342,21 @@ class Curated(Handover):
         got = plan_handover.watch(config.load())
         self.assertEqual([(g[1], g[2]) for g in got if g[1] == "overdue"], [("overdue", 1)])
         self.assertIn(("mark", "start:1:1000000.0"), [(g[1], g[2]) for g in got])  # redelivered ones are reported too
+
+    def test_the_overdue_and_the_stop_notice_name_the_bot_of_the_actor(self):
+        from unittest import mock
+        from aipb import bridge, config, plan_handover
+        os.environ["AIPB_NOW"] = "1000000"
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder"}):
+            self.agree_now()
+            self.as_("builder")
+            pb("start", "delivery", "1")
+            os.environ["AIPB_NOW"] = str(1000000 + 3601)
+            plan_handover.watch(config.load())
+            self.assertRegex(self.sent(), r"step 1 «[^»]*» \(@alice-builder\) runs longer")
+            pb("stop", "delivery", "1", "--why", "locked")
+            plan_handover.notify(config.load(), "delivery")
+            self.assertIn("@alice-builder", [l for l in self.sent().splitlines() if "stopped at step 1" in l][0])
 
     def test_an_undelivered_notice_is_logged_once_not_at_every_pass(self):
         from aipb import config, plan_handover

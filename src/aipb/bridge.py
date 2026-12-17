@@ -76,6 +76,7 @@ def reset_notes() -> None:
     NOTES.clear()
     _noted.clear()
     _site.clear()
+    _LOGINS.clear()
 
 
 def note(key: str) -> str:
@@ -481,20 +482,28 @@ def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout:
     return ApiResult("server", p.stdout or "", err)
 
 
+_LOGINS: Dict[str, Optional[Dict[str, str]]] = {}
 BOT_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 
 def bot_logins(cfg: dict) -> Optional[Dict[str, str]]:
     """{role: chat login of its bot} for the default connection of ai-most, read from its config directory by NAMES only: the
     files of `bots/<connection>/` name the roles that have a bot, the connection's `OWNER` is the bot prefix, and a bot's login is
-    `<prefix>-<role>` (a role that already starts with `<prefix>-` is not prefixed twice). Nothing else of a connection file is
-    read, and no token file is opened. A bot made `--shared` has no prefix and is not seen here (its role is shown with
+    `<prefix>-<role>` (a role that already starts with `<prefix>-` is not prefixed twice). Lines of the connection file other than
+    `OWNER` are skipped without being kept, and no token file is opened. Only this machine's `OWNER` is a prefix: a bot of another
+    owner is not guessed. A bot made `--shared` has no prefix and is not seen here (its role is shown with
     "(no bot)"); that is the cost of reading names only. None — it cannot be read (no `aimost`, no default connection, no owner,
     no directory): the caller shows the plain name with no note. Used for DISPLAY only, never for a decision."""
     if not path(cfg):
         return None
     root = os.environ.get("AIMOST_CONFIG_DIR") or os.path.join(
         os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"), "aimost")
+    if root not in _LOGINS:  # once per process (a command, a timer pass): the files are read once, not once per step and post
+        _LOGINS[root] = _read_logins(root)
+    return _LOGINS[root]
+
+
+def _read_logins(root: str) -> Optional[Dict[str, str]]:
     try:
         with open(os.path.join(root, "default"), encoding="utf-8") as f:
             conn = f.read().strip()

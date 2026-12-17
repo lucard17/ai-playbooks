@@ -222,7 +222,7 @@ def notify(cfg: dict, name: str) -> list:
             if r.get("sha") == sha and r.get("ev") in ("start", "done", "fail", "rolled-back", "go", "decide"):
                 key = "%s:%s:%s" % (r["ev"], r.get("step"), r.get("ts") or r.get("t"))
                 once("mark", key, lambda r=r: to_actor(cfg, curator, L("[curator] playbook %s: step %s %s by %s%s" % (
-                    name, r.get("step"), r["ev"], plan_cards.who_shown(cfg, str(r.get("by") or "")), (": " + (r.get("proof") or r.get("why") or ""))
+                    name, r.get("step"), r["ev"], plan_cards.who_shown(cfg, str(r.get("by")), note=False) if r.get("by") else r.get("by"), (": " + (r.get("proof") or r.get("why") or ""))
                     if (r.get("proof") or r.get("why")) else ""))))
     if st["status"] == "done":
         once("done", 0, person(tr(cfg, "n.done", name, p["goal"])))
