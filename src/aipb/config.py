@@ -25,6 +25,7 @@ DEFAULTS = {
         "bridge": True,
         "bot": "ai-playbooks",  # the ai-most role that posts when no session speaks (the timer, the prompt hook)
         "web_url_style": "",  # "github" or "gitlab": the form of the link to the plan file at its commit; "" — by the host's name
+        "root": "",  # the folder of the plans and cases: files under it are registered relative to it (`aipb playbook relocate` moves one)
         "lang": "en",  # the language of the fixed phrases put into chat for people: "en" or "ru"
         "check_words": ["green", "merged", "deployed", "enabled", "passes", "returns", "exists", "\"ok\" from"],
     },
