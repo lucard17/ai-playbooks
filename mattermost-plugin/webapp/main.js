@@ -412,23 +412,36 @@
 
     // The address as state: the query of the front page and of a playbook's page, read into values the page can trust, and written back.
     const MAX_PAGE = 1e6;   // a page far beyond any list: held here so the offset stays a number the server takes
-    const STATUSES = ["all", "active", "waiting", "finished"], SORTS = ["name", "changed", "runs"], PAGE_SIZE = 20;
+    const STATUSES = ["all", "active", "waiting", "mine", "finished"], SORTS = ["name", "changed", "runs"], PAGE_SIZE = 20;
+    const RUN_SORTS = ["start", "activity", "status", "duration", "playbook"], WHO = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$/, DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+    // A day of the address (YYYY-MM-DD) as the viewer's own midnight in seconds; 0 when it is not a real day. `end` is the last second of that day.
+    function dayTime(day, end) {
+        const m = DAY.exec(str(day));
+        if (!m) return 0;
+        const y = +m[1], mo = +m[2] - 1, d = +m[3], t = new Date(y, mo, d + (end ? 1 : 0));
+        if (new Date(y, mo, d).getMonth() !== mo || y < 1971) return 0;
+        return Math.floor(t.getTime() / 1000) - (end ? 1 : 0);
+    }
     function queryOf(search) {
         const out = {};
         try { new URLSearchParams(str(search)).forEach((v, k) => { if (!(k in out)) out[k] = v; }); } catch (e) { /* no query */ }
         return out;
     }
     function listState(search) {
-        const q = queryOf(search), page = parseInt(q.page, 10);
+        const q = queryOf(search), page = parseInt(q.page, 10), day = (v) => (dayTime(v) ? str(v) : "");
         return {status: STATUSES.includes(q.status) ? q.status : "all", playbook: NAME.test(str(q.playbook)) ? q.playbook : "", page: page >= 1 ? Math.min(page, MAX_PAGE) : 1,
-            q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80), all: q.all === "1"};
+            q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80), all: q.all === "1",
+            by: WHO.test(str(q.by)) ? q.by : "", awaited: WHO.test(str(q.awaited)) ? q.awaited : "", since: day(q.since), until: day(q.until),
+            rsort: RUN_SORTS.includes(q.rsort) ? q.rsort : "", order: q.order === "asc" || q.order === "desc" ? q.order : ""};
     }
+    // Whether the runs list is narrowed or ordered by anything but its default.
+    const runsFiltered = (st) => !!(st.status !== "all" || st.playbook || st.by || st.awaited || st.since || st.until || st.rsort || st.order);
     // The query of `search` with `changes` put over it: a value that is empty or is the default is left out, so a plain address stays plain, and a change of
     // a filter goes back to the first page. Keys the page does not know are kept. "" or "?a=b&…".
-    const QUERY_ORDER = ["status", "playbook", "page", "q", "sort", "cat", "all", "v", "from", "step", "tl"];
+    const QUERY_ORDER = ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order", "page", "q", "sort", "cat", "all", "v", "from", "step", "tl"];
     function queryString(search, changes) {
         const q = queryOf(search), dflt = {status: "all", page: "1", sort: "name", all: "0", tl: "all"}, ch = Object.assign({}, changes);
-        if (!("page" in ch) && ["status", "playbook"].some((k) => k in ch)) ch.page = 1;   // the runs' page; a search or a sort of the playbooks leaves it where it is
+        if (!("page" in ch) && ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order"].some((k) => k in ch)) ch.page = 1;   // the runs' page; a search or a sort of the playbooks leaves it where it is
         for (const k of Object.keys(ch)) { const v = str(ch[k]); if (v === "" || v === dflt[k]) delete q[k]; else q[k] = v; }
         const keys = QUERY_ORDER.filter((k) => k in q).concat(Object.keys(q).filter((k) => !QUERY_ORDER.includes(k)).sort());
         return keys.length ? "?" + keys.map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(q[k])).join("&") : "";
@@ -460,10 +473,17 @@
 
     // The path of the runs the server pages: `base` is /runs or a playbook's runs; "waiting for me" has no server page (the person's own list is short).
     function runsPath(base, st, size) {
-        if (st.status === "waiting") return "/runs?waits=me";
-        const q = [`limit=${size || PAGE_SIZE}`, `offset=${(Math.max(1, st.page || 1) - 1) * (size || PAGE_SIZE)}`];
-        if (st.status === "active" || st.status === "finished") q.push("status=" + st.status);
+        if (st.status === "mine") return "/runs?waits=me";
+        const n = size || PAGE_SIZE, q = [`limit=${n}`, `offset=${(Math.max(1, st.page || 1) - 1) * n}`];
+        if (st.status === "active" || st.status === "finished" || st.status === "waiting") q.push("status=" + st.status);
         if (st.playbook && base === "/runs") q.push("playbook=" + encodeURIComponent(st.playbook));
+        if (st.by) q.push("started_by=" + encodeURIComponent(st.by));
+        if (st.awaited) q.push("awaited=" + encodeURIComponent(st.awaited));
+        const since = dayTime(st.since), until = dayTime(st.until, true);
+        if (since) q.push("since=" + since);
+        if (until) q.push("until=" + until);
+        if (st.rsort) q.push("sort=" + st.rsort);
+        if (st.order) q.push("order=" + st.order);
         return base + "?" + q.join("&");
     }
     // The list of what waits for the viewer cut for the filter and the page (that route is not paged by the server).
@@ -593,19 +613,32 @@
         return h("nav", {"aria-label": "sections", style: S.tabs}, [["playbooks", "", "Playbooks"], ["runs", "runs", "Runs"]].map((t) => h("span", {key: t[0]}, tab(t))));
     }
 
-    // The runs under a heading: the filter (state, playbook), the page of runs, the pager. `st` is the address as state, `data` what the server answered
-    // ({rows, total}); `o.go(changes)` puts a change in the address.
+    // The runs under a heading: the filters (state, playbook, who started, who is awaited, period), the sort, the page of runs, the pager. `st` is the
+    // address as state, `data` what the server answered ({rows, total}); `o.go(changes)` puts a change in the address.
     function RunsPanel(h, st, data, o) {
         const pg = pageOf(data.total, st.page, PAGE_SIZE);
         const pick = (k) => (v) => o.go({[k]: v});
-        const options = [["all", "All"], ["active", "Active"], ["waiting", "Waiting for me"], ["finished", "Finished"]];
+        const options = [["all", "All"], ["active", "Active"], ["waiting", "Waiting"], ["mine", "Waiting for me"], ["finished", "Finished"]];
+        const text = (k, label, hint) => h("label", {key: k, style: S.muted}, ` ${label} `, h("input", {type: "text", key: k + ":" + st[k], defaultValue: st[k], placeholder: hint, "aria-label": label, style: Object.assign({}, S.input, {width: 120}),
+            onBlur: (e) => { if (e.target.value !== st[k]) o.go({[k]: e.target.value.trim()}); }, onKeyDown: (e) => { if (e.key === "Enter") e.target.blur(); }}));
+        const day = (k, label) => h("label", {key: k, style: S.muted}, ` ${label} `, h("input", {type: "date", value: st[k], "aria-label": label, style: S.input, onChange: (e) => o.go({[k]: e.target.value})}));
+        const flat = !!st.rsort || !!st.order;   // a chosen order is shown as it is: no groups
+        const own = {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, href: o.href, nav: o.nav};
         return h("div", {},
             o.heading ? h("h3", {style: {margin: "24px 0 8px"}}, o.heading, h("span", {style: S.muted}, ` · ${data.total}`)) : null,
             h("div", {style: S.bar}, Chips(h, "Which runs", options, st.status, pick("status")),
                 o.fixedPlaybook ? null : h("label", {style: S.muted}, " playbook ", h("select", {style: S.input, value: st.playbook, "aria-label": "playbook", onChange: (e) => o.go({playbook: e.target.value})},
                     h("option", {key: "", value: ""}, "all"), (o.playbooks || []).map((n) => h("option", {key: n, value: n}, n))))),
-            data.rows.length ? AllRunsView(h, data.rows, {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, href: o.href, nav: o.nav, fixedPlaybook: o.fixedPlaybook, openFinished: st.status === "finished"})
-                : Note(h, st.status === "waiting" ? "Nothing waits for you here." : st.status !== "all" || st.playbook ? "No run matches this filter." : "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`."),
+            h("div", {style: S.bar},
+                text("by", "started by", "login"), st.status === "mine" ? null : text("awaited", "awaited", "role, login or session"), day("since", "from"), day("until", "to"),
+                h("label", {style: S.muted}, " sort ", h("select", {style: S.input, value: st.rsort, "aria-label": "sort the runs", onChange: (e) => o.go({rsort: e.target.value})},
+                    h("option", {key: "", value: ""}, "default"), RUN_SORTS.map((k) => h("option", {key: k, value: k}, {start: "start", activity: "last activity", status: "status", duration: "duration", playbook: "playbook"}[k])))),
+                h("label", {style: S.muted}, " order ", h("select", {style: S.input, value: st.order, "aria-label": "order of the runs", onChange: (e) => o.go({order: e.target.value})},
+                    h("option", {key: "", value: ""}, "default"), h("option", {key: "asc", value: "asc"}, "ascending"), h("option", {key: "desc", value: "desc"}, "descending"))),
+                runsFiltered(st) ? h("button", {style: S.link, onClick: () => o.go({status: "", playbook: "", by: "", awaited: "", since: "", until: "", rsort: "", order: ""})}, "Clear the filters") : null),
+            data.rows.length ? (flat ? RunsView(h, data.rows, Object.assign({}, own, {withPlaybook: !o.fixedPlaybook}))
+                    : AllRunsView(h, data.rows, Object.assign({}, own, {fixedPlaybook: o.fixedPlaybook, openFinished: st.status === "finished"})))
+                : Note(h, st.status === "mine" ? "Nothing waits for you here." : runsFiltered(st) ? "No run matches this filter." : "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`."),
             pg.pages > 1 || pg.page > 1 ? h("div", {style: S.bar},
                 h("button", {style: S.chip, disabled: pg.page <= 1, onClick: () => o.go({page: pg.page - 1})}, "← Previous"),
                 h("span", {style: S.muted}, ` page ${pg.page} of ${pg.pages} · runs ${pg.from}–${pg.to} of ${pg.total} `),
@@ -813,7 +846,9 @@
                 p.gone ? h("span", {style: S.warn}, "gone from the repository") : null),
             p.goal ? h("div", {}, str(p.goal)) : null,
             h("div", {style: S.muted}, `version ${str(p.version)} · ${p.source === "git" ? "from git, commit " + str(p.source_sha).slice(0, 12) : o.account(p.shared_by)} · `,
-                Time(h, p.shared_at, o.now, "changed ") || "", ` · ${Number(p.runs) || 0} run${Number(p.runs) === 1 ? "" : "s"}`));
+                Time(h, p.shared_at, o.now, "changed ") || "", " · ", Number(p.runs) > 0 && o.href instanceof Function && o.nav instanceof Function
+                    ? NavLink(h, o, "runs?playbook=" + encodeURIComponent(str(p.name)), `${Number(p.runs)} run${Number(p.runs) === 1 ? "" : "s"}`, S.link, () => {})
+                    : `${Number(p.runs) || 0} run${Number(p.runs) === 1 ? "" : "s"}`));
     }
 
     // The playbooks of the front page: the search, the sort, the category, then the groups (a fold each) and an empty state. The address holds all of it.
@@ -858,7 +893,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, markWord, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, markWord, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -969,11 +1004,11 @@
     function RunsSection({base, fixedPlaybook, playbooks, heading}) {
         const st = scopeState(listState(location.search), fixedPlaybook);
         const path = runsPath(base, st, PAGE_SIZE);
-        const res = useGet(path, st.status === "waiting" ? undefined : "page"), clocks = useGet("/clocks");
+        const res = useGet(path, st.status === "mine" ? undefined : "page"), clocks = useGet("/clocks");
         const now = nowSec();
         let data = null;
-        if (res.data) data = st.status === "waiting" ? waitsPage(res.data, st, PAGE_SIZE) : res.data;
-        const clamp = data && st.status !== "waiting" ? needsClamp(data.total, st.page, PAGE_SIZE) : 0;   // a page past the last: the address goes to the last page
+        if (res.data) data = st.status === "mine" ? waitsPage(res.data, st, PAGE_SIZE) : res.data;
+        const clamp = data && st.status !== "mine" ? needsClamp(data.total, st.page, PAGE_SIZE) : 0;   // a page past the last: the address goes to the last page
         React.useEffect(() => { if (clamp) navigate({page: clamp}, true); }, [clamp]);
         const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, playbooks, go: navigate, heading, href: hrefOf, nav: go};
         return h("div", {}, ClocksView(h, clocks.data),
