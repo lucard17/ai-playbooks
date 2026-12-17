@@ -44,10 +44,21 @@ def fetch(cfg: dict, run: str) -> Tuple[Optional[dict], str]:
     return d, ""
 
 
-def _names(cfg: dict) -> List[str]:
+def _identity(cfg: dict) -> Tuple[List[str], str, str]:
+    """(every name the caller goes by, the one it is called, the login of its bot or ""): the role it runs under, its session name and
+    role, and the login of its bot (`<owner>-<role>`, unless the chat says it is no bot) — a step may name the role or the login; the
+    plugin judges the mark again."""
     from . import plan
     name, role, _ = plan.caller()
-    return [x for x in (bridge.sender(cfg), name, role) if x]
+    names = [x for x in (bridge.sender(cfg), name, role) if x]
+    logins = bridge.bot_logins(cfg) or {}
+    bot = ""
+    for r in list(names):
+        login = logins.get(r)
+        if login and login not in names and bridge.login_exists(cfg, login) is not False:
+            names.append(login)
+            bot = bot or login
+    return names, names[0] if names else "", bot
 
 
 def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str, str]:
@@ -59,9 +70,11 @@ def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str,
     if s is None:
         return None, "", "no step %s in run %s" % (step, d.get("id"))
     listed = [x for x in plan_format.performers(s.get("who") or "") if x]
-    me = next((x for x in listed if x in _names(cfg)), "")
+    names, called, bot = _identity(cfg)
+    me = next((x for x in listed if x in names), "")
     if not me:
-        return None, "", "step %s is %s's" % (s["num"], s.get("who") or "nobody")
+        return None, "", "step %s belongs to %s; you are %s%s: not the actor" % (
+            s["num"], s.get("who") or "nobody", called or "unknown", " (bot %s)" % bot if bot else "")
     if ev == "decide" and (s.get("mark") or "wait") != "wait":
         return None, "", "step %s is %s: it takes no decide now" % (s["num"], s.get("mark"))
     if ev != "decide":
