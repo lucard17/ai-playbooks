@@ -376,7 +376,7 @@ var eventLabels = map[string]string{
 	"run-queued": "run queued for its lock", "run-unqueued": "run left the queue", "run-started": "run started", "run-pinned": "run pinned to a newer version",
 	"window-open": "window open", "step-nudged": "reminder sent: nobody started the step", "holder-nudged": "reminder sent: the holder has not answered",
 	"overdue": "step overdue", "stood": "run stood", "unstood": "run returned to running", "stand-card": "card ordered: what to do with the run that stood",
-	"stand-pressed": "stand card pressed", "stand-wait": "wait once more", "window-override": "run now, outside the window",
+	"stand-pressed": "stand card pressed", "cancelled": "run cancelled", "stand-wait": "wait once more", "window-override": "run now, outside the window",
 }
 
 // label is what a person reads of one line.

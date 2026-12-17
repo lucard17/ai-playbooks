@@ -262,6 +262,10 @@ type MemoryStore struct {
 	nextClk  int64
 	tick     int64
 	git      memGit
+	// the archive marks of playbooks and the press records that gave an archive act
+	archive    map[string]archiveMark
+	actRecords map[string]bool
+	actCards   map[string]bool
 }
 
 // NewMemoryStore returns an empty MemoryStore.

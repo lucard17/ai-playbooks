@@ -34,14 +34,7 @@ func (p *Plugin) mayGive(approvers map[string]bool, pid, login string) *markRefu
 	if !approvers[strings.ToLower(login)] {
 		return refuseMark(http.StatusForbidden, "record", "", "%s is not among the approvers of this playbook", login)
 	}
-	ids, set, bad := p.confirmerIDs()
-	if bad != nil {
-		return refuseMark(bad.code, "record", "", "%s", bad.msg)
-	}
-	if set && !ids[pid] {
-		return refuseMark(http.StatusForbidden, "record", "", "%s is not among the confirmers of this server (the plugin setting Confirmers)", login)
-	}
-	return nil
+	return p.confirmed(pid, login)
 }
 
 type standingRequest struct {

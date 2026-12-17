@@ -70,7 +70,7 @@ func statusRank(f RunFold) int {
 		return 6
 	case f.State == "done":
 		return 7
-	case f.State == PhaseDeclined:
+	case f.State == PhaseDeclined || f.State == PhaseCancelled:
 		return 8
 	}
 	return 9

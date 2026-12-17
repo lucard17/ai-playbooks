@@ -121,6 +121,9 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if meta, err := p.store.PlaybookMeta(name); err == nil && meta.GoneAt != 0 {
 		return Run{}, nil, refuse(http.StatusConflict, "%s is gone from the repository: it takes no new runs (its runs under way go on)", name)
 	}
+	if meta, err := p.store.PlaybookMeta(name); err == nil && meta.ArchivedAt != 0 {
+		return Run{}, nil, refuse(http.StatusConflict, "%s is archived: it takes no new runs, and its standing agreement is paused (its runs under way go on); bring it back with `aipb playbook archive %s off`", name, name)
+	}
 	latest := vs[len(vs)-1]
 	vi, err := p.verInfo(latest)
 	if err != nil {

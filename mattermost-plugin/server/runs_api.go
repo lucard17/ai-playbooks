@@ -220,7 +220,7 @@ const maxRunList = 100
 // runFinished says whether a run has ended its life: nothing more will be asked of anyone.
 func runFinished(state string) bool {
 	switch state {
-	case "done", "stopped", "failed", PhaseDeclined, PhaseLapsed:
+	case "done", "stopped", "failed", PhaseDeclined, PhaseLapsed, PhaseCancelled:
 		return true
 	}
 	return false
