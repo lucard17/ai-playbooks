@@ -157,6 +157,23 @@ class Jobs(unittest.TestCase):
             self.assertTrue(lines[2].startswith("BAD  src/mod.py: KeyError"), lines)
             self.assertEqual(lines[3], "KILL slow is wrong")
 
+    def test_a_mutant_that_does_not_compile_is_bad_not_killed(self):
+        build(self.repo, [{"file": "src/mod.py", "old": "return 1", "new": "return (", "why": "a is broken"}, MUTS[3]])
+        for n in ("1", "2"):
+            code, lines = self.run_tool("--jobs", n)
+            self.assertEqual(code, 1, n)
+            self.assertEqual(lines, ["BAD  a is broken: the mutant does not compile, so no test killed it", "KILL a is wrong"], n)
+
+    def test_a_mutant_that_changes_nothing_is_bad(self):
+        build(self.repo, [{"file": "src/mod.py", "old": "return 1", "new": "return 1", "why": "a is same"}])
+        code, lines = self.run_tool()
+        self.assertEqual((code, lines), (1, ["BAD  a is same: the mutant is the original text"]))
+
+    def test_a_non_python_target_is_not_compiled(self):
+        build(self.repo, [{"file": "tools/keep.txt", "old": "x", "new": "((", "why": "text file"}])
+        code, lines = self.run_tool()
+        self.assertEqual(lines, ["LIVE text file"])
+
     def test_a_bad_jobs_variable_is_an_error_not_a_traceback(self):
         self.addCleanup(restore_env, "AIPB_MUTATE_JOBS", os.environ.get("AIPB_MUTATE_JOBS"))
         os.environ["AIPB_MUTATE_JOBS"] = "abc"
