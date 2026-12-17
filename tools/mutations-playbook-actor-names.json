@@ -91,8 +91,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        elif (bare in logins.values() and bare) or n in logins:\n",
-  "new": "        elif ((bare in logins.values() and bare) or n in logins) and n not in people:\n",
+  "old": "        elif (bare in logins.values() and bare) or bare in logins:\n",
+  "new": "        elif ((bare in logins.values() and bare) or bare in logins) and n not in people:\n",
   "why": "a person is taken before a role"
  },
  {
@@ -169,8 +169,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "[n, logins[n]]  # the plugin's order",
-  "new": "[logins[n], n]  # the plugin's order",
+  "old": "[bare, logins[bare]]  # the plugin's order",
+  "new": "[logins[bare], bare]  # the plugin's order",
   "why": "the owner's login wins over the bare role when both bots exist, unlike the plugin"
  },
  {
