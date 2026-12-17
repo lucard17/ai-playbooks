@@ -35,6 +35,11 @@ def ask(cfg: dict, playbook: str, values: dict) -> Tuple[Optional[dict], str]:
     return answer, ""
 
 
+def next_line(run: str) -> str:
+    """What the requester says next: the run is the plugin's, so its steps are marked by its id."""
+    return "mark with: aipb playbook start %s <step>; read it: aipb playbook show %s" % (run, run)
+
+
 def new_case(cfg: dict, case: str, as_json: bool = False) -> Optional[int]:
     """The request of a role for a run of a shared concept: exit 0 when the plugin made the run (it waits for its go, or for an
     agreement), 1 when it refused, and None when the concept is not a shared one (the caller makes a local run)."""
@@ -55,10 +60,13 @@ def new_case(cfg: dict, case: str, as_json: bool = False) -> Optional[int]:
         out = dict(answer, outcome="requested", playbook=playbook) if answer else {"outcome": "refused", "playbook": playbook, "reason": why}
         if link:
             out["link"] = link
+        if answer:
+            out["mark_with"] = "aipb playbook start %s <step>" % answer["run"]
         print(json.dumps(out, ensure_ascii=False, sort_keys=True))
     elif answer:
         print("aipb playbook: %s — run %s requested (%s); %s%s" % (playbook, answer["run"], answer.get("state") or "requested",
               answer.get("message") or "waiting for go", (" — " + link) if link else ""))
+        print(next_line(answer["run"]))
     else:
         print("aipb playbook: refused — %s" % why, file=sys.stderr)
     return 0 if answer else 1

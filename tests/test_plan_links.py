@@ -389,7 +389,7 @@ class Requested(tpr.Request):
     def test_the_line_ends_with_the_link_of_the_run(self):
         rc, out, err = self.new(self.case())
         self.assertEqual(rc, 0, err)
-        self.assertTrue(out.strip().endswith(SITE + "/plug/ai-playbooks/run/run-0123456789ab"), out)
+        self.assertTrue(out.strip().splitlines()[0].endswith(SITE + "/plug/ai-playbooks/run/run-0123456789ab"), out)
         self.assertNotIn(" /plug/", out)
 
     def test_without_a_site_the_line_has_no_page_at_all(self):

@@ -1,0 +1,124 @@
+"""Marks of a run the plugin made and this machine has no playbook of (`aipb playbook start|done|fail|decide|take|stop <run-id> <step>`,
+`show <run-id>`): a request of `new --case` makes the run on the plugin (plan_request), so there is no local journal to mark.
+
+The plugin is the only authority. Here the run is read (GET /api/v1/runs/<id>), what a local command checks is checked on that
+reading (the run is running, the step is the caller's, its mark takes this act — `plan_guard.state_refusal`, the table the plugin
+applies too — and a proof or a reason is given), and the mark goes to the marks route as `plan_runs` sends one; the plugin judges it
+again under its own rules, a refusal is printed as it said it, and nothing is written to this machine."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from typing import List, Optional, Tuple
+
+from . import bridge, plan_format, plan_guard, plan_links, plan_runs
+
+RUN_ID = re.compile(r"run-[0-9a-f]{4,64}")
+ROUTE = "/api/v1/runs/%s"
+READY = ("run", "rollback")
+
+
+def is_run(arg: str) -> bool:
+    """A plugin run id: `run-` and hex. A local playbook name never is (`[a-z0-9][a-z0-9-]*` could be, but a name of this shape is the id)."""
+    return bool(RUN_ID.fullmatch(arg or ""))
+
+
+def _fail(msg: str, code: int = 1) -> int:
+    print("aipb playbook: " + msg, file=sys.stderr)
+    return code
+
+
+def fetch(cfg: dict, run: str) -> Tuple[Optional[dict], str]:
+    """(the run as the plugin shows it, "") or (None, why not)."""
+    res = bridge.api(cfg, "GET", ROUTE % run, timeout=20)
+    if not res.ok:
+        return None, "run %s: %s" % (run, res.reason())
+    d = res.json()
+    if not isinstance(d, dict) or not isinstance(d.get("steps"), list):
+        return None, "run %s: the server's answer is not understood: %.200s" % (run, res.out.strip())
+    return d, ""
+
+
+def _names(cfg: dict) -> List[str]:
+    from . import plan
+    name, role, _ = plan.caller()
+    return [x for x in (bridge.sender(cfg), name, role) if x]
+
+
+def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str, str]:
+    """(the step, the performer the caller is, "") or (None, "", why the caller may not mark it now)."""
+    state = d.get("state") or d.get("phase") or ""
+    if state != "running":
+        return None, "", "run %s is %s, not running: no step of it takes a mark now" % (d.get("id"), state or "not begun")
+    s = next((x for x in d["steps"] if str(x.get("num")) == str(step)), None)
+    if s is None:
+        return None, "", "no step %s in run %s" % (step, d.get("id"))
+    listed = [x for x in plan_format.performers(s.get("who") or "") if x]
+    me = next((x for x in listed if x in _names(cfg)), "")
+    if not me:
+        return None, "", "step %s is %s's" % (s["num"], s.get("who") or "nobody")
+    if ev != "decide":
+        mark = s.get("mark") or "wait"
+        st = {"marks": {s["num"]: mark}, "holder": {s["num"]: {"as": s.get("by")}} if s.get("by") and mark in READY else {}}
+        why = plan_guard.state_refusal(st, {"num": s["num"], "who": s.get("who") or "", "kind": "step"}, ev, me)
+        if why == "taken":
+            return None, "", "step %s is held by %s: take it first" % (s["num"], s.get("by"))
+        if why:
+            return None, "", "step %s is %s: it takes no %s now" % (s["num"], mark, ev)
+    return s, me, ""
+
+
+def _next(d: dict, fold: dict) -> str:
+    marks = fold.get("marks") if isinstance(fold.get("marks"), dict) else {}
+    steps = d["steps"]
+    cur = next((s for s in steps if marks.get(str(s["num"])) in READY), None) or next((s for s in steps if marks.get(str(s["num"])) == "wait"), None)
+    status = fold.get("status") or ""
+    if cur and status not in ("done", "stopped"):
+        return "next: step %s «%s» — %s" % (cur["num"], cur.get("what") or "", cur.get("who") or "?")
+    return "the run is %s" % (status or "over")
+
+
+def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = "", value: str = "") -> int:
+    """One mark of a plugin run by the caller; exit 0 when the plugin took it, 1 when it (or the check before it) refused."""
+    d, err = fetch(cfg, run)
+    if d is None:
+        return _fail(err)
+    s, me, err = _check(cfg, d, step, ev)
+    if s is None:
+        return _fail(err)
+    rec = {"ev": ev, "step": s["num"], "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "ts": time.time(), "value": value,
+           "proof": proof.strip(), "why": why.strip()}
+    res = bridge.api(cfg, "POST", plan_runs.MARKS % run, json.dumps(plan_runs._mark_body(rec)), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
+    if not res.ok:
+        return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail("the plugin did not answer (%s): nothing was marked" % res.reason())
+    answer = res.json()
+    if not isinstance(answer, dict) or not isinstance(answer.get("fold"), dict):
+        return _fail("the plugin's answer is not understood: %.200s" % res.out.strip())
+    say = {"start": "started", "done": "done", "fail": "failed", "rolled-back": "rolled back", "stop": "stopped the run at", "take": "taken over",
+           "decide": "answered %s" % value}.get(ev, ev)
+    print("aipb playbook: step %s %s%s. %s" % (s["num"], say, " (already marked)" if answer.get("dup") else "", _next(d, answer["fold"])))
+    if ev == "start":
+        print("done when it is done: aipb playbook done %s %s --proof \"…\"" % (run, s["num"]))
+    link = plan_links.run_link(plan_links.site(cfg), run)
+    if link:
+        print("link: " + link)
+    return 0
+
+
+def show(cfg: dict, run: str) -> int:
+    """Read-only: the steps with their marks, who, the phase and the link."""
+    d, err = fetch(cfg, run)
+    if d is None:
+        return _fail(err)
+    print("run %s of %s (version %s): %s" % (run, d.get("playbook"), d.get("version"), d.get("state") or d.get("phase")))
+    for s in d["steps"]:
+        print("  step %s «%s» — %s — %s%s%s" % (s["num"], s.get("what") or "", s.get("who") or "?", s.get("mark") or "wait",
+              (" by " + s["by"]) if s.get("by") else "", (" — " + s["why"]) if s.get("why") else ""))
+    link = plan_links.run_link(plan_links.site(cfg), run)
+    if link:
+        print("link: " + link)
+    return 0
