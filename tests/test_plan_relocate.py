@@ -131,6 +131,31 @@ class Pair(World):
     def approvals(self):
         return [r for r in ps.journal(NAME) if r.get("ev") == "approve"]
 
+    def test_the_kept_copy_of_the_agreed_text_is_the_text_that_was_hashed(self):
+        # a third read after the verdict (the copy kept beside the journal) must not store a text that is not the carried digest
+        self.moved_tree()
+        before = self.raw("journal.jsonl")
+        changed = {k: (t + "\nHOST=host-z\n" if k == "values" else t) for k, t in plan_source.texts(
+            plan_source.with_includes({"concept": self.nconcept, "values": self.nvalues})).items()}
+        with mock.patch("aipb.plan_relocate.plan_source.texts", return_value=changed):
+            rc, out, err = self.move()
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("changed while", err)
+        self.assertEqual(self.raw("journal.jsonl"), before)
+        self.assertEqual(self.source(), {"concept": self.concept, "values": self.values})
+
+    def test_a_shared_playbook_is_not_re_pointed_while_the_server_cannot_be_asked(self):
+        self.moved_tree()
+        from aipb import plan_share
+        before = self.raw("journal.jsonl")
+        with mock.patch.object(plan_share, "is_shared", lambda n: True), \
+                mock.patch.object(plan_share, "overlay", lambda cfg, n, recs: ([r for r in recs if r.get("ev") != "approve"], {"note": "no answer"})):
+            rc, out, err = self.move()
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("server", err)
+        self.assertEqual(self.source(), {"concept": self.concept, "values": self.values})
+        self.assertEqual(self.raw("journal.jsonl"), before)
+
     def test_a_move_inside_the_repository_carries_the_agreement(self):
         text, plan, sha, st = cli.load(NAME)
         ps.append(NAME, {"ev": "start", "step": 1, "sha": sha, "sfp": ps.step_fp(plan["steps"][0]), "by": "builder"})

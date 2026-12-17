@@ -184,5 +184,11 @@
   "old": "        bare = n[1:] if n.startswith(\"@\") else n",
   "new": "        bare = n.lstrip(\"@\")",
   "why": "@@login or @@@login is read as a login: the Go side reads one at-sign only"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "or bare in logins:",
+  "new": "or n in logins:",
+  "why": "an at-sign before a role is a name nobody has, though the plugin strips it"
  }
 ]

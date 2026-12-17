@@ -208,5 +208,17 @@
   "old": "[ \\t]*(?:\\r(?=\\n))?$\", re.M)",
   "new": "\\s*$\", re.M)",
   "why": "blank lines after the concept line are taken for the concept line"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        unreachable = set(info) == {\"note\"}  # the answer of an overlay that could not ask",
+  "new": "        unreachable = False",
+  "why": "a shared playbook whose server cannot be asked is re-pointed as a draft"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                         and moved[k].get(\"sha\") != plan_format_sha(t))",
+  "new": "                         and False)",
+  "why": "the kept copy of the agreed text may be a file that changed after the digest was taken"
  }
 ]

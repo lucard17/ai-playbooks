@@ -32,17 +32,20 @@ def _fail(msg: str, code: int = 1) -> int:
 
 
 def _agreement(cfg: dict, name: str):
-    """(the last approve record or None, the records, shared?) — as `plan.load` reads them, without reading the files."""
+    """(the last approve record or None, the records, shared?, the server unreachable?) — as `plan.load` reads them, without reading
+    the files. A shared playbook's agreement is the server's: when it cannot be asked the playbook looks like a draft, which it is not."""
     from . import plan_share
     recs = plan_runs.visible(name, plan_store.journal(name))
     shared = plan_share.is_shared(name)
+    unreachable = False
     if shared:
-        recs, _ = plan_share.overlay(cfg, name, recs)
+        recs, info = plan_share.overlay(cfg, name, recs)
+        unreachable = set(info) == {"note"}  # the answer of an overlay that could not ask
     agreed = None
     for r in recs:
         if r.get("ev") == "approve":
             agreed = r
-    return agreed, recs, shared
+    return agreed, recs, shared, unreachable
 
 
 def _stand(files: Dict[str, dict]) -> Dict[str, Tuple[str, str]]:
@@ -135,8 +138,11 @@ def plan_format_sha(text: str) -> str:
 
 
 def _verdict(cfg: dict, name: str, new: dict):
-    """(kind, carry records, problems): kind is "same" (the digest is the agreed one), "moved" (carry), "draft" or "refused"."""
-    agreed, recs, shared = _agreement(cfg, name)
+    """(kind, carry records, problems): kind is "same" (the digest is the agreed one), "moved" (carry), "draft", "refused", or
+    "unreachable" (a shared playbook whose agreement the server could not give)."""
+    agreed, recs, shared, unreachable = _agreement(cfg, name)
+    if unreachable:
+        return "unreachable", [], []
     if not agreed:  # a draft agrees nothing: the plan text it reads now is what is held
         old = plan_source.read_source(plan_store.path(name))
         was = plan_source.build(old, name)[0] if old is not None else None
@@ -187,6 +193,9 @@ def relocate(cfg: dict, name: str, case: str = "", concept: str = "", values: st
         data = dict(raw, concept=os.path.abspath(concept), values=os.path.abspath(values))
         new = plan_source.with_includes({"concept": data["concept"], "values": data["values"]})
     kind, carries, problems = _verdict(cfg, name, new)
+    if kind == "unreachable":
+        return _fail("%s is shared: the server holds its agreement and cannot be asked now, so nothing is compared or changed — try again "
+                     "when it answers" % name)
     if kind == "refused":
         print("aipb playbook: %sverdict %s: refused — the playbook text or its files changed: agree again (the files at the new "
               "place are not what playbook %s holds; nothing changed):" % ("dry run: " if dry_run else "", name, name),
@@ -223,6 +232,13 @@ def relocate(cfg: dict, name: str, case: str = "", concept: str = "", values: st
                                                           "draft-gone": "the old files are gone, the text is not compared"}[kind], "\n".join(lines), shared_note))
         return 0
     with plan_store.locked(name):
+        texts = plan_source.texts(new) if carries else {}
+        moved = carries[-1]["files"] if carries else {}
+        scope = carries[-1].get("scope") if carries else None
+        changed = sorted(k for k, t in texts.items() if k in moved and (not scope or plan_source.part_of(k) == scope)
+                         and moved[k].get("sha") != plan_format_sha(t))
+        if changed:  # the files are read once more for the copy kept beside the journal: it must be the text the digest was taken of
+            return _fail("%s changed while it was read: nothing was written, run relocate again" % ", ".join(changed))
         plan_source.write_source(plans_dir, data if is_case else data["concept"], "" if is_case else data["values"], cfg)
         if carries:
             from . import plan
@@ -231,7 +247,7 @@ def relocate(cfg: dict, name: str, case: str = "", concept: str = "", values: st
                 c["carried"]["by"] = who[0] or "terminal"
                 plan_store.append(name, c)
             try:
-                plan_store.keep_agreed(name, carries[-1]["sha"], plan_source.texts(new))
+                plan_store.keep_agreed(name, carries[-1]["sha"], texts)
             except OSError:
                 pass
     print("aipb playbook: %s re-pointed (%s):\n%s%s%s" % (

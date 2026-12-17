@@ -128,6 +128,12 @@ func TestAnAccountNamedExactlyLikeTheRoleStaysThePerformerOnlyAsTheOwnersBotOrTh
 	if why != nil || len(perfs) != 1 || perfs[0].id != "alice" {
 		t.Fatalf("%+v %v", perfs, why)
 	}
+	r := actorsPlugin(map[string]string{"alice": "devops"}) // and she holds a bot of the role too: her own login still names her
+	ownedBots(t, r, map[string]string{"alice-devops": "alice"})
+	perfs, why = r.performersOf(r.actorBookOf("alice"), "devops")
+	if why != nil || len(perfs) != 1 || perfs[0].id != "alice" {
+		t.Fatalf("the owner lost her own login to her bot of the role: %+v %v", perfs, why)
+	}
 }
 
 func TestADisplayWithoutAnOwnerKeepsWorkingAndWithAnOwnerLooksAmongHisBots(t *testing.T) {
