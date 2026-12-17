@@ -147,6 +147,147 @@ func skeleton(p *Plan) string {
 	return pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night, p.GoWithin, p.AgreeWithin}, steps, p.Curator, modes})
 }
 
+// skeletonHead is skeleton without the steps: the headers, the curator and the actors' modes.
+func skeletonHead(p *Plan) string {
+	modes := map[string]any{}
+	for k, v := range p.Modes {
+		modes[k] = v
+	}
+	approvers := make([]any, len(p.Approvers))
+	for i, a := range p.Approvers {
+		approvers[i] = a
+	}
+	return pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night, p.GoWithin, p.AgreeWithin}, p.Curator, modes})
+}
+
+func skeletonStep(s Step, gone map[string][]any) []any {
+	after := []any{}
+	if a, ok := s["after"].([]any); ok {
+		if gone == nil {
+			after = append(after, a...)
+		} else {
+			after = resolveSkeletonAfter(a, gone)
+		}
+	}
+	return []any{s["num"], s["kind"], s["who"], after, s["within"], s["confirm"], s["if_not"], s["branch"], s["group"]}
+}
+
+func resolveSkeletonAfter(refs []any, gone map[string][]any) []any {
+	var out []any
+	seen := map[any]bool{}
+	var add func(ref any, active map[string]bool)
+	add = func(ref any, active map[string]bool) {
+		if id, isStr := ref.(string); isStr {
+			if deps, isGone := gone[id]; isGone {
+				if active[id] {
+					return
+				}
+				active[id] = true
+				for _, x := range deps {
+					add(x, active)
+				}
+				delete(active, id)
+				return
+			}
+		}
+		if !seen[ref] {
+			seen[ref] = true
+			out = append(out, ref)
+		}
+	}
+	for _, r := range refs {
+		add(r, map[string]bool{})
+	}
+	return out
+}
+
+// skeletonProblems is plan_autorun.skeleton_problems: the run against the concept parsed with its placeholders unexpanded.
+// A step of the concept with `when:` may be absent from the run whole; an `if` whose branches are all such steps may be
+// absent with them; any other step must be there, in order, with the same skeleton. An `after:` reference to an absent
+// step must equal the absent step's own `after:` list, transitively, as the assembly rewrites it.
+func skeletonProblems(base, plan *Plan) string {
+	const msg = "out of bounds: the run's structure (steps, who, after, within, confirm, else) differs from the concept's"
+	if skeletonHead(base) != skeletonHead(plan) {
+		return msg
+	}
+	runNums := map[string]bool{}
+	for _, s := range plan.Steps {
+		runNums[StepNum(s)] = true
+	}
+	allowed := map[string]bool{}
+	for _, s := range base.Steps {
+		if _, has := s["when"]; has && !runNums[StepNum(s)] {
+			allowed[StepNum(s)] = true
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, s := range base.Steps {
+			id := StepNum(s)
+			if allowed[id] || runNums[id] {
+				continue
+			}
+			if kind, _ := s["kind"].(string); kind != "if" {
+				continue
+			}
+			var children []Step
+			for _, b := range base.Steps {
+				if br, ok := b["branch"].([]any); ok && len(br) > 0 {
+					if parent, ok := br[0].(string); ok && parent == id {
+						children = append(children, b)
+					}
+				}
+			}
+			if len(children) == 0 {
+				continue
+			}
+			all := true
+			for _, c := range children {
+				if !allowed[StepNum(c)] {
+					all = false
+					break
+				}
+			}
+			if all {
+				allowed[id] = true
+				changed = true
+			}
+		}
+	}
+	gone := map[string][]any{}
+	for _, s := range base.Steps {
+		if allowed[StepNum(s)] {
+			if a, ok := s["after"].([]any); ok {
+				gone[StepNum(s)] = a
+			} else {
+				gone[StepNum(s)] = []any{}
+			}
+		}
+	}
+	j := 0
+	for _, rs := range plan.Steps {
+		for j < len(base.Steps) && StepNum(base.Steps[j]) != StepNum(rs) {
+			if !allowed[StepNum(base.Steps[j])] {
+				return msg
+			}
+			j++
+		}
+		if j >= len(base.Steps) {
+			return msg
+		}
+		if pyJSON(skeletonStep(base.Steps[j], gone)) != pyJSON(skeletonStep(rs, nil)) {
+			return msg
+		}
+		j++
+	}
+	for ; j < len(base.Steps); j++ {
+		if !allowed[StepNum(base.Steps[j])] {
+			return msg
+		}
+	}
+	return ""
+}
+
 // valuesPlan reads a run's plan from the values of its request: the text the concept makes with them, parsed, with the bounds and the
 // structure checked (design.md, Decision 20). It returns the plan and its text, or the reason a request with these values is refused.
 func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]string) (*Plan, string, string) {
@@ -196,8 +337,8 @@ func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]str
 	if base == nil {
 		return nil, "", "the concept does not parse with its placeholders in place: " + strings.Join(perrs, "; ")
 	}
-	if skeleton(base) != skeleton(plan) {
-		return nil, "", "out of bounds: the run's structure (steps, who, after, within, confirm, else) differs from the concept's"
+	if msg := skeletonProblems(base, plan); msg != "" {
+		return nil, "", msg
 	}
 	return plan, text, ""
 }
@@ -205,6 +346,9 @@ func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]str
 // planProblems are what keeps a plan of a run from being asked for: its headers and the windows of its steps (a window that does not
 // read as a time, or that is empty once the values are put in — `check` cannot compare two values before a case exists).
 func planProblems(plan *Plan) string {
+	if bad := whenLeftover(plan); bad != "" {
+		return bad
+	}
 	if hp := plan.HeaderProblems(); len(hp) > 0 {
 		return hp[0]
 	}

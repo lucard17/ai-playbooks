@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -47,6 +48,12 @@ func parseValues(text string) (map[string]string, bool) {
 		}
 		if len(v) >= 2 && v[0] == v[len(v)-1] && (v[0] == '\'' || v[0] == '"') {
 			v = v[1 : len(v)-1]
+		}
+		for _, r := range v {
+			if r != '\t' && (unicode.IsControl(r) || r == 0x2028 || r == 0x2029) {
+				ok = false
+				break
+			}
 		}
 		if _, dup := out[k]; dup {
 			ok = false
@@ -126,20 +133,57 @@ func splice(text string, fragment func(rel string) (string, bool), limit int) (o
 }
 
 // expand is plan_source.expand: one pass; `$${` is a literal `${`; ok is false for a name no value gives and for a value (other
-// than the built-in PLAN) the concept does not use. big is true when the text would be longer than `limit` bytes; it is
-// counted as the text it makes, and the assembly stops at that point.
+// than the built-in PLAN) the concept does not use. A `when:` condition is not substituted (its value is named literally)
+// and is evaluated here: a false step is removed from the text and a kept step carries no `when:` line. big is true when the
+// text would be longer than `limit` bytes; it is counted as the text it makes, and the assembly stops at that point.
 func expand(concept string, values map[string]string, limit int) (out string, ok bool, big bool) {
 	ok = true
-	used := map[string]bool{}
-	found := rePlaceholder.FindAllStringSubmatchIndex(concept, matchesOf(limit))
-	if limit >= 0 && len(found) > maxMatches {
-		return "", ok, true
-	}
-	for _, ix := range found {
-		if ix[0] > 0 && concept[ix[0]-1] == '$' {
-			continue // the Python pattern's `(?<!\$)`
+	hasBlock := strings.Contains(concept, "```plan")
+	beforeWhen := map[int]string{}
+	whenLines := map[int]bool{}
+	if hasBlock {
+		beforeWhen = whenConditionTexts(concept)
+		for k := range beforeWhen {
+			whenLines[k] = true
 		}
-		used[concept[ix[2]:ix[3]]] = true
+	}
+	used := map[string]bool{}
+	if len(whenLines) > 0 {
+		count := 0
+		for idx, lp := range splitWhenLines(concept) {
+			if whenLines[idx] {
+				continue
+			}
+			found := rePlaceholder.FindAllStringSubmatchIndex(lp.body, matchesOf(limit))
+			if limit >= 0 {
+				count += len(found)
+				if count > maxMatches {
+					return "", ok, true
+				}
+			}
+			for _, ix := range found {
+				if ix[0] > 0 && lp.body[ix[0]-1] == '$' {
+					continue // the Python pattern's `(?<!\$)`
+				}
+				used[lp.body[ix[2]:ix[3]]] = true
+			}
+		}
+	} else {
+		found := rePlaceholder.FindAllStringSubmatchIndex(concept, matchesOf(limit))
+		if limit >= 0 && len(found) > maxMatches {
+			return "", ok, true
+		}
+		for _, ix := range found {
+			if ix[0] > 0 && concept[ix[0]-1] == '$' {
+				continue // the Python pattern's `(?<!\$)`
+			}
+			used[concept[ix[2]:ix[3]]] = true
+		}
+	}
+	if len(whenLines) > 0 {
+		for n := range whenUsedNames(concept) {
+			used[n] = true
+		}
 	}
 	for n := range used {
 		if _, have := values[n]; !have {
@@ -155,24 +199,77 @@ func expand(concept string, values map[string]string, limit int) (out string, ok
 	size := func(s string) int { return len(s) - (len(litMark)-len("${"))*strings.Count(s, litMark) } // what it is once the marks are `${`
 	var b strings.Builder
 	n, last := 0, 0
-	for _, ix := range rePlaceholder.FindAllStringIndex(marked, -1) { // no more than `found` above, which the cap bounded
-		seg := marked[last:ix[0]]
-		piece := marked[ix[0]:ix[1]]
-		if v, have := values[piece[2:len(piece)-1]]; have {
-			piece = v
+	if len(whenLines) > 0 {
+		for idx, lp := range splitWhenLines(marked) {
+			body := lp.body
+			if !whenLines[idx] {
+				last = 0
+				for _, ix := range rePlaceholder.FindAllStringIndex(body, -1) {
+					seg := body[last:ix[0]]
+					piece := body[ix[0]:ix[1]]
+					if v, have := values[piece[2:len(piece)-1]]; have {
+						piece = v
+					}
+					if n += size(seg) + size(piece); capped(n, limit) {
+						return "", ok, true
+					}
+					b.WriteString(seg)
+					b.WriteString(piece)
+					last = ix[1]
+				}
+				if n += size(body[last:]); capped(n, limit) {
+					return "", ok, true
+				}
+				b.WriteString(body[last:])
+			} else {
+				if n += size(body); capped(n, limit) {
+					return "", ok, true
+				}
+				b.WriteString(body)
+			}
+			if n += size(lp.end); capped(n, limit) {
+				return "", ok, true
+			}
+			b.WriteString(lp.end)
 		}
-		if n += size(seg) + size(piece); capped(n, limit) {
+	} else {
+		for _, ix := range rePlaceholder.FindAllStringIndex(marked, -1) { // no more than `found` above, which the cap bounded
+			seg := marked[last:ix[0]]
+			piece := marked[ix[0]:ix[1]]
+			if v, have := values[piece[2:len(piece)-1]]; have {
+				piece = v
+			}
+			if n += size(seg) + size(piece); capped(n, limit) {
+				return "", ok, true
+			}
+			b.WriteString(seg)
+			b.WriteString(piece)
+			last = ix[1]
+		}
+		if n += size(marked[last:]); capped(n, limit) {
 			return "", ok, true
 		}
-		b.WriteString(seg)
-		b.WriteString(piece)
-		last = ix[1]
+		b.WriteString(marked[last:])
 	}
-	if n += size(marked[last:]); capped(n, limit) {
-		return "", ok, true
+	text := strings.ReplaceAll(b.String(), litMark, "${")
+	if hasBlock {
+		for _, c := range whenConditions(text) {
+			if t, seen := beforeWhen[c.index]; !seen || t != c.text {
+				return text, false, false // a when: field appeared or changed after substitution: never evaluated
+			}
+		}
 	}
-	b.WriteString(marked[last:])
-	return strings.ReplaceAll(b.String(), litMark, "${"), ok, false
+	if len(whenLines) > 0 {
+		var wok bool
+		text, wok = filterWhenText(text, values, map[string]bool{"PLAN": true})
+		if !wok {
+			ok = false
+		}
+		if capped(len(text), limit) {
+			return "", ok, true
+		}
+	}
+	return text, ok, false
 }
 
 // Assemble is plan_source.assemble: the expanded plan text from the concept, the values, the includes by their path from the
@@ -229,7 +326,15 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 		if _, v := files["values"]; v {
 			return "", fmt.Errorf("a share has a plan or a concept, not both")
 		}
-		return string(plan), nil
+		text := string(plan)
+		p, errs := ParsePlan(text)
+		if p == nil {
+			return "", fmt.Errorf("the server cannot parse the plan: %s", strings.Join(errs, "; "))
+		}
+		if bad := whenLeftover(p); bad != "" {
+			return "", fmt.Errorf("%s", bad)
+		}
+		return text, nil
 	}
 	concept, c := files["concept"]
 	values, v := files["values"]
@@ -253,6 +358,13 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 	}
 	if !ok {
 		return "", fmt.Errorf("the files do not make a plan the tool would take (a value, an include or a name that does not fit)")
+	}
+	p, errs := ParsePlan(text)
+	if p == nil {
+		return "", fmt.Errorf("the server cannot parse the plan: %s", strings.Join(errs, "; "))
+	}
+	if bad := whenLeftover(p); bad != "" {
+		return "", fmt.Errorf("%s", bad)
 	}
 	return text, nil
 }

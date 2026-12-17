@@ -397,7 +397,7 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "                if key == \"say\" and key in out:\n                    self.err(no, \"say given twice\")",
+  "old": "                if key in (\"say\", \"when\") and key in out:\n                    self.err(no, \"%s given twice\" % key)",
   "new": "                pass",
   "why": "two says of a step pass"
  },

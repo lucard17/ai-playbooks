@@ -18,3 +18,5 @@ An idea becomes a change only through its own proposal; rejected ideas are not k
 - 2026-12-16 — the playbook list on the start page has no pages of its own (it shows eight rows, then all); a page parameter would be needed only for a list far longer than a team keeps.
 - 2026-12-16 — a time that is too large for a date shows a dash on the page; the plugin does not refuse such a time when a mirrored journal sends it.
 - 2026-12-16 — the start page counters (active and finished) read every run with its events; a stored state column would make them cheap.
+- 2026-12-16 — run triggers (schedule/event): a run cannot yet be started by a schedule; the period is kept outside (a role's own timer).
+- 2026-12-16 — secrets in a case: a value must be only a reference `ref:`, a live value refused (maintainer, 2026-12-16).

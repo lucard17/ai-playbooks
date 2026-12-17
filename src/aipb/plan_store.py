@@ -110,6 +110,8 @@ def read(name: str) -> Tuple[Optional[str], Optional[dict], List[str]]:
         plan, errors = plan_format.parse(text)
         if plan is not None:
             plan["source_problems"] = problems
+        elif problems:
+            errors = errors + problems  # keep what the expansion said even when the text does not parse
         return text, plan, errors
     try:
         with open(path(name, "plan.md"), encoding="utf-8", newline="") as f:

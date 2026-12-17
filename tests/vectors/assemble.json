@@ -123,13 +123,13 @@
   "ok": true
  },
  {
-  "name": "unit-separator-is-not-a-line-end-nor-white-space",
+  "name": "unit-separator-in-a-value-is-refused",
   "plan": "app",
   "concept": "a ${X}\n",
   "values": "X=1\u001f\n",
   "includes": {},
   "text": "a 1\u001f\n",
-  "ok": true
+  "ok": false
  },
  {
   "name": "unicode",
@@ -163,13 +163,13 @@
   "ok": true
  },
  {
-  "name": "vertical-tab-is-not-a-line-end",
+  "name": "vertical-tab-in-a-value-is-refused",
   "plan": "app",
   "concept": "a ${A}\n",
   "values": "A=1\u000bB=2\n",
   "includes": {},
   "text": "a 1\u000bB=2\n",
-  "ok": true
+  "ok": false
  },
  {
   "name": "a-value-named-plan-is-refused-and-the-name-wins",
@@ -202,5 +202,185 @@
    "/a.md": "A\n"
   },
   "text": "# include: /a.md\n"
+ },
+ {
+  "name": "when-kept-and-skipped",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-main\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  after:   0200-b\n  do       roll main\n  ensure   main exits 0\n  else     run 0900-rb\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    GO=no\n  do       roll b\n  ensure   b exits 0\n  else     stop\n\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  when:    GO=no\n  do       undo main\n  ensure   main is back on 1\n  else     stop\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0100-main, 0200-b\n  ensure   c exits 0\n  else     stop\n```\n",
+  "values": "GO=yes\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-main\n  who:     builder\n  say:     does the work\n  do       roll main\n  ensure   main exits 0\n  else     run 0900-rb\n\n\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0100-main\n  ensure   c exits 0\n  else     stop\n```\n",
+  "ok": false
+ },
+ {
+  "name": "when-skipped-with-recovery",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-main\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  after:   0200-b\n  do       roll main\n  ensure   main exits 0\n  else     run 0900-rb\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    GO=no\n  do       roll b\n  ensure   b exits 0\n  else     stop\n\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  when:    GO=no\n  do       undo main\n  ensure   main is back on 1\n  else     stop\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0100-main, 0200-b\n  ensure   c exits 0\n  else     stop\n```\n",
+  "values": "GO=no\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       roll b\n  ensure   b exits 0\n  else     stop\n\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  do       undo main\n  ensure   main is back on 1\n  else     stop\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0200-b\n  ensure   c exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-and-list-for-loop",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, predprod) and ON=yes\n  ensure   a exits 0\n  else     stop\n\nfor gw in gw-1, gw-2:\n  step 0200-gw\n    who:     builder\n    say:     does the work\n    when:    TIER in (main, predprod)\n    after:   0100-a\n    do       roll ${gw}\n    ensure   ${gw} exits 0\n    else     stop\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0200-gw\n  ensure   c exits 0\n  else     stop\n```\n",
+  "values": "TIER=main\nON=yes\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  ensure   a exits 0\n  else     stop\n\nfor gw in gw-1, gw-2:\n  step 0200-gw\n    who:     builder\n    say:     does the work\n    after:   0100-a\n    do       roll ${gw}\n    ensure   ${gw} exits 0\n    else     stop\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0200-gw\n  ensure   c exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-value-used-only-in-when",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ONLY=yes\n  ensure   a exits 0\n  else     stop\n```\n",
+  "values": "ONLY=yes\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  ensure   a exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-missing-value-refused",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    MISSING=yes\n  ensure   a exits 0\n  else     stop\n```\n",
+  "values": "",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    MISSING=yes\n  ensure   a exits 0\n  else     stop\n```\n",
+  "ok": false
+ },
+ {
+  "name": "when-builtin-plan-refused",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    PLAN=app\n  ensure   a exits 0\n  else     stop\n```\n",
+  "values": "",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    PLAN=app\n  ensure   a exits 0\n  else     stop\n```\n",
+  "ok": false
+ },
+ {
+  "name": "when-malformed-refused",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes or ON=yes\n  ensure   a exits 0\n  else     stop\n```\n",
+  "values": "GO=yes\nON=yes\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes or ON=yes\n  ensure   a exits 0\n  else     stop\n```\n",
+  "ok": false
+ },
+ {
+  "name": "when-placeholder-not-substituted",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ${GO}=yes\n  ensure   a exits 0\n  else     stop\n```\n",
+  "values": "GO=yes\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ${GO}=yes\n  ensure   a exits 0\n  else     stop\n```\n",
+  "ok": false
+ },
+ {
+  "name": "when-all-skipped-refused",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=no\n  ensure   a exits 0\n  else     stop\n```\n",
+  "values": "GO=yes\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\n```\n",
+  "ok": false
+ },
+ {
+  "name": "when-else-run-skipped-recovery",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  do       roll\n  ensure   a exits 0\n  else     run 0900-rb\n\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  when:    GO=no\n  ensure   rb exits 0\n  else     stop\n```\n",
+  "values": "GO=yes\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       roll\n  ensure   a exits 0\n  else     run 0900-rb\n\n```\n",
+  "ok": false
+ },
+ {
+  "name": "when-chain-after-transitive",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  when:    X=a\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\nstep 0200-migrate\n  who:     builder\n  say:     does the work\n  when:    Y=b\n  after:   0100-deploy\n  do       migrate\n  ensure   migrate exits 0\n  else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-migrate, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "values": "X=no\nY=no\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\n\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-chain-after-kept",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  when:    X=a\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\nstep 0200-migrate\n  who:     builder\n  say:     does the work\n  when:    Y=b\n  after:   0100-deploy\n  do       migrate\n  ensure   migrate exits 0\n  else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-migrate, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "values": "X=a\nY=no\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0100-deploy, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-chain-after-all-kept",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  when:    X=a\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\nstep 0200-migrate\n  who:     builder\n  say:     does the work\n  when:    Y=b\n  after:   0100-deploy\n  do       migrate\n  ensure   migrate exits 0\n  else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-migrate, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "values": "X=a\nY=b\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\nstep 0200-migrate\n  who:     builder\n  say:     does the work\n  after:   0100-deploy\n  do       migrate\n  ensure   migrate exits 0\n  else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-migrate, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-if-emptied",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nif 0100-q: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  then\n    step 0150-opt\n      who:     builder\n      say:     does the work\n      when:    X=a\n      do       opt\n      ensure   opt exits 0\n      else     stop\n\nstep 0200-verify\n  who:     builder\n  say:     does the work\n  after:   0100-q\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "values": "X=b\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\n\nstep 0200-verify\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-header-placeholder-refused",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep ${S}\n  who:     builder\n  say:     does the work\n  when:    X=${V}\n  do       roll ${V} ${X}\n  ensure   roll exits 0\n  else     stop\n```\n",
+  "values": "S=0100-a\nX=z\nV=z\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    X=z\n  do       roll z z\n  ensure   roll exits 0\n  else     stop\n```\n",
+  "ok": false
+ },
+ {
+  "name": "value-line-separator-refused",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       ${M}\n  ensure   a exits 0\n  else     stop\n```\n",
+  "values": "M=\"a   when: X=q\"\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       a   when: X=q\n  ensure   a exits 0\n  else     stop\n```\n",
+  "ok": false
+ },
+ {
+  "name": "when-after-rewrite-spacing",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       a\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    OFF=yes\n  after:   0100-a\n  do       b\n  ensure   b exits 0\n  else     stop\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0100-a, 0200-b\n  ensure   c exits 0\n  else     stop\n```\n",
+  "values": "OFF=no\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       a\n  ensure   a exits 0\n  else     stop\n\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0100-a\n  ensure   c exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-for-all-skipped",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nfor gw in gw-1, gw-2:\n  step 0200-gw\n    who:     builder\n    say:     does the work\n    when:    X=a\n    after:   0100-root\n    do       roll ${gw}\n    ensure   ${gw} exits 0\n    else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-gw\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "values": "X=b\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0100-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-if-one-branch-skipped",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nif 0100-q: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  then\n    step 0200-yes\n      who:     builder\n      say:     does the work\n      when:    X=a\n      do       yes\n      ensure   yes exits 0\n      else     stop\n  otherwise\n    step 0300-no\n      who:     builder\n      say:     does the work\n      do       no\n      ensure   no exits 0\n      else     stop\n```\n",
+  "values": "X=b\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nif 0100-q: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  otherwise\n    step 0300-no\n      who:     builder\n      say:     does the work\n      do       no\n      ensure   no exits 0\n      else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-noreturn-skipped-refused",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nnoreturn 0100-a\n\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    X=a\n  do       a\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       b\n  ensure   b exits 0\n  else     stop\n```\n",
+  "values": "X=b\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\n\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       b\n  ensure   b exits 0\n  else     stop\n```\n",
+  "ok": false
  }
 ]

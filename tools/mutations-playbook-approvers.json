@@ -775,8 +775,8 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "SINGLE = (\"who\", \"after\", \"within\", \"say\", \"not-before\", \"not-after\")",
-  "new": "SINGLE = (\"who\", \"after\", \"within\", \"not-before\", \"not-after\")",
+  "old": "SINGLE = (\"who\", \"after\", \"within\", \"say\", \"not-before\", \"not-after\", \"when\")",
+  "new": "SINGLE = (\"who\", \"after\", \"within\", \"not-before\", \"not-after\", \"when\")",
   "why": "say is an unknown field"
  },
  {

@@ -867,8 +867,9 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             cfg = config.load()
             actors = {x for s in plan["steps"] for x in plan_format.performers(s["who"])} | ({plan["curator"]} if plan.get("curator") else set())
             problems = plan_format.check(plan, actors, people(cfg), (cfg.get("playbook") or {}).get("check_words") or [], channels(cfg))
-            from . import plan_autorun
+            from . import plan_autorun, plan_values
             problems += plan_autorun.run_problems(cfg, src)
+            problems += plan_values.problems(src)
     else:
         problems = hard
     shas = plan_source.files(src)
@@ -960,6 +961,10 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
             if asked is not None:
                 return asked
             return _new_autorun(name, case, as_json)
+        if csrc.get("concept"):
+            body, hard, bproblems = plan_source.build(csrc, name)
+            if "every step is skipped by the values" in (hard + bproblems):
+                return _fail("not created — every step is skipped by the values")
         plan_source.write_source(plan_store.path(name), {"case": csrc["case"]}, "")
         print("aipb playbook: %s = case %s (values.env, README.md and the concept it names — read in place) — then: "
               "aipb playbook check %s; aipb playbook show %s" % (name, csrc["case"], name, name))

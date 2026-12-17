@@ -568,6 +568,37 @@ The plan is the concept with `${NAME}` replaced by the values (`NAME=value` line
 - **THEN** `check` says "unexpanded ${NEW_IP}" and "value NEW_IPP is not used by the concept", code 1
 NEW
 
+### Requirement: A step may be chosen by the values of a case
+A `step` or `recovery` block MAY carry `when: <condition>` with terms `NAME=value` or `NAME in (a, b, c)` joined by `and` (the keyword lower case), naming a value of the case literally — no placeholder `${…}`, no `!`, `not` or `or`; an `if` and a `for` SHALL NOT carry `when:`.
+The condition SHALL be evaluated from the values when the case is expanded: a step whose condition is false is removed whole from the plan text that is agreed, posted, rendered and executed, and a kept step SHALL carry no `when:` line.
+A skipped step's id SHALL stay reserved (no renumbering), an `after:` reference to a skipped step SHALL be replaced by that step's own `after:` list transitively (so the order through it holds), and a skipped step's `not-before:`/`not-after:` window SHALL NOT apply; a `for` whose body is all skipped SHALL be dropped, and an `if` whose branches are all skipped SHALL be dropped whole with its `after:` passed through the same way.
+A kept step whose `else run` names a skipped recovery, and a `noreturn` of a skipped step, SHALL be refused; a case where every step is skipped SHALL be refused with "every step is skipped by the values" and the filtered text returned; a recovery used by an optional step needs the same `when:` as that step or `check` refuses it as never run.
+A `when:` naming a value not in `values.env` SHALL be a `check` error naming the value and the line, a malformed condition SHALL be refused with its line, and a `when:` in a plain plan with no values SHALL be refused by `check`, by `share` and by the plugin (any plan whose parsed step still carries `when:`).
+A `when:` field found only after the values were substituted (a placeholder in the step header, or a value in the condition) SHALL be refused, never evaluated; a value in `values.env` holding a control character or line separator (`Cc`/`Zl`/`Zp`) SHALL be refused for every case.
+In a concept with `autorun:` a `when:` name SHALL be bounded by the same `autorun values:` as the value, and under an `autorun values:` (or `Bounds:`) line a literal SHALL lie inside the bound of its name — a literal outside the bound SHALL be a `check` error.
+The autorun skeleton comparison SHALL allow a `when:` step to disappear whole (and an `if` whose branches are all such steps), SHALL expect the transitive `after:` replacement for an absent step, SHALL refuse any other missing or changed step, and SHALL refuse a value changing who, num, kind, after, within, confirm or else of a kept step.
+The tool and the plugin SHALL read and evaluate `when:` alike (shared vectors and the mutation list `tools/mutations-playbook-when.json`). Test: `tests/test_plan_when.py`, `tests/test_vectors.py` (Assemble, ExpandedText, PlanParse), `mattermost-plugin/server/plan_when_test.go`
+
+#### Scenario: a step is kept and its branch is not
+- **WHEN** a step carries `when: ROLL_MAIN=yes` and `when: TIER in (main, predprod)` and a case has `ROLL_MAIN=no`, `TIER=main`
+- **THEN** the first step is gone from the agreed, posted and rendered text, the second is there without its `when:` line, and its `after:` no longer names the skipped step
+Test: `tests/test_plan_when.py` (FilteredText, CaseFlow)
+
+#### Scenario: a bad condition is refused with the line
+- **WHEN** a `when:` names a value missing from `values.env`, holds `${…}`, or is malformed
+- **THEN** `check` and `render` name the value and the line, code 1
+Test: `tests/test_plan_when.py` (Condition, CaseFlow)
+
+#### Scenario: every step skipped
+- **WHEN** the values make every step's condition false
+- **THEN** `new --case`, `check` and `render` refuse with "every step is skipped by the values"
+Test: `tests/test_plan_when.py` (FilteredText, CaseFlow)
+
+#### Scenario: autorun bounds and the skeleton
+- **WHEN** a value lies outside its `autorun values:` bound, or would change the structure of a kept step of an autorun concept
+- **THEN** the run is refused; a `when:` step may disappear whole and the skeleton allows it
+Test: `tests/test_plan_when.py` (AutorunWhen), `tests/test_vectors.py` (Assemble, PlanParse)
+
 ### Requirement: A case folder is agreed with its README
 `aipb playbook new [<name>] --case <dir>` and `aipb playbook render --case <dir>` SHALL read a case folder: `<dir>/values.env` (with the `# concept: <path>` line naming its concept) and `<dir>/README.md` (why, the person's decisions, the window, links).
 The plan's name defaults to the folder's name without a `YYYYMMDD-HHMM_` prefix.

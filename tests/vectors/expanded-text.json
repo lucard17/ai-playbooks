@@ -52,5 +52,37 @@
   },
   "text": "Goal: x",
   "sha256": "6956e89133a4124ddbeee3735e708c088ab624bbf3a1a19058dd36125123bce4"
+ },
+ {
+  "name": "when-kept",
+  "concept": "# Plan: ${WHAT}\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ROLL=yes\n  do       roll ${WHAT}\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, prod)\n  ensure   b exits 0\n  else     stop\n```\n",
+  "values": {
+   "WHAT": "main",
+   "ROLL": "yes",
+   "TIER": "main"
+  },
+  "text": "# Plan: main\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       roll main\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  ensure   b exits 0\n  else     stop\n```\n",
+  "sha256": "ead098110bc1a85b64e9cf86031bbde1dfba4455be4213390edadf60ca01e280"
+ },
+ {
+  "name": "when-skipped",
+  "concept": "# Plan: ${WHAT}\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ROLL=yes\n  do       roll ${WHAT}\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, prod)\n  ensure   b exits 0\n  else     stop\n```\n",
+  "values": {
+   "WHAT": "main",
+   "ROLL": "no",
+   "TIER": "main"
+  },
+  "text": "# Plan: main\nGoal: roll the tiers\n\n```plan\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  ensure   b exits 0\n  else     stop\n```\n",
+  "sha256": "ecf6f031b8d7838e18ed2b9895ad727dab899ac9966bdb96fb04ccd1dcc15978"
+ },
+ {
+  "name": "when-chain",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  when:    X=a\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\nstep 0200-migrate\n  who:     builder\n  say:     does the work\n  when:    Y=b\n  after:   0100-deploy\n  do       migrate\n  ensure   migrate exits 0\n  else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-migrate, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "values": {
+   "X": "no",
+   "Y": "no"
+  },
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\n\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "sha256": "398326534be2ff45068855d1a09783fd2b63f9b77fea2f30dea58e0b0a7424c9"
  }
 ]

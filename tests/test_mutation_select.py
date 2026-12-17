@@ -42,14 +42,15 @@ class Selector(unittest.TestCase):
         self.assertEqual(got, {"mutations-playbook-autorun.json": "test_plan_autorun.py",
                                "mutations-playbook-shared.json": "test_plan_share.py,test_plan_shared_agree.py,test_digest_v2.py",
                                "mutations-playbook-source.json": "test_plan_blocks_run.py,test_vectors.py,test_digest_v2.py",
-                               "mutations-playbook-values.json": "test_plan_values.py,test_plan_shared_agree.py"})
+                               "mutations-playbook-values.json": "test_plan_values.py,test_plan_shared_agree.py",
+                               "mutations-playbook-when.json": "test_plan_when.py"})
 
     def test_shared_module_selects_every_list_naming_it(self):
-        # plan.py is held by twelve lists; no other may run
+        # plan.py is held by thirteen lists; no other may run
         self.assertEqual(sorted(sel(["src/aipb/plan.py"])),
                          ["mutations-playbook-approvers.json", "mutations-playbook-autorun.json", "mutations-playbook-bridge.json", "mutations-playbook-cli.json", "mutations-playbook-links.json",
                           "mutations-playbook-mdcard.json", "mutations-playbook-model.json", "mutations-playbook-person-press.json", "mutations-playbook-plugin-run.json", "mutations-playbook-runs.json",
-                          "mutations-playbook-shared.json", "mutations-playbook-values.json"])
+                          "mutations-playbook-shared.json", "mutations-playbook-values.json", "mutations-playbook-when.json"])
 
     def test_a_test_file_selects_the_lists_whose_pattern_it_matches(self):
         self.assertEqual(sel(["tests/test_plan_blocks.py"]), ["mutations-playbook-model.json"])
@@ -57,7 +58,7 @@ class Selector(unittest.TestCase):
         self.assertEqual(sel(["tests/test_plan_store.py"]), ["mutations-playbook-bridge.json"])
 
     def test_the_autorun_list_is_selected_by_its_module_and_its_tests(self):
-        self.assertEqual(sel(["src/aipb/plan_autorun.py"]), ["mutations-playbook-autorun.json", "mutations-playbook-plugin-run.json", "mutations-playbook-values.json"])
+        self.assertEqual(sel(["src/aipb/plan_autorun.py"]), ["mutations-playbook-autorun.json", "mutations-playbook-plugin-run.json", "mutations-playbook-values.json", "mutations-playbook-when.json"])
         self.assertIn("mutations-playbook-autorun.json", sel(["tests/test_plan_autorun.py"]))
 
     def test_the_list_file_itself_selects_its_list(self):

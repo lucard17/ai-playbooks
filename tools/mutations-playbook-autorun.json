@@ -151,8 +151,8 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "\" \".join(str(s[\"if_not\"].get(k) or \"\") for k in (\"text\", \"run\")))]",
-  "new": "\"\")]",
+  "old": "\" \".join(str(s[\"if_not\"].get(k) or \"\") for k in (\"text\", \"run\"))),",
+  "new": "\"\"),",
   "why": "positions: a value in else passes"
  },
  {

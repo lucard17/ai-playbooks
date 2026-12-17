@@ -124,6 +124,11 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
     plan, errors = plan_format.parse(text)
     if plan is None:
         return None, "playbook %r does not parse: %s" % (name, "; ".join(errors))
+    leftover = [s for s in plan["steps"] if "when" in s]
+    if leftover:
+        s = leftover[0]
+        return None, ("%s: step %s still carries when: %s — a when: condition is evaluated only from the values of a case; "
+                      "share the case with its values or remove when:" % (name, s["num"], s.get("when") or ""))
     return {"text": text, "structure": json.dumps(plan, ensure_ascii=False, sort_keys=True, default=str), "files": files}, ""
 
 
