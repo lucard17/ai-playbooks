@@ -1,0 +1,38 @@
+[
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "values[k] = v  # an argument wins over the JSON",
+  "new": "values.setdefault(k, v)",
+  "why": "the JSON wins over an argument"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    problems += [\"%s holds a secret",
+  "new": "    problems += [] and [\"%s holds a secret",
+  "why": "a value of a secret name travels in the request"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    if not plan_share.is_shared(name):",
+  "new": "    if False:",
+  "why": "a playbook that was not shared is asked for"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    problems = plan_case.value_problems(values)",
+  "new": "    problems = []",
+  "why": "a bad value is sent to the plugin"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    return plan_request.report(cfg, name, answer, why, as_json)",
+  "new": "    return plan_request.report(cfg, name, answer, \"\", as_json)",
+  "why": "the plugin's refusal is not passed through"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    return 0 if answer else 1\n\n\n#",
+  "new": "    return 0\n\n\n#",
+  "why": "a refused request exits 0"
+ }
+]
