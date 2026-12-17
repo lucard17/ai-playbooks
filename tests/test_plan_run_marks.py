@@ -111,6 +111,7 @@ class RunMarks(PlanWorld):
         self.server.detail = detail(who=("alice-devops", "ai-most"))
         rc, _, err = pb("start", RUN, "1")
         self.assertEqual(rc, 1)
+        self.assertIn("step 1 belongs to alice-devops; you are builder (bot alice-builder): not the actor", err)  # the reason, not "not ready"
         self.assertEqual(self.server.marks(), [])
 
     def test_a_login_the_chat_says_is_no_bot_is_not_the_callers(self):
@@ -189,7 +190,8 @@ class RunMarks(PlanWorld):
 
     def test_a_local_name_shaped_like_a_short_run_id_is_a_local_playbook(self):
         for name in ("run-2026", "run-cafe", "run-20261217"):
-            self.assertTrue(pb("new", name, "--concept", "x", "--values", "y")[0] != 0)  # reaches the local `new`, not the plugin
+            rc, _, err = pb("new", name, "--concept", "x", "--values", "y")
+            self.assertEqual((rc, err), (2, "aipb playbook: no file x\n"), name)  # the local `new` reads its files: no refusal for the shape of a run id
             self.assertFalse(plan_run_marks.is_run(name), name)
 
     def test_a_local_playbook_cannot_be_named_like_a_run_id(self):
@@ -199,6 +201,8 @@ class RunMarks(PlanWorld):
 
     def test_a_short_local_name_is_not_sent_to_the_plugin(self):
         rc, _, err = pb("show", "run-cafe")
+        self.assertEqual(rc, 1)
+        self.assertIn("no playbook 'run-cafe'", err)  # the local answer
         self.assertEqual(self.server.calls, [])
 
     def test_decide_sends_the_answer(self):

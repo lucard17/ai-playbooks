@@ -494,7 +494,7 @@ def bot_logins(cfg: dict) -> Optional[Dict[str, str]]:
     `OWNER` are skipped without being kept, and no token file is opened. Only this machine's `OWNER` is a prefix: a bot of another
     owner is not guessed. A bot made `--shared` has no prefix and is not seen here; the caller finds it by asking
     the chat for the bare role (`login_exists`). None — it cannot be read (no `aimost`, no default connection, no owner,
-    no directory): the caller shows the plain name with no note. Used for DISPLAY only, never for a decision."""
+    no directory): the caller shows the plain name with no note. Used for the display and, advisory only, for the local refusal of a mark (`plan_run_marks`): the plugin judges every mark again."""
     if not path(cfg):
         return None
     root = os.environ.get("AIMOST_CONFIG_DIR") or os.path.join(
