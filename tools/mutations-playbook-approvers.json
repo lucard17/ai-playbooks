@@ -547,8 +547,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "tr(cfg, \"remind.step\", name, name_of(s), spoken(s), who or s[\"who\"], hours)",
-  "new": "tr(cfg, \"remind.step\", name, s[\"num\"], s[\"what\"], who or s[\"who\"], hours)",
+  "old": "tr(cfg, \"remind.step\", name, name_of(s), spoken(s), who or who_shown(cfg, s[\"who\"]), hours)",
+  "new": "tr(cfg, \"remind.step\", name, s[\"num\"], s[\"what\"], who or who_shown(cfg, s[\"who\"]), hours)",
   "why": "a reminder names the step twice and without code marks"
  },
  {
