@@ -9,6 +9,7 @@
   aipb playbook autorun-ask <name> [off]           a shared concept: the person's card that gives (or withdraws) its standing agreement on the server
   aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [NAME=value …]   write a case folder
                                              (values.env with its concept line, README.md) — no state, no chat; then `new --case`
+  aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] [--json]   ask the plugin for a run of a shared playbook, no case folder
   aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
   aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
@@ -1119,6 +1120,11 @@ def _main(argv: list, cfg: dict) -> int:
         force = "--force" in rest
         from . import plan_case
         return plan_case.main([a for a in rest if a != "--force"], concept, vjson, force)
+    if cmd == "run":
+        vjson, rest = _opt(rest, "--values-json")
+        as_json = "--json" in rest
+        from . import plan_run_request
+        return plan_run_request.main(cfg, [a for a in rest if a != "--json"], vjson, as_json)
     if cmd == "render":
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")

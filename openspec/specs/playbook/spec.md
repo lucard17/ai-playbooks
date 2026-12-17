@@ -739,3 +739,26 @@ A local playbook's commands are unchanged, and `new --case` of a requested run S
 - **WHEN** the plugin answers a mark with an error
 - **THEN** the command prints its words and exits 1
 Test: `tests/test_plan_run_marks.py`
+
+### Requirement: A run of a shared playbook is asked for with values given on the line
+`aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] [--json]` asks the plugin for a run of a shared playbook with no case folder in a repository.
+The values come from the JSON object and the arguments, an argument wins; they are checked here as `case` checks them, and a value of a secret name is refused.
+The plugin decides who may ask, the bounds and the limit; its refusal is printed as it said it.
+Nothing is written here.
+
+#### Scenario: values from arguments and JSON
+- **WHEN** a value is given both in the JSON and as an argument
+- **THEN** the plugin is asked with the argument's value, and the run, its link and "mark with: aipb playbook start <run-id> <step>" are printed
+
+#### Scenario: a playbook that was not shared
+- **WHEN** the playbook was never shared from here
+- **THEN** the command refuses with exit 1 and the plugin is not asked
+
+#### Scenario: a secret or a bad value
+- **WHEN** a value has a secret name, a line break or a name outside the alphabet
+- **THEN** the command refuses with exit 1 and the plugin is not asked
+
+#### Scenario: the plugin refuses
+- **WHEN** the plugin answers with an error
+- **THEN** the command prints its words and exits 1
+Test: `tests/test_plan_run_request.py`
