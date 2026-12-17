@@ -4,8 +4,9 @@
 
 ### Requirement: A playbook is archived on a person's card
 The plugin SHALL archive a playbook, or bring it back, only on the proof of a press record of ai-most's edge: a bot of the name's owner sends the record, and the plugin checks on the server that the record is a ✅ on an unedited card of the edge whose title is `archive playbook <name>` (`bring playbook <name> back from the archive`) and whose one command line names the playbook, the state and the digest of its latest version, asked for by a bot that may publish the name, pressed by a person on the playbook's `Approvers:` line or the person the name belongs to, and on the server's `Confirmers` when they are set.
-A press SHALL give one act: a record that gave an archive act before is refused.
-Archiving SHALL change nothing but the flag: the versions, the runs and their pages stay.
+A press SHALL be valid only for the state of the playbook it was made in: a press record gives one act, so does its card (another press of the same card is refused), and a press made before the last change of the archive state, either way, is refused; the time of every change, a return too, is kept, and the change is one atomic step, so two presses at once give one change and the other is told the state is as it asks already.
+A playbook read from git has the plugin's own bot as its owner and no person: for it any bot may send the record, the check of the owner's bot refuses nothing, and the press of a person on its `Approvers:` line is the proof.
+Archiving SHALL change nothing but the flag: the versions, the runs and their pages stay, and an import from git never rewrites it; bringing the playbook back clears who archived it.
 
 #### Scenario: an approver's press archives the playbook
 - **WHEN** an approver presses the card that names the digest of the latest version and a bot of the owner sends the record
@@ -16,20 +17,30 @@ Archiving SHALL change nothing but the flag: the versions, the runs and their pa
 - **THEN** nothing is archived and the refusal says why
 
 #### Scenario: an old press is no second act
-- **WHEN** a playbook was archived, brought back, and the first record is sent again
-- **THEN** it is refused as used, and the playbook stays in the list
+- **WHEN** a playbook was archived on a card that two approvers pressed, brought back by a third press, and the other approver's record of the first card (or of an older card) is sent
+- **THEN** it is refused, and the playbook stays in the list
+
+#### Scenario: a playbook from git
+- **WHEN** an approver presses the archive card of a playbook that git made, and any bot sends the record
+- **THEN** the playbook is archived; a person outside the `Approvers:` line, or a person carrying the record, is refused
 Test: `mattermost-plugin/server/lifecycle_test.go` (TestArchive*, TestMemoryStoreArchive), `mattermost-plugin/server/pg_test.go` (TestSQLStoreArchive)
 
 ### Requirement: An archived playbook takes no new run
 The plugin SHALL refuse a request for a run of an archived playbook, from a person's Start and from a role's autorun alike, with a message that names the command that brings it back; its standing agreement SHALL be paused (not withdrawn) while it is archived; a run under way SHALL go on.
+A run asked for before the archive that has not begun (it waits for its go or for its lock) SHALL not begin while the playbook is archived: a go press is refused with the reason and its card is closed, a run that waits for a lock goes back to waiting, and bringing the playbook back asks for the go again.
+A run of a mirror (kept by the tool on a machine) is not blocked: the plugin only mirrors it.
 
 #### Scenario: a request after the archive
 - **WHEN** a playbook is archived and an approver or a listed role asks for a run
 - **THEN** the answer is 409 naming `aipb playbook archive <name> off`, and no run is made; after it is brought back the role's request is taken again under the same standing agreement
+
+#### Scenario: a run asked for before the archive
+- **WHEN** a run waits for its go (or is queued for a lock) and the playbook is archived, and then the go is pressed (or the lock is freed)
+- **THEN** the run does not begin, the card is closed, and the thread says why
 Test: `mattermost-plugin/server/lifecycle_test.go` (TestArchiveAnArchivedPlaybookTakesNoNewRun…)
 
 ### Requirement: A run is cancelled on a person's card
-The plugin SHALL put a run of the plugin that has not ended in the final state `cancelled` only on the proof of a press record of the edge, sent by a bot of the playbook's owner or of the role that asked for the run, on an unedited card titled `cancel run <id>` whose one command line names the run and the reason, pressed by a person on the playbook's `Approvers:` line or the person who asked for the run, and on the server's `Confirmers` when they are set.
+The plugin SHALL put a run of the plugin that has not ended in the final state `cancelled` only on the proof of a press record of the edge, sent by a bot of the playbook's owner or of the role that asked for the run (for a playbook from git any bot), on an unedited card titled `cancel run <id>` whose one command line names the run and the reason (as 16 hex digits of its hash), pressed by a person on the playbook's `Approvers:` line, the person the name belongs to, or the person who asked for the run (a person's Start), and on the server's `Confirmers` when they are set.
 A run that is over, a run the tool keeps on a machine, a reason that is not one line of 1 to 200 characters, and a record that was used are refused.
 
 #### Scenario: an approver cancels a run that waits for its go
@@ -42,19 +53,23 @@ A run that is over, a run the tool keeps on a machine, a reason that is not one 
 Test: `mattermost-plugin/server/lifecycle_test.go` (TestCancel*)
 
 ### Requirement: A cancelled run is final
-A cancelled run SHALL take no mark and no go, SHALL count as finished in the list and the filters, SHALL free the lock it held or waited for so that the run behind it starts, and SHALL cause no reminder after the press; its page SHALL say who cancelled it and why.
+A cancelled run SHALL take no mark and no go, SHALL count as finished in the list and the filters, SHALL free the lock it held or waited for so that the run behind it starts (a handover that fails is logged and tried again on the next tick), and SHALL cause no reminder after the press; its page SHALL say who cancelled it and why, and the post in its thread SHALL mention the actor of the step in hand by the login of the actor's bot.
 
 #### Scenario: the lock goes on
 - **WHEN** a run that holds a lock is cancelled while another waits for it
 - **THEN** the other starts
 
+#### Scenario: the actor learns at once
+- **WHEN** a run with a step in hand is cancelled
+- **THEN** the thread's post says who cancelled it and why and mentions the bot of that step's actor
+
 #### Scenario: nothing follows a cancel
 - **WHEN** a reminder fired before the cancel and was not yet said
 - **THEN** it is not said, and a later tick posts nothing for the run
-Test: `mattermost-plugin/server/lifecycle_test.go` (TestCancelARunThatHoldsALock…, TestCancelNoReminderFollowsACancelledRun), `mattermost-plugin/webapp-test/main.test.js` (a cancelled run)
+Test: `mattermost-plugin/server/lifecycle_test.go` (TestCancelARunThatHoldsALock…, TestCancelNoReminderFollowsACancelledRun, TestCancelAFailedHandoverOfTheLock…, TestCancelTheThreadMentionsTheActor…), `mattermost-plugin/webapp-test/main.test.js` (a cancelled run)
 
 ### Requirement: The pages show the end and the command, and decide nothing
-The page of a playbook SHALL say whether it is archived and the exact command that orders the card that changes it; the Playbooks tab SHALL hide the archived playbooks and show them under the filter `?archived=1`; the page of a run that has not ended SHALL show the command that cancels it.
+The page of a playbook SHALL say whether it is archived and the exact command that orders the card that changes it (the archive state route carries no list of approvers); the Playbooks tab SHALL hide the archived playbooks and show them under the filter `?archived=1` (`?archived=0` is the default, `all` both); the page of a run that has not ended SHALL show the command that cancels it.
 No page SHALL have a control that archives or cancels.
 
 #### Scenario: the address is the state

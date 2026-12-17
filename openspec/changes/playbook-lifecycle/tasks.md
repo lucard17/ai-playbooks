@@ -2,7 +2,7 @@
 
 ## 1. The plugin
 - [x] 1.1 Tests first (`lifecycle_test.go`): the archive and the cancel routes, every refusal of the press check, the final state, the lock, the clocks, the store contract of the flag.
-- [x] 1.2 The flag and the record of an act (migration 11), the two routes, the list filter, the refusal of a new run, the final state in the fold, the list and the clocks.
+- [x] 1.2 The flag and the record of an act (migrations 11 and 12), the two routes, the list filter, the refusal of a new run, the final state in the fold, the list and the clocks.
 Verify: `mattermost-plugin/build.sh` and `mattermost-plugin/pgtest.sh`.
 
 ## 2. The tool
