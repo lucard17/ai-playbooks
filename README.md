@@ -43,6 +43,9 @@ What is asked of ai-most:
 | the inbox mode of an actor | `aimost inbox mode <role> <mode>` |
 | the caller's name | `aimost inbox name <session id>` |
 | does this actor exist, can it be woken when closed | `aimost inbox known <role>… --json` — one array, an object per role in argument order: `role`, `inbox`, `in_registry`, `relaunch`, `adapter`, `has_resume_session`, `wakes_closed` (parsing also accepts an object keyed by role or one object per line) |
+| is this login a bot of the chat (to show an actor as `@<login>`) | `aimost who <login>` — asked as the role the tool posts as; only an exact row `@<login> … [bot]` counts, and a chat that did not answer leaves the plain name |
+| the plugin's routes (share, runs, marks, health) | `aimost api <method> /plugins/ai-playbooks/…` |
+| a post with no mention of its own | `aimost post --plain` |
 | is a session alive (optional, not in ai-most yet) | `aimost inbox alive <name>` — exit 0 alive, 1 not |
 
 An actor ai-most does not know (no inbox, not in its registry), or whose name it refuses as a role name (exit 2, "bad role name"), fails the check, whatever a role file or the configuration says; people (`playbook.people`) are not ai-most sessions and are not asked about.

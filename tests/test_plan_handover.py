@@ -212,7 +212,7 @@ class Curated(Handover):
     def test_the_curator_line_and_the_thread_head_name_the_bot_of_an_actor(self):
         from unittest import mock
         from aipb import bridge, plan_handover
-        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder"}), mock.patch.object(bridge, "login_exists", lambda cfg, l: True):
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder"}), mock.patch.object(bridge, "login_exists", lambda cfg, l: l.startswith("alice-")):
             self.agree_now()
             self.step("builder", "1", "ci/7")
             self.step("ai-most", "2", "pr/3")  # not in the registry: the curator's line names it as written, with no note
@@ -347,7 +347,7 @@ class Curated(Handover):
         from unittest import mock
         from aipb import bridge, config, plan_handover
         os.environ["AIPB_NOW"] = "1000000"
-        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder"}), mock.patch.object(bridge, "login_exists", lambda cfg, l: True):
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder"}), mock.patch.object(bridge, "login_exists", lambda cfg, l: l.startswith("alice-")):
             self.agree_now()
             self.as_("builder")
             pb("start", "delivery", "1")

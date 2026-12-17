@@ -586,7 +586,7 @@ def who_shown(cfg: dict, who: str, esc=None, note: bool = True) -> str:
         elif (n.lstrip("@") in logins.values() and n.lstrip("@")) or n in logins:
             # a candidate is mentioned only when the chat knows it as a bot: the login guessed from the registry may not exist
             # (a bot of a role can be named without the owner's prefix), and a mention of an unknown login refuses the post
-            cands = [n.lstrip("@")] if n.lstrip("@") in logins.values() else [logins[n], n]
+            cands = [n.lstrip("@")] if n.lstrip("@") in logins.values() else [n, logins[n]]  # the plugin's order: the exact login first
             found = [bridge.login_exists(cfg, c) for c in cands]
             hit = next((c for c, f in zip(cands, found) if f), None)
             if hit:

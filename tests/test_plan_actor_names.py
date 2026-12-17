@@ -232,3 +232,59 @@ class TheChatKnowsTheBot(Isolated):
         with mock.patch.object(bridge, "bot_logins", lambda cfg: {"deployer": "alice-deployer"}), \
                 mock.patch.object(bridge, "login_exists", lambda cfg, l: None):
             self.assertEqual(plan_cards.who_shown({}, "deployer"), "deployer")
+
+
+class LoginExists(Isolated):
+    """`bridge.login_exists` asks `aimost who` as the role it posts as, reads only the exact row of a bot, and tells a chat that did
+    not answer from a login that is not a bot."""
+
+    def ask(self, login, out="", err="", rc=0):
+        calls = []
+
+        def fake_run(args, timeout=20, text=None, env=None, exe=""):
+            calls.append((args, env))
+            return mock.Mock(returncode=rc, stdout=out, stderr=err)
+
+        bridge.reset_notes()
+        with mock.patch.object(bridge, "path", lambda cfg: "/x/aimost"), mock.patch.object(bridge, "run", fake_run):
+            got = bridge.login_exists({}, login)
+        return got, calls
+
+    BOT = "chat (c1):\n  @deployer                 Deploy Er (dep) [bot]\n"
+
+    def test_it_asks_with_the_environment_of_the_role_that_posts(self):
+        os.environ.pop("AIMOST_ROLE", None)
+        got, calls = self.ask("deployer", self.BOT)
+        self.assertTrue(got)
+        self.assertEqual(calls[0][0], ["who", "deployer"])
+        self.assertEqual(calls[0][1].get("AIMOST_ROLE"), "ai-playbooks")
+
+    def test_a_bot_row_with_no_name_is_a_bot(self):
+        self.assertTrue(self.ask("deployer", "chat (c1):\n  @deployer                  [bot]\n")[0])
+
+    def test_a_bot_row_with_a_directory_tag_is_a_bot(self):
+        self.assertTrue(self.ask("deployer", "chat (c1):\n  @deployer                 Dep [bot] [login from a directory]\n")[0])
+
+    def test_a_person_whose_nickname_says_bot_is_not_a_bot(self):
+        self.assertFalse(self.ask("deployer", "chat (c1):\n  @deployer                 Dep Er ([bot])\n")[0])
+        self.assertFalse(self.ask("deployer", "chat (c1):\n  @deployer                 [bot] Er\n")[0])
+        self.assertFalse(self.ask("deployer", "chat (c1):\n  @deployer                 Dep ([x) [bot]\n")[0])
+
+    def test_another_login_that_the_search_found_is_not_this_one(self):
+        self.assertFalse(self.ask("deployer", "chat (c1):\n  @alice-deployer           Dep [bot]\n")[0])
+
+    def test_a_chat_that_did_not_answer_is_not_a_missing_bot(self):
+        got, _ = self.ask("deployer", "chat (c1):\n  —\n", "aimost who: chat did not answer: timed out\n")
+        self.assertIsNone(got)
+
+    def test_a_chat_that_answered_with_nobody_is_a_missing_bot(self):
+        self.assertFalse(self.ask("deployer", "chat (c1):\n  —\n")[0])
+
+    def test_no_answer_lines_at_all_is_not_a_missing_bot(self):
+        self.assertIsNone(self.ask("deployer", "")[0])
+
+    def test_both_logins_in_the_chat_the_bare_role_wins_as_on_the_plugin_side(self):
+        known = {"deployer", "alice-deployer"}
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"deployer": "alice-deployer"}), \
+                mock.patch.object(bridge, "login_exists", lambda cfg, l: l in known):
+            self.assertEqual(plan_cards.who_shown({}, "deployer"), "@deployer")

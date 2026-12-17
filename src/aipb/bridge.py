@@ -77,6 +77,7 @@ def reset_notes() -> None:
     _noted.clear()
     _site.clear()
     _LOGINS.clear()
+    _EXISTS.clear()
 
 
 def note(key: str) -> str:
@@ -491,8 +492,8 @@ def bot_logins(cfg: dict) -> Optional[Dict[str, str]]:
     files of `bots/<connection>/` name the roles that have a bot, the connection's `OWNER` is the bot prefix, and a bot's login is
     `<prefix>-<role>` (a role that already starts with `<prefix>-` is not prefixed twice). Lines of the connection file other than
     `OWNER` are skipped without being kept, and no token file is opened. Only this machine's `OWNER` is a prefix: a bot of another
-    owner is not guessed. A bot made `--shared` has no prefix and is not seen here (its role is shown with
-    "(no bot)"); that is the cost of reading names only. None — it cannot be read (no `aimost`, no default connection, no owner,
+    owner is not guessed. A bot made `--shared` has no prefix and is not seen here; the caller finds it by asking
+    the chat for the bare role (`login_exists`). None — it cannot be read (no `aimost`, no default connection, no owner,
     no directory): the caller shows the plain name with no note. Used for DISPLAY only, never for a decision."""
     if not path(cfg):
         return None
@@ -507,21 +508,31 @@ _EXISTS: Dict[str, Optional[bool]] = {}
 
 
 def login_exists(cfg: dict, login: str) -> Optional[bool]:
-    """Whether `login` is a bot of the chat, asked of `aimost who` (an exact line `@<login> … [bot]`), once per process.
-    None — it could not be asked (no `aimost`, a failed call): the caller shows the plain name. The guessed `<prefix>-<role>` of
-    `bot_logins` is a candidate only: a login the chat does not know must never be mentioned (the post would be refused)."""
+    """Whether `login` is a bot of the chat, asked of `aimost who` (an exact row `@<login> … [bot]`), once per process, as the role
+    the tool posts as (`post_env`: the timer has no session, and `aimost who` needs a role). None — it could not be asked (no
+    `aimost`, a failed call, a chat that did not answer: `aimost who` still exits 0 then): the caller shows the plain name.
+    The guessed `<prefix>-<role>` of `bot_logins` is a candidate only: a login the chat does not know must never be mentioned
+    (the post would be refused)."""
     if login in _EXISTS:
         return _EXISTS[login]
     out: Optional[bool] = None
     if path(cfg) and BOT_NAME.match(login):
         try:
-            r = run(["who", login], timeout=20)
-            if r.returncode == 0:
-                out = any(re.match(r"\s*@%s\s.*\[bot\]" % re.escape(login), l) is not None for l in r.stdout.splitlines())
+            r = run(["who", login], timeout=20, env=post_env(cfg))
+            if r is not None and r.returncode == 0 and "chat did not answer" not in (r.stderr or "") \
+                    and re.search(r"(?m)^chat \(", r.stdout or ""):
+                row = re.compile(BOT_ROW % re.escape(login))
+                out = any(row.match(l) for l in r.stdout.splitlines())
         except Exception:
             out = None
     _EXISTS[login] = out
     return out
+
+
+# a bot's row of `aimost who`, as it prints it: two spaces, `@login`, what is left of its column, the name (no bracket or
+# parenthesis in it), the nickname in parentheses, `[bot]`, and the directory tag; a person's nickname or name that says "[bot]"
+# does not fit
+BOT_ROW = r"  @%s(?: +[^\[\]()\n]*?)?(?: \([^()\[\]\n]*\))? ?\[bot\](?: \[[^\[\]\n]*\])?$"
 
 
 def _read_logins(root: str) -> Optional[Dict[str, str]]:

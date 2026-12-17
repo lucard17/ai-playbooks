@@ -97,14 +97,14 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        elif n in logins:\n            out.append(\"@\" + logins[n])\n        elif n in people:",
-  "new": "        elif n in logins and n not in people:\n            out.append(\"@\" + logins[n])\n        elif n in people:",
+  "old": "        elif (n.lstrip(\"@\") in logins.values() and n.lstrip(\"@\")) or n in logins:\n",
+  "new": "        elif ((n.lstrip(\"@\") in logins.values() and n.lstrip(\"@\")) or n in logins) and n not in people:\n",
   "why": "a person is taken before a role"
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "        elif note and n:",
-  "new": "        elif n:",
+  "old": "\n        elif note and n:",
+  "new": "\n        elif n:",
   "why": "a curator line marks a person or an empty name as having no bot"
  },
  {
@@ -148,5 +148,41 @@
   "old": "    if root not in _LOGINS:",
   "new": "    if True:",
   "why": "the registry is read at every name"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "run([\"who\", login], timeout=20, env=post_env(cfg))",
+  "new": "run([\"who\", login], timeout=20)",
+  "why": "the timer pass asks as no role: aimost who refuses and the actor shows plain"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": " and \"chat did not answer\" not in (r.stderr or \"\") \\\n",
+  "new": " \\\n",
+  "why": "a chat that did not answer is shown as a missing bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "and re.search(r\"(?m)^chat \\(\", r.stdout or \"\"):",
+  "new": ":",
+  "why": "an empty answer is taken for a chat with no such bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "row = re.compile(BOT_ROW % re.escape(login))\n                out = any(row.match(l) for l in r.stdout.splitlines())",
+  "new": "out = any(re.match(r\"\\s*@%s\\s.*\\[bot\\]\" % re.escape(login), l) for l in r.stdout.splitlines())",
+  "why": "a person whose nickname says [bot] is taken for a bot"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "[n, logins[n]]  # the plugin's order",
+  "new": "[logins[n], n]  # the plugin's order",
+  "why": "the owner's login wins over the bare role when both bots exist, unlike the plugin"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    _EXISTS.clear()\n",
+  "new": "",
+  "why": "the answers of one process leak into the next test"
  }
 ]
