@@ -994,5 +994,107 @@
   "old": "Math.min(page, MAX_PAGE)",
   "new": "page",
   "why": "a huge page number reaches the server as an offset it refuses"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const shouldPoll = (state, visible) => !!visible && !isFinished(stateWord(state));",
+  "new": "const shouldPoll = (state, visible) => !isFinished(stateWord(state));",
+  "why": "a hidden tab keeps polling"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const shouldPoll = (state, visible) => !!visible && !isFinished(stateWord(state));",
+  "new": "const shouldPoll = (state, visible) => !!visible;",
+  "why": "a finished run keeps polling"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const POST_ID = /^[a-z0-9]{26}$/;",
+  "new": "const POST_ID = /^.*$/;",
+  "why": "any text is taken as a post id and reaches a link"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(st && (st.loading || st.error) && last ?",
+  "new": "(st && st.loading && last ?",
+  "why": "a failed refresh replaces the page with an error"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "SECRET_NAME.test(k) ? \"(secret)\" : str(values[k])",
+  "new": "str(values[k])",
+  "why": "the page shows a secret value the server sent"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(stepIds || []).includes(q.step) ? q.step : \"\"",
+  "new": "q.step || \"\"",
+  "why": "a step the run does not have reaches the page"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "TL_MODES.includes(q.tl) ? q.tl : \"all\"",
+  "new": "q.tl || \"all\"",
+  "why": "an unknown timeline filter reaches the page"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!e) return null;\n        const at = e.step",
+  "new": "if (!e) return {ev: \"\", headline: \"\", step: \"\", by: \"\", text: \"\", at: 0, when: \"\"};\n        const at = e.step",
+  "why": "a run with no deciding line gets an empty ending box"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!d || !ENDED_STATES.includes(stateWord(d.state))) return null;",
+  "new": "if (!d) return null;",
+  "why": "a run that goes on gets the ending box"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if ((state === \"stood\" || r.expects === \"card\") && POST_ID.test(str(r.stand_card)))",
+  "new": "if (POST_ID.test(str(r.stand_card)))",
+  "why": "the stand card is linked for every run"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (new Date(y, mo, d).getMonth() !== mo || y < 1971) return 0;",
+  "new": "if (y < 1971) return 0;",
+  "why": "a day that does not exist is taken"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "!!e && !e.defaultPrevented && !e.metaKey",
+  "new": "!!e && !e.metaKey",
+  "why": "a click already handled is taken again"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(e.button === undefined || e.button === 0);",
+  "new": "true;",
+  "why": "a middle click is taken from the browser"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (tl === \"marks\") return rows.filter((e) => !e.plugin);",
+  "new": "if (tl === \"marks\") return rows;",
+  "why": "the marks-only filter shows everything"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "rsort: RUN_SORTS.includes(q.rsort) ? q.rsort : \"\"",
+  "new": "rsort: str(q.rsort)",
+  "why": "an unknown sort reaches the server"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "by: WHO.test(str(q.by)) ? q.by : \"\"",
+  "new": "by: str(q.by)",
+  "why": "any text is sent as who started"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (st.status === \"mine\") return \"/runs?waits=me\";",
+  "new": "",
+  "why": "waiting for me asks the paged list"
  }
 ]
