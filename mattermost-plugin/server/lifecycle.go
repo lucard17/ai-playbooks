@@ -76,6 +76,12 @@ func (p *Plugin) maySend(uid, owner string) bool {
 	return p.botOwner(uid) != "" && (p.fromGit(owner) || p.mayPublish(uid, owner))
 }
 
+// archivedNow says a playbook is archived: a run of it does not begin.
+func (p *Plugin) archivedNow(name string) bool {
+	meta, err := p.store.PlaybookMeta(name)
+	return err == nil && meta.ArchivedAt != 0
+}
+
 // ownerLogin is the login of the person a name belongs to ("" when it belongs to the plugin's own bot, which has no person).
 func (p *Plugin) ownerLogin(owner string) string {
 	if p.fromGit(owner) {
@@ -170,6 +176,9 @@ func (p *Plugin) archive(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		storeErr(w, err)
 	default:
+		if req.State == "off" {
+			p.resumeWaiting(name) // the runs that were asked for before it was archived ask for their go again
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"playbook": name, "archived": req.State == "on", "by": login})
 	}
 }

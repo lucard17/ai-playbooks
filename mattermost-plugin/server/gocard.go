@@ -531,6 +531,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 	var staleCard string
 	var readied []string
 	var stood *Notice
+	archived := how.answer != "no" && p.archivedNow(run.Playbook) // a no is still a no; a yes (or a `Go: none`) of an archived playbook starts nothing
 	got, _, err := p.store.Transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		r := ctx.Run
 		if r.Phase != PhaseRequested {
@@ -549,6 +550,11 @@ func (p *Plugin) begin(runID string, how beginHow) {
 			pressed.Ev = "go-declined"
 			outcome = "declined"
 			return Transition{Events: []RunEvent{pressed}, Next: &next, Cancel: goClocks}, nil
+		}
+		if archived { // the playbook was archived after the run was asked for (Decision 42): the go is refused, the run waits to be cancelled or for the return
+			staleCard, outcome = r.GoCard, "archived"
+			next.GoCard = ""
+			return Transition{Events: []RunEvent{stamp("go-refused", how.by, r.GoCard, "the playbook is archived: its runs do not begin", how.record, "")}, Next: &next, Cancel: goClocks}, nil
 		}
 		if !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {
 			// the agreement moved between the request and the go (a press, or the plan's own Go: none): nothing started
@@ -612,6 +618,11 @@ func (p *Plugin) begin(runID string, how beginHow) {
 	case "declined":
 		p.say(got, fmt.Sprintf("Run %s was declined by @%s.", got.ID, how.by))
 		p.tell(got, got.StartedBy, fmt.Sprintf("Run %s of %s was declined.", got.ID, got.Playbook))
+	case "archived":
+		if staleCard != "" {
+			_ = p.orderer().Close(staleCard)
+		}
+		p.say(got, fmt.Sprintf("Run %s was not started: %s is archived and its runs do not begin. Cancel the run (aipb playbook cancel %s --why \"…\"), or bring the playbook back (aipb playbook archive %s off) and its go is asked for again.", got.ID, got.Playbook, got.ID, got.Playbook))
 	case "stale", "stale-fresh":
 		if staleCard != "" {
 			_ = p.orderer().Close(staleCard)
@@ -726,6 +737,7 @@ func (p *Plugin) promote(lock string) {
 		vs, _ := p.store.Versions(head.Playbook)
 		latest := len(vs)
 		started := false
+		archived := p.archivedNow(head.Playbook)
 		env, envErr := p.clockEnvOf(*head)
 		if envErr != nil {
 			p.logf("run %s: its clocks cannot start now: %v", head.ID, envErr)
@@ -743,7 +755,7 @@ func (p *Plugin) promote(lock string) {
 				}
 			}
 			next := r
-			if r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {
+			if !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {
 				next.Phase, next.QueuedAt = PhaseRunning, 0
 				started = true
 				evs := []RunEvent{stamp("run-started", "ai-playbooks", r.GoBy, "the lock "+lock+" is free", "", "")}
@@ -759,7 +771,11 @@ func (p *Plugin) promote(lock string) {
 				return tr, nil
 			}
 			next.Phase, next.QueuedAt, next.GoCard = PhaseRequested, 0, ""
-			return Transition{Events: []RunEvent{stamp("run-unqueued", "ai-playbooks", "", "the agreement is no longer current", "", "")}, Next: &next}, nil
+			why := "the agreement is no longer current"
+			if archived {
+				why = "the playbook is archived: its runs do not begin"
+			}
+			return Transition{Events: []RunEvent{stamp("run-unqueued", "ai-playbooks", "", why, "", "")}, Next: &next}, nil
 		})
 		var dup MarkDup
 		if errors.As(err, &dup) {
@@ -773,6 +789,10 @@ func (p *Plugin) promote(lock string) {
 			p.announce(got, got.GoBy, readied, env != nil)
 			p.deliverNow(got, stood)
 			return
+		}
+		if archived {
+			p.say(got, fmt.Sprintf("Run %s waited for the lock %s, but %s is archived and its runs do not begin: it waits. Cancel it (aipb playbook cancel %s --why \"…\"), or bring the playbook back (aipb playbook archive %s off).", got.ID, lock, got.Playbook, got.ID, got.Playbook))
+			continue
 		}
 		p.say(got, fmt.Sprintf("Run %s waited for the lock %s, but its agreement is no longer current: it waits for agreement again.", got.ID, lock))
 		p.waitsForAgreement(got)

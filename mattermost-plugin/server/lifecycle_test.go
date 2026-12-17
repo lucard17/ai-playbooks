@@ -775,3 +775,71 @@ func TestCancelThePersonTheNameBelongsToMayPressItsCardWhenOthersAreTheApprovers
 		t.Fatalf("the owner: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// ── a run that was asked for before the playbook was archived ────────────────────────────────────────────────────
+
+// An archived playbook takes no new run, and a run asked for before it was archived does not begin on a go press either: the go is refused with the
+// reason, its card is closed, and the run waits (it can be cancelled). Bringing the playbook back asks for the go again.
+func TestArchiveARunThatWaitsForItsGoDoesNotStartOnAGoPress(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	goCard := e.run(id).GoCard
+	if goCard == "" {
+		t.Fatal("the test needs a go card")
+	}
+	if w := e.archiveCard("alice", "on", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("archive: %d %s", w.Code, w.Body.String())
+	}
+	e.pressGo(id, "alice", "yes")
+	r := e.run(id)
+	if r.Phase != PhaseRequested || r.GoCard != "" {
+		t.Fatalf("the run does not start and its card is not waited for: %+v", r)
+	}
+	if !strings.Contains(strings.Join(e.cards.closed, ","), goCard) {
+		t.Fatalf("the go card is closed: %v", e.cards.closed)
+	}
+	evs, _ := e.p.store.RunEvents(id)
+	if last := evs[len(evs)-1]; last.Ev != "go-refused" || !strings.Contains(last.Why, "archived") {
+		t.Fatalf("the journal says why: %+v", last)
+	}
+	if !e.said("is archived") {
+		t.Fatal("the thread says why")
+	}
+	if got := len(e.cards.order); got != 1 {
+		t.Fatalf("no fresh go card is ordered for an archived playbook: %d", got)
+	}
+	// the run can be cancelled, and the playbook brought back asks for the go again
+	if w := e.archiveCard("alice", "off", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("back: %d %s", w.Code, w.Body.String())
+	}
+	if r := e.run(id); r.Phase != PhaseRequested || r.GoCard == "" || r.GoCard == goCard {
+		t.Fatalf("the go is asked for again: %+v", r)
+	}
+	e.pressGo(id, "alice", "yes")
+	if e.run(id).Phase != PhaseRunning {
+		t.Fatalf("it starts after the return: %s", e.run(id).Phase)
+	}
+}
+
+func TestArchiveAQueuedRunDoesNotStartWhenItsLockIsFree(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none\nLock: prod")
+	a := e.requested("bot-alice", okValues)
+	b := e.requested("bot-alice", okValues)
+	if e.run(a).Phase != PhaseRunning || e.run(b).Phase != PhaseQueued {
+		t.Fatalf("%s %s", e.run(a).Phase, e.run(b).Phase)
+	}
+	if w := e.archiveCard("alice", "on", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("archive: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.cancel(a, "alice", "yes", "stop it", "stop it", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+	if r := e.run(b); r.Phase != PhaseRequested || r.QueuedAt != 0 {
+		t.Fatalf("the run behind does not start: %+v", r)
+	}
+	if !e.said("is archived") {
+		t.Fatal("the thread says why")
+	}
+}
