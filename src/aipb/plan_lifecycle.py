@@ -40,7 +40,7 @@ def archive_do(name: str, state: str) -> str:
 
 
 def why_hash(why: str) -> str:
-    return hashlib.sha256(why.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha256(why.encode("utf-8")).hexdigest()[:16]
 
 
 def cancel_line(run: str, why: str) -> str:
@@ -101,7 +101,10 @@ def ask_archive(cfg: dict, name: str, state: str = "on") -> int:
     thread = plan_handover.ensure_thread(cfg, name)
     if not thread:
         return _fail("no thread for the card: the bridge did not make the plan's thread")
-    to = _unique(list(view.get("approvers") or []) + [view.get("owner")])
+    agreement, bad = plan_share.server_state(cfg, name)  # the approvers: the archive route does not list who may press
+    if agreement is None:
+        return _fail(bad)
+    to = _unique(plan_share.approvers(agreement) + [view.get("owner")])
     page = plan_links.of_playbook(cfg, name)
     do = archive_do(name, state)
     why = ("Hides %s from the Playbooks tab and refuses new runs of it; its versions and runs stay." if state == "on" else

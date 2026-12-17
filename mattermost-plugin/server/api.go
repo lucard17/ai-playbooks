@@ -277,12 +277,12 @@ func badPath(s string) bool {
 	return s == "" || strings.HasPrefix(s, "/") || strings.Contains(s, `\`) || path.Clean(s) != s || s == ".." || strings.HasPrefix(s, "../")
 }
 
-// list answers `GET /api/v1/playbooks`: the playbooks that are not archived; `?archived=1` the archived ones only, `?archived=all` both. Each item says
-// whether it is archived.
+// list answers `GET /api/v1/playbooks`: the playbooks that are not archived (also `?archived=0`); `?archived=1` the archived ones only, `?archived=all`
+// both. Each item says whether it is archived.
 func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
 	which := r.URL.Query().Get("archived")
 	if !isIn(which, "", "0", "1", "all") {
-		fail(w, http.StatusBadRequest, "archived is 1 (the archived ones), all or left out")
+		fail(w, http.StatusBadRequest, "archived is 0 (not archived), 1 (archived), all or left out")
 		return
 	}
 	names, err := p.store.Playbooks()

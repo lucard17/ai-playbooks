@@ -21,7 +21,7 @@ DIGEST = "d" * 64
 
 class Archive(Shared):
     def view(self, archived=False, **over):
-        v = {"playbook": "app-to-b", "archived": archived, "digest": DIGEST, "approvers": ["alice", "bob"], "owner": "carol",
+        v = {"playbook": "app-to-b", "archived": archived, "digest": DIGEST, "owner": "carol",
              "line": plan_lifecycle.archive_line("app-to-b", "off" if archived else "on", DIGEST)}
         v.update(over)
         return v
@@ -43,7 +43,7 @@ class Archive(Shared):
         self.assertEqual(rc, 0, err)
         (confirm,) = self.asked()
         self.assertIn("--thread abcdefghijklmnopqrstuvwxyz", confirm)
-        self.assertIn("--to alice,bob,carol", confirm)  # the approvers and the person the name belongs to
+        self.assertIn("--to alice,carol", confirm)  # the approvers (the agreement route names them) and the person the name belongs to
         spec = self.spec()
         self.assertEqual(spec["do"], "archive playbook app-to-b")  # the title the plugin reads
         self.assertEqual(spec["commands"], ["archive playbook app-to-b on digest " + DIGEST])
@@ -180,10 +180,10 @@ class Cancel(Shared):
         self.assertIn("is cancelled", out)
 
     def test_the_hash_of_the_reason_is_what_the_plugin_computes(self):
-        self.assertEqual(len(plan_lifecycle.why_hash("x")), 12)
+        self.assertEqual(len(plan_lifecycle.why_hash("x")), 16)
         self.assertNotEqual(plan_lifecycle.why_hash("a"), plan_lifecycle.why_hash("b"))
-        # the same words as the plugin's own test (lifecycle_test.go): sha256("r")[:12]
-        self.assertEqual(plan_lifecycle.why_hash("r"), "454349e422f0")
+        # the same words as the plugin's own test (lifecycle_test.go): sha256("r")[:16]
+        self.assertEqual(plan_lifecycle.why_hash("r"), "454349e422f05297")
 
     def test_a_run_a_person_did_not_ask_for_has_no_asker_among_the_addressees(self):
         self.go(self.run_view(trigger="autorun", requested_by="alice-builder"), {"stdout": "{}"}, confirm_stdout=self.pressed())

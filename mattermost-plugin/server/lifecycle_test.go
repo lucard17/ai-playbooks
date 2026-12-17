@@ -101,8 +101,8 @@ func TestArchiveAnApproversPressHidesThePlaybookAndKeepsItsHistory(t *testing.T)
 	if got := e.listed("?archived=0"); len(got) != 1 || got["roll"] {
 		t.Fatalf("?archived=0 is the default: %v", got)
 	}
-	if w := e.do("GET", "/api/v1/playbooks?archived=maybe", "bob", nil); w.Code != http.StatusBadRequest {
-		t.Fatalf("a word the list does not know: %d", w.Code)
+	if w := e.do("GET", "/api/v1/playbooks?archived=maybe", "bob", nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "0 (not archived), 1 (archived), all") {
+		t.Fatalf("a word the list does not know: %d %s", w.Code, w.Body.String())
 	}
 	// the history stays: the versions, the old run and its page
 	if w := e.do("GET", "/api/v1/playbooks/roll/versions", "bob", nil); w.Code != http.StatusOK {
@@ -114,6 +114,9 @@ func TestArchiveAnApproversPressHidesThePlaybookAndKeepsItsHistory(t *testing.T)
 	v := decode(t, e.do("GET", "/api/v1/playbooks/roll/archive", "bob", nil))
 	if v["archived"] != true || v["archived_by"] != "carol" || v["line"] != archiveLine("roll", "off", e.latestDigest()) {
 		t.Fatalf("the state: %v", v)
+	}
+	if _, has := v["approvers"]; has { // the page needs the state and the command, not who may press
+		t.Fatalf("the state carries the approvers: %v", v)
 	}
 	// the same card with off brings it back
 	if w := e.archiveCard("alice", "off", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK || decode(t, w)["archived"] != false {
@@ -641,9 +644,9 @@ func TestLifecycleTheWordsOfTheCardsAreFixed(t *testing.T) {
 		archiveLine("x", "on", "d"):                "archive playbook x on digest d",
 		archiveLine("x", "off", "d"):               "archive playbook x off digest d",
 		cancelDo("run-abcdefgh"):                   "cancel run run-abcdefgh",
-		cancelLine("run-abcdefgh", "r"):            "cancel run run-abcdefgh why 454349e422f0",
-		whyHash("a rehearsal"):                     hexsha([]byte("a rehearsal"))[:12],
-		whyHash(strings.Repeat("x", maxCancelWhy)): hexsha([]byte(strings.Repeat("x", maxCancelWhy)))[:12],
+		cancelLine("run-abcdefgh", "r"):            "cancel run run-abcdefgh why 454349e422f05297",
+		whyHash("a rehearsal"):                     hexsha([]byte("a rehearsal"))[:16],
+		whyHash(strings.Repeat("x", maxCancelWhy)): hexsha([]byte(strings.Repeat("x", maxCancelWhy)))[:16],
 	} {
 		if got != want {
 			t.Errorf("%q, want %q", got, want)

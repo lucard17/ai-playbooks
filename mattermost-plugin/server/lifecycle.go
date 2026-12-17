@@ -35,10 +35,11 @@ func archiveTitled(rest, name, state string) bool {
 	return title == "🛡 **Confirm: "+archiveDo(name, state)+"**"
 }
 
-// whyHash is the part of the reason a card's command line carries: the press is of exactly this reason, the body cannot change it.
+// whyHash is the part of the reason a card's command line carries: the press is of exactly this reason, the body cannot change it (16 hex
+// digits, 64 bits: a second reason with the same hash is out of reach of anyone who could order the card).
 func whyHash(why string) string {
 	sum := sha256.Sum256([]byte(why))
-	return hex.EncodeToString(sum[:])[:12]
+	return hex.EncodeToString(sum[:])[:16]
 }
 
 func cancelLine(run, why string) string {
@@ -183,16 +184,16 @@ func (p *Plugin) archive(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// archiveView is what the page and `aipb playbook archive` read: whether the playbook is archived, and the line the card that changes it names.
+// archiveView is what the page and `aipb playbook archive` read: whether the playbook is archived, and the line the card that changes it names. It
+// carries no list of who may press: the approvers are read from the agreement route, which every account reads as well.
 type archiveView struct {
-	Playbook   string   `json:"playbook"`
-	Archived   bool     `json:"archived"`
-	ArchivedAt int64    `json:"archived_at,omitempty"`
-	ArchivedBy string   `json:"archived_by,omitempty"`
-	Digest     string   `json:"digest"`
-	Line       string   `json:"line"` // the command block of the card that changes the state
-	Approvers  []string `json:"approvers"`
-	Owner      string   `json:"owner"` // the person the name belongs to, who may press the card too
+	Playbook   string `json:"playbook"`
+	Archived   bool   `json:"archived"`
+	ArchivedAt int64  `json:"archived_at,omitempty"`
+	ArchivedBy string `json:"archived_by,omitempty"`
+	Digest     string `json:"digest"`
+	Line       string `json:"line"`  // the command block of the card that changes the state
+	Owner      string `json:"owner"` // the person the name belongs to, who may press the card too (the tool tells her with the approvers)
 }
 
 func (p *Plugin) archiveState(w http.ResponseWriter, r *http.Request) {
@@ -219,11 +220,7 @@ func (p *Plugin) archiveState(w http.ResponseWriter, r *http.Request) {
 		next = "off"
 	}
 	out := archiveView{Playbook: name, Archived: meta.ArchivedAt != 0, ArchivedAt: meta.ArchivedAt, ArchivedBy: meta.ArchivedBy, Digest: digest,
-		Line: archiveLine(name, next, digest), Approvers: []string{}, Owner: p.ownerLogin(owner)}
-	for a := range p.approvers(latest, owner) {
-		out.Approvers = append(out.Approvers, a)
-	}
-	sortStrings(out.Approvers)
+		Line: archiveLine(name, next, digest), Owner: p.ownerLogin(owner)}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -336,11 +333,6 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 		if runOver(ctx.Run.Phase) {
 			return Transition{}, errCancelOver
 		}
-		for _, e := range ctx.Events {
-			if e.Record == req.Record {
-				return Transition{}, errCancelOver
-			}
-		}
 		next := ctx.Run
 		goCard, standCard = next.GoCard, next.StandCard
 		if next.StoodAt > 0 { // the time it stood is counted to its end
@@ -353,7 +345,7 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, errCancelOver):
-		fail(w, http.StatusConflict, "this run is over already, or this press gave an act already: nothing is left to cancel")
+		fail(w, http.StatusConflict, "this run is over already: nothing is left to cancel (a cancel is final, so one press cannot give a second act)")
 		return
 	case err != nil:
 		storeErr(w, err)
