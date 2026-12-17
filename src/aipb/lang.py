@@ -40,6 +40,7 @@ T = {
     "md.empty": {"en": "(empty)", "ru": "(пусто)"},
     "md.unset": {"en": "(not set)", "ru": "(не задано)"},
     "md.step": {"en": "Step", "ru": "Шаг"},
+    "who.no_bot": {"en": "(no bot)", "ru": "(нет бота)"},
     "md.what": {"en": "What", "ru": "Что"},
     "md.condition": {"en": "Condition", "ru": "Условие"},
     "md.require": {"en": "Needs first", "ru": "Сначала нужно"},

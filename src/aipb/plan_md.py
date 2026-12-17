@@ -252,7 +252,7 @@ def branches_of(plan: dict) -> Dict[str, Dict[str, List[str]]]:
 def step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str]:
     """One step as markdown lines: its name and who, then what it says and requires, does, ends with, and does if it fails — and
     what changes when it runs: the branch it belongs to, that it is a recovery, its window, that nothing may be rolled back after it."""
-    out = ["**%s %s — %s**" % (tr(cfg, "md.step"), plan_cards.name(s), escape(str(s["who"])))]
+    out = ["**%s %s — %s**" % (tr(cfg, "md.step"), plan_cards.name(s), plan_cards.who_shown(cfg, str(s["who"]), escape))]
     say = plan_cards.say_of(s)
     if say:
         out.append("- **%s:** %s" % (tr(cfg, "md.what"), escape(say)))

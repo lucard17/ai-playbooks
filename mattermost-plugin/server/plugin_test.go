@@ -21,19 +21,23 @@ type fakeAPI struct {
 
 // fakeServer is the chat server's posts, accounts and the plugin's settings, for the tests of the agreement.
 type fakeServer struct {
-	posts    map[string]*model.Post
-	users    map[string]string // id -> login
-	settings map[string]any
-	siteURL  string          // the server's SiteURL setting ("": not set)
-	failing  map[string]bool // logins whose lookup fails the way a busy server's does (a 500, not "no such user")
-	seq      int
-	sent     []*model.Post                                                 // the posts the plugin made, in order
-	logs     []string                                                      // what it logged
-	slash    func(args *model.CommandArgs) (*model.CommandResponse, error) // the answer of the command API (nil: no answer)
-	failPost func(p *model.Post) bool                                      // a post this says true of is refused by the server (nil: none is)
-	admins   map[string]bool                                               // the accounts that hold the system administrator's permission
-	botCalls int                                                           // how many times EnsureBotUser was called
-	botErr   error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
+	posts       map[string]*model.Post
+	users       map[string]string // id -> login
+	settings    map[string]any
+	siteURL     string          // the server's SiteURL setting ("": not set)
+	failing     map[string]bool // logins whose lookup fails the way a busy server's does (a 500, not "no such user")
+	seq         int
+	sent        []*model.Post                                                 // the posts the plugin made, in order
+	logs        []string                                                      // what it logged
+	slash       func(args *model.CommandArgs) (*model.CommandResponse, error) // the answer of the command API (nil: no answer)
+	failPost    func(p *model.Post) bool                                      // a post this says true of is refused by the server (nil: none is)
+	admins      map[string]bool                                               // the accounts that hold the system administrator's permission
+	botCalls    int                                                           // how many times EnsureBotUser was called
+	deadBots    []string                                                      // the logins of retired bot accounts (GetBots with DeleteAt set)
+	deactivated map[string]bool                                               // logins of accounts the server has deactivated
+	fuzzy       bool                                                          // GetUserByUsername answers for a name that differs only in case
+	bots        []string                                                      // the logins of the bot accounts (GetBots)
+	botErr      error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
 }
 
 func newFakeServer() *fakeServer {
@@ -50,8 +54,12 @@ func (f fakeAPI) GetUserByUsername(name string) (*model.User, *model.AppError) {
 		return nil, model.NewAppError("GetUserByUsername", "app.user.busy", nil, "", http.StatusInternalServerError)
 	}
 	for id, login := range f.srv.users {
-		if login == name {
-			return &model.User{Id: id, Username: login}, nil
+		if login == name || f.srv.fuzzy && strings.EqualFold(login, name) {
+			u := &model.User{Id: id, Username: login}
+			if f.srv.deactivated[login] {
+				u.DeleteAt = 1
+			}
+			return u, nil
 		}
 	}
 	return nil, model.NewAppError("GetUserByUsername", "app.user.missing", nil, "", http.StatusNotFound)
@@ -84,6 +92,21 @@ func (f fakeAPI) GetBot(id string, _ bool) (*model.Bot, *model.AppError) {
 		return &model.Bot{UserId: id, OwnerId: o}, nil
 	}
 	return nil, model.NewAppError("GetBot", "app.bot.missing", nil, "", http.StatusNotFound)
+}
+
+func (f fakeAPI) GetBots(o *model.BotGetOptions) ([]*model.Bot, *model.AppError) {
+	var all []*model.Bot
+	for _, l := range f.srv.bots {
+		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: "alice"})
+	}
+	for _, l := range f.srv.deadBots {
+		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: "alice", DeleteAt: 1})
+	}
+	from := o.Page * o.PerPage
+	if from >= len(all) {
+		return nil, nil
+	}
+	return all[from:min(len(all), from+o.PerPage)], nil
 }
 
 func (f fakeAPI) GetUser(id string) (*model.User, *model.AppError) {

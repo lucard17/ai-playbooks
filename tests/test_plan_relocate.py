@@ -145,6 +145,7 @@ class Pair(World):
         rc, out, err = self.move("--dry-run")
         self.assertEqual(rc, 0, err)
         self.assertIn("agreement carried", out)
+        self.assertIn("verdict %s: carry the agreement" % NAME, out)
         self.assertEqual((self.raw("source.json"), self.raw("journal.jsonl")), (before, journal))
 
     def test_a_moved_file_with_one_changed_value_byte_is_refused(self):
@@ -153,6 +154,8 @@ class Pair(World):
         rc, out, err = self.move()
         self.assertEqual(rc, 1)
         self.assertIn("values changed beyond", err)
+        self.assertIn("the playbook text or its files changed: agree again", err)
+        self.assertIn("verdict %s: refused" % NAME, self.move("--dry-run")[2])
         self.assertEqual((self.raw("source.json"), self.raw("journal.jsonl")), (before, journal))
 
     def test_a_moved_concept_with_changed_content_is_refused(self):

@@ -180,7 +180,8 @@ def relocate(cfg: dict, name: str, case: str = "", concept: str = "", values: st
         new = plan_source.with_includes({"concept": data["concept"], "values": data["values"]})
     kind, carries, problems = _verdict(cfg, name, new)
     if kind == "refused":
-        print("aipb playbook: refused — the files at the new place are not what playbook %s holds; nothing changed:" % name,
+        print("aipb playbook: %sverdict %s: refused — the playbook text or its files changed: agree again (the files at the new "
+              "place are not what playbook %s holds; nothing changed):" % ("dry run: " if dry_run else "", name, name),
               file=sys.stderr)
         for p in problems:
             print("  " + p, file=sys.stderr)
@@ -202,7 +203,8 @@ def relocate(cfg: dict, name: str, case: str = "", concept: str = "", values: st
         if plan_share.is_shared(name):
             shared_note = "\naipb playbook: %s is shared: the server still holds the old version — run `aipb playbook share %s` again" % (name, name)
     if dry_run:
-        print("aipb playbook: dry run — relocate %s would change (nothing written):\n%s%s" % (name, "\n".join(lines), shared_note))
+        print("aipb playbook: dry run: verdict %s: %s — relocate would change (nothing written):\n%s%s" % (
+            name, {"moved": "carry the agreement", "same": "same digest", "draft": "same plan text"}[kind], "\n".join(lines), shared_note))
         return 0
     with plan_store.locked(name):
         plan_source.write_source(plans_dir, data if is_case else data["concept"], "" if is_case else data["values"], cfg)

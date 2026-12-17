@@ -138,7 +138,7 @@ class Isolated(unittest.TestCase):
     ENV_KEYS = ("AIPB_STATE_DIR", "AIPB_DATA_DIR", "AIPB_CONFIG_HOME", "AIPB_PROJECTS", "AIPB_PROC", "AIPB_TEST_DIR",
                 "AIPB_AIMOST", "AIPB_NOW", "AIPB_LEGACY_DATA", "AIPB_LEGACY_CONFIG", "AIMOST_ROLE", "CLAUDE_PROJECT_DIR",
                 "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME",
-                "AIA_DATA_DIR", "AIA_CONFIG_HOME")
+                "AIA_DATA_DIR", "AIA_CONFIG_HOME", "AIMOST_CONFIG_DIR")
 
     def setUp(self):
         # on macOS the temp dir sits under /var, a symlink to /private/var: build every expectation from the resolved one
@@ -160,6 +160,7 @@ class Isolated(unittest.TestCase):
             "AIPB_LEGACY_DATA": os.path.join(self.tmp, "legacy-data"),      # never the machine's own old state
             "AIPB_LEGACY_CONFIG": os.path.join(self.tmp, "legacy-config.json"),
             "CLAUDE_PROJECT_DIR": self.project,
+            "AIMOST_CONFIG_DIR": os.path.join(self.tmp, "no-aimost-config"),  # never the machine's own bots
             "AIPB_AIMOST": "-",  # no bridge unless a test installs the fake with `self.aimost()`
         })
         self.aimost_path = os.path.join(self.tmp, "aimost")

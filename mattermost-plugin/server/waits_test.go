@@ -498,7 +498,7 @@ func TestPingTheTextOfAStepWithNoActorDoesNotStartWithADash(t *testing.T) {
 			t.Fatalf("%q", got)
 		}
 	}
-	if got := pingMessage("alice-builder, bob", "carol", "1", "Roll", "run-0123456789ab"); !strings.HasPrefix(got, "@alice-builder @bob — @carol asks") {
+	if got := pingMessage("@alice-builder @bob", "carol", "1", "Roll", "run-0123456789ab"); !strings.HasPrefix(got, "@alice-builder @bob — @carol asks") {
 		t.Fatalf("%q", got)
 	}
 }

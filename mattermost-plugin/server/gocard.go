@@ -664,6 +664,7 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 	}
 	f := FoldRun(steps, foldRecords(evs, digest), digest)
 	var ready []string
+	book := p.actorBook()
 	for _, s := range steps {
 		n := StepNum(s)
 		if f.Marks[n] != "wait" || s["kind"] == "if" || restrict && !isIn(n, only...) { // only the steps the clocks declared ready: one with a window ahead is called at its time
@@ -677,12 +678,7 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 		if !ok {
 			continue
 		}
-		who := asString(s["who"])
-		var names []string
-		for _, x := range performerNames(who) {
-			names = append(names, "@"+x)
-		}
-		line := fmt.Sprintf("step %s — %s", n, strings.Join(names, " or "))
+		line := fmt.Sprintf("step %s — %s", n, book.shown(asString(s["who"]), " or "))
 		if say := asString(s["say"]); say != "" {
 			line += ": " + say
 		}
