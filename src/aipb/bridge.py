@@ -288,7 +288,7 @@ def channel_name(value: object) -> str:
 
 
 def plan_channel(cfg: dict) -> str:
-    """The channel the plans' threads open in (`playbook.channel`), "" — the bot's own place (a direct message to the person)."""
+    """The channel the plans' threads open in (`playbook.channel`), "" — where ai-most puts a new thread when none is set."""
     return channel_name((cfg.get("playbook") or {}).get("channel"))
 
 
@@ -307,7 +307,7 @@ def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeo
         else ["--thread", thread]
     out = run(["post"] + (["--plain"] if plain else []) + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
     if ch and out is not None and out.returncode in CHANNEL_REFUSED:  # refused before anything was posted: no thread twice
-        print("aipb: the channel %s did not take the thread (%s) — it opens in the direct message instead"
+        print("aipb: the channel %s did not take the thread (%s) — it opens where ai-most puts a new thread"
               % (ch, (out.stdout or out.stderr).strip()[:120]), file=sys.stderr)
         out = run(["post", "--new-thread", text], timeout=timeout, env=post_env(cfg), exe=exe)
     return out

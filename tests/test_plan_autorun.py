@@ -558,23 +558,53 @@ class Runs(Autorun):
             t.join()
         self.assertEqual(sorted(out), ["agreed", "draft"])
 
+    BAD = VALUES.replace("SERVICE=api", "SERVICE=db")
+
+    def notices(self):
+        return [l for l in self.sent().splitlines() if "autorun draft" in l]
+
+    def test_a_draft_with_no_thread_is_announced_in_a_new_one_with_no_value_in_the_text(self):
+        name, _ = self.drafted(self.case(self.BAD, label="t1"))
+        got = self.notices()
+        self.assertEqual(len(got), 1, self.sent())
+        self.assertIn("--new-thread", got[0])  # a draft has no thread: the notice opens one, as the notice of a run that started does
+        self.assertNotIn("SERVICE", got[0])  # the value of a draft may be out of bounds: it is not repeated in the chat
+        self.assertNotIn("db", got[0].replace("aipb playbook", ""))
+        self.assertTrue(plan_handover.thread_of(name), "the thread is the plan's: what is said of it later goes there")
+        self.assertNotIn("--channel dm", self.sent())
+
     def test_a_draft_that_has_a_thread_is_announced_in_it(self):
-        name, _ = self.drafted(self.case(VALUES.replace("SERVICE=api", "SERVICE=db"), label="t1"))
-        ps.append(name, {"ev": "thread", "root": "t9"})
-        plan_handover.autorun_draft_notice(self.cfg, name, "restart-service", "worker-7", "out of bounds", {}, 86400)
-        self.assertEqual([l[:30] for l in self.sent().splitlines() if "autorun draft" in l], ["post --thread t9 autorun draft"])
+        name, _ = self.drafted(self.case(self.BAD, label="t1"))
+        root = plan_handover.thread_of(name)
+        again = self.case(self.BAD, label="t2")
+        ps.append(plan_source.case_name(again), {"ev": "thread", "root": root})  # a plan folder that has a thread already
+        plan_handover.autorun_draft_notice(self.cfg, plan_source.case_name(again), "restart-service", "worker-7", "out of bounds", {}, 86400)
+        self.assertIn("post --thread %s autorun draft" % root, self.notices()[-1])
 
     def test_drafts_are_limited_too_and_announced_once(self):
-        bad = VALUES.replace("SERVICE=api", "SERVICE=db")
         for i in range(2):
-            self.drafted(self.case(bad, label="d%d" % i))
-        # a draft has no thread of its own (its text may hold a value out of bounds) and no standing session to tell: nothing is written to a
-        # direct message; the person finds the drafts by `ls`
-        self.assertEqual([l for l in self.sent().splitlines() if "autorun draft" in l], [], self.sent())
+            self.drafted(self.case(self.BAD, label="d%d" % i))
+        self.assertEqual(len(self.notices()), 1, self.sent())  # one line per period for the concept, not one per draft
         self.assertNotIn("--channel dm", self.sent())
-        rc, out, err = self.new(self.case(bad, label="d3"))
+        rc, out, err = self.new(self.case(self.BAD, label="d3"))
         self.assertEqual(rc, 1)  # the drafts of this period reached the limit: refused, not one more folder
         self.assertEqual(self.new(self.case(label="fine"))[0], 0)  # an acceptable run still passes
+
+    def test_a_notice_nobody_could_be_sent_is_not_recorded_as_sent(self):
+        os.environ["AIPB_AIMOST"] = "-"  # no bridge: nowhere to say
+        self.drafted(self.case(self.BAD, label="n1"))
+        self.assertEqual([r for r in plan_autorun.journal(self.concept) if r.get("ev") == "draft-notice"], [])
+        os.environ["AIPB_AIMOST"] = self.aimost_path  # the bridge is back
+        self.drafted(self.case(self.BAD, label="n2"))
+        self.assertEqual(len(self.notices()), 1, "the period's notice is still due, and now it is sent")
+        self.assertEqual(len([r for r in plan_autorun.journal(self.concept) if r.get("ev") == "draft-notice"]), 1)
+
+    def test_nothing_to_say_to_is_logged_once_and_without_the_text(self):
+        for _ in range(3):
+            self.assertEqual(plan_handover.to_person(self.cfg, "SECRET-TEXT of a notice", {}, "", label="p|stop"), "")
+        log = self.log()
+        self.assertEqual(log.count("nowhere to say"), 1, log)
+        self.assertNotIn("SECRET-TEXT", log)
 
     def test_a_persons_step_inside_an_autorun_run_still_waits(self):
         self.set_concept(CONCEPT.replace("  else     stop\n```\n", "  else     stop\n" + PERSON_STEP))

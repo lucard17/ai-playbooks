@@ -202,10 +202,10 @@ T = {
         "ru": "плейбук %s запущен автозапуском (%s; %s) — постоянное согласие %s %s; остановить: aipb playbook stop %s "
               "<step> --why \"…\""},
     "n.draft": {
-        "en": "autorun draft of concept %s: %s, created by %s, waits for you — %s. Further drafts of this concept are not "
-              "announced for %ds; aipb playbook ls lists them.",
-        "ru": "черновик автозапуска по концепту %s: %s, создал %s, ждёт вас — %s. О новых черновиках этого концепта "
-              "не сообщаем %d с; список — aipb playbook ls."},
+        "en": "autorun draft of concept %s: %s, created by %s, waits for you — aipb playbook ls shows why. Further drafts of "
+              "this concept are not announced for %ds.",
+        "ru": "черновик автозапуска по концепту %s: %s, создал %s, ждёт вас — почему, покажет aipb playbook ls. О новых "
+              "черновиках этого концепта не сообщаем %d с."},
     "n.changed": {
         "en": "playbook %s — plan changed: %s (agreed %s). Agree again: aipb playbook ask %s (a card with buttons) or "
               "/playbook agree %s; steps done and untouched keep their marks.",
