@@ -259,6 +259,29 @@
     // The short label of a run: the id without its "run-"; a long hex id is cut to six characters, a readable one stays, so a title is "<playbook> · run 458997".
     const shortId = (id) => { const x = str(id).replace(/^run-/, ""); return /^[0-9a-f]{7,}$/.test(x) ? x.slice(0, 6) : x.slice(0, 16); };
 
+    // A link of the page: a real anchor (so it opens in a new tab and shows its address), which a plain click turns into a move inside the page.
+    const plainClick = (e) => !!e && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.button === undefined || e.button === 0);
+    function Link(h, href, label, go, style) {
+        return h("a", {href: str(href), style: style || S.link, onClick: (e) => { if (plainClick(e)) { e.preventDefault(); go(); } }}, label);
+    }
+    // The address of a post of the chat (a card, a thread) that Mattermost redirects to its team's permalink; "" when the id is not a post id.
+    const POST_ID = /^[a-z0-9]{26}$/;
+    const permalink = (root, id) => (POST_ID.test(str(id)) ? str(root).replace(/\/$/, "") + "/_redirect/pl/" + str(id) : "");
+    // The values of a run as rows by name; the value of a name that holds a secret is never shown, whatever the server sent.
+    const SECRET_NAME = /^[A-Za-z0-9_]*(?:TOKEN|KEY|SECRET|PASS)[A-Za-z0-9_]*$/i;
+    function valueRows(values) {
+        if (!values || typeof values !== "object" || Array.isArray(values)) return [];
+        return Object.keys(values).sort().map((k) => ({name: k, value: SECRET_NAME.test(k) ? "(secret)" : str(values[k])}));
+    }
+    const shortHash = (s) => str(s).slice(0, 12);
+    // A page that is reloaded keeps showing the answer it had until the new one comes: the place on the page is not lost.
+    const keepData = (st, last) => (st && (st.loading || st.error) && last ? {data: last, path: st.path} : st);
+    const REFRESH_SECONDS = 10;
+    // The page of a run draws again by itself while the run goes on and the tab is seen.
+    const refreshDue = (state, hidden) => !hidden && !isFinished(stateWord(state));
+    // What a step's line says: the proof of a step that is done, the reason of any other mark.
+    const proofLabel = (mark) => (mark === "done" ? "proof" : "reason");
+
     // Who must act, as the page says it: an approver (a person) for a go or a stood run, the one the plan names (a role) for a step, the session that holds a step.
     function actorOf(r) {
         const state = str(r.state);
@@ -520,14 +543,49 @@
             st.error ? Note(h, str(st.error), true) : null);
     }
 
-    // The page of one run: its steps with the mark, who, when and the proof, then the timeline.
+    // The way around the plugin from a run's page (no control that decides): the tabs, the playbook and this run in a line.
+    function RunCrumbs(h, x, o) {
+        const href = o.href || ((r) => "/" + r), nav = o.nav || (() => {});
+        const link = (rel, label) => Link(h, href(rel), label, () => nav(rel));
+        return h("nav", {key: "nav", "aria-label": "breadcrumb", style: S.bar}, joinDot([link("", "Playbooks"), link("runs", "Runs"), x.playbook ? link(encodeURIComponent(x.playbook), x.playbook) : null, `run ${x.short}`]));
+    }
+
+    // Where the run's own cards are in the chat: its thread and its go card (a link, not a press: the go is pressed on the card).
+    function ChatLinks(h, d, o) {
+        const root = o.root === undefined ? "" : o.root, thread = permalink(root, d.thread), card = permalink(root, d.go_card);
+        if (!thread && !card) return null;
+        const a = (href, label) => h("a", {href, style: S.link, target: "_blank", rel: "noopener noreferrer"}, label);
+        return h("div", {key: "cl", style: S.bar}, joinDot([thread ? a(thread, "Open the thread of this run in chat") : null, card ? a(card, "Open its go card in chat") : null]));
+    }
+
+    // The values the run was asked with, as a table.
+    function ValuesTable(h, values) {
+        const rows = valueRows(values);
+        if (!rows.length) return null;
+        return h("div", {key: "vals"}, h("h2", {style: S.h2}, "Values"),
+            h("table", {style: {borderCollapse: "collapse"}, "aria-label": "values of the run"}, h("tbody", {}, rows.map((r) => h("tr", {key: r.name},
+                h("th", {scope: "row", style: {textAlign: "left", padding: "2px 12px 2px 0", fontFamily: "monospace", fontSize: 12}}, r.name),
+                h("td", {style: {padding: "2px 0", fontFamily: "monospace", fontSize: 12, wordBreak: "break-word"}}, r.value))))));
+    }
+
+    // The page of one run: its way around, its steps with the mark, who, when and the proof, then the timeline.
     function RunPageView(h, d, o) {
         const x = runRow(d, o.now), steps = Array.isArray(d.steps) ? d.steps : [];
-        const now = o.now;
+        const now = o.now, href = o.href || ((r) => "/" + r), nav = o.nav || (() => {});
+        const copyBtn = (text, what) => (o.copy && text ? h("button", {style: S.chip, onClick: () => o.copy(text), title: "copy the " + what, "aria-label": "copy the " + what}, "Copy") : null);
+        const near = (rel, label) => (rel ? Link(h, href("run/" + encodeURIComponent(rel)), label, () => nav("run/" + rel)) : null);
         return h("div", {}, [
-            h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook), ` · run ${x.short} `, Badge(h, x.badge)),
-            h("div", {key: "m", style: S.muted}, joinDot([RunId(h, x.id, o), `version ${x.version}`, `started by ${o.account(d.started_by)}`,
+            RunCrumbs(h, x, o),
+            h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, `${x.playbook} · run ${x.short} `, Badge(h, x.badge)),
+            h("div", {key: "m", style: S.muted}, joinDot([RunId(h, x.id, o), `started by ${o.account(d.started_by)}`,
                 Time(h, d.started_at, now, "started "), Time(h, d.last_at, now, "last line taken ")])),
+            h("div", {key: "vd", style: S.bar}, h("span", {style: S.muted}, `version ${x.version}`),
+                d.digest ? h("span", {style: S.muted, title: str(d.digest)}, "digest ", h("code", {}, shortHash(d.digest))) : null, copyBtn(d.digest, "digest"),
+                Link(h, href(encodeURIComponent(x.playbook)), "the playbook", () => nav(encodeURIComponent(x.playbook)))),
+            ChatLinks(h, d, o),
+            h("div", {key: "rf", style: S.bar}, typeof o.onRefresh === "function" ? h("button", {style: S.chip, onClick: o.onRefresh}, "Refresh") : null,
+                h("span", {style: S.muted}, x.finished ? "This run is finished; the page does not refresh by itself." : `The page refreshes every ${REFRESH_SECONDS} s while this run goes on and the tab is shown.`),
+                o.refreshedAt ? h("span", {style: S.muted}, "updated " + when(o.refreshedAt)) : null),
             !x.finished && (x.actor || x.step) ? h("div", {key: "s", style: S.callout},
                 x.stepId ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
                 x.actor ? h("div", {style: S.muted}, joinDot([h("span", {}, h("strong", {}, x.actor.kind === "person" ? "person: " : x.actor.kind === "session" ? "session: " : "role: "), x.actor.text,
@@ -541,17 +599,19 @@
                 ? "This run is kept by the plugin: its journal is here, and its go is pressed on the card in its thread. This page has no button that decides."
                 : "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
             d.may_ping === true && typeof o.onPing === "function" ? PingView(h, d, o) : null,
+            ValuesTable(h, d.values),
             h("h2", {key: "sh", style: S.h2}, "Steps"),
             steps.length ? steps.map((s, i) => { const lab = stepLabel(s.num, s.what); return h("div", {key: "s" + i, style: S.card},
                 h("div", {}, markOf(s.mark), " ", h("span", {style: S.stepId}, "Step " + lab.id), lab.text ? " — " + lab.text : ""),
                 h("div", {style: S.muted}, joinDot([`who: ${str(s.who)}`, s.by ? "marked by " + str(s.by) : "", Number(s.at) > 0 ? Time(h, s.at, now) : null, s.round ? `fix rounds ${str(s.round)}` : ""])),
-                s.why ? h("div", {}, str(s.why)) : null); }) : Note(h, "The plan of this version could not be read, so there are no steps to show."),
+                s.why ? h("div", {}, h("span", {style: S.muted}, proofLabel(s.mark) + ": "), str(s.why)) : null); }) : Note(h, "The plan of this version could not be read, so there are no steps to show."),
             h("h2", {key: "th", style: S.h2}, "Timeline, newest first"),
             timeline(d.timeline).length ? timeline(d.timeline).map((e) => h("div", {key: "e" + e.seq, style: S.card},
                 h("div", {}, joinDot([h("span", {style: S.muted, title: e.when}, e.at && now !== undefined ? (agoWords(e.at, now) || e.when) : e.when), h("strong", {}, e.label),
                     e.as ? h("span", {style: S.muted}, `as ${e.as}`) : null, e.plugin ? h("span", {style: S.muted}, "plugin") : null,
                     e.sent ? h("span", {style: S.muted}, `sent by ${o.account(e.sent)}`) : null])),
                 e.text ? h("div", {}, e.text) : null)) : Note(h, "No event yet."),
+            d.prev_run || d.next_run ? h("div", {key: "pn", style: S.bar, "aria-label": "runs of this playbook"}, joinDot([near(d.prev_run, "← the run before this one"), near(d.next_run, "the run after this one →")])) : null,
         ]);
     }
 
@@ -688,7 +748,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {plainClick, Link, permalink, valueRows, shortHash, keepData, refreshDue, proofLabel, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -766,14 +826,17 @@
         if (runId) return h(RunPage, {key: "run:" + runId, id: runId});
         const name = nameOf(location.pathname);
         if (!name && /\/(?:aipb|plug\/ai-playbooks)\/?$/.test(location.pathname)) return h(List, null);  // the front page: the list
+        if (/\/(?:aipb|plug\/ai-playbooks)\/runs\/?$/.test(location.pathname)) return h(List, null);   // the Runs tab
         return h(PageFor, {key: name || "none", name});
     }
 
     // A click stays in the view the page was opened in (the centre, /plug/ai-playbooks, or the full page of the product, /aipb).
+    const viewBase = () => (/\/plug\/ai-playbooks(?:\/|$)/.test(location.pathname) ? "/plug/" + ID : "/aipb");
+    const relPath = (to) => viewBase() + (to ? "/" + to : "");
+    const hrefOf = (to) => root() + relPath(to);   // the real address of a page of the plugin, for a link
     function go(to) {
         const bh = window.WebappUtils && window.WebappUtils.browserHistory;
-        const full = `${/\/plug\/ai-playbooks(?:\/|$)/.test(location.pathname) ? "/plug/" + ID : "/aipb"}/${to}`;
-        if (bh) bh.push(full); else location.assign(root() + full);
+        if (bh) bh.push(relPath(to)); else location.assign(hrefOf(to));
     }
     const openPlaybook = (name) => go(encodeURIComponent(name));
     const openRun = (id) => go("run/" + encodeURIComponent(id));
@@ -814,8 +877,21 @@
     function RunPage({id}) {
         const theme = useTheme();
         useAccounts();
-        const [again, setAgain] = React.useState(0), [ping, setPing] = React.useState({});
-        const st = useGet(`/runs/${encodeURIComponent(id)}?n=${again}`), clocks = useGet("/clocks");
+        const [again, setAgain] = React.useState(0), [ping, setPing] = React.useState({}), [refreshedAt, setRefreshedAt] = React.useState(0);
+        const last = React.useRef(null);
+        const fresh = useGet(`/runs/${encodeURIComponent(id)}?n=${again}`), clocks = useGet("/clocks");
+        if (fresh.data) last.current = fresh.data;
+        const st = keepData(fresh, last.current);   // a refresh keeps the page as it is until the new answer comes
+        React.useEffect(() => { if (fresh.data) setRefreshedAt(nowSec()); }, [fresh.data]);
+        const finished = !!(st.data && isFinished(stateWord(st.data.state)));
+        React.useEffect(() => {
+            if (finished) return undefined;
+            const tick = () => { if (refreshDue(st.data && st.data.state, document.hidden)) setAgain((n) => n + 1); };
+            const timer = setInterval(tick, REFRESH_SECONDS * 1000);
+            const seen = () => { if (!document.hidden) tick(); };
+            document.addEventListener("visibilitychange", seen);
+            return () => { clearInterval(timer); document.removeEventListener("visibilitychange", seen); };
+        }, [finished]);
         const onPing = (step) => {
             setPing({busy: true});
             postApi(`/runs/${encodeURIComponent(id)}/ping`, {step})
@@ -823,8 +899,8 @@
         };
         const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, ClocksView(h, clocks.data), children);
         if (st.loading) return box(Note(h, "loading…"));
-        if (st.error) return box(Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true));
-        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText}), ClocksLine(h, clocks.data, nowSec())]);
+        if (st.error) return box([RunCrumbs(h, {playbook: "", short: shortId(id)}, {href: hrefOf, nav: go}), Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true)]);
+        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText, href: hrefOf, nav: go, root: root(), refreshedAt, onRefresh: () => setAgain((n) => n + 1)}), ClocksLine(h, clocks.data, nowSec())]);
     }
 
     // Start: the one new button of the page. It posts a request; the answer says the run waits for its go (or for an agreement).

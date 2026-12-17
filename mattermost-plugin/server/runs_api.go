@@ -375,7 +375,29 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide)
 	d.MayPing = p.viewerMayPing(userID(r), run, d)
+	d.PrevRun, d.NextRun = p.neighbours(run)
 	writeJSON(w, http.StatusOK, d)
+}
+
+// neighbours are the runs of the run's playbook that began just before it and just after it (the store lists newest first).
+func (p *Plugin) neighbours(run Run) (prev, next string) {
+	runs, err := p.store.Runs(run.Playbook, 0)
+	if err != nil {
+		return "", ""
+	}
+	for i, r := range runs {
+		if r.ID != run.ID {
+			continue
+		}
+		if i > 0 {
+			next = runs[i-1].ID
+		}
+		if i+1 < len(runs) {
+			prev = runs[i+1].ID
+		}
+		break
+	}
+	return prev, next
 }
 
 // withQueue puts the place of a run that waits for its lock into its view.

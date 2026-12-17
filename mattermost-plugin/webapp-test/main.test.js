@@ -228,7 +228,9 @@ test("the read helper sends the session and the marker header, and no Authorizat
 test("the source gives no server text to href, src, style or an HTML sink", () => {
     const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../webapp/main.js"), "utf8");
     const code = src.replace(/^\s*\/\/.*$/gm, "");
-    for (const sink of [/\bhref\s*:/, /\bsrc\s*:/, /setAttribute/, /outerHTML/, /insertAdjacentHTML/, /\.innerText\s*=/, /\.src\s*=/, /\.href\s*=/]) {
+    // an address goes into an anchor in two places only: Link (made of a page path the plugin builds) and the chat links (permalink of a 26-character id)
+    assert.deepStrictEqual(code.match(/\bhref\s*:(?!\s*hrefOf\b).*/g), ["href: str(href), style: style || S.link, onClick: (e) => { if (plainClick(e)) { e.preventDefault(); go(); } }}, label);"]);
+    for (const sink of [/\bsrc\s*:/, /setAttribute/, /outerHTML/, /insertAdjacentHTML/, /\.innerText\s*=/, /\.src\s*=/, /\.href\s*=/]) {
         assert.ok(!sink.test(code), "forbidden: " + sink);
     }
     // every style value is a shared constant, a merge of constants with the theme, or a literal of constants
@@ -410,7 +412,7 @@ const DETAIL = Object.assign({}, RUN, {state: "failed", steps: [
 
 test("a run page shows the steps with mark, who, when and proof, and the timeline", () => {
     const back = [];
-    const view = lib.RunPageView(h, DETAIL, {account: (id) => "name-of-" + id, openPlaybook: (n) => back.push(n)});
+    const view = lib.RunPageView(h, DETAIL, {account: (id) => "name-of-" + id, nav: (rel) => back.push(rel)});
     const all = texts(view).join("|");
     for (const want of ["delivery", " · run 012345 ", "name-of-u1", "version 2", "failed", "✅", "⛔", "Step 1", " — build", "built ok", "marked by alice-session",
         "failed → recovery x: red", "fix rounds 1", "Timeline, newest first", "done", "start", "Step 2",
@@ -419,8 +421,10 @@ test("a run page shows the steps with mark, who, when and proof, and the timelin
     }
     const links = [];
     walk(view, (n) => { if (n && n.type === "button") links.push(n); });
-    assert.strictEqual(links.length, 1);   // the way back to the playbook is the one control
-    links[0].props.onClick();
+    assert.strictEqual(links.length, 0);   // no control at all: the way around is made of links
+    const crumb = []; walk(view, (n) => { if (n && n.type === "a" && texts(n).join("") === "delivery") crumb.push(n); });
+    assert.ok(crumb.length >= 1);
+    crumb[0].props.onClick({button: 0, preventDefault() {}});
     assert.deepStrictEqual(back, ["delivery"]);
     const events = all.indexOf("Timeline");
     assert.ok(all.indexOf("start", events) > all.indexOf("done", events), "newest first");
@@ -444,7 +448,7 @@ test("a run page puts every server text in as a child and builds no markup and n
         lib.RunsView(h, [evil], {withPlaybook: true, open() {}, openPlaybook() {}})]) {
         const names = propNames(view);
         assert.ok(!names.includes("dangerouslySetInnerHTML"));
-        assert.ok(names.every((n) => ["style", "key", "onClick", "title", "aria-hidden"].includes(n)), names.join());
+        assert.ok(names.every((n) => ["style", "key", "onClick", "title", "aria-hidden", "aria-label", "href", "target", "rel", "scope"].includes(n)), names.join());
         assert.ok(texts(view).some((t) => t.includes(PAYLOAD)));   // shown as text
     }
 });
@@ -661,14 +665,14 @@ test("the page of a run draws the one new button, Ping, only for who may press i
     const view = lib.RunPageView(h, base, o());
     const ping = buttons(view).filter((b) => texts(b).join("") === "Ping");
     assert.strictEqual(ping.length, 1);
-    assert.strictEqual(buttons(view).length, 2, "the way back to the playbook and Ping: nothing else");
+    assert.strictEqual(buttons(view).length, 1, "Ping: nothing else");
     ping[0].props.onClick();
     assert.deepStrictEqual(calls, ["2"]);
     assert.ok(texts(view).join("|").includes("one mention of who waits"));
     // nobody may ping: no button; and not before the plugin gives the answer
-    assert.strictEqual(buttons(lib.RunPageView(h, Object.assign({}, base, {may_ping: false}), o())).length, 1);
-    assert.strictEqual(buttons(lib.RunPageView(h, Object.assign({}, base, {may_ping: "yes"}), o())).length, 1, "only a true is a yes");
-    assert.strictEqual(buttons(lib.RunPageView(h, base, o({onPing: null}))).length, 1);
+    assert.strictEqual(buttons(lib.RunPageView(h, Object.assign({}, base, {may_ping: false}), o())).length, 0);
+    assert.strictEqual(buttons(lib.RunPageView(h, Object.assign({}, base, {may_ping: "yes"}), o())).length, 0, "only a true is a yes");
+    assert.strictEqual(buttons(lib.RunPageView(h, base, o({onPing: null}))).length, 0);
     // while it asks the button waits; the answer and the refusal are said
     const busy = buttons(lib.RunPageView(h, base, o({ping: {busy: true}}))).find((b) => texts(b).join("") === "pinging…");
     assert.strictEqual(busy.props.disabled, true);
@@ -678,7 +682,7 @@ test("the page of a run draws the one new button, Ping, only for who may press i
     assert.ok(texts(refused).join("|").includes("wait 9 minutes"));
     // the server's words are children
     const evil = lib.RunPageView(h, base, o({ping: {error: PAYLOAD}}));
-    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "disabled", "title", "aria-hidden"].includes(n)), propNames(evil).join());
+    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "disabled", "title", "aria-hidden", "aria-label", "href", "target", "rel", "scope"].includes(n)), propNames(evil).join());
     assert.ok(texts(evil).some((t) => t.includes(PAYLOAD)));
     // a plugin run's page says what its one button does
     assert.ok(texts(view).join("|").includes("Ping only asks"));
@@ -1168,4 +1172,97 @@ test("the state of another path is loading, not the answer of the path before (w
     assert.deepStrictEqual(lib.settled(waits, "/runs?waits=me"), waits);
     assert.deepStrictEqual(lib.settled(waits, "/runs?limit=20&offset=0"), {loading: true, path: "/runs?limit=20&offset=0"});
     assert.strictEqual(lib.settled(undefined, "/x").loading, true);
+});
+
+// ── the page of a run: its way around, its values, its refresh ────────────────────────────────────────────────
+const POST1 = "a".repeat(26), POST2 = "b".repeat(26);
+const anchors = (view) => { const out = []; walk(view, (n) => { if (n && n.type === "a") out.push(n); }); return out; };
+const btns = (view) => { const out = []; walk(view, (n) => { if (n && n.type === "button") out.push(n); }); return out; };
+
+test("a link is a real anchor that a plain click turns into a move and other clicks leave to the browser", () => {
+    const moved = [];
+    const a = lib.Link(h, "/plug/ai-playbooks/runs", "Runs", () => moved.push(1));
+    assert.strictEqual(a.type, "a");
+    assert.strictEqual(a.props.href, "/plug/ai-playbooks/runs");
+    let stopped = 0;
+    a.props.onClick({button: 0, preventDefault() { stopped++; }});
+    assert.deepStrictEqual([moved.length, stopped], [1, 1]);
+    for (const e of [{button: 0, ctrlKey: true}, {button: 0, metaKey: true}, {button: 0, shiftKey: true}, {button: 1}, {button: 0, defaultPrevented: true}]) {
+        a.props.onClick(Object.assign({preventDefault() { stopped++; }}, e));
+    }
+    assert.deepStrictEqual([moved.length, stopped], [1, 1], "a click with a key or a middle button is the browser's");
+    assert.strictEqual(lib.plainClick(null), false);
+});
+
+test("permalink names a post of the chat by its id only, under the site's own prefix", () => {
+    assert.strictEqual(lib.permalink("", POST1), "/_redirect/pl/" + POST1);
+    assert.strictEqual(lib.permalink("/chat/", POST1), "/chat/_redirect/pl/" + POST1);
+    for (const bad of ["", undefined, null, "short", POST1 + "x", "A".repeat(26), "a/../" + "a".repeat(21), "javascript:alert(1)"]) assert.strictEqual(lib.permalink("", bad), "", String(bad));
+});
+
+test("valueRows sorts the values and never shows the value of a secret, whatever the server sent", () => {
+    assert.deepStrictEqual(lib.valueRows({ZED: "1", API_TOKEN: "hunter2", Alpha_key: "x", PASSWORD: "p", HOST: "h"}).map((r) => [r.name, r.value]),
+        [["API_TOKEN", "(secret)"], ["Alpha_key", "(secret)"], ["HOST", "h"], ["PASSWORD", "(secret)"], ["ZED", "1"]]);
+    for (const bad of [null, undefined, [], "x", 5]) assert.deepStrictEqual(lib.valueRows(bad), []);
+    assert.deepStrictEqual(lib.valueRows({N: 5, M: null}).map((r) => r.value), ["", "5"]);
+});
+
+test("keepData holds the last answer while the page reloads and when a reload fails, and nothing before the first answer", () => {
+    const last = {id: "x"};
+    assert.deepStrictEqual(lib.keepData({loading: true, path: "/p"}, last), {data: last, path: "/p"});
+    assert.deepStrictEqual(lib.keepData({error: "boom", path: "/p"}, last), {data: last, path: "/p"});
+    const first = {loading: true, path: "/p"};
+    assert.strictEqual(lib.keepData(first, null), first);
+    const fresh = {data: {id: "y"}, path: "/p"};
+    assert.strictEqual(lib.keepData(fresh, last), fresh);
+});
+
+test("the page refreshes by itself only while the run goes on and the tab is shown", () => {
+    assert.strictEqual(lib.refreshDue("running", false), true);
+    assert.strictEqual(lib.refreshDue("requested", false), true);
+    assert.strictEqual(lib.refreshDue("running", true), false, "a hidden tab pauses");
+    for (const s of ["done", "stopped", "failed", "declined", "lapsed"]) assert.strictEqual(lib.refreshDue(s, false), false, s);
+    assert.strictEqual(lib.proofLabel("done"), "proof");
+    assert.strictEqual(lib.proofLabel("stop"), "reason");
+});
+
+test("a run's page has a way around made of links, the links of its chat cards, its values, digest and neighbours, and no deciding button", () => {
+    const d = Object.assign({}, DETAIL, {state: "running", thread: POST1, go_card: POST2, digest: "fedcba98765432100123456789abcdef", values: {HOST: "h1", API_TOKEN: "hunter2"},
+        prev_run: "run-before-1", next_run: "run-after-01"});
+    const moved = [], copied = [], refreshed = [];
+    const o = {account: (id) => id, nav: (rel) => moved.push(rel), href: (rel) => "/plug/ai-playbooks/" + rel, root: "/chat", copy: (t) => copied.push(t), onRefresh: () => refreshed.push(1), refreshedAt: 1796000100};
+    const view = lib.RunPageView(h, d, o);
+    const all = texts(view).join("|");
+    const byText = (t) => anchors(view).filter((n) => texts(n).join("") === t);
+    for (const t of ["Playbooks", "Runs", "delivery"]) assert.ok(byText(t).length >= 1, t);
+    assert.strictEqual(byText("Playbooks")[0].props.href, "/plug/ai-playbooks/");
+    assert.strictEqual(byText("Runs")[0].props.href, "/plug/ai-playbooks/runs");
+    byText("Runs")[0].props.onClick({button: 0, preventDefault() {}});
+    byText("the playbook")[0].props.onClick({button: 0, preventDefault() {}});
+    assert.deepStrictEqual(moved, ["runs", "delivery"]);
+    const thread = byText("Open the thread of this run in chat")[0], card = byText("Open its go card in chat")[0];
+    assert.strictEqual(thread.props.href, "/chat/_redirect/pl/" + POST1);
+    assert.strictEqual(card.props.href, "/chat/_redirect/pl/" + POST2);
+    assert.ok(thread.props.rel.includes("noopener"));
+    assert.ok(all.includes("fedcba987654") && !all.includes("fedcba9876543"), "the digest is shortened");
+    assert.ok(all.includes("API_TOKEN") && all.includes("(secret)") && !all.includes("hunter2") && all.includes("h1"));
+    assert.strictEqual(byText("← the run before this one")[0].props.href, "/plug/ai-playbooks/run/run-before-1");
+    byText("the run after this one →")[0].props.onClick({button: 0, preventDefault() {}});
+    assert.strictEqual(moved[moved.length - 1], "run/run-after-01");
+    const buttons = btns(view);
+    assert.deepStrictEqual(buttons.map((b) => texts(b).join("")).sort(), ["Copy", "Refresh"], "copy and refresh only: no button that agrees, goes or stops");
+    buttons.forEach((b) => b.props.onClick());
+    assert.deepStrictEqual([copied, refreshed.length], [["fedcba98765432100123456789abcdef"], 1]);
+    assert.ok(all.includes("refreshes every 10 s") && all.includes("updated "));
+    // a finished run says it does not refresh; a run with no chat ids shows no chat link and no values table
+    const fin = texts(lib.RunPageView(h, Object.assign({}, DETAIL, {state: "done"}), o)).join("|");
+    assert.ok(fin.includes("finished; the page does not refresh"));
+    const bare = lib.RunPageView(h, Object.assign({}, DETAIL, {thread: "", go_card: "bad id", values: undefined, prev_run: "", next_run: ""}), o);
+    assert.ok(!texts(bare).join("|").includes("in chat") && !texts(bare).join("|").includes("Values") && !texts(bare).join("|").includes("the run before"));
+});
+
+test("the error page of a run still has its way around", () => {
+    const view = lib.RunCrumbs(h, {playbook: "", short: "abc"}, {href: (r) => "/x/" + r, nav() {}});
+    assert.deepStrictEqual(anchors(view).map((n) => texts(n).join("")), ["Playbooks", "Runs"]);
+    assert.ok(texts(view).join("").includes("run abc"));
 });

@@ -923,3 +923,27 @@ func TestPlaybookListHasTitleGoalAndRunCount(t *testing.T) {
 		t.Fatalf("%v", by)
 	}
 }
+
+func TestARunNamesTheOlderAndTheNewerRunOfItsPlaybook(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.shareRunPlan("other", "alice")
+	for i, c := range []struct{ pb, run string }{{"delivery", "run-pn-aaa1"}, {"other", "run-pn-bbb1"}, {"delivery", "run-pn-ccc1"}, {"delivery", "run-pn-ddd1"}} {
+		e.send(c.pb, c.run, "alice", 1, ev(0, "notified", ""))
+		e.p.store.(*MemoryStore).runs[c.run].StartedAt = int64(100 + i)
+	}
+	cases := []struct{ run, prev, next string }{
+		{"run-pn-aaa1", "", "run-pn-ccc1"}, // the oldest of its playbook: no older run; the run of another playbook is not its neighbour
+		{"run-pn-ccc1", "run-pn-aaa1", "run-pn-ddd1"},
+		{"run-pn-ddd1", "run-pn-ccc1", ""},
+		{"run-pn-bbb1", "", ""},
+	}
+	for _, c := range cases {
+		m := decode(t, e.do("GET", "/api/v1/runs/"+c.run, "bob", nil))
+		prev, _ := m["prev_run"].(string)
+		next, _ := m["next_run"].(string)
+		if prev != c.prev || next != c.next {
+			t.Fatalf("%s: prev %q next %q, want %q %q", c.run, prev, next, c.prev, c.next)
+		}
+	}
+}
