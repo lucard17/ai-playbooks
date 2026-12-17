@@ -209,6 +209,16 @@ class Curated(Handover):
         self.step("builder", "1")
         self.assertIn("inbox mode builder cli", self.sent())
 
+    def test_the_curator_line_and_the_thread_head_name_the_bot_of_an_actor(self):
+        from unittest import mock
+        from aipb import bridge, plan_handover
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder"}):
+            self.agree_now()
+            self.step("builder", "1", "ci/7")
+            self.assertEqual(plan_handover.step_line({"num": "a", "who": "builder", "what": "x"}, {}), "- `a` · @alice-builder — x")
+            self.assertEqual(plan_handover.step_line({"num": "a", "who": "tool", "what": "x"}, {}), "- `a` · tool (no bot) — x")
+        self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 done by @alice-builder: ci/7", self.sent())
+
     def test_curator_gets_the_marks_and_the_stop(self):
         self.agree_now()
         self.step("builder", "1", "ci/7")

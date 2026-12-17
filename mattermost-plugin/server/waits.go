@@ -308,7 +308,11 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// the ping is sent first and written after: a send that failed uses up no limit (design.md, Decision 28)
-	told, err := p.budgetedTold(run, secretHider(run.Values)(pingMessage(who, u.Username, step, what, id)), 0, false)
+	actors := ""
+	if strings.TrimSpace(who) != "" {
+		actors = p.shownActors(who, " ")
+	}
+	told, err := p.budgetedTold(run, secretHider(run.Values)(pingMessage(actors, u.Username, step, what, id)), 0, false)
 	if err != nil {
 		p.logf("run %s: the ping of %s was not delivered: %v", id, u.Username, err)
 		fail(w, http.StatusBadGateway, "the chat server did not take the ping: nothing is written, try again")
@@ -457,11 +461,11 @@ func (p *Plugin) viewerMayPing(uid string, run Run, d RunDetail) bool {
 	return err == nil && p.mayPing(uid, u.Username, rc)
 }
 
-// pingMessage is what a ping says: the actors of the step are mentioned and told who asks.
-func pingMessage(who, login, step, what, run string) string {
+// pingMessage is what a ping says: the actors of the step (as a person reads them, "" for a step with none) are mentioned and told who asks.
+func pingMessage(actors, login, step, what, run string) string {
 	head := ""
-	if strings.TrimSpace(who) != "" {
-		head = mentions(performerNames(who)) + " — "
+	if strings.TrimSpace(actors) != "" {
+		head = actors + " — "
 	}
 	return fmt.Sprintf("%s@%s asks for step %s «%s» of run %s.", head, login, step, what, run) // the post carries the run's link (links.go)
 }

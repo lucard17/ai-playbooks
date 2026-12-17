@@ -392,7 +392,7 @@ def _text(cfg: dict, name: str, key: str, c: dict, plan: dict, now: float) -> st
     if key == "agree":
         return tr(cfg, "remind.agree", name, who or tr(cfg, "remind.approvers"), hours)
     s = next(x for x in plan["steps"] if str(x["num"]) == key.split(":", 1)[1])
-    return tr(cfg, "remind.step", name, name_of(s), spoken(s), who or s["who"], hours)
+    return tr(cfg, "remind.step", name, name_of(s), spoken(s), who or who_shown(cfg, s["who"]), hours)
 
 
 def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> List[Tuple[str, str, str]]:
@@ -546,6 +546,31 @@ def spoken(s: dict) -> str:
 
 def name_of(s: dict) -> str:
     return name(s)
+
+
+def who_shown(cfg: dict, who: str, esc=None) -> str:
+    """The performers of a step as a person reads them in the chat (Decision 34), for DISPLAY only — the plan, its digest and the
+    agreed text keep the names as written. A name that is exactly a role with a bot (`bridge.bot_logins`) or exactly a bot's login
+    is `@login`, a real mention, and the only one this function ever makes: any other name goes through `esc` (the markdown escape,
+    which defuses an at-sign) and gets "(no bot)", unless it is a person of `playbook.people` (as written) or starts with an
+    at-sign (defused as written, no note). Where the registry cannot be read the names are as written, with no note."""
+    esc = esc or (lambda t: t)
+    people = set((cfg.get("playbook") or {}).get("people") or [])
+    logins = bridge.bot_logins(cfg)
+    names = [x.strip() for x in who.split(",")] if "," in who else [who]
+    out = []
+    for n in names:
+        if logins is None or n in people:
+            out.append(esc(n))
+        elif n in logins:
+            out.append("@" + logins[n])
+        elif n.lstrip("@") in logins.values():
+            out.append("@" + n.lstrip("@"))
+        elif n.startswith("@"):
+            out.append(esc(n))
+        else:
+            out.append("%s %s" % (esc(n), tr(cfg, "who.no_bot")))
+    return ", ".join(out)
 
 
 def name(s: dict) -> str:

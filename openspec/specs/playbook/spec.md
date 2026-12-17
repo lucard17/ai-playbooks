@@ -633,3 +633,31 @@ NEW
 - **WHEN** a concept without any `# include:` line is expanded for a case
 - **THEN** its digest is the same string as before includes existed (a pinned reference)
 Test: `tests/test_plan_blocks_run.py` (Include)
+
+### Requirement: Actors are shown by the chat login of their bot
+A post of the playbook that a person reads in the chat and names an actor — the markdown post of the plan (who of each step), the head of the plan's thread, a stop or overdue notice, a reminder, the curator's lines "step … done by …", and the plugin's own posts ("ready now", "still waits for", a ping, the announcement of a started run) — SHALL show each actor as `@<login>` of its bot; an actor with no bot SHALL show as its name followed by "(no bot)"; a person of `playbook.people` and a name the registry cannot be read for SHALL show as written, with no note.
+The shown form SHALL be for display only: the plan, its digest, the agreed text, the agreement card and the journal keep the names as written.
+`aipb` SHALL take the logins from the names of the files of the default connection's `bots/` directory of ai-most and the connection's `OWNER` (login `<owner>-<role>`, a role already starting with `<owner>-` not prefixed twice), reading no token and no other key; the plugin SHALL take the account of exactly the name, else the one bot whose login ends in `-<name>`.
+A real mention SHALL come only from a name that is exactly a role with a bot or exactly a bot's login (plugin: an account of exactly that name, or the single bot whose login ends in `-<name>`); every other name SHALL be shown with its at-signs defused and the note, so a plan's name can mention no one else, and a name that fits two bots SHALL mention neither.
+
+#### Scenario: a role is its bot
+- **WHEN** a step's who is `devops-2` and the owner of the connection is `alice` with a bot of that role
+- **THEN** the markdown post shows `@alice-devops-2` after the step name
+
+#### Scenario: no bot
+- **WHEN** a step's who is `tool-x`, which has no bot
+- **THEN** the post shows `tool-x (no bot)`
+
+#### Scenario: a hostile name
+- **WHEN** a step's who is `devops @mallory`
+- **THEN** the post mentions no `@mallory` (the at-sign has its zero-width space) and the name carries "(no bot)"
+
+#### Scenario: the plugin finds the bot of a role
+- **WHEN** a step's who is `builder`, no account has that name, and exactly one bot is called `zed-builder`
+- **THEN** the "ready now" post names `@zed-builder`; with two such bots it names neither
+
+#### Scenario: the digest is unchanged
+- **WHEN** the plan is posted with the bots shown
+- **THEN** the plan's steps still hold the names as written
+Test: `tests/test_plan_actor_names.py`, `tests/test_plan_handover.py` (the curator line); `mattermost-plugin/server/actors_test.go`
+

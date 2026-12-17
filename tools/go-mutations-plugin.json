@@ -4025,5 +4025,53 @@
   "old": "\t\tif reForHead.MatchString(head) && reWhenAt.MatchString(head) {",
   "new": "\t\tif false && reForHead.MatchString(head) && reWhenAt.MatchString(head) {",
   "why": "when: on a for is accepted by the parser (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "if len(found) == 1 {",
+  "new": "if len(found) >= 1 {",
+  "why": "two bots of the same role: the first is mentioned"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "strings.EqualFold(b.Username[len(b.Username)-len(name)-1:], \"-\"+name)",
+  "new": "strings.EqualFold(b.Username[len(b.Username)-len(name):], name)",
+  "why": "a bot whose login merely ends in the name (superdevops) is the role's bot"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "b != nil && b.DeleteAt == 0 &&",
+  "new": "b != nil &&",
+  "why": "a retired bot is shown as the actor"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "strings.ReplaceAll(n, \"@\", zeroWidthAt)+noBotNote",
+  "new": "n+noBotNote",
+  "why": "a hostile name keeps a live mention"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "if e.shown != nil {",
+  "new": "if false {",
+  "why": "the plugin's clock posts name the actors as written"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\tif login, ok := p.actorLogin(n); ok {\n\t\t\tout = append(out, \"@\"+login)",
+  "new": "\t\tif login, ok := p.actorLogin(n); ok {\n\t\t\tout = append(out, \"@\"+n+login[:0])",
+  "why": "the bot of a role is not named, the role is"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "\t\tactors = p.shownActors(who, \" \")",
+  "new": "\t\tactors = mentions(performerNames(who))",
+  "why": "a ping mentions the names as written"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\tline := fmt.Sprintf(\"step %s — %s\", n, p.shownActors(asString(s[\"who\"]), \" or \"))",
+  "new": "\t\tline := fmt.Sprintf(\"step %s — %s\", n, strings.Join(prefixAt(performerNames(asString(s[\"who\"]))), \" or \"))",
+  "why": "the announcement of a started run names the actors as written"
  }
 ]

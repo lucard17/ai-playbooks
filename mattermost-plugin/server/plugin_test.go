@@ -33,6 +33,8 @@ type fakeServer struct {
 	failPost func(p *model.Post) bool                                      // a post this says true of is refused by the server (nil: none is)
 	admins   map[string]bool                                               // the accounts that hold the system administrator's permission
 	botCalls int                                                           // how many times EnsureBotUser was called
+	deadBots []string                                                      // the logins of retired bot accounts (GetBots with DeleteAt set)
+	bots     []string                                                      // the logins of the bot accounts (GetBots)
 	botErr   error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
 }
 
@@ -84,6 +86,21 @@ func (f fakeAPI) GetBot(id string, _ bool) (*model.Bot, *model.AppError) {
 		return &model.Bot{UserId: id, OwnerId: o}, nil
 	}
 	return nil, model.NewAppError("GetBot", "app.bot.missing", nil, "", http.StatusNotFound)
+}
+
+func (f fakeAPI) GetBots(o *model.BotGetOptions) ([]*model.Bot, *model.AppError) {
+	var all []*model.Bot
+	for _, l := range f.srv.bots {
+		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: "alice"})
+	}
+	for _, l := range f.srv.deadBots {
+		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: "alice", DeleteAt: 1})
+	}
+	from := o.Page * o.PerPage
+	if from >= len(all) {
+		return nil, nil
+	}
+	return all[from:min(len(all), from+o.PerPage)], nil
 }
 
 func (f fakeAPI) GetUser(id string) (*model.User, *model.AppError) {

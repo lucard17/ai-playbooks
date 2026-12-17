@@ -24,6 +24,7 @@ type clockEnv struct {
 	approvers []string            // the logins the run's cards are addressed to
 	set       clockSettings
 	now       int64
+	shown     func(who, sep string) string // how a person reads the performers of a step (actors.go); nil: as written
 }
 
 // clockEnvOf loads what a decision of the run reads; a plan that cannot be read is an error (the clocks of that run wait).
@@ -32,7 +33,7 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix()}
+	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: p.shownActors}
 	for _, s := range plan.Steps {
 		perfs, why := p.performersOf(asString(s["who"]))
 		if why != nil || len(perfs) == 0 {
@@ -350,7 +351,7 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 		if s == nil {
 			continue
 		}
-		line := fmt.Sprintf("step %s — %s", num, strings.Join(prefixAt(performerNames(asString(s["who"]))), " or "))
+		line := fmt.Sprintf("step %s — %s", num, e.actors(asString(s["who"]), " or "))
 		if say := asString(s["say"]); say != "" {
 			line += ": " + say
 		}
@@ -528,7 +529,7 @@ func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 	case person:
 		n = &Notice{Way: "dm", To: e.people[row.Step], Msg: fmt.Sprintf("Step %s «%s» of run %s waits for you.", row.Step, asString(s["what"]), run.ID)}
 	default:
-		m := mentions(performerNames(asString(s["who"])))
+		m := e.actors(asString(s["who"]), " ")
 		n = &Notice{Way: "say", Msg: fmt.Sprintf("%s — run %s still waits for %s to start step %s «%s».", m, run.ID, m, row.Step, asString(s["what"]))}
 	}
 	r.emit(e.stamp(ev, row.Step, strconv.Itoa(row.N), ""))

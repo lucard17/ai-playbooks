@@ -677,12 +677,7 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 		if !ok {
 			continue
 		}
-		who := asString(s["who"])
-		var names []string
-		for _, x := range performerNames(who) {
-			names = append(names, "@"+x)
-		}
-		line := fmt.Sprintf("step %s — %s", n, strings.Join(names, " or "))
+		line := fmt.Sprintf("step %s — %s", n, p.shownActors(asString(s["who"]), " or "))
 		if say := asString(s["say"]); say != "" {
 			line += ": " + say
 		}

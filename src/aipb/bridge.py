@@ -479,3 +479,41 @@ def api(cfg: dict, method: str, route: str, body: Optional[str] = None, timeout:
     if p.returncode == 2 and OLD_AIMOST.match(err):
         return ApiResult("old", err=err)
     return ApiResult("server", p.stdout or "", err)
+
+
+BOT_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+
+
+def bot_logins(cfg: dict) -> Optional[Dict[str, str]]:
+    """{role: chat login of its bot} for the default connection of ai-most, read from its config directory by NAMES only: the
+    files of `bots/<connection>/` name the roles that have a bot, the connection's `OWNER` is the bot prefix, and a bot's login is
+    `<prefix>-<role>` (a role that already starts with `<prefix>-` is not prefixed twice). Nothing else of a connection file is
+    read, and no token file is opened. A bot made `--shared` has no prefix and is not seen here (its role is shown with
+    "(no bot)"); that is the cost of reading names only. None — it cannot be read (no `aimost`, no default connection, no owner,
+    no directory): the caller shows the plain name with no note. Used for DISPLAY only, never for a decision."""
+    if not path(cfg):
+        return None
+    root = os.environ.get("AIMOST_CONFIG_DIR") or os.path.join(
+        os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"), "aimost")
+    try:
+        with open(os.path.join(root, "default"), encoding="utf-8") as f:
+            conn = f.read().strip()
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", conn):
+            return None
+        owner = ""
+        with open(os.path.join(root, "connections", conn + ".env"), encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("OWNER="):
+                    owner = line.split("=", 1)[1].strip()
+                    break
+        roles = sorted(n for n in os.listdir(os.path.join(root, "bots", conn)) if not n.startswith("."))
+    except OSError:
+        return None
+    if not BOT_NAME.match(owner):
+        return None
+    out = {}
+    for r in roles:
+        login = r if r.startswith(owner + "-") else "%s-%s" % (owner, r)
+        if BOT_NAME.match(r) and BOT_NAME.match(login):
+            out[r] = login
+    return out
