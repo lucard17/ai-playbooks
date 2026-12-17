@@ -19,7 +19,7 @@
   aipb playbook set-value <name> NAME=value …     change a value of the case in place (no merge request); the concept's
                                              agreement stands, the approver that stood agrees the values
   aipb playbook relocate <name> (--case <dir> | --concept <f> --values <f>) [--dry-run]   the files moved: re-point the
-                                             registration (only to files that are what the agreement holds; the journal gets a carry-over record when the digest changes)
+                                             registration (only to files that are what the agreement holds; a journal line, the carry-over record, is appended when the digest changes)
   aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
   aipb playbook share <name>                      publish the plan and its files to the Mattermost plugin (through `aimost api`)
                                              and mark the playbook shared; the page link is printed
@@ -1053,6 +1053,12 @@ def main(argv: list) -> int:
 
 def _main(argv: list, cfg: dict) -> int:
     cmd, rest = (argv[0], list(argv[1:])) if argv else ("", [])
+    if cmd in ("adopt", "thread") and rest and rest[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    if cmd in ("adopt", "thread") and rest and not plan_store.valid(rest[0]):  # a name that is no playbook's makes no folder, no traceback
+        print("aipb playbook %s: %r is no playbook name (a-z, 0-9, '-')" % (cmd, rest[0]), file=sys.stderr)
+        return 2
     if cmd == "ls" and not rest:
         return ls()
     if cmd == "new" and rest:

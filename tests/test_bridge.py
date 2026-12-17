@@ -67,6 +67,7 @@ class Known(PlanWorld):
         rc, _, err = self.check()
         self.assertEqual(rc, 1)
         self.assertIn("unknown actor 'builder'", err)
+        self.assertIn("playbook.people", err)
 
     def test_an_inbox_alone_or_the_registry_alone_is_enough_to_exist(self):
         known = self.all_wake()

@@ -41,6 +41,10 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 What an actor gives when it marks a step done: a link, a number, an output; the tool refuses a mark without one.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
+### run
+One carrying out of a playbook, from the person's go to its end; one the plugin made has an id of `run-` and twelve hex digits, no local record, and its steps are marked by that id.
+Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
 ### standing agreement
 The person's one agreement to a concept as "may run without me", inside the bounds its `autorun:` block names; a run created by a listed bot within them is agreed by it, and any edit of the concept or of the files beside it withdraws it.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
