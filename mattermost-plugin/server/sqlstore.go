@@ -464,6 +464,27 @@ func (s *SQLStore) RunsPage(playbook string, offset, limit int) ([]Run, int, err
 	return out, total, rows.Err()
 }
 
+func (s *SQLStore) RunNeighbours(playbook, id string, at int64) (prev, next string, err error) {
+	one := func(query string) (string, error) {
+		var out string
+		switch err := s.db.QueryRow(query, playbook, id, at).Scan(&out); err {
+		case nil:
+			return out, nil
+		case sql.ErrNoRows:
+			return "", nil
+		default:
+			return "", err
+		}
+	}
+	if prev, err = one("SELECT id FROM aipb_run WHERE playbook = $1 AND id <> $2 AND (started_at < $3 OR (started_at = $3 AND id > $2)) ORDER BY started_at DESC, id LIMIT 1"); err != nil {
+		return "", "", err
+	}
+	if next, err = one("SELECT id FROM aipb_run WHERE playbook = $1 AND id <> $2 AND (started_at > $3 OR (started_at = $3 AND id < $2)) ORDER BY started_at, id DESC LIMIT 1"); err != nil {
+		return "", "", err
+	}
+	return prev, next, nil
+}
+
 func (s *SQLStore) RunFolds(playbook string) (map[string]RunFold, error) {
 	rows, err := s.db.Query("SELECT f.run, f.fold_key, f.state, f.waiting, f.awaits FROM aipb_run_fold f JOIN aipb_run r ON r.id = f.run WHERE ($1 = '' OR r.playbook = $1)", playbook)
 	if err != nil {

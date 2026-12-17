@@ -112,6 +112,9 @@ type runReader struct {
 	p      *Plugin
 	plans  map[string]*readPlan
 	agrees map[string][]Agreement
+	stands map[string][]Standing
+	// failed says a read of a plan, an agreement or a standing did not work: what was derived from it is not to be kept
+	failed bool
 }
 
 type readPlan struct {
@@ -123,7 +126,7 @@ type readPlan struct {
 }
 
 func (p *Plugin) newRunReader() *runReader {
-	return &runReader{p: p, plans: map[string]*readPlan{}, agrees: map[string][]Agreement{}}
+	return &runReader{p: p, plans: map[string]*readPlan{}, agrees: map[string][]Agreement{}, stands: map[string][]Standing{}}
 }
 
 func (rr *runReader) plan(name string, n int) *readPlan {
@@ -132,7 +135,11 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 		return rp
 	}
 	rp := &readPlan{}
-	if v, err := rr.p.store.Version(name, n); err == nil {
+	v, err := rr.p.store.Version(name, n)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		rr.failed = true
+	}
+	if err == nil {
 		if plan, _ := ParsePlan(v.Text); plan != nil {
 			rp.steps = plan.Steps
 		}
@@ -149,8 +156,12 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 func (rr *runReader) agreed(name string, n int) string {
 	ags, ok := rr.agrees[name]
 	if !ok {
-		ags, _ = rr.p.store.Agreements(name)
-		rr.agrees[name] = ags
+		var err error
+		if ags, err = rr.p.store.Agreements(name); err != nil {
+			rr.failed = true
+		} else {
+			rr.agrees[name] = ags
+		}
 	}
 	for _, a := range ags {
 		if a.Version == n {
@@ -160,17 +171,34 @@ func (rr *runReader) agreed(name string, n int) string {
 	return ""
 }
 
-func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
+// agreedFor is the digest a run is read against: the server's agreement of its version, or for a run asked for under a standing agreement the
+// version's digest while that agreement stands.
+func (rr *runReader) agreedFor(run Run) string {
 	rp := rr.plan(run.Playbook, run.Version)
 	agreed := rr.agreed(run.Playbook, run.Version)
 	if rp.byStanding && run.Authority == AuthorityPlugin {
 		// the run was asked for under a standing agreement: its marks are of the content it was asked for while that agreement stands; once it is
 		// withdrawn the page reads the run as changed after its agreement (a digest that is not the content's)
 		agreed = "standing-withdrawn"
-		if st, _ := rr.p.store.Standings(run.Playbook); standingCurrent(st, rp.conceptDigest) != nil {
+		st, ok := rr.stands[run.Playbook]
+		if !ok {
+			var err error
+			if st, err = rr.p.store.Standings(run.Playbook); err != nil {
+				rr.failed = true
+			} else {
+				rr.stands[run.Playbook] = st
+			}
+		}
+		if standingCurrent(st, rp.conceptDigest) != nil {
 			agreed = rp.digest
 		}
 	}
+	return agreed
+}
+
+func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
+	rp := rr.plan(run.Playbook, run.Version)
+	agreed := rr.agreedFor(run)
 	steps := rp.steps
 	if run.Values != nil { // a run asked for with values reads the plan its values make
 		if s, _, err := rr.p.runPlan(run); err == nil {
@@ -356,9 +384,11 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 			storeErr(w, err)
 			return
 		}
+		keys := map[string]string{} // what each run was read against: its lines, its phase and the agreement it was read with
 		var stale []Run
 		for _, r := range runs {
-			if f, ok := folds[r.ID]; !ok || f.Key != foldKey(r) {
+			keys[r.ID] = foldKey(r, rr.agreedFor(r))
+			if f, ok := folds[r.ID]; !ok || f.Key != keys[r.ID] {
 				stale = append(stale, r)
 			}
 		}
@@ -370,17 +400,24 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 			fresh := map[string]RunFold{}
 			for i, v := range views {
 				f := foldOf(stale[i], v)
+				f.Key = keys[v.ID]
 				fresh[v.ID], folds[v.ID] = f, f
 			}
-			if err := p.store.SaveRunFolds(fresh); err != nil {
-				storeErr(w, err)
-				return
+			if rr.failed { // a read that did not work gave a state that may be wrong: the list is served, nothing is kept
+				p.logf("ai-playbooks: the runs list read a plan or an agreement that failed; its folds are not kept")
+			} else if err := p.store.SaveRunFolds(fresh); err != nil {
+				p.logf("ai-playbooks: the folds of the runs list could not be kept: %v", err)
 			}
 		}
 		by := pg.startedBy
 		if by != "" && p.API != nil {
-			if u, appErr := p.API.GetUserByUsername(by); appErr == nil && u != nil {
+			u, appErr := p.API.GetUserByUsername(by)
+			switch {
+			case appErr == nil && u != nil:
 				by = u.Id
+			case appErr != nil && appErr.StatusCode != http.StatusNotFound: // not "no such account": the lookup failed, and an empty list would lie
+				fail(w, http.StatusBadGateway, "could not look the account up")
+				return
 			}
 		}
 		rows := selectRuns(runs, folds, pg, by, time.Now().Unix())
@@ -455,29 +492,10 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide)
 	d.MayPing = p.viewerMayPing(userID(r), run, d)
-	d.PrevRun, d.NextRun = p.neighbours(run)
+	if prev, next, err := p.store.RunNeighbours(run.Playbook, run.ID, run.StartedAt); err == nil {
+		d.PrevRun, d.NextRun = prev, next
+	}
 	writeJSON(w, http.StatusOK, d)
-}
-
-// neighbours are the runs of the run's playbook that began just before it and just after it (the store lists newest first).
-func (p *Plugin) neighbours(run Run) (prev, next string) {
-	runs, err := p.store.Runs(run.Playbook, 0)
-	if err != nil {
-		return "", ""
-	}
-	for i, r := range runs {
-		if r.ID != run.ID {
-			continue
-		}
-		if i > 0 {
-			next = runs[i-1].ID
-		}
-		if i+1 < len(runs) {
-			prev = runs[i+1].ID
-		}
-		break
-	}
-	return prev, next
 }
 
 // withQueue puts the place of a run that waits for its lock into its view.

@@ -3,6 +3,7 @@ package main
 import (
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // The list of runs with a filter or a sort by state or time (design.md, Decision 37): each run's fold is kept beside its row, so a list
@@ -16,14 +17,15 @@ type RunFold struct {
 	Awaits  string
 }
 
-// foldKey changes whenever a line is added to the run, its phase moves or its last line changes.
-func foldKey(r Run) string {
-	return strconv.Itoa(r.Events) + "|" + r.Phase + "|" + strconv.FormatInt(r.LastAt, 10)
+// foldKey changes whenever a line is added to the run, its phase moves, its last line changes or the agreement it is read against changes
+// (`agreed` is that digest: an agreement that comes after the marks, or a standing agreement that is withdrawn, moves it).
+func foldKey(r Run, agreed string) string {
+	return strconv.Itoa(r.Events) + "|" + r.Phase + "|" + strconv.FormatInt(r.LastAt, 10) + "|" + agreed
 }
 
 // foldOf is what the list keeps of a derived run.
 func foldOf(r Run, v RunView) RunFold {
-	f := RunFold{Key: foldKey(r), State: v.State}
+	f := RunFold{Key: foldKey(r, ""), State: v.State}
 	switch {
 	case isIn(v.State, PhaseRequested, PhaseQueued, PhaseStood):
 		f.Waiting = true
@@ -31,11 +33,22 @@ func foldOf(r Run, v RunView) RunFold {
 			f.Awaits = "approver"
 		}
 	case v.State == "running" && v.CurrentBy == "" && v.CurrentWho != "":
-		f.Waiting, f.Awaits = true, v.CurrentWho
-	case v.State == "running" && v.CurrentBy != "":
-		f.Awaits = v.CurrentBy
+		f.Waiting, f.Awaits = true, v.CurrentWho // who is awaited is only said of a run that waits; a step that is held awaits nobody
 	}
 	return f
+}
+
+// awaits says the run waits for the one named: a step may name several performers ("alice, bob"), and any one of them is awaited.
+func awaits(f RunFold, who string) bool {
+	if !f.Waiting {
+		return false
+	}
+	for _, n := range strings.Split(f.Awaits, ",") {
+		if strings.TrimSpace(n) == who {
+			return true
+		}
+	}
+	return false
 }
 
 // statusRank orders runs by how much they need a person: what stands, what waits, what goes on, then what ended.
@@ -94,7 +107,7 @@ func selectRuns(runs []Run, folds map[string]RunFold, pg runPaging, by string, n
 				continue
 			}
 		}
-		if (by != "" && r.StartedBy != by) || (pg.awaited != "" && f.Awaits != pg.awaited) || (pg.since > 0 && r.StartedAt < pg.since) || (pg.until > 0 && r.StartedAt > pg.until) {
+		if (by != "" && r.StartedBy != by) || (pg.awaited != "" && !awaits(f, pg.awaited)) || (pg.since > 0 && r.StartedAt < pg.since) || (pg.until > 0 && r.StartedAt > pg.until) {
 			continue
 		}
 		out = append(out, r)
@@ -120,8 +133,8 @@ func selectRuns(runs []Run, folds map[string]RunFold, pg runPaging, by string, n
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if pg.sort == "" { // the default: what stands first, then the newest
-			if (a.Phase == PhaseStood) != (b.Phase == PhaseStood) {
-				return a.Phase == PhaseStood
+			if sa, sb := folds[a.ID].State == PhaseStood, folds[b.ID].State == PhaseStood; sa != sb {
+				return sa
 			}
 			if a.StartedAt != b.StartedAt {
 				return a.StartedAt > b.StartedAt

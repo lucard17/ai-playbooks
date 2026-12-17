@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -182,6 +183,22 @@ func runStoreContract(t *testing.T, s Store) {
 	}
 	if _, err := s.RunEvents("run-9999"); err != ErrNotFound {
 		t.Fatalf("a missing run: %v", err)
+	}
+	// the neighbours of a run are its places in the newest-first list
+	for _, pb := range []string{"pb", "full-pb"} {
+		listed, _ := s.Runs(pb, 0)
+		for i, r := range listed {
+			wantNext, wantPrev := "", ""
+			if i > 0 {
+				wantNext = listed[i-1].ID
+			}
+			if i+1 < len(listed) {
+				wantPrev = listed[i+1].ID
+			}
+			if prev, next, err := s.RunNeighbours(pb, r.ID, r.StartedAt); err != nil || prev != wantPrev || next != wantNext {
+				t.Fatalf("%s %s: %q %q %v, want %q %q", pb, r.ID, prev, next, err, wantPrev, wantNext)
+			}
+		}
 	}
 	// the folds the list keeps: none at first, what is saved comes back for its playbook only, a run that is not there is not kept
 	if got, err := s.RunFolds(""); err != nil || len(got) != 0 {
@@ -1123,7 +1140,7 @@ func TestRunListAwaitedAndTheKeptFold(t *testing.T) {
 	if !f.Waiting || f.Awaits != "builder" {
 		t.Fatalf("%v", f)
 	}
-	if f = foldOf(Run{}, RunView{State: "running", CurrentBy: "sess-1", CurrentWho: "builder"}); f.Waiting || f.Awaits != "sess-1" {
+	if f = foldOf(Run{}, RunView{State: "running", CurrentBy: "sess-1", CurrentWho: "builder"}); f.Waiting || f.Awaits != "" {
 		t.Fatalf("%v", f)
 	}
 	if f = foldOf(Run{}, RunView{State: PhaseRequested}); !f.Waiting || f.Awaits != "approver" {
@@ -1135,7 +1152,7 @@ func TestRunListAwaitedAndTheKeptFold(t *testing.T) {
 	if f = foldOf(Run{}, RunView{State: "done"}); f.Waiting || f.Awaits != "" {
 		t.Fatalf("%v", f)
 	}
-	if foldKey(Run{Events: 3, Phase: "x", LastAt: 9}) == foldKey(Run{Events: 4, Phase: "x", LastAt: 9}) || foldKey(Run{Phase: "a"}) == foldKey(Run{Phase: "b"}) || foldKey(Run{LastAt: 1}) == foldKey(Run{LastAt: 2}) {
+	if foldKey(Run{Events: 3, Phase: "x", LastAt: 9}, "") == foldKey(Run{Events: 4, Phase: "x", LastAt: 9}, "") || foldKey(Run{Phase: "a"}, "") == foldKey(Run{Phase: "b"}, "") || foldKey(Run{LastAt: 1}, "") == foldKey(Run{LastAt: 2}, "") || foldKey(Run{}, "d1") == foldKey(Run{}, "d2") {
 		t.Fatal("the key must change with the lines, the phase and the last line")
 	}
 	// ranks: what stands comes before what waits, before what goes on, before what ended
@@ -1144,5 +1161,151 @@ func TestRunListAwaitedAndTheKeptFold(t *testing.T) {
 		if statusRank(order[i-1]) >= statusRank(order[i]) {
 			t.Fatalf("rank %d: %v", i, order[i])
 		}
+	}
+}
+
+// a store whose reads of the agreements fail while `down` is set
+type flakyStore struct {
+	Store
+	down bool
+}
+
+func (f *flakyStore) Agreements(playbook string) ([]Agreement, error) {
+	if f.down {
+		return nil, errors.New("the database is busy")
+	}
+	return f.Store.Agreements(playbook)
+}
+
+func TestTheKeptFoldNeverKeepsAWrongState(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	sha := e.digest("delivery", 1)
+	all := []map[string]any{ev(0, "start", "1", "sha", sha), ev(1, "done", "1", "sha", sha, "proof", "ok"), ev(2, "start", "2", "sha", sha), ev(3, "done", "2", "sha", sha, "proof", "ok")}
+	e.send("delivery", "run-heal-aa01", "alice", 1, all...) // marked to the end before the version was agreed: it reads as running
+	ids := func(q string) []string {
+		t.Helper()
+		w := e.do("GET", "/api/v1/runs?limit=50&"+q, "bob", nil)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", q, w.Code, w.Body.String())
+		}
+		var rows []map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &rows)
+		out := []string{}
+		for _, r := range rows {
+			out = append(out, r["id"].(string))
+		}
+		return out
+	}
+	if got := ids("status=finished"); len(got) != 0 {
+		t.Fatalf("a run with no agreement is not finished: %v", got)
+	}
+	e.agree("delivery", 1)
+	if got := ids("status=finished"); !reflect.DeepEqual(got, []string{"run-heal-aa01"}) {
+		t.Fatalf("after the agreement the run is finished: %v", got)
+	}
+	if got := ids("status=active"); len(got) != 0 {
+		t.Fatalf("and no longer active: %v", got)
+	}
+	// a read that fails while the list is made keeps nothing: the list is served and the next one folds again
+	e2 := newEnv(t)
+	e2.shareRunPlan("delivery", "alice")
+	e2.agree("delivery", 1)
+	sha2 := e2.digest("delivery", 1)
+	e2.send("delivery", "run-heal-bb02", "alice", 1, ev(0, "start", "1", "sha", sha2), ev(1, "done", "1", "sha", sha2, "proof", "ok"), ev(2, "start", "2", "sha", sha2), ev(3, "done", "2", "sha", sha2, "proof", "ok"))
+	flaky := &flakyStore{Store: e2.p.store, down: true}
+	e2.p.store = flaky
+	if w := e2.do("GET", "/api/v1/runs?status=active", "bob", nil); w.Code != 200 {
+		t.Fatalf("a failed cache must not fail the list: %d", w.Code)
+	}
+	if folds, _ := flaky.Store.RunFolds(""); len(folds) != 0 {
+		t.Fatalf("a fold made from a failed read was kept: %v", folds)
+	}
+	flaky.down = false
+	w := e2.do("GET", "/api/v1/runs?status=finished", "bob", nil)
+	var rows []map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &rows)
+	if len(rows) != 1 {
+		t.Fatalf("the run is finished once the read works: %s", w.Body.String())
+	}
+}
+
+func TestARunNamesItsNeighboursWithoutReadingTheOthers(t *testing.T) {
+	m := NewMemoryStore()
+	for i, id := range []string{"run-nb-aaa1", "run-nb-bbb1", "run-nb-ccc1", "run-nb-ccc0"} {
+		if _, err := m.AddRunEvents("pb", id, 1, "u1", int64(100+i/3), evs(0, 1)); err != nil { // the last two began in the same second
+			t.Fatal(err)
+		}
+	}
+	m.runs["run-nb-ccc1"].StartedAt, m.runs["run-nb-ccc0"].StartedAt = 101, 101
+	// order, newest first: ccc0, ccc1 (same second: the id), then bbb1/aaa1 at 100
+	prev, next, err := m.RunNeighbours("pb", "run-nb-ccc1", 101)
+	if err != nil || prev == "" || next != "run-nb-ccc0" {
+		t.Fatalf("%q %q %v", prev, next, err)
+	}
+	if prev, next, _ = m.RunNeighbours("pb", "run-nb-ccc0", 101); prev != "run-nb-ccc1" || next != "" {
+		t.Fatalf("%q %q", prev, next)
+	}
+	if prev, next, _ = m.RunNeighbours("other", "run-nb-ccc0", 101); prev != "" || next != "" {
+		t.Fatalf("another playbook: %q %q", prev, next)
+	}
+}
+
+func TestAwaitedMatchesOneOfSeveralPerformersOnlyWhileTheRunWaits(t *testing.T) {
+	runs := []Run{{ID: "r1", Playbook: "pb", StartedAt: 1}, {ID: "r2", Playbook: "pb", StartedAt: 2}, {ID: "r3", Playbook: "pb", StartedAt: 3}}
+	folds := map[string]RunFold{
+		"r1": foldOf(runs[0], RunView{State: "running", CurrentWho: "alice, bob"}),
+		"r2": foldOf(runs[1], RunView{State: "running", CurrentWho: "carol", CurrentBy: "sess-1"}), // held: nobody is awaited
+		"r3": foldOf(runs[2], RunView{State: "running", CurrentWho: "bob"}),
+	}
+	ids := func(who string) []string {
+		out := []string{}
+		for _, r := range selectRuns(runs, folds, runPaging{status: "all", awaited: who, sort: "start", order: "asc"}, "", 0) {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+	if got := ids("alice"); !reflect.DeepEqual(got, []string{"r1"}) {
+		t.Fatalf("alice: %v", got)
+	}
+	if got := ids("bob"); !reflect.DeepEqual(got, []string{"r1", "r3"}) {
+		t.Fatalf("bob: %v", got)
+	}
+	if got := ids("sess-1"); len(got) != 0 {
+		t.Fatalf("a held step awaits nobody: %v", got)
+	}
+	if got := ids("ali"); len(got) != 0 {
+		t.Fatalf("a part of a name is not the name: %v", got)
+	}
+}
+
+func TestStartedByIsAskedByLoginAndAnApiErrorIsNotAnEmptyList(t *testing.T) {
+	e := newEnv(t)
+	e.shareRunPlan("delivery", "alice")
+	e.send("delivery", "run-who-aa01", "alice", 1, ev(0, "notified", ""))
+	e.send("delivery", "run-who-bb02", "alice", 1, ev(0, "notified", ""))
+	ms := e.p.store.(*MemoryStore)
+	ms.runs["run-who-aa01"].StartedBy = "id-carol"
+	ms.runs["run-who-bb02"].StartedBy = "id-dave"
+	srv := e.p.API.(fakeAPI).srv
+	srv.users["id-carol"], srv.users["id-dave"] = "carol", "dave"
+	srv.failing = map[string]bool{"erin": true}
+	get := func(q string) (int, []map[string]any) {
+		w := e.do("GET", "/api/v1/runs?"+q, "bob", nil)
+		var rows []map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &rows)
+		return w.Code, rows
+	}
+	if code, rows := get("started_by=carol"); code != 200 || len(rows) != 1 || rows[0]["id"] != "run-who-aa01" {
+		t.Fatalf("by login: %d %v", code, rows)
+	}
+	if code, rows := get("started_by=id-dave"); code != 200 || len(rows) != 1 || rows[0]["id"] != "run-who-bb02" {
+		t.Fatalf("by id: %d %v", code, rows)
+	}
+	if code, rows := get("started_by=nobody"); code != 200 || len(rows) != 0 {
+		t.Fatalf("an unknown login finds nothing: %d %v", code, rows)
+	}
+	if code, _ := get("started_by=erin"); code != 502 {
+		t.Fatalf("a failed lookup is an error, not an empty list: %d", code)
 	}
 }

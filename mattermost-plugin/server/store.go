@@ -163,6 +163,9 @@ type Store interface {
 	RunsPage(playbook string, offset, limit int) ([]Run, int, error)
 	// RunCounts is how many runs each playbook has.
 	RunCounts() (map[string]int, error)
+	// RunNeighbours are the runs of a playbook that began just before (prev) and just after (next) the run `id` that began at `at`, in the order
+	// Runs lists them (newest first, the id settling runs of one second); "" for none. It reads no events.
+	RunNeighbours(playbook, id string, at int64) (prev, next string, err error)
 	// RunFolds is what the list kept of the fold of each run of a playbook (all when the name is empty), keyed by run id; it reads no events.
 	RunFolds(playbook string) (map[string]RunFold, error)
 	// SaveRunFolds keeps the folds the list has just computed.
@@ -511,6 +514,25 @@ func (m *MemoryStore) RunsPage(playbook string, offset, limit int) ([]Run, int, 
 		all = all[:limit]
 	}
 	return all, n, nil
+}
+
+func (m *MemoryStore) RunNeighbours(playbook, id string, at int64) (prev, next string, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	older := func(r *Run) bool { return r.StartedAt < at || (r.StartedAt == at && r.ID > id) }
+	for _, r := range m.runs {
+		if r.Playbook != playbook || r.ID == id {
+			continue
+		}
+		if older(r) {
+			if prev == "" || !older(m.runs[prev]) || r.StartedAt > m.runs[prev].StartedAt || (r.StartedAt == m.runs[prev].StartedAt && r.ID < prev) {
+				prev = r.ID
+			}
+		} else if next == "" || r.StartedAt < m.runs[next].StartedAt || (r.StartedAt == m.runs[next].StartedAt && r.ID > next) {
+			next = r.ID
+		}
+	}
+	return prev, next, nil
 }
 
 func (m *MemoryStore) RunFolds(playbook string) (map[string]RunFold, error) {
