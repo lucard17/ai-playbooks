@@ -311,3 +311,8 @@ On the server the list does not read the events of every run for a state filter:
 The old link `?status=waiting` (it meant what waits for the viewer) reads as `?status=mine`; "every run that waits" is `?status=waits`.
 Tests: `mattermost-plugin/server/runs_test.go` and `mattermost-plugin/webapp-test/main.test.js`; the mutation lists `tools/go-mutations-plugin.json` and `tools/js-mutations-plugin.json`.
 
+
+## D40. The oldest supported Python is 3.9 — 2026-12-17
+The time window of a step reads a zone by name (`plan_format`, `zoneinfo`, Python 3.9+) since the Night header, while `pyproject.toml` still said 3.8: on 3.8 every playbook command failed on import, and nothing ran 3.8 (the `test` workflow was off).
+Decided, the floor is raised to 3.9 rather than the import guarded: 3.8 is past its end of life, the guard would leave a path no test or job runs, and a zone name would still be refused there. Stated in `pyproject.toml`, `README.md`, `CONTRIBUTING.md` and the oldest entry of the `test` workflow matrix.
+Tests: `tests/test_python_floor.py` (no import younger than the declared minimum, every statement of it equal).

@@ -133,6 +133,32 @@ class Workflows(unittest.TestCase):
             self.assertIn(name, t, "%s is in no nightly job" % name)
             self.assertRegex(t, r"%s.*?%s" % (re.escape(name), re.escape(patterns()[name]).replace("\\*", ".*")))
 
+    def test_the_go_list_is_split_and_the_web_list_has_a_job_of_its_own(self):
+        t = self.read(self.nightly)
+        parts = [(int(a), int(b)) for a, b in re.findall(r'"(\d+)/(\d+)"', re.search(r"part: \[[^\]]*\]", t).group(0))]
+        n = len(parts)
+        self.assertGreaterEqual(n, 2)
+        self.assertEqual(parts, [(i, n) for i in range(1, n + 1)], "every part of the split is named once")
+        self.assertIn('mutate_go.py tools/go-mutations-plugin.json --part "' + "$" + '{{ matrix.part }}"', t)
+        go, web = t.split("  plugin-web:")
+        self.assertNotIn("mutate_js.py", go.split("  plugin-go:")[1])
+        self.assertIn("mutate_js.py tools/js-mutations-plugin.json", web)
+
+
+class Parts(unittest.TestCase):
+    def test_the_parts_of_a_list_are_the_list_each_item_once(self):
+        items = list(range(10))
+        for n in (1, 2, 3, 4, 10, 12):
+            got = [x for i in range(1, n + 1) for x in ms.take_part(items, "%d/%d" % (i, n))]
+            self.assertEqual(sorted(got), items, n)
+        self.assertEqual(ms.take_part(items, "2/3"), [1, 4, 7])
+        self.assertEqual(ms.take_part(items, ""), items)
+
+    def test_a_malformed_part_is_refused(self):
+        for bad in ("0/3", "4/3", "1/0", "a/b", "1", "1/3/4", "-1/3"):
+            with self.assertRaises(ValueError, msg=bad):
+                ms.take_part([1, 2, 3], bad)
+
 
 if __name__ == "__main__":
     unittest.main()

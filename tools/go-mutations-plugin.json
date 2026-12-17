@@ -540,12 +540,6 @@
   "why": "a failing lookup reads as an unknown login"
  },
  {
-  "file": "mattermost-plugin/server/agree.go",
-  "old": "\tif !cardNamesPlaybook(card.Message, name, n, asker.Username) {",
-  "new": "\tif false {",
-  "why": "the title of the card is not checked"
- },
- {
   "file": "mattermost-plugin/server/assemble.go",
   "old": "func capped(n, limit int) bool { return limit >= 0 && n > limit }",
   "new": "func capped(n, limit int) bool { return false }",
@@ -4001,6 +3995,12 @@
   "old": "book.shown(asString(s[\"who\"]), \" or \")",
   "new": "strings.Join(prefixAt(performerNames(asString(s[\"who\"]))), \" or \")+book.shown(\"\", \"\")",
   "why": "the announcement of a started run names the actors as written"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\tfor _, t := range terms {\n\t\t\tv := values[t.name]",
+  "new": "\t\tfor _, t := range terms[:1] {\n\t\t\tv := values[t.name]",
+  "why": "only the first term of a when: with and decides (Go)"
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",

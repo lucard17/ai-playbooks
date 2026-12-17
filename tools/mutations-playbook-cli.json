@@ -43,7 +43,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        return False, \"step %s is %s's, not a person's — its actor marks it\" % (s[\"num\"], s[\"who\"])",
+  "old": "        return False, \"step %s is %s's, not a person's — its actor marks it\" % (s[\"num\"], s[\"who\"]), False",
   "new": "        pass",
   "why": "the person's ok marks a session's step"
  },
@@ -128,7 +128,7 @@
  {
   "file": "src/aipb/plan.py",
   "old": "    if s[\"who\"] not in people(cfg):\n        return _fail(\"step %s is %s's, not a person's",
-  "new": "    return plan_format.sha(\"\".join(\"%s\\t%s\\t%s\\n\" % (k, src[k], \"-\") for k in keys(src)))",
+  "new": "    if False:\n        return _fail(\"step %s is %s's, not a person's",
   "why": "anyone's step is asked as the person's"
  },
  {

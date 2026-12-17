@@ -382,5 +382,32 @@
   "includes": {},
   "text": "# Plan: t\nGoal: g\n\n```plan\n\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       b\n  ensure   b exits 0\n  else     stop\n```\n",
   "ok": false
+ },
+ {
+  "name": "when-and-second-term-decides",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-main\n  who:     builder\n  say:     does the work\n  when:    ROLL_MAIN=yes and TIER in (main, both)\n  do       roll main\n  ensure   main exits 0\n  else     stop\n\nstep 0200-report\n  who:     builder\n  say:     does the work\n  ensure   report exits 0\n  else     stop\n```\n",
+  "values": "ROLL_MAIN=yes\nTIER=dt\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\n\nstep 0200-report\n  who:     builder\n  say:     does the work\n  ensure   report exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-and-first-term-decides",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-main\n  who:     builder\n  say:     does the work\n  when:    ROLL_MAIN=yes and TIER in (main, both)\n  do       roll main\n  ensure   main exits 0\n  else     stop\n\nstep 0200-report\n  who:     builder\n  say:     does the work\n  ensure   report exits 0\n  else     stop\n```\n",
+  "values": "ROLL_MAIN=no\nTIER=main\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\n\nstep 0200-report\n  who:     builder\n  say:     does the work\n  ensure   report exits 0\n  else     stop\n```\n",
+  "ok": true
+ },
+ {
+  "name": "when-and-both-terms-hold",
+  "plan": "app",
+  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-main\n  who:     builder\n  say:     does the work\n  when:    ROLL_MAIN=yes and TIER in (main, both)\n  do       roll main\n  ensure   main exits 0\n  else     stop\n\nstep 0200-report\n  who:     builder\n  say:     does the work\n  ensure   report exits 0\n  else     stop\n```\n",
+  "values": "ROLL_MAIN=yes\nTIER=both\n",
+  "includes": {},
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-main\n  who:     builder\n  say:     does the work\n  do       roll main\n  ensure   main exits 0\n  else     stop\n\nstep 0200-report\n  who:     builder\n  say:     does the work\n  ensure   report exits 0\n  else     stop\n```\n",
+  "ok": true
  }
 ]
