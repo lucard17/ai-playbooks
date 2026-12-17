@@ -535,12 +535,6 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "plugin: e.plugin === true, text: str(e.text)})).reverse();",
-  "new": "plugin: e.plugin === true, text: str(e.text)}));",
-  "why": "the timeline is drawn oldest first"
- },
- {
-  "file": "mattermost-plugin/webapp/main.js",
   "old": "if (s < 60) return \"less than a minute\";",
   "new": "if (s <= 60) return \"less than a minute\";",
   "why": "a minute ago is less than a minute"
@@ -994,5 +988,17 @@
   "old": "Math.min(page, MAX_PAGE)",
   "new": "page",
   "why": "a huge page number reaches the server as an offset it refuses"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "function settled(st, path) { return st && st.path === path ? st : {loading: true, path}; }",
+  "new": "function settled(st, path) { return st ? st : {loading: true, path}; }",
+  "why": "another path's answer is shown for the path now asked"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "function settled(st, path) { return st && st.path === path ? st : {loading: true, path}; }",
+  "new": "function settled(st, path) { return st && st.path === path ? st : {loading: true}; }",
+  "why": "the loading state of another path carries no path"
  }
 ]

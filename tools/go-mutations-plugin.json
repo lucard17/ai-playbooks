@@ -540,12 +540,6 @@
   "why": "a failing lookup reads as an unknown login"
  },
  {
-  "file": "mattermost-plugin/server/agree.go",
-  "old": "\tif !cardNamesPlaybook(card.Message, name, n, asker.Username) {",
-  "new": "\tif false {",
-  "why": "the title of the card is not checked"
- },
- {
   "file": "mattermost-plugin/server/assemble.go",
   "old": "func capped(n, limit int) bool { return limit >= 0 && n > limit }",
   "new": "func capped(n, limit int) bool { return false }",
