@@ -688,7 +688,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -717,16 +717,19 @@
         React.useEffect(() => { const f = () => setT(currentTheme()); listeners.add(f); f(); return () => listeners.delete(f); }, []);
         return t;
     }
+    // The state of a fetch belongs to the path it was made for: on the render right after the path changed, the state still held the
+    // answer of the previous path (a waits list read as the page of all runs) and the view broke. Another path's state is "loading".
+    function settled(st, path) { return st && st.path === path ? st : {loading: true, path}; }
     function useGet(path, as) {
-        const [st, setSt] = React.useState({loading: true});
+        const [st, setSt] = React.useState({loading: true, path});
         React.useEffect(() => {
             let live = true;
-            setSt({loading: true});
+            setSt({loading: true, path});
             if (!path) return undefined;
-            api(path, as).then((data) => live && setSt({data}), (error) => live && setSt({error: error.message || "failed"}));
+            api(path, as).then((data) => live && setSt({data, path}), (error) => live && setSt({error: error.message || "failed", path}));
             return () => { live = false; };
         }, [path]);
-        return st;
+        return settled(st, path);
     }
     const accountListeners = new Set();
     const account = makeAccounts((id) => mmStore && mmStore.getState().entities.users.profiles[id],

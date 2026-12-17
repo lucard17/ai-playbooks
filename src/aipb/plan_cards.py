@@ -583,10 +583,22 @@ def who_shown(cfg: dict, who: str, esc=None, note: bool = True) -> str:
     for n in names:
         if logins is None:
             out.append(dull(n))
-        elif n.lstrip("@") in logins.values() and n.lstrip("@"):
-            out.append("@" + n.lstrip("@"))
-        elif n in logins:
-            out.append("@" + logins[n])
+        elif (n.lstrip("@") in logins.values() and n.lstrip("@")) or n in logins:
+            # a candidate is mentioned only when the chat knows it as a bot: the login guessed from the registry may not exist
+            # (a bot of a role can be named without the owner's prefix), and a mention of an unknown login refuses the post
+            cands = [n.lstrip("@")] if n.lstrip("@") in logins.values() else [logins[n], n]
+            found = [bridge.login_exists(cfg, c) for c in cands]
+            hit = next((c for c, f in zip(cands, found) if f), None)
+            if hit:
+                out.append("@" + hit)
+            elif None in found:
+                out.append(dull(n))
+            elif n in people:
+                out.append(dull(n))
+            elif note and n:
+                out.append("%s %s" % (dull(n), tr(cfg, "who.no_bot")))
+            else:
+                out.append(dull(n))
         elif n in people:
             out.append(dull(n))
         elif note and n:
