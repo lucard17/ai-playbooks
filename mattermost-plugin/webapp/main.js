@@ -145,6 +145,9 @@
         callout: {borderLeft: "4px solid var(--accent)", padding: "4px 12px", margin: "8px 0", background: "var(--panel)"},
         input: {border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)", borderRadius: 4, padding: "4px 8px", font: "inherit", fontSize: 13},
         link: {color: "var(--accent)", cursor: "pointer", background: "none", border: 0, padding: 0, font: "inherit", textDecoration: "underline"},
+        tabs: {display: "flex", gap: 4, borderBottom: "1px solid var(--line)", margin: "0 0 12px"},
+        tab: {color: "var(--accent)", padding: "6px 14px", textDecoration: "none", borderBottom: "3px solid transparent"},
+        tabOn: {color: "var(--text)", padding: "6px 14px", textDecoration: "none", fontWeight: 700, borderBottom: "3px solid var(--accent)"},
     };
 
     function Note(h, text, warn) { return h("div", {style: Object.assign({padding: 12}, warn ? S.warn : S.muted)}, text); }
@@ -224,6 +227,15 @@
         try { id = decodeURIComponent(m[1]); } catch (e) { return ""; }
         return RUN_ID.test(id) ? id : "";
     }
+    // Which view a page address is: the front page (the Playbooks tab), the Runs tab, one run, or one playbook (name "" when the address names none).
+    const FRONT = /\/(?:plug\/ai-playbooks|aipb)\/?$/, RUNS_TAB = /\/(?:plug\/ai-playbooks|aipb)\/runs\/?$/;
+    function viewOf(pathname) {
+        const run = runIdOf(pathname);
+        if (run) return {view: "run", id: run, name: ""};
+        if (RUNS_TAB.test(str(pathname))) return {view: "runs", id: "", name: ""};
+        if (FRONT.test(str(pathname))) return {view: "playbooks", id: "", name: ""};
+        return {view: "playbook", id: "", name: nameOf(pathname)};
+    }
     const markOf = (m) => MARKS[str(m)] || "?";
     const stateWord = (s) => STATE_WORDS[str(s)] || "unknown";
     const stateBad = (s) => s === "failed" || s === "stopped" || s === "stood";
@@ -261,8 +273,8 @@
 
     // A link of the page: a real anchor (so it opens in a new tab and shows its address), which a plain click turns into a move inside the page.
     const plainClick = (e) => !!e && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.button === undefined || e.button === 0);
-    function Link(h, href, label, go, style) {
-        return h("a", {href: str(href), style: style || S.link, onClick: (e) => { if (plainClick(e)) { e.preventDefault(); go(); } }}, label);
+    function Link(h, href, label, go, style, current) {
+        return h("a", {href: str(href), style: style || S.link, "aria-current": current ? "page" : undefined, onClick: (e) => { if (plainClick(e)) { e.preventDefault(); go(); } }}, label);
     }
     // The address of a post of the chat (a card, a thread) that Mattermost redirects to its team's permalink; "" when the id is not a post id.
     const POST_ID = /^[a-z0-9]{26}$/;
@@ -514,6 +526,12 @@
             h("button", {key: value, style: Object.assign({}, S.chip, value === current ? S.chipOn : null), "aria-pressed": value === current, onClick: () => pick(value)}, text)));
     }
 
+    // The tabs at the top of every page of the plugin: the catalog and the runs. The chosen one is marked by aria-current, bold type and a line under it, not by colour alone.
+    function TabBar(h, active, o) {
+        const tab = ([key, rel, text]) => Link(h, o.href(rel), text, () => o.nav(rel), key === active ? S.tabOn : S.tab, key === active);
+        return h("nav", {"aria-label": "sections", style: S.tabs}, [["playbooks", "", "Playbooks"], ["runs", "runs", "Runs"]].map((t) => h("span", {key: t[0]}, tab(t))));
+    }
+
     // The runs under a heading: the filter (state, playbook), the page of runs, the pager. `st` is the address as state, `data` what the server answered
     // ({rows, total}); `o.go(changes)` puts a change in the address.
     function RunsPanel(h, st, data, o) {
@@ -748,7 +766,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {plainClick, Link, permalink, valueRows, shortHash, keepData, refreshDue, proofLabel, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, refreshDue, proofLabel, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -822,12 +840,11 @@
             window.addEventListener("popstate", rerender);
             return () => { if (typeof unlisten === "function") unlisten(); window.removeEventListener("popstate", rerender); };
         }, []);
-        const runId = runIdOf(location.pathname);
-        if (runId) return h(RunPage, {key: "run:" + runId, id: runId});
-        const name = nameOf(location.pathname);
-        if (!name && /\/(?:aipb|plug\/ai-playbooks)\/?$/.test(location.pathname)) return h(List, null);  // the front page: the list
-        if (/\/(?:aipb|plug\/ai-playbooks)\/runs\/?$/.test(location.pathname)) return h(List, null);   // the Runs tab
-        return h(PageFor, {key: name || "none", name});
+        const v = viewOf(location.pathname);
+        if (v.view === "run") return h(RunPage, {key: "run:" + v.id, id: v.id});
+        if (v.view === "playbooks") return h(List, null);   // the front page: what waits for you, then the catalog
+        if (v.view === "runs") return h(RunsTab, null);
+        return h(PageFor, {key: v.name || "none", name: v.name});
     }
 
     // A click stays in the view the page was opened in (the centre, /plug/ai-playbooks, or the full page of the product, /aipb).
@@ -853,7 +870,10 @@
     const copyText = (t) => { try { navigator.clipboard.writeText(t); } catch (e) { /* no clipboard */ } };
     const nowSec = () => Math.floor(Date.now() / 1000);
 
-    // The runs under a heading: all of them (the front page) or those of one playbook; the filter and the page are in the address.
+    // Every view of the plugin has the same bar of tabs on top; `active` is the tab it belongs to.
+    const frame = (theme, active, children, extra) => h("div", {style: Object.assign({}, S.page, theme.vars)}, TabBar(h, active, {href: hrefOf, nav: go}), extra || null, children);
+
+    // The runs under a heading: all of them (the Runs tab) or those of one playbook; the filter and the page are in the address.
     function RunsSection({base, fixedPlaybook, playbooks, heading}) {
         const st = scopeState(listState(location.search), fixedPlaybook);
         const path = runsPath(base, st, PAGE_SIZE);
@@ -897,7 +917,7 @@
             postApi(`/runs/${encodeURIComponent(id)}/ping`, {step})
                 .then((r) => { setPing({result: str(r.delivered)}); setAgain((n) => n + 1); }, (e) => setPing({error: e.message}));
         };
-        const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, ClocksView(h, clocks.data), children);
+        const box = (children) => frame(theme, "runs", children, ClocksView(h, clocks.data));
         if (st.loading) return box(Note(h, "loading…"));
         if (st.error) return box([RunCrumbs(h, {playbook: "", short: shortId(id)}, {href: hrefOf, nav: go}), Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true)]);
         return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText, href: hrefOf, nav: go, root: root(), refreshedAt, onRefresh: () => setAgain((n) => n + 1)}), ClocksLine(h, clocks.data, nowSec())]);
@@ -934,7 +954,7 @@
         const cmp = from || (n > 1 ? n - 1 : 0);
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
-        const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
+        const box = (children) => frame(theme, "playbooks", children);
         if (!name) return box(Note(h, "This address names no playbook. Open one from the list on the Playbooks page.", true));
         if (vs.loading) return box(Note(h, "loading…"));
         if (vs.error) return box(Note(h, vs.error === "not found" ? "No playbook named " + name + " has been shared." : "Could not load: " + vs.error, true));
@@ -967,6 +987,7 @@
         ]);
     }
 
+    // The Playbooks tab: the counts, what waits for the viewer, the source of the playbooks, the catalog.
     function List() {
         const theme = useTheme();
         useAccounts();
@@ -979,14 +1000,21 @@
         const count = (r) => (r.data ? r.data.total : "…");
         const nWaits = Array.isArray(waits.data) ? waits.data.length : "…";
         const head = (text, n) => h("h3", {style: {margin: "24px 0 8px"}}, text, h("span", {style: S.muted}, ` · ${n}`));
-        return h("div", {style: Object.assign({}, S.page, theme.vars)},
-            h("div", {style: S.bar, "aria-label": "overview"}, [[nWaits + " waiting for you", nWaits !== 0 && nWaits !== "…" ? "wait" : "neutral"], [count(active) + " active runs", "info"], [count(finished) + " finished", "ok"],
+        return frame(theme, "playbooks", [
+            h("div", {key: "ov", style: S.bar, "aria-label": "overview"}, [[nWaits + " waiting for you", nWaits !== 0 && nWaits !== "…" ? "wait" : "neutral"], [count(active) + " active runs", "info"], [count(finished) + " finished", "ok"],
                 [(st.data ? list.length : "…") + " playbooks", "neutral"]].map(([t, tone]) => h("span", {key: t, style: S.badge(tone)}, t))),
-            head("Waits for you", nWaits), h(WaitsSection, {waits}),
-            h(RunsSection, {base: "/runs", fixedPlaybook: "", playbooks: list.map((p) => str(p.name)).sort(), heading: "Runs"}),
+            head("Waits for you", nWaits), h(WaitsSection, {key: "w", waits}),
             head("Playbooks", st.data ? list.length : "…"), SourceView(h, source.data, {onReimport: reimport}),
             reimported ? Note(h, reimported, true) : null,
-            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : PlaybooksPanel(h, list, ls, {account, now: nowSec(), openPlaybook, go: navigate}));
+            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : PlaybooksPanel(h, list, ls, {account, now: nowSec(), openPlaybook, go: navigate})]);
+    }
+
+    // The Runs tab: every run, with its filters and its page in the address.
+    function RunsTab() {
+        const theme = useTheme();
+        useAccounts();
+        const pbs = useGet("/playbooks");
+        return frame(theme, "runs", h(RunsSection, {base: "/runs", fixedPlaybook: "", playbooks: (pbs.data || []).map((p) => str(p.name)).sort(), heading: "Runs"}));
     }
 
     // a glyph that exists in the compass-icons font of Mattermost 12.1.0 (clipboard-text-outline does not)

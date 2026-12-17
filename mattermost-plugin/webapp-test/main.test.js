@@ -229,7 +229,8 @@ test("the source gives no server text to href, src, style or an HTML sink", () =
     const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../webapp/main.js"), "utf8");
     const code = src.replace(/^\s*\/\/.*$/gm, "");
     // an address goes into an anchor in two places only: Link (made of a page path the plugin builds) and the chat links (permalink of a 26-character id)
-    assert.deepStrictEqual(code.match(/\bhref\s*:(?!\s*hrefOf\b).*/g), ["href: str(href), style: style || S.link, onClick: (e) => { if (plainClick(e)) { e.preventDefault(); go(); } }}, label);"]);
+    const hrefs = code.match(/\bhref\s*:(?!\s*hrefOf\b).*/g);
+    assert.ok(hrefs && hrefs.length === 1 && hrefs[0].startsWith("href: str(href), style: "), String(hrefs));
     for (const sink of [/\bsrc\s*:/, /setAttribute/, /outerHTML/, /insertAdjacentHTML/, /\.innerText\s*=/, /\.src\s*=/, /\.href\s*=/]) {
         assert.ok(!sink.test(code), "forbidden: " + sink);
     }
@@ -448,7 +449,7 @@ test("a run page puts every server text in as a child and builds no markup and n
         lib.RunsView(h, [evil], {withPlaybook: true, open() {}, openPlaybook() {}})]) {
         const names = propNames(view);
         assert.ok(!names.includes("dangerouslySetInnerHTML"));
-        assert.ok(names.every((n) => ["style", "key", "onClick", "title", "aria-hidden", "aria-label", "href", "target", "rel", "scope"].includes(n)), names.join());
+        assert.ok(names.every((n) => ["style", "key", "onClick", "title", "aria-hidden", "aria-label", "aria-current", "href", "target", "rel", "scope"].includes(n)), names.join());
         assert.ok(texts(view).some((t) => t.includes(PAYLOAD)));   // shown as text
     }
 });
@@ -682,7 +683,7 @@ test("the page of a run draws the one new button, Ping, only for who may press i
     assert.ok(texts(refused).join("|").includes("wait 9 minutes"));
     // the server's words are children
     const evil = lib.RunPageView(h, base, o({ping: {error: PAYLOAD}}));
-    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "disabled", "title", "aria-hidden", "aria-label", "href", "target", "rel", "scope"].includes(n)), propNames(evil).join());
+    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "disabled", "title", "aria-hidden", "aria-label", "aria-current", "href", "target", "rel", "scope"].includes(n)), propNames(evil).join());
     assert.ok(texts(evil).some((t) => t.includes(PAYLOAD)));
     // a plugin run's page says what its one button does
     assert.ok(texts(view).join("|").includes("Ping only asks"));
@@ -1265,4 +1266,41 @@ test("the error page of a run still has its way around", () => {
     const view = lib.RunCrumbs(h, {playbook: "", short: "abc"}, {href: (r) => "/x/" + r, nav() {}});
     assert.deepStrictEqual(anchors(view).map((n) => texts(n).join("")), ["Playbooks", "Runs"]);
     assert.ok(texts(view).join("").includes("run abc"));
+});
+
+test("the address names its view: the front page, the Runs tab, one run or one playbook", () => {
+    for (const base of ["/plug/ai-playbooks", "/aipb", "/team/plug/ai-playbooks"]) {
+        assert.deepStrictEqual(lib.viewOf(base), {view: "playbooks", id: "", name: ""}, base);
+        assert.deepStrictEqual(lib.viewOf(base + "/"), {view: "playbooks", id: "", name: ""}, base);
+        assert.strictEqual(lib.viewOf(base + "/runs").view, "runs");
+        assert.strictEqual(lib.viewOf(base + "/runs/").view, "runs");
+        assert.deepStrictEqual(lib.viewOf(base + "/delivery"), {view: "playbook", id: "", name: "delivery"});
+        assert.deepStrictEqual(lib.viewOf(base + "/run/run-abcdef12"), {view: "run", id: "run-abcdef12", name: ""});
+    }
+    assert.deepStrictEqual(lib.viewOf("/aipb/Bad_Name"), {view: "playbook", id: "", name: ""});
+    assert.strictEqual(lib.viewOf("/aipb/runs/extra").view, "playbook");
+});
+
+test("the tab bar is on every page, marks the chosen tab by more than colour, and its tabs are links", () => {
+    const moved = [];
+    const o = {href: (rel) => "/aipb/" + rel, nav: (rel) => moved.push(rel)};
+    for (const [active, other] of [["playbooks", "Runs"], ["runs", "Playbooks"]]) {
+        const bar = lib.TabBar(h, active, o);
+        assert.strictEqual(bar.type, "nav");
+        const tabs = anchors(bar);
+        assert.deepStrictEqual(tabs.map((n) => texts(n).join("")), ["Playbooks", "Runs"]);
+        const on = tabs.filter((n) => n.props["aria-current"] === "page");
+        assert.strictEqual(on.length, 1);
+        assert.strictEqual(texts(on[0]).join("").toLowerCase(), active);
+        assert.strictEqual(on[0].props.style, lib.S.tabOn);
+        const off = tabs.find((n) => texts(n).join("") === other);
+        assert.strictEqual(off.props.style, lib.S.tab);
+        assert.strictEqual(off.props["aria-current"], undefined);
+    }
+    const tabs = anchors(lib.TabBar(h, "playbooks", o));
+    assert.deepStrictEqual(tabs.map((n) => n.props.href), ["/aipb/", "/aipb/runs"]);
+    tabs.forEach((n) => n.props.onClick({button: 0, preventDefault() {}}));
+    assert.deepStrictEqual(moved, ["", "runs"]);
+    assert.strictEqual(lib.S.tabOn.fontWeight, 700);
+    assert.ok(lib.S.tabOn.borderBottom.includes("3px solid var(--accent)"));
 });
