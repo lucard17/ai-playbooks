@@ -64,9 +64,21 @@ func (p *Plugin) confirmed(pid, login string) *markRefusal {
 	return nil
 }
 
+// fromGit says a name belongs to the plugin's own bot, as a playbook read from git does: no person stands behind it, so no owner's bot can be told
+// from another bot. For such a name the check of the owner's bot is not what refuses an act: a person of the `Approvers:` line pressing the card is.
+func (p *Plugin) fromGit(owner string) bool {
+	bot, _ := p.botUserID()
+	return bot != "" && owner == bot
+}
+
+// maySend says a bot may carry the act on a name: the bots of the owner, and for a name from git any bot (the press of an approver is the proof).
+func (p *Plugin) maySend(uid, owner string) bool {
+	return p.botOwner(uid) != "" && (p.fromGit(owner) || p.mayPublish(uid, owner))
+}
+
 // ownerLogin is the login of the person a name belongs to ("" when it belongs to the plugin's own bot, which has no person).
 func (p *Plugin) ownerLogin(owner string) string {
-	if bot, _ := p.botUserID(); bot != "" && owner == bot {
+	if p.fromGit(owner) {
 		return ""
 	}
 	if u, appErr := p.API.GetUser(p.principal(owner)); appErr == nil && u != nil && !u.IsBot {
@@ -102,7 +114,7 @@ func (p *Plugin) archive(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not found")
 		return
 	}
-	if !p.mayPublish(uid, owner) {
+	if !p.maySend(uid, owner) {
 		fail(w, http.StatusForbidden, notYours(name))
 		return
 	}
@@ -132,8 +144,10 @@ func (p *Plugin) archive(w http.ResponseWriter, r *http.Request) {
 	}
 	var press edgePress
 	pid, login, _, why := p.checkEdgeRecord(edgeCheck{record: req.Record, line: archiveLine(name, req.State, digest), answer: "yes", owner: owner,
-		titled:    func(rest string) bool { return archiveTitled(rest, name, req.State) },
-		titleHint: fmt.Sprintf("%q", "🛡 **Confirm: "+archiveDo(name, req.State)+"**"), eligible: eligible, denied: "the archiving", got: &press})
+		titled:      func(rest string) bool { return archiveTitled(rest, name, req.State) },
+		titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+archiveDo(name, req.State)+"**"),
+		requesterOK: func(id string) bool { return p.maySend(id, owner) },
+		eligible:    eligible, denied: "the archiving", got: &press})
 	if why == nil && !eligible(pid, login) {
 		why = refuseMark(http.StatusForbidden, "record", "", "%s is not among the approvers of %s, nor is the person it belongs to", login, name)
 	}
@@ -218,13 +232,13 @@ func runOver(phase string) bool {
 
 var errCancelOver = errors.New("the run is over already")
 
-// mayOrderCancel: the bot that sends a cancel is one of the playbook's owner, or the bot that asked for the run.
+// mayOrderCancel: the bot that sends a cancel is one of the playbook's owner, or the bot that asked for the run; for a playbook from git any bot.
 func (p *Plugin) mayOrderCancel(uid string, run Run, owner string) bool {
+	if p.maySend(uid, owner) {
+		return true
+	}
 	if p.botOwner(uid) == "" {
 		return false
-	}
-	if p.mayPublish(uid, owner) {
-		return true
 	}
 	u, appErr := p.API.GetUser(uid)
 	return appErr == nil && u != nil && run.RequestedBy != "" && strings.EqualFold(u.Username, run.RequestedBy)
@@ -280,8 +294,10 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	approvers := p.approvers(v, owner)
-	eligible := func(id, l string) bool {
-		return approvers[strings.ToLower(l)] || (run.Trigger == "button" && run.RequestedBy != "" && strings.EqualFold(l, run.RequestedBy))
+	person := p.ownerLogin(owner)
+	eligible := func(id, l string) bool { // an approver, the person the name belongs to (as she may archive it), the person who started the run
+		return approvers[strings.ToLower(l)] || (person != "" && strings.EqualFold(l, person)) ||
+			(run.Trigger == "button" && run.RequestedBy != "" && strings.EqualFold(l, run.RequestedBy))
 	}
 	pid, login, _, why := p.checkEdgeRecord(edgeCheck{record: req.Record, line: cancelLine(run.ID, req.Why), answer: "yes", owner: owner,
 		titled:      func(rest string) bool { return cancelTitled(rest, run.ID) },
@@ -289,7 +305,7 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 		requesterOK: func(rid string) bool { return p.mayOrderCancel(rid, run, owner) },
 		eligible:    eligible, denied: "the cancelling"})
 	if why == nil && !eligible(pid, login) {
-		why = refuseMark(http.StatusForbidden, "record", "", "%s is neither among the approvers of %s nor the person who asked for this run", login, run.Playbook)
+		why = refuseMark(http.StatusForbidden, "record", "", "%s is neither among the approvers of %s, nor the person it belongs to, nor the person who asked for this run", login, run.Playbook)
 	}
 	if why == nil {
 		why = p.confirmed(pid, login)

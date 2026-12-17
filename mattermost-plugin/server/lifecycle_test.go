@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -690,5 +691,87 @@ func TestLifecycleABadNameOrRunIdIsRefusedBeforeAnythingIsRead(t *testing.T) {
 	}
 	if w := e.do("POST", "/api/v1/runs/BAD/cancel", "bot-alice", map[string]any{"record": "x", "why": "r"}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "bad run id") {
 		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// ── a playbook from git, and the owner of a name (Decision 42) ──────────────────────────────────────────────────
+
+// gitPlaybook imports the playbook `backend` the way the source does: its owner is the plugin's own bot, which no person stands behind.
+func (e *trigEnv) gitPlaybook() {
+	e.t.Helper()
+	if _, err := e.p.botUserID(); err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.p.store.ImportCommit(oneItemCommit(sh(1), "roll the release")); err != nil {
+		e.t.Fatal(err)
+	}
+	e.name = "backend"
+}
+
+// A playbook read from git has the plugin's own bot as its owner and no person: the check of the owner's bot is not the thing that refuses it. An
+// approver's press is enough, whichever bot carries the record, and no one else's.
+func TestArchiveAPlaybookFromGitNeedsAnApproversPressAndNoOwnersBot(t *testing.T) {
+	e := newTrigEnv(t)
+	e.gitPlaybook()
+	d := e.latestDigest()
+	if w := e.archiveCard("mallory", "on", d, "yes", "bot-alice"); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "not among the approvers") {
+		t.Fatalf("a person outside the approvers: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.archiveCard("alice", "on", d, "yes", "alice"); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "only from a bot") {
+		t.Fatalf("a person carrying the record: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.archiveCard("carol", "on", d, "yes", "bot-bob"); w.Code != http.StatusOK || decode(t, w)["by"] != "carol" {
+		t.Fatalf("an approver's press carried by a bot of someone else: %d %s", w.Code, w.Body.String())
+	}
+	if got := e.listed(""); got["backend"] {
+		t.Fatalf("it is hidden: %v", got)
+	}
+	if w := e.archiveCard("alice", "off", d, "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("back: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// A run of a playbook from git, even one a person started with the Start button, is cancelled on the press of an approver or of the person who asked for it.
+func TestCancelARunOfAPlaybookFromGitIsPressedByAnApproverOrTheRequester(t *testing.T) {
+	e := newTrigEnv(t)
+	e.gitPlaybook()
+	mk := func(id, trigger, by string) {
+		run := Run{ID: id, Playbook: "backend", Version: 1, StartedAt: 100, StartedBy: by, Phase: PhaseRequested, Trigger: trigger, RequestedBy: by,
+			Digest: e.latestDigest(), Thread: "post1", Channel: "chan-runs", Authority: AuthorityPlugin}
+		if err := e.p.store.CreateRequest(run, stamp("run-requested", by, trigger, "", "", by), RequestLimit{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.srv.users["dave"] = "dave"
+	mk("run-gitstart1", "button", "mallory")
+	mk("run-gitstart2", "button", "mallory")
+	mk("run-gitstart3", "button", "mallory")
+	if w := e.cancel("run-gitstart1", "mallory", "yes", "mine", "mine", "bot-bob"); w.Code != http.StatusOK {
+		t.Fatalf("the person who pressed Start: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.cancel("run-gitstart2", "carol", "yes", "stuck", "stuck", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("an approver: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.cancel("run-gitstart3", "dave", "yes", "x", "x", "bot-alice"); w.Code == http.StatusOK || e.run("run-gitstart3").Phase != PhaseRequested {
+		t.Fatalf("someone else: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.cancel("run-gitstart3", "mallory", "yes", "x", "x", "alice"); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "only from a bot") {
+		t.Fatalf("a person carrying the record: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// The person the name belongs to may press the cancel of its runs too, as she may press its archive, when the Approvers line names others.
+func TestCancelThePersonTheNameBelongsToMayPressItsCardWhenOthersAreTheApprovers(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConceptText(strings.Replace(fmt.Sprintf(rollConcept, "", ""), "Approvers: alice, carol", "Approvers: carol", 1), "HOST=host-a\nTAG=v1\n")
+	if w := e.giveStanding("carol"); w.Code != http.StatusCreated {
+		t.Fatalf("standing: %d %s", w.Code, w.Body.String())
+	}
+	id := e.requested("bot-alice", okValues)
+	if w := e.cancel(id, "mallory", "yes", "r", "r", "bot-alice"); w.Code != http.StatusForbidden {
+		t.Fatalf("a stranger: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.cancel(id, "alice", "yes", "stuck", "stuck", "bot-alice"); w.Code != http.StatusOK || decode(t, w)["by"] != "alice" {
+		t.Fatalf("the owner: %d %s", w.Code, w.Body.String())
 	}
 }
