@@ -6,20 +6,49 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/mattermost/mattermost/server/public/model"
 )
 
 // The end of a playbook and of a run (design.md, Decision 42): archiving and cancelling are a person's press on an edge card, checked on the
 // server; the page decides nothing. The cards are drawn the way the edge draws them (agree_test.go, trigger_test.go).
 
-// archiveCard draws the card that archives (state "on") or brings back (state "off") the playbook and presses it as `user`; the digest is the one
-// the card names, `sender` is the account that carries the record.
-func (e *trigEnv) archiveCard(user, state, digest, answer, sender string) *httptest.ResponseRecorder {
+// advance moves the clock of the plugin: the press records carry their time, and a press is valid only for the state of the playbook it was made in.
+func (e *trigEnv) advance(d time.Duration) {
+	cur := e.p.now().Add(d)
+	e.p.clock = func() time.Time { return cur }
+}
+
+// archiveCardPost draws the card that archives (state "on") or brings back (state "off") the playbook, as the edge draws it.
+func (e *trigEnv) archiveCardPost(state, digest string) (*model.Post, string) {
 	e.t.Helper()
 	line := archiveLine(e.name, state, digest)
 	text := e.headed("bot-alice", nil, "🛡 **Confirm: "+archiveDo(e.name, state)+"**\nRead the playbook: /plug/ai-playbooks/"+e.name+"\n\n**Commands:**\n```\n"+line+"\n```")
-	rec := e.press(e.card(cardOpts{text: text, block: line}), pressOpts{user: user, answer: answer, block: []any{line}})
-	return e.do("POST", "/api/v1/playbooks/"+e.name+"/archive", sender, map[string]any{"record": rec.Id, "state": state})
+	return e.card(cardOpts{text: text, block: line}), line
+}
+
+// pressArchive presses a card as `user` one second after the clock stands now, and returns the id of the press record.
+func (e *trigEnv) pressArchive(card *model.Post, line, user, answer string) string {
+	e.t.Helper()
+	e.advance(time.Second)
+	return e.press(card, pressOpts{user: user, answer: answer, block: []any{line}, at: e.p.now().UnixMilli()}).Id
+}
+
+// sendArchive hands a record to the plugin as `sender`, one second after the clock stands now.
+func (e *trigEnv) sendArchive(state, record, sender string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	e.advance(time.Second)
+	return e.do("POST", "/api/v1/playbooks/"+e.name+"/archive", sender, map[string]any{"record": record, "state": state})
+}
+
+// archiveCard draws a card, presses it as `user` and sends its record as `sender`; the digest is the one the card names.
+func (e *trigEnv) archiveCard(user, state, digest, answer, sender string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	card, line := e.archiveCardPost(state, digest)
+	return e.sendArchive(state, e.pressArchive(card, line, user, answer), sender)
 }
 
 func (e *trigEnv) latestDigest() string {
@@ -177,6 +206,46 @@ func TestArchiveTheStaleCardNamesTheReasonAndAPressIsOneAct(t *testing.T) {
 	}
 	if got := e.listed(""); got["roll"] || len(got) != 2 {
 		t.Fatalf("it stays in the list, not archived: %v", got)
+	}
+}
+
+// A press is valid only for the state of the playbook it was made in (Decision 42): a card gives one act, and a press older than the last change of the
+// state gives none. alice archives, carol brings it back, and the old press of a second approver on the same card, or on an older card, archives nothing.
+func TestArchiveAPressOlderThanTheLastChangeOfTheStateGivesNoAct(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	d := e.latestDigest()
+	card, line := e.archiveCardPost("on", d)
+	r1 := e.pressArchive(card, line, "alice", "yes")
+	r2 := e.pressArchive(card, line, "carol", "yes") // a second yes on the same card
+	oldCard, oldLine := e.archiveCardPost("on", d)
+	r3 := e.pressArchive(oldCard, oldLine, "carol", "yes") // an older card, never sent
+	if w := e.sendArchive("on", r1, "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("alice archives: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.archiveCard("carol", "off", d, "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("carol brings it back: %d %s", w.Code, w.Body.String())
+	}
+	for name, rec := range map[string]string{"the other press of the card": r2, "a press on an older card": r3} {
+		w := e.sendArchive("on", rec, "bot-alice")
+		if w.Code != http.StatusConflict {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	if got := e.listed(""); got["roll"] || len(got) != 2 {
+		t.Fatalf("it stays in the list, not archived: %v", got)
+	}
+	v := decode(t, e.do("GET", "/api/v1/playbooks/roll/archive", "bob", nil))
+	if v["archived"] != false || v["archived_by"] != nil {
+		t.Fatalf("not archived, and it does not say who archived it: %v", v)
+	}
+	meta, _ := e.p.store.PlaybookMeta("roll")
+	if meta.ArchiveChangedAt == 0 || meta.ArchivedAt != 0 {
+		t.Fatalf("the time of the return is kept: %+v", meta)
+	}
+	// a new card pressed after the return archives
+	if w := e.archiveCard("alice", "on", d, "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("a fresh press: %d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -454,46 +523,109 @@ func TestCancelNoReminderFollowsACancelledRun(t *testing.T) {
 }
 
 // archiveContract is the contract of the archive mark, the same for the memory store and the SQL one: it is kept apart from the versions, an
-// import does not rewrite it, a press gives one act, and a name nobody published cannot be archived.
+// import does not rewrite it, a press gives one act and so does its card, a press older than the last change of the state is refused, a change
+// is one atomic step, and a name nobody published cannot be archived. Times are in milliseconds, as the edge writes them.
 func archiveContract(t *testing.T, s Store) {
 	t.Helper()
 	v := Version{Playbook: "pb", Text: "t", TextSHA: "x", Structure: "{}", SharedBy: "u", SharedAt: 5}
 	if _, _, err := s.AddVersion(v, anyone); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := s.PlaybookMeta("pb"); err != nil || m.ArchivedAt != 0 || m.ArchivedBy != "" {
+	if m, err := s.PlaybookMeta("pb"); err != nil || m.ArchivedAt != 0 || m.ArchivedBy != "" || m.ArchiveChangedAt != 0 {
 		t.Fatalf("not archived at first: %+v %v", m, err)
 	}
-	if err := s.SetArchived("nobody", 10, "alice", "rec-0"); !errors.Is(err, ErrNotFound) {
+	act := func(on bool, at, pressAt int64, by, rec, card string) error {
+		return s.SetArchived(ArchiveAct{Playbook: "pb", On: on, At: at, By: by, Record: rec, Card: card, PressAt: pressAt})
+	}
+	if err := s.SetArchived(ArchiveAct{Playbook: "nobody", On: true, At: 10000, By: "alice", Record: "rec-0", Card: "card-0", PressAt: 9000}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a name nobody published: %v", err)
 	}
-	if err := s.SetArchived("pb", 10, "alice", "rec-1"); err != nil {
+	if err := act(true, 10000, 9000, "alice", "rec-1", "card-1"); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := s.PlaybookMeta("pb"); m.ArchivedAt != 10 || m.ArchivedBy != "alice" {
+	if m, _ := s.PlaybookMeta("pb"); m.ArchivedAt != 10 || m.ArchivedBy != "alice" || m.ArchiveChangedAt != 10000 {
 		t.Fatalf("archived: %+v", m)
 	}
-	if ms, _ := s.PlaybookMetas(); ms["pb"].ArchivedAt != 10 {
+	if ms, _ := s.PlaybookMetas(); ms["pb"].ArchivedAt != 10 || ms["pb"].ArchiveChangedAt != 10000 {
 		t.Fatalf("the list of metas says it too: %+v", ms["pb"])
 	}
-	if err := s.SetArchived("pb", 0, "alice", "rec-1"); !errors.Is(err, ErrRecordUsed) {
+	if err := act(false, 11000, 10500, "alice", "rec-1", "card-9"); !errors.Is(err, ErrRecordUsed) {
 		t.Fatalf("one press, one act: %v", err)
 	}
-	if m, _ := s.PlaybookMeta("pb"); m.ArchivedAt != 10 {
+	if err := act(false, 11000, 10500, "alice", "rec-2", "card-1"); !errors.Is(err, ErrRecordUsed) {
+		t.Fatalf("another press of the same card is not another act: %v", err)
+	}
+	if err := act(true, 11000, 10500, "bob", "rec-3", "card-3"); !errors.Is(err, ErrArchiveState) {
+		t.Fatalf("archived already: %v", err)
+	}
+	if err := act(false, 11000, 9500, "carol", "rec-4", "card-4"); !errors.Is(err, ErrArchiveStale) {
+		t.Fatalf("a press older than the last change: %v", err)
+	}
+	if err := act(false, 11000, 10000, "carol", "rec-5", "card-5"); !errors.Is(err, ErrArchiveStale) {
+		t.Fatalf("a press at the moment of the last change is not after it: %v", err)
+	}
+	if m, _ := s.PlaybookMeta("pb"); m.ArchivedAt != 10 || m.ArchivedBy != "alice" || m.ArchiveChangedAt != 10000 {
 		t.Fatalf("a refused act changes nothing: %+v", m)
 	}
 	v.Text = "t2"
 	if n, _, err := s.AddVersion(v, anyone); err != nil || n != 2 {
 		t.Fatalf("a new version of an archived playbook is kept: %d %v", n, err)
 	}
-	if err := s.SetArchived("pb", 0, "carol", "rec-2"); err != nil {
+	if err := act(false, 12000, 11000, "carol", "rec-3", "card-6"); err != nil { // rec-3 was refused before: a refused act burns nothing
 		t.Fatal(err)
 	}
-	if m, _ := s.PlaybookMeta("pb"); m.ArchivedAt != 0 {
-		t.Fatalf("brought back: %+v", m)
+	if m, _ := s.PlaybookMeta("pb"); m.ArchivedAt != 0 || m.ArchivedBy != "" || m.ArchiveChangedAt != 12000 {
+		t.Fatalf("brought back: the time of the return is kept, the name of who archived is not: %+v", m)
+	}
+	if err := act(true, 13000, 11500, "bob", "rec-7", "card-7"); !errors.Is(err, ErrArchiveStale) {
+		t.Fatalf("a press made before the return cannot archive again: %v", err)
+	}
+	if err := act(true, 13000, 12500, "bob", "rec-8", "card-8"); err != nil {
+		t.Fatal(err)
 	}
 	if vs, _ := s.Versions("pb"); len(vs) != 2 {
 		t.Fatalf("the history stays: %d", len(vs))
+	}
+	// two presses at once on two cards: one change, the other is told the state is as it asks already
+	if err := act(false, 14000, 13500, "alice", "rec-9", "card-9"); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	res := make([]error, 4)
+	for i := range res {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			res[i] = act(true, 15000, 14500, "u"+itoa(i), "rec-c"+itoa(i), "card-c"+itoa(i))
+		}(i)
+	}
+	wg.Wait()
+	ok, already := 0, 0
+	for _, err := range res {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrArchiveState):
+			already++
+		default:
+			t.Fatalf("a concurrent press: %v", err)
+		}
+	}
+	if ok != 1 || already != 3 {
+		t.Fatalf("one change, the rest told archived already: %d %d", ok, already)
+	}
+	// an import of a name from git never rewrites the mark
+	if _, err := s.ImportCommit(oneItemCommit(sh(1), "roll")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetArchived(ArchiveAct{Playbook: "backend", On: true, At: 20000, By: "alice", Record: "rec-g1", Card: "card-g1", PressAt: 19000}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ImportCommit(oneItemCommit(sh(2), "roll twice")); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.PlaybookMeta("backend"); err != nil || m.ArchivedAt != 20 || m.ArchivedBy != "alice" || m.Source != SourceGit {
+		t.Fatalf("an import of a newer commit keeps the archive mark: %+v %v", m, err)
 	}
 }
 

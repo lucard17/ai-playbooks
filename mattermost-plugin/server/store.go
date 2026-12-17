@@ -265,6 +265,7 @@ type MemoryStore struct {
 	// the archive marks of playbooks and the press records that gave an archive act
 	archive    map[string]archiveMark
 	actRecords map[string]bool
+	actCards   map[string]bool
 }
 
 // NewMemoryStore returns an empty MemoryStore.

@@ -471,6 +471,12 @@ func TestSQLStoreArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	archiveContract(t, NewSQLStore(db))
+	// the journal of acts keeps a real time and the person for the act that brought the playbook back too
+	var at int64
+	var actor string
+	if err := db.QueryRow("SELECT at, actor FROM aipb_act WHERE record = 'rec-3'").Scan(&at, &actor); err != nil || at != 12000 || actor != "carol" {
+		t.Fatalf("the act that brought it back: %d %q %v", at, actor, err)
+	}
 }
 
 func TestSQLStoreImportOfOneCommitAtTheSameMomentWritesOnce(t *testing.T) {

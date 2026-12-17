@@ -130,9 +130,10 @@ func (p *Plugin) archive(w http.ResponseWriter, r *http.Request) {
 	eligible := func(id, l string) bool {
 		return approvers[strings.ToLower(l)] || (person != "" && strings.EqualFold(l, person))
 	}
+	var press edgePress
 	pid, login, _, why := p.checkEdgeRecord(edgeCheck{record: req.Record, line: archiveLine(name, req.State, digest), answer: "yes", owner: owner,
 		titled:    func(rest string) bool { return archiveTitled(rest, name, req.State) },
-		titleHint: fmt.Sprintf("%q", "🛡 **Confirm: "+archiveDo(name, req.State)+"**"), eligible: eligible, denied: "the archiving"})
+		titleHint: fmt.Sprintf("%q", "🛡 **Confirm: "+archiveDo(name, req.State)+"**"), eligible: eligible, denied: "the archiving", got: &press})
 	if why == nil && !eligible(pid, login) {
 		why = refuseMark(http.StatusForbidden, "record", "", "%s is not among the approvers of %s, nor is the person it belongs to", login, name)
 	}
@@ -143,13 +144,15 @@ func (p *Plugin) archive(w http.ResponseWriter, r *http.Request) {
 		why.write(w)
 		return
 	}
-	at := p.now().Unix()
-	if req.State == "off" {
-		at = 0
-	}
-	switch err := p.store.SetArchived(name, at, login, req.Record); {
+	// the press is valid for the state of the playbook it was made in: the store takes the act only when the state is not the one asked for and
+	// the press is after the last change of the state, in one step (two presses at once give one change)
+	switch err := p.store.SetArchived(ArchiveAct{Playbook: name, On: req.State == "on", At: p.now().UnixMilli(), By: login, Record: req.Record, Card: press.card, PressAt: press.at}); {
 	case errors.Is(err, ErrRecordUsed):
-		fail(w, http.StatusConflict, "this press record gave an act already; one press is one act")
+		fail(w, http.StatusConflict, "this press, or another press of the same card, gave an act already; one press is one act, and a card gives one")
+	case errors.Is(err, ErrArchiveState):
+		fail(w, http.StatusConflict, name+" is "+map[bool]string{true: "archived", false: "not archived"}[req.State == "on"]+" already")
+	case errors.Is(err, ErrArchiveStale):
+		fail(w, http.StatusConflict, "this press was made before the last change of the archive state of "+name+": the card is of a state that is gone; ask for a new card (aipb playbook archive "+name+map[bool]string{true: "", false: " off"}[req.State == "on"]+")")
 	case err != nil:
 		storeErr(w, err)
 	default:

@@ -211,6 +211,13 @@ type edgeCheck struct {
 	requesterOK          func(id string) bool        // nil: a bot that may publish the playbook
 	eligible             func(id, login string) bool // who may give this act: the first press of one of them decides the card
 	denied               string                      // what the refusal says the act is
+	got                  *edgePress                  // when not nil, it is filled with the card and the time of the press that passed
+}
+
+// edgePress is what a press that passed says beyond who made it: the post it was pressed on and the millisecond of the press.
+type edgePress struct {
+	card string
+	at   int64
 }
 
 // checkActRecord is the check of the edge's press record behind a person's act, as the agreement's (agree.go checkAgreement): the
@@ -291,6 +298,9 @@ func (p *Plugin) checkEdgeRecord(c edgeCheck) (presserID, presserLogin string, p
 			r.earlier = x.rec
 			return "", "", nil, r
 		}
+	}
+	if c.got != nil {
+		*c.got = edgePress{card: cardID, at: recAt}
 	}
 	return id, u.Username, press, nil
 }

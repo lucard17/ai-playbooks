@@ -25,8 +25,39 @@ type PlaybookMeta struct {
 	SourcePath string `json:"source_path,omitempty"` // the folder of the playbook in the repository, as of the last import that saw it
 	GoneAt     int64  `json:"gone_at,omitempty"`     // the time an import did not find it in the tree (0: it is there)
 	// ArchivedAt and ArchivedBy say a person archived the playbook on a card (design.md, Decision 42): it is hidden from the list and takes no new run
-	ArchivedAt int64  `json:"archived_at,omitempty"`
-	ArchivedBy string `json:"archived_by,omitempty"`
+	ArchivedAt int64  `json:"archived_at,omitempty"` // the second it was archived (0: it is not archived)
+	ArchivedBy string `json:"archived_by,omitempty"` // who archived it; empty once it is brought back
+	// ArchiveChangedAt is the millisecond of the last change of the archive state, either way (0: never changed): a press made before it is
+	// of a state that is gone
+	ArchiveChangedAt int64 `json:"archive_changed_at,omitempty"`
+}
+
+// ArchiveAct is one change of the archive state on a person's press: `On` archives the playbook, otherwise it is brought back. `At` is the
+// millisecond the plugin takes the act, `PressAt` the millisecond of the press the act rests on; `Record` is the press record and `Card` the
+// post it was pressed on.
+type ArchiveAct struct {
+	Playbook string
+	On       bool
+	At       int64
+	By       string
+	Record   string
+	Card     string
+	PressAt  int64
+}
+
+// ErrArchiveState is what SetArchived returns when the playbook is in the state the act asks for already; ErrArchiveStale when the press is
+// not after the last change of the state: it was made for a state that is gone.
+var (
+	ErrArchiveState = errors.New("the playbook is in that archive state already")
+	ErrArchiveStale = errors.New("the press is older than the last change of the archive state")
+)
+
+// archiveSecond is the second an archive act is kept as in the meta (never 0 for an archive: 0 reads "not archived").
+func archiveSecond(at int64) int64 {
+	if s := at / 1000; s > 0 {
+		return s
+	}
+	return 1
 }
 
 // SourceState is the state of the one source: the last commit imported, the import's status and what the next poll waits for.
@@ -98,9 +129,11 @@ type GitStore interface {
 	// PlaybookMeta is ErrNotFound for a name the store does not know. PlaybookMetas lists every name.
 	PlaybookMeta(name string) (PlaybookMeta, error)
 	PlaybookMetas() (map[string]PlaybookMeta, error)
-	// SetArchived archives the playbook (at > 0) or brings it back (at 0) on the press `record`: ErrNotFound for a name the store does not know,
-	// ErrRecordUsed when that press gave an archive act before (one press is one act). The history of the playbook is never touched.
-	SetArchived(playbook string, at int64, by, record string) error
+	// SetArchived archives the playbook or brings it back on a press, in one atomic step: ErrNotFound for a name the store does not know,
+	// ErrRecordUsed when that press, or another press of the same card, gave an archive act before (a refused act burns nothing),
+	// ErrArchiveState when the playbook is in the state asked for, ErrArchiveStale when the press is not after the last change of the state.
+	// The time of every change is kept, a return too. The history of the playbook is never touched.
+	SetArchived(act ArchiveAct) error
 	// SetVersionCard keeps the agreement card ordered for a version; VersionOfCard reads it back (ErrNotFound for any other post).
 	SetVersionCard(playbook string, n int, card string) error
 	VersionOfCard(card string) (playbook string, n int, err error)
@@ -108,8 +141,8 @@ type GitStore interface {
 
 // archiveMark is the MemoryStore's archive mark of a playbook.
 type archiveMark struct {
-	at int64
-	by string
+	at, changed int64
+	by          string
 }
 
 // memGit is the MemoryStore's part of it.
@@ -216,28 +249,39 @@ func (m *MemoryStore) PlaybookMeta(name string) (PlaybookMeta, error) {
 // withArchive puts the archive mark the store keeps apart (an import rewrites the meta of a name, never the mark) into a meta.
 func (m *MemoryStore) withArchive(meta PlaybookMeta) PlaybookMeta {
 	if a, ok := m.archive[meta.Name]; ok {
-		meta.ArchivedAt, meta.ArchivedBy = a.at, a.by
+		meta.ArchivedAt, meta.ArchivedBy, meta.ArchiveChangedAt = a.at, a.by, a.changed
 	}
 	return meta
 }
 
-func (m *MemoryStore) SetArchived(playbook string, at int64, by, record string) error {
+func (m *MemoryStore) SetArchived(a ArchiveAct) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.owners[playbook]; !ok {
+	if _, ok := m.owners[a.Playbook]; !ok {
 		return ErrNotFound
 	}
-	if m.actRecords[record] {
+	if m.actRecords[a.Record] || (a.Card != "" && m.actCards[a.Card]) {
 		return ErrRecordUsed
 	}
+	cur := m.archive[a.Playbook]
+	switch {
+	case a.On == (cur.at != 0):
+		return ErrArchiveState
+	case a.PressAt <= cur.changed:
+		return ErrArchiveStale
+	}
 	if m.actRecords == nil {
-		m.actRecords = map[string]bool{}
+		m.actRecords, m.actCards = map[string]bool{}, map[string]bool{}
 	}
 	if m.archive == nil {
 		m.archive = map[string]archiveMark{}
 	}
-	m.actRecords[record] = true
-	m.archive[playbook] = archiveMark{at: at, by: by}
+	m.actRecords[a.Record], m.actCards[a.Card] = true, true
+	mark := archiveMark{changed: a.At}
+	if a.On {
+		mark.at, mark.by = archiveSecond(a.At), a.By
+	}
+	m.archive[a.Playbook] = mark
 	return nil
 }
 
@@ -461,7 +505,7 @@ func (s *SQLStore) SetSourceState(st SourceState) error { return putSourceState(
 
 func (s *SQLStore) PlaybookMeta(name string) (PlaybookMeta, error) {
 	m := PlaybookMeta{Name: name}
-	err := s.db.QueryRow("SELECT source, category, source_path, gone_at, archived_at, archived_by FROM aipb_playbook WHERE name = $1", name).Scan(&m.Source, &m.Category, &m.SourcePath, &m.GoneAt, &m.ArchivedAt, &m.ArchivedBy)
+	err := s.db.QueryRow("SELECT source, category, source_path, gone_at, archived_at, archived_by, archive_changed_at FROM aipb_playbook WHERE name = $1", name).Scan(&m.Source, &m.Category, &m.SourcePath, &m.GoneAt, &m.ArchivedAt, &m.ArchivedBy, &m.ArchiveChangedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PlaybookMeta{}, ErrNotFound
 	}
@@ -469,7 +513,7 @@ func (s *SQLStore) PlaybookMeta(name string) (PlaybookMeta, error) {
 }
 
 func (s *SQLStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
-	rows, err := s.db.Query("SELECT name, source, category, source_path, gone_at, archived_at, archived_by FROM aipb_playbook")
+	rows, err := s.db.Query("SELECT name, source, category, source_path, gone_at, archived_at, archived_by, archive_changed_at FROM aipb_playbook")
 	if err != nil {
 		return nil, err
 	}
@@ -477,7 +521,7 @@ func (s *SQLStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
 	out := map[string]PlaybookMeta{}
 	for rows.Next() {
 		var m PlaybookMeta
-		if err := rows.Scan(&m.Name, &m.Source, &m.Category, &m.SourcePath, &m.GoneAt, &m.ArchivedAt, &m.ArchivedBy); err != nil {
+		if err := rows.Scan(&m.Name, &m.Source, &m.Category, &m.SourcePath, &m.GoneAt, &m.ArchivedAt, &m.ArchivedBy, &m.ArchiveChangedAt); err != nil {
 			return nil, err
 		}
 		out[m.Name] = m
@@ -485,26 +529,45 @@ func (s *SQLStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
 	return out, rows.Err()
 }
 
-func (s *SQLStore) SetArchived(playbook string, at int64, by, record string) error {
+func (s *SQLStore) SetArchived(a ArchiveAct) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec("UPDATE aipb_playbook SET archived_at = $2, archived_by = $3 WHERE name = $1", playbook, at, by)
+	// the press and its card are burnt first: two presses at once on one card meet on the keys, and a refusal below rolls the burn back
+	res, err := tx.Exec("INSERT INTO aipb_act (record, kind, subject, at, card, actor) VALUES ($1, 'archive', $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+		a.Record, a.Playbook, a.At, a.Card, a.By)
 	if err != nil {
 		return err
 	}
 	if k, err := res.RowsAffected(); err == nil && k == 0 {
-		return ErrNotFound
+		return ErrRecordUsed
 	}
-	switch res, err := tx.Exec("INSERT INTO aipb_act (record, kind, subject, at) VALUES ($1, 'archive', $2, $3) ON CONFLICT (record) DO NOTHING", record, playbook, at); {
-	case err != nil:
+	var at int64
+	by := a.By
+	if a.On {
+		at = archiveSecond(a.At)
+	} else {
+		by = "" // it is archived by no one now; the act's own row keeps who brought it back
+	}
+	// the state is checked in the write itself: a second change at once waits for the first and then finds the state it asks for
+	res, err = tx.Exec("UPDATE aipb_playbook SET archived_at = $2, archived_by = $3, archive_changed_at = $4 WHERE name = $1 AND (archived_at <> 0) <> $5::boolean AND archive_changed_at < $6",
+		a.Playbook, at, by, a.At, a.On, a.PressAt)
+	if err != nil {
 		return err
-	default:
-		if k, err := res.RowsAffected(); err == nil && k == 0 {
-			return ErrRecordUsed
+	}
+	if k, err := res.RowsAffected(); err == nil && k == 0 {
+		var archived bool
+		switch err := tx.QueryRow("SELECT archived_at <> 0 FROM aipb_playbook WHERE name = $1", a.Playbook).Scan(&archived); {
+		case errors.Is(err, sql.ErrNoRows):
+			return ErrNotFound
+		case err != nil:
+			return err
+		case archived == a.On:
+			return ErrArchiveState
 		}
+		return ErrArchiveStale
 	}
 	return tx.Commit()
 }
