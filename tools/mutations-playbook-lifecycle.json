@@ -1,0 +1,170 @@
+[
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if not plan_share.is_shared(name):\n        return _fail(\"%s was never shared",
+  "new": "    if False:\n        return _fail(\"%s was never shared",
+  "why": "a playbook that was never shared is archived"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if (state == \"on\") == bool(view[\"archived\"]):",
+  "new": "    if False:",
+  "why": "a state the playbook is in already orders a card again"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "+ [view.get(\"owner\")])\n    page",
+  "new": "+ [])\n    page",
+  "why": "the person the name belongs to is not asked"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "\"commands\": [archive_line(name, state, view[\"digest\"])]",
+  "new": "\"commands\": [archive_line(name, \"on\", view[\"digest\"])]",
+  "why": "the card of a return names on"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if card[\"do\"] != do:\n        return _fail(\"the card of %s does not fit",
+  "new": "    if False:\n        return _fail(\"the card of %s does not fit",
+  "why": "a title that ai-most would change is sent"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    record, bad = _press(cfg, card, thread, to)\n    if record is None:\n        return _fail(bad)\n    res = bridge.api(cfg, \"POST\", ARCHIVE",
+  "new": "    record, bad = _press(cfg, card, thread, to)\n    if record is None:\n        return 0\n    res = bridge.api(cfg, \"POST\", ARCHIVE",
+  "why": "an archive without a press exits 0"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "json.dumps({\"record\": record, \"state\": state})",
+  "new": "json.dumps({\"record\": record, \"state\": \"on\"})",
+  "why": "a return is sent as an archive"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "        return _fail(\"not done — %s\" % res.reason())",
+  "new": "        pass",
+  "why": "the plugin's refusal of an archive is not passed on"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if p.returncode != 0:\n        return None, \"not done (",
+  "new": "    if False:\n        return None, \"not done (",
+  "why": "a card that was declined is read for a press"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "or pressed.get(\"answer\") != \"yes\":",
+  "new": "or False:",
+  "why": "an answer that is not a yes sends a record"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if view.get(\"authority\") != \"plugin\":",
+  "new": "    if False:",
+  "why": "a run the tool keeps is cancelled through the plugin"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if view.get(\"state\") in OVER:",
+  "new": "    if False:",
+  "why": "a run that is over is cancelled"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "len(why) > WHY_MAX",
+  "new": "len(why) > 10 ** 6",
+  "why": "a reason of any length is taken"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "any(ord(c) < 32 or ord(c) == 127 for c in why)",
+  "new": "False",
+  "why": "a reason with a line break is taken"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "if view.get(\"trigger\") == \"button\" else \"\"",
+  "new": "if True else \"\"",
+  "why": "a bot that asked is addressed as a person"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if not RUN_ID.match(run or \"\"):",
+  "new": "    if False:",
+  "why": "anything is taken for a run id"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "return \"cancel run %s why %s\" % (run, why_hash(why))",
+  "new": "return \"cancel run %s why %s\" % (run, why_hash(\"\"))",
+  "why": "the card names no reason"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "hexdigest()[:12]",
+  "new": "hexdigest()[:11]",
+  "why": "the hash of the reason is cut shorter than the plugin's"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if not isinstance(thread, str) or not thread:",
+  "new": "    if False:",
+  "why": "a run with no thread gets a card"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "card[\"why\"].split(\" Run page:\")[0] != why",
+  "new": "False",
+  "why": "a reason that the card changed is sent as it was"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "LISTING + \"?archived=1\"",
+  "new": "LISTING",
+  "why": "the list of archived names is the list of every name"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "return {x[\"name\"] for x in items if isinstance(x, dict) and isinstance(x.get(\"name\"), str)}",
+  "new": "return set()",
+  "why": "no name is archived"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "and plan_share.is_shared(n) and not show_all:",
+  "new": "and plan_share.is_shared(n):",
+  "why": "--all hides them too"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            hidden += 1\n",
+  "new": "            hidden += 0\n",
+  "why": "the number left out is not said"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "                tag += \"  [archived]\"",
+  "new": "                tag += \"\"",
+  "why": "an archived playbook listed with --all is not marked"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if any(plan_share.is_shared(n) for n in names) else None",
+  "new": "if True else None",
+  "why": "the server is asked when nothing is shared"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "            if archived and shared[p] in archived:",
+  "new": "            if False:",
+  "why": "an archived concept is not marked"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "if any(shared.values()) else None",
+  "new": "if True else None",
+  "why": "the server is asked when no concept is shared"
+ }
+]

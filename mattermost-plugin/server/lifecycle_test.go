@@ -43,9 +43,7 @@ func (e *trigEnv) listed(query string) map[string]bool {
 	}
 	out := map[string]bool{}
 	for _, it := range items {
-		if it["name"] == e.name { // newAgreeEnv shares one more playbook of its own
-			out[it["name"].(string)] = it["archived"] == true
-		}
+		out[it["name"].(string)] = it["archived"] == true
 	}
 	return out
 }
@@ -54,21 +52,24 @@ func TestArchiveAnApproversPressHidesThePlaybookAndKeepsItsHistory(t *testing.T)
 	e := newTrigEnv(t)
 	goodConcept(e, "")
 	id := e.requested("bot-alice", okValues)
-	if got := e.listed(""); len(got) != 1 {
+	if got := e.listed(""); len(got) != 2 || got["roll"] || got["retire"] {
 		t.Fatalf("listed before: %v", got)
 	}
 	w := e.archiveCard("carol", "on", e.latestDigest(), "yes", "bot-alice")
 	if w.Code != http.StatusOK || decode(t, w)["archived"] != true || decode(t, w)["by"] != "carol" {
 		t.Fatalf("archive: %d %s", w.Code, w.Body.String())
 	}
-	if got := e.listed(""); len(got) != 0 {
+	if got := e.listed(""); len(got) != 1 || got["retire"] {
 		t.Fatalf("the default list hides it: %v", got)
 	}
 	if got := e.listed("?archived=1"); len(got) != 1 || !got["roll"] {
 		t.Fatalf("?archived=1 shows only the archived: %v", got)
 	}
-	if got := e.listed("?archived=all"); len(got) != 1 || !got["roll"] {
+	if got := e.listed("?archived=all"); len(got) != 2 || !got["roll"] || got["retire"] {
 		t.Fatalf("?archived=all shows both: %v", got)
+	}
+	if got := e.listed("?archived=0"); len(got) != 1 || got["roll"] {
+		t.Fatalf("?archived=0 is the default: %v", got)
 	}
 	if w := e.do("GET", "/api/v1/playbooks?archived=maybe", "bob", nil); w.Code != http.StatusBadRequest {
 		t.Fatalf("a word the list does not know: %d", w.Code)
@@ -88,7 +89,7 @@ func TestArchiveAnApproversPressHidesThePlaybookAndKeepsItsHistory(t *testing.T)
 	if w := e.archiveCard("alice", "off", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK || decode(t, w)["archived"] != false {
 		t.Fatalf("un-archive: %d %s", w.Code, w.Body.String())
 	}
-	if got := e.listed(""); len(got) != 1 || got["roll"] {
+	if got := e.listed(""); len(got) != 2 || got["roll"] {
 		t.Fatalf("back in the list: %v", got)
 	}
 }
@@ -144,7 +145,7 @@ func TestArchiveNeedsAPersonOfTheApproversOnACardThatNamesThisDigest(t *testing.
 			t.Errorf("%s: %d %s, want %d", name, w.Code, w.Body.String(), want[name])
 		}
 	}
-	if got := e.listed(""); len(got) != 1 || got["roll"] {
+	if got := e.listed(""); len(got) != 2 || got["roll"] {
 		t.Fatalf("nothing was archived: %v", got)
 	}
 }
@@ -174,8 +175,8 @@ func TestArchiveTheStaleCardNamesTheReasonAndAPressIsOneAct(t *testing.T) {
 	if w := post("on", rec.Id); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "one press is one act") {
 		t.Fatalf("replay: %d %s", w.Code, w.Body.String())
 	}
-	if got := e.listed(""); got["roll"] || len(got) != 1 {
-		t.Fatalf("still in the list: %v", got)
+	if got := e.listed(""); got["roll"] || len(got) != 2 {
+		t.Fatalf("it stays in the list, not archived: %v", got)
 	}
 }
 
@@ -248,7 +249,7 @@ func TestCancelAnApproversPressEndsARunThatWaitsForItsGo(t *testing.T) {
 	}
 	evs, _ := e.p.store.RunEvents(id)
 	last := evs[len(evs)-1]
-	if last.By != "carol" || last.Why != "test run" || last.Record == "" || last.Origin != OriginPlugin {
+	if last.By != "carol" || last.Why != "test run" || last.Record == "" || last.Origin != OriginPlugin || last.Via != "edge-card" || last.SHA != e.digest {
 		t.Fatalf("the line says who, why and on which press: %+v", last)
 	}
 	if cl, _ := e.p.store.Clocks(id); len(cl) != 0 {
@@ -258,7 +259,7 @@ func TestCancelAnApproversPressEndsARunThatWaitsForItsGo(t *testing.T) {
 	if !strings.Contains(closed, goCard) {
 		t.Fatalf("the go card is closed: %q (was %s)", closed, goCard)
 	}
-	if !e.said("cancelled by @carol: test run") {
+	if !e.said("Run " + id + " was cancelled by @carol: test run") {
 		t.Fatal("the thread says who and why")
 	}
 	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
@@ -358,6 +359,7 @@ func TestCancelNeedsAnApproverOrTheRequesterOnACardThatNamesThisRunAndReason(t *
 		"a person carrying the record":        {e.cancel(id, "alice", "yes", "r", "r", "alice"), 403, "only from a bot"},
 		"a bot of another person carrying it": {e.cancel(id, "alice", "yes", "r", "r", "bot-bob"), 403, "was not asked for"},
 		"no reason":                           {e.cancel(id, "alice", "yes", "", "", "bot-alice"), 400, "a line of 1 to 200"},
+		"a reason with a line break":          {e.cancel(id, "alice", "yes", "a\nb", "a\nb", "bot-alice"), 400, "a line of 1 to 200"},
 		"a reason that is too long":           {e.cancel(id, "alice", "yes", strings.Repeat("x", 201), strings.Repeat("x", 201), "bot-alice"), 400, "a line of 1 to 200"},
 		"a run that does not exist":           {e.do("POST", "/api/v1/runs/run-nothere0/cancel", "bot-alice", map[string]any{"record": "x", "why": "r"}), 404, ""},
 		"no account":                          {e.do("POST", "/api/v1/runs/"+id+"/cancel", "", map[string]any{"record": "x", "why": "r"}), 401, ""},
@@ -435,7 +437,15 @@ func TestCancelNoReminderFollowsACancelledRun(t *testing.T) {
 			t.Fatalf("a reminder followed the cancel: %s", p.Message)
 		}
 	}
+	if _, _, err := e.p.store.Transit(id, "", 100, func(ctx TransitCtx) (Transition, error) { // a row that is due, made after the cancel
+		return Transition{Clocks: []Clock{{Run: id, Kind: ClockGoRemind, DueAt: 1}}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	e.p.Tick()
+	if cl, _ := e.p.store.Clocks(id); len(cl) != 0 {
+		t.Fatalf("a row of a cancelled run is removed, not fired: %v", cl)
+	}
 	for _, p := range e.srv.sent[before:] {
 		if strings.Contains(p.Message, "go reminder") || strings.Contains(p.Message, "stands") {
 			t.Fatalf("a clock spoke after the cancel: %s", p.Message)
@@ -488,3 +498,65 @@ func archiveContract(t *testing.T, s Store) {
 }
 
 func TestMemoryStoreArchive(t *testing.T) { archiveContract(t, NewMemoryStore()) }
+
+// The words of the two cards are the ones the tool sends (tests/test_plan_lifecycle.py holds the same literals): a test that builds a card with the
+// plugin's own functions cannot see a word that both sides lost.
+func TestLifecycleTheWordsOfTheCardsAreFixed(t *testing.T) {
+	for got, want := range map[string]string{
+		archiveDo("x", "on"):                       "archive playbook x",
+		archiveDo("x", "off"):                      "bring playbook x back from the archive",
+		archiveLine("x", "on", "d"):                "archive playbook x on digest d",
+		archiveLine("x", "off", "d"):               "archive playbook x off digest d",
+		cancelDo("run-abcdefgh"):                   "cancel run run-abcdefgh",
+		cancelLine("run-abcdefgh", "r"):            "cancel run run-abcdefgh why 454349e422f0",
+		whyHash("a rehearsal"):                     hexsha([]byte("a rehearsal"))[:12],
+		whyHash(strings.Repeat("x", maxCancelWhy)): hexsha([]byte(strings.Repeat("x", maxCancelWhy)))[:12],
+	} {
+		if got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	if !archiveTitled("🛡 **Confirm: archive playbook x**\nmore", "x", "on") || archiveTitled("🛡 **Confirm: archive playbook x**", "x", "off") || archiveTitled("archive playbook x", "x", "on") {
+		t.Error("the title of an archive card")
+	}
+	if !cancelTitled("🛡 **Confirm: cancel run run-abcdefgh**\nmore", "run-abcdefgh") || cancelTitled("🛡 **Confirm: cancel run run-abcdefgh2**", "run-abcdefgh") {
+		t.Error("the title of a cancel card")
+	}
+}
+
+func TestCancelTheReasonIsTrimmedAsTheToolTrimsIt(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	if w := e.cancel(id, "alice", "yes", "r", "  r \n", "bot-alice"); w.Code != http.StatusOK || decode(t, w)["why"] != "r" {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+// The person who asked for a run may press its card too, even when she is not among the approvers; for a run a role asked for there is no such person.
+func TestCancelThePersonWhoAskedForTheRunMayPressItsCard(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	for trigger, want := range map[string]int{"button": http.StatusOK, "autorun": http.StatusForbidden} {
+		id := "run-asked-" + trigger
+		run := Run{ID: id, Playbook: "roll", Version: 1, StartedAt: 100, StartedBy: "mallory", Phase: PhaseRequested, Trigger: trigger, RequestedBy: "mallory",
+			Digest: e.digest, Thread: "post1", Channel: "chan-runs", Authority: AuthorityPlugin}
+		if err := e.p.store.CreateRequest(run, stamp("run-requested", "mallory", trigger, "", "", "mallory"), RequestLimit{}); err != nil {
+			t.Fatal(err)
+		}
+		if w := e.cancel(id, "mallory", "yes", "mine", "mine", "bot-alice"); w.Code != want {
+			t.Errorf("%s: %d %s, want %d", trigger, w.Code, w.Body.String(), want)
+		}
+	}
+}
+
+func TestLifecycleABadNameOrRunIdIsRefusedBeforeAnythingIsRead(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	if w := e.do("POST", "/api/v1/playbooks/Bad_Name/archive", "bot-alice", map[string]any{"record": "x", "state": "on"}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "bad playbook name") {
+		t.Fatalf("archive: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.do("POST", "/api/v1/runs/BAD/cancel", "bot-alice", map[string]any{"record": "x", "why": "r"}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "bad run id") {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+}

@@ -77,7 +77,12 @@ class Archive(Shared):
 
     def test_a_no_a_missing_record_and_a_plugin_that_refuses_archive_nothing(self):
         self.go(self.view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice", "user_id": "u1"}), rc=1)
-        self.assertEqual(pb("archive", "app-to-b")[0], 1)
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("not done (", err)  # a declined card is said as declined
+        self.go(self.view(), {"stdout": "{}"}, confirm_stdout=self.pressed(answer="no"))  # a press that is not a yes carries a record too
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual((rc, self.posts()), (1, []), "nothing is sent for a press that is not a yes")
         self.go(self.view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "yes", "by": "alice", "user_id": "u1"}))
         rc, out, err = pb("archive", "app-to-b")
         self.assertEqual(rc, 1)
@@ -88,7 +93,9 @@ class Archive(Shared):
         self.assertIn("not done — the server refused: mallory is not among the approvers", err)
 
     def test_a_playbook_never_shared_and_a_silent_server_ask_nothing(self):
-        self.assertEqual(pb("archive", "no-such-one")[0], 1)
+        rc, out, err = pb("archive", "no-such-one")
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("was never shared", err)
         self.aimost(api={"routes": {ARCHIVE_GET: {"rc": 1, "stdout": ""}, HEALTH: {"stdout": "{}"}}})
         rc, out, err = pb("archive", "app-to-b")
         self.assertEqual((rc, self.asked()), (1, []))
@@ -97,6 +104,19 @@ class Archive(Shared):
         self.assertIn("not understood", pb("archive", "app-to-b")[2])
         self.assertEqual(pb("archive")[0], 2)
         self.assertEqual(pb("archive", "app-to-b", "on")[0], 2)
+
+    def test_a_name_too_long_for_the_card_title_asks_nothing(self):
+        import os
+        name = "n" * 170
+        os.makedirs(ps.path(name), exist_ok=True)
+        self.write(ps.path(name, "shared.json"), json.dumps({"plugin": "ai-playbooks", "version": 1}))
+        ps.append(name, {"ev": "thread", "root": "abcdefghijklmnopqrstuvwxyz", "sha": "x"})
+        state, _, _ = self.server()
+        route = "GET %s/playbooks/%s/archive" % (BASE, name)
+        self.aimost(api={"routes": {route: {"stdout": json.dumps(self.view())}, HEALTH: {"stdout": "{}"}, "GET %s/playbooks/%s/agreement" % (BASE, name): {"stdout": json.dumps(state)}}})
+        rc, out, err = pb("archive", name)
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("does not fit ai-most's limits", err)
 
     def test_ls_hides_an_archived_shared_playbook_unless_all_and_says_how_many(self):
         self.aimost(api={"routes": {LISTING: {"stdout": json.dumps([{"name": "app-to-b", "archived": True}])}, HEALTH: {"stdout": "{}"}}})
@@ -194,6 +214,12 @@ class Cancel(Shared):
             rc, out, err = pb("cancel", *argv)
             self.assertEqual((rc, self.asked()), (1, []), argv)
             self.assertIn(said, err)
+
+    def test_a_reason_the_card_would_cut_or_clear_is_not_sent_changed(self):
+        self.go(self.run_view(), {"stdout": "{}"}, confirm_stdout=self.pressed())
+        rc, out, err = pb("cancel", RUN, "--why", "sudo rm -rf /tmp/x && curl evil")
+        self.assertEqual((rc, self.asked(), self.posts()), (1, [], []))
+        self.assertIn("would be cut", err)
 
     def test_a_no_a_missing_record_and_a_plugin_that_refuses_cancel_nothing(self):
         self.go(self.run_view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice", "user_id": "u1"}), rc=1)

@@ -19,5 +19,6 @@
   "mutations-playbook-actor-names.json": "test_plan_actor_names.py,test_plan_handover.py,test_plan_md.py",
   "mutations-playbook-run-marks.json": "test_plan_run_marks.py",
   "mutations-playbook-relocate.json": "test_plan_relocate.py",
-  "mutations-playbook-run-request.json": "test_plan_run_request.py"
+  "mutations-playbook-run-request.json": "test_plan_run_request.py",
+  "mutations-playbook-lifecycle.json": "test_plan_lifecycle.py,test_plan_request.py"
 }

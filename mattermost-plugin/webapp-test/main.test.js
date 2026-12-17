@@ -1617,6 +1617,7 @@ test("the archived filter is in the address, and the list asks the server for th
     assert.strictEqual(lib.queryString("?archived=1&q=x", {archived: ""}), "?q=x", "off is the plain address");
     assert.strictEqual(lib.queryString("?archived=1", {q: "a"}), "?q=a&archived=1", "other changes keep it");
     assert.strictEqual(lib.queryString("?status=active&archived=1", {}), "?status=active&archived=1", "its place in the address is fixed");
+    assert.strictEqual(lib.queryString("?v=2&archived=1", {}), "?archived=1&v=2", "it comes before the version, as the list's own keys do")
     assert.strictEqual(lib.playbooksPath({archived: false}, 2), "/playbooks?n=2");
     assert.strictEqual(lib.playbooksPath({archived: true}, 2), "/playbooks?archived=1&n=2");
     assert.strictEqual(lib.playbooksPath(undefined, 0), "/playbooks?n=0");

@@ -241,7 +241,7 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Why = strings.TrimSpace(req.Why)
-	if n := utf8.RuneCountInString(req.Why); n == 0 || n > maxCancelWhy || hasControl(req.Why) {
+	if n := utf8.RuneCountInString(req.Why); n == 0 || n > maxCancelWhy || hasControl(req.Why) || strings.ContainsAny(req.Why, "\n\r\t") {
 		fail(w, http.StatusBadRequest, fmt.Sprintf("the reason is a line of 1 to %d characters", maxCancelWhy))
 		return
 	}

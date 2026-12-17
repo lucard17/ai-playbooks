@@ -1150,5 +1150,119 @@
   "old": "o.fixedPlaybook ? \"No run of this playbook yet.\"",
   "new": "false ? \"No run of this playbook yet.\"",
   "why": "a playbook with no run says no run matches"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "lapsed: \"lapsed\", stood: \"stood\", cancelled: \"cancelled\"};",
+  "new": "lapsed: \"lapsed\", stood: \"stood\"};",
+  "why": "a cancelled run reads as unknown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "\"declined\", \"lapsed\", \"cancelled\"];",
+  "new": "\"declined\", \"lapsed\"];",
+  "why": "a cancelled run is not finished: the page keeps asking and the list calls it active"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "case \"cancelled\": return {word: \"cancelled\", tone: \"neutral\", glyph: \"⊘\"};",
+  "new": "case \"cancelled\": return {word: \"ended\", tone: \"neutral\", glyph: \"⊘\"};",
+  "why": "the badge of a cancelled run does not say cancelled"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "cancelled: \"the run was cancelled\"};",
+  "new": "cancelled: \"ended\"};",
+  "why": "the page does not say that the run was cancelled"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "\"declined\", \"stood\", \"cancelled\"];",
+  "new": "\"declined\", \"stood\"];",
+  "why": "the page does not say why a cancelled run ended"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "archived: q.archived === \"1\",",
+  "new": "archived: q.archived !== \"0\",",
+  "why": "the archived filter is on unless it is told off"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "\"cat\", \"all\", \"archived\", \"v\",",
+  "new": "\"cat\", \"all\", \"v\",",
+  "why": "the archived filter takes no fixed place in the address"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(st && st.archived ? \"archived=1&\" : \"\")",
+  "new": "\"\"",
+  "why": "the Archived chip asks for the same list"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "typeof view.archived !== \"boolean\"",
+  "new": "false",
+  "why": "a page that cannot read the archive state says a state"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "command: `aipb playbook archive ${n}${on ? \" off\" : \"\"}`",
+  "new": "command: `aipb playbook archive ${n}`",
+  "why": "the command of a return is the command of an archive"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "d.authority !== \"plugin\" || isFinished(stateWord(d.state))",
+  "new": "isFinished(stateWord(d.state))",
+  "why": "the cancel command is shown for a mirror run"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "d.authority !== \"plugin\" || isFinished(stateWord(d.state)) ||",
+  "new": "d.authority !== \"plugin\" ||",
+  "why": "the cancel command is shown for a run that is over"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "|| !RUN_ID.test(str(d.id))) return \"\";",
+  "new": ") return \"\";",
+  "why": "the cancel command names any id"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "onClick: () => o.go({archived: st.archived ? \"\" : \"1\"})",
+  "new": "onClick: () => o.go({archived: \"1\"})",
+  "why": "the Archived chip cannot be turned off"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "p.archived ? h(\"span\", {style: S.warn}, \"archived\") : null",
+  "new": "null",
+  "why": "a card of an archived playbook does not say so"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": ": st.archived ? \"No playbook is archived.\" :",
+  "new": ": ",
+  "why": " the empty archive says there is no playbook yet"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": " This page has no button that archives.\")",
+  "new": " \")",
+  "why": "the page does not say that it has no button that archives"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "aria-pressed\": !!st.archived,",
+  "new": "aria-pressed\": false,",
+  "why": "the Archived chip is not marked while on"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "\". This page has no button that cancels.\"",
+  "new": "\".\"",
+  "why": "the page does not say that it has no button that cancels"
  }
 ]
