@@ -367,6 +367,8 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	}
 	if plan, perrs := ParsePlan(v.Text); plan == nil {
 		return none, refuse(http.StatusForbidden, "the server cannot parse the plan of version %d (%s): no one agrees to a plan the plugin cannot read", n, strings.Join(perrs, "; "))
+	} else if bad := whenLeftover(plan); bad != "" {
+		return none, refuse(http.StatusForbidden, "the server refuses the plan of version %d: %s", n, bad)
 	}
 	digest, err := p.VersionDigest(v)
 	if err != nil {

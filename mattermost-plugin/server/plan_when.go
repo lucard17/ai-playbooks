@@ -412,6 +412,14 @@ func whenLineIndexes(text string) map[int]bool {
 	return m
 }
 
+func whenConditionTexts(text string) map[int]string {
+	m := map[int]string{}
+	for _, c := range whenConditions(text) {
+		m[c.index] = c.text
+	}
+	return m
+}
+
 func whenUsedNames(text string) map[string]bool {
 	m := map[string]bool{}
 	for _, c := range whenConditions(text) {
@@ -424,8 +432,56 @@ func whenUsedNames(text string) map[string]bool {
 	return m
 }
 
+func whenAfterRefs(f whenField, has bool) []string {
+	if !has {
+		return nil
+	}
+	var refs []string
+	for _, x := range strings.Split(f.value, ",") {
+		if x = asciiTrim(x); x != "" {
+			refs = append(refs, x)
+		}
+	}
+	return refs
+}
+
+func containsString(list []string, x string) bool {
+	for _, y := range list {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveWhenAfter(refs []string, gone map[string][]string) []string {
+	var out []string
+	seen := map[string]bool{}
+	var add func(ref string, active map[string]bool)
+	add = func(ref string, active map[string]bool) {
+		if deps, isGone := gone[ref]; isGone {
+			if active[ref] {
+				return
+			}
+			active[ref] = true
+			for _, x := range deps {
+				add(x, active)
+			}
+			delete(active, ref)
+		} else if !seen[ref] {
+			seen[ref] = true
+			out = append(out, ref)
+		}
+	}
+	for _, ref := range refs {
+		add(ref, map[string]bool{})
+	}
+	return out
+}
+
 // filterWhenText is plan_when.filter_text: the text with and only with the kept steps, and ok false when a condition or
-// its references are wrong.
+// its references are wrong. A skipped step's id in another step's `after:` is replaced by the skipped step's own `after:`
+// list, transitively; an `if` whose branches all became empty is dropped the same way.
 func filterWhenText(text string, values map[string]string, builtin map[string]bool) (string, bool) {
 	st := parseWhenStructure(text)
 	if st == nil {
@@ -483,6 +539,32 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 	if len(skipped) == 0 && ok && len(remove) == 0 {
 		return text, true
 	}
+	deps := map[string][]string{}
+	var collect func(nodes []*whenNode, branch string)
+	collect = func(nodes []*whenNode, branch string) {
+		for _, n := range nodes {
+			switch n.t {
+			case "step", "recovery", "if":
+				af, hasAfter := n.fields["after"]
+				refs := whenAfterRefs(af, hasAfter)
+				if branch != "" && !containsString(refs, branch) {
+					refs = append(refs, branch)
+				}
+				if _, exists := deps[n.id]; !exists {
+					deps[n.id] = refs
+				}
+				if n.t == "if" {
+					for _, b := range n.branches {
+						collect(b.body, n.id)
+					}
+				}
+			case "for":
+				collect(n.body, branch)
+			}
+		}
+	}
+	collect(st.nodes, "")
+	var droppedIf []*whenNode
 	var prune func([]*whenNode) []*whenNode
 	prune = func(nodes []*whenNode) []*whenNode {
 		var kept []*whenNode
@@ -504,6 +586,12 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 				}
 				kept = append(kept, n)
 			case "if":
+				hadAny := false
+				for _, b := range n.branches {
+					if b.hadBody {
+						hadAny = true
+					}
+				}
 				var bs []*whenBranch
 				for _, b := range n.branches {
 					b.body = prune(b.body)
@@ -514,6 +602,19 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 					bs = append(bs, b)
 				}
 				n.branches = bs
+				anyBody := false
+				for _, b := range bs {
+					if len(b.body) > 0 {
+						anyBody = true
+					}
+				}
+				if hadAny && !anyBody {
+					for li := n.start; li <= n.end; li++ {
+						remove[li] = true
+					}
+					droppedIf = append(droppedIf, n)
+					continue
+				}
 				kept = append(kept, n)
 			default:
 				kept = append(kept, n)
@@ -522,10 +623,21 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 		return kept
 	}
 	kept := prune(st.nodes)
+	gone := map[string][]string{}
+	for id := range skipped {
+		gone[id] = deps[id]
+	}
+	for _, n := range droppedIf {
+		if _, exists := gone[n.id]; !exists {
+			gone[n.id] = deps[n.id]
+		}
+	}
 	walkWhen(kept, func(n *whenNode) {
-		if n.t == "noreturn" && skipped[n.id] {
-			ok = false
-			remove[n.line] = true
+		if n.t == "noreturn" {
+			if _, isGone := gone[n.id]; isGone {
+				ok = false
+				remove[n.line] = true
+			}
 		}
 	})
 	walkWhen(kept, func(n *whenNode) {
@@ -536,8 +648,10 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 		if !has {
 			return
 		}
-		if target, _ := elseOf(f.value)["run"].(string); target != "" && skipped[target] {
-			ok = false
+		if target, _ := elseOf(f.value)["run"].(string); target != "" {
+			if _, isGone := gone[target]; isGone {
+				ok = false
+			}
 		}
 	})
 	walkWhen(kept, func(n *whenNode) {
@@ -548,22 +662,21 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 		if !has {
 			return
 		}
-		var refs []string
-		for _, x := range strings.Split(f.value, ",") {
-			if x = asciiTrim(x); x != "" {
-				refs = append(refs, x)
-			}
-		}
+		refs := whenAfterRefs(f, has)
 		if len(refs) == 0 {
 			return
 		}
-		var left []string
-		for _, r := range refs {
-			if !skipped[r] {
-				left = append(left, r)
+		left := resolveWhenAfter(refs, gone)
+		same := len(left) == len(refs)
+		if same {
+			for i := range left {
+				if left[i] != refs[i] {
+					same = false
+					break
+				}
 			}
 		}
-		if len(left) == len(refs) {
+		if same {
 			return
 		}
 		if len(left) == 0 {
@@ -580,7 +693,7 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 		}
 		rewrite[f.line] = prefix + strings.Join(left, ", ")
 	})
-	if len(skipped) > 0 {
+	if len(gone) > 0 {
 		remaining := 0
 		walkWhen(kept, func(n *whenNode) {
 			if n.t == "step" || n.t == "recovery" || n.t == "if" {
@@ -588,7 +701,7 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 			}
 		})
 		if remaining == 0 {
-			return text, false
+			ok = false
 		}
 	}
 	var b strings.Builder

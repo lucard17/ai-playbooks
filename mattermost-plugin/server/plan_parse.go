@@ -317,6 +317,24 @@ func ParsePlan(text string) (*Plan, []string) {
 	return p, nil
 }
 
+// whenLeftover names a step of a parsed plan that still carries `when:` (evaluation removed the field from an expanded
+// case; a plan that still holds one is refused rather than run without the condition).
+func whenLeftover(plan *Plan) string {
+	if plan == nil {
+		return ""
+	}
+	for _, s := range plan.Steps {
+		if w, has := s["when"]; has {
+			line := ""
+			if l, ok := s["line"].(int); ok {
+				line = fmt.Sprintf("line %d: ", l)
+			}
+			return fmt.Sprintf("%sstep %s: when: %v — a when: condition is evaluated only from the values of a case; it is refused in a plan that still carries it", line, StepNum(s), w)
+		}
+	}
+	return ""
+}
+
 // asciiLower lower-cases A-Z only (the tool's `ascii_re.lower`).
 func asciiLower(s string) string {
 	return strings.Map(func(r rune) rune {

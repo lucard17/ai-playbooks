@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -47,6 +48,12 @@ func parseValues(text string) (map[string]string, bool) {
 		}
 		if len(v) >= 2 && v[0] == v[len(v)-1] && (v[0] == '\'' || v[0] == '"') {
 			v = v[1 : len(v)-1]
+		}
+		for _, r := range v {
+			if r != '\t' && (unicode.IsControl(r) || r == 0x2028 || r == 0x2029) {
+				ok = false
+				break
+			}
 		}
 		if _, dup := out[k]; dup {
 			ok = false
@@ -132,9 +139,13 @@ func splice(text string, fragment func(rel string) (string, bool), limit int) (o
 func expand(concept string, values map[string]string, limit int) (out string, ok bool, big bool) {
 	ok = true
 	hasBlock := strings.Contains(concept, "```plan")
+	beforeWhen := map[int]string{}
 	whenLines := map[int]bool{}
 	if hasBlock {
-		whenLines = whenLineIndexes(concept)
+		beforeWhen = whenConditionTexts(concept)
+		for k := range beforeWhen {
+			whenLines[k] = true
+		}
 	}
 	used := map[string]bool{}
 	if len(whenLines) > 0 {
@@ -241,11 +252,21 @@ func expand(concept string, values map[string]string, limit int) (out string, ok
 		b.WriteString(marked[last:])
 	}
 	text := strings.ReplaceAll(b.String(), litMark, "${")
+	if hasBlock {
+		for _, c := range whenConditions(text) {
+			if t, seen := beforeWhen[c.index]; !seen || t != c.text {
+				return text, false, false // a when: field appeared or changed after substitution: never evaluated
+			}
+		}
+	}
 	if len(whenLines) > 0 {
 		var wok bool
 		text, wok = filterWhenText(text, values, map[string]bool{"PLAN": true})
 		if !wok {
 			ok = false
+		}
+		if capped(len(text), limit) {
+			return "", ok, true
 		}
 	}
 	return text, ok, false
@@ -305,7 +326,15 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 		if _, v := files["values"]; v {
 			return "", fmt.Errorf("a share has a plan or a concept, not both")
 		}
-		return string(plan), nil
+		text := string(plan)
+		p, errs := ParsePlan(text)
+		if p == nil {
+			return "", fmt.Errorf("the server cannot parse the plan: %s", strings.Join(errs, "; "))
+		}
+		if bad := whenLeftover(p); bad != "" {
+			return "", fmt.Errorf("%s", bad)
+		}
+		return text, nil
 	}
 	concept, c := files["concept"]
 	values, v := files["values"]
@@ -329,6 +358,13 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 	}
 	if !ok {
 		return "", fmt.Errorf("the files do not make a plan the tool would take (a value, an include or a name that does not fit)")
+	}
+	p, errs := ParsePlan(text)
+	if p == nil {
+		return "", fmt.Errorf("the server cannot parse the plan: %s", strings.Join(errs, "; "))
+	}
+	if bad := whenLeftover(p); bad != "" {
+		return "", fmt.Errorf("%s", bad)
 	}
 	return text, nil
 }
