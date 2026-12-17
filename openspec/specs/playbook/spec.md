@@ -676,7 +676,7 @@ When a role has two bots in the chat (`alice-deployer` and `deployer`) both side
 `aipb` SHALL ask the chat whether a candidate login is a bot (`aimost who <login>`, as the role the tool posts as, so the timer pass asks too): a row counts only in the shape of a bot's row, so a person whose name or nickname says `[bot]` is not one; a candidate the chat does not know SHALL NOT be mentioned, and a chat that did not answer SHALL leave the plain name, with no "(no bot)".
 The match SHALL be case-sensitive and the names stripped of ASCII white space once.
 What stays different: `aipb` cannot know the person accounts of the server, and it uses only the prefix of this machine's own connection (a bot of another owner is not guessed).
-The shown form SHALL be for display only: the plan, its digest, the agreed text, the agreement card, the journal, the hash of the posted plan (a repeated ask does not post again because a bot appeared) and the authority of a mark keep the names as written; the shown login is not the account that marks.
+The shown form SHALL be for display only: the plan, its digest, the agreed text, the agreement card, the journal, and the hash of the posted plan (a repeated ask does not post again because a bot appeared) keep the names as written; the shown login is the account that may mark the step (the next requirement).
 `aipb` SHALL take the logins from the names of the files of the default connection's `bots/` directory of ai-most and the connection's `OWNER` (login `<owner>-<role>`, a role already starting with `<owner>-` not prefixed twice); no other key of the connection is used and no token file is opened.
 A real mention SHALL come only from a name that matches a bot as above; every other name SHALL be shown with its at-signs defused by the function that shows it (the markdown post also escapes markdown, and the plugin does so for a name with no bot), so a plan's name can mention no one else, and a name that fits two bots SHALL mention neither.
 
@@ -704,6 +704,36 @@ A real mention SHALL come only from a name that matches a bot as above; every ot
 - **WHEN** the plan is posted with the bots shown
 - **THEN** the plan's steps hold the names as written, the digest is the same, and the hash that decides whether the posts are sent again is the same with or without bots
 Test: `tests/test_plan_actor_names.py`, `tests/test_plan_handover.py`, `tests/test_plan_md.py` (the repeated ask); `mattermost-plugin/server/actors_test.go`
+
+### Requirement: The performer of a name is the account the post shows
+The plugin SHALL resolve a name of a step's `who:` or an autorun's `by:` once and in the order of the display (one `@` in front is the login's own; the match is byte-exact): the active account of exactly that name, else the single active bot whose login is `<prefix>-<name>` with no `-` in the prefix; with several such bots, none. That account SHALL be the performer of the step and the bot that may ask for the run, and the login the posts show SHALL be that account.
+Where the playbook has an owner, only the bots of the owner (the account that owns the name of the playbook, and the bots she owns: the rule of `mayPublish`) SHALL count as the bot of a role: a bot of the same role that another owner holds SHALL neither take the step nor block it, an exact account that is a bot of another owner SHALL not be a performer, and a person who is not the owner SHALL not take the step of a role of which the owner has a bot.
+A lookup that failed SHALL leave the name unresolved (the mark is refused as busy, the autorun does not match). The match SHALL be case-sensitive, so a name written in capitals matches no account. A playbook read from git has no owner who is a person, and its names count all bots. The command a post gives to start a step SHALL be `aipb playbook start <run-id> <step>` for a run the plugin made and `aipb playbook start <playbook> <step>` for a run the tool began and the plugin adopted.
+
+#### Scenario: the owner's bot of a role marks
+- **WHEN** a playbook of alice names `devops` and alice owns the bot `alice-devops`
+- **THEN** that bot may start, finish, fail, take and stop the step, and so may alice as its owner
+
+#### Scenario: a bot of another owner is no performer
+- **WHEN** the same playbook is read and sam owns the bot `sam-devops`
+- **THEN** that bot and sam are refused the step; and when `alice-devops` exists too it still marks (it is not blocked), and a bot made after the agreement takes nothing
+
+#### Scenario: two bots of the owner's role fit nobody
+- **WHEN** alice owns `alice-devops` and `ci-devops`
+- **THEN** neither marks the step of `devops`; a deactivated bot does not count and does not block
+
+#### Scenario: a name taken by another account
+- **WHEN** a bot of sam, or a person who is not the owner, is named exactly `devops` and alice owns `alice-devops`
+- **THEN** that account does not take the step of the role, and the post shows `@alice-devops`
+
+#### Scenario: an autorun by role
+- **WHEN** an autorun block lists `builder` and sam's `sam-builder` asks for a run of alice's playbook
+- **THEN** it is refused, and alice's `alice-builder` is not blocked by it
+
+#### Scenario: an adopted run's hint
+- **WHEN** the plugin posts what is ready for a run the tool began locally (an id of sixteen hex digits)
+- **THEN** the command given names the playbook, not the local id
+Test: `mattermost-plugin/server/actors_owner_test.go`, `actors_test.go`, `trigger_role_test.go`
 
 ### Requirement: A run the plugin made is marked by its id
 An actor SHALL mark the steps of a run the plugin made (a request of `aipb playbook new --case`) with `aipb playbook start|done|fail|take|stop|decide <run-id> <step>`, where the run id is exactly `run-` and twelve hex digits (the plugin's own ids; a local playbook of that exact shape cannot be made, and a name such as `run-2026` or `run-cafe` is a local playbook), without any local playbook; `aipb playbook show <run-id>` SHALL read the run (steps, marks, who, phase, link) and write nothing.
