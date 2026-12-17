@@ -464,6 +464,43 @@ func (s *SQLStore) RunsPage(playbook string, offset, limit int) ([]Run, int, err
 	return out, total, rows.Err()
 }
 
+func (s *SQLStore) RunFolds(playbook string) (map[string]RunFold, error) {
+	rows, err := s.db.Query("SELECT f.run, f.fold_key, f.state, f.waiting, f.awaits FROM aipb_run_fold f JOIN aipb_run r ON r.id = f.run WHERE ($1 = '' OR r.playbook = $1)", playbook)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]RunFold{}
+	for rows.Next() {
+		var id string
+		var f RunFold
+		if err := rows.Scan(&id, &f.Key, &f.State, &f.Waiting, &f.Awaits); err != nil {
+			return nil, err
+		}
+		out[id] = f
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) SaveRunFolds(folds map[string]RunFold) error {
+	if len(folds) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for id, f := range folds {
+		if _, err := tx.Exec("INSERT INTO aipb_run_fold (run, fold_key, state, waiting, awaits) SELECT $1, $2, $3, $4, $5 WHERE EXISTS (SELECT 1 FROM aipb_run WHERE id = $1) "+
+			"ON CONFLICT (run) DO UPDATE SET fold_key = EXCLUDED.fold_key, state = EXCLUDED.state, waiting = EXCLUDED.waiting, awaits = EXCLUDED.awaits",
+			id, f.Key, f.State, f.Waiting, f.Awaits); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *SQLStore) RunCounts() (map[string]int, error) {
 	rows, err := s.db.Query("SELECT playbook, COUNT(*) FROM aipb_run GROUP BY playbook")
 	if err != nil {

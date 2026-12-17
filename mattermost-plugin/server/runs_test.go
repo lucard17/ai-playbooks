@@ -183,6 +183,27 @@ func runStoreContract(t *testing.T, s Store) {
 	if _, err := s.RunEvents("run-9999"); err != ErrNotFound {
 		t.Fatalf("a missing run: %v", err)
 	}
+	// the folds the list keeps: none at first, what is saved comes back for its playbook only, a run that is not there is not kept
+	if got, err := s.RunFolds(""); err != nil || len(got) != 0 {
+		t.Fatalf("folds before any: %v %v", got, err)
+	}
+	f := RunFold{Key: "3|x|7", State: "running", Waiting: true, Awaits: "builder"}
+	if err := s.SaveRunFolds(map[string]RunFold{"run-0001": f, "run-nope": f}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.RunFolds(""); !reflect.DeepEqual(got, map[string]RunFold{"run-0001": f}) {
+		t.Fatalf("folds: %v", got)
+	}
+	if got, _ := s.RunFolds("full-pb"); len(got) != 0 {
+		t.Fatalf("folds of another playbook: %v", got)
+	}
+	f2 := RunFold{Key: "4|x|8", State: "done"}
+	if err := s.SaveRunFolds(map[string]RunFold{"run-0001": f2}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.RunFolds("pb"); !reflect.DeepEqual(got["run-0001"], f2) {
+		t.Fatalf("a fold is replaced: %v", got)
+	}
 }
 
 func TestMemoryStoreRuns(t *testing.T) { runStoreContract(t, NewMemoryStore()) }
@@ -944,6 +965,184 @@ func TestARunNamesTheOlderAndTheNewerRunOfItsPlaybook(t *testing.T) {
 		next, _ := m["next_run"].(string)
 		if prev != c.prev || next != c.next {
 			t.Fatalf("%s: prev %q next %q, want %q %q", c.run, prev, next, c.prev, c.next)
+		}
+	}
+}
+
+// the runs the list tests use: id, playbook, who began it, when, and the lines that make its state
+func (e *env) seedRunList(t *testing.T) (sha string) {
+	t.Helper()
+	e.shareRunPlan("delivery", "alice")
+	e.shareRunPlan("other", "alice")
+	e.agree("delivery", 1)
+	e.agree("other", 1)
+	sha = e.digest("delivery", 1)
+	return sha
+}
+
+func TestRunListFiltersAndSorts(t *testing.T) {
+	e := newEnv(t)
+	sha := e.seedRunList(t)
+	osha := e.digest("other", 1)
+	done := func(s string) []map[string]any {
+		return []map[string]any{ev(0, "start", "1", "sha", s), ev(1, "done", "1", "sha", s, "proof", "ok"), ev(2, "start", "2", "sha", s), ev(3, "done", "2", "sha", s, "proof", "ok")}
+	}
+	type seed struct {
+		pb, id, by string
+		at, last   int64
+		lines      []map[string]any
+	}
+	for _, c := range []seed{
+		{"delivery", "run-lst-aa01", "alice", 1000, 1500, done(sha)},                          // finished, 500 s
+		{"delivery", "run-lst-bb02", "alice", 2000, 9000, done(sha)},                          // finished, 7000 s
+		{"other", "run-lst-cc03", "bob", 3000, 3100, []map[string]any{ev(0, "notified", "")}}, // active
+		{"delivery", "run-lst-dd04", "bob", 4000, 4100, []map[string]any{ev(0, "start", "1", "sha", sha)}},
+		{"other", "run-lst-ee05", "alice", 5000, 5200, done(osha)},
+	} {
+		e.send(c.pb, c.id, "alice", 1, c.lines...)
+		r := e.p.store.(*MemoryStore).runs[c.id]
+		r.StartedAt, r.StartedBy, r.LastAt = c.at, c.by, c.last
+	}
+	e.p.store.(*MemoryStore).runs["run-lst-dd04"].Phase = PhaseStood
+	ids := func(q string) ([]string, string) {
+		t.Helper()
+		if !strings.Contains(q, "limit=") {
+			q = "limit=50&" + q
+		}
+		w := e.do("GET", "/api/v1/runs?"+q, "bob", nil)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", q, w.Code, w.Body.String())
+		}
+		var rows []map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, r := range rows {
+			out = append(out, r["id"].(string))
+		}
+		return out, w.Header().Get("X-Total-Count")
+	}
+	same := func(q string, want ...string) {
+		t.Helper()
+		if want == nil {
+			want = []string{}
+		}
+		if got, _ := ids(q); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: %v, want %v", q, got, want)
+		}
+	}
+	same("sort=start", "run-lst-ee05", "run-lst-dd04", "run-lst-cc03", "run-lst-bb02", "run-lst-aa01")
+	same("sort=start&order=asc", "run-lst-aa01", "run-lst-bb02", "run-lst-cc03", "run-lst-dd04", "run-lst-ee05")
+	same("sort=activity", "run-lst-bb02", "run-lst-ee05", "run-lst-dd04", "run-lst-cc03", "run-lst-aa01")
+	same("sort=playbook", "run-lst-dd04", "run-lst-bb02", "run-lst-aa01", "run-lst-ee05", "run-lst-cc03")
+	same("sort=playbook&order=desc", "run-lst-ee05", "run-lst-cc03", "run-lst-dd04", "run-lst-bb02", "run-lst-aa01")
+	same("sort=status", "run-lst-dd04", "run-lst-cc03", "run-lst-ee05", "run-lst-bb02", "run-lst-aa01") // stands, goes on, then the ended
+	same("sort=duration&status=finished", "run-lst-bb02", "run-lst-aa01", "run-lst-ee05")
+	same("sort=duration&order=asc&status=finished", "run-lst-ee05", "run-lst-aa01", "run-lst-bb02")
+	same("status=finished", "run-lst-ee05", "run-lst-bb02", "run-lst-aa01")
+	same("status=active", "run-lst-dd04", "run-lst-cc03")
+	same("status=waiting", "run-lst-dd04", "run-lst-cc03") // the one that stands and the one whose step waits for its role
+	same("awaited=approver", "run-lst-dd04")
+	folds, _ := e.p.store.RunFolds("")
+	role := folds["run-lst-cc03"].Awaits
+	if role == "" || role == "approver" {
+		t.Fatalf("a step that waits names its role: %q", role)
+	}
+	same("awaited="+role, "run-lst-cc03")
+	same("awaited=" + role + "&status=finished")
+	same("started_by=bob", "run-lst-dd04", "run-lst-cc03")
+	same("started_by=bob&status=finished")
+	same("playbook=other&status=finished", "run-lst-ee05")
+	same("since=2000&until=4000&sort=start&order=asc", "run-lst-bb02", "run-lst-cc03", "run-lst-dd04")
+	same("since=4001", "run-lst-ee05")
+	same("until=999")
+	if _, total := ids("status=finished&started_by=alice"); total != "3" {
+		t.Fatalf("total %q", total)
+	}
+	if got, total := ids("status=finished&limit=1&offset=1&sort=start"); !reflect.DeepEqual(got, []string{"run-lst-bb02"}) || total != "3" {
+		t.Fatalf("page: %v %q", got, total)
+	}
+	for _, bad := range []string{"sort=name", "sort=", "order=up", "order=", "status=any", "status=me", "started_by=", "started_by=a%20b", "started_by=a%27%3Bdrop", "awaited=", "awaited=x%20y",
+		"since=0", "since=-1", "since=x", "until=x", "since=9&until=3", "since=99999999999999999999", "sort=start%3Bx"} {
+		if w := e.do("GET", "/api/v1/runs?"+bad, "bob", nil); w.Code != 400 {
+			t.Fatalf("%s: %d", bad, w.Code)
+		}
+	}
+}
+
+func TestRunListAwaitedAndTheKeptFold(t *testing.T) {
+	e := newEnv(t)
+	sha := e.seedRunList(t)
+	e.send("delivery", "run-awt-aa01", "alice", 1, ev(0, "start", "1", "sha", sha), ev(1, "done", "1", "sha", sha, "proof", "ok"), ev(2, "start", "2", "sha", sha), ev(3, "done", "2", "sha", sha, "proof", "ok"))
+	e.send("delivery", "run-awt-bb02", "alice", 1, ev(0, "start", "1", "sha", sha))
+	counting := &countingStore{Store: e.p.store}
+	e.p.store = counting
+	get := func(q string) []string {
+		t.Helper()
+		w := e.do("GET", "/api/v1/runs?"+q, "bob", nil)
+		if w.Code != 200 {
+			t.Fatalf("%s %d %s", q, w.Code, w.Body.String())
+		}
+		var rows []map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &rows)
+		out := []string{}
+		for _, r := range rows {
+			out = append(out, r["id"].(string))
+		}
+		return out
+	}
+	// who is awaited: the one that has a step is the role the plan names, or the session that holds it
+	got := get("awaited=nobody-at-all")
+	if len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
+	if got = get("status=active"); len(got) != 1 || got[0] != "run-awt-bb02" {
+		t.Fatalf("%v", got)
+	}
+	reads := counting.bulkIDs
+	if reads != 3 { // both runs to fold them, then the one run on the page
+		t.Fatalf("the first list reads the events of both runs: %d", reads)
+	}
+	// the second list reads no event: the folds are kept
+	_ = get("status=finished")
+	_ = get("status=active&sort=status")
+	if counting.bulkIDs != reads+2 { // only the page's own rows are shown from their events
+		t.Fatalf("the kept folds were not used: %d reads, was %d", counting.bulkIDs, reads)
+	}
+	folds, _ := e.p.store.RunFolds("")
+	if len(folds) != 2 || folds["run-awt-aa01"].State != "done" || folds["run-awt-bb02"].State != "running" {
+		t.Fatalf("%v", folds)
+	}
+	// a line added to a run makes its kept fold stale: it is read again
+	e.send("delivery", "run-awt-bb02", "alice", 1, ev(1, "done", "1", "sha", sha, "proof", "ok"), ev(2, "start", "2", "sha", sha), ev(3, "done", "2", "sha", sha, "proof", "ok"))
+	if got = get("status=active"); len(got) != 0 {
+		t.Fatalf("a run that ended is not active: %v", got)
+	}
+	f := foldOf(Run{Events: 3}, RunView{State: "running", CurrentWho: "builder"})
+	if !f.Waiting || f.Awaits != "builder" {
+		t.Fatalf("%v", f)
+	}
+	if f = foldOf(Run{}, RunView{State: "running", CurrentBy: "sess-1", CurrentWho: "builder"}); f.Waiting || f.Awaits != "sess-1" {
+		t.Fatalf("%v", f)
+	}
+	if f = foldOf(Run{}, RunView{State: PhaseRequested}); !f.Waiting || f.Awaits != "approver" {
+		t.Fatalf("%v", f)
+	}
+	if f = foldOf(Run{}, RunView{State: PhaseQueued}); !f.Waiting || f.Awaits != "" {
+		t.Fatalf("%v", f)
+	}
+	if f = foldOf(Run{}, RunView{State: "done"}); f.Waiting || f.Awaits != "" {
+		t.Fatalf("%v", f)
+	}
+	if foldKey(Run{Events: 3, Phase: "x", LastAt: 9}) == foldKey(Run{Events: 4, Phase: "x", LastAt: 9}) || foldKey(Run{Phase: "a"}) == foldKey(Run{Phase: "b"}) || foldKey(Run{LastAt: 1}) == foldKey(Run{LastAt: 2}) {
+		t.Fatal("the key must change with the lines, the phase and the last line")
+	}
+	// ranks: what stands comes before what waits, before what goes on, before what ended
+	order := []RunFold{{State: PhaseStood}, {State: PhaseRequested}, {State: PhaseQueued}, {State: "running", Waiting: true}, {State: "running"}, {State: "failed"}, {State: "stopped"}, {State: "done"}, {State: PhaseDeclined}, {State: PhaseLapsed}}
+	for i := 1; i < len(order); i++ {
+		if statusRank(order[i-1]) >= statusRank(order[i]) {
+			t.Fatalf("rank %d: %v", i, order[i])
 		}
 	}
 }
