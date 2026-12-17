@@ -199,5 +199,19 @@
   "who": "@@alice-devops",
   "sep": ", ",
   "shown": "@\u200b@\u200balice-devops (no bot)"
+ },
+ {
+  "name": "an at-sign before a role is stripped once, as for a login",
+  "owner": "alice",
+  "roles": [
+   "devops"
+  ],
+  "bots": [
+   "alice-devops"
+  ],
+  "persons": [],
+  "who": "@devops",
+  "sep": ", ",
+  "shown": "@alice-devops"
  }
 ]
