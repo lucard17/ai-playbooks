@@ -120,8 +120,18 @@ class WatchStepsAside(World):
     def test_a_mirror_run_is_still_told_overdue_by_the_local_watch(self):
         self.as_("builder")
         pb("start", NAME, "1")
+        ps.append(NAME, {"ev": "thread", "root": "t1"})  # a person is told in the plan's thread, never in a direct message
         os.environ["AIPB_NOW"] = str(1000000 + 4 * 3600 + 1)
         self.assertEqual([g[:3] for g in self.overdue()], [(NAME, "overdue", 1)])
+        self.assertTrue(any(x.startswith("post --thread t1 ") for x in self.sent().splitlines()))
+
+    def test_a_person_with_no_thread_and_no_session_is_told_nowhere_not_in_a_direct_message(self):
+        self.as_("builder")
+        pb("start", NAME, "1")
+        os.environ["AIPB_NOW"] = str(1000000 + 4 * 3600 + 1)
+        self.assertEqual(self.overdue(), [])  # not delivered: the next pass tries again
+        self.assertNotIn("dm", self.sent())
+        self.assertEqual([r for r in ps.journal(NAME) if r.get("ev") == "notified" and r.get("what") == "overdue"], [])
 
     def test_a_plugin_run_is_not(self):
         self.plugin_run()

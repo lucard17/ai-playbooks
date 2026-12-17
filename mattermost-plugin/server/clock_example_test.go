@@ -111,7 +111,7 @@ func TestClockTheExampleRolloutRunsInItsWindowEndToEnd(t *testing.T) {
 	third := c.requested("bot-rollout", asked)
 	c.advance(25 * time.Hour)
 	c.tick()
-	if c.run(third).Phase != PhaseLapsed || c.dms("bot-rollout", "") != 0 || c.dms("alice", "lapsed") < 1 {
-		t.Fatalf("%s: bot %d, owner %d", c.run(third).Phase, c.dms("bot-rollout", ""), c.dms("alice", "lapsed"))
+	if c.run(third).Phase != PhaseLapsed || c.told("bot-rollout", "") != 0 || c.told("alice", "lapsed") < 1 {
+		t.Fatalf("%s: bot %d, owner %d", c.run(third).Phase, c.told("bot-rollout", ""), c.told("alice", "lapsed"))
 	}
 }

@@ -8,7 +8,7 @@ What ai-most has today:
 
   aimost inbox put <actor> <text> --from ai-playbooks --kind message   deliver to an actor; ai-most wakes it (no --via)
   aimost inbox follow <role> <thread> · aimost inbox mode <role> <mode> · aimost inbox name [<sid>]
-  aimost post [--thread <id> | --new-thread | --channel dm] <text>      chat posts, as the bot of AIMOST_ROLE
+  aimost post [--thread <id> | --new-thread] <text>      chat posts, as the bot of AIMOST_ROLE
   aimost confirm --spec - [--timeout N] [--to <login>] [--thread <id>] [--json]  the person's button; exit 0 yes, 1 no, 2 no answer
                   without `--thread` the card goes to the owner's DM and `--to` mentions no one; in a thread `--to` mentions
                   that person on the card; it does NOT narrow who may press (the owner's press also
@@ -293,16 +293,17 @@ def plan_channel(cfg: dict) -> str:
 
 def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30, plain: bool = False,
          channel: str = "") -> Optional[subprocess.CompletedProcess]:
-    """A chat post: into a thread, as a new thread (in `channel` — the plan's own — else in the plans' channel when one is
-    set), or as a direct message to the person."""
+    """A chat post: into a thread, or as a new thread (in `channel` — the plan's own — else in the plans' channel when one is
+    set). A post with neither is never sent: the tool writes to a person in a thread, not in a direct message, so there
+    is no third place (None, as when ai-most is absent)."""
     exe = path(cfg)
-    if not exe:
+    if not exe or not (new_thread or thread):
         return None
     if not plain:  # a plain post (`--plain`: a quote or a log) is sent as it is — its text is never re-broken
         text = form.conform(text)  # ai-most refuses a post out of form, and a refused plan post is lost
     ch = (channel_name(channel) or plan_channel(cfg)) if new_thread else ""
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
-        else ["--thread", thread] if thread else ["--channel", "dm"]
+        else ["--thread", thread]
     out = run(["post"] + (["--plain"] if plain else []) + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
     if ch and out is not None and out.returncode in CHANNEL_REFUSED:  # refused before anything was posted: no thread twice
         print("aipb: the channel %s did not take the thread (%s) — it opens in the direct message instead"

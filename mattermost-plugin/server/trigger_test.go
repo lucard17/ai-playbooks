@@ -102,6 +102,11 @@ func newTrigEnv(t *testing.T) *trigEnv {
 	e := &trigEnv{agreeEnv: a, cards: &fakeCards{a: a, orders: map[string]CardOrder{}}}
 	a.p.cards = e.cards
 	a.name = "roll"
+	t.Cleanup(func() {
+		if len(a.srv.personDMs) > 0 {
+			t.Errorf("the plugin opened a direct channel to a person: %v", a.srv.personDMs)
+		}
+	})
 	return e
 }
 
@@ -657,7 +662,7 @@ func TestGoABotOrAStrangerStartsNothingAndTheRefusalBringsAFreshCard(t *testing.
 	}
 }
 
-func TestGoAtMostThreeFreshCardsThenTheRequesterIsToldByDirectMessage(t *testing.T) {
+func TestGoAtMostThreeFreshCardsThenTheRequesterIsToldInTheThread(t *testing.T) {
 	e := newTrigEnv(t)
 	goodConcept(e, "")
 	id := e.requested("bot-alice", okValues)
@@ -676,12 +681,12 @@ func TestGoAtMostThreeFreshCardsThenTheRequesterIsToldByDirectMessage(t *testing
 	if inThread != maxFreshGoCards {
 		t.Fatalf("a refusal past the limit posts nothing into the thread: %d answers there", inThread)
 	}
-	dm := false
+	told := false
 	for _, p := range e.srv.sent {
-		dm = dm || strings.HasPrefix(p.ChannelId, "dm-pbot-") && strings.Contains(p.Message, "No more cards")
+		told = told || p.RootId == e.run(id).Thread && strings.Contains(p.Message, "No more cards")
 	}
-	if !dm {
-		t.Fatal("the requester is told")
+	if !told {
+		t.Fatal("the requester is told, in the thread")
 	}
 }
 

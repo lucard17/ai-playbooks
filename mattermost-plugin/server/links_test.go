@@ -57,7 +57,7 @@ func theBotsPosts(c *clkEnv) []*model.Post {
 }
 
 // linksScenario drives runs through the posts the plugin makes on its own: the request, the go card and its reminders and lapse, the
-// announcement, the nudges and the stand with its card, a decline, the direct messages.
+// announcement, the nudges and the stand with its card, a decline, the notices to people.
 func linksScenario(t *testing.T, site string) (*clkEnv, []string) {
 	c := newClkEnv(t)
 	c.srv.siteURL = site
@@ -73,9 +73,7 @@ func linksScenario(t *testing.T, site string) (*clkEnv, []string) {
 	}
 	stood := c.running() // announced, nudged, stood
 	ids = append(ids, stood)
-	for _, d := range []time.Duration{15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour} {
-		c.tickAfter(d)
-	}
+	c.untilStood(stood)
 	if c.run(stood).Phase != PhaseStood {
 		t.Fatalf("the run stands: %s", c.run(stood).Phase)
 	}
@@ -106,7 +104,7 @@ func TestLinksEveryPostOfTheBotEndsWithTheLinkOfItsRun(t *testing.T) {
 				t.Errorf("a post of the thread ends %q, want the link %s: %q", last, want, p.Message)
 			}
 		} else if !links[last[strings.LastIndex(last, " ")+1:]] {
-			t.Errorf("a direct message does not end with a run's link: %q", p.Message)
+			t.Errorf("a post outside the thread does not end with a run's link: %q", p.Message)
 		}
 		if strings.Count(p.Message, "/plug/ai-playbooks/run/") != 1 {
 			t.Errorf("one link, not %d: %q", strings.Count(p.Message, "/plug/ai-playbooks/run/"), p.Message)
@@ -259,16 +257,14 @@ func TestLinksTheHealthRouteTellsTheToolTheSite(t *testing.T) {
 	}
 }
 
-func TestLinksTheDirectMessageOfAStandNobodyCanPressEndsWithTheLink(t *testing.T) {
+func TestLinksTheNoticeOfAStandNobodyCanPressEndsWithTheLink(t *testing.T) {
 	c := newClkEnv(t)
 	c.srv.siteURL = siteForLinks
 	c.shareTwo("", "", "")
 	id := c.running()
 	c.srv.users["mallory"] = "mallory"
 	c.srv.settings["Confirmers"] = "mallory" // after the go: nobody of the approvers may press a card now
-	for _, d := range []time.Duration{15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour} {
-		c.tickAfter(d)
-	}
+	c.untilStood(id)
 	if c.run(id).Phase != PhaseStood {
 		t.Fatalf("the run stands: %s", c.run(id).Phase)
 	}

@@ -30,6 +30,8 @@ type fakeServer struct {
 	sent        []*model.Post                                                 // the posts the plugin made, in order
 	logs        []string                                                      // what it logged
 	slash       func(args *model.CommandArgs) (*model.CommandResponse, error) // the answer of the command API (nil: no answer)
+	updates     int                                                           // how many posts were edited in place
+	personDMs   []string                                                      // the accounts the plugin opened a direct channel to (the edge excepted)
 	failPost    func(p *model.Post) bool                                      // a post this says true of is refused by the server (nil: none is)
 	admins      map[string]bool                                               // the accounts that hold the system administrator's permission
 	botCalls    int                                                           // how many times EnsureBotUser was called
@@ -214,12 +216,25 @@ func (f fakeAPI) CreatePost(p *model.Post) (*model.Post, *model.AppError) {
 	return c, nil
 }
 
+func (f fakeAPI) UpdatePost(p *model.Post) (*model.Post, *model.AppError) {
+	old, ok := f.srv.posts[p.Id]
+	if !ok {
+		return nil, model.NewAppError("UpdatePost", "app.post.missing", nil, "", http.StatusNotFound)
+	}
+	old.Message = p.Message
+	f.srv.updates++
+	return old, nil
+}
+
 func (f fakeAPI) DeletePost(id string) *model.AppError {
 	delete(f.srv.posts, id)
 	return nil
 }
 
 func (f fakeAPI) GetDirectChannel(a, b string) (*model.Channel, *model.AppError) {
+	if b != "edge" { // the channel to ai-most's edge orders a card; a direct message to anyone else is what the plugin must never open
+		f.srv.personDMs = append(f.srv.personDMs, b)
+	}
 	return &model.Channel{Id: "dm-" + a + "-" + b, Type: model.ChannelTypeDirect}, nil
 }
 

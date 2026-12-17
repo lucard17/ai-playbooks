@@ -131,9 +131,9 @@ def follow_thread(cfg: dict, p: dict, root: str) -> None:
 
 
 def to_person(cfg: dict, text: str, agreed: dict, root: str = "") -> str:
-    """The person: the playbook's thread, else the bridge's DM, else the inbox of the session where it was agreed."""
+    """The person: the playbook's thread, else the inbox of the session where it was agreed — never a direct message."""
     if plan.chat_bridge(cfg):
-        p = bridge.post(cfg, text, thread=root)
+        p = bridge.post(cfg, text, thread=root) if root else None
         if p is not None and p.returncode == 0:
             return "aimost"
         sid = (agreed or {}).get("sid") or ""
@@ -250,7 +250,7 @@ def autorun_started(cfg: dict, name: str, caller: str, values: dict, std: dict) 
 def autorun_draft_notice(cfg: dict, name: str, concept: str, caller: str, reason: str, std: dict, period: int) -> str:
     """One line per period for the drafts of a concept (not one per draft)."""
     text = plan_links.add(_one_line(tr(cfg, "n.draft", concept, name, caller, reason, period)), plan_links.about(cfg, name))
-    return to_person(cfg, text, {"sid": (std or {}).get("sid")}, "")
+    return to_person(cfg, text, {"sid": (std or {}).get("sid")}, ensure_thread(cfg, name))  # the draft's own thread, never a direct message
 
 
 _UNWRITTEN: dict = {}  # name -> digest announced while announced.json could not be written (kept for this process)

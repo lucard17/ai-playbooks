@@ -18,7 +18,7 @@ import (
 // press that is not valid is answered on the card. The press is read from the card (the edge's press record, a post or an entry of the
 // card's own list), never from a page or a route that could carry a start by itself.
 
-const maxFreshGoCards = 3 // fresh cards ordered after refused presses, per run; a further refusal goes to the requester by direct message
+const maxFreshGoCards = 3 // fresh cards ordered after refused presses, per run; a further refusal is told to the requester in the thread
 
 // goLine is the one line of the go card's command block: the run, the playbook, the version, the digest and the values in clear (a
 // secret masked) after the hash that covers them all.
@@ -235,21 +235,10 @@ func (p *Plugin) say(run Run, msg string, extra ...string) {
 	}
 }
 
-// tell sends a direct message from the plugin's bot to an account.
+// tell tells a person in the run's thread (tellPerson): the plugin never writes to a person in a direct message.
 func (p *Plugin) tell(run Run, userID, msg string) {
-	msg = p.withRun(run, msg)
-	userID = p.reader(userID)
-	bot, err := p.botUserID()
-	if err != nil || userID == "" {
-		return
-	}
-	dm, appErr := p.API.GetDirectChannel(bot, userID)
-	if appErr != nil {
-		p.logf("a direct message to %s failed: %v", userID, appErr)
-		return
-	}
-	if _, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: dm.Id, Message: msg}); appErr != nil {
-		p.logf("a direct message to %s failed: %v", userID, appErr)
+	if err := p.tellPerson(run, userID, msg); err != nil {
+		p.logf("run %s: the notice for %s was not posted: %v", run.ID, userID, err)
 	}
 }
 
@@ -463,7 +452,7 @@ func (p *Plugin) goPressFollowing(card, record string, follow bool) {
 }
 
 // goRefused answers a press the plugin does not take: on the card, then a fresh card (at most maxFreshGoCards per run) or, past that, a
-// direct message to the person who asked, so that cards cannot take the thread to ai-most's loop limit.
+// mention of the person who asked in the thread (the run's status post at the budget), so that cards cannot take the thread to ai-most's loop limit.
 func (p *Plugin) goRefused(run Run, record, why string) {
 	fresh := false
 	_, _, err := p.store.Transit(run.ID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {

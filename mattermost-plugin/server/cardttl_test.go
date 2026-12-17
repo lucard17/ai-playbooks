@@ -268,7 +268,7 @@ func TestCardTTLTheLapseNamesTheLifeOfThePlansCardNotTheSetting(t *testing.T) {
 	c := newClkEnv(t)
 	id := c.fresh(nil, "Go within: 20m")
 	c.tickAfter(21 * time.Minute)
-	if c.run(id).Phase != PhaseLapsed || c.dms("alice", "within 20m0s") != 1 {
+	if c.run(id).Phase != PhaseLapsed || c.told("alice", "within 20m0s") != 1 {
 		t.Fatalf("the requester is told the plan's life: %s", c.run(id).Phase)
 	}
 }

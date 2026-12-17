@@ -193,7 +193,7 @@ NEW
 
 ### Requirement: The tool hands the work over
 When a step becomes ✅, the tool SHALL wake every actor whose step now has all its `After` done, with "playbook <name>, step <n> «<step>» is yours — `aipb playbook start <name> <n>`": into the actor's ai-most inbox, which wakes it (a step of several performers goes to the live ones, else the first listed).
-A person's step and every ⛔ go to the person: the playbook's thread, else a direct message, else the inbox of the session where the plan was agreed.
+A person's step and every ⛔ go to the person: the playbook's thread, else the inbox of the session where the plan was agreed.
 A person's step is marked by the person, the same way as an agreement — ordinarily in the chat (`aipb playbook ask <name> <step>` raised by the waiting session → `aimost confirm`; the proof is `chat: ok from <person>`), as the fallback when the chat is unavailable in the terminal (`/playbook agree <name> <step>` typed there, with the person's words as the proof).
 The waiting call writes the mark into the journal the plan has, so a plan running on a machine where the person has no session is marked on the machine its journal lives on; the bridge itself writes into no plan store.
 A press of no marks nothing (the step stays ⏳ until the person is ready), and so does an answer that did not come before the timeout; if the plan was edited while the person was asked, nothing is written.
@@ -270,8 +270,8 @@ NEW
 
 ### Requirement: A plan chooses the channel of its thread
 A plan MAY carry a header line `Channel: <channel>` (a channel name, letters, digits, `-` and `_`, optionally after `~`, in any case); the line is part of the agreed content, so a change of it withdraws the agreement.
-A new thread of the plan SHALL open in that channel; without the line it opens in `playbook.channel`, and with neither in the bot's direct message with the person.
-A channel that refuses the thread SHALL not lose it: the thread opens in the direct message, as for `playbook.channel`.
+A new thread of the plan SHALL open in that channel; without the line it opens in `playbook.channel`, and with neither in the place ai-most gives a new thread of the bot.
+A channel that refuses the thread SHALL not lose it: the thread opens in that place, as for `playbook.channel`.
 A thread bound with `aipb playbook thread` SHALL win over any channel (no thread is created).
 `check` SHALL refuse a value that is not a channel name and, when the configuration lists `playbook.channels`, a channel outside the list (naming the allowed ones); with no list only the form is checked.
 `Channel: ${NAME}` in a concept without an `autorun:` block takes its value like any placeholder; in a concept with the block it is refused (a value may stand only in `do`, `ensure` and `require`).

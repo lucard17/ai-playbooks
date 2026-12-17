@@ -386,11 +386,11 @@ func TestPingCountsAgainstTheBudgetOfTheThread(t *testing.T) {
 	}
 	before := len(c.srv.sent)
 	w := c.ping(id, "carol", "")
-	if w.Code != http.StatusOK || decode(t, w)["delivered"] != "requester" {
+	if w.Code != http.StatusOK || decode(t, w)["delivered"] != "status" {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	if c.threadPosts(id, "asks for step") != 0 || c.dms("alice", "asks for step") != 1 || len(c.srv.sent) != before+1 {
-		t.Fatalf("the requester is told by direct message and the thread gets nothing")
+	if c.threadPosts(id, "Status of run") != 1 || c.threadPosts(id, "asks for step") != 1 || len(c.srv.sent) != before+1 {
+		t.Fatalf("the ping is written into the run's one status post, no other post is made")
 	}
 	c.eventOf(id, "pinged") // and the timeline has it
 }

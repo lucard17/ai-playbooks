@@ -2841,12 +2841,6 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "p.withRun(run, fmt.Sprintf(\"%s\\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)\", msg, run.ID, maxAgentPosts))",
-  "new": "fmt.Sprintf(\"%s\\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)\", msg, run.ID, maxAgentPosts)",
-  "why": "the message that takes the place of a post over the budget has no link"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
   "old": "p.dm(run.StartedBy, p.withRun(run, fmt.Sprintf(\"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.\", run.ID, run.Playbook)))",
   "new": "p.dm(run.StartedBy, fmt.Sprintf(\"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.\", run.ID, run.Playbook))",
   "why": "the direct message of a stand nobody can press has no link"
@@ -4001,5 +3995,77 @@
   "old": "book.shown(asString(s[\"who\"]), \" or \")",
   "new": "strings.Join(prefixAt(performerNames(asString(s[\"who\"]))), \" or \")+book.shown(\"\", \"\")",
   "why": "the announcement of a started run names the actors as written"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tif p.agentTail(run) >= maxAgentPosts {\n\t\treturn true, p.status(run, msg)",
+  "new": "\tif p.agentTail(run) >= maxAgentPosts+100 {\n\t\treturn true, p.status(run, msg)",
+  "why": "a notice goes past the budget into a post of its own"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tif p.agentTail(run) >= maxAgentPosts {\n\t\treturn p.status(run, msg)\n\t}\n\treturn p.post(run, p.mention",
+  "new": "\tif p.agentTail(run) >= maxAgentPosts+100 {\n\t\treturn p.status(run, msg)\n\t}\n\treturn p.post(run, p.mention",
+  "why": "a person's notice goes past the budget into a post of its own"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tif post := p.statusOf(run); post != nil {",
+  "new": "\tif post := (*model.Post)(nil); post != nil {",
+  "why": "every notice at the budget makes a new status post instead of editing the one"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "strings.ReplaceAll(msg, \"@\", \"\")",
+  "new": "msg",
+  "why": "the status post mentions the agents and the people of the notice"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "v == \"1\" && post.UserId == bot",
+  "new": "v == \"1\" && (post.UserId == bot || true)",
+  "why": "a status post is taken from any account"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\tif id = p.reader(id); id == \"\" {",
+  "new": "\t\tif id == \"\" {",
+  "why": "a role's bot is mentioned as the person instead of its owner"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tcase \"tell\", \"dm\":",
+  "new": "\tcase \"tell\":",
+  "why": "a row that kept the old name of a notice is not delivered"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\treturn p.budgeted(run, p.mention(n.To)+n.Msg, key, retry)",
+  "new": "\t\treturn p.budgeted(run, n.Msg, key, retry)",
+  "why": "the lapse does not name the requester"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tmaxNudgeGap = 30 * time.Minute",
+  "new": "\tmaxNudgeGap = 120 * time.Minute",
+  "why": "the gap of a reminder keeps doubling past half an hour"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tmaxNudges   = 6",
+  "new": "\tmaxNudges   = 3",
+  "why": "the chain of reminders ends after three"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "nudgeGap(e.set.ReadyWait, row.N+1)",
+  "new": "nudgeGap(e.set.ReadyWait, row.N)",
+  "why": "the gap of a reminder is one step short"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "text := p.withRun(run, fmt.Sprintf(\"Status of run %s, %s UTC: %s\", run.ID, p.now().UTC().Format(\"2006-01-02 15:04\"), strings.ReplaceAll(msg, \"@\", \"\")))",
+  "new": "text := fmt.Sprintf(\"Status of run %s, %s UTC: %s\", run.ID, p.now().UTC().Format(\"2006-01-02 15:04\"), strings.ReplaceAll(msg, \"@\", \"\"))",
+  "why": "the status post has no link"
  }
 ]

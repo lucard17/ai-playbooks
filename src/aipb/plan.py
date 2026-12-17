@@ -676,11 +676,7 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
         plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha,
                                       "sid": _edge_sid("chat", who, record)}, **({"record": record} if record else {})))
         return True
-    p = bridge.confirm(cfg, json.dumps(plan_cards.with_ttl(spec, t), ensure_ascii=False), timeout=t, wait=t + 60)
-    if p is None or p.returncode != 0:
-        return False
-    plan_store.append(name, {"ev": "go", "step": s["num"], "by": _person(cfg), "via": "chat", "sha": sha, "sid": _edge_sid("chat", _person(cfg), "")})
-    return True
+    return False
 
 
 def ask_timeout(cfg: dict) -> float:

@@ -232,7 +232,7 @@ func tooManyPings(w http.ResponseWriter, l pingLimit) {
 }
 
 // ping answers `POST runs/{run}/ping`: one mention of the actor of the step the run waits for, in the run's thread (or, when the thread is
-// at its limit, a direct message to the requester), and a line `pinged` in the run's timeline. It decides nothing.
+// at its limit, the run's status post is edited instead), and a line `pinged` in the run's timeline. It decides nothing.
 func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	if p.API == nil || !p.knownAccount(uid) {
@@ -338,7 +338,7 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 	}
 	delivered := "thread"
 	if told {
-		delivered = "requester"
+		delivered = "status" // the thread is at its limit: the run's one status post says it
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"run": id, "step": step, "delivered": delivered})
 }

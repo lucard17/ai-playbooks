@@ -673,7 +673,7 @@ test("the page of a run draws the one new button, Ping, only for who may press i
     const busy = buttons(lib.RunPageView(h, base, o({ping: {busy: true}}))).find((b) => texts(b).join("") === "pinging…");
     assert.strictEqual(busy.props.disabled, true);
     assert.ok(texts(lib.RunPageView(h, base, o({ping: {result: "thread"}}))).join("|").includes("Pinged: the mention is in the thread of the run."));
-    assert.ok(texts(lib.RunPageView(h, base, o({ping: {result: "requester"}}))).join("|").includes("the thread is at its limit"));
+    assert.ok(texts(lib.RunPageView(h, base, o({ping: {result: "status"}}))).join("|").includes("the thread is at its limit"));
     const refused = lib.RunPageView(h, base, o({ping: {error: "you pinged step 2 of this run 1 minute ago: wait 9 minutes"}}));
     assert.ok(texts(refused).join("|").includes("wait 9 minutes"));
     // the server's words are children
