@@ -88,6 +88,19 @@ class Pair(World):
         self.assertEqual(st["status"], "agreed")
         self.assertFalse(os.path.exists(os.path.join(ps.path(NAME), "source.json.tmp")))
 
+    def test_a_value_changed_between_the_two_reads_is_not_carried(self):
+        # the file is hashed once and read as text once: a swap between the two must not carry the agreement to the hashed bytes
+        self.write(self.nvalues, VALUES.replace("host-b", "host-c").replace("plans/move.md", "playbooks/move.md"))
+        os.makedirs(os.path.join(self.b, "playbooks"))
+        shutil.move(self.nconcept, os.path.join(self.b, "playbooks", "move.md"))
+        self.nconcept = os.path.join(self.b, "playbooks", "move.md")
+        agreed = VALUES.replace("plans/move.md", "playbooks/move.md")
+        before = self.raw("journal.jsonl")
+        with mock.patch("aipb.plan_relocate._new_text", return_value=agreed):
+            rc, out, err = self.move()
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual(self.raw("journal.jsonl"), before)
+
     def test_dry_run_writes_nothing(self):
         before = self.raw("source.json")
         rc, out, err = self.move("--dry-run")

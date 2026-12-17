@@ -97,8 +97,10 @@ def _carry(name: str, recs: List[dict], new: dict, entries: List[dict]):
             sha = e["sha256"] + ("\tx" if e["exec"] else "")
             if sha != was[k][0]:
                 text = kept.get(k) if k == "values" else None
+                now = _new_text(new, k) if k == "values" else None  # read once; what is carried is what was read
                 ok = (k == "values" and text is not None and plan_format_sha(text) == was[k][0]
-                      and _line_free(text) == _line_free(_new_text(new, k) or "\0"))
+                      and now is not None and plan_format_sha(now) + ("\tx" if e["exec"] else "") == sha
+                      and _line_free(text) == _line_free(now))
                 line = ok
                 if not ok:
                     problems.append("%s changed%s" % (k, "" if k != "values" else
