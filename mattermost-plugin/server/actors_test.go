@@ -382,3 +382,16 @@ func TestTheReadyPostsTellTheCommandThatStartsAStep(t *testing.T) {
 		t.Fatalf("the ready post does not give the command: %q", c.lastPost(id))
 	}
 }
+
+// A playbook of git has no person owner (its owner is the plugin's own bot): no role is resolved to a bot for an authority check,
+// else a bot of anyone named `<prefix>-<role>` would take the step of every git playbook.
+func TestAGitPlaybookRoleIsNoBotsNameForAMark(t *testing.T) {
+	p := actorsPlugin(nil, "sam-devops")
+	bot, _ := p.botUserID()
+	if _, why := p.actorOf("id-sam-devops", bot, roleStep("devops"), "start"); why == nil {
+		t.Fatal("a bot of anyone marked the step of a role of a git playbook")
+	}
+	if got := p.shownActorsOf(bot, "devops", " "); got != "@sam-devops" {
+		t.Fatalf("the display of a git playbook lost the bot of the role: %q", got)
+	}
+}

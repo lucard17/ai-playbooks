@@ -30,8 +30,11 @@ const (
 
 // actorBook resolves the names of one notice (or one tick): the bots of the server are listed once, the accounts looked up once.
 type actorBook struct {
-	p      *Plugin
-	owner  string
+	p     *Plugin
+	owner string
+	// strict: the book of an AUTHORITY check (a mark, the `by:` of an autorun): a role is resolved to a bot only inside the owner's bots;
+	// with no person owner (a playbook of git, no owner context) no role is resolved at all, only the account of exactly that name
+	strict bool
 	bots   []*model.Bot // the active bots, as the server lists them
 	listed bool
 	failed bool
@@ -40,6 +43,13 @@ type actorBook struct {
 	// scope: the person the owner stands for (principal), read once
 	scoped    bool
 	principal string
+}
+
+// authorityBookOf is the book of an authority check: see `strict`.
+func (p *Plugin) authorityBookOf(owner string) *actorBook {
+	b := p.actorBookOf(owner)
+	b.strict = true
+	return b
 }
 
 func (p *Plugin) actorBook() *actorBook { return p.actorBookOf("") }
@@ -166,6 +176,9 @@ func (b *actorBook) lookup(name string) (exact *model.User, role *model.Bot, bus
 		if pre, ok := strings.CutSuffix(x.Username, "-"+name); ok && pre != "" && !strings.Contains(pre, "-") && (scope == "" || x.OwnerId == scope) {
 			found = append(found, x)
 		}
+	}
+	if b.strict && scope == "" {
+		found = nil // no owner whose bots could be told apart: a role is no bot's name for an authority check
 	}
 	if exact != nil && scope != "" && exact.Id != scope && len(found) > 0 {
 		exact = nil // a person who is not the owner, named like the role of the owner's bot

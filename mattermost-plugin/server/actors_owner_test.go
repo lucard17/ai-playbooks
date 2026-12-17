@@ -329,11 +329,11 @@ func TestAutorunABotThatMatchesTheRoleStillNeedsTheOwnersLeave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// a playbook read from git is owned by the plugin's own bot, so its roles count every bot: the name matches, and the rule of
-	// `mayPublish` (the owner and her bots) is what is left to refuse
+	// a playbook read from git is owned by the plugin's own bot: it has no person whose bots could be told apart, so no role is
+	// resolved to a bot for an authority check (a bot of anyone named like the role must not ask for its runs)
 	e.p.store.(*MemoryStore).owners[e.name] = bot
 	w := e.request("id-alice-builder", okValues)
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "whose owner may not publish") {
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "no autorun block") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

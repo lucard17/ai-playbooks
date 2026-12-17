@@ -4332,5 +4332,11 @@
   "old": "\t\tif account != nil && !at {\n\t\t\treturn name\n\t\t}\n\t\treturn harmless(name)",
   "new": "\t\treturn harmless(name)",
   "why": "a person of the name is shown as a stranger when the list is not there"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tif b.strict && scope == \"\" {",
+  "new": "\tif false && b.strict && scope == \"\" {",
+  "why": "a bot of anyone named like a role marks the step of a git playbook"
  }
 ]

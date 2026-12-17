@@ -37,7 +37,7 @@ func (p *Plugin) mayRequest(uid, owner string, vi *verInfo, name string) (trigge
 		}
 		return "button", u.Username, nil
 	}
-	if vi.block == nil || !p.actorBookOf(owner).names(vi.block.By, uid) {
+	if vi.block == nil || !p.authorityBookOf(owner).names(vi.block.By, uid) {
 		return "", "", refuse(http.StatusForbidden, "%s is a bot that no autorun block of %s lists in `by:` as a bot of the playbook's owner (a role is the owner's bot of that role): only such a bot may ask for a run on its own", u.Username, name)
 	}
 	if !p.mayPublish(uid, owner) {

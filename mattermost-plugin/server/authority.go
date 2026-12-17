@@ -152,7 +152,7 @@ type actorInfo struct {
 func (p *Plugin) actorOf(uid, owner string, s Step, ev string) (actorInfo, *markRefusal) {
 	num := StepNum(s)
 	who, _ := s["who"].(string)
-	perfs, why := p.performersOf(p.actorBookOf(owner), who)
+	perfs, why := p.performersOf(p.authorityBookOf(owner), who)
 	if why != nil {
 		return actorInfo{}, why
 	}
