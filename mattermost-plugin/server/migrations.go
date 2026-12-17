@@ -178,6 +178,16 @@ CREATE TABLE IF NOT EXISTS aipb_source_state (
 	id   INTEGER PRIMARY KEY,
 	body TEXT    NOT NULL
 );`},
+	// The runs list: what the fold of a run said when the list last read it, so a filter or a sort by state does not read the events of every run.
+	// A row is good while its key (the run's event count, phase and last line) is the run's own.
+	{Version: 10, SQL: `
+CREATE TABLE IF NOT EXISTS aipb_run_fold (
+	run      TEXT    PRIMARY KEY REFERENCES aipb_run (id),
+	fold_key TEXT    NOT NULL,
+	state    TEXT    NOT NULL,
+	waiting  BOOLEAN NOT NULL,
+	awaits   TEXT    NOT NULL
+);`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records
