@@ -3962,7 +3962,7 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\t\treturn \"@\" + found[0]",
+  "old": "\t\treturn \"@\" + role.Username",
   "new": "\t\treturn \"@\" + name",
   "why": "the bot of a role is not named, the role is"
  },
@@ -4001,5 +4001,53 @@
   "old": "book.shown(asString(s[\"who\"]), \" or \")",
   "new": "strings.Join(prefixAt(performerNames(asString(s[\"who\"]))), \" or \")+book.shown(\"\", \"\")",
   "why": "the announcement of a started run names the actors as written"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "case appErr == nil && u != nil && u.Username == name && u.DeleteAt == 0:",
+  "new": "case appErr == nil && u != nil && strings.EqualFold(u.Username, name) && u.DeleteAt == 0:",
+  "why": "an account of another case is the account of the name: display and authority read it alike"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "case appErr == nil && u != nil && u.Username == name && u.DeleteAt == 0:",
+  "new": "case appErr == nil && u != nil && u.Username == name:",
+  "why": "a deactivated account is the account of a name"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tif len(found) == 1 {\n\t\trole = found[0]\n\t}",
+  "new": "\tif len(found) > 0 {\n\t\trole = found[0]\n\t}",
+  "why": "with two bots of the role the first is the actor, in the display and in the authority"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "ok && pre != \"\" && !strings.Contains(pre, \"-\") {\n\t\t\tfound",
+  "new": "ok && pre != \"\" {\n\t\t\tfound",
+  "why": "the bot of the role alice-builder is the actor of builder"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tif login, ok := strings.CutPrefix(name, \"@\"); ok && login != \"\" {",
+  "new": "\tif login, ok := strings.CutPrefix(name, \"@\"); ok && login == \"\" {",
+  "why": "@login of a bot is not its login (aipb reads it so)"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tcase role != nil:\n\t\t\tout = append(out, performer{name: n, id: role.UserId, owner: role.OwnerId, bot: role.OwnerId != \"\"})",
+  "new": "\t\tcase role != nil && false:\n\t\t\tout = append(out, performer{name: n, id: role.UserId, owner: role.OwnerId, bot: role.OwnerId != \"\"})",
+  "why": "the bot of a role cannot mark the step of its role"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t\tbook.shown(asString(s[\"who\"]), \" \") // every name",
+  "new": "\t\t_ = asString(s[\"who\"]) // every name",
+  "why": "the names of a notice are resolved inside the run's lock"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "Msg: fmt.Sprintf(\"Run %s still waits for %s to start step %s «%s».\", run.ID, m, row.Step, asString(s[\"what\"]))}",
+  "new": "Msg: fmt.Sprintf(\"%s — run %s still waits for %s to start step %s «%s».\", m, run.ID, m, row.Step, asString(s[\"what\"]))}",
+  "why": "the actors are named twice in a notice"
  }
 ]

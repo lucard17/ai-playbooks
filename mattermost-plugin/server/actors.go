@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -14,7 +15,7 @@ import (
 //
 // A name is resolved against the accounts the server holds, never by its text alone, in this order (the order of `aipb`, which cannot
 // know the person accounts of the server):
-//  1. an active bot account of exactly that name: `@name`;
+//  1. an active bot account of exactly that name (`@name` too): `@name`;
 //  2. the single active bot whose login is `<prefix>-<name>`, the prefix holding no `-` (so `builder` never takes the bot of the role
 //     `alice-builder`, nor `2` the bot of `devops-2`); with several such bots none is taken;
 //  3. an active person account of exactly that name: the name as written, no mention, no note;
@@ -29,7 +30,7 @@ const (
 // actorBook resolves the names of one notice (or one tick): the bots of the server are listed once, the accounts looked up once.
 type actorBook struct {
 	p      *Plugin
-	bots   []string
+	bots   []*model.Bot // the active bots, as the server lists them
 	listed bool
 	failed bool
 	seen   map[string]string // name -> what is shown
@@ -53,7 +54,7 @@ func (b *actorBook) list() {
 		}
 		for _, x := range bots {
 			if x != nil && x.DeleteAt == 0 {
-				b.bots = append(b.bots, x.Username)
+				b.bots = append(b.bots, x)
 			}
 		}
 		if len(bots) < botPerPage {
@@ -79,32 +80,74 @@ func (b *actorBook) one(name string) string {
 	return s
 }
 
+// accounts is the one resolution of a name a step lists to the accounts of the server (Decision 37), used by the display of an actor
+// (`resolve`) and by the authority of a mark (`performersOf`) so that they cannot drift: `exact` is the ACTIVE account whose login is
+// exactly that name (case-sensitive), and `role` the single active bot (its login and owner as the server lists them) whose login is `<prefix>-<name>` with no `-` in the
+// prefix — nil when there is none, several, the bot list could not be read, or the name is itself a bot's account (nothing more is asked
+// then). `busy` is a failed lookup of the account (not "no such account"): the caller decides what that means.
+func (b *actorBook) accounts(name string) (exact *model.User, role *model.Bot, busy bool) {
+	if b.p.API == nil || name == "" {
+		return nil, nil, false
+	}
+	u, appErr := b.p.API.GetUserByUsername(name)
+	switch {
+	case appErr != nil && appErr.StatusCode != http.StatusNotFound:
+		busy = true
+	case appErr == nil && u != nil && u.Username == name && u.DeleteAt == 0:
+		exact = u
+	}
+	if exact != nil && b.p.botOwner(exact.Id) != "" {
+		return exact, nil, busy
+	}
+	b.list()
+	if b.failed {
+		return exact, nil, busy
+	}
+	var found []*model.Bot
+	for _, x := range b.bots {
+		if pre, ok := strings.CutSuffix(x.Username, "-"+name); ok && pre != "" && !strings.Contains(pre, "-") {
+			found = append(found, x)
+		}
+	}
+	if len(found) == 1 {
+		role = found[0]
+	}
+	return exact, role, busy
+}
+
+// names says whether the account `uid` is the account of one of `list` (the names of a `by:` line, the performers of a step, ...),
+// each resolved as `accounts` does: the active account of exactly that name, else the bot of that role.
+func (b *actorBook) names(list []string, uid string) bool {
+	for _, n := range list {
+		exact, role, _ := b.accounts(asciiTrim(n))
+		if exact != nil && exact.Id == uid || role != nil && role.UserId == uid {
+			return true
+		}
+	}
+	return false
+}
+
 func (b *actorBook) resolve(name string) string {
 	if b.p.API == nil || name == "" {
 		return name
 	}
-	var account *model.User
-	if u, appErr := b.p.API.GetUserByUsername(name); appErr == nil && u != nil && u.Username == name && u.DeleteAt == 0 {
-		account = u
+	if login, ok := strings.CutPrefix(name, "@"); ok && login != "" { // `@login` of a bot is its login (as `aipb` reads it)
+		if x, _, _ := b.accounts(login); x != nil && b.p.botOwner(x.Id) != "" {
+			return "@" + login
+		}
 	}
+	account, role, _ := b.accounts(name)
 	if account != nil && b.p.botOwner(account.Id) != "" {
 		return "@" + name
 	}
-	b.list()
 	if b.failed { // the list is not there: no guess, and no "(no bot)" either
 		if account != nil {
 			return name
 		}
 		return harmless(name)
 	}
-	var found []string
-	for _, l := range b.bots {
-		if pre, ok := strings.CutSuffix(l, "-"+name); ok && pre != "" && !strings.Contains(pre, "-") {
-			found = append(found, l)
-		}
-	}
-	if len(found) == 1 {
-		return "@" + found[0]
+	if role != nil {
+		return "@" + role.Username
 	}
 	if account != nil {
 		return name

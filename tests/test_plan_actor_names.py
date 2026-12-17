@@ -288,3 +288,22 @@ class LoginExists(Isolated):
         with mock.patch.object(bridge, "bot_logins", lambda cfg: {"deployer": "alice-deployer"}), \
                 mock.patch.object(bridge, "login_exists", lambda cfg, l: l in known):
             self.assertEqual(plan_cards.who_shown({}, "deployer"), "@deployer")
+
+
+class SharedVectors(Isolated):
+    """tests/vectors/actors.json: the same names, accounts and bots give the same shown text here and in the plugin
+    (mattermost-plugin/server/actors_test.go). `roles` are the files of the registry (aipb's only source), `bots` the bot accounts of
+    the chat, `persons` the people (for aipb the names of `playbook.people`, for the plugin the person accounts)."""
+
+    def test_vectors(self):
+        import json
+        root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+        with open(os.path.join(root, "tests", "vectors", "actors.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 15)
+        for v in vectors:
+            self.assertEqual(v["sep"], ", ", v["name"])
+            logins = {r: "%s-%s" % (v["owner"], r) for r in v["roles"]}
+            with fake(logins, v["bots"]):
+                got = plan_cards.who_shown({"playbook": {"people": v["persons"]}}, v["who"])
+            self.assertEqual(got, v["shown"], v["name"])

@@ -33,8 +33,10 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: p.actorBook().shown}
+	book := p.actorBook()
+	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: book.shown}
 	for _, s := range plan.Steps {
+		book.shown(asString(s["who"]), " ") // every name is resolved here, before the run's lock: a post made inside the lock asks the server nothing
 		perfs, why := p.performersOf(asString(s["who"]))
 		if why != nil || len(perfs) == 0 {
 			continue
@@ -530,7 +532,7 @@ func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 		n = &Notice{Way: "dm", To: e.people[row.Step], Msg: fmt.Sprintf("Step %s «%s» of run %s waits for you.", row.Step, asString(s["what"]), run.ID)}
 	default:
 		m := e.actors(asString(s["who"]), " ")
-		n = &Notice{Way: "say", Msg: fmt.Sprintf("%s — run %s still waits for %s to start step %s «%s».", m, run.ID, m, row.Step, asString(s["what"]))}
+		n = &Notice{Way: "say", Msg: fmt.Sprintf("Run %s still waits for %s to start step %s «%s».", run.ID, m, row.Step, asString(s["what"]))}
 	}
 	r.emit(e.stamp(ev, row.Step, strconv.Itoa(row.N), ""))
 	return ClockFiring{Transition: r.transition(), Notice: n}, nil
