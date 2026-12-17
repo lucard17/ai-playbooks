@@ -233,6 +233,22 @@ class TheChatKnowsTheBot(Isolated):
                 mock.patch.object(bridge, "login_exists", lambda cfg, l: None):
             self.assertEqual(plan_cards.who_shown({}, "deployer"), "deployer")
 
+    def test_a_person_whose_role_bot_the_chat_does_not_know_is_not_told_to_have_no_bot(self):
+        cfg = {"playbook": {"people": ["deployer"]}}
+        with fake({"deployer": "alice-deployer"}, []):
+            self.assertEqual(plan_cards.who_shown(cfg, "deployer"), "deployer")
+
+    def test_a_curator_line_does_not_mark_an_unknown_bot(self):
+        with fake({"deployer": "alice-deployer"}, []):
+            self.assertEqual(plan_cards.who_shown({}, "deployer", note=False), "deployer")
+
+    def test_a_login_the_chat_does_not_know_is_defused_even_when_written_with_its_at_sign(self):
+        with fake({"deployer": "alice-deployer"}, []):
+            self.assertEqual(plan_cards.who_shown({}, "@alice-deployer"), "@\u200balice-deployer (no bot)")
+
+    def test_an_at_name_outside_the_registry_is_never_a_mention_even_if_the_chat_knows_it(self):
+        with fake({"deployer": "alice-deployer"}, ["alice-deployer", "stranger"]):
+            self.assertEqual(plan_cards.who_shown({}, "@stranger"), "@\u200bstranger (no bot)")
 
 class LoginExists(Isolated):
     """`bridge.login_exists` asks `aimost who` as the role it posts as, reads only the exact row of a bot, and tells a chat that did

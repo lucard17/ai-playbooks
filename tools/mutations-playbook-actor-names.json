@@ -75,7 +75,7 @@
   "file": "src/aipb/plan_cards.py",
   "old": "\n        elif n in people:",
   "new": "\n        elif n in people and False:",
-  "why": "a person of the config keeps a mention"
+  "why": "a person of the config keeps a mention and is not told to have no bot"
  },
  {
   "file": "src/aipb/plan_cards.py",
@@ -88,12 +88,6 @@
   "old": "\n            out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
   "new": "\n            out.append(dull(n))",
   "why": "an actor with no bot is not marked"
- },
- {
-  "file": "src/aipb/plan_cards.py",
-  "old": "\n        elif n in people:",
-  "new": "\n        elif n in people and False:",
-  "why": "a person of the config is told to have no bot"
  },
  {
   "file": "src/aipb/plan_cards.py",

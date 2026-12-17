@@ -274,5 +274,65 @@
   "old": "if ch and allowed and ch not in allowed:",
   "new": "if False:",
   "why": "a channel outside playbook.channels opens the thread there instead of in the default"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "row = re.compile(BOT_ROW % re.escape(login))",
+  "new": "row = re.compile(r\"\\s*@%s\\s.*\" % re.escape(login))",
+  "why": "a person of the chat is taken for a bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "BOT_ROW = r\"  @%s(?: +",
+  "new": "BOT_ROW = r\"  @%s[^ ]*(?: +",
+  "why": "a login that only starts like another is its bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "any(row.match(l) for l in",
+  "new": "any(row.search(l) for l in",
+  "why": "a mention inside a line is taken for the line of the bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if path(cfg) and BOT_NAME.match(login):\n        try:\n            r = run([\"who\", login]",
+  "new": "    if path(cfg):\n        try:\n            r = run([\"who\", login]",
+  "why": "a name that is no login is passed to aimost who"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if path(cfg) and BOT_NAME.match(login):",
+  "new": "    if BOT_NAME.match(login):",
+  "why": "playbook.bridge false still asks the chat who a login is"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "r.returncode == 0 and \"chat did not",
+  "new": "\"chat did not",
+  "why": "a failed lookup of a login says it is no bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "out: Optional[bool] = None\n    if path(cfg) and BOT_NAME.match(login):",
+  "new": "out: Optional[bool] = False\n    if path(cfg) and BOT_NAME.match(login):",
+  "why": "an aimost that cannot be started says the login is no bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    _EXISTS[login] = out\n    return out",
+  "new": "    return out",
+  "why": "the answer about a login is not kept for the process"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if login in _EXISTS:\n        return _EXISTS[login]\n",
+  "new": "",
+  "why": "the answer about a login is asked again every time"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    _site.clear()\n    _LOGINS.clear()\n    _EXISTS.clear()",
+  "new": "    _site.clear()\n    _LOGINS.clear()",
+  "why": "resetting the notes keeps the answers about logins"
  }
 ]

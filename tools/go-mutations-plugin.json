@@ -540,12 +540,6 @@
   "why": "a failing lookup reads as an unknown login"
  },
  {
-  "file": "mattermost-plugin/server/agree.go",
-  "old": "\tif !cardNamesPlaybook(card.Message, name, n, asker.Username) {",
-  "new": "\tif false {",
-  "why": "the title of the card is not checked"
- },
- {
   "file": "mattermost-plugin/server/assemble.go",
   "old": "func capped(n, limit int) bool { return limit >= 0 && n > limit }",
   "new": "func capped(n, limit int) bool { return false }",
@@ -1736,8 +1730,8 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "if vi.block == nil || !has(vi.block.By, u.Username) || !p.mayPublish(uid, owner) {",
-  "new": "if vi.block == nil || !p.mayPublish(uid, owner) {",
+  "old": "!p.actorBook().names(vi.block.By, uid) || ",
+  "new": "",
   "why": "a bot of a role that is not listed asks"
  },
  {
@@ -4049,6 +4043,12 @@
   "old": "Msg: fmt.Sprintf(\"Run %s still waits for %s to start step %s «%s».\", run.ID, m, row.Step, asString(s[\"what\"]))}",
   "new": "Msg: fmt.Sprintf(\"%s — run %s still waits for %s to start step %s «%s».\", m, run.ID, m, row.Step, asString(s[\"what\"]))}",
   "why": "the actors are named twice in a notice"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\tfor _, t := range terms {\n\t\t\tv := values[t.name]",
+  "new": "\t\tfor _, t := range terms[:1] {\n\t\t\tv := values[t.name]",
+  "why": "only the first term of a when: with and decides (Go)"
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",

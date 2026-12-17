@@ -22,6 +22,15 @@ spec = importlib.util.spec_from_file_location("mutate_tool", TOOL)
 mt = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mt)
 
+
+def restore_env(key, value):
+    """Put back what the caller had exported (None: it had nothing)."""
+    if value is None:
+        os.environ.pop(key, None)
+    else:
+        os.environ[key] = value
+
+
 FILES = {
     "src/mod.py": "SLOW = False\n\n\ndef a():\n    return 1\n\n\ndef b():\n    return 2\n\n\ndef slow():\n    return 3\n",
     "tests/test_mod.py": (
@@ -107,8 +116,8 @@ class Jobs(unittest.TestCase):
         orig = mt.make_copy
         mt.make_copy = lambda r: (seen.append(1), orig(r))[1]
         self.addCleanup(setattr, mt, "make_copy", orig)
+        self.addCleanup(restore_env, "AIPB_MUTATE_JOBS", os.environ.get("AIPB_MUTATE_JOBS"))
         os.environ["AIPB_MUTATE_JOBS"] = "3"
-        self.addCleanup(os.environ.pop, "AIPB_MUTATE_JOBS", None)
         # the default is read when the parser is built, i.e. per call
         self.run_tool()
         self.assertEqual(len(seen), 3)
@@ -148,9 +157,26 @@ class Jobs(unittest.TestCase):
             self.assertTrue(lines[2].startswith("BAD  src/mod.py: KeyError"), lines)
             self.assertEqual(lines[3], "KILL slow is wrong")
 
+    def test_a_mutant_that_does_not_compile_is_bad_not_killed(self):
+        build(self.repo, [{"file": "src/mod.py", "old": "return 1", "new": "return (", "why": "a is broken"}, MUTS[3]])
+        for n in ("1", "2"):
+            code, lines = self.run_tool("--jobs", n)
+            self.assertEqual(code, 1, n)
+            self.assertEqual(lines, ["BAD  a is broken: the mutant does not compile, so no test killed it", "KILL a is wrong"], n)
+
+    def test_a_mutant_that_changes_nothing_is_bad(self):
+        build(self.repo, [{"file": "src/mod.py", "old": "return 1", "new": "return 1", "why": "a is same"}])
+        code, lines = self.run_tool()
+        self.assertEqual((code, lines), (1, ["BAD  a is same: the mutant is the original text"]))
+
+    def test_a_non_python_target_is_not_compiled(self):
+        build(self.repo, [{"file": "tools/keep.txt", "old": "x", "new": "((", "why": "text file"}])
+        code, lines = self.run_tool()
+        self.assertEqual(lines, ["LIVE text file"])
+
     def test_a_bad_jobs_variable_is_an_error_not_a_traceback(self):
+        self.addCleanup(restore_env, "AIPB_MUTATE_JOBS", os.environ.get("AIPB_MUTATE_JOBS"))
         os.environ["AIPB_MUTATE_JOBS"] = "abc"
-        self.addCleanup(os.environ.pop, "AIPB_MUTATE_JOBS", None)
         with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()) as err:
             self.run_tool()
         self.assertEqual(cm.exception.code, 2)
@@ -182,7 +208,8 @@ class Interrupt(unittest.TestCase):
             with open(TOOL) as src, open(tool, "w") as dst:
                 dst.write(src.read())
             p = subprocess.Popen([sys.executable, tool, "muts.json", "--jobs", "2"], cwd=r, env=env,
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
+                                 preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))   # a background launch leaves SIGINT ignored; Python then installs no KeyboardInterrupt
             try:
                 for _ in range(300):
                     if os.path.exists(kid) and open(kid).read() and os.path.exists(mark) and open(mark).read():
@@ -222,6 +249,17 @@ class Interrupt(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertEqual(left, [])
         self.assertEqual(gone, [True, True])
+
+
+class LaunchedInTheBackground(unittest.TestCase):
+    """A shell starts a background command with SIGINT ignored and the setting is inherited: the Interrupt tests must not depend on it."""
+
+    def test_the_interrupt_tests_pass_when_the_suite_starts_with_sigint_ignored(self):
+        env = dict(os.environ, PYTHONPATH=os.path.join(repo, "src"))
+        p = subprocess.run([sys.executable, "-m", "unittest", "-q", "test_mutate_jobs.Interrupt"], cwd=os.path.dirname(os.path.abspath(__file__)),
+                           env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=120,
+                           preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
 
 
 if __name__ == "__main__":

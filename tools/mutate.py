@@ -4,7 +4,7 @@
   tools/mutate.py <mutations.json> [-p <test file pattern>] [--jobs N]
 
 JSON: [{"file": "src/...", "old": "...", "new": "...", "why": "..."}]. The suite is first run unmutated and must be green —
-otherwise every mutation would look killed. Exit 1 if the baseline is red, a pattern is not unique, or a mutation lives.
+otherwise every mutation would look killed. Exit 1 if the baseline is red, a pattern is not unique, a mutant does not compile (.py) or equals the original, or a mutation lives.
 
 Mutations are applied to a COPY of src/, tests/, tools/ and the version files in a temp dir, never to the checkout: live sessions may run `bin/aipb`
 from this checkout (2026-11-28: a restart ran on a mutated restart.py while this tool was running in place).
@@ -97,7 +97,15 @@ def check_one(runner, root, m):
     src = read(path)
     if src.count(m["old"]) != 1:
         return "BAD  %s: pattern found %d times" % (m["why"], src.count(m["old"])), 1
-    write(path, src.replace(m["old"], m["new"]))
+    mutated = src.replace(m["old"], m["new"])
+    if mutated == src:
+        return "BAD  %s: the mutant is the original text" % m["why"], 1
+    if path.endswith(".py"):
+        try:
+            compile(mutated, path, "exec")
+        except SyntaxError:   # every test would be red on import: the "kill" proves nothing
+            return "BAD  %s: the mutant does not compile, so no test killed it" % m["why"], 1
+    write(path, mutated)
     try:
         r = runner.run(root)
     finally:
