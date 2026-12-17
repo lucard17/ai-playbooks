@@ -1,7 +1,7 @@
 [
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "    if state != \"running\":",
+  "old": "    if state not in (\"running\", \"stood\"):",
   "new": "    if False:",
   "why": "a run that is not running takes a mark"
  },
@@ -37,13 +37,13 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if cmd == \"done\" and not proof.strip():  # proof required for a plugin run too",
-  "new": "    if False:  # proof required for a plugin run too",
+  "old": "    if cmd in (\"done\", \"decide\") and not proof.strip():",
+  "new": "    if cmd == \"x\" and not proof.strip():",
   "why": "a plugin run's done needs no proof"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if cmd in (\"fail\", \"take\", \"stop\") and not why.strip():\n        return _fail('say why: --why \"\u2026\"', 2)\n    if cmd == \"decide\"",
+  "old": "    if cmd in (\"fail\", \"take\", \"stop\") and not why.strip():\n        return _fail('say why: --why \"…\"', 2)\n    if cmd == \"decide\"",
   "new": "    if cmd == \"decide\"",
   "why": "a plugin run's fail/take/stop needs no reason"
  },
@@ -106,5 +106,29 @@
   "old": "\"rolled-back\" if rolled and cmd == \"fail\" else cmd",
   "new": "cmd",
   "why": "--rolled-back is dropped"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if state not in (\"running\", \"stood\"):",
+  "new": "    if state != \"running\":",
+  "why": "a run that stood cannot be marked through its id although the plugin takes the mark"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "run-[0-9a-f]{12}",
+  "new": "run-[0-9a-f]{4,64}",
+  "why": "a local playbook named run-2026 or run-cafe is sent to the plugin"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if ev == \"decide\" and (s.get(\"mark\") or \"wait\") != \"wait\":",
+  "new": "    if False:",
+  "why": "a decide of a step that is not waiting is sent to the plugin"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if plan_run_marks.is_run(name):\n        return _fail(_RUN_SHAPED % name, 2)\n    if plan_store.read",
+  "new": "    if plan_store.read",
+  "why": "a local playbook named exactly like a run id is made and then unreachable"
  }
 ]

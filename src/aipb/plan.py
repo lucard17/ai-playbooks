@@ -944,6 +944,9 @@ def _new_autorun(name: str, case: str, as_json: bool) -> int:
     return code
 
 
+_RUN_SHAPED = "playbook name %r is the shape of a run id of the plugin (run- and twelve hex digits): its commands would go to the plugin — choose another name"
+
+
 def new(name: str, src: str, concept: str = "", values: str = "", case: str = "", as_json: bool = False) -> int:
     if case:
         from . import plan_autorun, plan_source
@@ -953,6 +956,8 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         name = name or plan_source.case_name(case)
         if not plan_store.valid(name):
             return _fail("bad playbook name %r — [a-z0-9][a-z0-9-]*; give a name: aipb playbook new <name> --case <dir>" % name, 2)
+        if plan_run_marks.is_run(name):
+            return _fail(_RUN_SHAPED % name, 2)
         if plan_store.read(name)[0] is not None or plan_store.source(name):
             if as_json:
                 import json
@@ -975,6 +980,8 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         return 0
     if not plan_store.valid(name):
         return _fail("bad playbook name %r — [a-z0-9][a-z0-9-]*" % name, 2)
+    if plan_run_marks.is_run(name):
+        return _fail(_RUN_SHAPED % name, 2)
     if plan_store.read(name)[0] is not None or plan_store.source(name):
         return _fail("playbook %r exists" % name)
     if values and not concept:
@@ -1014,8 +1021,8 @@ def _run_mark(cfg: dict, cmd: str, rest: List[str]) -> int:
     need = {"start": 2, "done": 2, "fail": 2, "take": 2, "stop": 2, "decide": 3}[cmd]
     if len(rest) != need:
         return _fail("usage: aipb playbook %s <run-id> <step>%s" % (cmd, " yes|no" if cmd == "decide" else ""), 2)
-    if cmd == "done" and not proof.strip():  # proof required for a plugin run too
-        return _fail('a proof is required: --proof "<a link, a number, an output>"', 2)
+    if cmd in ("done", "decide") and not proof.strip():  # proof required for a plugin run too (the plugin asks it of a decide as well)
+        return _fail('a proof is required: --proof "<%s>"' % ("the output the answer rests on" if cmd == "decide" else "a link, a number, an output"), 2)
     if cmd in ("fail", "take", "stop") and not why.strip():
         return _fail('say why: --why "…"', 2)
     if cmd == "decide" and rest[2] not in ("yes", "no"):

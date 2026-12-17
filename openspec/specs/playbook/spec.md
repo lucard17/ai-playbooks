@@ -704,8 +704,8 @@ A real mention SHALL come only from a name that matches a bot as above; every ot
 Test: `tests/test_plan_actor_names.py`, `tests/test_plan_handover.py`, `tests/test_plan_md.py` (the repeated ask); `mattermost-plugin/server/actors_test.go`
 
 ### Requirement: A run the plugin made is marked by its id
-An actor SHALL mark the steps of a run the plugin made (a request of `aipb playbook new --case`) with `aipb playbook start|done|fail|take|stop|decide <run-id> <step>`, where the run id is `run-` and hex, without any local playbook; `aipb playbook show <run-id>` SHALL read the run (steps, marks, who, phase, link) and write nothing.
-The client SHALL read the run from the plugin, refuse locally a run that is not running, a step that is not the caller's and a mark the step's state does not take, ask for a proof (`done`), a reason (`fail`, `take`, `stop`) or the answer (`decide`), send the mark to the plugin's marks route, and print the plugin's refusal verbatim or the next step and who holds it.
+An actor SHALL mark the steps of a run the plugin made (a request of `aipb playbook new --case`) with `aipb playbook start|done|fail|take|stop|decide <run-id> <step>`, where the run id is exactly `run-` and twelve hex digits (the plugin's own ids; a local playbook of that exact shape cannot be made, and a name such as `run-2026` or `run-cafe` is a local playbook), without any local playbook; `aipb playbook show <run-id>` SHALL read the run (steps, marks, who, phase, link) and write nothing.
+The client SHALL read the run from the plugin, refuse locally a run that is neither running nor stood (a run that stood takes any mark and goes back to its state, as on the plugin), a step that is not the caller's and a mark the step's state does not take, ask for a proof (`done`, `decide`), a reason (`fail`, `take`, `stop`) or the answer (`decide`), send the mark to the plugin's marks route, and print the plugin's refusal verbatim or the next step and who holds it.
 Nothing local SHALL decide agreement for such a run and nothing SHALL be written to this machine.
 A local playbook's commands are unchanged, and `new --case` of a requested run SHALL print the command to mark with.
 
@@ -718,8 +718,16 @@ A local playbook's commands are unchanged, and `new --case` of a requested run S
 - **THEN** the command refuses with exit 1 and the plugin is not asked to mark
 
 #### Scenario: the run is not running
-- **WHEN** the run is `requested`, `stood` or `finished`
-- **THEN** the command refuses and names the phase
+- **WHEN** the run is `requested`, `done`, `stopped` or `failed` (a state the plugin reports)
+- **THEN** the command refuses and names the state
+
+#### Scenario: a run that stood is marked
+- **WHEN** the run is `stood` and the caller is the actor of the step
+- **THEN** the mark goes to the plugin, which returns the run to its state
+
+#### Scenario: a name shaped like a run id
+- **WHEN** `new` is given a name that is `run-` and exactly twelve hex digits
+- **THEN** it refuses with exit 2 and says why; `run-2026` and `run-cafe` are made and behave as any local playbook
 
 #### Scenario: no proof
 - **WHEN** `done` has no `--proof`
