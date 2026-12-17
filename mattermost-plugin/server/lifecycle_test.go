@@ -230,10 +230,17 @@ func TestArchiveAPressOlderThanTheLastChangeOfTheStateGivesNoAct(t *testing.T) {
 	if w := e.archiveCard("carol", "off", d, "yes", "bot-alice"); w.Code != http.StatusOK {
 		t.Fatalf("carol brings it back: %d %s", w.Code, w.Body.String())
 	}
-	for name, rec := range map[string]string{"the other press of the card": r2, "a press on an older card": r3} {
+	late := e.pressArchive(card, line, "carol", "yes") // a press of the used card made AFTER the return: after the last change, but the card gave its act
+	for name, rec := range map[string]string{"the other press of the card": r2, "a press on an older card": r3, "a late press of the used card": late} {
 		w := e.sendArchive("on", rec, "bot-alice")
 		if w.Code != http.StatusConflict {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+		if name == "a late press of the used card" && !strings.Contains(w.Body.String(), "a card gives one") {
+			t.Errorf("a card gives one act: %s", w.Body.String())
+		}
+		if name == "a press on an older card" && !strings.Contains(w.Body.String(), "before the last change") {
+			t.Errorf("the reason is the time: %s", w.Body.String())
 		}
 	}
 	if got := e.listed(""); got["roll"] || len(got) != 2 {
@@ -842,8 +849,42 @@ func TestArchiveAQueuedRunDoesNotStartWhenItsLockIsFree(t *testing.T) {
 	if r := e.run(b); r.Phase != PhaseRequested || r.QueuedAt != 0 {
 		t.Fatalf("the run behind does not start: %+v", r)
 	}
-	if !e.said("is archived") {
-		t.Fatal("the thread says why")
+	if !e.said("is archived") || e.said("waits for agreement") {
+		t.Fatal("the thread says why, and does not say it waits for an agreement")
+	}
+}
+
+// A no is still a no: the approvers may decline the go of a run of an archived playbook.
+func TestArchiveAnArchivedPlaybooksRunMayStillBeDeclined(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	if w := e.archiveCard("alice", "on", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("archive: %d %s", w.Code, w.Body.String())
+	}
+	e.pressGo(id, "alice", "no")
+	if e.run(id).Phase != PhaseDeclined {
+		t.Fatalf("a no declines: %s", e.run(id).Phase)
+	}
+}
+
+// A card asked for by a bot of another person is no card of this playbook, whoever carries its record.
+func TestLifecycleACardAskedForByTheBotOfAnotherPersonIsRefused(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	d := e.latestDigest()
+	line := archiveLine("roll", "on", d)
+	text := e.headed("bot-bob", nil, "🛡 **Confirm: "+archiveDo("roll", "on")+"**\nx\n\n**Commands:**\n```\n"+line+"\n```")
+	rec := e.press(e.card(cardOpts{text: text, block: line, requester: "bot-bob"}), pressOpts{user: "alice", block: []any{line}, requester: "bot-bob", at: e.p.now().UnixMilli()})
+	if w := e.do("POST", "/api/v1/playbooks/roll/archive", "bot-alice", map[string]any{"record": rec.Id, "state": "on"}); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "not asked for by a bot that may publish") {
+		t.Fatalf("archive: %d %s", w.Code, w.Body.String())
+	}
+	cline := cancelLine(id, "r")
+	ctext := e.headed("bot-bob", nil, "🛡 **Confirm: "+cancelDo(id)+"**\nx\n\n**Commands:**\n```\n"+cline+"\n```")
+	crec := e.press(e.card(cardOpts{text: ctext, block: cline, requester: "bot-bob"}), pressOpts{user: "alice", block: []any{cline}, requester: "bot-bob"})
+	if w := e.do("POST", "/api/v1/runs/"+id+"/cancel", "bot-alice", map[string]any{"record": crec.Id, "why": "r"}); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "not asked for by a bot that may publish") {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
 	}
 }
 
