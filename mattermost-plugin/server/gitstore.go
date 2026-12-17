@@ -24,6 +24,9 @@ type PlaybookMeta struct {
 	Category   string `json:"category,omitempty"`    // the folder of the playbook's folder under the root of the source
 	SourcePath string `json:"source_path,omitempty"` // the folder of the playbook in the repository, as of the last import that saw it
 	GoneAt     int64  `json:"gone_at,omitempty"`     // the time an import did not find it in the tree (0: it is there)
+	// ArchivedAt and ArchivedBy say a person archived the playbook on a card (design.md, Decision 42): it is hidden from the list and takes no new run
+	ArchivedAt int64  `json:"archived_at,omitempty"`
+	ArchivedBy string `json:"archived_by,omitempty"`
 }
 
 // SourceState is the state of the one source: the last commit imported, the import's status and what the next poll waits for.
@@ -95,9 +98,18 @@ type GitStore interface {
 	// PlaybookMeta is ErrNotFound for a name the store does not know. PlaybookMetas lists every name.
 	PlaybookMeta(name string) (PlaybookMeta, error)
 	PlaybookMetas() (map[string]PlaybookMeta, error)
+	// SetArchived archives the playbook (at > 0) or brings it back (at 0) on the press `record`: ErrNotFound for a name the store does not know,
+	// ErrRecordUsed when that press gave an archive act before (one press is one act). The history of the playbook is never touched.
+	SetArchived(playbook string, at int64, by, record string) error
 	// SetVersionCard keeps the agreement card ordered for a version; VersionOfCard reads it back (ErrNotFound for any other post).
 	SetVersionCard(playbook string, n int, card string) error
 	VersionOfCard(card string) (playbook string, n int, err error)
+}
+
+// archiveMark is the MemoryStore's archive mark of a playbook.
+type archiveMark struct {
+	at int64
+	by string
 }
 
 // memGit is the MemoryStore's part of it.
@@ -193,12 +205,40 @@ func (m *MemoryStore) PlaybookMeta(name string) (PlaybookMeta, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if meta, ok := m.git.meta[name]; ok {
-		return meta, nil
+		return m.withArchive(meta), nil
 	}
 	if _, ok := m.owners[name]; ok {
-		return PlaybookMeta{Name: name}, nil
+		return m.withArchive(PlaybookMeta{Name: name}), nil
 	}
 	return PlaybookMeta{}, ErrNotFound
+}
+
+// withArchive puts the archive mark the store keeps apart (an import rewrites the meta of a name, never the mark) into a meta.
+func (m *MemoryStore) withArchive(meta PlaybookMeta) PlaybookMeta {
+	if a, ok := m.archive[meta.Name]; ok {
+		meta.ArchivedAt, meta.ArchivedBy = a.at, a.by
+	}
+	return meta
+}
+
+func (m *MemoryStore) SetArchived(playbook string, at int64, by, record string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.owners[playbook]; !ok {
+		return ErrNotFound
+	}
+	if m.actRecords[record] {
+		return ErrRecordUsed
+	}
+	if m.actRecords == nil {
+		m.actRecords = map[string]bool{}
+	}
+	if m.archive == nil {
+		m.archive = map[string]archiveMark{}
+	}
+	m.actRecords[record] = true
+	m.archive[playbook] = archiveMark{at: at, by: by}
+	return nil
 }
 
 func (m *MemoryStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
@@ -206,10 +246,10 @@ func (m *MemoryStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
 	defer m.mu.Unlock()
 	out := map[string]PlaybookMeta{}
 	for name := range m.owners {
-		out[name] = PlaybookMeta{Name: name}
+		out[name] = m.withArchive(PlaybookMeta{Name: name})
 	}
 	for name, meta := range m.git.meta {
-		out[name] = meta
+		out[name] = m.withArchive(meta)
 	}
 	return out, nil
 }
@@ -421,7 +461,7 @@ func (s *SQLStore) SetSourceState(st SourceState) error { return putSourceState(
 
 func (s *SQLStore) PlaybookMeta(name string) (PlaybookMeta, error) {
 	m := PlaybookMeta{Name: name}
-	err := s.db.QueryRow("SELECT source, category, source_path, gone_at FROM aipb_playbook WHERE name = $1", name).Scan(&m.Source, &m.Category, &m.SourcePath, &m.GoneAt)
+	err := s.db.QueryRow("SELECT source, category, source_path, gone_at, archived_at, archived_by FROM aipb_playbook WHERE name = $1", name).Scan(&m.Source, &m.Category, &m.SourcePath, &m.GoneAt, &m.ArchivedAt, &m.ArchivedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PlaybookMeta{}, ErrNotFound
 	}
@@ -429,7 +469,7 @@ func (s *SQLStore) PlaybookMeta(name string) (PlaybookMeta, error) {
 }
 
 func (s *SQLStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
-	rows, err := s.db.Query("SELECT name, source, category, source_path, gone_at FROM aipb_playbook")
+	rows, err := s.db.Query("SELECT name, source, category, source_path, gone_at, archived_at, archived_by FROM aipb_playbook")
 	if err != nil {
 		return nil, err
 	}
@@ -437,12 +477,36 @@ func (s *SQLStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
 	out := map[string]PlaybookMeta{}
 	for rows.Next() {
 		var m PlaybookMeta
-		if err := rows.Scan(&m.Name, &m.Source, &m.Category, &m.SourcePath, &m.GoneAt); err != nil {
+		if err := rows.Scan(&m.Name, &m.Source, &m.Category, &m.SourcePath, &m.GoneAt, &m.ArchivedAt, &m.ArchivedBy); err != nil {
 			return nil, err
 		}
 		out[m.Name] = m
 	}
 	return out, rows.Err()
+}
+
+func (s *SQLStore) SetArchived(playbook string, at int64, by, record string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec("UPDATE aipb_playbook SET archived_at = $2, archived_by = $3 WHERE name = $1", playbook, at, by)
+	if err != nil {
+		return err
+	}
+	if k, err := res.RowsAffected(); err == nil && k == 0 {
+		return ErrNotFound
+	}
+	switch res, err := tx.Exec("INSERT INTO aipb_act (record, kind, subject, at) VALUES ($1, 'archive', $2, $3) ON CONFLICT (record) DO NOTHING", record, playbook, at); {
+	case err != nil:
+		return err
+	default:
+		if k, err := res.RowsAffected(); err == nil && k == 0 {
+			return ErrRecordUsed
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *SQLStore) SetVersionCard(playbook string, n int, card string) error {

@@ -392,6 +392,9 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 		e.Ev, e.Value, e.Why, e.Proof, e.Record = "late-refused", c.req.Ev, clip(r.msg, maxRunLong), "", ""
 		return MarkDecision{Event: e}, r
 	}
+	if run.Phase == PhaseCancelled {
+		return refuse(refuseMark(http.StatusConflict, "final", num, "the run was cancelled: it takes no more marks"))
+	}
 	if notStarted(run.Phase) { // a run that was asked for and has not begun takes no mark: its go is pressed first
 		return refuse(refuseMark(http.StatusConflict, "not-started", num, "the run has not started (it is %s): no step is marked before its go", run.Phase))
 	}

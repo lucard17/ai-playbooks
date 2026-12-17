@@ -231,7 +231,7 @@ func (r *recon) stand(num, cause, why string) {
 func (r *recon) reconcile() {
 	e, run := r.e, r.run
 	if run.Authority != AuthorityPlugin || !isIn(run.Phase, PhaseRunning, PhaseStood) {
-		if isIn(run.Phase, "finished", "stopped", PhaseLapsed, PhaseDeclined) {
+		if isIn(run.Phase, "finished", "stopped", PhaseLapsed, PhaseDeclined, PhaseCancelled) {
 			r.cancel = append(r.cancel, ClockCancel{})
 		}
 		return
@@ -374,7 +374,7 @@ func prefixAt(names []string) []string {
 // decide is what a row does when it fires (the table "Clocks" of design.md): the run's changes, a Hold, and what must be said.
 func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 	row, run := ctx.Clock, ctx.Run
-	if run.Authority != AuthorityPlugin || isIn(run.Phase, "finished", "stopped", PhaseLapsed, PhaseDeclined) {
+	if run.Authority != AuthorityPlugin || isIn(run.Phase, "finished", "stopped", PhaseLapsed, PhaseDeclined, PhaseCancelled) {
 		return ClockFiring{Transition: Transition{Cancel: []ClockCancel{{}}}}, nil // the run is over: its clocks are
 	}
 	if f := FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest); f.Status == "done" || f.Status == "stopped" {

@@ -1,0 +1,490 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// The end of a playbook and of a run (design.md, Decision 42): archiving and cancelling are a person's press on an edge card, checked on the
+// server; the page decides nothing. The cards are drawn the way the edge draws them (agree_test.go, trigger_test.go).
+
+// archiveCard draws the card that archives (state "on") or brings back (state "off") the playbook and presses it as `user`; the digest is the one
+// the card names, `sender` is the account that carries the record.
+func (e *trigEnv) archiveCard(user, state, digest, answer, sender string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	line := archiveLine(e.name, state, digest)
+	text := e.headed("bot-alice", nil, "🛡 **Confirm: "+archiveDo(e.name, state)+"**\nRead the playbook: /plug/ai-playbooks/"+e.name+"\n\n**Commands:**\n```\n"+line+"\n```")
+	rec := e.press(e.card(cardOpts{text: text, block: line}), pressOpts{user: user, answer: answer, block: []any{line}})
+	return e.do("POST", "/api/v1/playbooks/"+e.name+"/archive", sender, map[string]any{"record": rec.Id, "state": state})
+}
+
+func (e *trigEnv) latestDigest() string {
+	vs, _ := e.p.store.Versions(e.name)
+	d, err := e.p.VersionDigest(vs[len(vs)-1])
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return d
+}
+
+func (e *trigEnv) listed(query string) map[string]bool {
+	e.t.Helper()
+	w := e.do("GET", "/api/v1/playbooks"+query, "bob", nil)
+	if w.Code != http.StatusOK {
+		e.t.Fatalf("list: %d %s", w.Code, w.Body.String())
+	}
+	var items []map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &items); err != nil {
+		e.t.Fatal(err)
+	}
+	out := map[string]bool{}
+	for _, it := range items {
+		if it["name"] == e.name { // newAgreeEnv shares one more playbook of its own
+			out[it["name"].(string)] = it["archived"] == true
+		}
+	}
+	return out
+}
+
+func TestArchiveAnApproversPressHidesThePlaybookAndKeepsItsHistory(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	if got := e.listed(""); len(got) != 1 {
+		t.Fatalf("listed before: %v", got)
+	}
+	w := e.archiveCard("carol", "on", e.latestDigest(), "yes", "bot-alice")
+	if w.Code != http.StatusOK || decode(t, w)["archived"] != true || decode(t, w)["by"] != "carol" {
+		t.Fatalf("archive: %d %s", w.Code, w.Body.String())
+	}
+	if got := e.listed(""); len(got) != 0 {
+		t.Fatalf("the default list hides it: %v", got)
+	}
+	if got := e.listed("?archived=1"); len(got) != 1 || !got["roll"] {
+		t.Fatalf("?archived=1 shows only the archived: %v", got)
+	}
+	if got := e.listed("?archived=all"); len(got) != 1 || !got["roll"] {
+		t.Fatalf("?archived=all shows both: %v", got)
+	}
+	if w := e.do("GET", "/api/v1/playbooks?archived=maybe", "bob", nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("a word the list does not know: %d", w.Code)
+	}
+	// the history stays: the versions, the old run and its page
+	if w := e.do("GET", "/api/v1/playbooks/roll/versions", "bob", nil); w.Code != http.StatusOK {
+		t.Fatalf("versions: %d", w.Code)
+	}
+	if v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil)); v["state"] != "requested" {
+		t.Fatalf("the old run reads as before: %v", v["state"])
+	}
+	v := decode(t, e.do("GET", "/api/v1/playbooks/roll/archive", "bob", nil))
+	if v["archived"] != true || v["archived_by"] != "carol" || v["line"] != archiveLine("roll", "off", e.latestDigest()) {
+		t.Fatalf("the state: %v", v)
+	}
+	// the same card with off brings it back
+	if w := e.archiveCard("alice", "off", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK || decode(t, w)["archived"] != false {
+		t.Fatalf("un-archive: %d %s", w.Code, w.Body.String())
+	}
+	if got := e.listed(""); len(got) != 1 || got["roll"] {
+		t.Fatalf("back in the list: %v", got)
+	}
+}
+
+func TestArchiveAnArchivedPlaybookTakesNoNewRunAndItsStandingAgreementIsPaused(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	if w := e.archiveCard("alice", "on", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("archive: %d %s", w.Code, w.Body.String())
+	}
+	for _, user := range []string{"alice", "bot-alice"} { // a person's Start and a role's autorun
+		w := e.request(user, okValues)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "is archived: it takes no new runs") || !strings.Contains(w.Body.String(), "aipb playbook archive roll off") {
+			t.Fatalf("%s: %d %s", user, w.Code, w.Body.String())
+		}
+	}
+	if runs, _ := e.p.store.Runs("roll", 0); len(runs) != 0 {
+		t.Fatalf("a refused request makes nothing: %d", len(runs))
+	}
+	if w := e.archiveCard("alice", "off", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("un-archive: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.request("bot-alice", okValues); w.Code != http.StatusCreated { // the standing agreement was only paused
+		t.Fatalf("after the return the role asks again: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestArchiveNeedsAPersonOfTheApproversOnACardThatNamesThisDigest(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	d := e.latestDigest()
+	e.srv.settings["Confirmers"] = "alice"
+	cases := map[string]*httptest.ResponseRecorder{
+		"a person outside the approvers":           e.archiveCard("mallory", "on", d, "yes", "bot-alice"),
+		"an approver outside the Confirmers":       e.archiveCard("carol", "on", d, "yes", "bot-alice"),
+		"a press that says no":                     e.archiveCard("alice", "on", d, "no", "bot-alice"),
+		"a card of another digest (a stale card)":  e.archiveCard("alice", "on", strings.Repeat("0", 64), "yes", "bot-alice"),
+		"a card that names off for on":             e.archiveCard("alice", "off", d, "yes", "bot-alice"),
+		"a card titled for another playbook":       e.do("POST", "/api/v1/playbooks/roll/archive", "bot-alice", map[string]any{"state": "on", "record": e.press(e.card(cardOpts{text: e.headed("bot-alice", nil, "🛡 **Confirm: archive playbook other**\nx\n\n**Commands:**\n```\n"+archiveLine("roll", "on", d)+"\n```"), block: archiveLine("roll", "on", d)}), pressOpts{user: "alice", block: []any{archiveLine("roll", "on", d)}}).Id}),
+		"a person carrying the record":             e.archiveCard("alice", "on", d, "yes", "alice"),
+		"a bot of another person carrying it":      e.archiveCard("alice", "on", d, "yes", "bot-bob"),
+		"a request with a state the plugin lacks":  e.do("POST", "/api/v1/playbooks/roll/archive", "bot-alice", map[string]any{"record": "x", "state": "maybe"}),
+		"a request with no record":                 e.do("POST", "/api/v1/playbooks/roll/archive", "bot-alice", map[string]any{"state": "on"}),
+		"a playbook that does not exist":           e.do("POST", "/api/v1/playbooks/nothere/archive", "bot-alice", map[string]any{"record": "x", "state": "on"}),
+		"an archive of a playbook that is not one": e.do("POST", "/api/v1/playbooks/roll/archive", "", map[string]any{"record": "x", "state": "on"}),
+	}
+	want := map[string]int{"a person outside the approvers": 403, "an approver outside the Confirmers": 403, "a press that says no": 403,
+		"a card of another digest (a stale card)": 403, "a card that names off for on": 409, "a card titled for another playbook": 403, "a person carrying the record": 403,
+		"a bot of another person carrying it": 403, "a request with a state the plugin lacks": 400, "a request with no record": 400,
+		"a playbook that does not exist": 404, "an archive of a playbook that is not one": 401}
+	for name, w := range cases {
+		if w.Code != want[name] {
+			t.Errorf("%s: %d %s, want %d", name, w.Code, w.Body.String(), want[name])
+		}
+	}
+	if got := e.listed(""); len(got) != 1 || got["roll"] {
+		t.Fatalf("nothing was archived: %v", got)
+	}
+}
+
+func TestArchiveTheStaleCardNamesTheReasonAndAPressIsOneAct(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	old := e.latestDigest()
+	e.shareConcept("Lock: other", "") // a new version: the card of the old digest is stale
+	w := e.archiveCard("alice", "on", old, "yes", "bot-alice")
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "the card does not name this act") {
+		t.Fatalf("stale: %d %s", w.Code, w.Body.String())
+	}
+	// one press is one act: an old press of `on` cannot archive the playbook again after it came back
+	line := archiveLine("roll", "on", e.latestDigest())
+	text := e.headed("bot-alice", nil, "🛡 **Confirm: "+archiveDo("roll", "on")+"**\nRead\n\n**Commands:**\n```\n"+line+"\n```")
+	rec := e.press(e.card(cardOpts{text: text, block: line}), pressOpts{user: "alice", block: []any{line}})
+	post := func(state, record string) *httptest.ResponseRecorder {
+		return e.do("POST", "/api/v1/playbooks/roll/archive", "bot-alice", map[string]any{"record": record, "state": state})
+	}
+	if w := post("on", rec.Id); w.Code != http.StatusOK {
+		t.Fatalf("first: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.archiveCard("alice", "off", e.latestDigest(), "yes", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("off: %d %s", w.Code, w.Body.String())
+	}
+	if w := post("on", rec.Id); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "one press is one act") {
+		t.Fatalf("replay: %d %s", w.Code, w.Body.String())
+	}
+	if got := e.listed(""); got["roll"] || len(got) != 1 {
+		t.Fatalf("still in the list: %v", got)
+	}
+}
+
+func TestArchiveThePersonTheNameBelongsToMayPressWithoutAnApproversLine(t *testing.T) {
+	a := newAgreeEnv(t)
+	a.share("# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
+	d, _ := a.p.VersionDigest(mustLatest(t, a))
+	card := func(user string) *httptest.ResponseRecorder {
+		line := archiveLine(a.name, "on", d)
+		text := a.headed("bot-alice", nil, "🛡 **Confirm: "+archiveDo(a.name, "on")+"**\nRead\n\n**Commands:**\n```\n"+line+"\n```")
+		rec := a.press(a.card(cardOpts{text: text, block: line}), pressOpts{user: user, block: []any{line}})
+		return a.do("POST", "/api/v1/playbooks/"+a.name+"/archive", "bot-alice", map[string]any{"record": rec.Id, "state": "on"})
+	}
+	if w := card("carol"); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "not among the approvers") {
+		t.Fatalf("carol: %d %s", w.Code, w.Body.String())
+	}
+	if w := card("alice"); w.Code != http.StatusOK {
+		t.Fatalf("the owner: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func mustLatest(t *testing.T, a *agreeEnv) Version {
+	t.Helper()
+	vs, err := a.p.store.Versions(a.name)
+	if err != nil || len(vs) == 0 {
+		t.Fatal("no version")
+	}
+	return vs[len(vs)-1]
+}
+
+// ── cancelling a run ─────────────────────────────────────────────────────────────────────────────────────────────
+
+func (e *trigEnv) cancelRecord(id, user, answer, line string) string {
+	e.t.Helper()
+	text := e.headed("bot-alice", nil, "🛡 **Confirm: "+cancelDo(id)+"**\nReason shown\n\n**Commands:**\n```\n"+line+"\n```")
+	return e.press(e.card(cardOpts{text: text, block: line}), pressOpts{user: user, answer: answer, block: []any{line}}).Id
+}
+
+// cancel draws the card that names `cardWhy`, presses it as `user` and sends the record with the reason `why` as `sender`.
+func (e *trigEnv) cancel(id, user, answer, cardWhy, why, sender string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	rec := e.cancelRecord(id, user, answer, cancelLine(id, cardWhy))
+	return e.do("POST", "/api/v1/runs/"+id+"/cancel", sender, map[string]any{"record": rec, "why": why})
+}
+
+func TestCancelAnApproversPressEndsARunThatWaitsForItsGo(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	goCard := e.run(id).GoCard
+	if _, _, err := e.p.store.Transit(id, "", 100, func(ctx TransitCtx) (Transition, error) {
+		return Transition{Clocks: []Clock{{Run: id, Kind: ClockGoRemind, DueAt: 1}}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if cl, _ := e.p.store.Clocks(id); len(cl) == 0 {
+		t.Fatal("the test needs a clock row to see it go")
+	}
+	w := e.cancel(id, "carol", "yes", "test run", "test run", "bot-alice")
+	m := decode(t, w)
+	if w.Code != http.StatusOK || m["state"] != "cancelled" || m["by"] != "carol" {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+	r := e.run(id)
+	if r.Phase != PhaseCancelled || r.GoCard != "" {
+		t.Fatalf("the run: %+v", r)
+	}
+	if got := strings.Join(e.evs(id), ","); got != "run-requested,go-ordered,cancelled" {
+		t.Fatalf("events: %s", got)
+	}
+	evs, _ := e.p.store.RunEvents(id)
+	last := evs[len(evs)-1]
+	if last.By != "carol" || last.Why != "test run" || last.Record == "" || last.Origin != OriginPlugin {
+		t.Fatalf("the line says who, why and on which press: %+v", last)
+	}
+	if cl, _ := e.p.store.Clocks(id); len(cl) != 0 {
+		t.Fatalf("the clocks are gone: %v", cl)
+	}
+	closed := strings.Join(e.cards.closed, ",")
+	if !strings.Contains(closed, goCard) {
+		t.Fatalf("the go card is closed: %q (was %s)", closed, goCard)
+	}
+	if !e.said("cancelled by @carol: test run") {
+		t.Fatal("the thread says who and why")
+	}
+	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	if v["state"] != "cancelled" {
+		t.Fatalf("the page: %v", v["state"])
+	}
+	tl := v["timeline"].([]any)
+	if last := tl[len(tl)-1].(map[string]any); last["ev"] != "cancelled" || last["by"] != "carol" || last["text"] != "test run" || last["label"] != "run cancelled" {
+		t.Fatalf("timeline: %v", last)
+	}
+	// a late press of the old go card starts nothing, and a mark is refused
+	e.pressGo(id, "alice", "yes")
+	if e.run(id).Phase != PhaseCancelled {
+		t.Fatalf("a cancelled run does not start: %s", e.run(id).Phase)
+	}
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2"}); w.Code != http.StatusConflict {
+		t.Fatalf("no mark of a cancelled run: %d %s", w.Code, w.Body.String())
+	}
+	// it is finished in the runs list, and not among the active
+	for status, want := range map[string]int{"finished": 1, "active": 0} {
+		w := e.do("GET", "/api/v1/runs?status="+status, "bob", nil)
+		if w.Header().Get("X-Total-Count") != itoa(want) {
+			t.Fatalf("%s: %s %s", status, w.Header().Get("X-Total-Count"), w.Body.String())
+		}
+	}
+	// a second cancel finds nothing to cancel
+	if w := e.cancel(id, "alice", "yes", "again", "again", "bot-alice"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "over already") {
+		t.Fatalf("again: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestCancelARunThatHoldsALockFreesItForTheRunBehind(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none\nLock: prod")
+	a := e.requested("bot-alice", okValues)
+	b := e.requested("bot-alice", okValues)
+	if e.run(a).Phase != PhaseRunning || e.run(b).Phase != PhaseQueued {
+		t.Fatalf("%s %s", e.run(a).Phase, e.run(b).Phase)
+	}
+	if w := e.cancel(a, "alice", "yes", "stop it", "stop it", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+	if e.run(b).Phase != PhaseRunning {
+		t.Fatalf("the run behind starts: %s", e.run(b).Phase)
+	}
+	// a queued run is cancelled the same way
+	c := e.requested("bot-alice", okValues)
+	if e.run(c).Phase != PhaseQueued {
+		t.Fatalf("c: %s", e.run(c).Phase)
+	}
+	if w := e.cancel(c, "alice", "yes", "no need", "no need", "bot-alice"); w.Code != http.StatusOK || e.run(c).Phase != PhaseCancelled {
+		t.Fatalf("a queued run: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestCancelARunThatStandsEndsItAndClosesItsCard(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none")
+	id := e.requested("bot-alice", okValues)
+	if _, _, err := e.p.store.Transit(id, "", 100, func(ctx TransitCtx) (Transition, error) {
+		next := ctx.Run
+		next.Phase, next.StoodAt, next.StandCard = PhaseStood, 50, "stand-card-1"
+		return Transition{Next: &next}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.cancel(id, "carol", "yes", "gave up", "gave up", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+	r := e.run(id)
+	if r.Phase != PhaseCancelled || r.StandCard != "" || r.StoodAt != 0 || r.StoodTotal <= 0 {
+		t.Fatalf("the run: %+v", r)
+	}
+	if !strings.Contains(strings.Join(e.cards.closed, ","), "stand-card-1") {
+		t.Fatalf("the stand card is closed: %v", e.cards.closed)
+	}
+}
+
+func TestCancelNeedsAnApproverOrTheRequesterOnACardThatNamesThisRunAndReason(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	other := e.requested("bot-alice", okValues)
+	e.srv.settings["Confirmers"] = "alice"
+	type try struct {
+		w    *httptest.ResponseRecorder
+		code int
+		why  string
+	}
+	tries := map[string]try{
+		"a person outside the approvers":      {e.cancel(id, "mallory", "yes", "r", "r", "bot-alice"), 403, "neither among the approvers"},
+		"an approver outside the Confirmers":  {e.cancel(id, "carol", "yes", "r", "r", "bot-alice"), 403, "not among the confirmers"},
+		"a press that says no":                {e.cancel(id, "alice", "no", "r", "r", "bot-alice"), 403, "not a confirmation answered yes"},
+		"another reason than the card's":      {e.cancel(id, "alice", "yes", "the card", "the body", "bot-alice"), 403, "does not name this act"},
+		"a card of another run":               {e.do("POST", "/api/v1/runs/"+id+"/cancel", "bot-alice", map[string]any{"record": e.cancelRecord(other, "alice", "yes", cancelLine(other, "r")), "why": "r"}), 403, "the card does not name this act"},
+		"a card titled for another run":       {e.do("POST", "/api/v1/runs/"+id+"/cancel", "bot-alice", map[string]any{"record": e.press(e.card(cardOpts{text: e.headed("bot-alice", nil, "🛡 **Confirm: "+cancelDo(other)+"**\nx\n\n**Commands:**\n```\n"+cancelLine(id, "r")+"\n```"), block: cancelLine(id, "r")}), pressOpts{user: "alice", block: []any{cancelLine(id, "r")}}).Id, "why": "r"}), 403, "the card's title does not name this act"},
+		"a person carrying the record":        {e.cancel(id, "alice", "yes", "r", "r", "alice"), 403, "only from a bot"},
+		"a bot of another person carrying it": {e.cancel(id, "alice", "yes", "r", "r", "bot-bob"), 403, "was not asked for"},
+		"no reason":                           {e.cancel(id, "alice", "yes", "", "", "bot-alice"), 400, "a line of 1 to 200"},
+		"a reason that is too long":           {e.cancel(id, "alice", "yes", strings.Repeat("x", 201), strings.Repeat("x", 201), "bot-alice"), 400, "a line of 1 to 200"},
+		"a run that does not exist":           {e.do("POST", "/api/v1/runs/run-nothere0/cancel", "bot-alice", map[string]any{"record": "x", "why": "r"}), 404, ""},
+		"no account":                          {e.do("POST", "/api/v1/runs/"+id+"/cancel", "", map[string]any{"record": "x", "why": "r"}), 401, ""},
+	}
+	for name, c := range tries {
+		if c.w.Code != c.code || !strings.Contains(c.w.Body.String(), c.why) {
+			t.Errorf("%s: %d %s, want %d with %q", name, c.w.Code, c.w.Body.String(), c.code, c.why)
+		}
+	}
+	if e.run(id).Phase != PhaseRequested || e.run(other).Phase != PhaseRequested {
+		t.Fatalf("nothing was cancelled: %s %s", e.run(id).Phase, e.run(other).Phase)
+	}
+}
+
+func TestCancelAFinishedRunOrAMirrorRunIsRefused(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none")
+	id := e.requested("bot-alice", okValues)
+	for _, phase := range []string{"finished", "stopped", PhaseDeclined, PhaseLapsed} {
+		if _, _, err := e.p.store.Transit(id, "", 100, func(ctx TransitCtx) (Transition, error) {
+			next := ctx.Run
+			next.Phase = phase
+			return Transition{Next: &next}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if w := e.cancel(id, "alice", "yes", "r"+phase, "r"+phase, "bot-alice"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "over already ("+phase+")") {
+			t.Fatalf("%s: %d %s", phase, w.Code, w.Body.String())
+		}
+		if e.run(id).Phase != phase {
+			t.Fatalf("the phase is unchanged: %s", e.run(id).Phase)
+		}
+	}
+	// a run the tool keeps on its machine is the tool's to stop
+	if _, err := e.p.store.AddRunEvents("roll", "mirror-run-1", 1, "bot-alice", 100, []RunEvent{{Seq: 0, Ev: "start", Step: "0100-roll", TS: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.cancel("mirror-run-1", "alice", "yes", "r", "r", "bot-alice"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "kept by the tool") {
+		t.Fatalf("mirror: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestCancelAnOldPressCannotCancelTwice(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	rec := e.cancelRecord(id, "alice", "yes", cancelLine(id, "r"))
+	send := func() *httptest.ResponseRecorder {
+		return e.do("POST", "/api/v1/runs/"+id+"/cancel", "bot-alice", map[string]any{"record": rec, "why": "r"})
+	}
+	if w := send(); w.Code != http.StatusOK {
+		t.Fatalf("first: %d %s", w.Code, w.Body.String())
+	}
+	if w := send(); w.Code != http.StatusConflict {
+		t.Fatalf("second: %d %s", w.Code, w.Body.String())
+	}
+	if got := strings.Join(e.evs(id), ","); got != "run-requested,go-ordered,cancelled" {
+		t.Fatalf("one line: %s", got)
+	}
+}
+
+func TestCancelNoReminderFollowsACancelledRun(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	if w := e.cancel(id, "alice", "yes", "r", "r", "bot-alice"); w.Code != http.StatusOK {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body.String())
+	}
+	before := len(e.srv.sent)
+	// a notice that was fired before the cancel and not yet said is not said afterwards
+	row := Clock{ID: 99, Run: id, Kind: ClockGoRemind, FiredAt: 5, Notice: (&Notice{Way: "say", Msg: "REMINDER of the go"}).json()}
+	e.p.deliverRow(row, false)
+	for _, p := range e.srv.sent[before:] {
+		if strings.Contains(p.Message, "REMINDER") {
+			t.Fatalf("a reminder followed the cancel: %s", p.Message)
+		}
+	}
+	e.p.Tick()
+	for _, p := range e.srv.sent[before:] {
+		if strings.Contains(p.Message, "go reminder") || strings.Contains(p.Message, "stands") {
+			t.Fatalf("a clock spoke after the cancel: %s", p.Message)
+		}
+	}
+}
+
+// archiveContract is the contract of the archive mark, the same for the memory store and the SQL one: it is kept apart from the versions, an
+// import does not rewrite it, a press gives one act, and a name nobody published cannot be archived.
+func archiveContract(t *testing.T, s Store) {
+	t.Helper()
+	v := Version{Playbook: "pb", Text: "t", TextSHA: "x", Structure: "{}", SharedBy: "u", SharedAt: 5}
+	if _, _, err := s.AddVersion(v, anyone); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.PlaybookMeta("pb"); err != nil || m.ArchivedAt != 0 || m.ArchivedBy != "" {
+		t.Fatalf("not archived at first: %+v %v", m, err)
+	}
+	if err := s.SetArchived("nobody", 10, "alice", "rec-0"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a name nobody published: %v", err)
+	}
+	if err := s.SetArchived("pb", 10, "alice", "rec-1"); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := s.PlaybookMeta("pb"); m.ArchivedAt != 10 || m.ArchivedBy != "alice" {
+		t.Fatalf("archived: %+v", m)
+	}
+	if ms, _ := s.PlaybookMetas(); ms["pb"].ArchivedAt != 10 {
+		t.Fatalf("the list of metas says it too: %+v", ms["pb"])
+	}
+	if err := s.SetArchived("pb", 0, "alice", "rec-1"); !errors.Is(err, ErrRecordUsed) {
+		t.Fatalf("one press, one act: %v", err)
+	}
+	if m, _ := s.PlaybookMeta("pb"); m.ArchivedAt != 10 {
+		t.Fatalf("a refused act changes nothing: %+v", m)
+	}
+	v.Text = "t2"
+	if n, _, err := s.AddVersion(v, anyone); err != nil || n != 2 {
+		t.Fatalf("a new version of an archived playbook is kept: %d %v", n, err)
+	}
+	if err := s.SetArchived("pb", 0, "carol", "rec-2"); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := s.PlaybookMeta("pb"); m.ArchivedAt != 0 {
+		t.Fatalf("brought back: %+v", m)
+	}
+	if vs, _ := s.Versions("pb"); len(vs) != 2 {
+		t.Fatalf("the history stays: %d", len(vs))
+	}
+}
+
+func TestMemoryStoreArchive(t *testing.T) { archiveContract(t, NewMemoryStore()) }

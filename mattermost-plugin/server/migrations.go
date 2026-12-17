@@ -188,6 +188,17 @@ CREATE TABLE IF NOT EXISTS aipb_run_fold (
 	waiting  BOOLEAN NOT NULL,
 	awaits   TEXT    NOT NULL
 );`},
+	// lifecycle (Decision 42): a person may archive a playbook on a card (hidden from the list, no new run, history kept); the press that gave
+	// the act is kept once, so that an old press cannot give it again. A playbook that exists reads "not archived".
+	{Version: 11, SQL: `
+ALTER TABLE aipb_playbook ADD COLUMN IF NOT EXISTS archived_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE aipb_playbook ADD COLUMN IF NOT EXISTS archived_by TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS aipb_act (
+	record  TEXT   PRIMARY KEY,
+	kind    TEXT   NOT NULL,
+	subject TEXT   NOT NULL,
+	at      BIGINT NOT NULL
+);`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

@@ -110,7 +110,7 @@ func (p *Plugin) fireRow(row Clock, now int64) {
 func (p *Plugin) deliverRow(row Clock, retry bool) {
 	n := noticeOf(row)
 	run, err := p.store.Run(row.Run)
-	if n == nil || err != nil {
+	if n == nil || err != nil || run.Phase == PhaseCancelled { // a run that was cancelled says nothing more: no reminder follows it
 		_ = p.store.ClockPosted(row.ID, p.now().Unix())
 		return
 	}

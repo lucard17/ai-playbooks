@@ -66,6 +66,9 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/v1/playbooks/{name}/runs", p.requestRun)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/standing", p.standing)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/standing", p.standingState)
+	m.HandleFunc("POST /api/v1/playbooks/{name}/archive", p.archive)
+	m.HandleFunc("GET /api/v1/playbooks/{name}/archive", p.archiveState)
+	m.HandleFunc("POST /api/v1/runs/{run}/cancel", p.runCancel)
 	m.HandleFunc("GET /api/v1/clocks", p.clocks)
 	m.HandleFunc("GET /api/v1/runs", p.allRuns)
 	m.HandleFunc("GET /api/v1/runs/{run}", p.oneRun)
@@ -274,7 +277,14 @@ func badPath(s string) bool {
 	return s == "" || strings.HasPrefix(s, "/") || strings.Contains(s, `\`) || path.Clean(s) != s || s == ".." || strings.HasPrefix(s, "../")
 }
 
+// list answers `GET /api/v1/playbooks`: the playbooks that are not archived; `?archived=1` the archived ones only, `?archived=all` both. Each item says
+// whether it is archived.
 func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
+	which := r.URL.Query().Get("archived")
+	if !isIn(which, "", "0", "1", "all") {
+		fail(w, http.StatusBadRequest, "archived is 1 (the archived ones), all or left out")
+		return
+	}
 	names, err := p.store.Playbooks()
 	if err != nil {
 		storeErr(w, err)
@@ -291,12 +301,15 @@ func (p *Plugin) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []map[string]any{}
 	for _, name := range names {
+		if archived := metas[name].ArchivedAt != 0; (which == "1" && !archived) || ((which == "" || which == "0") && archived) {
+			continue
+		}
 		vs, err := p.store.Versions(name)
 		if err != nil || len(vs) == 0 {
 			continue
 		}
 		last := vs[len(vs)-1]
-		item := map[string]any{"name": name, "version": last.N, "shared_by": last.SharedBy, "shared_at": last.SharedAt, "page": page(name), "runs": counts[name]}
+		item := map[string]any{"name": name, "version": last.N, "shared_by": last.SharedBy, "shared_at": last.SharedAt, "page": page(name), "runs": counts[name], "archived": metas[name].ArchivedAt != 0}
 		if plan, _ := ParsePlan(last.Text); plan != nil { // what a search looks in: the title and the goal of the plan
 			item["title"], item["goal"] = plan.Title, plan.Goal
 		}
