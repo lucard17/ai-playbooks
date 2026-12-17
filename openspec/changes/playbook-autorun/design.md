@@ -93,7 +93,7 @@ A person's step, a Confirm step's go and a person's condition are unchanged: the
 
 ### 9. What the person sees
 - `show` and `ls` mark the run: "agreed by autorun (standing agreement of <person> @<digest8>), started by <bot>"; a draft made by autorun says by whom and why.
-- After a start the person gets one line: the playbook's thread when there is one, else the bridge's direct message, else the inbox of the session where the standing agreement was given.
+- After a start the person gets one line: the playbook's thread when there is one, else the inbox of the session where the standing agreement was given (never a direct message).
   It names the caller, the values, the standing agreement and the command that stops the run.
 - Every notice about such a run carries "(agreed by autorun: …)".
 

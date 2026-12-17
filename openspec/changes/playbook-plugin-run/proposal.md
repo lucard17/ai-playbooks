@@ -16,7 +16,7 @@ Eight slices, each shippable alone and in this order; the third one is enough fo
 
 1. **Authority.** The plugin's journal becomes the source of the marks of a run created by the plugin; `aipb` writes through it, and a run that began locally is adopted once the two folds agree.
 2. **The trigger.** A run is requested by a person's button, by an agreed autorun of a role or (later) by an event; when the plan says `Go: approvers`, the press of an approver on the go card in the run's thread starts it, and the plugin's bot then mentions the first actor.
-3. **The clocks.** Wake-ups, reminders, `within:`, windows (`not-before:`), the queue (`Lock:`) and the mark "the plan stood" are run by the plugin, with a budget that keeps its posts below ai-most's loop limit and with quiet hours.
+3. **The clocks.** Wake-ups, reminders, `within:`, windows (`not-before:`), the queue (`Lock:`) and the mark "the plan stood" are run by the plugin, which writes to people in the run's thread and holds nothing back by a count of posts (D41 of `docs/decisions.md`), with quiet hours.
 4. **What waits for whom.** A list of runs by who must act now and since when, a Ping button, and the timeline of a run.
 5. **Playbooks from git.** A merge to the main branch of the owner's repository reaches the plugin by a webhook; the plugin fetches the files by commit and keeps them as versions; the category of a playbook is its folder.
 6. **The executor is gone.** A step not yet started with another listed performer is taken over by that performer; anything else goes to a person's edge card, and the floor is to stand and tell a person (`design.md`, Decision 26, decided 12.12).
@@ -27,9 +27,9 @@ Nothing here adds a button that decides: Start and Ping only ask, and every act 
 
 ## Impact
 
-- Specs: `playbook-plugin` (ADDED: plugin-origin runs and the marks route, the late report, adoption, run requests and the go card, the queue, the clocks, the post budget, the list of waiting, Ping, reading from git, categories); `playbook` (ADDED: the `Go:` and `Lock:` headers and the `not-before:` key of a step).
+- Specs: `playbook-plugin` (ADDED: plugin-origin runs and the marks route, the late report, adoption, run requests and the go card, the queue, the clocks, writing to people in the thread, the list of waiting, Ping, reading from git, categories); `playbook` (ADDED: the `Go:` and `Lock:` headers and the `not-before:` key of a step).
 - Code (later, after approval): `mattermost-plugin/server/` (runs, requests, clocks, source import), `mattermost-plugin/webapp/main.js` (the list, the page, two buttons), `src/aipb/plan_runs.py` and `plan.py` (write-through, outbox, adopt), `src/aipb/bridge.py` (one function per new call), `src/aipb/plan_blocks.py` (the new keys).
-- Tests: `tests/test_plan_runs.py`, `tests/vectors/` (the fold, the clock rules), the plugin's Go tests, a live local Mattermost for the cards and the loop budget.
+- Tests: `tests/test_plan_runs.py`, `tests/vectors/` (the fold, the clock rules), the plugin's Go tests, a live local Mattermost for the cards and the pause of a thread.
 - The one door stays `aimost`; the plugin reads git by its own HTTP calls to the repository's platform, with a token in its settings.
 
 ## Out of scope
