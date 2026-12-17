@@ -430,7 +430,7 @@ def check(plan: dict, people) -> List[str]:
                 out.append("step %s: unexpanded ${%s}" % (s["num"], m.group(1)))
     for s in plan["steps"]:
         if s["kind"] == "recovery" and s["num"] not in used_rec:
-            out.append("recovery %s is never run (no step says else run %s)" % (s["num"], s["num"]))
+            out.append("recovery %s is never run (no step says else run %s) — if the step that used it is skipped by a when:, the recovery needs the same when:" % (s["num"], s["num"]))
     for nr in plan.get("noreturn") or []:
         if nr not in steps:
             out.append("noreturn %s — no such step" % nr)

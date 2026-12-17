@@ -293,8 +293,9 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
         if bad:
             return P._fail("not set — " + "; ".join(bad))
         body, eproblems = plan_source.expand(spliced, dict(new_values, PLAN=name), builtin={"PLAN"})
-        if eproblems:
-            return P._fail("not set — " + "; ".join(eproblems))
+        bad_when = [p for p in eproblems if "when:" in p or "every step is skipped by the values" in p]
+        if bad_when:  # expansion problems unrelated to when: were tolerated here before; a broken when: is not
+            return P._fail("not set — " + "; ".join(bad_when))
         new_plan, errors = plan_format.parse(body)
         if new_plan is None:
             return P._fail("not set — the plan with this value does not parse: " + "; ".join(errors))

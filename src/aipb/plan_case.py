@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 from . import plan_source, plan_values
@@ -66,6 +67,9 @@ def value_problems(values: dict) -> List[str]:
             out.append("value %s is not a string (%s)" % (n, type(v).__name__))
         elif plan_source.LINE_END.search(v):
             out.append("value %s has a line break — values.env keeps one value to a line" % n)
+        elif any(c != "\t" and unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in v):
+            bad = next(c for c in v if c != "\t" and unicodedata.category(c) in ("Cc", "Zl", "Zp"))
+            out.append("value %s has a control character or line separator (U+%04X) — refused" % (n, ord(bad)))
         else:
             try:
                 v.encode("utf-8")

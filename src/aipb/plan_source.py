@@ -16,6 +16,7 @@ import os
 import posixpath
 import re
 import stat
+import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 from . import plan_format
@@ -78,6 +79,10 @@ def parse_values(text: str) -> Tuple[Dict[str, str], List[str]]:
             continue
         if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
             v = v[1:-1]
+        bad = next((c for c in v if c != "\t" and unicodedata.category(c) in ("Cc", "Zl", "Zp")), "")
+        if bad:
+            errors.append("values line %d: %s holds a control character or line separator (U+%04X) — refused"
+                          % (no, k, ord(bad)))
         if k in out:
             errors.append("values line %d: %s given twice" % (no, k))
         out[k] = v
@@ -87,9 +92,13 @@ def parse_values(text: str) -> Tuple[Dict[str, str], List[str]]:
 def expand(concept: str, values: Dict[str, str], builtin=frozenset()) -> Tuple[str, List[str]]:
     """(text, problems): one pass; unknown ${NAME} stays (and is a problem); a value the concept does not use is a
     problem; `$${…}` becomes a literal `${…}`. A `when:` condition mentions its value by name, not as a placeholder, and is
-    evaluated here from the values: a false step is removed from the text and a kept step carries no `when:` line."""
+    evaluated here from the values: a false step is removed from the text and a kept step carries no `when:` line. Any
+    `when:` field found after substitution that was not read before (a placeholder in the step header, a value in a `when:`
+    line) is refused, never evaluated."""
     from . import plan_when
-    when_lines = plan_when.when_line_indexes(concept) if "```plan" in concept else set()
+    had_block = "```plan" in concept
+    before_when = {c["index"]: c["text"] for c in plan_when.conditions(concept)} if had_block else {}
+    when_lines = set(before_when)
     if when_lines:
         placeholders = set()
         parts = plan_when.split_lines(concept)
@@ -114,6 +123,15 @@ def expand(concept: str, values: Dict[str, str], builtin=frozenset()) -> Tuple[s
     else:
         text = PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), text)
     text = text.replace(LITERAL, "${")
+    if had_block:
+        unexpected = [c for c in plan_when.conditions(text)
+                      if c["index"] not in before_when or before_when[c["index"]] != c["text"]]
+        if unexpected:
+            for c in unexpected:
+                problems.append("line %d: step %s: when: %s — a when: condition found after the values were substituted was "
+                                "not read before (a placeholder in the step header? or a value in when:) — refused"
+                                % (c["line"], c["step"], c["text"]))
+            return text, problems
     if when_lines:
         text, wproblems = plan_when.filter_text(text, values, builtin)
     else:

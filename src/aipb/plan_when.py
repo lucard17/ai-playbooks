@@ -317,8 +317,38 @@ def used_names(text: str) -> set:
     return out
 
 
+def _after_refs(field) -> List[str]:
+    if not field:
+        return []
+    return [re.strip(x) for x in field["value"].split(",") if re.strip(x)]
+
+
+def _resolve_after(refs: List[str], gone: Dict[str, List[str]]) -> List[str]:
+    """Replace every reference to a gone step with that step's own `after:` list, transitively (deduplicated, in order)."""
+    out: List[str] = []
+    seen = set()
+
+    def add(ref: str, active: set) -> None:
+        if ref in gone:
+            if ref in active:
+                return
+            active.add(ref)
+            for x in gone[ref]:
+                add(x, active)
+            active.discard(ref)
+        elif ref not in seen:
+            seen.add(ref)
+            out.append(ref)
+
+    for ref in refs:
+        add(ref, set())
+    return out
+
+
 def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = frozenset()) -> Tuple[str, List[str]]:
-    """(the text with and only with the kept steps, problems): evaluate every `when:` from `values`."""
+    """(the text with and only with the kept steps, problems): evaluate every `when:` from `values`. A skipped step's id
+    in another step's `after:` is replaced by the skipped step's own `after:` list, transitively (the ordering through it
+    holds); an `if` whose branches all became empty is dropped the same way."""
     from . import plan_blocks
     st = _structure(text)
     if st is None:
@@ -356,6 +386,26 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
     if not skipped_ids and not problems and not remove:
         return text, []
 
+    deps: Dict[str, List[str]] = {}
+
+    def collect(nodes: List[dict], branch: str) -> None:
+        for n in nodes:
+            t = n["t"]
+            if t in ("step", "recovery", "if"):
+                refs = _after_refs(n["fields"].get("after"))
+                if branch and branch not in refs:
+                    refs.append(branch)
+                deps.setdefault(n["id"], refs)
+                if t == "if":
+                    for b in n.get("branches") or []:
+                        collect(b["body"], n["id"])
+            elif t == "for":
+                collect(n.get("body") or [], branch)
+
+    collect(st.nodes, "")
+
+    dropped_if: List[dict] = []
+
     def prune(nodes: List[dict]) -> List[dict]:
         kept = []
         for n in nodes:
@@ -374,8 +424,10 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
                     continue
                 kept.append(n)
             elif t == "if":
+                orig = n.get("branches") or []
+                had_any = any(b.get("had_body") for b in orig)
                 branches = []
-                for b in n.get("branches") or []:
+                for b in orig:
                     body = prune(b["body"])
                     b["body"] = body
                     if b.get("had_body") and not body:
@@ -383,6 +435,11 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
                         continue
                     branches.append(b)
                 n["branches"] = branches
+                if had_any and not any(b.get("body") for b in branches):
+                    for li in range(n["start"], n["end"] + 1):
+                        remove.add(li)
+                    dropped_if.append(n)
+                    continue
                 kept.append(n)
             else:
                 kept.append(n)
@@ -390,10 +447,17 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
 
     kept_tree = prune(st.nodes)
 
-    # noreturn of a skipped step, and else run of a skipped recovery
+    gone_deps: Dict[str, List[str]] = {}
+    for i in skipped_ids:
+        gone_deps[i] = deps.get(i, [])
+    for n in dropped_if:
+        gone_deps.setdefault(n["id"], deps.get(n["id"], []))
+    gone_ids = set(gone_deps)
+
+    # noreturn of a gone step, and else run of a skipped recovery
     for n in _walker(kept_tree):
-        if n["t"] == "noreturn" and n["id"] in skipped_ids:
-            problems.append("line %d: noreturn %s — the step is skipped by its when: and cannot stand" % (n["line"] + 1, n["id"]))
+        if n["t"] == "noreturn" and n["id"] in gone_ids:
+            problems.append("line %d: noreturn %s — the step is skipped and cannot stand" % (n["line"] + 1, n["id"]))
             remove.add(n["line"])
     for n in _walker(kept_tree):
         if n["t"] not in ("step", "recovery"):
@@ -402,21 +466,21 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
         if not f:
             continue
         target = plan_blocks._else(f["value"]).get("run") or ""
-        if target and target in skipped_ids:
-            problems.append("line %d: step %s: else run %s — the recovery is skipped by its when: and cannot be run"
+        if target and target in gone_ids:
+            problems.append("line %d: step %s: else run %s — the recovery is skipped and cannot be run"
                             % (f["line"] + 1, n["id"], target))
 
-    # after: references to skipped steps are satisfied
+    # after: references to skipped steps are replaced by the skipped step's own after: list, transitively
     for n in _walker(kept_tree):
         if n["t"] not in ("step", "recovery", "if"):
             continue
         f = n["fields"].get("after")
         if not f:
             continue
-        refs = [re.strip(x) for x in f["value"].split(",") if re.strip(x)]
+        refs = _after_refs(f)
         if not refs:
             continue
-        left = [r for r in refs if r not in skipped_ids]
+        left = _resolve_after(refs, gone_deps)
         if left == refs:
             continue
         if not left:
@@ -426,10 +490,10 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
             prefix = m.group(1) if m else "after: "
             rewrite[f["line"]] = prefix + ", ".join(left)
 
-    if skipped_ids:
+    if gone_ids:
         remaining = [n for n in _walker(kept_tree) if n["t"] in ("step", "recovery", "if")]
         if not remaining:
-            return text, problems + ["every step is skipped by the values"]
+            problems = problems + ["every step is skipped by the values"]
 
     out = []
     for li, (body, end) in enumerate(st.lines):
@@ -440,6 +504,7 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
         else:
             out.append(body + end)
     return "".join(out), problems
+
 
 
 def concept_problems(text: str, bounds: Dict[str, tuple], label: str = "autorun values") -> List[str]:

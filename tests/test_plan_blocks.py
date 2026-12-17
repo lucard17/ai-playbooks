@@ -276,7 +276,7 @@ class Check(unittest.TestCase):
     def test_run_to_no_recovery(self):
         out = problems(BLOCKS.replace("else     run 0800-switch-back", "else     run 0100-preflight"))
         self.assertIn("step 0400-switch: else run 0100-preflight — no such recovery", out)
-        self.assertIn("recovery 0800-switch-back is never run (no step says else run 0800-switch-back)", out)
+        self.assertIn("recovery 0800-switch-back is never run (no step says else run 0800-switch-back) — if the step that used it is skipped by a when:, the recovery needs the same when:", out)
 
     def test_rollback_after_noreturn(self):
         out = problems(BLOCKS.replace("  ensure   a link to the post https://chat.example/p/1\n  else     fix 1",

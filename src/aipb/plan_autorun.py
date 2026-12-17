@@ -330,8 +330,10 @@ def skeleton(plan: dict) -> list:
 
 def skeleton_problems(spliced: str, plan: dict) -> List[str]:
     """The parsed run against the concept parsed with its placeholders unexpanded: equal, or the run is out of bounds. A
-    step of the concept that carries `when:` may be absent from the run whole (the values chose its branch out); any other
-    step must be there, in order, with the same skeleton (after references to a skipped step removed, as the expansion does)."""
+    step of the concept that carries `when:` may be absent from the run whole; an `if` whose branches are all such steps
+    may be absent with them; any other step must be there, in order, with the same skeleton. An `after:` reference to an
+    absent step must equal the absent step's own `after:` list, transitively, as the expansion rewrites it."""
+    from . import plan_when
     base, errors = plan_format.parse(spliced)
     if base is None:
         return ["the concept does not parse with its placeholders in place: " + "; ".join(errors)]
@@ -340,23 +342,38 @@ def skeleton_problems(spliced: str, plan: dict) -> List[str]:
     ph, ps, pc, pm = skeleton(plan)
     if (bh, bc, bm) != (ph, pc, pm):
         return message
+    base_steps = base["steps"]
     run_nums = {s["num"] for s in plan["steps"]}
-    skipped = {s["num"] for s in base["steps"] if s.get("when") and s["num"] not in run_nums}
+    allowed = {s["num"] for s in base_steps if "when" in s and s["num"] not in run_nums}
+    changed = True
+    while changed:
+        changed = False
+        for s in base_steps:
+            if s["num"] in allowed or s["num"] in run_nums or s.get("kind") != "if":
+                continue
+            children = [b for b in base_steps if b.get("branch") and b["branch"][0] == s["num"]]
+            if children and all(c["num"] in allowed for c in children):
+                allowed.add(s["num"])
+                changed = True
+    gone_after = {}
+    for s in base_steps:
+        if s["num"] in allowed:
+            gone_after.setdefault(s["num"], list(s["after"]))
     j = 0
     for row in ps:
         while j < len(bs) and bs[j][0] != row[0]:
-            if not base["steps"][j].get("when"):
+            if bs[j][0] not in allowed:
                 return message
             j += 1
         if j >= len(bs):
             return message
         expected = list(bs[j])
-        expected[3] = [a for a in expected[3] if a not in skipped]
+        expected[3] = plan_when._resolve_after(list(expected[3]), gone_after)
         if tuple(expected) != tuple(row):
             return message
         j += 1
     for k in range(j, len(bs)):
-        if not base["steps"][k].get("when"):
+        if bs[k][0] not in allowed:
             return message
     return []
 
@@ -779,7 +796,7 @@ def evaluate(cfg: dict, name: str, case: str, who: Tuple[str, str, str]) -> dict
         return no("; ".join(hard))
     plan, perr = plan_format.parse(text)
     if plan is None:
-        return no("the run does not parse: " + "; ".join(perr))
+        return no("the run does not parse: " + "; ".join(perr + bproblems))
     plan["source_problems"] = bproblems
     words = (cfg.get("playbook") or {}).get("check_words") or []
     cprob = plan_format.check(plan, plan_cli.known_actors(cfg), plan_cli.people(cfg), words, plan_cli.channels(cfg))
