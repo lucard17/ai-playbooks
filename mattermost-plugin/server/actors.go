@@ -8,13 +8,14 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 )
 
-// The actors of a step as a person reads them in a post of the plugin (Decision 34). A plan names an actor by the name of its session
-// (`devops-2`); the chat knows the account of its bot (`<prefix>-devops-2`). For the DISPLAY the name becomes `@login`, so a person can
-// see who does the step and mention them; the plan, its digest, the run's journal and the authority of a mark (`performersOf`) are not
-// touched: the shown login is not the account that marks.
+// The actors of a step as a person reads them in a post of the plugin (Decisions 34 and 39). A plan names an actor by the name of its
+// session (`devops-2`); the chat knows the account of its bot (`<prefix>-devops-2`). For the DISPLAY the name becomes `@login`, so a
+// person can see who does the step and mention them. The plan, its digest and the run's journal are not touched, and the shown login is
+// the account that may mark the step: the display, the authority of a mark (`performersOf`) and the `by:` of an autorun resolve a name
+// with the one `accounts`.
 //
 // A name is resolved against the accounts the server holds, never by its text alone, in this order (the order of `aipb`, which cannot
-// know the person accounts of the server):
+// know the person accounts of the server), among the bots of the OWNER of the playbook when there is one:
 //  1. an active bot account of exactly that name (`@name` too): `@name`;
 //  2. the single active bot whose login is `<prefix>-<name>`, the prefix holding no `-` (so `builder` never takes the bot of the role
 //     `alice-builder`, nor `2` the bot of `devops-2`); with several such bots none is taken;
@@ -34,14 +35,18 @@ type actorBook struct {
 	bots   []*model.Bot // the active bots, as the server lists them
 	listed bool
 	failed bool
-	seen   map[string]string // name -> what is shown
+	seen   map[string]string  // name -> what is shown
+	found  map[string]account // name -> the accounts it resolves to (one lookup per name)
+	// scope: the person the owner stands for (principal), read once
+	scoped    bool
+	principal string
 }
 
 func (p *Plugin) actorBook() *actorBook { return p.actorBookOf("") }
 
 // actorBookOf is the book of one playbook: `owner` is the account that owns its name ("": no owner context).
 func (p *Plugin) actorBookOf(owner string) *actorBook {
-	return &actorBook{p: p, owner: owner, seen: map[string]string{}}
+	return &actorBook{p: p, owner: owner, seen: map[string]string{}, found: map[string]account{}}
 }
 
 // shownActorsOf is shownActors among the bots of the owner of a playbook.
@@ -91,12 +96,48 @@ func (b *actorBook) one(name string) string {
 	return s
 }
 
-// accounts is the one resolution of a name a step lists to the accounts of the server (Decision 37), used by the display of an actor
-// (`resolve`) and by the authority of a mark (`performersOf`) so that they cannot drift: `exact` is the ACTIVE account whose login is
-// exactly that name (case-sensitive), and `role` the single active bot (its login and owner as the server lists them) whose login is `<prefix>-<name>` with no `-` in the
-// prefix — nil when there is none, several, the bot list could not be read, or the name is itself a bot's account (nothing more is asked
-// then). `busy` is a failed lookup of the account (not "no such account"): the caller decides what that means.
+// accounts is the one resolution of a name a step lists to the accounts of the server (Decision 39), used by the display of an actor
+// (`resolve`), by the authority of a mark (`performersOf`) and by the `by:` of an autorun (`names`) so that they cannot drift. One `@`
+// is stripped first, as the display does; the match is byte-exact on both sides (logins are lowercase on the server, so a name written
+// `Devops` matches no account and no bot).
+//
+// With an OWNER (the account that owns the name of the playbook; the rule is `mayPublish`: the owner and her bots) only her bots can be
+// a role's bot: a bot of the same role that another owner holds is not counted, so it neither widens nor blocks. `exact` is the ACTIVE
+// account whose login is exactly that name: a bot of another owner is none (it cannot capture a role), and a person other than the
+// owner is none when the owner has a bot of that role (a person renamed to the role does not take its step); `role` is the single
+// active bot of the owner whose login is `<prefix>-<name>` with no `-` in the prefix — nil when there is none, several, the bot list
+// could not be read, or the name is itself an account of the owner (nothing more is asked then). With no owner every bot counts.
+// `busy` is a failed lookup of the account (not "no such account"): the caller decides what that means.
 func (b *actorBook) accounts(name string) (exact *model.User, role *model.Bot, busy bool) {
+	name, _ = strings.CutPrefix(name, "@")
+	if r, ok := b.found[name]; ok {
+		return r.exact, r.role, r.busy
+	}
+	exact, role, busy = b.lookup(name)
+	b.found[name] = account{exact, role, busy}
+	return exact, role, busy
+}
+
+type account struct {
+	exact *model.User
+	role  *model.Bot
+	busy  bool
+}
+
+// scope is the owner whose bots count ("" for none): the person the owner stands for, as `mayPublish` reads it.
+func (b *actorBook) scope() string {
+	if !b.scoped {
+		b.scoped = true
+		// A playbook read from git is owned by the plugin's own bot: it has no person whose bots could be told apart, so its names are
+		// resolved among all bots, as a name with no owner is (Decision 39).
+		if bot, _ := b.p.botUserID(); b.owner != "" && b.owner != bot {
+			b.principal = b.p.principal(b.owner)
+		}
+	}
+	return b.principal
+}
+
+func (b *actorBook) lookup(name string) (exact *model.User, role *model.Bot, busy bool) {
 	if b.p.API == nil || name == "" {
 		return nil, nil, false
 	}
@@ -107,8 +148,14 @@ func (b *actorBook) accounts(name string) (exact *model.User, role *model.Bot, b
 	case appErr == nil && u != nil && u.Username == name && u.DeleteAt == 0:
 		exact = u
 	}
-	if exact != nil && b.p.botOwner(exact.Id) != "" {
-		return exact, nil, busy
+	scope := b.scope()
+	if exact != nil {
+		if o := b.p.botOwner(exact.Id); o != "" {
+			if scope == "" || o == scope {
+				return exact, nil, busy
+			}
+			exact = nil // the bot of another owner is no performer of this owner's name
+		}
 	}
 	b.list()
 	if b.failed {
@@ -116,9 +163,12 @@ func (b *actorBook) accounts(name string) (exact *model.User, role *model.Bot, b
 	}
 	var found []*model.Bot
 	for _, x := range b.bots {
-		if pre, ok := strings.CutSuffix(x.Username, "-"+name); ok && pre != "" && !strings.Contains(pre, "-") {
+		if pre, ok := strings.CutSuffix(x.Username, "-"+name); ok && pre != "" && !strings.Contains(pre, "-") && (scope == "" || x.OwnerId == scope) {
 			found = append(found, x)
 		}
+	}
+	if exact != nil && scope != "" && exact.Id != scope && len(found) > 0 {
+		exact = nil // a person who is not the owner, named like the role of the owner's bot
 	}
 	if len(found) == 1 {
 		role = found[0]
@@ -127,10 +177,15 @@ func (b *actorBook) accounts(name string) (exact *model.User, role *model.Bot, b
 }
 
 // names says whether the account `uid` is the account of one of `list` (the names of a `by:` line, the performers of a step, ...),
-// each resolved as `accounts` does: the active account of exactly that name, else the bot of that role.
+// each resolved as `accounts` does: the active account of exactly that name, else the bot of that role. A lookup that failed is no
+// match (it is logged): the name stays unresolved.
 func (b *actorBook) names(list []string, uid string) bool {
 	for _, n := range list {
-		exact, role, _ := b.accounts(asciiTrim(n))
+		exact, role, busy := b.accounts(asciiTrim(n))
+		if busy {
+			b.p.logf("the account %q could not be looked up: the name stays unresolved", n)
+			continue
+		}
 		if exact != nil && exact.Id == uid || role != nil && role.UserId == uid {
 			return true
 		}
@@ -142,17 +197,16 @@ func (b *actorBook) resolve(name string) string {
 	if b.p.API == nil || name == "" {
 		return name
 	}
-	if login, ok := strings.CutPrefix(name, "@"); ok && login != "" { // `@login` of a bot is its login (as `aipb` reads it)
-		if x, _, _ := b.accounts(login); x != nil && b.p.botOwner(x.Id) != "" {
-			return "@" + login
-		}
+	login, at := strings.CutPrefix(name, "@") // `@login` of a bot is its login (as `aipb` reads it)
+	if at && login == "" {
+		return harmless(name) + noBotNote
 	}
 	account, role, _ := b.accounts(name)
 	if account != nil && b.p.botOwner(account.Id) != "" {
-		return "@" + name
+		return "@" + login
 	}
 	if b.failed { // the list is not there: no guess, and no "(no bot)" either
-		if account != nil {
+		if account != nil && !at {
 			return name
 		}
 		return harmless(name)
@@ -160,7 +214,7 @@ func (b *actorBook) resolve(name string) string {
 	if role != nil {
 		return "@" + role.Username
 	}
-	if account != nil {
+	if account != nil && !at {
 		return name
 	}
 	return harmless(name) + noBotNote

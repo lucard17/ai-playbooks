@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -33,7 +34,8 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	if err != nil {
 		return nil, err
 	}
-	book := p.actorBook()
+	owner, _ := p.store.Owner(run.Playbook) // the bots of her role are the ones that count (actors.go)
+	book := p.actorBookOf(owner)
 	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: book.shown}
 	for _, s := range plan.Steps {
 		book.shown(asString(s["who"]), " ") // every name is resolved here, before the run's lock: a post made inside the lock asks the server nothing
@@ -365,9 +367,16 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 	return &Notice{Way: "say", Msg: fmt.Sprintf("Run %s of %s — ready now:\n- %s\n%s", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHint(run))}
 }
 
-// startHint is the command an actor starts a ready step with: the run is the plugin's, so the mark is by its id.
+var pluginRunID = regexp.MustCompile(`^run-[0-9a-f]{12}$`) // the id `newRunID` makes; the tool reads only this shape as a run of the plugin
+
+// startHint is the command an actor starts a ready step with: a run the plugin made is marked by its id, a run the tool began and the
+// plugin adopted by the name of its playbook (its local id is no id the tool sends to the plugin).
 func startHint(run Run) string {
-	return fmt.Sprintf("To start a step: `aipb playbook start %s <step>`.", run.ID)
+	name := run.Playbook // a run the tool began keeps its local id: the tool reads that command by the name of the playbook
+	if pluginRunID.MatchString(run.ID) {
+		name = run.ID
+	}
+	return fmt.Sprintf("To start a step: `aipb playbook start %s <step>`.", name)
 }
 
 func prefixAt(names []string) []string {

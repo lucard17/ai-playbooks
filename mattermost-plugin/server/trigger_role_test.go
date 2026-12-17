@@ -7,7 +7,7 @@ import (
 )
 
 // A concept's `by:` names a ROLE (`builder`); the bot of that role is the account whose login is `<prefix>-builder` — the same
-// resolution as the display of an actor and the authority of a mark (`actorBook.accounts`, Decision 37).
+// resolution as the display of an actor and the authority of a mark (`actorBook.accounts`, Decision 39).
 func roleEnv(t *testing.T, bots map[string]string, dead ...string) *trigEnv {
 	e := newTrigEnv(t)
 	e.by = "builder"
@@ -62,9 +62,9 @@ func TestAutorunADeactivatedBotOfTheRoleMayNot(t *testing.T) {
 	}
 }
 
-func TestAutorunTheBotOfTheRoleStillNeedsTheOwnersLeave(t *testing.T) {
-	e := roleEnv(t, map[string]string{"sam-builder": "bob"}) // a bot of another owner: the owner rule of mayPublish stays
-	if w := e.request("id-sam-builder", okValues); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "may not publish") {
+func TestAutorunTheBotOfARoleOfAnotherOwnerIsNotTheOwners(t *testing.T) {
+	e := roleEnv(t, map[string]string{"sam-builder": "bob"}) // a bot of another owner is no bot of the role of the playbook's owner
+	if w := e.request("id-sam-builder", okValues); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "lists in `by:` as a bot of the playbook's owner") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

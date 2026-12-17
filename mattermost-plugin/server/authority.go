@@ -122,7 +122,7 @@ type performer struct {
 func (p *Plugin) performersOf(book *actorBook, who string) ([]performer, *markRefusal) {
 	var out []performer
 	for _, n := range performerNames(who) {
-		// the resolution is the display's (`actorBook.accounts`, Decision 37): the active account of that name, else the bot of the role
+		// the resolution is the display's (`actorBook.accounts`, Decision 39), among the bots of the owner: the active account of that name, else her bot of the role
 		exact, role, busy := book.accounts(n)
 		switch {
 		case busy:

@@ -1418,7 +1418,7 @@ func TestRequestTheBotOfARoleMustBelongToTheOwnerOfThePlaybook(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	w := e.request("bot-bob", okValues) // a listed role, another person's bot
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "owner may not publish") {
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "lists in `by:` as a bot of the playbook's owner") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

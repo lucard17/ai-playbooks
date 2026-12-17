@@ -218,7 +218,7 @@ func TestAnAccountTheServerReturnsForAnotherNameIsNoActor(t *testing.T) {
 	}
 }
 
-// The authority of a mark and the display of an actor share one resolution (`actorBook.accounts`, Decision 37): a step that names a
+// The authority of a mark and the display of an actor share one resolution (`actorBook.accounts`, Decision 39): a step that names a
 // ROLE (`devops`) is marked by the bot of that role, and by no other bot.
 func roleStep(who string) Step { return Step{"num": "1", "who": who, "kind": "step"} }
 
