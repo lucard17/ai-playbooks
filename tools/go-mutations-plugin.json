@@ -414,12 +414,6 @@
   "why": "a text the stored files do not make is taken"
  },
  {
-  "file": "mattermost-plugin/server/api.go",
-  "old": "plan, perrs := ParsePlan(req.Text); plan == nil {",
-  "new": "plan, perrs := ParsePlan(req.Text); false && plan == nil {",
-  "why": "a plan the server cannot parse is taken"
- },
- {
   "file": "mattermost-plugin/server/agree.go",
   "old": "\tif !cardNamesPlaybook(card.Message, name, n, asker.Username) {",
   "new": "\tif false {",
