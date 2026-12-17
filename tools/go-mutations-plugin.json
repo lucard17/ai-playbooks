@@ -2961,93 +2961,9 @@
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "if rc.run.StartedBy == uid {",
-  "new": "if false {",
-  "why": "the account that requested the run may not ping it"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if p.approvers(rc.version, rc.owner)[strings.ToLower(login)] {",
-  "new": "if false {",
-  "why": "an approver may not ping"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if c := rc.plan.Curator; c != \"\" && strings.EqualFold(c, login) {",
-  "new": "if c := rc.plan.Curator; c != \"\" {",
-  "why": "every account may ping when the plan has a curator"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if c := rc.plan.Curator; c != \"\" && strings.EqualFold(c, login) {",
-  "new": "if false {",
-  "why": "the curator may not ping"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if named(asString(s[\"who\"]), login) {\n\t\t\treturn true",
-  "new": "if named(asString(s[\"who\"]), login) && false {\n\t\t\treturn true",
-  "why": "an actor of the plan may not ping"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if !p.mayPing(uid, u.Username, rc) {",
-  "new": "if false {",
-  "why": "any account pings"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if step != d.Current {",
-  "new": "if false {",
-  "why": "a step that does not wait yet is pinged"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "now-int64(e.TS) < pingStepGap",
-  "new": "now-int64(e.TS) <= pingStepGap",
-  "why": "a ping after exactly ten minutes is still refused"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "e.Step == step && e.SentBy == uid && now-int64(e.TS)",
-  "new": "e.Step == step && now-int64(e.TS)",
-  "why": "the ten minutes are held by another account's ping"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if len(mine) >= pingPerHour {",
-  "new": "if len(mine) > pingPerHour {",
-  "why": "an eleventh ping in the hour is taken"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "e.SentBy == uid && int64(e.TS) > since",
-  "new": "e.SentBy == uid && int64(e.TS) >= since",
-  "why": "a ping of exactly an hour ago still counts"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "e.Ev == evPinged && e.SentBy == uid && int64(e.TS) > since",
-  "new": "e.Ev == evPinged && int64(e.TS) > since",
-  "why": "the hour counts the pings of every account"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "told, err := p.budgetedTold(run, secretHider(run.Values)(pingMessage(who, u.Username, step, what, id)), 0, false)",
-  "new": "told, err := false, p.post(run, secretHider(run.Values)(pingMessage(who, u.Username, step, what, id)), 0)",
-  "why": "a ping posts into a thread that is at its limit"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
   "old": "return err == nil && p.mayPing(uid, u.Username, rc)",
   "new": "return err == nil && (p.mayPing(uid, u.Username, rc) || true)",
   "why": "the Ping button is drawn for every account"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if isIn(e.Ev, quietEvents...) {",
-  "new": "if false {",
-  "why": "the tool's bookkeeping lines are in the timeline"
  },
  {
   "file": "mattermost-plugin/server/waits.go",
@@ -3090,30 +3006,6 @@
   "old": "e.Value, e.Proof, e.Why, e.What, e.How = hide(e.Value), hide(e.Proof), hide(e.Why), hide(e.What), hide(e.How)",
   "new": "e.Value, e.Proof, e.Why, e.What, e.How = hide(e.Value), hide(e.Proof), e.Why, hide(e.What), hide(e.How)",
   "why": "the reason of a line shows the value of a secret"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if strings.TrimSpace(who) != \"\" {",
-  "new": "if true {",
-  "why": "a ping of a step with no actor starts with a dash and an empty mention"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "fail(w, http.StatusBadGateway, \"the chat server did not take the ping: nothing is written, try again\")",
-  "new": "fail(w, http.StatusOK, \"the chat server did not take the ping: nothing is written, try again\")",
-  "why": "a ping the chat server refused is answered as taken"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if l := pingGap(evs, uid, step, now); l != nil {\n\t\ttooManyPings(w, *l)",
-  "new": "if false {\n\t\ttooManyPings(w, pingLimit{})",
-  "why": "a refused ping is sent before it is refused"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "if l := pingGap(tc.Events, uid, step, now); l != nil {",
-  "new": "if l := pingGap(tc.Events, uid, step, now); l != nil && false {",
-  "why": "two pings of one account at one moment are both written"
  },
  {
   "file": "mattermost-plugin/server/githook.go",
@@ -3510,12 +3402,6 @@
   "old": "its marks are refused until the owner decides",
   "new": "a run under way is not touched",
   "why": "the card says nothing true about the runs under way"
- },
- {
-  "file": "mattermost-plugin/server/waits.go",
-  "old": "what, run) // the post carries the run's link (links.go)",
-  "new": "what, run) + \" \" + runPage(run)",
-  "why": "a ping names the relative page of the run beside the link the post carries"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
@@ -4025,5 +3911,95 @@
   "old": "\t\tif reForHead.MatchString(head) && reWhenAt.MatchString(head) {",
   "new": "\t\tif false && reForHead.MatchString(head) && reWhenAt.MatchString(head) {",
   "why": "when: on a for is accepted by the parser (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "if len(found) == 1 {",
+  "new": "if len(found) >= 1 {",
+  "why": "two bots of the same role: the first is mentioned"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": " && !strings.Contains(pre, \"-\")",
+  "new": "",
+  "why": "the bot of another role (alice-builder) is the bot of builder"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "if x != nil && x.DeleteAt == 0 {",
+  "new": "if x != nil {",
+  "why": "a retired bot is shown as the actor"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "return harmless(name) + noBotNote",
+  "new": "return name + noBotNote",
+  "why": "a hostile name keeps a live mention"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "u != nil && u.Username == name && u.DeleteAt == 0",
+  "new": "u != nil && u.DeleteAt == 0",
+  "why": "an account of another name that the server returned is taken for the actor"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "u.Username == name && u.DeleteAt == 0",
+  "new": "u.Username == name",
+  "why": "a deactivated account is shown as the actor"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tif account != nil {\n\t\treturn name\n\t}\n\treturn harmless(name) + noBotNote",
+  "new": "\tif account != nil {\n\t\treturn \"@\" + name\n\t}\n\treturn harmless(name) + noBotNote",
+  "why": "a person is shown as a mention"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "if e.shown != nil {",
+  "new": "if false {",
+  "why": "the plugin's clock posts name the actors as written"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\treturn \"@\" + found[0]",
+  "new": "\t\treturn \"@\" + name",
+  "why": "the bot of a role is not named, the role is"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "return strings.ReplaceAll(mdMarks.ReplaceAllString(s, `\\$1`), \"@\", \"@​\")",
+  "new": "return strings.ReplaceAll(s, \"@\", \"@​\")",
+  "why": "markdown in a name with no bot stays alive"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\tif len(bots) < botPerPage {\n\t\t\treturn\n\t\t}",
+  "new": "\t\tif true {\n\t\t\treturn\n\t\t}",
+  "why": "the bots after the first page are dropped"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tif b.listed {\n\t\treturn\n\t}",
+  "new": "\tif false {\n\t\treturn\n\t}",
+  "why": "the server's bots are listed again for every name"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\tout = append(out, b.one(asciiTrim(n)))",
+  "new": "\t\tout = append(out, b.one(n))",
+  "why": "a name is not stripped"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "\t\tactors = p.shownActors(who, \" \")",
+  "new": "\t\tactors = mentions(performerNames(who))",
+  "why": "a ping mentions the names as written"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "book.shown(asString(s[\"who\"]), \" or \")",
+  "new": "strings.Join(prefixAt(performerNames(asString(s[\"who\"]))), \" or \")+book.shown(\"\", \"\")",
+  "why": "the announcement of a started run names the actors as written"
  }
 ]

@@ -633,3 +633,38 @@ NEW
 - **WHEN** a concept without any `# include:` line is expanded for a case
 - **THEN** its digest is the same string as before includes existed (a pinned reference)
 Test: `tests/test_plan_blocks_run.py` (Include)
+
+### Requirement: Actors are shown by the chat login of their bot
+A post of the playbook that a person reads in the chat and names an actor — the markdown post of the plan (who of each step), the head of the plan's thread, a stop or overdue notice, a reminder, the curator's lines "step … done by …", and the plugin's own posts ("ready now", "still waits for", a ping, the announcement of a started run) — SHALL show each actor as `@<login>` of its bot; an actor that is neither a bot nor a person SHALL show as its name followed by "(no bot)" (the curator's line leaves such a name as written, with no note).
+Where `aipb` cannot read the registry it SHALL show the names as written, with no note.
+The order SHALL be the same on both sides: a name that is exactly an active bot's login (`aipb`: a login of the registry; the plugin: an active bot account), else the role of a bot (`aipb`: a file of the registry; the plugin: the single active bot whose login is `<prefix>-<name>` with no `-` in the prefix), else a person (`aipb`: a name of `playbook.people`; the plugin: an active person account) as written, with no mention and no note, else "(no bot)".
+The match SHALL be case-sensitive and the names stripped of ASCII white space once.
+What stays different: `aipb` cannot know the person accounts of the server, and it uses only the prefix of this machine's own connection (a bot of another owner is not guessed).
+The shown form SHALL be for display only: the plan, its digest, the agreed text, the agreement card, the journal, the hash of the posted plan (a repeated ask does not post again because a bot appeared) and the authority of a mark keep the names as written; the shown login is not the account that marks.
+`aipb` SHALL take the logins from the names of the files of the default connection's `bots/` directory of ai-most and the connection's `OWNER` (login `<owner>-<role>`, a role already starting with `<owner>-` not prefixed twice); no other key of the connection is used and no token file is opened.
+A real mention SHALL come only from a name that matches a bot as above; every other name SHALL be shown with its at-signs defused by the function that shows it (the markdown post also escapes markdown, and the plugin does so for a name with no bot), so a plan's name can mention no one else, and a name that fits two bots SHALL mention neither.
+
+#### Scenario: a role is its bot
+- **WHEN** a step's who is `devops-2` and the owner of the connection is `alice` with a bot of that role
+- **THEN** the markdown post shows `@alice-devops-2` after the step name
+
+#### Scenario: no bot
+- **WHEN** a step's who is `tool-x`, which has no bot
+- **THEN** the post shows `tool-x (no bot)`
+
+#### Scenario: a hostile name
+- **WHEN** a step's who is `devops @mallory`
+- **THEN** no post (markdown post, thread head, stop, overdue, reminder) mentions `@mallory`: the at-sign has its zero-width space and the name carries "(no bot)"
+
+#### Scenario: the plugin finds the bot of a role, and only of that role
+- **WHEN** a step's who is `builder`, no account has that name, and exactly one bot is called `zed-builder`
+- **THEN** the "ready now" post names `@zed-builder`; with two such bots it names neither, and the bot `zed-alice-builder` is never the bot of `builder`
+
+#### Scenario: a person
+- **WHEN** a step's who is a person's account
+- **THEN** the plugin shows it as written, and so does `aipb` for a name of `playbook.people`
+
+#### Scenario: the digest is unchanged
+- **WHEN** the plan is posted with the bots shown
+- **THEN** the plan's steps hold the names as written, the digest is the same, and the hash that decides whether the posts are sent again is the same with or without bots
+Test: `tests/test_plan_actor_names.py`, `tests/test_plan_handover.py`, `tests/test_plan_md.py` (the repeated ask); `mattermost-plugin/server/actors_test.go`

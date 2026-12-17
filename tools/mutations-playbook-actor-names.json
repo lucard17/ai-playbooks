@@ -1,0 +1,152 @@
+[
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        elif n in logins:\n            out.append(\"@\" + logins[n])",
+  "new": "        elif n in logins:\n            out.append(\"@\" + n)",
+  "why": "a role is shown by its own name, not by its bot's login"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "names = [x.strip(WHITE) for x in who.split(\",\")] if \",\" in who else [who.strip(WHITE)]",
+  "new": "names = [who.strip()]",
+  "why": "several performers are shown as one name"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        login = r if r.startswith(owner + \"-\") else \"%s-%s\" % (owner, r)",
+  "new": "        login = \"%s-%s\" % (owner, r)",
+  "why": "a role that already carries the prefix is prefixed twice"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if not path(cfg):\n        return None\n    root =",
+  "new": "    root =",
+  "why": "playbook.bridge: false still reads the registry"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        if not re.fullmatch(r\"[A-Za-z0-9._-]+\", conn):\n            return None\n",
+  "new": "",
+  "why": "a default connection that climbs out of the directory is read"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if not BOT_NAME.match(owner):\n        return None",
+  "new": "    if not owner:\n        return None",
+  "why": "an owner that is no login is taken as a prefix"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        if BOT_NAME.match(r) and BOT_NAME.match(login):\n            out[r] = login",
+  "new": "        out[r] = login",
+  "why": "a role file whose name is no login is shown as a mention"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "                if line.startswith(\"OWNER=\"):",
+  "new": "                if \"OWNER=\" in line:",
+  "why": "a line that merely holds OWNER= is the owner"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "plan_cards.who_shown(cfg, str(s[\"who\"]), escape)",
+  "new": "escape(str(s[\"who\"]))",
+  "why": "the markdown post names the actors by their session names"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "plan_cards.say(plan_cards.who_shown(cfg, str(s[\"who\"])) if cfg is not None else str(s[\"who\"]), 60)",
+  "new": "plan_cards.say(str(s[\"who\"]), 60)",
+  "why": "the thread head names the actors by their session names"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        elif n.lstrip(\"@\") in logins.values() and n.lstrip(\"@\"):",
+  "new": "        elif (n.lstrip(\"@\") in logins.values() or n.startswith(\"@\")) and n.lstrip(\"@\"):",
+  "why": "any name with an at-sign becomes a live mention"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        if logins is None:\n            out.append(dull(n))",
+  "new": "        if logins is None:\n            out.append(n)",
+  "why": "with no registry a hostile name keeps its mention"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        elif n in people:\n            out.append(dull(n))",
+  "new": "        elif n in people:\n            out.append(n)",
+  "why": "a person of the config keeps a mention"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "            out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
+  "new": "            out.append(\"%s %s\" % (n, tr(cfg, \"who.no_bot\")))",
+  "why": "a name with no bot keeps its mention"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "            out.append(\"%s %s\" % (dull(n), tr(cfg, \"who.no_bot\")))",
+  "new": "            out.append(dull(n))",
+  "why": "an actor with no bot is not marked"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        elif n in people:",
+  "new": "        elif n in people and False:",
+  "why": "a person of the config is told to have no bot"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        elif n in logins:\n            out.append(\"@\" + logins[n])\n        elif n in people:",
+  "new": "        elif n in logins and n not in people:\n            out.append(\"@\" + logins[n])\n        elif n in people:",
+  "why": "a person is taken before a role"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        elif note and n:",
+  "new": "        elif n:",
+  "why": "a curator line marks a person or an empty name as having no bot"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    return text.replace(\"@\", \"@\\u200b\")",
+  "new": "    return text",
+  "why": "a name is not defused by who_shown itself"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "else [who.strip(WHITE)]",
+  "new": "else [who]",
+  "why": "a single name is not stripped"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "    logins = None if _PLAIN[0] else bridge.bot_logins(cfg)",
+  "new": "    logins = bridge.bot_logins(cfg)",
+  "why": "the hash of a posted plan depends on the registry"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "plan_cards.who_shown(cfg, str(r.get(\"by\")), note=False) if r.get(\"by\") else r.get(\"by\"),",
+  "new": "plan_cards.who_shown(cfg, str(r.get(\"by\"))) if r.get(\"by\") else r.get(\"by\"),",
+  "why": "the curator's line marks a person as having no bot"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "plan_cards.who_shown(cfg, str(r.get(\"by\")), note=False) if r.get(\"by\") else r.get(\"by\"),",
+  "new": "r.get(\"by\"),",
+  "why": "the curator's line names the performer by its session name"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    with plan_cards.plain_actors():",
+  "new": "    if True:",
+  "why": "the hash of a posted plan depends on the registry (a repeated ask reposts)"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if root not in _LOGINS:",
+  "new": "    if True:",
+  "why": "the registry is read at every name"
+ }
+]

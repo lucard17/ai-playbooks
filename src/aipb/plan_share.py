@@ -280,7 +280,9 @@ def ask(cfg: dict, name: str) -> int:
         parts = plan_md.text(cfg, name, plan_, path)
     except plan_md.PostError as e:
         return _fail(str(e))
-    h = hashlib.sha256("\x00".join(parts).encode("utf-8")).hexdigest()[:16]
+    with plan_cards.plain_actors():  # the hash does not depend on the machine's bots: a repeated ask does not repost for them
+        plain = plan_md.text(cfg, name, plan_, path)
+    h = hashlib.sha256("\x00".join(plain).encode("utf-8")).hexdigest()[:16]
     last = ""
     for r in plan_store.journal(name):
         if r.get("ev") == "shown" and r.get("root") == thread:
