@@ -17,6 +17,8 @@
   aipb playbook check <name>                      what keeps the playbook from being agreed (code 1) — or nothing (code 0)
   aipb playbook set-value <name> NAME=value …     change a value of the case in place (no merge request); the concept's
                                              agreement stands, the approver that stood agrees the values
+  aipb playbook relocate <name> (--case <dir> | --concept <f> --values <f>) [--dry-run]   the files moved: re-point the
+                                             registration (only to files that are what the agreement holds; the journal stays)
   aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
   aipb playbook share <name>                      publish the plan and its files to the Mattermost plugin (through `aimost api`)
                                              and mark the playbook shared; the page link is printed
@@ -1077,6 +1079,15 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "set-value" and len(rest) >= 2 and all(re.match(r"^[A-Z][A-Z0-9_]*=", a) for a in rest[1:]):
         from . import plan_values
         return plan_values.set_value(cfg, rest[0], rest[1:])
+    if cmd == "relocate":
+        concept, rest = _opt(rest, "--concept")
+        values, rest = _opt(rest, "--values")
+        case, rest = _opt(rest, "--case")
+        dry = "--dry-run" in rest
+        rest = [a for a in rest if a != "--dry-run"]
+        if len(rest) == 1:
+            from . import plan_relocate
+            return plan_relocate.relocate(cfg, rest[0], case, concept, values, dry)
     if cmd == "verify" and len(rest) == 1:
         return verify(rest[0])
     if cmd == "share" and len(rest) == 1:

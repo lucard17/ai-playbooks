@@ -1,0 +1,170 @@
+[
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if agreed.get(\"sha\") == plan_source.digest_of_entries(entries):\n        return \"same\", [], []\n",
+  "new": "    return \"same\", [], []\n",
+  "why": "the agreed digest is not compared: any bytes are taken for the agreed ones"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "            if sha != was[k][0]:\n",
+  "new": "            if False:\n",
+  "why": "a changed file is taken for the agreed one when only paths may differ"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                      and _line_free(text) == _line_free(_new_text(new, k) or \"\\0\"))",
+  "new": "                      )",
+  "why": "any edit of values.env is taken for a moved concept line"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                if not ok:\n",
+  "new": "                if False:\n",
+  "why": "a values.env that is not the agreed one beyond its concept line is carried"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "            if e is None:\n                problems.append",
+  "new": "            if False:\n                problems.append",
+  "why": "a file that is gone is carried"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        problems += [\"%s is new since the agreement\" % k",
+  "new": "        problems += [] and [\"%s is new since the agreement\" % k",
+  "why": "a file new in the folder is carried"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                paths[k] = [was[k][1], e[\"path\"]]",
+  "new": "                pass",
+  "why": "the carry-over does not name the old and new path"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        carry = dict((k, v) for k, v in rec.items() if k not in (\"t\", \"ts\"))",
+  "new": "        carry = {\"ev\": \"approve\", \"by\": \"relocate\", \"via\": \"relocate\"}",
+  "why": "the carried agreement is the relocator's, not the person's"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                plan_store.append(name, c)",
+  "new": "                pass",
+  "why": "the carry-over is not written to the journal"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if dry_run:\n        print(\"aipb playbook: dry run",
+  "new": "    if False:\n        print(\"aipb playbook: dry run",
+  "why": "a dry run of a move writes"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if not shared and not plan_store.agreements(recs, plan_source.part_digests(entries))[2]:",
+  "new": "    if not shared:",
+  "why": "a local pair is let through without its parts being agreed"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if was is None or was == now:",
+  "new": "    if True:",
+  "why": "a draft is re-pointed to a different plan text"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if is_case and (concept or values) or not is_case and case or not (case or concept or values):",
+  "new": "    if False:",
+  "why": "the kind of the registration is not checked against the flags"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    changes = [c for c in changes if c[1] != c[2]]",
+  "new": "    pass",
+  "why": "a registration that already points there is rewritten and reported as changed"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if dry_run:\n",
+  "new": "    if False:\n",
+  "why": "a dry run writes"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    with plan_store.locked(name):\n        plan_source.write_source(",
+  "new": "    plan_store.append(name, {\"ev\": \"relocate\"})\n    with plan_store.locked(name):\n        plan_source.write_source(",
+  "why": "the journal gets a line"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        data = dict(raw, case=new[\"case\"])",
+  "new": "        data = {\"case\": new[\"case\"]}",
+  "why": "the autorun flag of a case registration is lost"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        if os.path.isfile(os.path.join(plans_dir, \"plan.md\")):",
+  "new": "        if False:",
+  "why": "a playbook that is only a plan.md is not told so"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    os.replace(p + \".tmp\", p)\n    return p\n",
+  "new": "    return p\n",
+  "why": "the registration is written to a temp file and never moved"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    with open(p + \".tmp\", \"w\", encoding=\"utf-8\") as f:\n        json.dump(data, f, indent=1)\n        f.write(\"\\n\")\n    os.replace(p + \".tmp\", p)",
+  "new": "    with open(p, \"w\", encoding=\"utf-8\") as f:\n        json.dump(data, f, indent=1)\n        f.write(\"\\n\")",
+  "why": "the registration is written in place: a failed write leaves it cut"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return rel if rel is not None else os.path.abspath(p)",
+  "new": "    return os.path.abspath(p)",
+  "why": "a path under the root is stored absolute"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    if not root:\n        raise RootUnset",
+  "new": "    if False:\n        raise RootUnset",
+  "why": "a relative reference with no root is joined to nothing instead of refused"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return None if rel == os.curdir or rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel) else rel",
+  "new": "    return None if rel == os.curdir or rel == os.pardir or os.path.isabs(rel) else rel",
+  "why": "a path outside the root is taken for one under it"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return None if rel == os.curdir or rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel) else rel",
+  "new": "    return None if rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel) else rel",
+  "why": "the root itself is stored as a relative reference"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    except RootUnset as e:\n        return str(e)",
+  "new": "    except RootUnset as e:\n        return \"\"",
+  "why": "the unset root is not told"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    refs = [k for k in (\"case\", \"concept\", \"values\") if isinstance(data.get(k), str) and data[k] and not os.path.isabs(data[k])]",
+  "new": "    refs = []",
+  "why": "a relative reference is never resolved through the root"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    why = plan_source.source_problem(path(name))\n    if why:",
+  "new": "    why = \"\"\n    if why:",
+  "why": "a playbook whose root is unset reads as 'no playbook'"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    raw = (cfg.get(\"playbook\") or {}).get(\"root\") if isinstance(cfg, dict) else \"\"",
+  "new": "    raw = \"\"",
+  "why": "the setting is not read"
+ }
+]

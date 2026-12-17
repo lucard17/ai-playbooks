@@ -1,6 +1,7 @@
 """A plan built from a concept and the values of one case (plan spec: "A concept and the values of a case").
 
-  {data}/plans/<name>/source.json   {"concept": <abs path>, "values": <abs path>} — references, not copies
+  {data}/plans/<name>/source.json   {"concept": <path>, "values": <path>} or {"case": <path>} — references, not copies;
+                                    a path under `playbook.root` is stored relative to it, any other absolute
 
 The plan text is the concept with `${NAME}` replaced by the values; `$${…}` is a literal `${…}`. The agreement is the
 digest of the pair (v2): sha256 of "digest v2\\nconcept\\t<path>\\t<sha256>\\nvalues\\t<path>\\t<sha256>\\n" — the path is from the
@@ -30,33 +31,105 @@ def path(plans_dir: str) -> str:
     return os.path.join(plans_dir, "source.json")
 
 
-def read_source(plans_dir: str) -> Optional[dict]:
+class RootUnset(ValueError):
+    """A registration names a file relative to the playbook root, and no root is set."""
+
+
+def root_setting(cfg: Optional[dict] = None) -> str:
+    """`playbook.root` — the folder of the plans and cases, expanded ("" — not set). A registration whose files lie under it
+    stores them relative to it and finds them through this setting at every read."""
+    from . import config
+    cfg = cfg if cfg is not None else config.load()
+    raw = (cfg.get("playbook") or {}).get("root") if isinstance(cfg, dict) else ""
+    if not isinstance(raw, str) or not raw.strip():
+        return ""
+    return os.path.normpath(config.expand(raw.strip(), cfg.get("_root") or os.getcwd()))
+
+
+def _under(p: str, root: str) -> Optional[str]:
+    """`p` relative to `root` when it lies inside it (a plain path, no `..`), else None."""
+    if not root:
+        return None
+    rel = os.path.relpath(os.path.abspath(p), root)
+    return None if rel == os.curdir or rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel) else rel
+
+
+def _ref(p: str, root: str) -> str:
+    """How a registration stores a path: relative to the root when it lies under it, else absolute."""
+    rel = _under(p, root)
+    return rel if rel is not None else os.path.abspath(p)
+
+
+def _resolve_ref(ref: str, root: str) -> str:
+    if os.path.isabs(ref):
+        return ref
+    if not root:
+        raise RootUnset("the registration names %s relative to the playbook root, and the setting playbook.root is not set — "
+                        "set it (in the user or the project config file) to the folder of the plans and cases" % ref)
+    return os.path.normpath(os.path.join(root, ref))
+
+
+def raw_source(plans_dir: str) -> Optional[dict]:
+    """source.json as stored (references as written); None — no such file, or not a registration."""
     try:
         with open(path(plans_dir), encoding="utf-8") as f:
             data = json.load(f)
-        if isinstance(data, dict) and data.get("case"):  # a case folder: re-read, the concept line may change
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and (data.get("case") or (data.get("concept") and data.get("values"))) else None
+
+
+def resolved(data: dict, cfg: Optional[dict] = None) -> dict:
+    """`data` of source.json with every reference made absolute through `playbook.root`; raises RootUnset."""
+    refs = [k for k in ("case", "concept", "values") if isinstance(data.get(k), str) and data[k] and not os.path.isabs(data[k])]
+    root = root_setting(cfg) if refs else ""
+    return dict(data, **{k: _resolve_ref(data[k], root) for k in refs})
+
+
+def source_problem(plans_dir: str) -> str:
+    """Why a registration cannot be read ("" — it can, or there is none): today only a relative reference with no root set."""
+    data = raw_source(plans_dir)
+    if data is None:
+        return ""
+    try:
+        resolved(data)
+    except RootUnset as e:
+        return str(e)
+    return ""
+
+
+def read_source(plans_dir: str) -> Optional[dict]:
+    data = raw_source(plans_dir)
+    if data is None:
+        return None
+    try:
+        data = resolved(data)
+        if data.get("case"):  # a case folder: re-read, the concept line may change
             return case_source(data["case"], bool(data.get("autorun")))[0]
-        return with_includes(data) if isinstance(data, dict) and data.get("concept") and data.get("values") else None
+        return with_includes(data)
     except (OSError, ValueError):
         return None
 
 
 def is_autorun(plans_dir: str) -> bool:
     """Was the playbook created by autorun (a case folder agreed by its concept's standing agreement)?"""
-    try:
-        with open(path(plans_dir), encoding="utf-8") as f:
-            data = json.load(f)
-        return isinstance(data, dict) and bool(data.get("autorun"))
-    except (OSError, ValueError):
-        return False
+    data = raw_source(plans_dir)
+    return bool(data and data.get("autorun"))
 
 
-def write_source(plans_dir: str, concept: str, values: str) -> str:
+def write_source(plans_dir: str, concept, values: str, cfg: Optional[dict] = None) -> str:
+    """Write the registration: a path under `playbook.root` is stored relative to it, any other absolute."""
     os.makedirs(plans_dir, mode=0o700, exist_ok=True)
     p = path(plans_dir)
+    root = root_setting(cfg)
+    if isinstance(concept, dict):
+        data = dict(concept)
+        if data.get("case"):
+            data["case"] = _ref(data["case"], root)
+    else:
+        data = {"concept": _ref(concept, root), "values": _ref(values, root)}
     with open(p + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(concept if isinstance(concept, dict) else {"concept": os.path.abspath(concept),
-                                                              "values": os.path.abspath(values)}, f, indent=1)
+        json.dump(data, f, indent=1)
         f.write("\n")
     os.replace(p + ".tmp", p)
     return p
