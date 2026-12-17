@@ -849,11 +849,11 @@ test("a card says who must act, what they must do and since when, with the exact
 });
 
 test("the address is the state: the filter, the search, the sort and the page are read from it and written back", () => {
-    assert.deepStrictEqual(lib.listState(""), {status: "all", playbook: "", page: 1, q: "", sort: "name", cat: "", all: false, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
+    assert.deepStrictEqual(lib.listState(""), {status: "all", playbook: "", page: 1, q: "", sort: "name", cat: "", all: false, archived: false, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
     assert.deepStrictEqual(lib.listState("?status=waits&playbook=db-vacuum&page=3&q=roll%20out&sort=runs&cat=db&all=1"),
-        {status: "waits", playbook: "db-vacuum", page: 3, q: "roll out", sort: "runs", cat: "db", all: true, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
+        {status: "waits", playbook: "db-vacuum", page: 3, q: "roll out", sort: "runs", cat: "db", all: true, archived: false, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
     // what is not valid falls back to the default
-    assert.deepStrictEqual(lib.listState("?status=x&playbook=Bad_Name&page=-2&sort=zzz&all=yes"), {status: "all", playbook: "", page: 1, q: "", sort: "name", cat: "", all: false, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
+    assert.deepStrictEqual(lib.listState("?status=x&playbook=Bad_Name&page=-2&sort=zzz&all=yes"), {status: "all", playbook: "", page: 1, q: "", sort: "name", cat: "", all: false, archived: false, by: "", awaited: "", since: "", until: "", rsort: "", order: ""});
     assert.strictEqual(lib.listState("?page=abc").page, 1);
     // writing: a default is left out, a change of a filter goes back to page 1, a page change keeps the filter, unknown keys stay
     assert.strictEqual(lib.queryString("", {}), "");
@@ -947,7 +947,7 @@ test("the playbooks panel searches as one types, sorts, groups, and says when no
     assert.strictEqual(input.length, 1);
     input[0].props.onChange({target: {value: "vac"}});
     assert.deepStrictEqual(calls[0], [{q: "vac"}, true], "typing replaces the entry, it does not add one");
-    assert.deepStrictEqual(chips.map((c) => [texts(c).join(""), c.props["aria-pressed"]]), [["Name", true], ["Recently changed", false], ["Most runs", false]]);
+    assert.deepStrictEqual(chips.map((c) => [texts(c).join(""), c.props["aria-pressed"]]), [["Name", true], ["Recently changed", false], ["Most runs", false], ["Archived", false]]);
     chips[2].props.onClick();
     assert.deepStrictEqual(calls[1], [{sort: "runs"}, false]);
     // a search that finds some: the count says so, groups are cut
@@ -1223,7 +1223,7 @@ test("the page refreshes by itself only while the run goes on and the tab is sho
     assert.strictEqual(lib.shouldPoll("running", true), true);
     assert.strictEqual(lib.shouldPoll("requested", true), true);
     assert.strictEqual(lib.shouldPoll("running", false), false, "a hidden tab pauses");
-    for (const s of ["done", "stopped", "failed", "declined", "lapsed"]) assert.strictEqual(lib.shouldPoll(s, true), false, s);
+    for (const s of ["done", "stopped", "failed", "declined", "lapsed", "cancelled"]) assert.strictEqual(lib.shouldPoll(s, true), false, s);
     assert.strictEqual(lib.proofLabel("done"), "proof");
     assert.strictEqual(lib.proofLabel("stop"), "reason");
 });
@@ -1576,4 +1576,87 @@ test("a failed refresh is told next to the time of the last one", () => {
     const all = texts(lib.RunPageView(h, Object.assign({}, DETAIL, {state: "running"}), o)).join("|");
     assert.ok(all.includes("could not refresh: HTTP 502") && all.includes("updated "));
     assert.ok(!texts(lib.RunPageView(h, Object.assign({}, DETAIL, {state: "running"}), Object.assign({}, o, {refreshFailed: ""}))).join("|").includes("could not refresh"));
+});
+
+// ── the end of a playbook and of a run (Decision 42): a state, a badge, a filter in the address, and the command that orders a card ──────────────
+
+test("a cancelled run is finished, has its own badge with the word, and its page says who cancelled it and why", () => {
+    assert.strictEqual(lib.stateWord("cancelled"), "cancelled");
+    assert.strictEqual(lib.isFinished("cancelled"), true);
+    assert.deepStrictEqual(lib.badgeOf({state: "cancelled"}), {word: "cancelled", tone: "neutral", glyph: "⊘"});
+    assert.strictEqual(lib.runRow({id: "run-4589978166e80297", playbook: "p", state: "cancelled"}).finished, true);
+    assert.strictEqual(lib.shouldPoll("cancelled", true), false);
+    const tl = [{seq: 3, ev: "cancelled", at: 1796000500, label: "run cancelled", by: "carol", text: "a rehearsal"}, {seq: 2, ev: "go-ordered", at: 1796000400, label: "go card ordered"}];
+    const e = lib.endingOf({state: "cancelled", timeline: tl});
+    assert.strictEqual(e.headline, "the run was cancelled");
+    assert.strictEqual(e.by, "carol");
+    assert.strictEqual(e.text, "a rehearsal");
+    const shown = texts(lib.EndingView(h, e, {state: "cancelled"}, {now: 1796000600})).join("|");
+    assert.ok(shown.includes("the run was cancelled") && shown.includes("by carol") && shown.includes("a rehearsal"), shown);
+    assert.strictEqual(lib.endingOf({state: "running", timeline: tl}), null, "a run that goes on has no ending");
+});
+
+test("the command that cancels a run is shown for a run of the plugin that has not ended, and nothing decides on the page", () => {
+    const run = {id: "run-4589978166e80297", authority: "plugin", state: "running"};
+    assert.strictEqual(lib.cancelHint(run), 'aipb playbook cancel run-4589978166e80297 --why "<the reason>"');
+    assert.strictEqual(lib.cancelHint(Object.assign({}, run, {state: "requested"})), lib.cancelHint(run));
+    for (const state of ["done", "stopped", "failed", "declined", "lapsed", "cancelled"]) assert.strictEqual(lib.cancelHint(Object.assign({}, run, {state})), "", state);
+    assert.strictEqual(lib.cancelHint(Object.assign({}, run, {authority: "mirror"})), "", "a mirror run is stopped on its machine");
+    assert.strictEqual(lib.cancelHint(Object.assign({}, run, {id: PAYLOAD})), "");
+    assert.strictEqual(lib.cancelHint(null), "");
+    const page = lib.RunPageView(h, Object.assign({}, DETAIL, run), {account: (id) => id, nav() {}, href: (r) => "/" + r});
+    assert.ok(texts(page).join("|").includes("This page has no button that cancels"));
+    assert.ok(!propNames(page).includes("onCancel"));
+});
+
+test("the archived filter is in the address, and the list asks the server for the archived ones only when it is on", () => {
+    assert.strictEqual(lib.listState("?archived=1").archived, true);
+    for (const v of ["0", "yes", "", "true"]) assert.strictEqual(lib.listState("?archived=" + v).archived, false, v);
+    assert.strictEqual(lib.listState("").archived, false);
+    assert.strictEqual(lib.queryString("", {archived: "1"}), "?archived=1");
+    assert.strictEqual(lib.queryString("?archived=1&q=x", {archived: ""}), "?q=x", "off is the plain address");
+    assert.strictEqual(lib.queryString("?archived=1", {q: "a"}), "?q=a&archived=1", "other changes keep it");
+    assert.strictEqual(lib.queryString("?status=active&archived=1", {}), "?status=active&archived=1", "its place in the address is fixed");
+    assert.strictEqual(lib.playbooksPath({archived: false}, 2), "/playbooks?n=2");
+    assert.strictEqual(lib.playbooksPath({archived: true}, 2), "/playbooks?archived=1&n=2");
+    assert.strictEqual(lib.playbooksPath(undefined, 0), "/playbooks?n=0");
+});
+
+test("the playbooks panel has the Archived chip, marked while it is on, and a card of an archived playbook says so", () => {
+    const calls = [];
+    const o = {account: (id) => id, now: 1796600000, openPlaybook() {}, go: (c) => calls.push(c)};
+    const st = (x) => Object.assign({q: "", sort: "name", cat: ""}, x);
+    const chip = (view) => { let f = null; walk(view, (n) => { if (n && n.type === "button" && texts(n).join("") === "Archived") f = n; }); return f; };
+    const off = chip(lib.PlaybooksPanel(h, PBS, st({archived: false}), o));
+    assert.strictEqual(off.props["aria-pressed"], false);
+    off.props.onClick();
+    assert.deepStrictEqual(calls.pop(), {archived: "1"});
+    const on = chip(lib.PlaybooksPanel(h, PBS, st({archived: true}), o));
+    assert.strictEqual(on.props["aria-pressed"], true);
+    assert.deepStrictEqual(on.props.style, Object.assign({}, lib.S.chip, lib.S.chipOn), "the chip on is drawn as the others are");
+    on.props.onClick();
+    assert.deepStrictEqual(calls.pop(), {archived: ""});
+    assert.ok(texts(lib.PlaybooksPanel(h, [], st({archived: true}), o)).join("|").includes("No playbook is archived."));
+    assert.ok(texts(lib.PlaybooksPanel(h, [], st({archived: false}), o)).join("|").includes("No playbook yet"));
+    const card = (p) => texts(lib.PlaybookCard(h, Object.assign({name: "old-one", version: 1, shared_by: "u1", shared_at: 1796000000}, p), o)).join("|");
+    assert.ok(card({archived: true}).includes("archived"));
+    assert.ok(!card({archived: false}).includes("archived"));
+});
+
+test("a playbook's page says whether it is archived and shows the exact command of the card; it has no button that archives", () => {
+    const on = lib.archiveNote("old-one", {archived: true, archived_by: "carol"});
+    assert.strictEqual(on.archived, true);
+    assert.strictEqual(on.command, "aipb playbook archive old-one off");
+    assert.ok(on.text.includes("takes no new runs") && on.text.includes("Archived by carol."));
+    const off = lib.archiveNote("old-one", {archived: false});
+    assert.strictEqual(off.command, "aipb playbook archive old-one");
+    assert.strictEqual(off.text, "This playbook is not archived.");
+    for (const bad of [null, undefined, {}, {archived: "yes"}, "x"]) assert.strictEqual(lib.archiveNote("old-one", bad), null);
+    const view = lib.ArchiveView(h, on);
+    const all = texts(view).join("|");
+    assert.ok(all.includes("archived") && all.includes("aipb playbook archive old-one off") && all.includes("This page has no button that archives."), all);
+    assert.ok(!propNames(view).includes("onClick"));
+    assert.strictEqual(lib.ArchiveView(h, null), null);
+    const evil = lib.ArchiveView(h, lib.archiveNote(PAYLOAD, {archived: true, archived_by: PAYLOAD}));
+    assert.ok(texts(evil).join("|").includes(PAYLOAD), "drawn as text, never as markup");
 });

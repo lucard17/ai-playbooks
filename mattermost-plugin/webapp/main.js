@@ -209,6 +209,14 @@
         ]);
     }
 
+    // The archive of a playbook on its page: a badge and the words when it is archived, and always the exact command that orders the card that changes it.
+    function ArchiveView(h, note) {
+        if (!note) return null;
+        return h("div", {key: "ar", style: note.archived ? S.callout : S.muted, role: "note"},
+            note.archived ? h("strong", {}, "archived ") : null, note.text, " ", note.archived ? "To bring it back, a session orders a card that a person presses: " : "To archive it, a session orders a card that a person presses: ",
+            h("code", {}, note.command), ". This page has no button that archives.");
+    }
+
     function FileBody(h, view) {
         if (!view) return Note(h, "loading…");
         if (view.kind === "text") return h("pre", {style: S.pre}, view.text);
@@ -218,9 +226,9 @@
     // ── runs (stage 3a): what the plugin mirrors of the local journals; the page reads, it decides nothing ────────────────────
     const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;
     const MARKS = {wait: "⏳", run: "▶", done: "✅", stop: "⛔", rollback: "↩", skip: "⏭", off: "–"};
-    const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed", stood: "stood"};
+    const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed", stood: "stood", cancelled: "cancelled"};
     const WAIT_WORDS = {go: "press the go on the card of this run", card: "decide what to do with the run that stands"};
-    const FINISHED = ["done", "stopped", "failed", "declined", "lapsed"];   // the same set as runFinished on the server
+    const FINISHED = ["done", "stopped", "failed", "declined", "lapsed", "cancelled"];   // the same set as runFinished on the server
 
     // The run id of a page address: /plug/ai-playbooks/run/<id> or, in the product, /aipb/run/<id>; "" when there is none.
     function runIdOf(pathname) {
@@ -305,8 +313,8 @@
 
     // The last line of the timeline that decided how a run ended, with the words a person reads it in; null while the run goes on or has no such line.
     const DECIDING = {fail: "failed", stop: "stopped", "go-lapsed": "nobody pressed the go in time", "go-declined": "the go was declined",
-        "go-stale": "a newer version of the playbook is in force", stood: "the run stands: it needs a decision"};
-    const ENDED_STATES = ["failed", "stopped", "lapsed", "declined", "stood"];
+        "go-stale": "a newer version of the playbook is in force", stood: "the run stands: it needs a decision", cancelled: "the run was cancelled"};
+    const ENDED_STATES = ["failed", "stopped", "lapsed", "declined", "stood", "cancelled"];
     function endingOf(d) {
         if (!d || !ENDED_STATES.includes(stateWord(d.state))) return null;
         const e = timeline(d.timeline).find((x) => DECIDING[x.ev]);   // newest first
@@ -389,6 +397,7 @@
         case "queued": return {word: "queued", tone: "wait", glyph: "⏳"};
         case "declined": return {word: "declined", tone: "neutral", glyph: "–"};
         case "lapsed": return {word: "lapsed", tone: "neutral", glyph: "–"};
+        case "cancelled": return {word: "cancelled", tone: "neutral", glyph: "⊘"};
         case "running":
             if (!r.current_by && r.current_who && actor) return {word: "waiting on " + actor.text, tone: "wait", glyph: "⏳"};
             return {word: "running", tone: "info", glyph: "▶"};
@@ -431,7 +440,7 @@
         const q = queryOf(search), page = parseInt(q.page, 10), day = (v) => (dayTime(v) ? str(v) : "");
         const status = q.status === "waiting" ? "mine" : q.status;   // an old link: "waiting" meant what waits for the viewer
         return {status: STATUSES.includes(status) ? status : "all", playbook: NAME.test(str(q.playbook)) ? q.playbook : "", page: page >= 1 ? Math.min(page, MAX_PAGE) : 1,
-            q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80), all: q.all === "1",
+            q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80), all: q.all === "1", archived: q.archived === "1",
             by: WHO.test(str(q.by)) ? q.by : "", awaited: WHO.test(str(q.awaited)) ? q.awaited : "", since: day(q.since), until: day(q.until),
             rsort: RUN_SORTS.includes(q.rsort) ? q.rsort : "", order: q.order === "asc" || q.order === "desc" ? q.order : ""};
     }
@@ -442,9 +451,9 @@
     const runsFiltered = (st, fixed) => !!(st.status !== "all" || (st.playbook && st.playbook !== fixed) || st.by || st.awaited || st.since || st.until || st.rsort || st.order);
     // The query of `search` with `changes` put over it: a value that is empty or is the default is left out, so a plain address stays plain, and a change of
     // a filter goes back to the first page. Keys the page does not know are kept. "" or "?a=b&…".
-    const QUERY_ORDER = ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order", "page", "q", "sort", "cat", "all", "v", "from", "step", "tl"];
+    const QUERY_ORDER = ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order", "page", "q", "sort", "cat", "all", "archived", "v", "from", "step", "tl"];
     function queryString(search, changes) {
-        const q = queryOf(search), dflt = {status: "all", page: "1", sort: "name", all: "0", tl: "all"}, ch = Object.assign({}, changes);
+        const q = queryOf(search), dflt = {status: "all", page: "1", sort: "name", all: "0", archived: "0", tl: "all"}, ch = Object.assign({}, changes);
         if (!("page" in ch) && ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order"].some((k) => k in ch)) ch.page = 1;   // the runs' page; a search or a sort of the playbooks leaves it where it is
         for (const k of Object.keys(ch)) { const v = str(ch[k]); if (v === "" || v === dflt[k]) delete q[k]; else q[k] = v; }
         const keys = QUERY_ORDER.filter((k) => k in q).concat(Object.keys(q).filter((k) => !QUERY_ORDER.includes(k)).sort());
@@ -466,6 +475,22 @@
         const out = [];
         (Array.isArray(items) ? items : []).filter((x) => x !== null && x !== undefined && x !== false && x !== "").forEach((x, i) => { if (i) out.push(" · "); out.push(x); });
         return out;
+    }
+    // The path of the playbooks list the front page asks for: the playbooks that are not archived, or (?archived=1) the archived ones only.
+    const playbooksPath = (st, again) => "/playbooks?" + (st && st.archived ? "archived=1&" : "") + "n=" + str(again);
+    // What a playbook's page says of its archive: the state and the exact command that orders the card that changes it. The page decides nothing.
+    function archiveNote(name, view) {
+        if (!view || typeof view !== "object" || typeof view.archived !== "boolean") return null;
+        const n = str(name), on = view.archived;
+        return {archived: on, command: `aipb playbook archive ${n}${on ? " off" : ""}`,
+            text: on ? "This playbook is archived: it is hidden from the Playbooks tab and takes no new runs; its versions and runs stay." + (view.archived_by ? ` Archived by ${str(view.archived_by)}.` : "")
+                : "This playbook is not archived."};
+    }
+    // How a run that has not ended is cancelled: the command that orders the card (a person presses it; this page has no button). "" for a run that is over
+    // or that the plugin only mirrors.
+    function cancelHint(d) {
+        if (!d || typeof d !== "object" || d.authority !== "plugin" || isFinished(stateWord(d.state)) || !RUN_ID.test(str(d.id))) return "";
+        return `aipb playbook cancel ${str(d.id)} --why "<the reason>"`;
     }
     const PLAYBOOKS_SHOWN = 8;
     // The first rows of the playbooks list; all of them when asked for (?all=1), when it is short, or when a search or a category narrows it.
@@ -752,6 +777,7 @@
             h("div", {key: "k", style: S.muted}, d.authority === "plugin"
                 ? "This run is kept by the plugin: its journal is here, and its go is pressed on the card in its thread. This page has no button that decides."
                 : "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
+            cancelHint(d) ? h("div", {key: "cx", style: S.muted}, "To cancel this run, a session orders a card that a person presses: ", h("code", {}, cancelHint(d)), ". This page has no button that cancels.") : null,
             d.may_ping === true && typeof o.onPing === "function" ? PingView(h, d, o) : null,
             ValuesTable(h, d, o),
             h("h2", {key: "sh", style: S.h2}, "Steps"),
@@ -855,7 +881,8 @@
         return h("div", {key: p.name, style: S.card},
             h("div", {style: S.cardHead}, NavLink(h, o, encodeURIComponent(str(p.name)), str(p.name), Object.assign({}, S.link, S.title), () => o.openPlaybook(p.name)),
                 p.title && normName(p.title) !== normName(p.name) ? h("span", {style: S.muted}, str(p.title)) : null,
-                p.gone ? h("span", {style: S.warn}, "gone from the repository") : null),
+                p.gone ? h("span", {style: S.warn}, "gone from the repository") : null,
+                p.archived ? h("span", {style: S.warn}, "archived") : null),
             p.goal ? h("div", {}, str(p.goal)) : null,
             h("div", {style: S.muted}, `version ${str(p.version)} · ${p.source === "git" ? "from git, commit " + str(p.source_sha).slice(0, 12) : o.account(p.shared_by)} · `,
                 Time(h, p.shared_at, o.now, "changed ") || "", " · ", Number(p.runs) > 0 && o.href instanceof Function && o.nav instanceof Function
@@ -875,10 +902,11 @@
                 Chips(h, "Sort", [["name", "Name"], ["changed", "Recently changed"], ["runs", "Most runs"]], st.sort, (v) => o.go({sort: v})),
                 cats.length ? h("label", {style: S.muted}, " category ", h("select", {style: S.input, value: st.cat, "aria-label": "category", onChange: (e) => o.go({cat: e.target.value})},
                     h("option", {key: "", value: ""}, "all"), cats.map((c) => h("option", {key: c, value: c}, c)))) : null,
+                h("button", {style: Object.assign({}, S.chip, st.archived ? S.chipOn : null), "aria-pressed": !!st.archived, onClick: () => o.go({archived: st.archived ? "" : "1"})}, "Archived"),
                 h("span", {style: S.muted}, shown.length === all.length ? `${all.length} playbooks` : `${shown.length} of ${all.length} playbooks`)),
             !shown.length ? h("div", {style: S.muted}, all.length ? h("span", {}, `No playbook matches ${st.q ? "“" + st.q + "”" : "this filter"}. `,
                     h("button", {style: S.link, onClick: () => o.go({q: "", cat: ""})}, "Clear the search"))
-                : "No playbook yet. Share one with `aipb playbook share <name>`, or point the plugin at a repository.")
+                : st.archived ? "No playbook is archived." : "No playbook yet. Share one with `aipb playbook share <name>`, or point the plugin at a repository.")
                 : groups.map((g) => h("details", {key: "c:" + g.category, open: true, style: S.fold},
                     h("summary", {style: S.summary}, g.category ? g.category + "/" : "Other", h("span", {style: S.muted}, ` · ${g.items.length}`)),
                     g.items.map((p) => PlaybookCard(h, p, o)))),
@@ -905,7 +933,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, markWord, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, markWord, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1105,6 +1133,7 @@
         const one = useGet(name && n ? `/playbooks/${encodeURIComponent(name)}/versions/${n}` : "");
         const cmp = from || (n > 1 ? n - 1 : 0);
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
+        const arch = useGet(name ? `/playbooks/${encodeURIComponent(name)}/archive` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
         const box = (children) => frame(theme, "playbooks", children, null, false);
         if (!name) return box(Note(h, "This address names no playbook. Open one from the list on the Playbooks page.", true));
@@ -1116,6 +1145,7 @@
         return box([
             h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, name),
             h("div", {key: "m", style: S.muted}, v ? `Version ${v.n} · shared by ${account(v.shared_by)} · ${when(v.shared_at)}` : ""),
+            ArchiveView(h, archiveNote(name, arch.data)),
             one.error ? Note(h, one.error, true) : null,
             agr.error ? Note(h, agr.error, true) : h("div", {key: "ag"}, h("h2", {style: S.h2}, "Agreement"), AgreementView(h, agr.data)),
             h("div", {key: "st"}, h("h2", {style: S.h2}, "Runs of this playbook"), h(StartBox, {name, key: "start:" + name})),
@@ -1144,11 +1174,11 @@
         const theme = useTheme();
         useAccounts();
         const [again, setAgain] = React.useState(0);
-        const st = useGet("/playbooks?n=" + again), source = useGet("/source?n=" + again), waits = useGet("/runs?waits=me");
+        const ls = listState(location.search), st = useGet(playbooksPath(ls, again)), source = useGet("/source?n=" + again), waits = useGet("/runs?waits=me");
         const active = useGet("/runs?limit=1&status=active", "page"), finished = useGet("/runs?limit=1&status=finished", "page");
         const [reimported, setReimported] = React.useState("");
         const reimport = () => postApi("/sources/import", {}).then(() => setAgain((x) => x + 1), (e) => setReimported(e.message || "the re-import failed"));
-        const ls = listState(location.search), list = st.data || [];
+        const list = st.data || [];
         const count = (r) => (r.data ? r.data.total : "…");
         const nWaits = Array.isArray(waits.data) ? waits.data.length : "…";
         const head = (text, n) => h("h3", {style: {margin: "24px 0 8px"}}, text, h("span", {style: S.muted}, ` · ${n}`));
@@ -1165,7 +1195,7 @@
     function RunsTab() {
         const theme = useTheme();
         useAccounts();
-        const pbs = useGet("/playbooks");
+        const pbs = useGet("/playbooks?archived=all");
         return frame(theme, "runs", h(RunsSection, {base: "/runs", fixedPlaybook: "", playbooks: (pbs.data || []).map((p) => str(p.name)).sort(), heading: "Runs"}));
     }
 

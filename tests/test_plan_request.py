@@ -109,6 +109,21 @@ class Request(Autorun):
             self.assertNotIn("autorun agreed", out)
         self.assertIsNone(plan_request.plan_autorun.read_standing(self.concept), "no local record that the plugin would never read")
 
+    def test_concepts_marks_the_one_that_is_archived_and_asks_only_for_shared_ones(self):
+        from test_plan import pb
+        rc, out, err = pb("concepts")
+        self.assertEqual(self.server.calls, [], "no shared concept: the server is not asked")
+        self.assertNotIn("ARCHIVED", out)
+        self.share()
+        self.server.answer = ("ok", [{"name": NAME, "archived": True}])
+        rc, out, err = pb("concepts")
+        self.assertIn("ARCHIVED (no new runs)", out)
+        self.assertIn(("GET", "/api/v1/playbooks?archived=1", None), self.server.calls)
+        self.server.answer = ("ok", [])
+        self.assertNotIn("ARCHIVED", pb("concepts")[1])
+        self.server.answer = ("server", {})
+        self.assertNotIn("ARCHIVED", pb("concepts")[1], "a server that cannot say marks nothing")
+
     def test_a_concept_that_was_not_shared_is_a_local_run_as_before(self):
         self.agree_concept()
         case = self.case()

@@ -9,7 +9,6 @@ An idea becomes a change only through its own proposal; rejected ideas are not k
 - 2026-12-06 — the verb `/playbook autorun` refused only from background and `-p` sessions, so the maintainer's own interactive session started with `--agent` could give it; today every session with `--agent` above it is refused, because a process cannot tell the maintainer from a bot of the same role.
 - 2026-12-09 — ai-most could limit the press of a card to its `--to` people, which would make the fresh card after a wrong press unnecessary.
 - 2026-12-12 — more than one repository as the source of playbooks for the plugin (one source in its settings today).
-- 2026-12-12 — a person's cancel of a running run as an edge card (no cancel in `playbook-plugin-run`; see its open question 3).
 - 2026-12-16 — an import reads every file of every playbook again at each commit that is ahead; a cache by the platform's own blob id (kept with each version's files) would read only what changed.
 - 2026-12-16 — a card for a version that an approver declined has no way to be asked again without a new commit.
 - 2026-12-16 — a role's autorun and the standing agreement for a concept that comes from git: both ask for a bot that may publish the name, which a name from git has none of.

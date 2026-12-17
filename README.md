@@ -174,6 +174,20 @@ A concept with an `autorun:` block needs a **standing agreement kept by the plug
 Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the plan's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
 A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
 
+#### Archiving a playbook and cancelling a run
+
+Nothing is deleted from a page, and a page never decides.
+Both ends below are a person's press on a card of ai-most's edge: the session orders the card and carries the pressed record to the plugin, which checks the press on the server and writes the row.
+`aipb playbook archive <name>` orders the card that **archives** a shared playbook (`… off` the card that brings it back).
+The press is of a person on its `Approvers:` line, or of the person the name belongs to, and of the server's `Confirmers` when they are set; a card made for an older version of the playbook is refused.
+An archived playbook is hidden from the Playbooks tab (its page and the link of every old run still work; the chip "Archived", `?archived=1`, lists them), takes no new run from an approver's Start or a role's request (409 naming the command that brings it back), and its standing agreement is paused until it is brought back; a run under way goes on, and its versions, runs and history stay.
+`aipb playbook ls` shows no archived playbook unless `--all` (it says how many it left out), and `aipb playbook concepts` marks an archived concept.
+`aipb playbook cancel <run-id> --why "<the reason>"` orders the card that **cancels a run as a whole**: a run of the plugin that has not ended, whether it waits for its go, queues for its lock, runs or stands.
+The press is of a person on the playbook's `Approvers:` line or the person who asked for the run, and is checked as above; the card names the run and the reason, so the reason cannot change after the press.
+On the press the run is in the final state `cancelled` (shown as finished, with its own badge): its page says who cancelled it and why, no step starts, its lock goes to the run behind it, its go card and stand card are closed and its reminders stop.
+A run that is over, or a run the tool keeps on a machine (`aipb playbook stop` ends that one), is refused.
+A playbook is removed completely only by the operator of the plugin, in its database: ask the operator.
+
 #### The plugin's clocks
 
 The plugin keeps the time of its runs; `aipb playbook watch` does nothing clock-like for a run of the plugin, and a closed laptop stops nothing.
@@ -209,7 +223,7 @@ When the server has no site URL set, or one that is not a plain `http` or `https
 A run whose journal the plugin has not taken yet (it was down) is not linked: the text links the playbook.
 The tool learns the site from the plugin (its health route), once per run of a command.
 
-`aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`).
+`aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`, `archive`, `cancel`).
 Before the agreement the check, `show`, the chat button and the terminal answer each name, per actor, what ai-most says about waking it when it is closed.
 
 The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary in `docs/glossary.md`.

@@ -1,0 +1,215 @@
+"""playbook-plugin, lifecycle (Decision 42): `aipb playbook archive` and `aipb playbook cancel` order a card of the edge in the thread, hand the
+pressed record to the plugin and write nothing here; `ls` hides the archived playbooks unless `--all`, and `concepts` marks them."""
+
+import json
+
+from aipb import plan_lifecycle
+from aipb import plan_store as ps
+from test_plan import pb
+from test_plan_shared_agree import HEALTH, RECORD, Shared
+
+BASE = "/plugins/ai-playbooks/api/v1"
+ARCHIVE_GET = "GET %s/playbooks/app-to-b/archive" % BASE
+ARCHIVE_POST = "POST %s/playbooks/app-to-b/archive" % BASE
+AGREEMENT = "GET %s/playbooks/app-to-b/agreement" % BASE
+RUN = "run-0123456789ab"
+RUN_GET = "GET %s/runs/%s" % (BASE, RUN)
+CANCEL_POST = "POST %s/runs/%s/cancel" % (BASE, RUN)
+LISTING = "GET %s/playbooks?archived=1" % BASE
+DIGEST = "d" * 64
+
+
+class Archive(Shared):
+    def view(self, archived=False, **over):
+        v = {"playbook": "app-to-b", "archived": archived, "digest": DIGEST, "approvers": ["alice", "bob"], "owner": "carol",
+             "line": plan_lifecycle.archive_line("app-to-b", "off" if archived else "on", DIGEST)}
+        v.update(over)
+        return v
+
+    def go(self, view, post=None, **over):
+        state, _, _ = self.server()
+        r = {ARCHIVE_GET: {"stdout": json.dumps(view)}, HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": "https://chat.example.test"})},
+             AGREEMENT: {"stdout": json.dumps(state)}}
+        if post is not None:
+            r[ARCHIVE_POST] = post
+        self.aimost(api={"routes": r}, **over)
+
+    def spec(self):
+        return json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+
+    def test_the_card_names_the_playbook_the_state_and_the_digest_and_the_record_goes_to_the_plugin(self):
+        self.go(self.view(), {"stdout": json.dumps({"playbook": "app-to-b", "archived": True, "by": "alice"})}, confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual(rc, 0, err)
+        (confirm,) = self.asked()
+        self.assertIn("--thread abcdefghijklmnopqrstuvwxyz", confirm)
+        self.assertIn("--to alice,bob,carol", confirm)  # the approvers and the person the name belongs to
+        spec = self.spec()
+        self.assertEqual(spec["do"], "archive playbook app-to-b")  # the title the plugin reads
+        self.assertEqual(spec["commands"], ["archive playbook app-to-b on digest " + DIGEST])
+        (post,) = self.posts()
+        self.assertEqual(json.loads(post["body"]), {"record": RECORD, "state": "on"})
+        self.assertIn("app-to-b is archived", out)
+        self.assertEqual([r for r in ps.journal("app-to-b") if r.get("ev") == "approve"], [], "nothing is written here: the plugin holds the flag")
+
+    def test_off_orders_the_card_that_brings_it_back(self):
+        self.go(self.view(archived=True), {"stdout": json.dumps({"playbook": "app-to-b", "archived": False})}, confirm_stdout=self.pressed())
+        self.assertEqual(pb("archive", "app-to-b", "off")[0], 0)
+        spec = self.spec()
+        self.assertEqual((spec["do"], spec["commands"]), ("bring playbook app-to-b back from the archive", ["archive playbook app-to-b off digest " + DIGEST]))
+        self.assertEqual(json.loads(self.posts()[0]["body"])["state"], "off")
+
+    def test_the_description_passes_ai_mosts_own_rules(self):
+        import ai_most_confirm_rules
+        self.go(self.view(), {"stdout": "{}"}, confirm_stdout=self.pressed())
+        pb("archive", "app-to-b")
+        self.assertEqual(ai_most_confirm_rules.check(self.spec()), [])
+
+    def test_a_state_it_is_in_already_is_not_asked_again(self):
+        self.go(self.view(archived=True))
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual((rc, self.asked()), (0, []))
+        self.assertIn("archived already", out)
+        self.go(self.view())
+        rc, out, err = pb("archive", "app-to-b", "off")
+        self.assertEqual((rc, self.asked()), (0, []))
+        self.assertIn("not archived already", out)
+
+    def test_a_no_a_missing_record_and_a_plugin_that_refuses_archive_nothing(self):
+        self.go(self.view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice", "user_id": "u1"}), rc=1)
+        self.assertEqual(pb("archive", "app-to-b")[0], 1)
+        self.go(self.view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "yes", "by": "alice", "user_id": "u1"}))
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("did not hand over the id of the edge's press record", err)
+        self.go(self.view(), {"rc": 1, "stdout": json.dumps({"error": "mallory is not among the approvers of retire"})}, confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual(rc, 1)
+        self.assertIn("not done — the server refused: mallory is not among the approvers", err)
+
+    def test_a_playbook_never_shared_and_a_silent_server_ask_nothing(self):
+        self.assertEqual(pb("archive", "no-such-one")[0], 1)
+        self.aimost(api={"routes": {ARCHIVE_GET: {"rc": 1, "stdout": ""}, HEALTH: {"stdout": "{}"}}})
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("could not be asked", err)
+        self.aimost(api={"routes": {ARCHIVE_GET: {"stdout": json.dumps({"digest": DIGEST})}, HEALTH: {"stdout": "{}"}}})
+        self.assertIn("not understood", pb("archive", "app-to-b")[2])
+        self.assertEqual(pb("archive")[0], 2)
+        self.assertEqual(pb("archive", "app-to-b", "on")[0], 2)
+
+    def test_ls_hides_an_archived_shared_playbook_unless_all_and_says_how_many(self):
+        self.aimost(api={"routes": {LISTING: {"stdout": json.dumps([{"name": "app-to-b", "archived": True}])}, HEALTH: {"stdout": "{}"}}})
+        rc, out, err = pb("ls")
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("app-to-b ", out)
+        self.assertIn("(1 archived playbook not shown: `aipb playbook ls --all` lists them)", out)
+        rc, out, err = pb("ls", "--all")
+        self.assertIn("app-to-b", out)
+        self.assertIn("[archived]", out)
+        self.assertNotIn("not shown", out)
+
+    def test_ls_shows_everything_when_the_server_cannot_say(self):
+        self.aimost(api={"routes": {LISTING: {"rc": 1, "stdout": ""}, HEALTH: {"stdout": "{}"}}})
+        rc, out, err = pb("ls")
+        self.assertIn("app-to-b", out)
+        self.assertNotIn("[archived]", out)
+        self.assertNotIn("not shown", out)
+
+    def test_ls_of_a_playbook_that_is_not_shared_never_asks_the_server(self):
+        import os
+        os.remove(self.marker)
+        self.aimost(api={"routes": {}})
+        rc, out, err = pb("ls")
+        self.assertIn("app-to-b", out)
+        self.assertEqual(self.api_calls(), [])
+
+
+class Cancel(Shared):
+    def run_view(self, **over):
+        v = {"id": RUN, "playbook": "app-to-b", "state": "requested", "authority": "plugin", "thread": "threadpostid0000000000000001",
+             "requested_by": "dana", "trigger": "button"}
+        v.update(over)
+        return v
+
+    def go(self, view, post=None, **over):
+        state, _, _ = self.server()
+        r = {RUN_GET: {"stdout": json.dumps(view)}, HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": "https://chat.example.test"})},
+             AGREEMENT: {"stdout": json.dumps(state)}}
+        if post is not None:
+            r[CANCEL_POST] = post
+        self.aimost(api={"routes": r}, **over)
+
+    def spec(self):
+        return json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+
+    def test_the_card_is_in_the_runs_thread_names_the_run_and_the_reason_and_the_record_goes_to_the_plugin(self):
+        self.go(self.run_view(), {"stdout": json.dumps({"run": RUN, "state": "cancelled", "by": "alice"})}, confirm_stdout=self.pressed())
+        rc, out, err = pb("cancel", RUN, "--why", "a rehearsal")
+        self.assertEqual(rc, 0, err)
+        (confirm,) = self.asked()
+        self.assertIn("--thread threadpostid0000000000000001", confirm)  # the run's own thread, not the playbook's
+        self.assertIn("--to alice,dana", confirm)  # the approvers and the person who asked for the run
+        spec = self.spec()
+        self.assertEqual(spec["do"], "cancel run " + RUN)
+        self.assertEqual(spec["commands"], ["cancel run %s why %s" % (RUN, plan_lifecycle.why_hash("a rehearsal"))])
+        self.assertTrue(spec["why"].startswith("a rehearsal"))
+        self.assertIn("https://chat.example.test/plug/ai-playbooks/run/" + RUN, spec["why"])
+        (post,) = self.posts()
+        self.assertEqual(json.loads(post["body"]), {"record": RECORD, "why": "a rehearsal"})
+        self.assertIn("is cancelled", out)
+
+    def test_the_hash_of_the_reason_is_what_the_plugin_computes(self):
+        self.assertEqual(len(plan_lifecycle.why_hash("x")), 12)
+        self.assertNotEqual(plan_lifecycle.why_hash("a"), plan_lifecycle.why_hash("b"))
+        # the same words as the plugin's own test (lifecycle_test.go): sha256("r")[:12]
+        self.assertEqual(plan_lifecycle.why_hash("r"), "454349e422f0")
+
+    def test_a_run_a_person_did_not_ask_for_has_no_asker_among_the_addressees(self):
+        self.go(self.run_view(trigger="autorun", requested_by="alice-builder"), {"stdout": "{}"}, confirm_stdout=self.pressed())
+        pb("cancel", RUN, "--why", "x")
+        self.assertIn("--to alice ", self.asked()[0] + " ")
+
+    def test_the_description_passes_ai_mosts_own_rules(self):
+        import ai_most_confirm_rules
+        self.go(self.run_view(), {"stdout": "{}"}, confirm_stdout=self.pressed())
+        pb("cancel", RUN, "--why", "a rehearsal")
+        self.assertEqual(ai_most_confirm_rules.check(self.spec()), [])
+
+    def test_a_run_that_is_over_or_is_the_tools_asks_for_no_card(self):
+        for state in plan_lifecycle.OVER:
+            self.go(self.run_view(state=state))
+            rc, out, err = pb("cancel", RUN, "--why", "x")
+            self.assertEqual((rc, self.asked()), (1, []), state)
+            self.assertIn("is over already (%s)" % state, err)
+        self.go(self.run_view(authority="mirror"))
+        rc, out, err = pb("cancel", RUN, "--why", "x")
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("kept by the tool", err)
+
+    def test_the_reason_is_one_line_of_the_right_length_and_the_id_is_an_id(self):
+        self.go(self.run_view())
+        for argv, said in (([RUN], "--why is one line"), ([RUN, "--why", ""], "--why is one line"), ([RUN, "--why", "x" * 201], "--why is one line"),
+                           ([RUN, "--why", "a\nb"], "--why is one line"), (["Not an id", "--why", "x"], "usage"), ([RUN, "--why"], "--why is one line")):
+            rc, out, err = pb("cancel", *argv)
+            self.assertEqual((rc, self.asked()), (1, []), argv)
+            self.assertIn(said, err)
+
+    def test_a_no_a_missing_record_and_a_plugin_that_refuses_cancel_nothing(self):
+        self.go(self.run_view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice", "user_id": "u1"}), rc=1)
+        self.assertEqual(pb("cancel", RUN, "--why", "x")[0], 1)
+        self.assertEqual(self.posts(), [])
+        self.go(self.run_view(), {"rc": 1, "stdout": json.dumps({"error": "mallory is neither among the approvers"})}, confirm_stdout=self.pressed())
+        rc, out, err = pb("cancel", RUN, "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("not cancelled — the server refused: mallory is neither", err)
+
+    def test_a_run_the_server_does_not_know_or_that_has_no_thread_asks_for_no_card(self):
+        self.aimost(api={"routes": {RUN_GET: {"rc": 1, "stdout": ""}, HEALTH: {"stdout": "{}"}}})
+        rc, out, err = pb("cancel", RUN, "--why", "x")
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("could not be asked about run", err)
+        self.go(self.run_view(thread=""))
+        rc, out, err = pb("cancel", RUN, "--why", "x")
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("has no thread", err)
