@@ -178,7 +178,9 @@ def _check_value(name: str, value: str, bound: tuple) -> str:
 
 def position_problems(text: str) -> List[str]:
     """Values change parameters, never the structure: in a concept with `autorun:` a placeholder may stand only in `do`,
-    `ensure` and `require` (a table: the Done-when cell). `text` — the concept with its includes, placeholders in place."""
+    `ensure` and `require` (a table: the Done-when cell). A `when:` condition is the one exception that names a value
+    literally — `when: NAME=value` without `${…}` — and that name is bounded by the same `autorun values:` (or `Bounds:`) as
+    the value itself. `text` — the concept with its includes, placeholders in place."""
     out: List[str] = []
     head: List[str] = []
     for no, line in _outside(text):
@@ -209,7 +211,8 @@ def position_problems(text: str) -> List[str]:
                   ("who" if blocks else "the Who cell", s["who"]),
                   ("after" if blocks else "the After cell", ",".join(str(a) for a in s["after"])),
                   ("within" if blocks else "the Within cell", s["within"]),
-                  ("else" if blocks else "the If not cell", " ".join(str(s["if_not"].get(k) or "") for k in ("text", "run")))]
+                  ("else" if blocks else "the If not cell", " ".join(str(s["if_not"].get(k) or "") for k in ("text", "run"))),
+                  ("when", s.get("when") or "")]
         if s.get("kind") == "if":
             fields.append(("the if condition", s["done"]))
         if not blocks:
@@ -257,6 +260,8 @@ def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "") -> List[
             if n not in block["values"]:
                 out.append("value ${%s} is not bounded — name it in autorun values: (NAME in (a, b) | NAME matches /re/ | "
                            "NAME any)" % n)
+        from . import plan_when
+        out += plan_when.concept_problems(spliced, block["values"])
     out += position_problems(spliced)
     out += id_problems(spliced)
     return out
@@ -324,12 +329,35 @@ def skeleton(plan: dict) -> list:
 
 
 def skeleton_problems(spliced: str, plan: dict) -> List[str]:
-    """The parsed run against the concept parsed with its placeholders unexpanded: equal, or the run is out of bounds."""
+    """The parsed run against the concept parsed with its placeholders unexpanded: equal, or the run is out of bounds. A
+    step of the concept that carries `when:` may be absent from the run whole (the values chose its branch out); any other
+    step must be there, in order, with the same skeleton (after references to a skipped step removed, as the expansion does)."""
     base, errors = plan_format.parse(spliced)
     if base is None:
         return ["the concept does not parse with its placeholders in place: " + "; ".join(errors)]
-    if skeleton(base) != skeleton(plan):
-        return ["out of bounds: the run's structure (steps, who, after, within, confirm, else) differs from the concept's"]
+    message = ["out of bounds: the run's structure (steps, who, after, within, confirm, else) differs from the concept's"]
+    bh, bs, bc, bm = skeleton(base)
+    ph, ps, pc, pm = skeleton(plan)
+    if (bh, bc, bm) != (ph, pc, pm):
+        return message
+    run_nums = {s["num"] for s in plan["steps"]}
+    skipped = {s["num"] for s in base["steps"] if s.get("when") and s["num"] not in run_nums}
+    j = 0
+    for row in ps:
+        while j < len(bs) and bs[j][0] != row[0]:
+            if not base["steps"][j].get("when"):
+                return message
+            j += 1
+        if j >= len(bs):
+            return message
+        expected = list(bs[j])
+        expected[3] = [a for a in expected[3] if a not in skipped]
+        if tuple(expected) != tuple(row):
+            return message
+        j += 1
+    for k in range(j, len(bs)):
+        if not base["steps"][k].get("when"):
+            return message
     return []
 
 

@@ -52,5 +52,27 @@
   },
   "text": "Goal: x",
   "sha256": "6956e89133a4124ddbeee3735e708c088ab624bbf3a1a19058dd36125123bce4"
+ },
+ {
+  "name": "when-kept",
+  "concept": "# Plan: ${WHAT}\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ROLL=yes\n  do       roll ${WHAT}\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, prod)\n  ensure   b exits 0\n  else     stop\n```\n",
+  "values": {
+   "WHAT": "main",
+   "ROLL": "yes",
+   "TIER": "main"
+  },
+  "text": "# Plan: main\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       roll main\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  ensure   b exits 0\n  else     stop\n```\n",
+  "sha256": "ead098110bc1a85b64e9cf86031bbde1dfba4455be4213390edadf60ca01e280"
+ },
+ {
+  "name": "when-skipped",
+  "concept": "# Plan: ${WHAT}\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ROLL=yes\n  do       roll ${WHAT}\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, prod)\n  ensure   b exits 0\n  else     stop\n```\n",
+  "values": {
+   "WHAT": "main",
+   "ROLL": "no",
+   "TIER": "main"
+  },
+  "text": "# Plan: main\nGoal: roll the tiers\n\n```plan\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  ensure   b exits 0\n  else     stop\n```\n",
+  "sha256": "ecf6f031b8d7838e18ed2b9895ad727dab899ac9966bdb96fb04ccd1dcc15978"
  }
 ]

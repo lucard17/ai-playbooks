@@ -1,0 +1,92 @@
+[
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "            if t in (\"step\", \"recovery\"):\n                if n.get(\"_skip\"):\n                    for li in range(n[\"start\"], n[\"end\"] + 1):\n                        remove.add(li)\n                    continue",
+  "new": "            if t in (\"step\", \"recovery\"):\n                if n.get(\"_skip\"):\n                    continue",
+  "why": "a skipped step is not removed from the text"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "        left = [r for r in refs if r not in skipped_ids]",
+  "new": "        left = refs",
+  "why": "a skipped step still stands in another step's after:"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "        if holds(terms, values):\n            remove.add(f[\"line\"])\n        else:",
+  "new": "        if not holds(terms, values):\n            remove.add(f[\"line\"])\n        else:",
+  "why": "a false condition is kept and a true one skipped"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "        missing = [name for name, _ in terms if name not in values and name not in builtin]\n        if missing:",
+  "new": "        missing = [name for name, _ in terms if name not in values and name not in builtin]\n        if False:",
+  "why": "a when: naming a value missing from values.env is accepted"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "        expected = list(bs[j])\n        expected[3] = [a for a in expected[3] if a not in skipped]\n        if tuple(expected) != tuple(row):\n            return message",
+  "new": "        expected = list(bs[j])\n        expected[3] = [a for a in expected[3] if a not in skipped]\n        if False:\n            return message",
+  "why": "the skeleton allows a changed kept step"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "            for lit in lits:\n                r = plan_autorun.check_value(name, lit, b)\n                if r:\n                    out.append(prefix + r)",
+  "new": "            for lit in lits:\n                r = plan_autorun.check_value(name, lit, b)\n                if False:\n                    out.append(prefix + r)",
+  "why": "a when: literal outside its autorun bound is accepted"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "            for lit in lits:\n                r = plan_autorun.check_value(name, lit, b)\n                if r:\n                    out.append(\"line %d: step %s: when: %s — %s\" % (c[\"line\"], c[\"step\"], c[\"text\"], r))",
+  "new": "            for lit in lits:\n                r = plan_autorun.check_value(name, lit, b)\n                if False:\n                    out.append(\"line %d: step %s: when: %s — %s\" % (c[\"line\"], c[\"step\"], c[\"text\"], r))",
+  "why": "a when: literal outside its Bounds: bound is accepted"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "    if \"${\" in s:\n        return None, \"a placeholder ${…} is not allowed — name the value itself, values are not substituted into when\"",
+  "new": "    if False:\n        return None, \"a placeholder ${…} is not allowed — name the value itself, values are not substituted into when\"",
+  "why": "a placeholder ${…} in when: is accepted"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "        if not remaining:\n            return text, problems + [\"every step is skipped by the values\"]",
+  "new": "        if False:\n            return text, problems + [\"every step is skipped by the values\"]",
+  "why": "a case where every step is skipped is accepted"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "        if holds(terms, values):\n            remove.add(f[\"line\"])\n        else:\n            n[\"_skip\"] = True",
+  "new": "        if holds(terms, values):\n            pass\n        else:\n            n[\"_skip\"] = True",
+  "why": "a kept step keeps its when: line in the text"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    when_lines = plan_when.when_line_indexes(concept)",
+  "new": "    when_lines = set()",
+  "why": "a value is substituted into a when: condition"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "        if target and target in skipped_ids:",
+  "new": "        if False:",
+  "why": "else run of a skipped recovery is accepted"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "        if n[\"t\"] == \"noreturn\" and n[\"id\"] in skipped_ids:",
+  "new": "        if False:",
+  "why": "a noreturn of a skipped step is accepted"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "                if n.get(\"had_body\") and not body:",
+  "new": "                if False:",
+  "why": "a for whose body is all skipped is not dropped"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "                if key == \"when\" and branches is not None:",
+  "new": "                if False:",
+  "why": "when: on an if is accepted by the parser"
+ }
+]

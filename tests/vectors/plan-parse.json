@@ -3409,5 +3409,122 @@
   "name": "duration-\"\"",
   "duration": "",
   "seconds": null
+ },
+ {
+  "name": "blocks-when-fields",
+  "text": "# Plan: t\nGoal: g\n\n## Proposal\n**Why.** y\n**What changes.** w\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes and TIER in (main, prod)\n  after:   0200-b\n  do       x\n  ensure   x exits 0\n  else     run 0900-rb\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       y\n  ensure   y exits 0\n  else     stop\n\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  when:    GO=no\n  ensure   z exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "t",
+   "goal": "g",
+   "curator": "",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "0100-a",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 12,
+     "group": "",
+     "say": "does the work",
+     "when": "GO=yes and TIER in (main, prod)",
+     "what": "0100-a: x",
+     "done": "x exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "0900-rb"
+     },
+     "confirm": "",
+     "require": "",
+     "do": "x",
+     "after": [
+      "0200-b"
+     ]
+    },
+    {
+     "num": "0200-b",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 21,
+     "group": "",
+     "say": "does the work",
+     "what": "0200-b: y",
+     "done": "y exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "y",
+     "after": []
+    },
+    {
+     "num": "0900-rb",
+     "who": "builder",
+     "within": "",
+     "branch": null,
+     "line": 28,
+     "group": "",
+     "say": "does the work",
+     "when": "GO=no",
+     "what": "0900-rb",
+     "done": "z exits 0",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": []
+    }
+   ],
+   "noreturn": [],
+   "proposal": []
+  },
+  "fingerprints": {
+   "0100-a": "9cec78274888015650a6c49025bf602431fd601bc12cdfaf74b48ae4ded5ea97",
+   "0200-b": "762b7c5e4c15425ebb0927b1981c95f84c99491a9fc08725f887260d6e72c6d9",
+   "0900-rb": "81208dfa8e172565c7587964226cc3cf7738e12a95999cad7eda53f69ee8b9d9"
+  }
+ },
+ {
+  "name": "blocks-when-on-if",
+  "text": "# Plan: t\nGoal: g\n\n```plan\nif 0100-carried: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  then\n    step 0200-a\n      who:     builder\n      say:     does the work\n      ensure   a exits 0\n      else     stop\n```\n",
+  "errors": [
+   "line 8: when: is not allowed on an if — an if is decided by its actor; write when: on a step or recovery"
+  ],
+  "plan": null
+ },
+ {
+  "name": "blocks-when-on-for",
+  "text": "# Plan: t\nGoal: g\n\n```plan\nfor x in a, b when: GO=yes:\n  step 0100-a\n    who:     builder\n    say:     does the work\n    ensure   a exits 0\n    else     stop\n```\n",
+  "errors": [
+   "line 5: when: is not allowed on a for — put when: on the steps inside the loop",
+   "the ```plan block has no steps"
+  ],
+  "plan": null
+ },
+ {
+  "name": "blocks-when-twice",
+  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  when:    TIER=main\n  ensure   a exits 0\n  else     stop\n```\n",
+  "errors": [
+   "line 9: when given twice"
+  ],
+  "plan": null
  }
 ]

@@ -53,13 +53,16 @@ def _spliced(src: dict) -> Optional[str]:
 
 def bound_problems(spliced: str, values: Dict[str, str], names=None) -> List[str]:
     """What keeps the values from the concept's bounds: a value outside its bound, an `Approvers:` placeholder the concept
-    does not bound by `in (…)`, a bound of a name the concept does not use. `names` — only these values are judged."""
+    does not bound by `in (…)`, a bound of a name the concept does not use, a `when:` literal outside a bound. `names` —
+    only these values are judged."""
+    from . import plan_when
     bounds, out = bounds_of(spliced)
     approvers = approver_names(spliced)
-    used = set(plan_source.PLACEHOLDER.findall(spliced))
+    used = set(plan_source.PLACEHOLDER.findall(spliced)) | plan_when.used_names(spliced)
     out += ["Bounds: %s is not a value of the concept" % n for n in sorted(set(bounds) - used)]
     out += ["Approvers: ${%s} is not bounded — the concept names the set the approver is chosen from: a line "
             "`Bounds: %s in (a, b)`" % (n, n) for n in approvers if bounds.get(n, ("",))[0] != "in"]
+    out += plan_when.bound_problems(spliced, bounds)
     return out + value_problems(spliced, values, names)
 
 
@@ -289,7 +292,9 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             name, st, new_values, set(assigned), plan, spliced)
         if bad:
             return P._fail("not set — " + "; ".join(bad))
-        body, _ = plan_source.expand(spliced, dict(new_values, PLAN=name), builtin={"PLAN"})
+        body, eproblems = plan_source.expand(spliced, dict(new_values, PLAN=name), builtin={"PLAN"})
+        if eproblems:
+            return P._fail("not set — " + "; ".join(eproblems))
         new_plan, errors = plan_format.parse(body)
         if new_plan is None:
             return P._fail("not set — the plan with this value does not parse: " + "; ".join(errors))

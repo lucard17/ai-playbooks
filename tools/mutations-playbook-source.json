@@ -7,7 +7,7 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "    problems = [\"unexpanded ${%s} — no such value\" % n for n in sorted(used - set(values))]",
+  "old": "    problems = [\"unexpanded ${%s} — no such value\" % n for n in sorted(placeholders - set(values))]",
   "new": "    problems = []",
   "why": "an unexpanded placeholder is accepted (values side)"
  },

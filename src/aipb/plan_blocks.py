@@ -23,7 +23,8 @@ STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
 IF = re.compile(r"^if\s+(%s)\s*:\s*(.+)$" % ID)
 FOR = re.compile(r"^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$")
 NORETURN = re.compile(r"^noreturn\s+(%s)$" % ID)
-SINGLE = ("who", "after", "within", "say", "not-before", "not-after")
+SINGLE = ("who", "after", "within", "say", "not-before", "not-after", "when")
+FIELD = re.compile(r"^([a-z]+(?:-[a-z]+)?)(:?)(?:\s+(.*))?$")
 SECTIONS = ("require", "do", "ensure", "else")
 ELSE = re.compile(r"^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(%s))\s*$" % ID, re.S)
 PROPOSAL = ("Why", "What changes", "What does not change", "Risks", "Rollback")
@@ -75,6 +76,11 @@ class _P:
                 continue
             head = _head(text)
             self.i += 1
+            if re.match(r"^for\b", head) and re.search(r"\bwhen\s*:", head):
+                self.err(no, "when: is not allowed on a for — put when: on the steps inside the loop")
+                while self.i < len(self.L) and self.L[self.i][1] > ind:
+                    self.i += 1
+                continue
             m = STEP.match(head)
             if m:
                 node = {"t": m.group(1), "id": m.group(2), "confirm": bool(m.group(3)), "line": no}
@@ -102,7 +108,10 @@ class _P:
             if m:
                 nodes.append({"t": "noreturn", "id": m.group(1), "line": no})
                 continue
-            self.err(no, "not a statement (step, recovery, if, for, noreturn): %s" % text)
+            if re.match(r"^when\s*:", head):
+                self.err(no, "when: is a field of a step or recovery, not a statement of its own — a for takes no when:")
+            else:
+                self.err(no, "not a statement (step, recovery, if, for, noreturn): %s" % text)
         return nodes
 
     def fields(self, indent: int, head_no: int, branches: Optional[dict] = None) -> dict:
@@ -130,12 +139,15 @@ class _P:
                     self.err(no, "%s without a body" % text)
                 last = None
                 continue
-            m = re.match(r"^([a-z]+(?:-[a-z]+)?)(:?)(?:\s+(.*))?$", text)
+            m = FIELD.match(text)
             key = m.group(1) if m else ""
             if key in SINGLE and m.group(2):
-                if key == "say" and key in out:
-                    self.err(no, "say given twice")
-                out[key] = re.strip(m.group(3) or "")
+                if key in ("say", "when") and key in out:
+                    self.err(no, "%s given twice" % key)
+                if key == "when" and branches is not None:
+                    self.err(no, "when: is not allowed on an if — an if is decided by its actor; write when: on a step or recovery")
+                else:
+                    out[key] = re.strip(m.group(3) or "")
                 last = None
             elif key in SECTIONS and branches is None:
                 if key in out:
@@ -188,6 +200,8 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
                   "group": group}
         if n.get("say"):
             common["say"] = _subst(n["say"], env)  # the line for the person; a step without one is refused by check
+        if "when" in n:
+            common["when"] = _subst(n["when"], env)  # the condition on the values of a case; evaluated when the case is expanded
         for key in ("not-before", "not-after"):  # the window of a step: only when the step has one
             if n.get(key):
                 common[key.replace("-", "_")] = _subst(n[key], env)
@@ -387,9 +401,22 @@ def say_problems(plan: dict) -> List[str]:
 
 
 def check(plan: dict, people) -> List[str]:
-    """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}."""
+    """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}, a `when:` that
+    was not evaluated from the values of a case."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
     out = id_problems(plan) + say_problems(plan)
+    if not plan.get("source_problems"):  # an expanded case already named what is wrong with a `when:` left in it
+        from . import plan_when
+        for s in plan["steps"]:
+            if "when" not in s:
+                continue
+            line = "line %d: " % s["line"] if s.get("line") else ""
+            terms, err = plan_when.parse_condition(s.get("when") or "")
+            if err:
+                out.append("%sstep %s: when: %s — %s" % (line, s["num"], s.get("when") or "", err))
+            else:
+                out.append("%sstep %s: when: %s — a when: condition is evaluated from the values of a case (values.env); "
+                           "a plain plan has no values" % (line, s["num"], s.get("when") or ""))
     steps = {s["num"]: s for s in plan["steps"]}
     used_rec = set()
     for s in plan["steps"]:

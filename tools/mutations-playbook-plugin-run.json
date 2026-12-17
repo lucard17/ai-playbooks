@@ -397,8 +397,8 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "SINGLE = (\"who\", \"after\", \"within\", \"say\", \"not-before\", \"not-after\")",
-  "new": "SINGLE = (\"who\", \"after\", \"within\", \"say\")",
+  "old": "SINGLE = (\"who\", \"after\", \"within\", \"say\", \"not-before\", \"not-after\", \"when\")",
+  "new": "SINGLE = (\"who\", \"after\", \"within\", \"say\", \"when\")",
   "why": "the window keys are unknown fields"
  },
  {

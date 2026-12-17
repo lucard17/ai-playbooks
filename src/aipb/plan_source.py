@@ -86,13 +86,39 @@ def parse_values(text: str) -> Tuple[Dict[str, str], List[str]]:
 
 def expand(concept: str, values: Dict[str, str], builtin=frozenset()) -> Tuple[str, List[str]]:
     """(text, problems): one pass; unknown ${NAME} stays (and is a problem); a value the concept does not use is a
-    problem; `$${…}` becomes a literal `${…}`."""
-    used = set(PLACEHOLDER.findall(concept))
-    problems = ["unexpanded ${%s} — no such value" % n for n in sorted(used - set(values))]
+    problem; `$${…}` becomes a literal `${…}`. A `when:` condition mentions its value by name, not as a placeholder, and is
+    evaluated here from the values: a false step is removed from the text and a kept step carries no `when:` line."""
+    from . import plan_when
+    when_lines = plan_when.when_line_indexes(concept) if "```plan" in concept else set()
+    if when_lines:
+        placeholders = set()
+        parts = plan_when.split_lines(concept)
+        for idx, (body, _) in enumerate(parts):
+            if idx not in when_lines:
+                placeholders.update(PLACEHOLDER.findall(body))
+    else:
+        placeholders = set(PLACEHOLDER.findall(concept))
+    when_names = plan_when.used_names(concept) if when_lines else set()
+    problems = ["unexpanded ${%s} — no such value" % n for n in sorted(placeholders - set(values))]
+    used = placeholders | when_names
     problems += ["value %s is not used by the concept" % n for n in sorted(set(values) - used - set(builtin))]
     text = concept.replace("$${", LITERAL)
-    text = PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), text)
-    return text.replace(LITERAL, "${"), problems
+    if when_lines:
+        parts = plan_when.split_lines(text)
+        out = []
+        for idx, (body, end) in enumerate(parts):
+            if idx not in when_lines:
+                body = PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), body)
+            out.append(body + end)
+        text = "".join(out)
+    else:
+        text = PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), text)
+    text = text.replace(LITERAL, "${")
+    if when_lines:
+        text, wproblems = plan_when.filter_text(text, values, builtin)
+    else:
+        wproblems = []
+    return text, problems + wproblems
 
 
 CONCEPT_LINE = re.compile(r"^#\s*concept:\s*(\S+)\s*$", re.M)
