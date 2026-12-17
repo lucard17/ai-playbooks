@@ -136,15 +136,6 @@ func (p *Plugin) archive(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	meta, err := p.store.PlaybookMeta(name)
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	if (req.State == "on") == (meta.ArchivedAt != 0) {
-		fail(w, http.StatusConflict, name+" is "+map[bool]string{true: "archived", false: "not archived"}[meta.ArchivedAt != 0]+" already")
-		return
-	}
 	approvers, person := p.approvers(latest, owner), p.ownerLogin(owner)
 	eligible := func(id, l string) bool {
 		return approvers[strings.ToLower(l)] || (person != "" && strings.EqualFold(l, person))
