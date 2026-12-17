@@ -1,0 +1,253 @@
+"""playbook spec: "A moved plan is found again" — `relocate` re-points a registration to files that are what the agreement
+holds; `playbook.root` makes a registration relative so that moving the folder is one change of the setting."""
+
+import json
+import os
+import shutil
+import subprocess
+from unittest import mock
+
+from helpers import Isolated  # noqa: F401
+
+from aipb import plan as cli
+from aipb import plan_source
+from aipb import plan_store as ps
+from test_plan import PlanWorld, pb
+
+CONCEPT = """# Plan: move ${APP}
+Goal: ${APP} runs on ${HOST}
+
+| # | Step | Who | After | Done when | If not |
+|---|------|-----|-------|-----------|--------|
+| 1 | prepare the host | builder | | `check-host` exits 0 | stop |
+| 2 | move ${APP} to ${HOST} | builder | 1 | `curl ${HOST}` answers 200 | stop |
+"""
+VALUES = "# concept: plans/move.md\nAPP=shop\nHOST=host-b\n"
+README = "# Case: move the shop\n\nWhy: host-a goes to maintenance.\n"
+NAME = "move-a"
+CASE = "plans/runs/20261130-1900_" + NAME
+
+
+class World(PlanWorld):
+    def setUp(self):
+        super().setUp()
+        os.environ["AIPB_AIMOST"] = "-"
+        self.config({"playbook": {"people": ["alice"], "owner": "alice"}}, user=True)
+        self.a = self.tree("a")
+
+    def tree(self, where, concept=CONCEPT, values=VALUES):
+        """A git repository `<tmp>/<where>/work` holding a concept and a case folder."""
+        repo = os.path.join(self.tmp, where, "work")
+        os.makedirs(repo, exist_ok=True)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        self.write(os.path.join(repo, "plans", "move.md"), concept)
+        self.write(os.path.join(repo, CASE, "values.env"), values)
+        self.write(os.path.join(repo, CASE, "README.md"), README)
+        return repo
+
+    def case(self, repo):
+        return os.path.join(repo, CASE)
+
+    def source(self):
+        with open(os.path.join(ps.path(NAME), "source.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def raw(self, rel):
+        with open(os.path.join(ps.path(NAME), rel), "rb") as f:
+            return f.read()
+
+    def agree(self):
+        return cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + NAME, "cwd": self.project})
+
+    def root(self, path):
+        self.config({"playbook": {"root": path}}, user=True)
+
+
+class Pair(World):
+    def setUp(self):
+        super().setUp()
+        self.concept, self.values = (os.path.join(self.a, "plans", "move.md"), os.path.join(self.case(self.a), "values.env"))
+        self.assertEqual(pb("new", NAME, "--concept", self.concept, "--values", self.values)[0], 0)
+        self.agree()
+        self.b = self.tree("b")
+        self.nconcept, self.nvalues = (os.path.join(self.b, "plans", "move.md"), os.path.join(self.case(self.b), "values.env"))
+
+    def move(self, *extra):
+        return pb("relocate", NAME, "--concept", self.nconcept, "--values", self.nvalues, *extra)
+
+    def test_same_bytes_re_point_and_nothing_else_changes(self):
+        journal, shared = self.raw("journal.jsonl"), os.path.exists(os.path.join(ps.path(NAME), "shared.json"))
+        shutil.rmtree(self.a)  # the old place is gone: the playbook cannot be read until it is re-pointed
+        rc, out, err = self.move()
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source(), {"concept": self.nconcept, "values": self.nvalues})
+        self.assertEqual(self.raw("journal.jsonl"), journal)
+        self.assertEqual(shared, os.path.exists(os.path.join(ps.path(NAME), "shared.json")))
+        st = cli.load(NAME)[3]
+        self.assertTrue(st["current"], st)
+        self.assertEqual(st["status"], "agreed")
+        self.assertFalse(os.path.exists(os.path.join(ps.path(NAME), "source.json.tmp")))
+
+    def test_dry_run_writes_nothing(self):
+        before = self.raw("source.json")
+        rc, out, err = self.move("--dry-run")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("would change", out)
+        self.assertIn(self.nconcept, out)
+        self.assertEqual(self.raw("source.json"), before)
+
+    def test_an_edited_file_is_refused_and_named(self):
+        self.write(self.nvalues, VALUES.replace("host-b", "host-c"))
+        before = self.raw("source.json")
+        rc, out, err = self.move()
+        self.assertEqual(rc, 1)
+        self.assertIn("nothing changed", err)
+        self.assertIn("values", err)
+        self.assertIn("changed", err)
+        self.assertEqual(self.raw("source.json"), before)
+
+    def test_a_path_that_changed_in_the_repository_is_refused(self):
+        os.makedirs(os.path.join(self.b, "moved"))
+        shutil.move(self.nconcept, os.path.join(self.b, "moved", "move.md"))
+        before = self.raw("source.json")
+        rc, out, err = pb("relocate", NAME, "--concept", os.path.join(self.b, "moved", "move.md"), "--values", self.nvalues)
+        self.assertEqual(rc, 1)
+        self.assertIn("moved", err)  # the digest names the path from the repository root: a path that changed is a new agreement
+        self.assertEqual(self.raw("source.json"), before)
+
+    def test_a_playbook_without_a_source_is_refused(self):
+        ps.write("plain", "# Plan: t\nGoal: g\n")
+        rc, out, err = pb("relocate", "plain", "--concept", self.nconcept, "--values", self.nvalues)
+        self.assertEqual(rc, 1)
+        self.assertIn("not file-sourced", err)
+
+    def test_a_draft_needs_the_same_plan_text(self):
+        pb("new", "draft-b", "--concept", self.concept, "--values", self.values)
+        self.write(self.nvalues, VALUES.replace("host-b", "host-c"))
+        rc, out, err = pb("relocate", "draft-b", "--concept", self.nconcept, "--values", self.nvalues)
+        self.assertEqual(rc, 1)
+        self.assertIn("not the plan", err)
+        self.write(self.nvalues, VALUES)
+        rc, out, err = pb("relocate", "draft-b", "--concept", self.nconcept, "--values", self.nvalues)
+        self.assertEqual(rc, 0, err)
+
+    def test_the_wrong_kind_of_flags_is_a_usage_error(self):
+        rc, out, err = pb("relocate", NAME, "--case", self.case(self.b))
+        self.assertEqual(rc, 2)
+        self.assertIn("concept + values pair", err)
+        self.assertEqual(pb("relocate", NAME)[0], 2)
+
+    def test_a_concept_line_in_values_is_resolved_as_new_does(self):
+        rc, out, err = pb("relocate", NAME, "--values", self.nvalues)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source()["concept"], self.nconcept)
+
+    def test_a_failed_write_keeps_the_old_registration(self):
+        before = self.raw("source.json")
+        with mock.patch("aipb.plan_source.json.dump", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                self.move()
+        self.assertEqual(self.raw("source.json"), before)
+
+
+class Case(World):
+    def test_a_case_folder_is_re_pointed(self):
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.agree()
+        b = self.tree("b")
+        journal = self.raw("journal.jsonl")
+        rc, out, err = pb("relocate", NAME, "--case", self.case(b))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source(), {"case": self.case(b)})
+        self.assertEqual(self.raw("journal.jsonl"), journal)
+        self.assertTrue(cli.load(NAME)[3]["current"])
+
+    def test_the_wrong_kind_of_flags_is_a_usage_error(self):
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        rc, out, err = pb("relocate", NAME, "--concept", os.path.join(self.a, "plans", "move.md"), "--values", "x")
+        self.assertEqual(rc, 2)
+        self.assertIn("a case folder", err)
+
+    def test_the_autorun_flag_is_kept(self):
+        b = self.tree("b")
+        os.remove(os.path.join(self.case(b), "README.md"))  # an autorun case needs none
+        self.write(os.path.join(ps.path(NAME), "source.json"), json.dumps({"case": self.case(self.a), "autorun": True}))
+        rc, out, err = pb("relocate", NAME, "--case", self.case(b))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source(), {"case": self.case(b), "autorun": True})
+
+    def test_a_case_with_another_file_is_refused(self):
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.agree()
+        b = self.tree("b")
+        self.write(os.path.join(self.case(b), "extra.sh"), "echo hi\n")
+        rc, out, err = pb("relocate", NAME, "--case", self.case(b))
+        self.assertEqual(rc, 1)
+        self.assertIn("extra.sh", err)
+        self.assertEqual(self.source(), {"case": self.case(self.a)})
+
+
+class Root(World):
+    def setUp(self):
+        super().setUp()
+        self.ra = os.path.dirname(self.a)  # <tmp>/a — the folder of plans and cases
+        self.root(self.ra)
+
+    def test_a_path_under_the_root_is_stored_relative(self):
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.assertEqual(self.source(), {"case": os.path.join("work", CASE)})
+        self.assertEqual(cli.load(NAME)[3]["status"], "draft")
+
+    def test_a_pair_is_stored_relative_and_a_path_outside_stays_absolute(self):
+        outside = os.path.join(self.tmp, "elsewhere", "values.env")
+        self.write(outside, VALUES)
+        concept = os.path.join(self.a, "plans", "move.md")
+        self.assertEqual(pb("new", NAME, "--concept", concept, "--values", outside)[0], 0)
+        self.assertEqual(self.source(), {"concept": os.path.join("work", "plans", "move.md"), "values": outside})
+
+    def test_changing_the_setting_moves_every_playbook(self):
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.agree()
+        shutil.move(self.ra, os.path.join(self.tmp, "moved"))  # the folder moves ...
+        self.assertIsNone(plan_source.read_source(ps.path(NAME)))
+        self.root(os.path.join(self.tmp, "moved"))  # ... and one setting follows it
+        st = cli.load(NAME)[3]
+        self.assertTrue(st["current"], st)
+        self.assertEqual(self.source(), {"case": os.path.join("work", CASE)})
+
+    def test_an_absolute_registration_still_works(self):
+        self.root("")
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.assertEqual(self.source(), {"case": self.case(self.a)})
+        self.root(self.ra)  # a root set later does not break it
+        self.assertEqual(cli.load(NAME)[3]["status"], "draft")
+
+    def test_a_relative_registration_without_a_root_says_so(self):
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.root("")
+        rc, out, err = pb("check", NAME)
+        self.assertEqual(rc, 1)
+        self.assertIn("playbook.root", err)
+        self.assertNotIn("no playbook", err)
+        with self.assertRaises(ValueError) as cm:
+            cli.load(NAME)
+        self.assertIn("playbook.root", str(cm.exception))
+
+    def test_relocate_converts_an_absolute_registration_to_relative(self):
+        self.root("")
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.agree()
+        journal = self.raw("journal.jsonl")
+        self.root(self.ra)
+        rc, out, err = pb("relocate", NAME, "--case", self.case(self.a))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source(), {"case": os.path.join("work", CASE)})
+        self.assertEqual(self.raw("journal.jsonl"), journal)
+        self.assertTrue(cli.load(NAME)[3]["current"])
+        rc, out, err = pb("relocate", NAME, "--case", self.case(self.a))
+        self.assertEqual((rc, "nothing to change" in out), (0, True))
+
+    def test_a_dot_dot_path_is_not_under_the_root(self):
+        self.assertIsNone(plan_source._under(os.path.join(self.ra, "..", "x"), self.ra))
+        self.assertIsNone(plan_source._under(self.ra, self.ra))
+        self.assertEqual(plan_source._under(os.path.join(self.ra, "work", "x"), self.ra), os.path.join("work", "x"))

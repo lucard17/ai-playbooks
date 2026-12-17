@@ -568,6 +568,23 @@ The plan is the concept with `${NAME}` replaced by the values (`NAME=value` line
 - **THEN** `check` says "unexpanded ${NEW_IP}" and "value NEW_IPP is not used by the concept", code 1
 NEW
 
+### Requirement: A moved plan is found again
+A registration (`source.json`) SHALL store a path that lies under the setting `playbook.root` relative to it and any other path absolute, and SHALL resolve a relative path through the setting at every read; one change of the setting then moves every playbook whose files are under it, and a registration with absolute paths SHALL keep working unchanged. A relative path with no root set SHALL be refused with a message naming `playbook.root`, never read as "no playbook".
+`aipb playbook relocate <name> (--case <dir> | --concept <file> --values <file>) [--dry-run]` SHALL re-point the registration of a playbook that is read from files, and change nothing else: the journal, the marks, the agreement and the shared flag stay, and the file is written atomically. It SHALL do so only when the files at the new place give the digest the last agreement holds (so the same plan text and, for a case folder, the same files); a playbook with no agreement yet needs the same expanded plan text. Otherwise it SHALL refuse, name what differs and change nothing. A playbook that is only a `plan.md` SHALL be refused as not file-sourced; `--dry-run` SHALL print the change and write nothing. A path given again under the root converts an absolute registration to the relative form by the same rules.
+
+#### Scenario: the folder moves with the same files
+- **WHEN** the files of agreed playbook `move-a` stand at another place with the same bytes and `relocate move-a --case <new dir>` is run
+- **THEN** `show move-a` reads them there, the agreement stands, and the journal is byte for byte as it was
+
+#### Scenario: a file at the new place is not the agreed one
+- **WHEN** `values.env` at the new place differs from the agreed bytes
+- **THEN** `relocate` refuses with "nothing changed" and names `values`, and `source.json` is as it was
+
+#### Scenario: one setting moves the folder
+- **WHEN** `playbook.root` is the folder that holds a case, `new --case` stores the case relative, the folder is moved, and the setting is changed to the new place
+- **THEN** the playbook reads the case at the new place with no change to its registration; with the setting empty `check` says `playbook.root` is not set
+Test: `tests/test_plan_relocate.py`
+
 ### Requirement: A step may be chosen by the values of a case
 A `step` or `recovery` block MAY carry `when: <condition>` with terms `NAME=value` or `NAME in (a, b, c)` joined by `and` (the keyword lower case), naming a value of the case literally — no placeholder `${…}`, no `!`, `not` or `or`; an `if` and a `for` SHALL NOT carry `when:`.
 The condition SHALL be evaluated from the values when the case is expanded: a step whose condition is false is removed whole from the plan text that is agreed, posted, rendered and executed, and a kept step SHALL carry no `when:` line.

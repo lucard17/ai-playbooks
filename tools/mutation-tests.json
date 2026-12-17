@@ -15,5 +15,6 @@
   "mutations-playbook-case-write.json": "test_plan_case_write.py",
   "mutations-playbook-mdcard.json": "test_plan_md.py,test_plan_card_names.py,test_plan_shared_agree.py,test_plan_cards_contract.py",
   "mutations-playbook-links.json": "test_plan_links.py,test_form.py",
-  "mutations-playbook-when.json": "test_plan_when.py"
+  "mutations-playbook-when.json": "test_plan_when.py",
+  "mutations-playbook-relocate.json": "test_plan_relocate.py"
 }

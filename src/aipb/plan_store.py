@@ -113,6 +113,10 @@ def read(name: str) -> Tuple[Optional[str], Optional[dict], List[str]]:
         elif problems:
             errors = errors + problems  # keep what the expansion said even when the text does not parse
         return text, plan, errors
+    from . import plan_source
+    why = plan_source.source_problem(path(name))
+    if why:
+        return None, None, [why]
     try:
         with open(path(name, "plan.md"), encoding="utf-8", newline="") as f:
             text = f.read()
