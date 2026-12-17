@@ -706,9 +706,13 @@ A real mention SHALL come only from a name that matches a bot as above; every ot
 Test: `tests/test_plan_actor_names.py`, `tests/test_plan_handover.py`, `tests/test_plan_md.py` (the repeated ask); `mattermost-plugin/server/actors_test.go`
 
 ### Requirement: The performer of a name is the account the post shows
-The plugin SHALL resolve a name of a step's `who:` or an autorun's `by:` once and in the order of the display (one `@` in front is the login's own; the match is byte-exact): the active account of exactly that name, else the single active bot whose login is `<prefix>-<name>` with no `-` in the prefix; with several such bots, none. That account SHALL be the performer of the step and the bot that may ask for the run, and the login the posts show SHALL be that account.
+The plugin SHALL resolve a name of a step's `who:` or an autorun's `by:` once and in the order of the display (one `@` in front is the login's own; the match is byte-exact): the active account of exactly that name, else the single active bot whose login is `<prefix>-<name>` with no `-` in the prefix; with several such bots, none.
+That account SHALL be the performer of the step and the bot that may ask for the run, and the login the posts show SHALL be that account.
 Where the playbook has an owner, only the bots of the owner (the account that owns the name of the playbook, and the bots she owns: the rule of `mayPublish`) SHALL count as the bot of a role: a bot of the same role that another owner holds SHALL neither take the step nor block it, an exact account that is a bot of another owner SHALL not be a performer, and a person who is not the owner SHALL not take the step of a role of which the owner has a bot.
-A lookup that failed SHALL leave the name unresolved (the mark is refused as busy, the autorun does not match). The match SHALL be case-sensitive, so a name written in capitals matches no account. A playbook read from git has no owner who is a person, and its names count all bots. The command a post gives to start a step SHALL be `aipb playbook start <run-id> <step>` for a run the plugin made and `aipb playbook start <playbook> <step>` for a run the tool began and the plugin adopted.
+A lookup that failed SHALL leave the name unresolved (the mark is refused as busy, the autorun does not match).
+The match SHALL be case-sensitive, so a name written in capitals matches no account.
+A playbook read from git has no owner who is a person, and its names count all bots.
+The command a post gives to start a step SHALL be `aipb playbook start <run-id> <step>` for a run the plugin made and `aipb playbook start <playbook> <step>` for a run the tool began and the plugin adopted.
 
 #### Scenario: the owner's bot of a role marks
 - **WHEN** a playbook of alice names `devops` and alice owns the bot `alice-devops`
