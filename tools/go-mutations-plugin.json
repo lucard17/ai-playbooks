@@ -685,8 +685,8 @@
  },
  {
   "file": "mattermost-plugin/server/assemble.go",
-  "old": "found := rePlaceholder.FindAllStringSubmatchIndex(concept, matchesOf(limit))\n\tif limit >= 0 && len(found) > maxMatches {",
-  "new": "found := rePlaceholder.FindAllStringSubmatchIndex(concept, matchesOf(limit))\n\tif limit >= 0 && len(found) > maxMatches*1000 {",
+  "old": "\t} else {\n\t\tfound := rePlaceholder.FindAllStringSubmatchIndex(concept, matchesOf(limit))\n\t\tif limit >= 0 && len(found) > maxMatches {",
+  "new": "\t} else {\n\t\tfound := rePlaceholder.FindAllStringSubmatchIndex(concept, matchesOf(limit))\n\t\tif limit >= 0 && len(found) > maxMatches*1000 {",
   "why": "a concept of millions of placeholders is walked"
  },
  {
@@ -1676,8 +1676,8 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "if skeleton(base) != skeleton(plan) {",
-  "new": "if false {",
+  "old": "\tif msg := skeletonProblems(base, plan); msg != \"\" {",
+  "new": "\tif msg := skeletonProblems(base, plan); false && msg != \"\" {",
   "why": "a value that changes who does a step is taken"
  },
  {
@@ -3806,8 +3806,8 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "p.Night, p.GoWithin, p.AgreeWithin}",
-  "new": "p.Night}",
+  "old": "\treturn pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night, p.GoWithin, p.AgreeWithin}, steps, p.Curator, modes})",
+  "new": "\treturn pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night}, steps, p.Curator, modes})",
   "why": "a value may change the life of a card"
  },
  {
@@ -3857,5 +3857,179 @@
   "old": "\t\tif digits[i] < '0' || digits[i] > '9' {",
   "new": "\t\tif false {",
   "why": "a duration with a sign or a letter in it is read"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\t\t\t\tif count > maxMatches {\n\t\t\t\t\treturn \"\", ok, true\n\t\t\t\t}",
+  "new": "\t\t\t\tif false {\n\t\t\t\t\treturn \"\", ok, true\n\t\t\t\t}",
+  "why": "a concept with millions of placeholders and when: is walked (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\t\t\tif !whenLines[idx] {",
+  "new": "\t\t\tif true || !whenLines[idx] {",
+  "why": "a value is substituted into a when: condition (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\t\ttext, wok = filterWhenText(text, values, map[string]bool{\"PLAN\": true})",
+  "new": "\t\twok = true",
+  "why": "a when: step is not filtered out of the assembly (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\t\tif !wok {\n\t\t\tok = false\n\t\t}",
+  "new": "\t\tif false && !wok {\n\t\t\tok = false\n\t\t}",
+  "why": "a wrong when: condition still assembles ok (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\t\t\tif t, seen := beforeWhen[c.index]; !seen || t != c.text {",
+  "new": "\t\t\tif t, seen := beforeWhen[c.index]; false && (!seen || t != c.text) {",
+  "why": "a when: field appearing or changed after substitution is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\t\tif capped(len(text), limit) {\n\t\t\treturn \"\", ok, true\n\t\t}",
+  "new": "\t\tif false && capped(len(text), limit) {\n\t\t\treturn \"\", ok, true\n\t\t}",
+  "why": "a rewritten after: is not counted in the Go limit"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\tif good {\n\t\t\tremove[f.line] = true\n\t\t} else {",
+  "new": "\t\tif !good {\n\t\t\tremove[f.line] = true\n\t\t} else {",
+  "why": "a false condition is kept and a true one skipped (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\t\tcase \"step\", \"recovery\":\n\t\t\t\tif n.skip {\n\t\t\t\t\tfor li := n.start; li <= n.end; li++ {\n\t\t\t\t\t\tremove[li] = true\n\t\t\t\t\t}\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+  "new": "\t\t\tcase \"step\", \"recovery\":\n\t\t\t\tif n.skip {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+  "why": "a skipped step is not removed from the text (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\tleft := resolveWhenAfter(refs, gone)",
+  "new": "\t\tleft := refs",
+  "why": "a skipped step's after: is not replaced transitively (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\t\tif _, isGone := gone[target]; isGone {\n\t\t\t\tok = false\n\t\t\t}",
+  "new": "\t\t\tif _, isGone := gone[target]; false && isGone {\n\t\t\t\tok = false\n\t\t\t}",
+  "why": "else run of a skipped recovery is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\t\tif _, isGone := gone[n.id]; isGone {\n\t\t\t\tok = false\n\t\t\t\tremove[n.line] = true\n\t\t\t}",
+  "new": "\t\t\tif _, isGone := gone[n.id]; false && isGone {\n\t\t\t\tok = false\n\t\t\t\tremove[n.line] = true\n\t\t\t}",
+  "why": "a noreturn of a skipped step is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\tif remaining == 0 {\n\t\t\tok = false\n\t\t}",
+  "new": "\t\tif false {\n\t\t\tok = false\n\t\t}",
+  "why": "every step skipped is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\t\tif _, there := values[t.name]; !there {\n\t\t\t\tok = false\n\t\t\t\treturn\n\t\t\t}",
+  "new": "\t\t\tif _, there := values[t.name]; false && !there {\n\t\t\t\tok = false\n\t\t\t\treturn\n\t\t\t}",
+  "why": "a when: naming a missing value is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\t\tif builtin[t.name] {\n\t\t\t\tok = false\n\t\t\t\treturn\n\t\t\t}",
+  "new": "\t\t\tif false && builtin[t.name] {\n\t\t\t\tok = false\n\t\t\t\treturn\n\t\t\t}",
+  "why": "a built-in PLAN name in when: is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\tif strings.Contains(s, \"${\") {\n\t\treturn nil, \"a placeholder ${…} is not allowed — name the value itself, values are not substituted into when\"\n\t}",
+  "new": "\tif false && strings.Contains(s, \"${\") {\n\t\treturn nil, \"a placeholder ${…} is not allowed — name the value itself, values are not substituted into when\"\n\t}",
+  "why": "a placeholder in when: is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\tif m := reWhenKw.FindStringSubmatch(s); m != nil {",
+  "new": "\tif m := reWhenKw.FindStringSubmatch(s); false && m != nil {",
+  "why": "a not/or keyword in when: is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\tif s[andAt:j] != \"and\" || j >= n || (s[j] != ' ' && s[j] != '\\t') {",
+  "new": "\t\tif false && (s[andAt:j] != \"and\" || j >= n || (s[j] != ' ' && s[j] != '\\t')) {",
+  "why": "a missing and between when: terms is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\t\t\tif n.hadBody && len(n.body) == 0 {",
+  "new": "\t\t\t\tif false && n.hadBody && len(n.body) == 0 {",
+  "why": "a for whose body is all skipped is not dropped (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\t\t\t\tif b.hadBody && len(b.body) == 0 {",
+  "new": "\t\t\t\t\tif false && b.hadBody && len(b.body) == 0 {",
+  "why": "an if branch whose steps are all skipped keeps its empty label (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_when.go",
+  "old": "\t\t\t\tif hadAny && !anyBody {",
+  "new": "\t\t\t\tif false && hadAny && !anyBody {",
+  "why": "an if whose branches are all skipped is not dropped (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\tif skeletonHead(base) != skeletonHead(plan) {\n\t\treturn msg\n\t}",
+  "new": "\tif false && skeletonHead(base) != skeletonHead(plan) {\n\t\treturn msg\n\t}",
+  "why": "a header change passes the skeleton (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif pyJSON(skeletonStep(base.Steps[j], gone)) != pyJSON(skeletonStep(rs, nil)) {",
+  "new": "\t\tif pyJSON(skeletonStep(base.Steps[j], nil)) != pyJSON(skeletonStep(rs, nil)) {",
+  "why": "the skeleton does not expect the transitive after replacement (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif pyJSON(skeletonStep(base.Steps[j], gone)) != pyJSON(skeletonStep(rs, nil)) {",
+  "new": "\t\tif pyJSON(skeletonStep(base.Steps[j], gone)) != pyJSON(skeletonStep(rs, gone)) {",
+  "why": "the skeleton resolves a kept step's run after: through skipped ids (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\tfor ; j < len(base.Steps); j++ {\n\t\tif !allowed[StepNum(base.Steps[j])] {\n\t\t\treturn msg\n\t\t}\n\t}",
+  "new": "\tfor ; j < len(base.Steps); j++ {\n\t\tif false && !allowed[StepNum(base.Steps[j])] {\n\t\t\treturn msg\n\t\t}\n\t}",
+  "why": "the skeleton allows a trailing non-when step to disappear (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tfor j < len(base.Steps) && StepNum(base.Steps[j]) != StepNum(rs) {\n\t\t\tif !allowed[StepNum(base.Steps[j])] {\n\t\t\t\treturn msg\n\t\t\t}\n\t\t\tj++\n\t\t}",
+  "new": "\t\tfor j < len(base.Steps) && StepNum(base.Steps[j]) != StepNum(rs) {\n\t\t\tif false && !allowed[StepNum(base.Steps[j])] {\n\t\t\t\treturn msg\n\t\t\t}\n\t\t\tj++\n\t\t}",
+  "why": "the skeleton allows a missing non-when step before a kept one (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\tif w, has := s[\"when\"]; has {",
+  "new": "\t\tif w, has := s[\"when\"]; false && has {",
+  "why": "a plan that still carries when: is accepted (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\t\tif key == \"when\" && branches != nil {",
+  "new": "\t\t\tif false && key == \"when\" && branches != nil {",
+  "why": "when: on an if is accepted by the parser (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\t\tif _, dup := out[key]; dup && (key == \"say\" || key == \"when\") {",
+  "new": "\t\t\tif _, dup := out[key]; dup && key == \"say\" {",
+  "why": "a when: field given twice is accepted by the parser (Go)"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\t\tif reForHead.MatchString(head) && reWhenAt.MatchString(head) {",
+  "new": "\t\tif false && reForHead.MatchString(head) && reWhenAt.MatchString(head) {",
+  "why": "when: on a for is accepted by the parser (Go)"
  }
 ]

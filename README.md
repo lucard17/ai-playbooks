@@ -101,11 +101,14 @@ One line: `when: ROLL_MAIN=yes`, `when: TIER in (main, predprod)` or terms joine
 `NAME` is an upper case value name of the case, written literally; values are not substituted into `when:`, a placeholder `${…}` is refused, and so are `!`, `not` and `or`.
 A literal is a word of letters, digits and `._:/@+-` and is compared exactly with the value.
 A step whose condition is false is removed whole from the plan text that is agreed, posted, rendered and executed; a kept step carries no `when:` line.
-The skipped step's id stays reserved (steps are not renumbered); an `after:` that names a skipped step is satisfied and its reference is dropped, the skipped step's `not-before:`/`not-after:` window does not apply, and a kept step whose `else run` names a skipped recovery is refused, as is a `noreturn` of a skipped step.
-`when:` stands only on `step` and `recovery`, never on `if` or `for` (a step inside a `for` body is kept or skipped for every iteration alike; a `for` whose body is all skipped is dropped).
-A case where every step is skipped is refused (`every step is skipped by the values`); a plain `plan.md` with no values refuses `when:`.
-A `when:` naming a value not in `values.env` is an error naming the value and the line; in a concept with `autorun:` a `when:` name is bounded by the same `autorun values:` as the value, and under an `autorun values:` (or `Bounds:`) line a literal must lie inside the bound of its name.
-The autorun skeleton allows a `when:` step to disappear whole and refuses any other change of a kept step.
+The skipped step's id stays reserved (steps are not renumbered); an `after:` that names a skipped step is replaced by the skipped step's own `after:` list, transitively (so the order through it holds and `noreturn` still applies), and the skipped step's `not-before:`/`not-after:` window does not apply; a kept step whose `else run` names a skipped recovery is refused, as is a `noreturn` of a skipped step.
+`when:` stands only on `step` and `recovery`, never on `if` or `for` (a step inside a `for` body is kept or skipped for every iteration alike; a `for` whose body is all skipped is dropped, and an `if` whose branches are all skipped is dropped with its `after:` passed through the same way).
+A case where every step is skipped is refused (`every step is skipped by the values`); a plain `plan.md` with no values refuses `when:`, and a plan that still carries `when:` is refused by `share` and by the plugin.
+A `when:` naming a value not in `values.env` is an error naming the value and the line; a `when:` field found only after substitution (a placeholder in the step header, or a value in the condition) is refused, never evaluated.
+A recovery used by an optional step needs the same `when:` as that step, or `check` refuses it as never run.
+In a concept with `autorun:` a `when:` name is bounded by the same `autorun values:` as the value, and under an `autorun values:` (or `Bounds:`) line a literal must lie inside the bound of its name.
+The autorun skeleton allows a `when:` step to disappear whole (and an `if` whose branches all disappeared) and refuses any other change of a kept step, expecting the transitive `after:` replacement.
+Values in `values.env` may not hold control characters or line separators (`Cc`/`Zl`/`Zp`).
 
 A plan is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [case](docs/glossary.md#case), read in place and agreed together.
 The agreement of such a plan is two: the concept (with its includes and the files beside it) and the values of the case (`values.env`, the README and the other files of the case folder); a run needs both, an edit of the values withdraws only the second, and an agreement made before the split counts as both.
