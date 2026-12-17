@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -53,9 +54,11 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	if err != nil {
 		return nil, err
 	}
+	owner, _ := p.store.Owner(run.Playbook) // the bots of her role are the ones that count (actors.go)
+	book := p.actorBookOf(owner)
 	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: foldActors}
 	for _, s := range plan.Steps {
-		perfs, why := p.performersOf(asString(s["who"]))
+		perfs, why := p.performersOf(book, asString(s["who"]))
 		if why != nil || len(perfs) == 0 {
 			continue
 		}
@@ -380,7 +383,19 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 	if len(lines) == 0 {
 		return nil
 	}
-	return &Notice{Way: "say", Msg: fmt.Sprintf("Run %s of %s — ready now:\n- %s", run.ID, run.Playbook, strings.Join(lines, "\n- "))}
+	return &Notice{Way: "say", Msg: fmt.Sprintf("Run %s of %s — ready now:\n- %s\n%s", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHint(run))}
+}
+
+var pluginRunID = regexp.MustCompile(`^run-[0-9a-f]{12}$`) // the id `newRunID` makes; the tool reads only this shape as a run of the plugin
+
+// startHint is the command an actor starts a ready step with: a run the plugin made is marked by its id, a run the tool began and the
+// plugin adopted by the name of its playbook (its local id is no id the tool sends to the plugin).
+func startHint(run Run) string {
+	name := run.Playbook // a run the tool began keeps its local id: the tool reads that command by the name of the playbook
+	if pluginRunID.MatchString(run.ID) {
+		name = run.ID
+	}
+	return fmt.Sprintf("To start a step: `aipb playbook start %s <step>`.", name)
 }
 
 func prefixAt(names []string) []string {
@@ -550,7 +565,7 @@ func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 		n = &Notice{Way: "tell", To: e.people[row.Step], Msg: fmt.Sprintf("Step %s of run %s waits for you.", row.Step, run.ID)}
 	default:
 		m := e.actors(asString(s["who"]), " ")
-		n = &Notice{Way: "say", Msg: fmt.Sprintf("%s — run %s still waits for %s to start step %s.", m, run.ID, m, row.Step)}
+		n = &Notice{Way: "say", Msg: fmt.Sprintf("Run %s still waits for %s to start step %s.", run.ID, m, row.Step)}
 	}
 	r.emit(e.stamp(ev, row.Step, strconv.Itoa(row.N), ""))
 	return ClockFiring{Transition: r.transition(), Notice: n}, nil

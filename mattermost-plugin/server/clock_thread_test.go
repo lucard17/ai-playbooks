@@ -68,7 +68,7 @@ func TestClockAFailedLookupOfBotsIsNotBakedIntoAReminder(t *testing.T) {
 	c.shareTwo("", "", "")
 	id := c.running()
 	botsOnly(c)
-	c.srv.botsFail = true
+	c.srv.botListErr = true
 	c.tickAfter(15 * time.Minute) // the first reminder is due
 	if c.threadPosts(id, "still waits for") != 0 {
 		t.Fatalf("a reminder that mentions nobody is not posted: %q", c.lastPost(id))
@@ -79,7 +79,7 @@ func TestClockAFailedLookupOfBotsIsNotBakedIntoAReminder(t *testing.T) {
 			t.Fatalf("the row keeps the name as written, not a lookup that failed: %s", r.Notice)
 		}
 	}
-	c.srv.botsFail = false
+	c.srv.botListErr = false
 	c.tickAfter(time.Minute)
 	if c.threadPosts(id, "still waits for @zed-alice-builder to start step 0100-pre.") != 1 {
 		t.Fatalf("the next tick delivers it with the mention: %q", c.lastPost(id))
@@ -201,7 +201,7 @@ func TestClockTheCallOfAnActorAfterAStandIsSaidWithoutAGuessWhenTheListOfBotsIsN
 	c.at("2026-12-20T05:00:00Z")
 	c.tick() // nobody started it: the window closes, the run stands
 	botsOnly(c)
-	c.srv.botsFail = true
+	c.srv.botListErr = true
 	called := c.threadPosts(id, "ready now")
 	c.pressStand(id, "alice", "yes")
 	got := c.lastPost(id)
@@ -232,7 +232,7 @@ func TestActorsAMarkNeverHoldsAMarkOfItsOwn(t *testing.T) {
 		t.Fatalf("one pair of marks for each performer, however the name is written: %q", got)
 	}
 	p := actorsPlugin(nil)
-	if shown, failed := p.unfoldActors(got); failed || strings.ContainsAny(shown, nameOpen+nameClose) {
+	if shown, failed := p.unfoldActors("", got); failed || strings.ContainsAny(shown, nameOpen+nameClose) {
 		t.Fatalf("%q %v", shown, failed)
 	}
 }

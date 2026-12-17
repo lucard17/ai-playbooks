@@ -44,6 +44,9 @@ What is asked of ai-most:
 | the inbox mode of an actor | `aimost inbox mode <role> <mode>` |
 | the caller's name | `aimost inbox name <session id>` |
 | does this actor exist, can it be woken when closed | `aimost inbox known <role>… --json` — one array, an object per role in argument order: `role`, `inbox`, `in_registry`, `relaunch`, `adapter`, `has_resume_session`, `wakes_closed` (parsing also accepts an object keyed by role or one object per line) |
+| is this login a bot of the chat (to show an actor as `@<login>`) | `aimost who <login>` — asked as the role the tool posts as; only an exact row `@<login> … [bot]` counts, and a chat that did not answer leaves the plain name |
+| the plugin's routes (share, runs, marks, health) | `aimost api <method> /plugins/ai-playbooks/…` |
+| a post with no mention of its own | `aimost post --plain` |
 | is a session alive (optional, not in ai-most yet) | `aimost inbox alive <name>` — exit 0 alive, 1 not |
 
 An actor ai-most does not know (no inbox, not in its registry), or whose name it refuses as a role name (exit 2, "bad role name"), fails the check, whatever a role file or the configuration says; people (`playbook.people`) are not ai-most sessions and are not asked about.
@@ -118,8 +121,8 @@ The agreement of such a plan is two: the concept (with its includes and the file
 It writes no state and needs no chat; the next command is `aipb playbook new --case <dir>`.
 Example: `aipb playbook case work-plans/move/runs/20261215-1000_move-app --concept work-plans/move/plan.md --values-json - HOST=host-b < gathered.json`.
 `aipb playbook set-value <name> NAME=value` changes a value of a case in place, without a merge request, and prints the old and new value and the steps whose text changes; the steps that do not use it keep their marks.
-`playbook.root` (a key under `playbook`) names the folder of plans and cases: a playbook whose files lie under it is registered relative to it and reads them through the setting, so moving the folder is one change of the setting; files outside it stay registered by absolute path, and without the key everything works as before.
-`aipb playbook relocate <name> (--case <dir> | --concept <f> --values <f>) [--dry-run]` re-points one registration to files that are what the agreement holds — the same digest, or a digest that differs only by the repository paths of the files (a `git mv` inside the repository) and by the `# concept:` line of `values.env`, every other byte being the agreed one; then a carry-over record in the journal moves the agreement to the new digest and the marks follow (a shared playbook needs `share` again).
+`playbook.root` (a key under `playbook` of the user's config file only — not of a project file; an absolute path, `~` and `{data}` expand, `{project}` is refused) names the folder of plans and cases: a playbook whose files lie under it is registered relative to it and reads them through the setting, so moving the folder is one change of the setting; files outside it stay registered by absolute path, and without the key everything works as before.
+`aipb playbook relocate <name> (--case <dir> | --concept <f> --values <f>) [--dry-run]` re-points one registration to files that are what the agreement holds — the same digest, or a digest that differs only by the repository paths of the files (a `git mv` inside the repository) and by the `# concept:` line of `values.env`, every other byte being the agreed one; then a carry-over record in the journal moves the agreement to the new digest and the marks follow (a shared playbook's agreement is the server's: nothing is carried, `share` runs again and a person agrees the new version).
 Anything else that differs is refused naming the file, and `--dry-run` shows the verdict.
 Nothing else changes: marks, shared flag and the person's agreement stay.
 Run again with the files' current path under the root, it converts an absolute registration to the relative form.
@@ -154,7 +157,8 @@ The link shows `plan.md` only: the includes, the values and the files beside it 
 
 For a playbook shared to the plugin a run is **asked for**, not made on a laptop: a person on its `Approvers:` line presses Start on its page, or the bot of a role the concept's `autorun:` block lists in `by:` runs `aipb playbook new --case <dir>` (it prints "waiting for go" and makes nothing local).
 A role with no case folder asks with values on the line: `aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] [--json]` — the arguments win over the JSON, a value of a secret name is refused, nothing is written here, and the plugin's refusal is printed as it said it.
-The run is the plugin's and has no local record: its steps are marked by its id — `aipb playbook start <run-id> <step>`, `done <run-id> <step> --proof …` (also `fail`, `take`, `stop`, `decide`) — and `aipb playbook show <run-id>` reads it; the plugin judges every mark and its refusal is printed as it said it.
+The [run](docs/glossary.md#run) is the plugin's and has no local record: its steps are marked by its id — `aipb playbook start <run-id> <step>`, `done <run-id> <step> --proof …` (also `fail`, `take`, `stop`, `decide`) — and `aipb playbook show <run-id>` reads it; the plugin judges every mark and its refusal is printed as it said it.
+The actor is the role it runs under or the login of its bot.
 The plugin checks who asks, the bounds of the block and its `limit:`, makes the run, and its own bot orders a card of ai-most's edge in the run's thread, addressed to the approvers who are also on the server's `Confirmers`.
 The first ✅ of one of them starts the run and mentions its first actor; a ❌ that came first declines it; a card for a version that is no longer the one in force is closed as stale.
 A plan may say `Go: none` (no card) and `Lock: <name>` (one run at a time per lock: the others queue in the order of their presses, `Go: none` too, and start when the lock is free and their agreement is still current).

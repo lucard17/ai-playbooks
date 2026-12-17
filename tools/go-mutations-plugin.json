@@ -1730,8 +1730,8 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "if vi.block == nil || !has(vi.block.By, u.Username) || !p.mayPublish(uid, owner) {",
-  "new": "if vi.block == nil || !p.mayPublish(uid, owner) {",
+  "old": "vi.block == nil || !p.authorityBookOf(owner).names(vi.block.By, uid) {",
+  "new": "vi.block == nil {",
   "why": "a bot of a role that is not listed asks"
  },
  {
@@ -2119,8 +2119,8 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "|| !p.mayPublish(uid, owner) {\n\t\treturn \"\", \"\", refuse(http.StatusForbidden, \"%s is a bot",
-  "new": "{\n\t\treturn \"\", \"\", refuse(http.StatusForbidden, \"%s is a bot",
+  "old": "\tif !p.mayPublish(uid, owner) {\n\t\treturn \"\", \"\", refuse(http.StatusForbidden, \"%s is a bot whose owner",
+  "new": "\tif false {\n\t\treturn \"\", \"\", refuse(http.StatusForbidden, \"%s is a bot whose owner",
   "why": "a listed role's bot of another person asks"
  },
  {
@@ -3884,8 +3884,8 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\tif account != nil {\n\t\treturn \"@\" + name\n\t}\n\treturn harmless(name) + noBotNote",
-  "new": "\tif account != nil {\n\t\treturn name\n\t}\n\treturn harmless(name) + noBotNote",
+  "old": "\tif account != nil && !at {\n\t\treturn \"@\" + name\n\t}\n\treturn harmless(name) + noBotNote",
+  "new": "\tif account != nil && !at {\n\t\treturn name\n\t}\n\treturn harmless(name) + noBotNote",
   "why": "a person who is the actor is not mentioned by her account"
  },
  {
@@ -3896,7 +3896,7 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\t\treturn \"@\" + found[0]",
+  "old": "\t\treturn \"@\" + role.Username",
   "new": "\t\treturn \"@\" + name",
   "why": "the bot of a role is not named, the role is"
  },
@@ -3926,8 +3926,8 @@
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "\t\tactors = p.shownActors(who, \" \")",
-  "new": "\t\tactors = mentions(performerNames(who))",
+  "old": "\t\tactors = p.shownActorsOf(owner, who, \" \")",
+  "new": "\t\tactors = mentions(performerNames(who)) + owner[:0]",
   "why": "a ping mentions the names as written"
  },
  {
@@ -3995,6 +3995,48 @@
   "old": "e.actors(f.Holder[row.Step].By, \" \"), run.ID, row.Step)",
   "new": "\"@\"+f.Holder[row.Step].By, run.ID, row.Step)",
   "why": "a holder is mentioned by the name of its session, not the login of its bot"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "case appErr == nil && u != nil && u.Username == name && u.DeleteAt == 0:",
+  "new": "case appErr == nil && u != nil && strings.EqualFold(u.Username, name) && u.DeleteAt == 0:",
+  "why": "an account of another case is the account of the name: display and authority read it alike"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "case appErr == nil && u != nil && u.Username == name && u.DeleteAt == 0:",
+  "new": "case appErr == nil && u != nil && u.Username == name:",
+  "why": "a deactivated account is the account of a name"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tif len(found) == 1 {\n\t\trole = found[0]\n\t}",
+  "new": "\tif len(found) > 0 {\n\t\trole = found[0]\n\t}",
+  "why": "with two bots of the role the first is the actor, in the display and in the authority"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "ok && pre != \"\" && !strings.Contains(pre, \"-\") && (scope",
+  "new": "ok && pre != \"\" && (scope",
+  "why": "the bot of the role alice-builder is the actor of builder"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tname, _ = strings.CutPrefix(name, \"@\")",
+  "new": "\t_, _ = strings.CutPrefix(name, \"@\")",
+  "why": "@login of a bot is not its login (aipb reads it so)"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tcase role != nil:\n\t\t\tout = append(out, performer{name: n, id: role.UserId, owner: role.OwnerId, bot: role.OwnerId != \"\"})",
+  "new": "\t\tcase role != nil && false:\n\t\t\tout = append(out, performer{name: n, id: role.UserId, owner: role.OwnerId, bot: role.OwnerId != \"\"})",
+  "why": "the bot of a role cannot mark the step of its role"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "Msg: fmt.Sprintf(\"Run %s still waits for %s to start step %s.\", run.ID, m, row.Step)}",
+  "new": "Msg: fmt.Sprintf(\"%s — run %s still waits for %s to start step %s.\", m, run.ID, m, row.Step)}",
+  "why": "the actors are named twice in a notice"
  },
  {
   "file": "mattermost-plugin/server/plan_when.go",
@@ -4191,7 +4233,7 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\t\tif account != nil {\n\t\t\treturn \"@\" + name\n\t\t}\n\t\treturn harmless(name)",
+  "old": "\t\tif account != nil && !at {\n\t\t\treturn \"@\" + name\n\t\t}\n\t\treturn harmless(name)",
   "new": "\t\tif account != nil {\n\t\t\treturn name\n\t\t}\n\t\treturn harmless(name)",
   "why": "a person is not mentioned when the list of bots is not there"
  },
@@ -4242,5 +4284,137 @@
   "old": "\t}\n\treturn min(readyWait, maxNudgeGap)\n}",
   "new": "\t}\n\treturn readyWait\n}",
   "why": "a gap that doubled past half an hour is not cut"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\"To start a step: `aipb playbook start %s <step>`.\"",
+  "new": "\"To start a step: `aipb playbook start %s <stp>`.\"",
+  "why": "the ready post does not give the command that starts a step by the run id"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": " + \"\\n\" + startHint(run)",
+  "new": "",
+  "why": "the post that starts a run does not give the command to start a step"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\tif p.i < len(p.L) { //",
+  "new": "\tif false && p.i < len(p.L) { //",
+  "why": "a line less indented than the first statement is dropped without an error"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "(scope == \"\" || x.OwnerId == scope)",
+  "new": "true",
+  "why": "a bot of the role that another owner holds counts as the bot of the role (it takes the step, or blocks the owner's)"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\t\tif scope == \"\" || o == scope {\n\t\t\t\treturn exact, nil, busy\n\t\t\t}\n\t\t\texact = nil // the bot of another owner is no performer of this owner's name",
+  "new": "\t\t\treturn exact, nil, busy",
+  "why": "an exact bot of another owner is the performer of the role"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "if exact != nil && scope != \"\" && exact.Id != scope && len(found) > 0 {",
+  "new": "if false {",
+  "why": "a person other than the owner, named like the role of the owner's bot, takes the step"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "exact.Id != scope && len(found) > 0",
+  "new": "len(found) > 0",
+  "why": "the owner herself, named like her role, loses her step to her own bot"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tname, _ = strings.CutPrefix(name, \"@\")\n\tif r, ok := b.found[name]",
+  "new": "\tif r, ok := b.found[name]",
+  "why": "the authority does not strip the at-sign the display strips"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\tif busy {\n\t\t\tb.p.logf(\"the account %q could not be looked up: the name stays unresolved\", n)\n\t\t\tcontinue\n\t\t}",
+  "new": "\t\t_ = busy",
+  "why": "a failed lookup of an account is swallowed in a by: match"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "if bot, _ := b.p.botUserID(); b.owner != \"\" && b.owner != bot {",
+  "new": "if bot, _ := b.p.botUserID(); b.owner != \"\" || bot == \"\" {",
+  "why": "a playbook read from git, owned by the plugin's bot, has no bot of any role"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "if len(found) == 1 {",
+  "new": "if len(found) >= 1 {",
+  "why": "several bots of the owner's role: the first is the performer"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tif r, ok := b.found[name]; ok {\n\t\treturn r.exact, r.role, r.busy\n\t}\n",
+  "new": "",
+  "why": "the lookups of one book are not kept: the bots are listed again for every name"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tb.listed = true\n",
+  "new": "",
+  "why": "the bot list is read again at every call"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "p.authorityBookOf(owner).names(vi.block.By, uid)",
+  "new": "p.actorBook().names(vi.block.By, uid)",
+  "why": "the by: of an autorun matches the bot of the role of any owner"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "p.performersOf(p.authorityBookOf(owner), who)",
+  "new": "p.performersOf(p.actorBook(), who)",
+  "why": "the performer of a step is a bot of the role of any owner"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\towner, _ := p.store.Owner(run.Playbook) // the bots of her role are the ones that count (actors.go)\n\tbook := p.actorBookOf(owner)",
+  "new": "\tbook := p.actorBook()",
+  "why": "the people of a step are read among all bots"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tif pluginRunID.MatchString(run.ID) {",
+  "new": "\tif true {",
+  "why": "the start hint of an adopted run names the local id"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tif pluginRunID.MatchString(run.ID) {",
+  "new": "\tif false {",
+  "why": "the start hint of a run of the plugin names the playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "p.shownActorsOf(owner, who, \" \")",
+  "new": "p.shownActorsOf(owner[:0], who, \" \")",
+  "why": "the ping names the bot of a role of another owner"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tbook := p.actorBookOf(owner)",
+  "new": "\tbook := p.actorBookOf(owner[:0])",
+  "why": "the announcement names the bot of a role of another owner"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\tif account != nil && !at {\n\t\t\treturn \"@\" + name\n\t\t}\n\t\treturn harmless(name)",
+  "new": "\t\treturn harmless(name)",
+  "why": "a person of the name is shown as a stranger when the list is not there"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tif b.strict && scope == \"\" {",
+  "new": "\tif false && b.strict && scope == \"\" {",
+  "why": "a bot of anyone named like a role marks the step of a git playbook"
  }
 ]

@@ -309,7 +309,8 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 	// the ping is sent first and written after: a send that failed uses up no limit (design.md, Decision 28)
 	actors := ""
 	if strings.TrimSpace(who) != "" {
-		actors = p.shownActors(who, " ")
+		owner, _ := p.store.Owner(run.Playbook)
+		actors = p.shownActorsOf(owner, who, " ")
 	}
 	err = p.post(run, secretHider(run.Values)(pingMessage(actors, u.Username, step, what, id)), 0)
 	if err != nil {

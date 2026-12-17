@@ -13,7 +13,7 @@
  },
  {
   "file": "src/aipb/plan_relocate.py",
-  "old": "                      and _line_free(text) == _line_free(_new_text(new, k) or \"\\0\"))",
+  "old": "                      and _line_free(text) == _line_free(now))",
   "new": "                      )",
   "why": "any edit of values.env is taken for a moved concept line"
  },
@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan_relocate.py",
-  "old": "    if was is None or was == now:",
-  "new": "    if True:",
+  "old": "        if was == plan_source.build(new, name)[0]:",
+  "new": "        if True:",
   "why": "a draft is re-pointed to a different plan text"
  },
  {
@@ -91,8 +91,8 @@
  },
  {
   "file": "src/aipb/plan_relocate.py",
-  "old": "    with plan_store.locked(name):\n        plan_source.write_source(",
-  "new": "    plan_store.append(name, {\"ev\": \"relocate\"})\n    with plan_store.locked(name):\n        plan_source.write_source(",
+  "old": "    with plan_store.locked(name):\n        texts =",
+  "new": "    plan_store.append(name, {\"ev\": \"relocate\"})\n    with plan_store.locked(name):\n        texts =",
   "why": "the journal gets a line"
  },
  {
@@ -127,8 +127,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "    if not root:\n        raise RootUnset",
-  "new": "    if False:\n        raise RootUnset",
+  "old": "    if not root:\n        from . import config\n        raise RootUnset",
+  "new": "    if False:\n        from . import config\n        raise RootUnset",
   "why": "a relative reference with no root is joined to nothing instead of refused"
  },
  {
@@ -163,8 +163,62 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "    raw = (cfg.get(\"playbook\") or {}).get(\"root\") if isinstance(cfg, dict) else \"\"",
+  "old": "    raw = config.user_playbook().get(\"root\")",
   "new": "    raw = \"\"",
   "why": "the setting is not read"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                      and now is not None and plan_format_sha(now) + (\"\\tx\" if e[\"exec\"] else \"\") == sha\n",
+  "new": "                      and now is not None\n",
+  "why": "the text compared is not the text hashed: a swap between the two reads carries the agreement to other bytes"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    raw = config.user_playbook().get(\"root\")",
+  "new": "    raw = config.load().get(\"playbook\", {}).get(\"root\")",
+  "why": "a project file sets the root: the timer pass, with no project, cannot read the registrations"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": " or \"{project}\" in raw:",
+  "new": ":",
+  "why": "{project} is accepted in the root: one registration names two places"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return os.path.normpath(path) if os.path.isabs(path) else \"\"",
+  "new": "    return os.path.normpath(os.path.abspath(path))",
+  "why": "a relative root is read against the folder the command runs in"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "    if shared and carries:",
+  "new": "    if False:",
+  "why": "a shared playbook gets a carry-over record that nothing reads, and the output claims the agreement stands"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        if was is None:  # the old place is gone",
+  "new": "        if False:  # the old place is gone",
+  "why": "a draft whose old files are gone is taken for one with the same text"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "[ \\t]*(?:\\r(?=\\n))?$\", re.M)",
+  "new": "\\s*$\", re.M)",
+  "why": "blank lines after the concept line are taken for the concept line"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "        unreachable = set(info) == {\"note\"}  # the answer of an overlay that could not ask",
+  "new": "        unreachable = False",
+  "why": "a shared playbook whose server cannot be asked is re-pointed as a draft"
+ },
+ {
+  "file": "src/aipb/plan_relocate.py",
+  "old": "                         and moved[k].get(\"sha\") != plan_format_sha(t))",
+  "new": "                         and False)",
+  "why": "the kept copy of the agreed text may be a file that changed after the digest was taken"
  }
 ]

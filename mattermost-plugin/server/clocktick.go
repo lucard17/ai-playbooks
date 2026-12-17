@@ -124,7 +124,8 @@ func (p *Plugin) deliverRow(row Clock, retry bool) {
 // the decision left as marks become the shown names here, outside the lock of the run; when the list of bots is not there a row's notice is
 // not said (the next tick tries again) rather than said without the mention it is for.
 func (p *Plugin) deliver(run Run, n Notice, key int64, retry bool) error {
-	msg, failed := p.unfoldActors(n.Msg)
+	owner, _ := p.store.Owner(run.Playbook)
+	msg, failed := p.unfoldActors(owner, n.Msg)
 	if failed && key != 0 {
 		return errors.New("the bots of the server could not be listed, so the names of the actors are not known")
 	}

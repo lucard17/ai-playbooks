@@ -67,6 +67,7 @@ class Known(PlanWorld):
         rc, _, err = self.check()
         self.assertEqual(rc, 1)
         self.assertIn("unknown actor 'builder'", err)
+        self.assertIn("playbook.people", err)
 
     def test_an_inbox_alone_or_the_registry_alone_is_enough_to_exist(self):
         known = self.all_wake()
@@ -397,31 +398,32 @@ class LoginExists(Isolated):
             return f.read().splitlines()
 
     def test_a_bot_line_of_the_login_is_a_bot(self):
-        self.says(0, "@alice-builder  Alice Builder  [bot]\n")
+        self.says(0, "chat (c1):\n  @alice-builder  Alice Builder  [bot]\n")
         self.assertIs(bridge.login_exists({}, "alice-builder"), True)
         self.assertEqual(self.asked(), ["who alice-builder"])
 
     def test_a_person_line_is_not_a_bot(self):
-        self.says(0, "@alice-builder  Alice Builder\n")
+        self.says(0, "chat (c1):\n  @alice-builder  Alice Builder\n")
         self.assertIs(bridge.login_exists({}, "alice-builder"), False)
 
     def test_an_unknown_login_with_no_line_is_not_a_bot(self):
+        self.says(0, "chat (c1):\n  —\n")
         self.assertIs(bridge.login_exists({}, "nobody"), False)
 
     def test_a_line_that_only_starts_with_the_login_is_not_it(self):
-        self.says(0, "@alice-builder-2  Other  [bot]\n@x-alice-builder  Else  [bot]\n")
+        self.says(0, "chat (c1):\n  @alice-builder-2  Other  [bot]\n  @x-alice-builder  Else  [bot]\n")
         self.assertIs(bridge.login_exists({}, "alice-builder"), False)
 
     def test_a_mention_inside_another_line_is_not_the_line_of_the_bot(self):
-        self.says(0, "@zed  talks to @alice-builder  [bot]\n")
+        self.says(0, "chat (c1):\n  @zed  talks to  @alice-builder  [bot]\n")
         self.assertIs(bridge.login_exists({}, "alice-builder"), False)
 
     def test_the_line_may_be_among_others_and_indented(self):
-        self.says(0, "@zed  Zed\n   @alice-builder  Alice Builder  [bot]\n")
+        self.says(0, "chat (c1):\n  @zed  Zed\n  @alice-builder  Alice Builder  [bot]\n")
         self.assertIs(bridge.login_exists({}, "alice-builder"), True)
 
     def test_a_failed_lookup_is_unknown_not_no(self):
-        self.says(1, "@alice-builder  A  [bot]\n")
+        self.says(1, "chat (c1):\n  @alice-builder  A  [bot]\n")
         self.assertIsNone(bridge.login_exists({}, "alice-builder"))
 
     def test_no_aimost_is_unknown(self):
@@ -434,7 +436,7 @@ class LoginExists(Isolated):
         self.assertIsNone(bridge.login_exists({}, "alice-builder"))
 
     def test_playbook_bridge_false_asks_nothing(self):
-        self.says(0, "@alice-builder  A  [bot]\n")
+        self.says(0, "chat (c1):\n  @alice-builder  A  [bot]\n")
         self.assertIsNone(bridge.login_exists({"playbook": {"bridge": False}}, "alice-builder"))
         self.assertEqual(self.asked(), [])
 
@@ -444,21 +446,21 @@ class LoginExists(Isolated):
         self.assertEqual(self.asked(), [])
 
     def test_the_answer_is_kept_for_the_process_unknown_too(self):
-        self.says(0, "@alice-builder  A  [bot]\n")
+        self.says(0, "chat (c1):\n  @alice-builder  A  [bot]\n")
         self.assertIs(bridge.login_exists({}, "alice-builder"), True)
         self.says(0, "")
         self.assertIs(bridge.login_exists({}, "alice-builder"), True)
         self.says(1, "")
         self.assertIsNone(bridge.login_exists({}, "other"))
-        self.says(0, "@other  O  [bot]\n")
+        self.says(0, "chat (c1):\n  @other  O  [bot]\n")
         self.assertIsNone(bridge.login_exists({}, "other"))
         self.assertEqual(self.asked(), ["who alice-builder", "who other"])
 
     def test_resetting_the_notes_forgets_the_answers(self):
-        self.says(0, "@alice-builder  A  [bot]\n")
+        self.says(0, "chat (c1):\n  @alice-builder  A  [bot]\n")
         self.assertIs(bridge.login_exists({}, "alice-builder"), True)
         bridge.reset_notes()
-        self.says(0, "")
+        self.says(0, "chat (c1):\n  —\n")
         self.assertIs(bridge.login_exists({}, "alice-builder"), False)
 
 

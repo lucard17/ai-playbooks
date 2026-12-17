@@ -9,6 +9,7 @@ from unittest import mock
 
 from helpers import Isolated  # noqa: F401
 
+from aipb import config
 from aipb import plan as cli
 from aipb import plan_source
 from aipb import plan_store as ps
@@ -88,6 +89,19 @@ class Pair(World):
         self.assertEqual(st["status"], "agreed")
         self.assertFalse(os.path.exists(os.path.join(ps.path(NAME), "source.json.tmp")))
 
+    def test_a_value_changed_between_the_two_reads_is_not_carried(self):
+        # the file is hashed once and read as text once: a swap between the two must not carry the agreement to the hashed bytes
+        self.write(self.nvalues, VALUES.replace("host-b", "host-c").replace("plans/move.md", "playbooks/move.md"))
+        os.makedirs(os.path.join(self.b, "playbooks"))
+        shutil.move(self.nconcept, os.path.join(self.b, "playbooks", "move.md"))
+        self.nconcept = os.path.join(self.b, "playbooks", "move.md")
+        agreed = VALUES.replace("plans/move.md", "playbooks/move.md")
+        before = self.raw("journal.jsonl")
+        with mock.patch("aipb.plan_relocate._new_text", return_value=agreed):
+            rc, out, err = self.move()
+        self.assertEqual(rc, 1, out + err)
+        self.assertEqual(self.raw("journal.jsonl"), before)
+
     def test_dry_run_writes_nothing(self):
         before = self.raw("source.json")
         rc, out, err = self.move("--dry-run")
@@ -117,6 +131,31 @@ class Pair(World):
     def approvals(self):
         return [r for r in ps.journal(NAME) if r.get("ev") == "approve"]
 
+    def test_the_kept_copy_of_the_agreed_text_is_the_text_that_was_hashed(self):
+        # a third read after the verdict (the copy kept beside the journal) must not store a text that is not the carried digest
+        self.moved_tree()
+        before = self.raw("journal.jsonl")
+        changed = {k: (t + "\nHOST=host-z\n" if k == "values" else t) for k, t in plan_source.texts(
+            plan_source.with_includes({"concept": self.nconcept, "values": self.nvalues})).items()}
+        with mock.patch("aipb.plan_relocate.plan_source.texts", return_value=changed):
+            rc, out, err = self.move()
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("changed while", err)
+        self.assertEqual(self.raw("journal.jsonl"), before)
+        self.assertEqual(self.source(), {"concept": self.concept, "values": self.values})
+
+    def test_a_shared_playbook_is_not_re_pointed_while_the_server_cannot_be_asked(self):
+        self.moved_tree()
+        from aipb import plan_share
+        before = self.raw("journal.jsonl")
+        with mock.patch.object(plan_share, "is_shared", lambda n: True), \
+                mock.patch.object(plan_share, "overlay", lambda cfg, n, recs: ([r for r in recs if r.get("ev") != "approve"], {"note": "no answer"})):
+            rc, out, err = self.move()
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("server", err)
+        self.assertEqual(self.source(), {"concept": self.concept, "values": self.values})
+        self.assertEqual(self.raw("journal.jsonl"), before)
+
     def test_a_move_inside_the_repository_carries_the_agreement(self):
         text, plan, sha, st = cli.load(NAME)
         ps.append(NAME, {"ev": "start", "step": 1, "sha": sha, "sfp": ps.step_fp(plan["steps"][0]), "by": "builder"})
@@ -138,6 +177,31 @@ class Pair(World):
         self.assertTrue(new["carried"]["concept_line"])
         self.assertIn("by", new["carried"])
         self.assertIn("carry-over", out)
+
+    def test_a_shared_playbook_carries_nothing_and_says_the_server_holds_the_agreement(self):
+        self.moved_tree()
+        journal = self.raw("journal.jsonl")
+        from aipb import plan_share
+        # the server holds an agreement at the old digest (its answer stands in for the local record)
+        with mock.patch.object(plan_share, "is_shared", lambda n: True), \
+                mock.patch.object(plan_share, "overlay", lambda cfg, n, recs: (recs, {})):
+            rc, out, err = self.move()
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source(), {"concept": self.nconcept, "values": self.nvalues})
+        self.assertEqual(self.raw("journal.jsonl"), journal)  # no carry-over line that nothing would read
+        self.assertNotIn("carry-over", out)
+        self.assertNotIn("agreement carried", out)
+        self.assertIn("nothing was carried", out)
+        self.assertIn("a person must agree the new version again", out)
+        self.assertIn("aipb playbook share %s" % NAME, out)
+
+    def test_a_draft_whose_old_files_are_gone_is_re_pointed_and_told_it_was_not_compared(self):
+        pb("new", "draft-b", "--concept", self.concept, "--values", self.values)
+        shutil.rmtree(self.a)
+        rc, out, err = pb("relocate", "draft-b", "--concept", self.nconcept, "--values", self.nvalues)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("could not be compared", out)
+        self.assertIn("nothing was agreed", out)
 
     def test_a_move_changes_nothing_when_the_dry_run_says_so(self):
         self.moved_tree()
@@ -168,6 +232,12 @@ class Pair(World):
 
     def test_a_moved_values_file_with_another_edit_next_to_the_concept_line_is_refused(self):
         self.moved_tree(values=VALUES.replace("APP=shop", "APP=shop\n# note: edited"))
+        rc, out, err = self.move()
+        self.assertEqual(rc, 1)
+        self.assertIn("values changed", err)
+
+    def test_a_blank_line_after_the_concept_line_is_not_the_concept_line(self):
+        self.moved_tree(values=VALUES.replace("# concept: plans/move.md\n", "# concept: plans/move.md\n\n\n"))
         rc, out, err = self.move()
         self.assertEqual(rc, 1)
         self.assertIn("values changed", err)
@@ -330,6 +400,37 @@ class Root(World):
         self.assertTrue(cli.load(NAME)[3]["current"])
         rc, out, err = pb("relocate", NAME, "--case", self.case(self.a))
         self.assertEqual((rc, "nothing to change" in out), (0, True))
+
+    def test_the_root_of_a_project_file_is_not_a_root(self):
+        self.root("")
+        self.config({"playbook": {"root": self.ra}})  # the project file: registrations are per user, the timer has no project
+        self.assertEqual(plan_source.root_setting(), "")
+        self.assertEqual(plan_source.root_setting(config.load(self.tmp)), "")
+
+    def test_a_project_relative_or_unexpandable_root_is_not_a_root(self):
+        for bad in ("{project}/work-plans", "work", "plans/x", "{project}", "/srv/{project}/plans"):
+            self.root(bad)
+            self.assertEqual(plan_source.root_setting(), "", bad)
+
+    def test_the_refusal_says_where_the_root_is_set_and_what_it_must_be(self):
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.root("{project}/x")
+        rc, out, err = pb("check", NAME)
+        self.assertEqual(rc, 1)
+        self.assertIn("absolute", err)
+        self.assertIn("{project}", err)
+        self.assertIn(os.path.join(self.tmp, "config", "config.json"), err)
+
+    def test_the_timer_pass_reads_the_registration_wherever_it_runs(self):
+        from aipb import plan_handover
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        elsewhere = os.path.join(self.tmp, "no-project")
+        os.makedirs(elsewhere)
+        cfg = config.load(elsewhere)  # the watch unit has no project: its root is not the project of the session that registered
+        self.assertEqual(plan_source.source_problem(ps.path(NAME)), "")
+        self.assertEqual(plan_source.root_setting(cfg), self.ra)
+        plan_handover.watch(cfg)
+        self.assertEqual(cli.load(NAME)[3]["status"], "draft")
 
     def test_a_dot_dot_path_is_not_under_the_root(self):
         self.assertIsNone(plan_source._under(os.path.join(self.ra, "..", "x"), self.ra))

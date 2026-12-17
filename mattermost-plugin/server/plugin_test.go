@@ -38,8 +38,10 @@ type fakeServer struct {
 	deactivated map[string]bool                                               // logins of accounts the server has deactivated
 	fuzzy       bool                                                          // GetUserByUsername answers for a name that differs only in case
 	bots        []string                                                      // the logins of the bot accounts (GetBots)
+	botListErr  bool                                                          // GetBots fails (a server that cannot list its bots)
+	lookups     map[string]int                                                // how many times an account was asked for by its login
+	botLists    int                                                           // how many pages of the bot list the server was asked for
 	botErr      error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
-	botsFail    bool                                                          // GetBots answers with a server error (the list of bots is not there)
 	errAfter    func(p *model.Post) bool                                      // a post this says true of is made, and the server still answers with an error (the answer was lost)
 }
 
@@ -53,6 +55,10 @@ func (f fakeAPI) LoadPluginConfiguration(dest any) error {
 }
 
 func (f fakeAPI) GetUserByUsername(name string) (*model.User, *model.AppError) {
+	if f.srv.lookups == nil {
+		f.srv.lookups = map[string]int{}
+	}
+	f.srv.lookups[name]++
 	if f.srv.failing[name] {
 		return nil, model.NewAppError("GetUserByUsername", "app.user.busy", nil, "", http.StatusInternalServerError)
 	}
@@ -98,15 +104,22 @@ func (f fakeAPI) GetBot(id string, _ bool) (*model.Bot, *model.AppError) {
 }
 
 func (f fakeAPI) GetBots(o *model.BotGetOptions) ([]*model.Bot, *model.AppError) {
-	if f.srv.botsFail {
+	f.srv.botLists++
+	if f.srv.botListErr {
 		return nil, model.NewAppError("GetBots", "app.bot.busy", nil, "", http.StatusInternalServerError)
 	}
 	var all []*model.Bot
+	owned := func(l string) string { // the owner the server holds for the bot (botOwners); alice when a test says nothing
+		if o, ok := botOwners["id-"+l]; ok {
+			return o
+		}
+		return "alice"
+	}
 	for _, l := range f.srv.bots {
-		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: "alice"})
+		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: owned(l)})
 	}
 	for _, l := range f.srv.deadBots {
-		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: "alice", DeleteAt: 1})
+		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: owned(l), DeleteAt: 1})
 	}
 	from := o.Page * o.PerPage
 	if from >= len(all) {

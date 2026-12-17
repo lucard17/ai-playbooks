@@ -131,3 +131,10 @@ Make a repository with `ops/rollout/backend/plan.md` (a plan with `Approvers:` n
 6. Delete the playbook's folder in a merge: expect "gone from the repository" on the page and in the list, a refused Start, and a run under way still marked.
 7. `aipb playbook share backend` on a machine: expect it to be refused with "this playbook comes from git".
 8. Ask the platform for the webhook's recent deliveries and check that no delivery body or header the plugin answered carries the token or the secret.
+
+## Slice 6 — what the hardening changed (only a live server and a live ai-most show these)
+
+1. (D33) Share a concept with `when:` lines and run two cases with different values: expect each run to show only the steps whose condition held and a skipped step gone whole; share a plan text that still carries a `when:` line (not expanded from a concept and values): expect the plugin to refuse it.
+2. (D34, D39) Make a bot of a role and a person with the same name as another role's step: in the ready post, the ping and a clock post expect the actor as `@<bot login>`, a name that is neither as plain text with "(no bot)", and no stray mention. With both `<owner>-deployer` and `deployer` bots, expect `@deployer` here and in `aipb playbook show`.
+3. (D36, D39) The rehearsal of the incident: a role asks for a run (`aipb playbook run <playbook>` or `new --case`), a person presses go; the actor of step 2, another session, reads the "ready now" post, which carries `aipb playbook start <run-id> <step>`, and runs exactly that: expect the mark taken, no "not agreed". Then run `done <run-id> <step> --proof …` as the role whose bot is `<owner>-<role>` while the step names the role: expect it taken; as another role: expect "belongs to X; you are R (bot L): not the actor".
+4. (D36) Let the run stand (a window passed) and mark a step by the id: expect the run back to running.

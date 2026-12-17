@@ -1,0 +1,218 @@
+[
+ {
+  "name": "a role is the bot of the owner",
+  "owner": "alice",
+  "roles": [
+   "devops"
+  ],
+  "bots": [
+   "alice-devops"
+  ],
+  "persons": [],
+  "who": "devops",
+  "sep": ", ",
+  "shown": "@alice-devops"
+ },
+ {
+  "name": "an exact login is a bot",
+  "owner": "alice",
+  "roles": [
+   "devops"
+  ],
+  "bots": [
+   "alice-devops"
+  ],
+  "persons": [],
+  "who": "alice-devops",
+  "sep": ", ",
+  "shown": "@alice-devops"
+ },
+ {
+  "name": "an exact login with an at-sign is a bot",
+  "owner": "alice",
+  "roles": [
+   "devops"
+  ],
+  "bots": [
+   "alice-devops"
+  ],
+  "persons": [],
+  "who": "@alice-devops",
+  "sep": ", ",
+  "shown": "@alice-devops"
+ },
+ {
+  "name": "a name no one has",
+  "owner": "alice",
+  "roles": [],
+  "bots": [],
+  "persons": [],
+  "who": "tool-x",
+  "sep": ", ",
+  "shown": "tool-x (no bot)"
+ },
+ {
+  "name": "a person is mentioned by her account",
+  "owner": "alice",
+  "roles": [],
+  "bots": [],
+  "persons": [
+   "carol"
+  ],
+  "who": "carol",
+  "sep": ", ",
+  "shown": "@carol",
+  "shown_aipb": "carol"
+ },
+ {
+  "name": "the bare role wins over the owner's login when both bots exist",
+  "owner": "alice",
+  "roles": [
+   "deployer"
+  ],
+  "bots": [
+   "alice-deployer",
+   "deployer"
+  ],
+  "persons": [],
+  "who": "deployer",
+  "sep": ", ",
+  "shown": "@deployer"
+ },
+ {
+  "name": "a bot with no prefix is found by the bare role",
+  "owner": "alice",
+  "roles": [
+   "deployer"
+  ],
+  "bots": [
+   "deployer"
+  ],
+  "persons": [],
+  "who": "deployer",
+  "sep": ", ",
+  "shown": "@deployer"
+ },
+ {
+  "name": "a role the chat does not know",
+  "owner": "alice",
+  "roles": [
+   "devops"
+  ],
+  "bots": [],
+  "persons": [],
+  "who": "devops",
+  "sep": ", ",
+  "shown": "devops (no bot)"
+ },
+ {
+  "name": "a dash in the prefix is not a prefix",
+  "owner": "alice",
+  "roles": [
+   "bob-builder"
+  ],
+  "bots": [
+   "alice-bob-builder"
+  ],
+  "persons": [],
+  "who": "builder",
+  "sep": ", ",
+  "shown": "builder (no bot)"
+ },
+ {
+  "name": "the match is case-sensitive",
+  "owner": "alice",
+  "roles": [
+   "builder"
+  ],
+  "bots": [
+   "alice-builder"
+  ],
+  "persons": [],
+  "who": "Builder",
+  "sep": ", ",
+  "shown": "Builder (no bot)"
+ },
+ {
+  "name": "a hostile name mentions no one",
+  "owner": "alice",
+  "roles": [],
+  "bots": [],
+  "persons": [
+   "mallory"
+  ],
+  "who": "x @mallory",
+  "sep": ", ",
+  "shown": "x @\u200bmallory (no bot)"
+ },
+ {
+  "name": "an at-sign alone is no mention of a person",
+  "owner": "alice",
+  "roles": [],
+  "bots": [],
+  "persons": [
+   "mallory"
+  ],
+  "who": "@mallory",
+  "sep": ", ",
+  "shown": "@\u200bmallory (no bot)"
+ },
+ {
+  "name": "several names are joined by the separator",
+  "owner": "alice",
+  "roles": [
+   "builder",
+   "devops"
+  ],
+  "bots": [
+   "alice-builder",
+   "alice-devops"
+  ],
+  "persons": [],
+  "who": "builder, devops, tool-x",
+  "sep": ", ",
+  "shown": "@alice-builder, @alice-devops, tool-x (no bot)"
+ },
+ {
+  "name": "names are stripped once",
+  "owner": "alice",
+  "roles": [
+   "devops"
+  ],
+  "bots": [
+   "alice-devops"
+  ],
+  "persons": [],
+  "who": "  devops ",
+  "sep": ", ",
+  "shown": "@alice-devops"
+ },
+ {
+  "name": "two at-signs are no login",
+  "owner": "alice",
+  "roles": [
+   "devops"
+  ],
+  "bots": [
+   "alice-devops"
+  ],
+  "persons": [],
+  "who": "@@alice-devops",
+  "sep": ", ",
+  "shown": "@\u200b@\u200balice-devops (no bot)"
+ },
+ {
+  "name": "an at-sign before a role is stripped once, as for a login",
+  "owner": "alice",
+  "roles": [
+   "devops"
+  ],
+  "bots": [
+   "alice-devops"
+  ],
+  "persons": [],
+  "who": "@devops",
+  "sep": ", ",
+  "shown": "@alice-devops"
+ }
+]
