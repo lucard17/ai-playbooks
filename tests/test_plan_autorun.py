@@ -599,12 +599,15 @@ class Runs(Autorun):
         self.assertEqual(len(self.notices()), 1, "the period's notice is still due, and now it is sent")
         self.assertEqual(len([r for r in plan_autorun.journal(self.concept) if r.get("ev") == "draft-notice"]), 1)
 
-    def test_nothing_to_say_to_is_logged_once_and_without_the_text(self):
-        for _ in range(3):
-            self.assertEqual(plan_handover.to_person(self.cfg, "SECRET-TEXT of a notice", {}, "", label="p|stop"), "")
-        log = self.log()
-        self.assertEqual(log.count("nowhere to say"), 1, log)
-        self.assertNotIn("SECRET-TEXT", log)
+    def test_a_thread_that_could_not_be_opened_is_no_notice_and_the_next_draft_tries_again(self):
+        self.aimost_conf["post_rc"] = 1  # the bridge is there and refuses the post
+        self._save_aimost()
+        self.drafted(self.case(self.BAD, label="r1"))
+        self.assertEqual([r for r in plan_autorun.journal(self.concept) if r.get("ev") == "draft-notice"], [])
+        self.aimost_conf["post_rc"] = 0
+        self._save_aimost()
+        self.drafted(self.case(self.BAD, label="r2"))
+        self.assertEqual(len([r for r in plan_autorun.journal(self.concept) if r.get("ev") == "draft-notice"]), 1)
 
     def test_a_persons_step_inside_an_autorun_run_still_waits(self):
         self.set_concept(CONCEPT.replace("  else     stop\n```\n", "  else     stop\n" + PERSON_STEP))

@@ -5,6 +5,7 @@ import unittest
 
 from helpers import SID  # noqa: F401
 
+from aipb import config, plan_handover
 from aipb import plan_store as ps
 from test_plan import EXAMPLE, PlanWorld, pb
 
@@ -123,6 +124,13 @@ class Handover(PlanWorld):
         from aipb import plan_handover, config
         self.assertEqual(plan_handover.notify(config.load(), "delivery"), [])
         self.assertEqual(self.sent(), before)
+
+    def test_nothing_to_say_to_is_logged_once_and_without_the_text(self):
+        for _ in range(3):
+            self.assertEqual(plan_handover.to_person(config.load(), "SECRET-TEXT of a notice", {}, "", label="p|stop"), "")
+        log = self.log()
+        self.assertEqual(log.count("nowhere to say"), 1, log)
+        self.assertNotIn("SECRET-TEXT", log)
 
 
 CURATED = EXAMPLE.replace("Notes are free text.", "Curator: plan-cur\nActors: devops=chat, builder=cli\n\nNotes.").replace(
