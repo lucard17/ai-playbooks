@@ -145,8 +145,8 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "            msg = plan_links.add(tr(cfg, \"n.overdue\", name, plan_cards.name(s), plan_cards.spoken(s), s[\"who\"], s.get(\"within\") or tr(cfg, \"n.default_within\")),\n                                 plan_links.about(cfg, name))",
-  "new": "            msg = tr(cfg, \"n.overdue\", name, plan_cards.name(s), plan_cards.spoken(s), s[\"who\"], s.get(\"within\") or tr(cfg, \"n.default_within\"))",
+  "old": "            msg = plan_links.add(tr(cfg, \"n.overdue\", name, plan_cards.name(s), plan_cards.spoken(s), plan_cards.who_shown(cfg, s[\"who\"]), s.get(\"within\") or tr(cfg, \"n.default_within\")),\n                                 plan_links.about(cfg, name))",
+  "new": "            msg = tr(cfg, \"n.overdue\", name, plan_cards.name(s), plan_cards.spoken(s), plan_cards.who_shown(cfg, s[\"who\"]), s.get(\"within\") or tr(cfg, \"n.default_within\"))",
   "why": "the notice of an overdue step has no link"
  },
  {

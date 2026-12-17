@@ -21,3 +21,4 @@ An idea becomes a change only through its own proposal; rejected ideas are not k
 - 2026-12-17 — the runs list is filtered and sorted in memory over the run rows; a very long history would need the folds in the query.
 - 2026-12-16 — run triggers (schedule/event): a run cannot yet be started by a schedule; the period is kept outside (a role's own timer).
 - 2026-12-16 — secrets in a case: a value must be only a reference `ref:`, a live value refused (maintainer, 2026-12-16).
+- 2026-12-17: a secret pasted into a step proof or a reason that is not a declared value is shown to every account on the run page and in the journal; run proofs and reasons through a token-shape scrubber (long hex/base64, Bearer, glpat-, ghp_) besides the declared-value mask (found by the blind design review of the run page).
