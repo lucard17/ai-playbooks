@@ -1,0 +1,184 @@
+"""A run the plugin made (a request of `new --case`) has no local playbook: its steps are marked by the run id, `aipb playbook start|done|
+fail|decide|take|stop <run-id> <step>`, and the plugin alone decides — the client reads the run, checks what a local command checks,
+sends the mark and prints the fold's answer."""
+
+import json
+from unittest import mock
+
+from aipb import bridge
+from test_plan import PlanWorld, pb
+
+RUN = "run-bfda6e0ae4ca"
+OTHER = "run-0123456789ab"
+
+
+def detail(phase="running", marks=("wait", "wait"), who=("builder", "ai-most"), by=("", "")):
+    steps = [{"num": str(i + 1), "what": "step %d" % (i + 1), "who": who[i], "mark": marks[i], "by": by[i]} for i in range(len(marks))]
+    cur = next((s for s in steps if s["mark"] in ("run", "rollback")), None) or next((s for s in steps if s["mark"] == "wait"), None)
+    out = {"id": RUN, "playbook": "probe", "version": 1, "authority": "plugin", "phase": phase, "state": phase, "status": "running", "steps": steps}
+    if cur and phase == "running":
+        out.update(current_step=cur["num"], current_who=cur["who"])
+    return out
+
+
+class Server:
+    def __init__(self):
+        self.calls = []
+        self.detail = detail()
+        self.mark = None   # a fixed (kind, body) answer to a mark
+
+    def __call__(self, cfg, method, route, body=None, timeout=20, grace=10):
+        self.calls.append((method, route, json.loads(body) if body else None))
+        if route == "/api/v1/runs/%s" % RUN and method == "GET":
+            return bridge.ApiResult("ok", json.dumps(self.detail))
+        if route == "/api/v1/runs/%s/marks" % RUN:
+            if self.mark:
+                return bridge.ApiResult(self.mark[0], json.dumps(self.mark[1]))
+            marks = {s["num"]: s["mark"] for s in self.detail["steps"]}
+            ev = json.loads(body)
+            marks[ev["step"]] = {"start": "run", "done": "done", "fail": "wait", "stop": "stop", "take": "run"}.get(ev["ev"], "wait")
+            return bridge.ApiResult("ok", json.dumps({"run": RUN, "seq": 3, "event": {"ev": ev["ev"], "step": ev["step"]}, "dup": False,
+                                                      "fold": {"marks": marks, "status": "running"}}))
+        return bridge.ApiResult("client", json.dumps({"error": "not found"}))
+
+    def marks(self):
+        return [c for c in self.calls if c[1].endswith("/marks")]
+
+
+class RunMarks(PlanWorld):
+    def setUp(self):
+        super().setUp()
+        self.server = Server()
+        for p in (mock.patch.object(bridge, "api", self.server), mock.patch.object(bridge, "sender", lambda cfg: "builder")):
+            p.start()
+            self.addCleanup(p.stop)
+        self.as_("builder")
+
+    def test_an_actor_starts_the_current_step_of_a_run_it_did_not_make(self):
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual((rc, err), (0, ""))
+        (method, route, body), = self.server.marks()
+        self.assertEqual((method, body["ev"], body["step"]), ("POST", "start", "1"))
+        self.assertIn("step 1", out)
+        self.assertNotIn("not agreed", out + err)
+
+    def test_nothing_is_written_here(self):
+        pb("start", RUN, "1")
+        import os
+        from aipb import plan_store as ps
+        self.assertFalse(os.path.exists(ps.path(RUN)))
+
+    def test_done_needs_a_proof(self):
+        self.server.detail = detail(marks=("run", "wait"), by=("builder", ""))
+        rc, _, err = pb("done", RUN, "1")
+        self.assertEqual(rc, 2)
+        self.assertEqual(self.server.marks(), [])
+        rc, out, err = pb("done", RUN, "1", "--proof", "ok 3/3")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.server.marks()[0][2]["proof"], "ok 3/3")
+        self.assertIn("step 2", out)  # the next step and who is told
+
+    def test_the_answer_names_the_next_step_and_who(self):
+        self.server.detail = detail(marks=("run", "wait"), by=("builder", ""))
+        _, out, _ = pb("done", RUN, "1", "--proof", "x")
+        self.assertIn("ai-most", out)
+
+    def test_another_actors_step_is_refused_before_the_plugin_is_asked(self):
+        self.server.detail = detail(who=("devops", "ai-most"))
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("devops's", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_run_that_is_not_running_is_refused(self):
+        for phase in ("requested", "stood", "finished"):
+            self.server.detail = detail(phase=phase)
+            rc, _, err = pb("start", RUN, "1")
+            self.assertEqual(rc, 1, phase)
+            self.assertIn(phase, err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_step_that_is_not_ready_is_refused(self):
+        self.server.detail = detail(marks=("done", "wait"), who=("builder", "builder"))
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_no_such_step(self):
+        rc, _, err = pb("start", RUN, "9")
+        self.assertEqual(rc, 1)
+        self.assertIn("no step 9", err)
+
+    def test_the_plugins_refusal_is_printed_verbatim(self):
+        self.server.mark = ("client", {"error": "step 1 is held by devops: take it first"})
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("step 1 is held by devops: take it first", err)
+
+    def test_a_missing_run_is_a_refusal(self):
+        rc, _, err = pb("start", OTHER, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("not found", err)
+
+    def test_fail_stop_take_and_rolled_back_go_through(self):
+        self.server.detail = detail(marks=("run", "wait"), by=("builder", ""))
+        self.assertEqual(pb("fail", RUN, "1", "--why", "red")[0], 0)
+        self.assertEqual(pb("take", RUN, "1", "--why", "gone")[0], 0)
+        self.assertEqual(pb("stop", RUN, "1", "--why", "halt")[0], 0)
+        self.assertEqual(pb("fail", RUN, "1", "--why", "undone", "--rolled-back")[0], 1)  # not a rolling-back step
+        self.assertEqual([c[2]["ev"] for c in self.server.marks()], ["fail", "take", "stop"])
+        self.assertEqual(self.server.marks()[0][2]["why"], "red")
+
+    def test_fail_and_stop_need_a_reason(self):
+        self.server.detail = detail(marks=("run", "wait"), by=("builder", ""))
+        self.assertEqual(pb("fail", RUN, "1")[0], 2)
+        self.assertEqual(pb("stop", RUN, "1")[0], 2)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_decide_sends_the_answer(self):
+        rc, out, err = pb("decide", RUN, "1", "yes", "--proof", "seen")
+        self.assertEqual((rc, err), (0, ""))
+        body = self.server.marks()[0][2]
+        self.assertEqual((body["ev"], body["value"], body["proof"]), ("decide", "yes", "seen"))
+
+    def test_show_reads_a_run(self):
+        self.server.detail = detail(marks=("done", "run"), by=("builder", "ai-most"))
+        rc, out, err = pb("show", RUN)
+        self.assertEqual((rc, err), (0, ""))
+        for word in ("probe", "running", "step 1", "done", "ai-most", RUN):
+            self.assertIn(word, out)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_local_name_is_still_local(self):
+        rc, _, err = pb("start", "delivery", "1")
+        self.assertEqual(self.server.calls, [])
+
+    def test_the_request_prints_the_command_to_mark_with(self):
+        from aipb import plan_request
+        text = plan_request.next_line("run-0123456789ab")
+        self.assertIn("aipb playbook start run-0123456789ab <step>", text)
+
+    def test_only_a_whole_run_id_is_a_run(self):
+        from aipb import plan_run_marks
+        self.assertTrue(plan_run_marks.is_run(RUN))
+        for bad in (RUN + "-x", "xrun-0123456789ab", "run-", "run-zz12", "delivery"):
+            self.assertFalse(plan_run_marks.is_run(bad), bad)
+
+    def test_a_step_another_performer_holds_is_refused_with_its_holder(self):
+        self.server.detail = detail(marks=("run", "wait"), who=("builder, devops", "ai-most"), by=("devops", ""))
+        rc, _, err = pb("done", RUN, "1", "--proof", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("held by devops", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_an_answer_that_repeats_a_mark_says_so(self):
+        self.server.mark = ("ok", {"run": RUN, "seq": 1, "event": {}, "dup": True, "fold": {"marks": {"1": "run", "2": "wait"}, "status": "running"}})
+        rc, out, _ = pb("start", RUN, "1")
+        self.assertEqual(rc, 0)
+        self.assertIn("already marked", out)
+
+    def test_an_answer_with_no_fold_is_not_trusted(self):
+        self.server.mark = ("ok", {"run": RUN, "event": {}})
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("not understood", err)

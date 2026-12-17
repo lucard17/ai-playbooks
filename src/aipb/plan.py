@@ -32,6 +32,8 @@
   aipb playbook watch                             one pass: steps running longer than their Within → the curator
   aipb playbook adopt <name>                      a shared playbook's local run becomes the plugin's when the plugin's fold of its lines
                                              equals the local one (else: the first step that differs); its marks then go through the plugin
+  aipb playbook start|done|fail|take|stop|decide <run-id> <step> …   mark a run the plugin made (`new --case` of a shared concept; id `run-…`):
+                                             no local playbook is needed, the plugin judges the mark; `aipb playbook show <run-id>` reads it
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
   aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the plan's thread
 
@@ -51,7 +53,7 @@ import re
 import sys
 from typing import List, Optional, Set, Tuple
 
-from . import bridge, config, plan_format, plan_guard, plan_links, plan_runs, plan_store, procs, session, state
+from . import bridge, config, plan_format, plan_guard, plan_links, plan_run_marks, plan_runs, plan_store, procs, session, state
 from .lang import say as tr
 
 TEMPLATE = """# Plan: <title>
@@ -998,6 +1000,28 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
     return 0
 
 
+def _run_mark(cfg: dict, cmd: str, rest: List[str]) -> int:
+    """`<cmd> <run-id> <step> …` of a run of the plugin (`plan_run_marks`): the words each act needs are asked for here, as for a local one."""
+    run = rest[0]
+    if cmd == "show":
+        return plan_run_marks.show(cfg, run) if len(rest) == 1 or rest[1:] == ["--full"] else _fail("usage: aipb playbook show <run-id>", 2)
+    proof, rest = _opt(rest, "--proof")
+    why, rest = _opt(rest, "--why")
+    rolled = "--rolled-back" in rest
+    rest = [a for a in rest if a != "--rolled-back"]
+    need = {"start": 2, "done": 2, "fail": 2, "take": 2, "stop": 2, "decide": 3}[cmd]
+    if len(rest) != need:
+        return _fail("usage: aipb playbook %s <run-id> <step>%s" % (cmd, " yes|no" if cmd == "decide" else ""), 2)
+    if cmd == "done" and not proof.strip():  # proof required for a plugin run too
+        return _fail('a proof is required: --proof "<a link, a number, an output>"', 2)
+    if cmd in ("fail", "take", "stop") and not why.strip():
+        return _fail('say why: --why "…"', 2)
+    if cmd == "decide" and rest[2] not in ("yes", "no"):
+        return _fail("the answer is yes or no", 2)
+    return plan_run_marks.mark(cfg, "rolled-back" if rolled and cmd == "fail" else cmd, run, rest[1], proof=proof, why=why,
+                               value=rest[2] if cmd == "decide" else "")
+
+
 def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
     if flag in rest:
         i = rest.index(flag)
@@ -1061,6 +1085,8 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "concepts" and not rest:
         from . import plan_autorun
         return plan_autorun.listing(cfg)
+    if cmd in ("start", "done", "fail", "decide", "take", "stop", "show") and rest and plan_run_marks.is_run(rest[0]):
+        return _run_mark(cfg, cmd, rest)  # a run the plugin made: no local playbook, the plugin decides
     if cmd == "show" and len(rest) == 2 and rest[0] == "concept":
         from . import plan_autorun
         return plan_autorun.show_concept(cfg, rest[1])

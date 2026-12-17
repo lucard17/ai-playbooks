@@ -1,0 +1,110 @@
+[
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if state != \"running\":",
+  "new": "    if False:",
+  "why": "a run that is not running takes a mark"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if not me:\n        return None, \"\", \"step %s is %s's\"",
+  "new": "    if False:\n        return None, \"\", \"step %s is %s's\"",
+  "why": "a step of another actor takes a mark"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "        if why:\n            return None, \"\", \"step %s is %s: it takes no %s now\"",
+  "new": "        if False:\n            return None, \"\", \"step %s is %s: it takes no %s now\"",
+  "why": "a step whose mark does not take the act is marked"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "        return _fail(\"the plugin refuses: \" + plan_runs._reason(res)) if res.kind == \"client\"",
+  "new": "        return _fail(\"the plugin refuses\") if res.kind == \"client\"",
+  "why": "the plugin's reason is not passed through"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "\"proof\": proof.strip()",
+  "new": "\"proof\": \"\"",
+  "why": "the proof is not sent"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "\"why\": why.strip()",
+  "new": "\"why\": \"\"",
+  "why": "the reason is not sent"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if cmd == \"done\" and not proof.strip():  # proof required for a plugin run too",
+  "new": "    if False:  # proof required for a plugin run too",
+  "why": "a plugin run's done needs no proof"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if cmd in (\"fail\", \"take\", \"stop\") and not why.strip():\n        return _fail('say why: --why \"\u2026\"', 2)\n    if cmd == \"decide\"",
+  "new": "    if cmd == \"decide\"",
+  "why": "a plugin run's fail/take/stop needs no reason"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "RUN_ID.fullmatch(arg or \"\")",
+  "new": "RUN_ID.match(arg or \"\")",
+  "why": "a name that merely begins like an id is taken for a run"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "listed = [x for x in plan_format.performers(s.get(\"who\") or \"\") if x]\n    me = next((x for x in listed if x in _names(cfg)), \"\")",
+  "new": "listed = [x for x in plan_format.performers(s.get(\"who\") or \"\") if x]\n    me = listed[0] if listed else \"\"",
+  "why": "any caller is the performer"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "\"holder\": {s[\"num\"]: {\"as\": s.get(\"by\")}} if s.get(\"by\") and mark in READY else {}",
+  "new": "\"holder\": {}",
+  "why": "another performer's holding is not seen"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "        if why == \"taken\":",
+  "new": "        if why == \"never\":",
+  "why": "a held step is reported as a wrong state"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if ev != \"decide\":\n        mark",
+  "new": "    if True:\n        mark",
+  "why": "a condition is judged by a step's table"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "if cur and status not in (\"done\", \"stopped\"):",
+  "new": "if False:",
+  "why": "the next step is never named"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "answer.get(\"dup\")",
+  "new": "False",
+  "why": "an already-marked answer is not said"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if not isinstance(answer, dict) or not isinstance(answer.get(\"fold\"), dict):",
+  "new": "    if False:",
+  "why": "an answer with no fold is trusted"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "        return None, \"run %s: %s\" % (run, res.reason())",
+  "new": "        return {\"steps\": [], \"state\": \"running\", \"id\": run}, \"\"",
+  "why": "a run that cannot be read is taken as empty"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"rolled-back\" if rolled and cmd == \"fail\" else cmd",
+  "new": "cmd",
+  "why": "--rolled-back is dropped"
+ }
+]

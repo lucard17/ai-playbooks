@@ -668,3 +668,30 @@ A real mention SHALL come only from a name that matches a bot as above; every ot
 - **WHEN** the plan is posted with the bots shown
 - **THEN** the plan's steps hold the names as written, the digest is the same, and the hash that decides whether the posts are sent again is the same with or without bots
 Test: `tests/test_plan_actor_names.py`, `tests/test_plan_handover.py`, `tests/test_plan_md.py` (the repeated ask); `mattermost-plugin/server/actors_test.go`
+
+### Requirement: A run the plugin made is marked by its id
+An actor SHALL mark the steps of a run the plugin made (a request of `aipb playbook new --case`) with `aipb playbook start|done|fail|take|stop|decide <run-id> <step>`, where the run id is `run-` and hex, without any local playbook; `aipb playbook show <run-id>` SHALL read the run (steps, marks, who, phase, link) and write nothing.
+The client SHALL read the run from the plugin, refuse locally a run that is not running, a step that is not the caller's and a mark the step's state does not take, ask for a proof (`done`), a reason (`fail`, `take`, `stop`) or the answer (`decide`), send the mark to the plugin's marks route, and print the plugin's refusal verbatim or the next step and who holds it.
+Nothing local SHALL decide agreement for such a run and nothing SHALL be written to this machine.
+A local playbook's commands are unchanged, and `new --case` of a requested run SHALL print the command to mark with.
+
+#### Scenario: an actor starts the current step of a requested run
+- **WHEN** the run is running and the caller is the `who` of step 1, which waits
+- **THEN** one mark `start` goes to the plugin, no local state is made, and the answer names the next step
+
+#### Scenario: the caller is not the step's actor
+- **WHEN** the step's `who` is another role
+- **THEN** the command refuses with exit 1 and the plugin is not asked to mark
+
+#### Scenario: the run is not running
+- **WHEN** the run is `requested`, `stood` or `finished`
+- **THEN** the command refuses and names the phase
+
+#### Scenario: no proof
+- **WHEN** `done` has no `--proof`
+- **THEN** exit 2 and nothing is sent
+
+#### Scenario: the plugin refuses
+- **WHEN** the plugin answers a mark with an error
+- **THEN** the command prints its words and exits 1
+Test: `tests/test_plan_run_marks.py`
