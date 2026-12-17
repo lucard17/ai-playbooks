@@ -365,3 +365,20 @@ func TestTheActorVectors(t *testing.T) {
 		}
 	}
 }
+
+func TestTheReadyPostsTellTheCommandThatStartsAStep(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", window3to5, "")
+	c.at("2026-12-20T03:30:00Z")
+	id := c.running()
+	want := "`aipb playbook start " + id + " <step>`"
+	if !strings.Contains(c.lastPost(id), want) {
+		t.Fatalf("the post that starts the run does not give the command: %q", c.lastPost(id))
+	}
+	c.at("2026-12-20T05:00:00Z")
+	c.tick()
+	c.pressStand(id, "alice", "yes")
+	if !strings.Contains(c.lastPost(id), want) {
+		t.Fatalf("the ready post does not give the command: %q", c.lastPost(id))
+	}
+}

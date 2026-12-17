@@ -362,7 +362,12 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 	if len(lines) == 0 {
 		return nil
 	}
-	return &Notice{Way: "say", Msg: fmt.Sprintf("Run %s of %s — ready now:\n- %s", run.ID, run.Playbook, strings.Join(lines, "\n- "))}
+	return &Notice{Way: "say", Msg: fmt.Sprintf("Run %s of %s — ready now:\n- %s\n%s", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHint(run.ID))}
+}
+
+// startHint is the command an actor starts a ready step with: the run is the plugin's, so the mark is by its id.
+func startHint(runID string) string {
+	return fmt.Sprintf("To start a step: `aipb playbook start %s <step>`.", runID)
 }
 
 func prefixAt(names []string) []string {
