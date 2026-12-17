@@ -88,5 +88,11 @@
   "old": "    if key in seen:\n        return\n    _log(msg)",
   "new": "    if False:\n        return\n    _log(msg)",
   "why": "watch: an undelivered notice is logged at every pass"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    _told_once(\"handover person: nowhere to say (%s): no thread, no session — will retry\" % label, \"nowhere|\" + label)",
+  "new": "    _log(\"handover person: nowhere to say (%s): no thread, no session — will retry\" % label + text)",
+  "why": "a notice with nowhere to go fills the log at every pass with its whole text"
  }
 ]

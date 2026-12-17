@@ -265,8 +265,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    t = plan_cards.life(cfg, plan, \"go\", fallback=ask_timeout(cfg))\n    if root:",
-  "new": "    t = ask_timeout(cfg)\n    if root:",
+  "old": "    t = plan_cards.life(cfg, plan, \"go\", fallback=ask_timeout(cfg))\n    cand = approvers(cfg, plan)",
+  "new": "    t = ask_timeout(cfg)\n    cand = approvers(cfg, plan)",
   "why": "the go card ignores the plan's Go within"
  },
  {

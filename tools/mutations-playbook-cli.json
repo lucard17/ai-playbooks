@@ -67,8 +67,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "            if p is None or p.returncode != 0:\n                return False\n            record = bridge.confirm_record(p)",
-  "new": "            if False:\n                return False\n            record = bridge.confirm_record(p)",
+  "old": "        if p is None or p.returncode != 0:\n            return False\n        record = bridge.confirm_record(p)",
+  "new": "        if False:\n            return False\n        record = bridge.confirm_record(p)",
   "why": "a declined go counts"
  },
  {

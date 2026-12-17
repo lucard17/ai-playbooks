@@ -127,8 +127,8 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "to_person(cfg, L(msg + plan.origin(st, cfg)), st[\"agreed\"], root)",
-  "new": "to_person(cfg, msg + plan.origin(st, cfg), st[\"agreed\"], root)",
+  "old": "to_person(cfg, L(msg + plan.origin(st, cfg)), st[\"agreed\"], root, label=name)",
+  "new": "to_person(cfg, msg + plan.origin(st, cfg), st[\"agreed\"], root, label=name)",
   "why": "what the person is told has no link"
  },
  {

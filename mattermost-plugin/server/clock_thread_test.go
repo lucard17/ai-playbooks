@@ -191,3 +191,68 @@ func TestClockAPersonWhoIsTheActorIsMentionedByHerAccountInTheReadyPost(t *testi
 		t.Fatalf("the ready-now post names her account as a mention: %q", c.lastPost(id))
 	}
 }
+
+// what a decision of the plugin's own says (not a row's, so it cannot be tried again) is said even when the list of bots is not there
+func TestClockTheCallOfAnActorAfterAStandIsSaidWithoutAGuessWhenTheListOfBotsIsNotThere(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", window3to5, "")
+	c.at("2026-12-20T03:30:00Z")
+	id := c.running()
+	c.at("2026-12-20T05:00:00Z")
+	c.tick() // nobody started it: the window closes, the run stands
+	botsOnly(c)
+	c.srv.botsFail = true
+	called := c.threadPosts(id, "ready now")
+	c.pressStand(id, "alice", "yes")
+	got := c.lastPost(id)
+	if c.threadPosts(id, "ready now") != called+1 || strings.Contains(got, "(no bot)") || strings.ContainsAny(got, "\x01\x02") {
+		t.Fatalf("the actor is named as written, with no guess and no mark left in the text: %q", got)
+	}
+}
+
+func TestClockAPostOfARowIsFoundAgainOnlyForTheSameRecipients(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "")
+	run := c.run(c.asked())
+	if err := c.p.postTo(run, "@alice hi", 9, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if !c.p.alreadyPosted(run, 9, "alice") || c.p.alreadyPosted(run, 9, "carol") || c.p.alreadyPosted(run, 8, "alice") {
+		t.Fatal("the post of row 9 told alice: nobody else, no other row")
+	}
+	c.srv.sent[len(c.srv.sent)-1].UserId = "someone-else"
+	if c.p.alreadyPosted(run, 9, "alice") {
+		t.Fatal("a post of another account with the row's props is not the plugin's post")
+	}
+}
+
+func TestActorsAMarkNeverHoldsAMarkOfItsOwn(t *testing.T) {
+	got := foldActors("evil\x01x\x02y, bob", " or ")
+	if strings.Count(got, nameOpen) != 2 || strings.Count(got, nameClose) != 2 {
+		t.Fatalf("one pair of marks for each performer, however the name is written: %q", got)
+	}
+	p := actorsPlugin(nil)
+	if shown, failed := p.unfoldActors(got); failed || strings.ContainsAny(shown, nameOpen+nameClose) {
+		t.Fatalf("%q %v", shown, failed)
+	}
+}
+
+// an overdue step whose waiting chain was not begun has it made at the next reconcile: its first gap is capped like every other
+func TestClockAnOverdueStepWithNoChainGetsItsFirstGapCapped(t *testing.T) {
+	step := Step{"num": "0100-pre", "who": "bot-x", "what": "do it", "kind": "step", "after": []any{}, "within": "1h"}
+	env := &clockEnv{plan: &Plan{}, steps: []Step{step}, digest: "d", people: map[string][]string{},
+		set: clockSettings{ReadyWait: 2 * time.Hour}, now: 5000}
+	evs := []RunEvent{{Ev: "start", Step: "0100-pre", By: "bot-x", SHA: "d", SFP: Fingerprint(step), TS: 1000},
+		{Ev: "overdue", Step: "0100-pre", Value: "1000", SHA: "d"}}
+	r := env.recon(Run{ID: "run-x", Authority: AuthorityPlugin, Phase: PhaseRunning}, evs, nil)
+	r.reconcile()
+	for _, c := range r.clocks {
+		if c.Kind == ClockHolderWait {
+			if c.DueAt != 5000+30*60 {
+				t.Fatalf("the first reminder of the holder is due after half an hour at most: %d", c.DueAt-5000)
+			}
+			return
+		}
+	}
+	t.Fatalf("no waiting for the holder was made: %+v", r.clocks)
+}

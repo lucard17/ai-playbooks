@@ -212,3 +212,12 @@ func TestAnAccountTheServerReturnsForAnotherNameIsNoActor(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// the list of bots is not there: a person is still mentioned by her account, a name that is no account is shown as written, no guess either way
+func TestActorsWhenTheListOfBotsIsNotThereAPersonIsMentionedAndTheRestIsNotGuessed(t *testing.T) {
+	p := actorsPlugin(map[string]string{"u1": "alice"}, "l17-devops")
+	p.API.(fakeAPI).srv.botsFail = true
+	if got := p.shownActors("alice, devops, **x**", " "); got != "@alice devops \\*\\*x\\*\\*" {
+		t.Fatalf("%q", got)
+	}
+}
