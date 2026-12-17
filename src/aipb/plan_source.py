@@ -36,14 +36,19 @@ class RootUnset(ValueError):
 
 
 def root_setting(cfg: Optional[dict] = None) -> str:
-    """`playbook.root` — the folder of the plans and cases, expanded ("" — not set). A registration whose files lie under it
-    stores them relative to it and finds them through this setting at every read."""
+    """`playbook.root` — the folder of the plans and cases, expanded ("" — not set, or not usable). A registration whose files
+    lie under it stores them relative to it and finds them through this setting at every read. Registrations are per user, not per
+    project, and the timer pass has no project: so the setting is read from the USER's config only (never a project file; `cfg` is
+    not consulted), and it must name one place — `~` and `{data}` expand, `{project}` and a relative path do not count."""
     from . import config
-    cfg = cfg if cfg is not None else config.load()
-    raw = (cfg.get("playbook") or {}).get("root") if isinstance(cfg, dict) else ""
-    if not isinstance(raw, str) or not raw.strip():
+    raw = config.user_playbook().get("root")
+    if not isinstance(raw, str) or not raw.strip() or "{project}" in raw:
         return ""
-    return os.path.normpath(config.expand(raw.strip(), cfg.get("_root") or os.getcwd()))
+    path = os.path.expanduser(raw.strip())
+    if "{data}" in path:
+        from . import state
+        path = path.replace("{data}", state.data_dir())
+    return os.path.normpath(path) if os.path.isabs(path) else ""
 
 
 def _under(p: str, root: str) -> Optional[str]:
@@ -64,8 +69,10 @@ def _resolve_ref(ref: str, root: str) -> str:
     if os.path.isabs(ref):
         return ref
     if not root:
+        from . import config
         raise RootUnset("the registration names %s relative to the playbook root, and the setting playbook.root is not set — "
-                        "set it (in the user or the project config file) to the folder of the plans and cases" % ref)
+                        "set it, in the user's config file only (%s), to the absolute folder of the plans and cases (`~` and "
+                        "`{data}` expand; `{project}` and a relative path are not accepted)" % (ref, os.path.join(config.config_home(), "config.json")))
     return os.path.normpath(os.path.join(root, ref))
 
 

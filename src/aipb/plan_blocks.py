@@ -247,6 +247,8 @@ def parse_steps(text: str) -> Tuple[Optional[dict], List[str]]:
     lines, errors = _block(text)
     p = _P(lines)
     nodes = p.body(lines[0][1] if lines else 0)
+    if p.i < len(p.L):  # a line less indented than the first statement: what follows would be dropped without a word
+        p.err(p.L[p.i][0], "less indented than the first statement: %s" % p.L[p.i][2])
     errors += p.errors
     out = {"steps": [], "_noreturn": [], "base": {}, "suffix_of": {}, "errors": []}
     _unroll(nodes, "", {}, None, "", out)

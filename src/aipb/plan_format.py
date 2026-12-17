@@ -371,7 +371,7 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
                                "person's own)" % (n, s["who"]))
             for x in names:
                 if x and x not in known and x not in people:
-                    out.append("step %s: unknown actor %r — not a session, role or person of plan.people" % (n, x))
+                    out.append("step %s: unknown actor %r — not a session, role or person of playbook.people" % (n, x))
         for a in s["after"]:
             if a not in nums:
                 out.append("step %s: After %s — no such step" % (n, a))

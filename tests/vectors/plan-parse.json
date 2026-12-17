@@ -3526,5 +3526,13 @@
    "line 9: when given twice"
   ],
   "plan": null
+ },
+ {
+  "name": "blocks-less-indented-than-the-first",
+  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\n  step 0100-one\n    who:     ops\n    ensure   `x` exits 0\n    else     stop\nstep 0200-two\n  who:     ops\n  ensure   `y` exits 0\n  else     stop\n```\n",
+  "errors": [
+   "line 17: less indented than the first statement: step 0200-two"
+  ],
+  "plan": null
  }
 ]

@@ -93,6 +93,7 @@ step 0100-roll
 type trigEnv struct {
 	*agreeEnv
 	cards *fakeCards
+	by    string // the role `by:` lists in the concept ("": alice-builder, the login of a bot of the fixture)
 }
 
 func newTrigEnv(t *testing.T) *trigEnv {
@@ -109,6 +110,9 @@ func newTrigEnv(t *testing.T) *trigEnv {
 func (e *trigEnv) shareConcept(headers, keys string) {
 	e.t.Helper()
 	concept := fmt.Sprintf(rollConcept, headers, keys)
+	if e.by != "" { // the role the autorun lists, when a test needs another than the login of the bot
+		concept = strings.Replace(concept, "by:     alice-builder", "by:     "+e.by, 1)
+	}
 	values := "HOST=host-a\nTAG=v1\n"
 	text, ok := Assemble(concept, values, nil, e.name)
 	if !ok {
@@ -1414,7 +1418,7 @@ func TestRequestTheBotOfARoleMustBelongToTheOwnerOfThePlaybook(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	w := e.request("bot-bob", okValues) // a listed role, another person's bot
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "owner may not publish") {
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "lists in `by:` as a bot of the playbook's owner") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

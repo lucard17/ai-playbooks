@@ -38,7 +38,7 @@ A plan may also be written as **blocks** (pseudocode with conditions, loops and 
 ## Requirements
 
 ### Requirement: The surface is the playbook command
-The feature SHALL be named **playbook** end to end: the person's command is `/playbook agree …` (applied by the `UserPromptSubmit` hook from the person's own prompt, also as `/ai-playbooks:playbook agree …`), the agent CLI is `aipb playbook <sub>` with subcommands `new | render | check | show | verify | ls | start | done | fail | take | stop | decide | ask | watch | thread`, the skill is `playbook`, the store root is `{data}/playbooks/<name>/`, the config keys are `playbook.*`.
+The feature SHALL be named **playbook** end to end: the person's command is `/playbook agree …` (applied by the `UserPromptSubmit` hook from the person's own prompt, also as `/ai-playbooks:playbook agree …`), the agent CLI is `aipb playbook <sub>` with subcommands `new | case | run | render | check | show | verify | ls | start | done | fail | take | stop | decide | ask | autorun-ask | watch | thread | concepts | set-value | relocate | share | adopt`, the skill is `playbook`, the store root is `{data}/playbooks/<name>/`, the config keys are `playbook.*`.
 Inside a case the file names are the format's own: `plan.md`, `values.env`, `README.md`, `journal.jsonl`, the ```` ```plan ```` fence and its grammar tokens.
 The skill also carries the working mode: while it is in force an agent runs its playbook steps without asking for confirmations between steps, and stops and asks (a button through the bridge, else its person's session) at anything the playbook does not say; `/playbook free` ends the mode for this conversation, returning to ordinary confirmations.
 The mode is a property of the conversation the skill was invoked into — the tool stores no mode state.
@@ -570,11 +570,13 @@ NEW
 
 ### Requirement: A moved plan is found again
 A registration (`source.json`) SHALL store a path that lies under the setting `playbook.root` relative to it and any other path absolute, and SHALL resolve a relative path through the setting at every read; one change of the setting then moves every playbook whose files are under it, and a registration with absolute paths SHALL keep working unchanged.
-A relative path with no root set SHALL be refused with a message naming `playbook.root`, never read as "no playbook".
-`aipb playbook relocate <name> (--case <dir> | --concept <file> --values <file>) [--dry-run]` SHALL re-point the registration of a playbook that is read from files, and change nothing else but a carry-over: the marks, the agreement's person and way, and the shared flag stay, and `source.json` is written atomically.
+The setting SHALL be read from the user's config file only, as an absolute path (`~` and `{data}` expand; `{project}`, a relative value and a value of a project file are not a root), so that every session and the timer pass resolve a registration alike.
+A relative path with no usable root SHALL be refused with a message naming `playbook.root`, never read as "no playbook".
+`aipb playbook relocate <name> (--case <dir> | --concept <file> --values <file>) [--dry-run]` SHALL re-point the registration of a playbook that is read from files, and change nothing else but a carry-over record in the journal (none when the digest is the agreed one): the marks, the agreement's person and way, and the shared flag stay, and `source.json` is written atomically.
 It SHALL accept the new files only when what the person agreed is unchanged: the files give the agreed digest (only `source.json` changes, the journal is untouched), or the digest differs ONLY by the repository-relative path labels of the files in it and by the `# concept:` line of `values.env` — every other byte of every agreed file, the expanded plan text included, being the agreed one.
-In that second case it SHALL append, for the last record of each agreed part, a copy of that approve record at the new digest (same person, way and approvers) carrying `carried` — the old digest, the new digest, the old and new path of each moved file, whether the concept line changed, and who carried it — so the agreement stands on the new digest and the marks follow; and for a shared playbook it SHALL say that the server still holds the old version and `share` must run again.
-A playbook with no agreement yet needs the same expanded plan text.
+In that second case it SHALL append, for the last record of each agreed part, a copy of that approve record at the new digest (same person, way and approvers) carrying `carried` — the old digest, the new digest, the old and new path of each moved file, whether the concept line changed, and who carried it — so the agreement stands on the new digest and the marks follow; and for a shared playbook, whose agreement is the server's, it SHALL append no such record and SHALL say that nothing was carried, that the server still holds the old version, and that `share` must run again and a person must agree the new version.
+A playbook with no agreement yet needs the same expanded plan text when its old files can still be read; when they are gone the new files are taken, with a plain line saying the text could not be compared and nothing is agreed.
+Only the `# concept:` line itself SHALL be left out of the comparison: a blank line after it is a changed byte.
 Anything else that differs SHALL be refused naming the file, with nothing changed.
 A playbook that is only a `plan.md` SHALL be refused as not file-sourced; `--dry-run` SHALL print the verdict and the change and write nothing.
 A path given again under the root converts an absolute registration to the relative form by the same rules.
@@ -670,9 +672,11 @@ Test: `tests/test_plan_blocks_run.py` (Include)
 A post of the playbook that a person reads in the chat and names an actor — the markdown post of the plan (who of each step), the head of the plan's thread, a stop or overdue notice, a reminder, the curator's lines "step … done by …", and the plugin's own posts ("ready now", "still waits for", a ping, the announcement of a started run) — SHALL show each actor as `@<login>` of its bot; an actor that is neither a bot nor a person SHALL show as its name followed by "(no bot)" (the curator's line leaves such a name as written, with no note).
 Where `aipb` cannot read the registry it SHALL show the names as written, with no note.
 The order SHALL be the same on both sides: a name that is exactly an active bot's login (`aipb`: a login of the registry; the plugin: an active bot account), else the role of a bot (`aipb`: a file of the registry; the plugin: the single active bot whose login is `<prefix>-<name>` with no `-` in the prefix), else a person (`aipb`: a name of `playbook.people`; the plugin: an active person account) as written, with no mention and no note, else "(no bot)".
+When a role has two bots in the chat (`alice-deployer` and `deployer`) both sides SHALL show the bare role's bot, `@deployer`: `aipb` asks the chat for the exact name first and the owner's `<owner>-<role>` second.
+`aipb` SHALL ask the chat whether a candidate login is a bot (`aimost who <login>`, as the role the tool posts as, so the timer pass asks too): a row counts only in the shape of a bot's row, so a person whose name or nickname says `[bot]` is not one; a candidate the chat does not know SHALL NOT be mentioned, and a chat that did not answer SHALL leave the plain name, with no "(no bot)".
 The match SHALL be case-sensitive and the names stripped of ASCII white space once.
 What stays different: `aipb` cannot know the person accounts of the server, and it uses only the prefix of this machine's own connection (a bot of another owner is not guessed).
-The shown form SHALL be for display only: the plan, its digest, the agreed text, the agreement card, the journal, the hash of the posted plan (a repeated ask does not post again because a bot appeared) and the authority of a mark keep the names as written; the shown login is not the account that marks.
+The shown form SHALL be for display only: the plan, its digest, the agreed text, the agreement card, the journal, and the hash of the posted plan (a repeated ask does not post again because a bot appeared) keep the names as written; the shown login is the account that may mark the step (the next requirement).
 `aipb` SHALL take the logins from the names of the files of the default connection's `bots/` directory of ai-most and the connection's `OWNER` (login `<owner>-<role>`, a role already starting with `<owner>-` not prefixed twice); no other key of the connection is used and no token file is opened.
 A real mention SHALL come only from a name that matches a bot as above; every other name SHALL be shown with its at-signs defused by the function that shows it (the markdown post also escapes markdown, and the plugin does so for a name with no bot), so a plan's name can mention no one else, and a name that fits two bots SHALL mention neither.
 
@@ -701,9 +705,43 @@ A real mention SHALL come only from a name that matches a bot as above; every ot
 - **THEN** the plan's steps hold the names as written, the digest is the same, and the hash that decides whether the posts are sent again is the same with or without bots
 Test: `tests/test_plan_actor_names.py`, `tests/test_plan_handover.py`, `tests/test_plan_md.py` (the repeated ask); `mattermost-plugin/server/actors_test.go`
 
+### Requirement: The performer of a name is the account the post shows
+The plugin SHALL resolve a name of a step's `who:` or an autorun's `by:` once and in the order of the display (one `@` in front is the login's own; the match is byte-exact): the active account of exactly that name, else the single active bot whose login is `<prefix>-<name>` with no `-` in the prefix; with several such bots, none.
+That account SHALL be the performer of the step and the bot that may ask for the run, and the login the posts show SHALL be that account.
+Where the playbook has an owner, only the bots of the owner (the account that owns the name of the playbook, and the bots she owns: the rule of `mayPublish`) SHALL count as the bot of a role: a bot of the same role that another owner holds SHALL neither take the step nor block it, an exact account that is a bot of another owner SHALL not be a performer, and a person who is not the owner SHALL not take the step of a role of which the owner has a bot.
+A lookup that failed SHALL leave the name unresolved (the mark is refused as busy, the autorun does not match).
+The match SHALL be case-sensitive, so a name written in capitals matches no account.
+A playbook read from git has no owner who is a person, and its names count all bots.
+The command a post gives to start a step SHALL be `aipb playbook start <run-id> <step>` for a run the plugin made and `aipb playbook start <playbook> <step>` for a run the tool began and the plugin adopted.
+
+#### Scenario: the owner's bot of a role marks
+- **WHEN** a playbook of alice names `devops` and alice owns the bot `alice-devops`
+- **THEN** that bot may start, finish, fail, take and stop the step, and so may alice as its owner
+
+#### Scenario: a bot of another owner is no performer
+- **WHEN** the same playbook is read and sam owns the bot `sam-devops`
+- **THEN** that bot and sam are refused the step; and when `alice-devops` exists too it still marks (it is not blocked), and a bot made after the agreement takes nothing
+
+#### Scenario: two bots of the owner's role fit nobody
+- **WHEN** alice owns `alice-devops` and `ci-devops`
+- **THEN** neither marks the step of `devops`; a deactivated bot does not count and does not block
+
+#### Scenario: a name taken by another account
+- **WHEN** a bot of sam, or a person who is not the owner, is named exactly `devops` and alice owns `alice-devops`
+- **THEN** that account does not take the step of the role, and the post shows `@alice-devops`
+
+#### Scenario: an autorun by role
+- **WHEN** an autorun block lists `builder` and sam's `sam-builder` asks for a run of alice's playbook
+- **THEN** it is refused, and alice's `alice-builder` is not blocked by it
+
+#### Scenario: an adopted run's hint
+- **WHEN** the plugin posts what is ready for a run the tool began locally (an id of sixteen hex digits)
+- **THEN** the command given names the playbook, not the local id
+Test: `mattermost-plugin/server/actors_owner_test.go`, `actors_test.go`, `trigger_role_test.go`
+
 ### Requirement: A run the plugin made is marked by its id
-An actor SHALL mark the steps of a run the plugin made (a request of `aipb playbook new --case`) with `aipb playbook start|done|fail|take|stop|decide <run-id> <step>`, where the run id is `run-` and hex, without any local playbook; `aipb playbook show <run-id>` SHALL read the run (steps, marks, who, phase, link) and write nothing.
-The client SHALL read the run from the plugin, refuse locally a run that is not running, a step that is not the caller's and a mark the step's state does not take, ask for a proof (`done`), a reason (`fail`, `take`, `stop`) or the answer (`decide`), send the mark to the plugin's marks route, and print the plugin's refusal verbatim or the next step and who holds it.
+An actor SHALL mark the steps of a run the plugin made (a request of `aipb playbook new --case`) with `aipb playbook start|done|fail|take|stop|decide <run-id> <step>`, where the run id is exactly `run-` and twelve hex digits (the plugin's own ids; a local playbook of that exact shape cannot be made, and a name such as `run-2026` or `run-cafe` is a local playbook), without any local playbook; `aipb playbook show <run-id>` SHALL read the run (steps, marks, who, phase, link) and write nothing.
+The client SHALL read the run from the plugin, refuse locally a run that is neither running nor stood (a run that stood takes any mark and goes back to its state, as on the plugin), a step that is not the caller's (the caller is the role it runs under, its session name and the login of its bot, `<owner>-<role>`; the refusal names the step's actor, the caller and its bot) and a mark the step's state does not take, ask for a proof (`done`, `decide`), a reason (`fail`, `take`, `stop`) or the answer (`decide`), send the mark to the plugin's marks route, and print the plugin's refusal verbatim or the next step and who holds it.
 Nothing local SHALL decide agreement for such a run and nothing SHALL be written to this machine.
 A local playbook's commands are unchanged, and `new --case` of a requested run SHALL print the command to mark with.
 
@@ -716,8 +754,16 @@ A local playbook's commands are unchanged, and `new --case` of a requested run S
 - **THEN** the command refuses with exit 1 and the plugin is not asked to mark
 
 #### Scenario: the run is not running
-- **WHEN** the run is `requested`, `stood` or `finished`
-- **THEN** the command refuses and names the phase
+- **WHEN** the run is `requested`, `done`, `stopped` or `failed` (a state the plugin reports)
+- **THEN** the command refuses and names the state
+
+#### Scenario: a run that stood is marked
+- **WHEN** the run is `stood` and the caller is the actor of the step
+- **THEN** the mark goes to the plugin, which returns the run to its state
+
+#### Scenario: a name shaped like a run id
+- **WHEN** `new` is given a name that is `run-` and exactly twelve hex digits
+- **THEN** it refuses with exit 2 and says why; `run-2026` and `run-cafe` are made and behave as any local playbook
 
 #### Scenario: no proof
 - **WHEN** `done` has no `--proof`

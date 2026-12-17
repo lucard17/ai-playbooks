@@ -5,7 +5,7 @@ sends the mark and prints the fold's answer."""
 import json
 from unittest import mock
 
-from aipb import bridge
+from aipb import bridge, plan_run_marks
 from test_plan import PlanWorld, pb
 
 RUN = "run-bfda6e0ae4ca"
@@ -87,16 +87,58 @@ class RunMarks(PlanWorld):
         self.server.detail = detail(who=("devops", "ai-most"))
         rc, _, err = pb("start", RUN, "1")
         self.assertEqual(rc, 1)
-        self.assertIn("devops's", err)
+        self.assertIn("belongs to devops", err)
         self.assertEqual(self.server.marks(), [])
 
+    def _bots(self, logins, exists=True):
+        for p in (mock.patch.object(bridge, "bot_logins", lambda cfg: logins),
+                  mock.patch.object(bridge, "login_exists", lambda cfg, l: exists)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_a_step_naming_the_role_is_the_callers_when_the_bot_has_a_prefix(self):
+        self._bots({"builder": "alice-builder"})
+        self.server.detail = detail(who=("builder", "ai-most"))
+        self.assertEqual(pb("start", RUN, "1")[0], 0)
+
+    def test_a_step_naming_the_callers_bot_login_is_the_callers(self):
+        self._bots({"builder": "alice-builder"})
+        self.server.detail = detail(who=("alice-builder", "ai-most"))
+        self.assertEqual(pb("start", RUN, "1")[0], 0)
+
+    def test_a_step_naming_the_bot_of_another_role_is_refused(self):
+        self._bots({"builder": "alice-builder", "devops": "alice-devops"})
+        self.server.detail = detail(who=("alice-devops", "ai-most"))
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("step 1 belongs to alice-devops; you are builder (bot alice-builder): not the actor", err)  # the reason, not "not ready"
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_login_the_chat_says_is_no_bot_is_not_the_callers(self):
+        self._bots({"builder": "alice-builder"}, exists=False)
+        self.server.detail = detail(who=("alice-builder", "ai-most"))
+        self.assertEqual(pb("start", RUN, "1")[0], 1)
+
+    def test_the_refusal_names_the_step_who_and_the_caller(self):
+        self._bots({"builder": "alice-builder"})
+        self.server.detail = detail(who=("devops", "ai-most"))
+        _, _, err = pb("start", RUN, "1")
+        self.assertIn("step 1 belongs to devops; you are builder (bot alice-builder): not the actor", err)
+
     def test_a_run_that_is_not_running_is_refused(self):
-        for phase in ("requested", "stood", "finished"):
+        for phase in ("requested", "queued", "done", "stopped", "failed", "lapsed", "declined"):  # states the server sends (derive)
             self.server.detail = detail(phase=phase)
             rc, _, err = pb("start", RUN, "1")
             self.assertEqual(rc, 1, phase)
             self.assertIn(phase, err)
         self.assertEqual(self.server.marks(), [])
+
+    def test_a_run_that_stood_takes_the_mark_that_brings_it_back(self):
+        # the plugin returns a run that stood to its state on any mark (Decision 25): the client does not stand in the way
+        self.server.detail = detail(phase="stood")
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(len(self.server.marks()), 1)
 
     def test_a_step_that_is_not_ready_is_refused(self):
         self.server.detail = detail(marks=("done", "wait"), who=("builder", "builder"))
@@ -134,6 +176,34 @@ class RunMarks(PlanWorld):
         self.assertEqual(pb("fail", RUN, "1")[0], 2)
         self.assertEqual(pb("stop", RUN, "1")[0], 2)
         self.assertEqual(self.server.marks(), [])
+
+    def test_decide_needs_a_proof_before_the_plugin_is_asked(self):
+        self.assertEqual(pb("decide", RUN, "1", "yes")[0], 2)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_decide_of_a_step_that_is_not_waiting_is_refused_locally(self):
+        self.server.detail = detail(marks=("done", "wait"), who=("builder", "builder"))
+        rc, _, err = pb("decide", RUN, "1", "yes", "--proof", "seen")
+        self.assertEqual(rc, 1)
+        self.assertIn("takes no decide", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_local_name_shaped_like_a_short_run_id_is_a_local_playbook(self):
+        for name in ("run-2026", "run-cafe", "run-20261217"):
+            rc, _, err = pb("new", name, "--concept", "x", "--values", "y")
+            self.assertEqual((rc, err), (2, "aipb playbook: no file x\n"), name)  # the local `new` reads its files: no refusal for the shape of a run id
+            self.assertFalse(plan_run_marks.is_run(name), name)
+
+    def test_a_local_playbook_cannot_be_named_like_a_run_id(self):
+        rc, _, err = pb("new", "run-0123456789ab", "--concept", "x", "--values", "y")
+        self.assertEqual(rc, 2)
+        self.assertIn("run id", err)
+
+    def test_a_short_local_name_is_not_sent_to_the_plugin(self):
+        rc, _, err = pb("show", "run-cafe")
+        self.assertEqual(rc, 1)
+        self.assertIn("no playbook 'run-cafe'", err)  # the local answer
+        self.assertEqual(self.server.calls, [])
 
     def test_decide_sends_the_answer(self):
         rc, out, err = pb("decide", RUN, "1", "yes", "--proof", "seen")
