@@ -503,6 +503,27 @@ def bot_logins(cfg: dict) -> Optional[Dict[str, str]]:
     return _LOGINS[root]
 
 
+_EXISTS: Dict[str, Optional[bool]] = {}
+
+
+def login_exists(cfg: dict, login: str) -> Optional[bool]:
+    """Whether `login` is a bot of the chat, asked of `aimost who` (an exact line `@<login> … [bot]`), once per process.
+    None — it could not be asked (no `aimost`, a failed call): the caller shows the plain name. The guessed `<prefix>-<role>` of
+    `bot_logins` is a candidate only: a login the chat does not know must never be mentioned (the post would be refused)."""
+    if login in _EXISTS:
+        return _EXISTS[login]
+    out: Optional[bool] = None
+    if path(cfg) and BOT_NAME.match(login):
+        try:
+            r = run(["who", login], timeout=20)
+            if r.returncode == 0:
+                out = any(re.match(r"\s*@%s\s.*\[bot\]" % re.escape(login), l) is not None for l in r.stdout.splitlines())
+        except Exception:
+            out = None
+    _EXISTS[login] = out
+    return out
+
+
 def _read_logins(root: str) -> Optional[Dict[str, str]]:
     try:
         with open(os.path.join(root, "default"), encoding="utf-8") as f:

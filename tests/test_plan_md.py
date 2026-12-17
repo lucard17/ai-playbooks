@@ -1038,10 +1038,10 @@ class SharedCard(Shared):
     def test_a_new_bot_in_the_registry_does_not_post_the_playbook_again(self):
         from aipb import bridge
         self.commit()
-        with mock.patch.object(bridge, "bot_logins", lambda cfg: {}):
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {}), mock.patch.object(bridge, "login_exists", lambda cfg, l: True):
             self.ask()
         first = self.sent().count("post --thread abcdefghijklmnopqrstuvwxyz")
-        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder", "devops": "alice-devops"}):
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"builder": "alice-builder", "devops": "alice-devops"}), mock.patch.object(bridge, "login_exists", lambda cfg, l: True):
             self.ask()
         self.assertEqual(self.sent().count("post --thread abcdefghijklmnopqrstuvwxyz"), first)
 
