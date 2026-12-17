@@ -31,7 +31,7 @@ Before a diagram goes into a pull request, render it (`npx -y @mermaid-js/mermai
 PYTHONPATH=src python3 -m unittest discover -s tests -t tests
 ```
 
-Unit tests need nothing but Python, version 3.8 or later; the ai-most CLI is replaced by a fake in the tests.
+Unit tests need nothing but Python, version 3.9 or later; the ai-most CLI is replaced by a fake in the tests.
 Run the commands from the repository root, on an up-to-date `main` (a stale checkout finds no new tests).
 `python3 -m unittest` starts Python's built-in test runner; `discover -s tests -t tests` says that the tests live in `tests/` and that `tests/` is also the root for imports, which the tests rely on.
 To run one test, add `-k <part of its name>` and `-v`:

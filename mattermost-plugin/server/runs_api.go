@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,6 +112,9 @@ type runReader struct {
 	p      *Plugin
 	plans  map[string]*readPlan
 	agrees map[string][]Agreement
+	stands map[string][]Standing
+	// failed says a read of a plan, an agreement or a standing did not work: what was derived from it is not to be kept
+	failed bool
 }
 
 type readPlan struct {
@@ -122,7 +126,7 @@ type readPlan struct {
 }
 
 func (p *Plugin) newRunReader() *runReader {
-	return &runReader{p: p, plans: map[string]*readPlan{}, agrees: map[string][]Agreement{}}
+	return &runReader{p: p, plans: map[string]*readPlan{}, agrees: map[string][]Agreement{}, stands: map[string][]Standing{}}
 }
 
 func (rr *runReader) plan(name string, n int) *readPlan {
@@ -131,7 +135,11 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 		return rp
 	}
 	rp := &readPlan{}
-	if v, err := rr.p.store.Version(name, n); err == nil {
+	v, err := rr.p.store.Version(name, n)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		rr.failed = true
+	}
+	if err == nil {
 		if plan, _ := ParsePlan(v.Text); plan != nil {
 			rp.steps = plan.Steps
 		}
@@ -148,8 +156,12 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 func (rr *runReader) agreed(name string, n int) string {
 	ags, ok := rr.agrees[name]
 	if !ok {
-		ags, _ = rr.p.store.Agreements(name)
-		rr.agrees[name] = ags
+		var err error
+		if ags, err = rr.p.store.Agreements(name); err != nil {
+			rr.failed = true
+		} else {
+			rr.agrees[name] = ags
+		}
 	}
 	for _, a := range ags {
 		if a.Version == n {
@@ -159,17 +171,34 @@ func (rr *runReader) agreed(name string, n int) string {
 	return ""
 }
 
-func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
+// agreedFor is the digest a run is read against: the server's agreement of its version, or for a run asked for under a standing agreement the
+// version's digest while that agreement stands.
+func (rr *runReader) agreedFor(run Run) string {
 	rp := rr.plan(run.Playbook, run.Version)
 	agreed := rr.agreed(run.Playbook, run.Version)
 	if rp.byStanding && run.Authority == AuthorityPlugin {
 		// the run was asked for under a standing agreement: its marks are of the content it was asked for while that agreement stands; once it is
 		// withdrawn the page reads the run as changed after its agreement (a digest that is not the content's)
 		agreed = "standing-withdrawn"
-		if st, _ := rr.p.store.Standings(run.Playbook); standingCurrent(st, rp.conceptDigest) != nil {
+		st, ok := rr.stands[run.Playbook]
+		if !ok {
+			var err error
+			if st, err = rr.p.store.Standings(run.Playbook); err != nil {
+				rr.failed = true
+			} else {
+				rr.stands[run.Playbook] = st
+			}
+		}
+		if standingCurrent(st, rp.conceptDigest) != nil {
 			agreed = rp.digest
 		}
 	}
+	return agreed
+}
+
+func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
+	rp := rr.plan(run.Playbook, run.Version)
+	agreed := rr.agreedFor(run)
 	steps := rp.steps
 	if run.Values != nil { // a run asked for with values reads the plan its values make
 		if s, _, err := rr.p.runPlan(run); err == nil {
@@ -197,21 +226,41 @@ func runFinished(state string) bool {
 	return false
 }
 
-// runPaging is what a list asks for beyond the plain list: a page, a status and a playbook.
+// runPaging is what a list asks for beyond the plain list: a page, a status, a playbook, who started it, who is awaited, a period and a sort.
 type runPaging struct {
 	on             bool
 	limit, offset  int
 	status, filter string
+	startedBy      string // an account's login or id, as asked
+	awaited        string
+	since, until   int64 // the time a run began, in seconds; 0 is open
+	sort, order    string
 }
 
 // maxRunPage is the most runs one page may hold.
 const maxRunPage = 100
 
-// pagingOf reads ?limit, ?offset, ?status (active, finished or all) and ?playbook; a call with none of them is the plain list.
+var (
+	runSorts  = []string{"start", "activity", "status", "duration", "playbook"}
+	whoRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$`)
+	runStates = []string{"active", "finished", "waiting", "all"}
+)
+
+// general says the list needs the fold of each run (a state, a waiting one, a sort by state or time); a plain page is cut on the run rows alone.
+func (pg runPaging) general() bool {
+	return pg.status != "all" || pg.startedBy != "" || pg.awaited != "" || pg.since > 0 || pg.until > 0 || pg.sort != "" || pg.order != ""
+}
+
+// pagingOf reads ?limit, ?offset, ?status (all, active, waiting or finished), ?playbook, ?started_by, ?awaited, ?since, ?until, ?sort and ?order;
+// a call with none of them is the plain list. A value that is not one of the allowed is an answer of 400: nothing here is put into a query as text.
 func pagingOf(r *http.Request) (runPaging, string) {
 	q := r.URL.Query()
 	pg := runPaging{status: "all", filter: q.Get("playbook")}
-	pg.on = q.Has("limit") || q.Has("offset") || q.Has("status") || q.Has("playbook")
+	for _, k := range []string{"limit", "offset", "status", "playbook", "started_by", "awaited", "since", "until", "sort", "order"} {
+		if q.Has(k) {
+			pg.on = true
+		}
+	}
 	if !pg.on {
 		return pg, ""
 	}
@@ -232,12 +281,44 @@ func pagingOf(r *http.Request) (runPaging, string) {
 	}
 	if q.Has("status") {
 		pg.status = q.Get("status")
-		if pg.status != "active" && pg.status != "finished" && pg.status != "all" {
-			return pg, "status is active, finished or all"
+		if !isIn(pg.status, runStates...) {
+			return pg, "status is all, active, waiting or finished"
 		}
 	}
 	if pg.filter != "" && !nameRe.MatchString(pg.filter) {
 		return pg, "bad playbook name"
+	}
+	if q.Has("started_by") {
+		if pg.startedBy = q.Get("started_by"); !whoRe.MatchString(pg.startedBy) {
+			return pg, "started_by is an account's login or id"
+		}
+	}
+	if q.Has("awaited") {
+		if pg.awaited = q.Get("awaited"); !whoRe.MatchString(pg.awaited) {
+			return pg, "awaited is a login, a role or a session name"
+		}
+	}
+	for k, dst := range map[string]*int64{"since": &pg.since, "until": &pg.until} {
+		if q.Has(k) {
+			n, err := strconv.ParseInt(q.Get(k), 10, 64)
+			if err != nil || n < 1 || n > 1<<40 {
+				return pg, k + " is a time in seconds"
+			}
+			*dst = n
+		}
+	}
+	if pg.until > 0 && pg.since > pg.until {
+		return pg, "since is after until"
+	}
+	if q.Has("sort") {
+		if pg.sort = q.Get("sort"); !isIn(pg.sort, runSorts...) {
+			return pg, "sort is start, activity, status, duration or playbook"
+		}
+	}
+	if q.Has("order") {
+		if pg.order = q.Get("order"); pg.order != "asc" && pg.order != "desc" {
+			return pg, "order is asc or desc"
+		}
 	}
 	return pg, ""
 }
@@ -281,7 +362,7 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 			return
 		}
 		sort.SliceStable(out, func(i, j int) bool { return out[i].State == PhaseStood && out[j].State != PhaseStood })
-	case pg.status == "all": // count and slice on the run rows; only the page's runs have their events read
+	case !pg.general(): // count and slice on the run rows; only the page's runs have their events read
 		runs, total, err := p.store.RunsPage(playbook, pg.offset, pg.limit)
 		if err != nil {
 			storeErr(w, err)
@@ -292,30 +373,66 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 			return
 		}
 		w.Header().Set("X-Total-Count", strconv.Itoa(total))
-	default: // a state is folded from the events, so a state filter reads the events of the runs it looks at
+	default: // a state is folded from the events: the list keeps each run's fold, so only a run that changed since has its events read
 		runs, err := p.store.Runs(playbook, 0)
 		if err != nil {
 			storeErr(w, err)
 			return
 		}
-		all, ok := view(runs)
-		if !ok {
+		folds, err := p.store.RunFolds(playbook)
+		if err != nil {
+			storeErr(w, err)
 			return
 		}
-		for _, v := range all {
-			if (pg.status == "active") != runFinished(v.State) {
-				out = append(out, v)
+		keys := map[string]string{} // what each run was read against: its lines, its phase and the agreement it was read with
+		var stale []Run
+		for _, r := range runs {
+			keys[r.ID] = foldKey(r, rr.agreedFor(r))
+			if f, ok := folds[r.ID]; !ok || f.Key != keys[r.ID] {
+				stale = append(stale, r)
 			}
 		}
-		sort.SliceStable(out, func(i, j int) bool { return out[i].State == PhaseStood && out[j].State != PhaseStood })
-		w.Header().Set("X-Total-Count", strconv.Itoa(len(out)))
-		if pg.offset >= len(out) {
-			out = out[:0]
-		} else {
-			out = out[pg.offset:]
+		if len(stale) > 0 {
+			views, ok := view(stale)
+			if !ok {
+				return
+			}
+			fresh := map[string]RunFold{}
+			for i, v := range views {
+				f := foldOf(stale[i], v)
+				f.Key = keys[v.ID]
+				fresh[v.ID], folds[v.ID] = f, f
+			}
+			if rr.failed { // a read that did not work gave a state that may be wrong: the list is served, nothing is kept
+				p.logf("ai-playbooks: the runs list read a plan or an agreement that failed; its folds are not kept")
+			} else if err := p.store.SaveRunFolds(fresh); err != nil {
+				p.logf("ai-playbooks: the folds of the runs list could not be kept: %v", err)
+			}
 		}
-		if len(out) > pg.limit {
-			out = out[:pg.limit]
+		by := pg.startedBy
+		if by != "" && p.API != nil {
+			u, appErr := p.API.GetUserByUsername(by)
+			switch {
+			case appErr == nil && u != nil:
+				by = u.Id
+			case appErr != nil && appErr.StatusCode != http.StatusNotFound: // not "no such account": the lookup failed, and an empty list would lie
+				fail(w, http.StatusBadGateway, "could not look the account up")
+				return
+			}
+		}
+		rows := selectRuns(runs, folds, pg, by, time.Now().Unix())
+		w.Header().Set("X-Total-Count", strconv.Itoa(len(rows)))
+		if pg.offset >= len(rows) {
+			rows = rows[:0]
+		} else {
+			rows = rows[pg.offset:]
+		}
+		if len(rows) > pg.limit {
+			rows = rows[:pg.limit]
+		}
+		var ok bool
+		if out, ok = view(rows); !ok {
+			return
 		}
 	}
 	for i := range out {
@@ -375,6 +492,9 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide)
 	d.MayPing = p.viewerMayPing(userID(r), run, d)
+	if prev, next, err := p.store.RunNeighbours(run.Playbook, run.ID, run.StartedAt); err == nil {
+		d.PrevRun, d.NextRun = prev, next
+	}
 	writeJSON(w, http.StatusOK, d)
 }
 

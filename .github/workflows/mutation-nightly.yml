@@ -34,6 +34,7 @@ jobs:
           - {list: tools/mutations-playbook-when.json, pattern: test_plan_when.py}
           - {list: tools/mutations-playbook-actor-names.json, pattern: "test_plan_actor_names.py,test_plan_handover.py,test_plan_md.py"}
           - {list: tools/mutations-playbook-relocate.json, pattern: test_plan_relocate.py}
+          - {list: tools/mutations-playbook-run-request.json, pattern: test_plan_run_request.py}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -44,7 +45,23 @@ jobs:
       - name: every mutation of the list against its feature tests
         run: python tools/mutate.py "${{ matrix.list }}" -p "${{ matrix.pattern }}" --jobs 4
   plugin-go:
-    # the guards of the Go plugin: tools/mutate_go.py runs the Go tests in the pinned Docker image of mattermost-plugin/build.sh
+    # the guards of the Go plugin: tools/mutate_go.py runs the Go tests in the pinned Docker image of mattermost-plugin/build.sh;
+    # one run of the whole list outgrew an hour, so the list is split in three parts, each with its own baseline
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/3", "2/3", "3/3"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: the mutations of the Go guards, one part of the list
+        run: python tools/mutate_go.py tools/go-mutations-plugin.json --part "${{ matrix.part }}"
+  plugin-web:
+    # the guards of the web part, apart from the Go ones: the step after a cancelled Go run never ran
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -52,7 +69,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - name: every mutation of the Go guards
-        run: python tools/mutate_go.py tools/go-mutations-plugin.json
       - name: every mutation of the web part
         run: python tools/mutate_js.py tools/js-mutations-plugin.json

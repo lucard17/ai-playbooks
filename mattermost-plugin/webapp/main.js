@@ -145,6 +145,12 @@
         callout: {borderLeft: "4px solid var(--accent)", padding: "4px 12px", margin: "8px 0", background: "var(--panel)"},
         input: {border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)", borderRadius: 4, padding: "4px 8px", font: "inherit", fontSize: 13},
         link: {color: "var(--accent)", cursor: "pointer", background: "none", border: 0, padding: 0, font: "inherit", textDecoration: "underline"},
+        cardOn: {border: "1px solid var(--accent)", boxShadow: "inset 0 0 0 1px var(--accent)", background: "var(--panel)", borderRadius: 8, padding: "10px 14px", margin: "8px 0", display: "flex", flexDirection: "column", gap: 3},
+        stepLink: {fontFamily: "monospace", fontSize: 12, fontWeight: 600, color: "var(--accent)"},
+        proofOn: {whiteSpace: "pre-wrap", wordBreak: "break-word"},
+        tabs: {display: "flex", gap: 4, borderBottom: "1px solid var(--line)", margin: "0 0 12px"},
+        tab: {color: "var(--accent)", padding: "6px 14px", textDecoration: "none", borderBottom: "3px solid transparent"},
+        tabOn: {color: "var(--text)", padding: "6px 14px", textDecoration: "none", fontWeight: 700, borderBottom: "3px solid var(--accent)"},
     };
 
     function Note(h, text, warn) { return h("div", {style: Object.assign({padding: 12}, warn ? S.warn : S.muted)}, text); }
@@ -224,6 +230,15 @@
         try { id = decodeURIComponent(m[1]); } catch (e) { return ""; }
         return RUN_ID.test(id) ? id : "";
     }
+    // Which view a page address is: the front page (the Playbooks tab), the Runs tab, one run, or one playbook (name "" when the address names none).
+    const FRONT = /\/(?:plug\/ai-playbooks|aipb)\/?$/, RUNS_TAB = /\/(?:plug\/ai-playbooks|aipb)\/runs\/?$/;
+    function viewOf(pathname) {
+        const run = runIdOf(pathname);
+        if (run) return {view: "run", id: run, name: ""};
+        if (RUNS_TAB.test(str(pathname))) return {view: "runs", id: "", name: ""};
+        if (FRONT.test(str(pathname))) return {view: "playbooks", id: "", name: ""};
+        return {view: "playbook", id: "", name: nameOf(pathname)};
+    }
     const markOf = (m) => MARKS[str(m)] || "?";
     const stateWord = (s) => STATE_WORDS[str(s)] || "unknown";
     const stateBad = (s) => s === "failed" || s === "stopped" || s === "stood";
@@ -258,6 +273,88 @@
 
     // The short label of a run: the id without its "run-"; a long hex id is cut to six characters, a readable one stays, so a title is "<playbook> · run 458997".
     const shortId = (id) => { const x = str(id).replace(/^run-/, ""); return /^[0-9a-f]{7,}$/.test(x) ? x.slice(0, 6) : x.slice(0, 16); };
+
+    // A link of the page: a real anchor (so it opens in a new tab and shows its address), which a plain click turns into a move inside the page.
+    const plainClick = (e) => !!e && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.button === undefined || e.button === 0);
+    function Link(h, href, label, go, style, current) {
+        return h("a", {href: str(href), style: style || S.link, "aria-current": current || undefined, onClick: (e) => { if (plainClick(e)) { e.preventDefault(); go(); } }}, label);
+    }
+    // A move to another page of the plugin: a real link when the page can make addresses (`o.href`, `o.nav`), else a button that calls `fallback`.
+    function NavLink(h, o, rel, label, style, fallback) {
+        if (o && o.href instanceof Function && o.nav instanceof Function) return Link(h, o.href(rel), label, () => o.nav(rel), style);
+        return h("button", {style: style || S.link, onClick: fallback}, label);
+    }
+    // The address of a post of the chat (a card, a thread) that Mattermost redirects to its team's permalink; "" when the id is not a post id.
+    const POST_ID = /^[a-z0-9]{26}$/;
+    const permalink = (root, id) => (POST_ID.test(str(id)) ? str(root).replace(/\/$/, "") + "/_redirect/pl/" + str(id) : "");
+    // The values of a run as rows by name; the value of a name that holds a secret is never shown, whatever the server sent.
+    const SECRET_NAME = /^[A-Za-z0-9_]*(?:TOKEN|KEY|SECRET|PASS)[A-Za-z0-9_]*$/i;
+    function valueRows(values) {
+        if (!values || typeof values !== "object" || Array.isArray(values)) return [];
+        return Object.keys(values).sort().map((k) => ({name: k, value: SECRET_NAME.test(k) ? "(secret)" : str(values[k])}));
+    }
+    const shortHash = (s) => str(s).slice(0, 12);
+    // A page that is reloaded keeps showing the answer it had until the new one comes: the place on the page is not lost.
+    const keepData = (st, last) => (st && (st.loading || st.error) && last ? {data: last, path: st.path} : st);
+    const REFRESH_SECONDS = 20;
+    // The page of a run asks again by itself only while the run goes on and the tab is seen.
+    const shouldPoll = (state, visible) => !!visible && !isFinished(stateWord(state));
+    // A step's mark as a glyph and a word: the word is always there, so a glyph is never the only signal.
+    const MARK_WORDS = {wait: "waiting", run: "running", done: "done", stop: "stopped", rollback: "rolled back", skip: "skipped", off: "off"};
+    const markWord = (m) => MARK_WORDS[str(m)] || "unknown";
+
+    // The last line of the timeline that decided how a run ended, with the words a person reads it in; null while the run goes on or has no such line.
+    const DECIDING = {fail: "failed", stop: "stopped", "go-lapsed": "nobody pressed the go in time", "go-declined": "the go was declined",
+        "go-stale": "a newer version of the playbook is in force", stood: "the run stands: it needs a decision"};
+    const ENDED_STATES = ["failed", "stopped", "lapsed", "declined", "stood"];
+    function endingOf(d) {
+        if (!d || !ENDED_STATES.includes(stateWord(d.state))) return null;
+        const e = timeline(d.timeline).find((x) => DECIDING[x.ev]);   // newest first
+        if (!e) return null;
+        const at = e.step && (e.ev === "fail" || e.ev === "stop") ? ` at step ${e.step}` : "";
+        return {ev: e.ev, headline: (e.ev === "fail" || e.ev === "stop" ? DECIDING[e.ev] : "") + at || DECIDING[e.ev], step: e.step, by: e.by, text: e.text, at: e.at, when: e.when};
+    }
+
+    // The place in the chat a person goes to act on a run: the card that waits for them (the go card of a run that waits for its go, the stand card of one
+    // that stands), else the thread of the run. A card is a post of the chat, so it has an address like the thread.
+    function cardLink(r, root) {
+        if (!r || typeof r !== "object") return null;
+        const state = str(r.state);
+        let id = "", kind = "thread";
+        if ((state === "stood" || r.expects === "card") && POST_ID.test(str(r.stand_card))) { id = r.stand_card; kind = "card"; }
+        else if ((state === "requested" || r.expects === "go") && POST_ID.test(str(r.go_card))) { id = r.go_card; kind = "card"; }
+        if (!id) id = r.thread;
+        const href = permalink(root, id);
+        return href ? {href, kind, label: kind === "card" ? "Go to the card" : "Open the thread"} : null;
+    }
+
+    // What is asked of the viewer, as the waits list says it: the words of the step, or of the card.
+    function askedWhat(r) {
+        const lab = stepLabel(r.expects_step, r.current_what);
+        return r.expects === "step" ? `take step ${lab.id}${lab.text ? ": " + lab.text : ""}` : WAIT_WORDS[str(r.expects)] || "something is expected of you";
+    }
+    // The row of the waits list that is this run's ("" asked of the viewer when none).
+    const askedOf = (waits, id) => (Array.isArray(waits) ? waits.find((r) => r && typeof r === "object" && r.id === id) || null : null);
+
+    // The title of the browser's tab for a run's page.
+    const runTitle = (d) => { const x = runRow(d); return `run ${x.short} · ${x.playbook} · ${x.badge.word}`; };
+
+    // The part of the address the page of a run keeps: the step in view (one of the run's own step ids) and what the timeline shows.
+    const TL_MODES = ["all", "step", "marks", "plugin"];
+    function runViewState(search, stepIds) {
+        const q = queryOf(search);
+        return {step: (stepIds || []).includes(q.step) ? q.step : "", tl: TL_MODES.includes(q.tl) ? q.tl : "all"};
+    }
+    function filterTimeline(list, tl, step) {
+        const rows = Array.isArray(list) ? list : [];
+        if (tl === "step") return step ? rows.filter((e) => e.step === step) : rows;
+        if (tl === "marks") return rows.filter((e) => !e.plugin);
+        if (tl === "plugin") return rows.filter((e) => e.plugin);
+        return rows;
+    }
+
+    // What a step's line says: the proof of a step that is done, the reason of any other mark.
+    const proofLabel = (mark) => (mark === "done" ? "proof" : "reason");
 
     // Who must act, as the page says it: an approver (a person) for a go or a stood run, the one the plan names (a role) for a step, the session that holds a step.
     function actorOf(r) {
@@ -315,23 +412,40 @@
 
     // The address as state: the query of the front page and of a playbook's page, read into values the page can trust, and written back.
     const MAX_PAGE = 1e6;   // a page far beyond any list: held here so the offset stays a number the server takes
-    const STATUSES = ["all", "active", "waiting", "finished"], SORTS = ["name", "changed", "runs"], PAGE_SIZE = 20;
+    const STATUSES = ["all", "active", "waits", "mine", "finished"], SORTS = ["name", "changed", "runs"], PAGE_SIZE = 20;
+    const RUN_SORTS = ["start", "activity", "status", "duration", "playbook"], WHO = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$/, DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+    // A day of the address (YYYY-MM-DD) as the viewer's own midnight in seconds; 0 when it is not a real day. `end` is the last second of that day.
+    function dayTime(day, end) {
+        const m = DAY.exec(str(day));
+        if (!m) return 0;
+        const y = +m[1], mo = +m[2] - 1, d = +m[3], t = new Date(y, mo, d + (end ? 1 : 0));
+        if (new Date(y, mo, d).getMonth() !== mo || y < 1971) return 0;
+        return Math.floor(t.getTime() / 1000) - (end ? 1 : 0);
+    }
     function queryOf(search) {
         const out = {};
         try { new URLSearchParams(str(search)).forEach((v, k) => { if (!(k in out)) out[k] = v; }); } catch (e) { /* no query */ }
         return out;
     }
     function listState(search) {
-        const q = queryOf(search), page = parseInt(q.page, 10);
-        return {status: STATUSES.includes(q.status) ? q.status : "all", playbook: NAME.test(str(q.playbook)) ? q.playbook : "", page: page >= 1 ? Math.min(page, MAX_PAGE) : 1,
-            q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80), all: q.all === "1"};
+        const q = queryOf(search), page = parseInt(q.page, 10), day = (v) => (dayTime(v) ? str(v) : "");
+        const status = q.status === "waiting" ? "mine" : q.status;   // an old link: "waiting" meant what waits for the viewer
+        return {status: STATUSES.includes(status) ? status : "all", playbook: NAME.test(str(q.playbook)) ? q.playbook : "", page: page >= 1 ? Math.min(page, MAX_PAGE) : 1,
+            q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80), all: q.all === "1",
+            by: WHO.test(str(q.by)) ? q.by : "", awaited: WHO.test(str(q.awaited)) ? q.awaited : "", since: day(q.since), until: day(q.until),
+            rsort: RUN_SORTS.includes(q.rsort) ? q.rsort : "", order: q.order === "asc" || q.order === "desc" ? q.order : ""};
     }
+    // A period whose end is before its start: the server would refuse it, so it is not asked.
+    const rangeBad = (st) => !!(st.since && st.until && dayTime(st.since) > dayTime(st.until));
+    // Whether the runs list is narrowed or ordered by anything but its default.
+    // `fixed` is the playbook a page is of: that one is not a filter the person chose.
+    const runsFiltered = (st, fixed) => !!(st.status !== "all" || (st.playbook && st.playbook !== fixed) || st.by || st.awaited || st.since || st.until || st.rsort || st.order);
     // The query of `search` with `changes` put over it: a value that is empty or is the default is left out, so a plain address stays plain, and a change of
     // a filter goes back to the first page. Keys the page does not know are kept. "" or "?a=b&…".
-    const QUERY_ORDER = ["status", "playbook", "page", "q", "sort", "cat", "all", "v", "from"];
+    const QUERY_ORDER = ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order", "page", "q", "sort", "cat", "all", "v", "from", "step", "tl"];
     function queryString(search, changes) {
-        const q = queryOf(search), dflt = {status: "all", page: "1", sort: "name", all: "0"}, ch = Object.assign({}, changes);
-        if (!("page" in ch) && ["status", "playbook"].some((k) => k in ch)) ch.page = 1;   // the runs' page; a search or a sort of the playbooks leaves it where it is
+        const q = queryOf(search), dflt = {status: "all", page: "1", sort: "name", all: "0", tl: "all"}, ch = Object.assign({}, changes);
+        if (!("page" in ch) && ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order"].some((k) => k in ch)) ch.page = 1;   // the runs' page; a search or a sort of the playbooks leaves it where it is
         for (const k of Object.keys(ch)) { const v = str(ch[k]); if (v === "" || v === dflt[k]) delete q[k]; else q[k] = v; }
         const keys = QUERY_ORDER.filter((k) => k in q).concat(Object.keys(q).filter((k) => !QUERY_ORDER.includes(k)).sort());
         return keys.length ? "?" + keys.map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(q[k])).join("&") : "";
@@ -363,10 +477,18 @@
 
     // The path of the runs the server pages: `base` is /runs or a playbook's runs; "waiting for me" has no server page (the person's own list is short).
     function runsPath(base, st, size) {
-        if (st.status === "waiting") return "/runs?waits=me";
-        const q = [`limit=${size || PAGE_SIZE}`, `offset=${(Math.max(1, st.page || 1) - 1) * (size || PAGE_SIZE)}`];
+        if (st.status === "mine") return "/runs?waits=me";
+        const n = size || PAGE_SIZE, q = [`limit=${n}`, `offset=${(Math.max(1, st.page || 1) - 1) * n}`];
         if (st.status === "active" || st.status === "finished") q.push("status=" + st.status);
+        if (st.status === "waits") q.push("status=waiting");
         if (st.playbook && base === "/runs") q.push("playbook=" + encodeURIComponent(st.playbook));
+        if (st.by) q.push("started_by=" + encodeURIComponent(st.by));
+        if (st.awaited) q.push("awaited=" + encodeURIComponent(st.awaited));
+        const since = dayTime(st.since), until = dayTime(st.until, true);
+        if (since) q.push("since=" + since);
+        if (until) q.push("until=" + until);
+        if (st.rsort) q.push("sort=" + st.rsort);
+        if (st.order) q.push("order=" + st.order);
         return base + "?" + q.join("&");
     }
     // The list of what waits for the viewer cut for the filter and the page (that route is not paged by the server).
@@ -425,8 +547,8 @@
         const actor = x.actor && !x.finished ? h("span", {}, h("strong", {}, x.actor.kind === "person" ? "person: " : x.actor.kind === "session" ? "session: " : "role: "), x.actor.text) : null;
         return h("div", {key: x.id, style: S.card},
             h("div", {style: S.cardHead},
-                o.withPlaybook ? h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook) : null, o.withPlaybook ? " · " : null,
-                h("button", {style: Object.assign({}, S.link, S.title), onClick: () => o.open(x.id)}, `run ${x.short}`), " ", Badge(h, x.badge),
+                o.withPlaybook ? NavLink(h, o, encodeURIComponent(x.playbook), x.playbook, S.link, () => o.openPlaybook(x.playbook)) : null, o.withPlaybook ? " · " : null,
+                NavLink(h, o, "run/" + encodeURIComponent(x.id), `run ${x.short}`, Object.assign({}, S.link, S.title), () => o.open(x.id)), " ", Badge(h, x.badge),
                 h("span", {style: S.right}, RunId(h, x.id, o))),
             x.stepId && !x.finished ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
             x.queue ? h("div", {style: S.muted}, x.queue) : null,
@@ -461,8 +583,8 @@
         if (!list.length) return RunsView(h, [], o);
         const fin = list.filter((r) => isFinished(stateWord(r.state))), act = list.filter((r) => !isFinished(stateWord(r.state)));
         const groups = (rows) => runGroups(rows).map((g) => h("div", {key: g.name},
-            o.fixedPlaybook ? null : h("div", {style: S.group}, h("button", {style: S.link, onClick: () => o.openPlaybook(g.name)}, g.name), h("span", {style: S.muted}, ` · ${g.runs.length} on this page`)),
-            g.runs.map((r) => RunCard(h, r, {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, withPlaybook: false}))));
+            o.fixedPlaybook ? null : h("div", {style: S.group}, NavLink(h, o, encodeURIComponent(g.name), g.name, S.link, () => o.openPlaybook(g.name)), h("span", {style: S.muted}, ` · ${g.runs.length} on this page`)),
+            g.runs.map((r) => RunCard(h, r, {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, withPlaybook: false, href: o.href, nav: o.nav}))));
         return h("div", {}, groups(act),
             fin.length ? h("details", {key: "fin", style: S.fold, open: o.openFinished ? true : undefined},
                 h("summary", {style: S.summary}, `Finished (${fin.length})`), groups(fin)) : null);
@@ -472,38 +594,62 @@
     function WaitsView(h, waits, o) {
         if (!Array.isArray(waits) || !waits.length) return Note(h, "Nothing waits for you. Steps and cards where you are the actor or an approver show up here.");
         return h("div", {}, waits.map((r) => {
-            const x = runRow(r, o.now);
-            const lab = stepLabel(r.expects_step, r.current_what);
-            const what = r.expects === "step" ? `take step ${lab.id}${lab.text ? ": " + lab.text : ""}` : WAIT_WORDS[str(r.expects)] || "something is expected of you";
+            const x = runRow(r, o.now), link = cardLink(r, o.root === undefined ? "" : o.root);
             return h("div", {key: x.id, style: S.card},
                 h("div", {style: S.cardHead},
-                    h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook), " · ",
-                    h("button", {style: Object.assign({}, S.link, S.title), onClick: () => o.open(x.id)}, `run ${x.short}`), " ", Badge(h, x.badge),
+                    NavLink(h, o, encodeURIComponent(x.playbook), x.playbook, S.link, () => o.openPlaybook(x.playbook)), " · ",
+                    NavLink(h, o, "run/" + encodeURIComponent(x.id), `run ${x.short}`, Object.assign({}, S.link, S.title), () => o.open(x.id)), " ", Badge(h, x.badge),
                     h("span", {style: S.right}, RunId(h, x.id, o))),
-                h("div", {}, h("strong", {}, "You: "), what),
-                h("div", {style: S.muted}, Time(h, r.expects_since, o.now, "waiting ") || "", " · version " + x.version));
+                h("div", {}, h("strong", {}, "You: "), askedWhat(r)),
+                h("div", {style: S.muted}, joinDot([Time(h, r.expects_since, o.now, "waiting "), "version " + x.version,
+                    link ? h("a", {href: link.href, style: S.link, target: "_blank", rel: "noopener noreferrer"}, link.label + " in chat") : null])));
         }));
     }
 
     // The filter chips: a button each, the chosen one marked (aria-pressed, a border and bold type, not colour alone). `pick(value)` changes the address.
     function Chips(h, label, options, current, pick) {
-        return h("span", {style: S.chips, role: "group", "aria-label": label}, options.map(([value, text]) =>
-            h("button", {key: value, style: Object.assign({}, S.chip, value === current ? S.chipOn : null), "aria-pressed": value === current, onClick: () => pick(value)}, text)));
+        return h("span", {style: S.chips, role: "group", "aria-label": label}, options.map(([value, text, off]) =>
+            h("button", Object.assign({key: value, style: Object.assign({}, S.chip, value === current ? S.chipOn : null), "aria-pressed": value === current, onClick: () => pick(value)}, off ? {disabled: true, title: "choose a step first"} : null), text)));
     }
 
-    // The runs under a heading: the filter (state, playbook), the page of runs, the pager. `st` is the address as state, `data` what the server answered
-    // ({rows, total}); `o.go(changes)` puts a change in the address.
+    // The tabs at the top of every page of the plugin: the catalog and the runs. The chosen one is marked by aria-current, bold type and a line under it, not by colour alone.
+    function TabBar(h, active, o) {
+        const tab = ([key, rel, text]) => Link(h, o.href(rel), text, () => o.nav(rel), key === active ? S.tabOn : S.tab, key === active ? (o.exact === false ? "true" : "page") : "");
+        return h("nav", {"aria-label": "sections", style: S.tabs}, [["playbooks", "", "Playbooks"], ["runs", "runs", "Runs"]].map((t) => h("span", {key: t[0]}, tab(t))));
+    }
+
+    // The runs under a heading: the filters (state, playbook, who started, who is awaited, period), the sort, the page of runs, the pager. `st` is the
+    // address as state, `data` what the server answered ({rows, total}); `o.go(changes)` puts a change in the address.
     function RunsPanel(h, st, data, o) {
         const pg = pageOf(data.total, st.page, PAGE_SIZE);
         const pick = (k) => (v) => o.go({[k]: v});
-        const options = [["all", "All"], ["active", "Active"], ["waiting", "Waiting for me"], ["finished", "Finished"]];
+        const options = [["all", "All"], ["active", "Active"], ["waits", "Waiting"], ["mine", "Waiting for me"], ["finished", "Finished"]];
+        const text = (k, label, hint) => h("label", {key: k, style: S.muted}, ` ${label} `, h("input", {type: "text", key: k + ":" + st[k], defaultValue: st[k], placeholder: hint, "aria-label": label, style: Object.assign({}, S.input, {width: 120}),
+            onBlur: (e) => { if (e.target.value !== st[k]) o.go({[k]: e.target.value.trim()}); }, onKeyDown: (e) => { if (e.key === "Enter") e.target.blur(); }}));
+        // a date keeps what is typed; it is applied when it is a whole real day (or emptied), as one history entry the first time and in place after, and again on leave or Enter
+        const day = (k, label) => h("label", {key: k, style: S.muted}, ` ${label} `, h("input", {type: "date", key: k + (st[k] ? ":set" : ":empty"), defaultValue: st[k], "aria-label": label, style: S.input,
+            onChange: (e) => { const v = e.target.value; if ((v === "" || dayTime(v)) && v !== st[k]) o.go({[k]: v}, !!st[k]); },
+            onBlur: (e) => { const v = e.target.value; if ((v === "" || dayTime(v)) && v !== st[k]) o.go({[k]: v}); },
+            onKeyDown: (e) => { if (e.key === "Enter") e.target.blur(); }}));
+        const filtered = runsFiltered(st, o.fixedPlaybook), bad = rangeBad(st);
+        const flat = !!st.rsort || !!st.order;   // a chosen order is shown as it is: no groups
+        const own = {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, href: o.href, nav: o.nav};
         return h("div", {},
             o.heading ? h("h3", {style: {margin: "24px 0 8px"}}, o.heading, h("span", {style: S.muted}, ` · ${data.total}`)) : null,
             h("div", {style: S.bar}, Chips(h, "Which runs", options, st.status, pick("status")),
                 o.fixedPlaybook ? null : h("label", {style: S.muted}, " playbook ", h("select", {style: S.input, value: st.playbook, "aria-label": "playbook", onChange: (e) => o.go({playbook: e.target.value})},
                     h("option", {key: "", value: ""}, "all"), (o.playbooks || []).map((n) => h("option", {key: n, value: n}, n))))),
-            data.rows.length ? AllRunsView(h, data.rows, {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, fixedPlaybook: o.fixedPlaybook, openFinished: st.status === "finished"})
-                : Note(h, st.status === "waiting" ? "Nothing waits for you here." : st.status !== "all" || st.playbook ? "No run matches this filter." : "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`."),
+            h("div", {style: S.bar},
+                text("by", "started by", "login"), st.status === "mine" ? null : text("awaited", "awaited", "role, login or session"), day("since", "from"), day("until", "to"),
+                h("label", {style: S.muted}, " sort ", h("select", {style: S.input, value: st.rsort, "aria-label": "sort the runs", onChange: (e) => o.go({rsort: e.target.value})},
+                    h("option", {key: "", value: ""}, "default"), RUN_SORTS.map((k) => h("option", {key: k, value: k}, {start: "start", activity: "last activity", status: "status", duration: "duration", playbook: "playbook"}[k])))),
+                h("label", {style: S.muted}, " order ", h("select", {style: S.input, value: st.order, "aria-label": "order of the runs", onChange: (e) => o.go({order: e.target.value})},
+                    h("option", {key: "", value: ""}, "default"), h("option", {key: "asc", value: "asc"}, "ascending"), h("option", {key: "desc", value: "desc"}, "descending"))),
+                filtered ? h("button", {style: S.link, onClick: () => o.go({status: "", playbook: o.fixedPlaybook ? undefined : "", by: "", awaited: "", since: "", until: "", rsort: "", order: ""})}, "Clear the filters") : null),
+            bad ? Note(h, "The “from” day is after the “to” day, so no run can match. Change one of them or clear the filters.", true) : o.error ? Note(h, str(o.error), true)
+            : data.rows.length ? (flat ? RunsView(h, data.rows, Object.assign({}, own, {withPlaybook: !o.fixedPlaybook}))
+                    : AllRunsView(h, data.rows, Object.assign({}, own, {fixedPlaybook: o.fixedPlaybook, openFinished: st.status === "finished"})))
+                : Note(h, st.status === "mine" ? "Nothing waits for you here." : filtered ? "No run matches this filter." : o.fixedPlaybook ? "No run of this playbook yet." : "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`."),
             pg.pages > 1 || pg.page > 1 ? h("div", {style: S.bar},
                 h("button", {style: S.chip, disabled: pg.page <= 1, onClick: () => o.go({page: pg.page - 1})}, "← Previous"),
                 h("span", {style: S.muted}, ` page ${pg.page} of ${pg.pages} · runs ${pg.from}–${pg.to} of ${pg.total} `),
@@ -520,14 +666,80 @@
             st.error ? Note(h, str(st.error), true) : null);
     }
 
-    // The page of one run: its steps with the mark, who, when and the proof, then the timeline.
+    // The way around the plugin from a run's page (no control that decides): the tabs, the playbook and this run in a line.
+    function RunCrumbs(h, x, o) {
+        const href = o.href || ((r) => "/" + r), nav = o.nav || (() => {});
+        const link = (rel, label) => Link(h, href(rel), label, () => nav(rel));
+        return h("nav", {key: "nav", "aria-label": "breadcrumb", style: S.bar}, joinDot([link("", "Playbooks"), link("runs", "Runs"), x.playbook ? link(encodeURIComponent(x.playbook), x.playbook) : null, `run ${x.short}`]));
+    }
+
+    // Where the run's own cards are in the chat: its thread, its go card and, while it stands, its stand card (links, not presses: a decision is pressed on the card).
+    function ChatLinks(h, d, o) {
+        const root = o.root === undefined ? "" : o.root, thread = permalink(root, d.thread), card = permalink(root, d.go_card), stand = str(d.state) === "stood" ? permalink(root, d.stand_card) : "";
+        if (!thread && !card && !stand) return null;
+        const a = (href, label) => h("a", {href, style: S.link, target: "_blank", rel: "noopener noreferrer"}, label);
+        return h("div", {key: "cl", style: S.bar}, joinDot([thread ? a(thread, "Open the thread of this run in chat") : null, card ? a(card, "Open its go card in chat") : null,
+            stand ? a(stand, "Open the card that asks what to do, in chat") : null]));
+    }
+
+    // How the run was asked for (who, how, who pressed the go and when) and the values it was asked with, as a table in the order of their names.
+    function ValuesTable(h, d, o) {
+        const rows = valueRows(d.values), account = (o && o.account) || str;
+        const facts = joinDot([d.requested_by ? "asked by " + account(d.requested_by) : "", d.trigger ? "trigger: " + str(d.trigger) : "",
+            d.go_by ? h("span", {}, "go pressed by " + account(d.go_by), Number(d.go_at) > 0 ? [" ", Time(h, d.go_at, o && o.now)] : null) : null]);
+        if (!rows.length && !facts.length) return null;
+        return h("div", {key: "vals"}, h("h2", {style: S.h2}, "Values"),
+            facts.length ? h("div", {style: S.muted}, facts) : null,
+            rows.length ? h("table", {style: {borderCollapse: "collapse"}, "aria-label": "values of the run"}, h("tbody", {}, rows.map((r) => h("tr", {key: r.name},
+                h("th", {scope: "row", style: {textAlign: "left", padding: "2px 12px 2px 0", fontFamily: "monospace", fontSize: 12}}, r.name),
+                h("td", {style: {padding: "2px 0", fontFamily: "monospace", fontSize: 12, wordBreak: "break-word"}}, r.value))))) : null);
+    }
+
+    // What is asked of the viewer on this run, from the waits list: the words, since when, and the way to the card. The page decides nothing.
+    function AskedView(h, row, d, o) {
+        if (!row) return null;
+        const link = cardLink(Object.assign({}, d, {expects: row.expects}), o.root === undefined ? "" : o.root);
+        return h("div", {key: "asked", style: S.callout, role: "note"}, h("strong", {}, "You are asked: "), askedWhat(row),
+            Number(row.expects_since) > 0 ? h("span", {style: S.muted}, " · ", Time(h, row.expects_since, o.now, "waiting ")) : null,
+            row.expects === "go" || row.expects === "card" ? h("div", {style: S.muted}, "The press is made on the card in the thread of this run, not on this page.") : null,
+            link ? h("div", {}, h("a", {href: link.href, style: S.link, target: "_blank", rel: "noopener noreferrer"}, link.label + " in chat")) : null);
+    }
+
+    // Why a run that has ended, lapsed or stands did so: the last deciding line of its timeline, said in words.
+    function EndingView(h, e, d, o) {
+        if (!e) return null;
+        const link = cardLink(d, o.root === undefined ? "" : o.root);
+        return h("div", {key: "end", style: S.callout, role: "note"}, h("strong", {}, "Why this run ended: "), e.headline,
+            h("div", {style: S.muted}, joinDot([e.when ? h("span", {title: e.when}, e.at && o.now !== undefined ? (agoWords(e.at, o.now) || e.when) : e.when) : null, e.by ? "by " + e.by : null, "the last deciding line of the timeline"])),
+            e.text ? h("div", {}, e.text) : null,
+            link ? h("div", {}, h("a", {href: link.href, style: S.link, target: "_blank", rel: "noopener noreferrer"}, link.label + " in chat")) : null);
+    }
+
+    // The page of one run: its way around, its steps with the mark, who, when and the proof, then the timeline.
     function RunPageView(h, d, o) {
         const x = runRow(d, o.now), steps = Array.isArray(d.steps) ? d.steps : [];
-        const now = o.now;
+        const now = o.now, href = o.href || ((r) => "/" + r), nav = o.nav || (() => {});
+        const stepIds = steps.map((s) => stepLabel(s.num, s.what).id).filter(Boolean);
+        const view = runViewState(o.search, stepIds);
+        const at = (changes) => "run/" + encodeURIComponent(x.id) + queryString(o.search, changes);
+        const copyBtn = (text, what) => (o.copy && text ? h("button", {style: S.chip, onClick: () => o.copy(text), title: "copy the " + what, "aria-label": "copy the " + what}, "Copy") : null);
+        const near = (rel, label) => (rel ? Link(h, href("run/" + encodeURIComponent(rel)), label, () => nav("run/" + encodeURIComponent(rel))) : null);
+        const tl = filterTimeline(timeline(d.timeline), view.tl, view.step);
         return h("div", {}, [
-            h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, h("button", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook), ` · run ${x.short} `, Badge(h, x.badge)),
-            h("div", {key: "m", style: S.muted}, joinDot([RunId(h, x.id, o), `version ${x.version}`, `started by ${o.account(d.started_by)}`,
+            RunCrumbs(h, x, o),
+            h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, `${x.playbook} · run ${x.short} `, Badge(h, x.badge)),
+            h("div", {key: "m", style: S.muted}, joinDot([RunId(h, x.id, o), `started by ${o.account(d.started_by)}`,
                 Time(h, d.started_at, now, "started "), Time(h, d.last_at, now, "last line taken ")])),
+            h("div", {key: "vd", style: S.bar}, h("span", {style: S.muted}, `version ${x.version}`),
+                d.digest ? h("span", {style: S.muted, title: str(d.digest)}, "digest ", h("code", {}, shortHash(d.digest))) : null, copyBtn(d.digest, "digest"),
+                Link(h, href(encodeURIComponent(x.playbook)), "the playbook", () => nav(encodeURIComponent(x.playbook)))),
+            ChatLinks(h, d, o),
+            h("div", {key: "rf", style: S.bar}, typeof o.onRefresh === "function" ? h("button", {style: S.chip, onClick: o.onRefresh}, "↻ Refresh") : null,
+                h("span", {style: S.muted}, x.finished ? "This run is finished; the page does not refresh by itself." : `The page refreshes every ${REFRESH_SECONDS} s while this run goes on and the tab is shown.`),
+                o.refreshFailed ? h("span", {style: S.warn}, "could not refresh: " + str(o.refreshFailed) + " — retry with Refresh") : null,
+                o.refreshedAt ? h("span", {style: S.muted, title: when(o.refreshedAt)}, "updated " + (now === undefined ? when(o.refreshedAt) : agoWords(o.refreshedAt, now, true) || "just now")) : null),
+            AskedView(h, o.asked, d, o),
+            EndingView(h, endingOf(d), d, o),
             !x.finished && (x.actor || x.step) ? h("div", {key: "s", style: S.callout},
                 x.stepId ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
                 x.actor ? h("div", {style: S.muted}, joinDot([h("span", {}, h("strong", {}, x.actor.kind === "person" ? "person: " : x.actor.kind === "session" ? "session: " : "role: "), x.actor.text,
@@ -541,17 +753,20 @@
                 ? "This run is kept by the plugin: its journal is here, and its go is pressed on the card in its thread. This page has no button that decides."
                 : "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
             d.may_ping === true && typeof o.onPing === "function" ? PingView(h, d, o) : null,
+            ValuesTable(h, d, o),
             h("h2", {key: "sh", style: S.h2}, "Steps"),
-            steps.length ? steps.map((s, i) => { const lab = stepLabel(s.num, s.what); return h("div", {key: "s" + i, style: S.card},
-                h("div", {}, markOf(s.mark), " ", h("span", {style: S.stepId}, "Step " + lab.id), lab.text ? " — " + lab.text : ""),
+            steps.length ? steps.map((s, i) => { const lab = stepLabel(s.num, s.what), on = !!lab.id && lab.id === view.step; return h("div", {key: "s" + i, id: lab.id ? "step-" + lab.id : undefined, "aria-current": on ? "true" : undefined, style: on ? S.cardOn : S.card},
+                h("div", {}, h("span", {"aria-hidden": "true"}, markOf(s.mark)), " ", markWord(s.mark), " ", lab.id ? Link(h, href(at({step: lab.id})), "Step " + lab.id, () => nav(at({step: lab.id})), S.stepLink) : h("span", {style: S.stepId}, "Step"), lab.text ? " — " + lab.text : ""),
                 h("div", {style: S.muted}, joinDot([`who: ${str(s.who)}`, s.by ? "marked by " + str(s.by) : "", Number(s.at) > 0 ? Time(h, s.at, now) : null, s.round ? `fix rounds ${str(s.round)}` : ""])),
-                s.why ? h("div", {}, str(s.why)) : null); }) : Note(h, "The plan of this version could not be read, so there are no steps to show."),
+                s.why ? h("div", {style: on ? S.proofOn : null}, h("span", {style: S.muted}, proofLabel(s.mark) + ": "), str(s.why)) : null); }) : Note(h, "The steps of this version could not be read, so there are none to show."),
             h("h2", {key: "th", style: S.h2}, "Timeline, newest first"),
-            timeline(d.timeline).length ? timeline(d.timeline).map((e) => h("div", {key: "e" + e.seq, style: S.card},
+            h("div", {key: "tf", style: S.bar}, Chips(h, "Timeline", [["all", "All"], ["step", "This step", !view.step], ["marks", "Marks only"], ["plugin", "Plugin events"]], view.tl, (v) => nav(at({tl: v})))),
+            tl.length ? tl.map((e) => h("div", {key: "e" + e.seq, style: S.card},
                 h("div", {}, joinDot([h("span", {style: S.muted, title: e.when}, e.at && now !== undefined ? (agoWords(e.at, now) || e.when) : e.when), h("strong", {}, e.label),
                     e.as ? h("span", {style: S.muted}, `as ${e.as}`) : null, e.plugin ? h("span", {style: S.muted}, "plugin") : null,
                     e.sent ? h("span", {style: S.muted}, `sent by ${o.account(e.sent)}`) : null])),
-                e.text ? h("div", {}, e.text) : null)) : Note(h, "No event yet."),
+                e.text ? h("div", {}, e.text) : null)) : Note(h, view.tl === "all" ? "No event yet." : "No event matches this filter."),
+            d.prev_run || d.next_run ? h("div", {key: "pn", style: S.bar, "aria-label": "runs of this playbook"}, joinDot([near(d.prev_run, "← the run before this one"), near(d.next_run, "the run after this one →")])) : null,
         ]);
     }
 
@@ -638,12 +853,14 @@
     // One playbook as a card: its name (a link), its title and goal, and one line of meta.
     function PlaybookCard(h, p, o) {
         return h("div", {key: p.name, style: S.card},
-            h("div", {style: S.cardHead}, h("button", {style: Object.assign({}, S.link, S.title), onClick: () => o.openPlaybook(p.name)}, str(p.name)),
+            h("div", {style: S.cardHead}, NavLink(h, o, encodeURIComponent(str(p.name)), str(p.name), Object.assign({}, S.link, S.title), () => o.openPlaybook(p.name)),
                 p.title && normName(p.title) !== normName(p.name) ? h("span", {style: S.muted}, str(p.title)) : null,
                 p.gone ? h("span", {style: S.warn}, "gone from the repository") : null),
             p.goal ? h("div", {}, str(p.goal)) : null,
             h("div", {style: S.muted}, `version ${str(p.version)} · ${p.source === "git" ? "from git, commit " + str(p.source_sha).slice(0, 12) : o.account(p.shared_by)} · `,
-                Time(h, p.shared_at, o.now, "changed ") || "", ` · ${Number(p.runs) || 0} run${Number(p.runs) === 1 ? "" : "s"}`));
+                Time(h, p.shared_at, o.now, "changed ") || "", " · ", Number(p.runs) > 0 && o.href instanceof Function && o.nav instanceof Function
+                    ? NavLink(h, o, "runs?playbook=" + encodeURIComponent(str(p.name)), `${Number(p.runs)} run${Number(p.runs) === 1 ? "" : "s"}`, S.link, () => {})
+                    : `${Number(p.runs) || 0} run${Number(p.runs) === 1 ? "" : "s"}`));
     }
 
     // The playbooks of the front page: the search, the sort, the category, then the groups (a fold each) and an empty state. The address holds all of it.
@@ -688,7 +905,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, markWord, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -762,18 +979,20 @@
             window.addEventListener("popstate", rerender);
             return () => { if (typeof unlisten === "function") unlisten(); window.removeEventListener("popstate", rerender); };
         }, []);
-        const runId = runIdOf(location.pathname);
-        if (runId) return h(RunPage, {key: "run:" + runId, id: runId});
-        const name = nameOf(location.pathname);
-        if (!name && /\/(?:aipb|plug\/ai-playbooks)\/?$/.test(location.pathname)) return h(List, null);  // the front page: the list
-        return h(PageFor, {key: name || "none", name});
+        const v = viewOf(location.pathname);
+        if (v.view === "run") return h(RunPage, {key: "run:" + v.id, id: v.id});
+        if (v.view === "playbooks") return h(List, null);   // the front page: what waits for you, then the catalog
+        if (v.view === "runs") return h(RunsTab, null);
+        return h(PageFor, {key: v.name || "none", name: v.name});
     }
 
     // A click stays in the view the page was opened in (the centre, /plug/ai-playbooks, or the full page of the product, /aipb).
+    const viewBase = () => (/\/plug\/ai-playbooks(?:\/|$)/.test(location.pathname) ? "/plug/" + ID : "/aipb");
+    const relPath = (to) => viewBase() + (to ? "/" + to : "");
+    const hrefOf = (to) => root() + relPath(to);   // the real address of a page of the plugin, for a link
     function go(to) {
         const bh = window.WebappUtils && window.WebappUtils.browserHistory;
-        const full = `${/\/plug\/ai-playbooks(?:\/|$)/.test(location.pathname) ? "/plug/" + ID : "/aipb"}/${to}`;
-        if (bh) bh.push(full); else location.assign(root() + full);
+        if (bh) bh.push(relPath(to)); else location.assign(hrefOf(to));
     }
     const openPlaybook = (name) => go(encodeURIComponent(name));
     const openRun = (id) => go("run/" + encodeURIComponent(id));
@@ -790,41 +1009,70 @@
     const copyText = (t) => { try { navigator.clipboard.writeText(t); } catch (e) { /* no clipboard */ } };
     const nowSec = () => Math.floor(Date.now() / 1000);
 
-    // The runs under a heading: all of them (the front page) or those of one playbook; the filter and the page are in the address.
+    // Every view of the plugin has the same bar of tabs on top; `active` is the tab it belongs to.
+    const frame = (theme, active, children, extra, exact) => h("div", {style: Object.assign({}, S.page, theme.vars)}, TabBar(h, active, {href: hrefOf, nav: go, exact: exact !== false}), extra || null, children);
+
+    // The runs under a heading: all of them (the Runs tab) or those of one playbook; the filter and the page are in the address.
     function RunsSection({base, fixedPlaybook, playbooks, heading}) {
         const st = scopeState(listState(location.search), fixedPlaybook);
-        const path = runsPath(base, st, PAGE_SIZE);
-        const res = useGet(path, st.status === "waiting" ? undefined : "page"), clocks = useGet("/clocks");
+        const path = rangeBad(st) ? "" : runsPath(base, st, PAGE_SIZE);   // a period that ends before it begins is not asked
+        const res = useGet(path, st.status === "mine" ? undefined : "page"), clocks = useGet("/clocks");
         const now = nowSec();
         let data = null;
-        if (res.data) data = st.status === "waiting" ? waitsPage(res.data, st, PAGE_SIZE) : res.data;
-        const clamp = data && st.status !== "waiting" ? needsClamp(data.total, st.page, PAGE_SIZE) : 0;   // a page past the last: the address goes to the last page
+        if (res.data) data = st.status === "mine" ? waitsPage(res.data, st, PAGE_SIZE) : res.data;
+        const clamp = data && st.status !== "mine" ? needsClamp(data.total, st.page, PAGE_SIZE) : 0;   // a page past the last: the address goes to the last page
         React.useEffect(() => { if (clamp) navigate({page: clamp}, true); }, [clamp]);
-        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, playbooks, go: navigate, heading};
+        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, playbooks, go: navigate, heading, href: hrefOf, nav: go, error: res.error};
         return h("div", {}, ClocksView(h, clocks.data),
-            res.loading || clamp ? Note(h, "loading…") : res.error ? Note(h, res.error, true) : RunsPanel(h, st, data, o),
+            path && (res.loading || clamp) ? Note(h, "loading…") : RunsPanel(h, st, data || {rows: [], total: 0}, o),   // a refused ask keeps the filters on screen, with the words
             ClocksLine(h, clocks.data, now));
     }
 
     // The runs that wait for the viewer, at the top of the front page.
     function WaitsSection({waits}) {
-        return waits.loading ? Note(h, "loading…") : waits.error ? Note(h, waits.error, true) : WaitsView(h, waits.data, {now: nowSec(), open: openRun, openPlaybook, copy: copyText});
+        return waits.loading ? Note(h, "loading…") : waits.error ? Note(h, waits.error, true) : WaitsView(h, waits.data, {now: nowSec(), open: openRun, openPlaybook, copy: copyText, href: hrefOf, nav: go, root: root()});
     }
 
     function RunPage({id}) {
         const theme = useTheme();
         useAccounts();
-        const [again, setAgain] = React.useState(0), [ping, setPing] = React.useState({});
-        const st = useGet(`/runs/${encodeURIComponent(id)}?n=${again}`), clocks = useGet("/clocks");
+        const [again, setAgain] = React.useState(0), [ping, setPing] = React.useState({}), [refreshedAt, setRefreshedAt] = React.useState(0);
+        const [, tickNow] = React.useState(0);
+        const last = React.useRef(null), lastWaits = React.useRef(null);
+        const fresh = useGet(`/runs/${encodeURIComponent(id)}?n=${again}`), clocks = useGet("/clocks");
+        const freshWaits = useGet(`/runs?waits=me&n=${again}`);   // what is asked of the viewer: read with each look at the run, so a card that was pressed stops being asked
+        if (fresh.data) last.current = fresh.data;
+        if (freshWaits.data) lastWaits.current = freshWaits.data;
+        const st = keepData(fresh, last.current);   // a refresh keeps the page as it is until the new answer comes
+        const refresh = () => setAgain((n) => n + 1);
+        const lost = !!(fresh.error && !last.current);   // a run that cannot be loaded is not asked for again by the clock
+        React.useEffect(() => { if (fresh.data) setRefreshedAt(nowSec()); }, [fresh.data]);
+        const finished = !!(st.data && isFinished(stateWord(st.data.state)));
+        React.useEffect(() => {
+            if (finished || lost) return undefined;
+            const t = setInterval(() => { if (!document.hidden) tickNow((n) => n + 1); }, 5000);   // only the "updated N s ago" words
+            return () => clearInterval(t);
+        }, [finished, lost]);
+        React.useEffect(() => { const t = st.data ? runTitle(st.data) : ""; if (!t) return undefined; const old = document.title; document.title = t; return () => { document.title = old; }; }, [st.data && runTitle(st.data)]);
+        const stepOn = st.data ? runViewState(location.search, (st.data.steps || []).map((s) => stepLabel(s.num, s.what).id)).step : "";
+        React.useEffect(() => { const el = stepOn && document.getElementById("step-" + stepOn); if (el && el.scrollIntoView) el.scrollIntoView({block: "center"}); }, [stepOn, !!st.data]);
+        React.useEffect(() => {
+            if (finished || lost) return undefined;
+            const tick = () => { if (shouldPoll(st.data && st.data.state, !document.hidden)) setAgain((n) => n + 1); };
+            const timer = setInterval(tick, REFRESH_SECONDS * 1000);
+            const seen = () => { if (!document.hidden) tick(); };
+            document.addEventListener("visibilitychange", seen);
+            return () => { clearInterval(timer); document.removeEventListener("visibilitychange", seen); };
+        }, [finished, lost]);
         const onPing = (step) => {
             setPing({busy: true});
             postApi(`/runs/${encodeURIComponent(id)}/ping`, {step})
                 .then((r) => { setPing({result: str(r.delivered)}); setAgain((n) => n + 1); }, (e) => setPing({error: e.message}));
         };
-        const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, ClocksView(h, clocks.data), children);
+        const box = (children) => frame(theme, "runs", children, ClocksView(h, clocks.data), false);
         if (st.loading) return box(Note(h, "loading…"));
-        if (st.error) return box(Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true));
-        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText}), ClocksLine(h, clocks.data, nowSec())]);
+        if (st.error) return box([RunCrumbs(h, {playbook: "", short: shortId(id)}, {href: hrefOf, nav: go}), Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true)]);
+        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText, href: hrefOf, nav: go, root: root(), refreshedAt, refreshFailed: fresh.error && last.current ? fresh.error : "", search: location.search, asked: askedOf(lastWaits.current, id), onRefresh: refresh}), ClocksLine(h, clocks.data, nowSec())]);
     }
 
     // Start: the one new button of the page. It posts a request; the answer says the run waits for its go (or for an agreement).
@@ -858,7 +1106,7 @@
         const cmp = from || (n > 1 ? n - 1 : 0);
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
-        const box = (children) => h("div", {style: Object.assign({}, S.page, theme.vars)}, children);
+        const box = (children) => frame(theme, "playbooks", children, null, false);
         if (!name) return box(Note(h, "This address names no playbook. Open one from the list on the Playbooks page.", true));
         if (vs.loading) return box(Note(h, "loading…"));
         if (vs.error) return box(Note(h, vs.error === "not found" ? "No playbook named " + name + " has been shared." : "Could not load: " + vs.error, true));
@@ -891,6 +1139,7 @@
         ]);
     }
 
+    // The Playbooks tab: the counts, what waits for the viewer, the source of the playbooks, the catalog.
     function List() {
         const theme = useTheme();
         useAccounts();
@@ -903,14 +1152,21 @@
         const count = (r) => (r.data ? r.data.total : "…");
         const nWaits = Array.isArray(waits.data) ? waits.data.length : "…";
         const head = (text, n) => h("h3", {style: {margin: "24px 0 8px"}}, text, h("span", {style: S.muted}, ` · ${n}`));
-        return h("div", {style: Object.assign({}, S.page, theme.vars)},
-            h("div", {style: S.bar, "aria-label": "overview"}, [[nWaits + " waiting for you", nWaits !== 0 && nWaits !== "…" ? "wait" : "neutral"], [count(active) + " active runs", "info"], [count(finished) + " finished", "ok"],
-                [(st.data ? list.length : "…") + " playbooks", "neutral"]].map(([t, tone]) => h("span", {key: t, style: S.badge(tone)}, t))),
-            head("Waits for you", nWaits), h(WaitsSection, {waits}),
-            h(RunsSection, {base: "/runs", fixedPlaybook: "", playbooks: list.map((p) => str(p.name)).sort(), heading: "Runs"}),
+        return frame(theme, "playbooks", [
+            h("div", {key: "ov", style: S.bar, "aria-label": "overview"}, [[nWaits + " waiting for you", nWaits !== 0 && nWaits !== "…" ? "wait" : "neutral", "runs?status=mine"], [count(active) + " active runs", "info", "runs?status=active"], [count(finished) + " finished", "ok", "runs?status=finished"],
+                [(st.data ? list.length : "…") + " playbooks", "neutral"]].map(([t, tone, rel]) => (rel ? h("span", {key: t}, Link(h, hrefOf(rel), t, () => go(rel), Object.assign({}, S.badge(tone), {textDecoration: "none"}))) : h("span", {key: t, style: S.badge(tone)}, t)))),
+            head("Waits for you", nWaits), h(WaitsSection, {key: "w", waits}),
             head("Playbooks", st.data ? list.length : "…"), SourceView(h, source.data, {onReimport: reimport}),
             reimported ? Note(h, reimported, true) : null,
-            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : PlaybooksPanel(h, list, ls, {account, now: nowSec(), openPlaybook, go: navigate}));
+            st.loading ? Note(h, "loading…") : st.error ? Note(h, st.error, true) : PlaybooksPanel(h, list, ls, {account, now: nowSec(), openPlaybook, go: navigate, href: hrefOf, nav: go})]);
+    }
+
+    // The Runs tab: every run, with its filters and its page in the address.
+    function RunsTab() {
+        const theme = useTheme();
+        useAccounts();
+        const pbs = useGet("/playbooks");
+        return frame(theme, "runs", h(RunsSection, {base: "/runs", fixedPlaybook: "", playbooks: (pbs.data || []).map((p) => str(p.name)).sort(), heading: "Runs"}));
     }
 
     // a glyph that exists in the compass-icons font of Mattermost 12.1.0 (clipboard-text-outline does not)

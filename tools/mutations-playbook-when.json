@@ -178,5 +178,17 @@
   "old": "            if \"when\" not in s:\n                continue",
   "new": "            if True:\n                continue",
   "why": "a plain plan that still carries when: passes check"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "    for name, lits in terms:\n        if values.get(name) not in lits:",
+  "new": "    for name, lits in terms[:1]:\n        if values.get(name) not in lits:",
+  "why": "only the first term of a when: with and decides"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "    for name, lits in terms:\n        if values.get(name) not in lits:",
+  "new": "    for name, lits in terms[-1:]:\n        if values.get(name) not in lits:",
+  "why": "only the last term of a when: with and decides"
  }
 ]

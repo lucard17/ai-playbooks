@@ -2,7 +2,10 @@
 """Mutation check for the Go plugin, the way tools/mutate.py does it for Python: each mutation breaks one guard and the
 Go tests MUST fail with it.
 
-  tools/mutate_go.py tools/go-mutations-plugin.json
+  tools/mutate_go.py tools/go-mutations-plugin.json [--part i/n]
+
+--part i/n runs the i-th of n parts of the list (every n-th mutation from the i-th): the nightly splits the list over jobs, each part
+with its own baseline.
 
 Same JSON as mutate.py ([{"file": "mattermost-plugin/server/api.go", "old", "new", "why"}], `old` found exactly once).
 Go runs in the pinned Docker image of mattermost-plugin/build.sh (no Go on the host), on a COPY of the plugin folder in a
@@ -18,6 +21,9 @@ import subprocess
 import sys
 import tempfile
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mutation_select import take_part
 
 repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 build = open(os.path.join(repo, "mattermost-plugin", "build.sh"), encoding="utf-8").read()
@@ -77,7 +83,14 @@ def go_test(pg: bool = False) -> str:
 
 
 def main() -> int:
-    muts = json.load(open(os.path.join(repo, sys.argv[1]) if not os.path.isabs(sys.argv[1]) else sys.argv[1]))
+    args = sys.argv[1:]
+    part = ""
+    if "--part" in args:
+        k = args.index("--part")
+        part = args[k + 1] if k + 1 < len(args) else ""
+        del args[k:k + 2]
+    muts = json.load(open(os.path.join(repo, args[0]) if not os.path.isabs(args[0]) else args[0]))
+    muts = take_part(muts, part)
     try:
         base = go_test()
         if base != "green":

@@ -23,6 +23,7 @@ import fnmatch
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -82,6 +83,17 @@ def select(changed, lists, patterns):
             pat = "test*.py"
         out.append(("tools/" + name, pat))
     return out, warns
+
+
+def take_part(items, spec):
+    """The `i`-th of `n` parts of a list (`spec` is "i/n", i from 1): every n-th item from the i-th, so the parts are about as heavy as
+    each other whatever the order of the list; together the parts are the list, each item in exactly one. No spec — the whole list."""
+    if not spec:
+        return list(items)
+    m = re.fullmatch(r"(\d+)/(\d+)", spec)
+    if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
+        raise ValueError("a part is written i/n with 1 <= i <= n, got %r" % spec)
+    return list(items)[int(m.group(1)) - 1::int(m.group(2))]
 
 
 def main(argv=None):

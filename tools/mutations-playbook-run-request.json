@@ -1,0 +1,104 @@
+[
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "values[k] = v  # an argument wins over the JSON",
+  "new": "values.setdefault(k, v)",
+  "why": "the JSON wins over an argument"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    problems += [\"%s holds a secret",
+  "new": "    problems += [] and [\"%s holds a secret",
+  "why": "a value of a secret name travels in the request"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    if not plan_share.is_shared(name):",
+  "new": "    if False:",
+  "why": "a playbook that was not shared is asked for"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    problems = plan_case.value_problems(values)",
+  "new": "    problems = []",
+  "why": "a bad value is sent to the plugin"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    return plan_request.report(cfg, name, answer, why, as_json)",
+  "new": "    return plan_request.report(cfg, name, answer, \"\", as_json)",
+  "why": "the plugin's refusal is not passed through"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    return 0 if answer else 1\n\n\n#",
+  "new": "    return 0\n\n\n#",
+  "why": "a refused request exits 0"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    if len(pos) != 1:",
+  "new": "    if False:",
+  "why": "a call with no playbook, or two, is not a usage error"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "        if data is None:",
+  "new": "        if False:",
+  "why": "a JSON that cannot be read is not refused"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "        if k in seen:",
+  "new": "        if False:",
+  "why": "an argument given twice is taken"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "        if not plan_case.plan_source.NAME.match(k):",
+  "new": "        if False:",
+  "why": "a value name outside the alphabet is taken"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "    if not plan_store.valid(name):",
+  "new": "    if False:",
+  "why": "a bad playbook name is taken"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "        values.update(data)",
+  "new": "        pass",
+  "why": "the JSON values are dropped"
+ },
+ {
+  "file": "src/aipb/plan_run_request.py",
+  "old": "return _fail(err, 2 if \"given twice\" not in err else 1)",
+  "new": "return _fail(err, 1)",
+  "why": "an unreadable JSON exits 1, not usage 2"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "json.dumps({\"values\": values})",
+  "new": "json.dumps({})",
+  "why": "the values are not sent"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "out = dict(answer, outcome=\"requested\", playbook=playbook) if answer else {\"outcome\": \"refused\"",
+  "new": "out = dict(answer, outcome=\"requested\", playbook=playbook) if answer else {\"outcome\": \"requested\"",
+  "why": "a refusal says requested in JSON"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "            out[\"mark_with\"] = ",
+  "new": "            out[\"mark\"] = ",
+  "why": "the run's mark line is not in the JSON"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "\"mark with: aipb playbook start %s <step>; read it",
+  "new": "\"mark with: aipb playbook go %s <step>; read it",
+  "why": "the line says a wrong way to mark the run"
+ }
+]

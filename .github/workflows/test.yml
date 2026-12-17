@@ -17,12 +17,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-latest (26.04) ships no Python 3.8 binary for setup-python; the floor is >=3.8, so pin the image that has it
+        # ubuntu-latest (26.04) ships no Python 3.9 binary for setup-python; the floor is >=3.9, so pin the image that has it
         os: [ubuntu-24.04, macos-latest]
-        python: ["3.8", "3.13"]
+        python: ["3.9", "3.13"]
         exclude:
           - os: macos-latest
-            python: "3.8"
+            python: "3.9"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5

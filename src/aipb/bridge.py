@@ -77,6 +77,7 @@ def reset_notes() -> None:
     _noted.clear()
     _site.clear()
     _LOGINS.clear()
+    _EXISTS.clear()
 
 
 def note(key: str) -> str:

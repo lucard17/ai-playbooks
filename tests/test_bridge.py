@@ -359,6 +359,109 @@ class Surface(Isolated):
             self.assertEqual(cli.main([]), 2)
 
 
+WHO = """#!/usr/bin/env python3
+import json, os, sys
+d = os.environ["WHO_DIR"]
+open(os.path.join(d, "who.log"), "a").write(" ".join(sys.argv[1:]) + "\\n")
+conf = json.load(open(os.path.join(d, "who.json")))
+if sys.argv[1:2] != ["who"]:
+    sys.exit(2)
+sys.stdout.write(conf.get("out", ""))
+sys.exit(conf.get("rc", 0))
+"""
+
+
+class LoginExists(Isolated):
+    """`bridge.login_exists`: the real function over a fake `aimost who` (an exact line `@<login> ... [bot]`), asked once per login."""
+
+    def setUp(self):
+        super().setUp()
+        self.who = os.path.join(self.tmp, "who-aimost")
+        with open(self.who, "w") as f:
+            f.write(WHO)
+        os.chmod(self.who, 0o755)
+        os.environ["AIPB_AIMOST"] = self.who
+        os.environ["WHO_DIR"] = self.tmp
+        self.addCleanup(os.environ.pop, "WHO_DIR", None)
+        self.says(0, "")
+
+    def says(self, rc, out):
+        with open(os.path.join(self.tmp, "who.json"), "w") as f:
+            json.dump({"rc": rc, "out": out}, f)
+
+    def asked(self):
+        p = os.path.join(self.tmp, "who.log")
+        if not os.path.exists(p):
+            return []
+        with open(p) as f:
+            return f.read().splitlines()
+
+    def test_a_bot_line_of_the_login_is_a_bot(self):
+        self.says(0, "@alice-builder  Alice Builder  [bot]\n")
+        self.assertIs(bridge.login_exists({}, "alice-builder"), True)
+        self.assertEqual(self.asked(), ["who alice-builder"])
+
+    def test_a_person_line_is_not_a_bot(self):
+        self.says(0, "@alice-builder  Alice Builder\n")
+        self.assertIs(bridge.login_exists({}, "alice-builder"), False)
+
+    def test_an_unknown_login_with_no_line_is_not_a_bot(self):
+        self.assertIs(bridge.login_exists({}, "nobody"), False)
+
+    def test_a_line_that_only_starts_with_the_login_is_not_it(self):
+        self.says(0, "@alice-builder-2  Other  [bot]\n@x-alice-builder  Else  [bot]\n")
+        self.assertIs(bridge.login_exists({}, "alice-builder"), False)
+
+    def test_a_mention_inside_another_line_is_not_the_line_of_the_bot(self):
+        self.says(0, "@zed  talks to @alice-builder  [bot]\n")
+        self.assertIs(bridge.login_exists({}, "alice-builder"), False)
+
+    def test_the_line_may_be_among_others_and_indented(self):
+        self.says(0, "@zed  Zed\n   @alice-builder  Alice Builder  [bot]\n")
+        self.assertIs(bridge.login_exists({}, "alice-builder"), True)
+
+    def test_a_failed_lookup_is_unknown_not_no(self):
+        self.says(1, "@alice-builder  A  [bot]\n")
+        self.assertIsNone(bridge.login_exists({}, "alice-builder"))
+
+    def test_no_aimost_is_unknown(self):
+        os.environ["AIPB_AIMOST"] = "-"
+        self.assertIsNone(bridge.login_exists({}, "alice-builder"))
+        self.assertEqual(self.asked(), [])
+
+    def test_an_aimost_that_cannot_be_started_is_unknown(self):
+        os.environ["AIPB_AIMOST"] = os.path.join(self.tmp, "no-such-aimost")
+        self.assertIsNone(bridge.login_exists({}, "alice-builder"))
+
+    def test_playbook_bridge_false_asks_nothing(self):
+        self.says(0, "@alice-builder  A  [bot]\n")
+        self.assertIsNone(bridge.login_exists({"playbook": {"bridge": False}}, "alice-builder"))
+        self.assertEqual(self.asked(), [])
+
+    def test_a_name_that_is_no_login_is_never_passed_to_aimost(self):
+        for bad in ("../x", "Upper", "two words", "", "-x", "a;b"):
+            self.assertIsNone(bridge.login_exists({}, bad), bad)
+        self.assertEqual(self.asked(), [])
+
+    def test_the_answer_is_kept_for_the_process_unknown_too(self):
+        self.says(0, "@alice-builder  A  [bot]\n")
+        self.assertIs(bridge.login_exists({}, "alice-builder"), True)
+        self.says(0, "")
+        self.assertIs(bridge.login_exists({}, "alice-builder"), True)
+        self.says(1, "")
+        self.assertIsNone(bridge.login_exists({}, "other"))
+        self.says(0, "@other  O  [bot]\n")
+        self.assertIsNone(bridge.login_exists({}, "other"))
+        self.assertEqual(self.asked(), ["who alice-builder", "who other"])
+
+    def test_resetting_the_notes_forgets_the_answers(self):
+        self.says(0, "@alice-builder  A  [bot]\n")
+        self.assertIs(bridge.login_exists({}, "alice-builder"), True)
+        bridge.reset_notes()
+        self.says(0, "")
+        self.assertIs(bridge.login_exists({}, "alice-builder"), False)
+
+
 if __name__ == "__main__":
     unittest.main()
 
