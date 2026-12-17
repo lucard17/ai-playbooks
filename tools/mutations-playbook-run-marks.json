@@ -130,5 +130,23 @@
   "old": "    if plan_run_marks.is_run(name):\n        return _fail(_RUN_SHAPED % name, 2)\n    if plan_store.read",
   "new": "    if plan_store.read",
   "why": "a local playbook named exactly like a run id is made and then unreachable"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "            names.append(login)\n",
+  "new": "            pass\n",
+  "why": "the login of the caller's bot is not the caller"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "bridge.login_exists(cfg, login) is not False",
+  "new": "True",
+  "why": "a login the chat says is no bot is the caller"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "\" (bot %s)\" % bot if bot else \"\"",
+  "new": "\"\"",
+  "why": "the refusal does not say which bot the caller was taken for"
  }
 ]

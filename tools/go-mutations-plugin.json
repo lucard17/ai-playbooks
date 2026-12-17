@@ -4206,5 +4206,23 @@
   "new": "AND id <> $2 AND started_at < $3 ORDER BY started_at DESC, id LIMIT 1",
   "why": "runs of one second are not told apart (SQL)",
   "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\"To start a step: `aipb playbook start %s <step>`.\"",
+  "new": "\"To start a step.\"",
+  "why": "the ready post does not give the command that starts a step by the run id"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": " + \"\\n\" + startHint(run.ID)",
+  "new": "",
+  "why": "the post that starts a run does not give the command to start a step"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "\tif p.i < len(p.L) { //",
+  "new": "\tif false && p.i < len(p.L) { //",
+  "why": "a line less indented than the first statement is dropped without an error"
  }
 ]
