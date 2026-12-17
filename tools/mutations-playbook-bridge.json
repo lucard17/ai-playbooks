@@ -274,5 +274,65 @@
   "old": "if ch and allowed and ch not in allowed:",
   "new": "if False:",
   "why": "a channel outside playbook.channels opens the thread there instead of in the default"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "            if r.returncode == 0:\n                out = any(re.match(r\"\\s*@%s\\s.*\\[bot\\]\" % re.escape(login), l) is not None for l in r.stdout.splitlines())",
+  "new": "            if r.returncode == 0:\n                out = any(re.match(r\"\\s*@%s\\s.*\" % re.escape(login), l) is not None for l in r.stdout.splitlines())",
+  "why": "a person of the chat is taken for a bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "r\"\\s*@%s\\s.*\\[bot\\]\"",
+  "new": "r\"\\s*@%s.*\\[bot\\]\"",
+  "why": "a login that only starts like another is its bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "r\"\\s*@%s\\s.*\\[bot\\]\"",
+  "new": "r\".*@%s\\s.*\\[bot\\]\"",
+  "why": "a mention inside a line is taken for the line of the bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if path(cfg) and BOT_NAME.match(login):\n        try:\n            r = run([\"who\", login]",
+  "new": "    if path(cfg):\n        try:\n            r = run([\"who\", login]",
+  "why": "a name that is no login is passed to aimost who"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if path(cfg) and BOT_NAME.match(login):",
+  "new": "    if BOT_NAME.match(login):",
+  "why": "playbook.bridge false still asks the chat who a login is"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "            if r.returncode == 0:\n                out = any(",
+  "new": "            if True:\n                out = any(",
+  "why": "a failed lookup of a login says it is no bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        except Exception:\n            out = None\n    _EXISTS[login] = out",
+  "new": "        except Exception:\n            out = False\n    _EXISTS[login] = out",
+  "why": "an aimost that cannot be started says the login is no bot"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    _EXISTS[login] = out\n    return out",
+  "new": "    return out",
+  "why": "the answer about a login is not kept for the process"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if login in _EXISTS:\n        return _EXISTS[login]\n",
+  "new": "",
+  "why": "the answer about a login is asked again every time"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    _site.clear()\n    _LOGINS.clear()\n    _EXISTS.clear()",
+  "new": "    _site.clear()\n    _LOGINS.clear()",
+  "why": "resetting the notes keeps the answers about logins"
  }
 ]
