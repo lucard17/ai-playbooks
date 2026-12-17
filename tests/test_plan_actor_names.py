@@ -3,6 +3,7 @@ its digest and the plan are not touched; only a name that is exactly a known bot
 
 import os
 import unittest
+import contextlib
 from unittest import mock
 
 from aipb import bridge, plan_cards, plan_md
@@ -12,8 +13,13 @@ from test_plan_md import one_step_plan
 LOGINS = {"devops": "alice-devops", "devops-2": "alice-devops-2", "builder": "alice-builder"}
 
 
-def fake(logins=LOGINS):
-    return mock.patch.object(bridge, "bot_logins", lambda cfg: logins)
+def fake(logins=LOGINS, exist=None):
+    """The registry names `logins`; the chat knows them (`exist`, default: all of them) as bots."""
+    known = set((logins or {}).values()) if exist is None else set(exist)
+    stack = contextlib.ExitStack()
+    stack.enter_context(mock.patch.object(bridge, "bot_logins", lambda cfg: logins))
+    stack.enter_context(mock.patch.object(bridge, "login_exists", lambda cfg, l: l in known))
+    return stack
 
 
 class Registry(Isolated):
@@ -206,3 +212,23 @@ class InThePost(Isolated):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheChatKnowsTheBot(Isolated):
+    """A login guessed from the registry is mentioned only when the chat knows it as a bot (a bot of a role can be named without
+    the owner's prefix, and a post that mentions an unknown login is refused)."""
+
+    def shown(self, name, logins, exist):
+        with fake(logins, exist):
+            return plan_cards.who_shown({}, name)
+
+    def test_a_guessed_login_the_chat_does_not_know_is_not_mentioned_but_the_bare_role_is(self):
+        self.assertEqual(self.shown("deployer", {"deployer": "alice-deployer"}, ["deployer"]), "@deployer")
+
+    def test_a_role_the_chat_knows_under_neither_name_is_shown_as_having_no_bot(self):
+        self.assertEqual(self.shown("deployer", {"deployer": "alice-deployer"}, []), "deployer (no bot)")
+
+    def test_a_login_that_cannot_be_asked_leaves_the_plain_name(self):
+        with mock.patch.object(bridge, "bot_logins", lambda cfg: {"deployer": "alice-deployer"}), \
+                mock.patch.object(bridge, "login_exists", lambda cfg, l: None):
+            self.assertEqual(plan_cards.who_shown({}, "deployer"), "deployer")
