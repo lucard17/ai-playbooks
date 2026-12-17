@@ -87,8 +87,42 @@ class RunMarks(PlanWorld):
         self.server.detail = detail(who=("devops", "ai-most"))
         rc, _, err = pb("start", RUN, "1")
         self.assertEqual(rc, 1)
-        self.assertIn("devops's", err)
+        self.assertIn("belongs to devops", err)
         self.assertEqual(self.server.marks(), [])
+
+    def _bots(self, logins, exists=True):
+        for p in (mock.patch.object(bridge, "bot_logins", lambda cfg: logins),
+                  mock.patch.object(bridge, "login_exists", lambda cfg, l: exists)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_a_step_naming_the_role_is_the_callers_when_the_bot_has_a_prefix(self):
+        self._bots({"builder": "alice-builder"})
+        self.server.detail = detail(who=("builder", "ai-most"))
+        self.assertEqual(pb("start", RUN, "1")[0], 0)
+
+    def test_a_step_naming_the_callers_bot_login_is_the_callers(self):
+        self._bots({"builder": "alice-builder"})
+        self.server.detail = detail(who=("alice-builder", "ai-most"))
+        self.assertEqual(pb("start", RUN, "1")[0], 0)
+
+    def test_a_step_naming_the_bot_of_another_role_is_refused(self):
+        self._bots({"builder": "alice-builder", "devops": "alice-devops"})
+        self.server.detail = detail(who=("alice-devops", "ai-most"))
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_login_the_chat_says_is_no_bot_is_not_the_callers(self):
+        self._bots({"builder": "alice-builder"}, exists=False)
+        self.server.detail = detail(who=("alice-builder", "ai-most"))
+        self.assertEqual(pb("start", RUN, "1")[0], 1)
+
+    def test_the_refusal_names_the_step_who_and_the_caller(self):
+        self._bots({"builder": "alice-builder"})
+        self.server.detail = detail(who=("devops", "ai-most"))
+        _, _, err = pb("start", RUN, "1")
+        self.assertIn("step 1 belongs to devops; you are builder (bot alice-builder): not the actor", err)
 
     def test_a_run_that_is_not_running_is_refused(self):
         for phase in ("requested", "queued", "done", "stopped", "failed", "lapsed", "declined"):  # states the server sends (derive)
