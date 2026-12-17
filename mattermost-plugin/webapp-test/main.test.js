@@ -1162,3 +1162,10 @@ test("a page number far too large is held to a sane one, so the server is never 
     assert.ok(Number(/offset=(\d+)/.exec(lib.runsPath("/runs", lib.listState("?page=99999999999999999999"), 20))[1]) < 2e7);
     assert.strictEqual(lib.needsClamp(63, lib.listState("?page=99999999999999999999").page, 20), 4);
 });
+
+test("the state of another path is loading, not the answer of the path before (waiting for me -> all)", () => {
+    const waits = {path: "/runs?waits=me", data: [{id: "run-1"}]};
+    assert.deepStrictEqual(lib.settled(waits, "/runs?waits=me"), waits);
+    assert.deepStrictEqual(lib.settled(waits, "/runs?limit=20&offset=0"), {loading: true, path: "/runs?limit=20&offset=0"});
+    assert.strictEqual(lib.settled(undefined, "/x").loading, true);
+});
