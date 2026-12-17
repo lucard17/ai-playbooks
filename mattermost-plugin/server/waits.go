@@ -231,7 +231,7 @@ func tooManyPings(w http.ResponseWriter, l pingLimit) {
 	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": l.why, "reason": "rate", "retry_after": l.secs})
 }
 
-// ping answers `POST runs/{run}/ping`: one mention of the actor of the step the run waits for, in the run's thread , and a line `pinged` in the run's timeline. It decides nothing.
+// ping answers `POST runs/{run}/ping`: one mention of the actor of the step the run waits for, in the run's thread, and a line `pinged` in the run's timeline. It decides nothing.
 func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	if p.API == nil || !p.knownAccount(uid) {

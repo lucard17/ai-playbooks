@@ -226,7 +226,7 @@ func TestPingWhoMay(t *testing.T) {
 	c.shareTwo("", "", "")
 	id := c.running()
 	for _, user := range []string{"alice", "carol", "bot-alice", "bot-alice2"} { // an approver, an approver, an actor, the curator
-		c.personSays(id, "carol") // a person's post begins the count of the thread again: the budget is not what this test is about
+		c.personSays(id, "carol") // a person's post in the thread
 		if w := c.ping(id, user, ""); w.Code != http.StatusOK {
 			t.Fatalf("%s may ping: %d %s", user, w.Code, w.Body.String())
 		}

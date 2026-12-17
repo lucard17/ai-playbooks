@@ -39,6 +39,8 @@ type fakeServer struct {
 	fuzzy       bool                                                          // GetUserByUsername answers for a name that differs only in case
 	bots        []string                                                      // the logins of the bot accounts (GetBots)
 	botErr      error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
+	botsFail    bool                                                          // GetBots answers with a server error (the list of bots is not there)
+	errAfter    func(p *model.Post) bool                                      // a post this says true of is made, and the server still answers with an error (the answer was lost)
 }
 
 func newFakeServer() *fakeServer {
@@ -96,6 +98,9 @@ func (f fakeAPI) GetBot(id string, _ bool) (*model.Bot, *model.AppError) {
 }
 
 func (f fakeAPI) GetBots(o *model.BotGetOptions) ([]*model.Bot, *model.AppError) {
+	if f.srv.botsFail {
+		return nil, model.NewAppError("GetBots", "app.bot.busy", nil, "", http.StatusInternalServerError)
+	}
 	var all []*model.Bot
 	for _, l := range f.srv.bots {
 		all = append(all, &model.Bot{UserId: "id-" + l, Username: l, OwnerId: "alice"})
@@ -212,6 +217,9 @@ func (f fakeAPI) CreatePost(p *model.Post) (*model.Post, *model.AppError) {
 	c.CreateAt = int64(f.srv.seq)
 	f.srv.posts[c.Id] = c
 	f.srv.sent = append(f.srv.sent, c)
+	if f.srv.errAfter != nil && f.srv.errAfter(p) {
+		return nil, model.NewAppError("CreatePost", "app.post.lost", nil, "", http.StatusInternalServerError)
+	}
 	return c, nil
 }
 

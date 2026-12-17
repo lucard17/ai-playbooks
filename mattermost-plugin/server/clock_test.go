@@ -14,7 +14,7 @@ import (
 )
 
 // Slice 3 of playbook-plugin-run, "the clocks" (design.md, Decisions 22 to 25): the plugin's tick, the reminders and the lapse of a go card, the
-// window of a step, the waiting of a ready step, `within:`, the plan that stood, the budget of the plugin's posts and the quiet hours.
+// window of a step, the waiting of a ready step, `within:`, the plan that stood, the mention of actors and people in the thread and the quiet hours.
 // The time is the test's: nothing sleeps, and every test moves the clock by hand and ticks.
 
 // rollTwo is a rollout in two steps, staging then prod; the keys of each step (a window, a within) are put after its `say`.
@@ -79,7 +79,12 @@ func (c *clkEnv) tickAfter(d time.Duration) { c.advance(d); c.p.Tick() }
 // shareTwo shares `roll` as the plan of two steps and agrees to it.
 func (c *clkEnv) shareTwo(headers, k1, k2 string) {
 	c.t.Helper()
-	text := fmt.Sprintf(rollTwo, headers, k1, k2)
+	c.shareTwoOf(fmt.Sprintf(rollTwo, headers, k1, k2))
+}
+
+// shareTwoOf shares the text as the plan of `roll` and agrees to it.
+func (c *clkEnv) shareTwoOf(text string) {
+	c.t.Helper()
 	w := c.do("POST", "/api/v1/playbooks/"+c.name+"/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
 		"files": []map[string]any{file("plan", "plan.md", text)}})
 	if w.Code != http.StatusCreated && w.Code != http.StatusOK {
@@ -145,7 +150,7 @@ func (c *clkEnv) threadPosts(id, substr string) int {
 }
 
 // told counts the posts of the run threads that mention the account and hold the text: what a person is told is said in the thread, never in a
-// direct message (design.md, Decision 37).
+// direct message (D41 of docs/decisions.md).
 func (c *clkEnv) told(user, substr string) int {
 	n := 0
 	for _, p := range c.srv.sent {
@@ -1011,7 +1016,7 @@ func TestClockTheTickAdvancesAQueuedRunWhenItsLockIsFreeWithNoOtherEvent(t *test
 	}
 }
 
-// ── the budget of the plugin's posts, and the quiet hours ─────────────────────────────────────────────────────────────────
+// ── what is said in a thread that holds many posts, and the quiet hours ─────────────────────────────────────────────────────────────────
 
 func TestNoticeThreadFullOfAgentPostsStillGetsTheActorsMentionAsANewPost(t *testing.T) {
 	c := newClkEnv(t)
@@ -1026,8 +1031,8 @@ func TestNoticeThreadFullOfAgentPostsStillGetsTheActorsMentionAsANewPost(t *test
 	if c.threadPosts(id, "still waits for a press") != 1 || len(c.srv.sent) != before+1 || c.srv.personDMsCount() != 0 {
 		t.Fatalf("the reminder is a new post in the thread: %d new posts", len(c.srv.sent)-before)
 	}
-	if !strings.Contains(c.lastPost(id), "@") {
-		t.Fatalf("it mentions the approvers: %q", c.lastPost(id))
+	if !strings.Contains(c.lastPost(id), "@alice @carol — the go card") {
+		t.Fatalf("it mentions the approvers by their logins: %q", c.lastPost(id))
 	}
 }
 func TestQuietHoursHoldAReminderToPeopleUntilTheirEnd(t *testing.T) {
@@ -1229,13 +1234,14 @@ func TestClockWhatIsSaidToARoleBotIsReadByTheOwnerOfTheBot(t *testing.T) {
 	if c.run(id).StartedBy != "bot-alice" {
 		t.Fatalf("%+v", c.run(id))
 	}
+	// the login of the account "bot-alice" of the fake server is alice-builder: a mention of it would wake the bot, which reads nothing as a person
 	c.tickAfter(time.Hour)
-	if c.told("bot-alice", "") != 0 {
-		t.Fatalf("nobody mentions the bot of a role as a person: %d", c.told("bot-alice", ""))
+	if c.told("alice-builder", "") != 0 {
+		t.Fatalf("nobody mentions the bot of a role as a person: %d", c.told("alice-builder", ""))
 	}
 	c.tickAfter(30 * time.Hour)
-	if c.run(id).Phase != PhaseLapsed || c.told("bot-alice", "") != 0 || c.told("alice", "lapsed") != 1 {
-		t.Fatalf("the lapse too: %s bot %d owner %d", c.run(id).Phase, c.told("bot-alice", ""), c.told("alice", "lapsed"))
+	if c.run(id).Phase != PhaseLapsed || c.told("alice-builder", "") != 0 || c.told("alice", "lapsed") != 1 {
+		t.Fatalf("the lapse is read by the owner: %s bot %d owner %d", c.run(id).Phase, c.told("alice-builder", ""), c.told("alice", "lapsed"))
 	}
 }
 
@@ -1392,21 +1398,27 @@ func TestQuietAPersonWhoHoldsAnOverdueStepIsToldInTheThreadAndNotAtNight(t *test
 	}
 }
 
-func TestClockANoticeIsNotSentTwiceToTheSameRecipientOnARetry(t *testing.T) {
+func TestClockANoticeIsNotSentTwiceToTheRecipientsOnARetry(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	n := Notice{Way: "tell", To: []string{"alice", "carol"}, Msg: "hello"}
-	c.srv.failPost = func(p *model.Post) bool { return strings.Contains(p.Message, "@carol ") }
+	c.srv.failPost = func(p *model.Post) bool { return strings.Contains(p.Message, "hello") }
 	run := c.run(c.asked())
-	if err := c.p.tellAll(run, &n, 0); err == nil {
-		t.Fatal("carol's message fails")
+	if err := c.p.tellAll(run, n, 7, false); err == nil {
+		t.Fatal("the post fails")
 	}
 	c.srv.failPost = nil
-	if err := c.p.tellAll(run, &n, 0); err != nil {
+	if err := c.p.tellAll(run, n, 7, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.p.tellAll(run, n, 7, true); err != nil {
 		t.Fatal(err)
 	}
 	if c.told("alice", "hello") != 1 || c.told("carol", "hello") != 1 {
-		t.Fatalf("each is told once: alice %d carol %d", c.told("alice", "hello"), c.told("carol", "hello"))
+		t.Fatalf("one post tells both, once: alice %d carol %d", c.told("alice", "hello"), c.told("carol", "hello"))
+	}
+	if err := c.p.tellAll(run, Notice{Way: "tell", To: []string{"alice", "carol"}, Sent: []string{"alice"}, Msg: "again"}, 0, false); err != nil || c.told("alice", "again") != 0 || c.told("carol", "again") != 1 {
+		t.Fatalf("a recipient an older row marked as told is left out: %v", err)
 	}
 }
 
@@ -1436,8 +1448,8 @@ func TestClockAReminderNamesTheStepByItsIdAndNeverRepeatsItsText(t *testing.T) {
 		if strings.Contains(p.Message, "still waits for") && strings.Contains(p.Message, "«") {
 			t.Fatalf("a reminder repeats the step's text: %q", p.Message)
 		}
-		if strings.Contains(p.Message, "says nothing more") {
-			t.Fatalf("the parenthetical is gone: %q", p.Message)
+		if strings.Contains(p.Message, "still waits for") && strings.Contains(p.Message, "Roll staging") {
+			t.Fatalf("a reminder does not carry the text of the step: %q", p.Message)
 		}
 	}
 	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre.") < 1 {

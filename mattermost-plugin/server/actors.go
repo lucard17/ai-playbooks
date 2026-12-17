@@ -17,7 +17,7 @@ import (
 //  1. an active bot account of exactly that name: `@name`;
 //  2. the single active bot whose login is `<prefix>-<name>`, the prefix holding no `-` (so `builder` never takes the bot of the role
 //     `alice-builder`, nor `2` the bot of `devops-2`); with several such bots none is taken;
-//  3. an active person account of exactly that name: the name as written, no mention, no note;
+//  3. an active person account of exactly that name: `@name`, the account the server holds (a person is mentioned by her resolved account only);
 //  4. otherwise `name (no bot)`, its markdown control characters and at-signs made harmless.
 //
 // A name can only ever become the mention of a bot that exists, and never of a person it merely contains.
@@ -93,7 +93,7 @@ func (b *actorBook) resolve(name string) string {
 	b.list()
 	if b.failed { // the list is not there: no guess, and no "(no bot)" either
 		if account != nil {
-			return name
+			return "@" + name
 		}
 		return harmless(name)
 	}
@@ -107,7 +107,7 @@ func (b *actorBook) resolve(name string) string {
 		return "@" + found[0]
 	}
 	if account != nil {
-		return name
+		return "@" + name
 	}
 	return harmless(name) + noBotNote
 }
@@ -119,7 +119,41 @@ func harmless(s string) string {
 	return strings.ReplaceAll(mdMarks.ReplaceAllString(s, `\$1`), "@", "@​")
 }
 
-// actors is the shown names when the environment has a plugin to ask, and the plain mentions of the names as written when it has none.
+// The decision of a clock runs inside the step that holds the run's lock, so it asks the server nothing: the names it writes are marks
+// (foldActors) that deliver turns into the shown names (unfoldActors) outside the lock, at the moment the notice is said. A lookup that fails
+// then fails the delivery, which the next tick tries again, so a reminder with no mention in it is neither stored nor posted.
+const (
+	nameOpen  = "\x01"
+	nameClose = "\x02"
+)
+
+var nameMark = regexp.MustCompile(nameOpen + "([^" + nameOpen + nameClose + "]*)" + nameClose)
+
+// foldActors is the performers a step lists, as marks that stand for their shown names (see above).
+func foldActors(who, sep string) string {
+	var out []string
+	for _, n := range performerNames(who) {
+		n = strings.NewReplacer(nameOpen, "", nameClose, "").Replace(asciiTrim(n))
+		out = append(out, nameOpen+n+nameClose)
+	}
+	return strings.Join(out, sep)
+}
+
+// unfoldActors turns the marks of a message into the shown names, with one book for the whole message; failed says the list of bots was
+// asked for and was not there (the names are then shown without a guess).
+func (p *Plugin) unfoldActors(msg string) (out string, failed bool) {
+	if !strings.Contains(msg, nameOpen) {
+		return msg, false
+	}
+	book := p.actorBook()
+	out = nameMark.ReplaceAllStringFunc(msg, func(m string) string {
+		return book.one(nameMark.FindStringSubmatch(m)[1])
+	})
+	return out, book.failed
+}
+
+// actors is the names of a notice: marks (foldActors) when the environment has a plugin to ask, and the plain mentions of the names as written
+// when it has none.
 func (e *clockEnv) actors(who, sep string) string {
 	if e.shown != nil {
 		return e.shown(who, sep)

@@ -21,6 +21,7 @@ const (
 	giveUpAfter    = 24 * 3600    // seconds a fired row's notice is tried for
 	sweepGap       = 300          // seconds between two looks for runs that have no clocks
 	clockPostProp  = "aipb_clock" // on a post of a clock: its row's id, so that a retry finds the post that was made
+	clockToProp    = "aipb_to"    // on a post that tells people: their ids, so that a retry of a row tells the same ones
 	freshStandCard = "stand"
 )
 
@@ -119,13 +120,20 @@ func (p *Plugin) deliverRow(row Clock, retry bool) {
 	_ = p.store.ClockPosted(row.ID, p.now().Unix())
 }
 
-// deliver says a notice. key is the id of the row whose notice it is (0: none), so that a retry finds the post the row already made.
+// deliver says a notice. key is the id of the row whose notice it is (0: none), so that a retry finds the post the row already made. The names
+// the decision left as marks become the shown names here, outside the lock of the run; when the list of bots is not there a row's notice is
+// not said (the next tick tries again) rather than said without the mention it is for.
 func (p *Plugin) deliver(run Run, n Notice, key int64, retry bool) error {
+	msg, failed := p.unfoldActors(n.Msg)
+	if failed && key != 0 {
+		return errors.New("the bots of the server could not be listed, so the names of the actors are not known")
+	}
+	n.Msg = msg
 	switch n.Way {
 	case "say":
 		return p.postOnce(run, n.Msg, key, retry)
 	case "tell", "dm": // "dm" is the name rows kept before the plugin stopped writing to people in direct messages
-		return p.tellAll(run, &n, key)
+		return p.tellAll(run, n, key, retry)
 	case "stood":
 		if err := p.postOnce(run, n.Msg, key, retry); err != nil {
 			return err
@@ -142,21 +150,24 @@ func (p *Plugin) deliver(run Run, n Notice, key int64, retry bool) error {
 	return fmt.Errorf("a notice of the way %q", n.Way)
 }
 
-// tellAll says the notice, in the run's thread, to each recipient that was not told yet and marks each on the row, so that a retry does not tell the same person twice.
-func (p *Plugin) tellAll(run Run, n *Notice, key int64) error {
+// tellAll says the notice once, in a new post of the run's thread that mentions every recipient (a step of three people gets one post a
+// reminder, not three). The post carries the row's id and its recipients, so that a retry after a lost answer finds it and tells nobody twice;
+// a recipient a row of the older kind already marked as told is left out.
+func (p *Plugin) tellAll(run Run, n Notice, key int64, retry bool) error {
+	var pending []string
 	for _, id := range n.To {
-		if isIn(id, n.Sent...) {
-			continue
-		}
-		if err := p.tellPerson(run, id, n.Msg); err != nil {
-			return err
-		}
-		n.Sent = append(n.Sent, id)
-		if key != 0 {
-			_ = p.store.ClockNotice(key, n.json())
+		if !isIn(id, n.Sent...) {
+			pending = append(pending, id)
 		}
 	}
-	return nil
+	if len(pending) == 0 {
+		return nil
+	}
+	to := strings.Join(pending, ",")
+	if retry && key != 0 && p.alreadyPosted(run, key, to) {
+		return nil
+	}
+	return p.postTo(run, p.mention(pending)+n.Msg, key, to)
 }
 
 // lapseNow lapses a run that still waits for its go: the requester is told, the card closed.
@@ -261,16 +272,17 @@ func (p *Plugin) deliverNow(run Run, n *Notice) {
 }
 
 // postOnce puts a message into the run's thread as a new post, whatever the thread holds: what the plugin says is read by the actor it names, and a
-// mention is made only by a new post (an edit reaches nobody), so no count of posts holds a notice back (Decision 37). A retry of a row finds the
-// post its first try made (key).
+// mention is made only by a new post (an edit reaches nobody), so no count of posts holds a notice back (D41 of docs/decisions.md). A retry of a
+// row finds the post its first try made (key).
 func (p *Plugin) postOnce(run Run, msg string, key int64, retry bool) error {
-	if retry && key != 0 && p.alreadyPosted(run, key) {
+	if retry && key != 0 && p.alreadyPosted(run, key, "") {
 		return nil
 	}
 	return p.post(run, msg, key)
 }
 
-func (p *Plugin) alreadyPosted(run Run, key int64) bool {
+// alreadyPosted says the plugin's bot already made the post of the row; to (the recipients, when the post tells people) must be the same.
+func (p *Plugin) alreadyPosted(run Run, key int64, to string) bool {
 	bot, err := p.botUserID()
 	if err != nil {
 		return false
@@ -280,7 +292,9 @@ func (p *Plugin) alreadyPosted(run Run, key int64) bool {
 		return false
 	}
 	for _, post := range list.Posts {
-		if v, _ := post.GetProp(clockPostProp).(string); v == strconv.FormatInt(key, 10) && post.UserId == bot {
+		v, _ := post.GetProp(clockPostProp).(string)
+		sent, _ := post.GetProp(clockToProp).(string)
+		if v == strconv.FormatInt(key, 10) && post.UserId == bot && sent == to {
 			return true
 		}
 	}
@@ -288,7 +302,10 @@ func (p *Plugin) alreadyPosted(run Run, key int64) bool {
 }
 
 // post puts a message into the run's thread as the plugin's bot; key marks the post as that of a row.
-func (p *Plugin) post(run Run, msg string, key int64) error {
+func (p *Plugin) post(run Run, msg string, key int64) error { return p.postTo(run, msg, key, "") }
+
+// postTo is post for a post that tells people: to (their ids) is kept on it beside the row's id.
+func (p *Plugin) postTo(run Run, msg string, key int64, to string) error {
 	bot, err := p.botUserID()
 	if err != nil {
 		return err
@@ -299,6 +316,9 @@ func (p *Plugin) post(run Run, msg string, key int64) error {
 	post := &model.Post{UserId: bot, ChannelId: run.Channel, RootId: run.Thread, Message: p.withRun(run, msg)}
 	if key != 0 {
 		post.AddProp(clockPostProp, strconv.FormatInt(key, 10))
+		if to != "" {
+			post.AddProp(clockToProp, to)
+		}
 	}
 	if _, appErr := p.API.CreatePost(post); appErr != nil {
 		return errors.New(appErr.Error())
@@ -321,8 +341,8 @@ func (p *Plugin) mention(ids []string) string {
 	return out
 }
 
-// tellPerson tells a person something: a new post in the run's thread that mentions her, as the plugin's bot — never a direct message (Decision
-// 37): a question or a notice goes where the run is read, and a silence there would look like a breakage. A name the server does not resolve
+// tellPerson tells a person something: a new post in the run's thread that mentions her, as the plugin's bot — never a direct message (D41 of
+// docs/decisions.md): a question or a notice goes where the run is read, and a silence there would look like a breakage. A name the server does not resolve
 // is left out of the mention; the post is made all the same.
 func (p *Plugin) tellPerson(run Run, id, msg string) error {
 	return p.post(run, p.mention([]string{id})+msg, 0)
@@ -400,7 +420,7 @@ func (p *Plugin) standTTL(rc *runCtx, step string) int {
 	return int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)
 }
 
-// orderStand asks the approvers, on a card of the edge outside the budget of the thread, what a run that stands is to do.
+// orderStand asks the approvers, on a card of the edge, what a run that stands is to do.
 func (p *Plugin) orderStand(runID, step, cause string) error {
 	run, err := p.store.Run(runID)
 	if err != nil || run.Phase != PhaseStood || run.StandCard != "" {

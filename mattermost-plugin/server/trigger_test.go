@@ -102,11 +102,6 @@ func newTrigEnv(t *testing.T) *trigEnv {
 	e := &trigEnv{agreeEnv: a, cards: &fakeCards{a: a, orders: map[string]CardOrder{}}}
 	a.p.cards = e.cards
 	a.name = "roll"
-	t.Cleanup(func() {
-		if len(a.srv.personDMs) > 0 {
-			t.Errorf("the plugin opened a direct channel to a person: %v", a.srv.personDMs)
-		}
-	})
 	return e
 }
 

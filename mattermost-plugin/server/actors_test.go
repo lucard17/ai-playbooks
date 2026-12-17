@@ -45,9 +45,9 @@ func TestTheLoginOfAnotherRoleIsNotTheBotOfThisOne(t *testing.T) {
 	}
 }
 
-func TestAnActiveBotAccountOfExactlyThatNameIsTheActorAndAPersonIsWrittenAsIs(t *testing.T) {
+func TestAnActiveBotAccountOfExactlyThatNameIsTheActorAndAPersonIsMentionedByHerAccount(t *testing.T) {
 	p := actorsPlugin(map[string]string{"bot-x": "l17-devops", "u1": "alice"}, "l17-devops")
-	if got := p.shownActors("alice, l17-devops", " or "); got != "alice or @l17-devops" {
+	if got := p.shownActors("alice, l17-devops", " or "); got != "@alice or @l17-devops" {
 		t.Fatalf("%q", got)
 	}
 }

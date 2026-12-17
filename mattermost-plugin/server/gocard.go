@@ -452,7 +452,7 @@ func (p *Plugin) goPressFollowing(card, record string, follow bool) {
 }
 
 // goRefused answers a press the plugin does not take: on the card, then a fresh card (at most maxFreshGoCards per run) or, past that, a
-// mention of the person who asked in the thread (the run's status post at the budget), so that cards cannot take the thread to ai-most's loop limit.
+// mention of the person who asked, in a new post of the thread (D41 of docs/decisions.md).
 func (p *Plugin) goRefused(run Run, record, why string) {
 	fresh := false
 	_, _, err := p.store.Transit(run.ID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
@@ -479,7 +479,7 @@ func (p *Plugin) goRefused(run Run, record, why string) {
 	if err != nil {
 		return
 	}
-	if fresh { // past the limit nothing more goes into the thread: ai-most pauses a thread after six posts of agents in a row
+	if fresh { // a fresh card is ordered; past the limit of them the person who asked is told instead, below
 		p.say(run, "That press was not taken: "+why)
 		_ = p.orderer().Close(run.GoCard)
 		p.orderGo(run.ID, "")
@@ -599,8 +599,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 		p.say(got, fmt.Sprintf("Run %s waits for the lock %s: it starts when the run before it is final.", got.ID, got.Lock))
 		p.promote(got.Lock) // the lock may have been freed between the look and the queue: nothing else would advance it before the clocks do
 	case "declined":
-		p.say(got, fmt.Sprintf("Run %s was declined by @%s.", got.ID, how.by))
-		p.tell(got, got.StartedBy, fmt.Sprintf("Run %s of %s was declined.", got.ID, got.Playbook))
+		p.tell(got, got.StartedBy, fmt.Sprintf("Run %s of %s was declined by @%s.", got.ID, got.Playbook, how.by)) // one post: it names who declined and mentions who asked
 	case "stale", "stale-fresh":
 		if staleCard != "" {
 			_ = p.orderer().Close(staleCard)
@@ -822,7 +821,6 @@ func (p *Plugin) repinAndOpen(runID string) {
 		return
 	}
 	if declined {
-		p.say(got, "Run "+got.ID+" was declined: "+bad)
 		p.tell(got, got.StartedBy, "Run "+got.ID+" of "+got.Playbook+" was declined: "+bad)
 		return
 	}
