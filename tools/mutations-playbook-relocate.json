@@ -127,8 +127,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "    if not root:\n        raise RootUnset",
-  "new": "    if False:\n        raise RootUnset",
+  "old": "    if not root:\n        from . import config\n        raise RootUnset",
+  "new": "    if False:\n        from . import config\n        raise RootUnset",
   "why": "a relative reference with no root is joined to nothing instead of refused"
  },
  {
@@ -163,7 +163,7 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "    raw = (cfg.get(\"playbook\") or {}).get(\"root\") if isinstance(cfg, dict) else \"\"",
+  "old": "    raw = config.user_playbook().get(\"root\")",
   "new": "    raw = \"\"",
   "why": "the setting is not read"
  },
@@ -172,5 +172,23 @@
   "old": "                      and now is not None and plan_format_sha(now) + (\"\\tx\" if e[\"exec\"] else \"\") == sha\n",
   "new": "                      and now is not None\n",
   "why": "the text compared is not the text hashed: a swap between the two reads carries the agreement to other bytes"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    raw = config.user_playbook().get(\"root\")",
+  "new": "    raw = config.load().get(\"playbook\", {}).get(\"root\")",
+  "why": "a project file sets the root: the timer pass, with no project, cannot read the registrations"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": " or \"{project}\" in raw:",
+  "new": ":",
+  "why": "{project} is accepted in the root: one registration names two places"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return os.path.normpath(path) if os.path.isabs(path) else \"\"",
+  "new": "    return os.path.normpath(os.path.abspath(path))",
+  "why": "a relative root is read against the folder the command runs in"
  }
 ]

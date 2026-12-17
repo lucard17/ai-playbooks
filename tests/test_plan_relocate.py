@@ -9,6 +9,7 @@ from unittest import mock
 
 from helpers import Isolated  # noqa: F401
 
+from aipb import config
 from aipb import plan as cli
 from aipb import plan_source
 from aipb import plan_store as ps
@@ -343,6 +344,37 @@ class Root(World):
         self.assertTrue(cli.load(NAME)[3]["current"])
         rc, out, err = pb("relocate", NAME, "--case", self.case(self.a))
         self.assertEqual((rc, "nothing to change" in out), (0, True))
+
+    def test_the_root_of_a_project_file_is_not_a_root(self):
+        self.root("")
+        self.config({"playbook": {"root": self.ra}})  # the project file: registrations are per user, the timer has no project
+        self.assertEqual(plan_source.root_setting(), "")
+        self.assertEqual(plan_source.root_setting(config.load(self.tmp)), "")
+
+    def test_a_project_relative_or_unexpandable_root_is_not_a_root(self):
+        for bad in ("{project}/work-plans", "work", "plans/x", "{project}", "/srv/{project}/plans"):
+            self.root(bad)
+            self.assertEqual(plan_source.root_setting(), "", bad)
+
+    def test_the_refusal_says_where_the_root_is_set_and_what_it_must_be(self):
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        self.root("{project}/x")
+        rc, out, err = pb("check", NAME)
+        self.assertEqual(rc, 1)
+        self.assertIn("absolute", err)
+        self.assertIn("{project}", err)
+        self.assertIn(os.path.join(self.tmp, "config", "config.json"), err)
+
+    def test_the_timer_pass_reads_the_registration_wherever_it_runs(self):
+        from aipb import plan_handover
+        self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
+        elsewhere = os.path.join(self.tmp, "no-project")
+        os.makedirs(elsewhere)
+        cfg = config.load(elsewhere)  # the watch unit has no project: its root is not the project of the session that registered
+        self.assertEqual(plan_source.source_problem(ps.path(NAME)), "")
+        self.assertEqual(plan_source.root_setting(cfg), self.ra)
+        plan_handover.watch(cfg)
+        self.assertEqual(cli.load(NAME)[3]["status"], "draft")
 
     def test_a_dot_dot_path_is_not_under_the_root(self):
         self.assertIsNone(plan_source._under(os.path.join(self.ra, "..", "x"), self.ra))

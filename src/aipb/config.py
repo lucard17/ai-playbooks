@@ -104,6 +104,13 @@ def load(root: str | None = None) -> dict:
     return cfg
 
 
+def user_playbook() -> dict:
+    """`playbook.*` as the USER's files set it (the old file of ai-most-agents as defaults, then `<config home>/config.json`), no
+    project file: a key that every session and the timer must read alike (`playbook.root`) comes from here only."""
+    sec = _read(os.path.join(config_home(), "config.json")).get("playbook")
+    return dict(legacy_playbook(), **(sec if isinstance(sec, dict) else {}))
+
+
 def expand(path: str, root: str) -> str:
     """`~`, `{project}` and `{data}` (the tool's durable per-user dir) expanded; relative paths are relative to the
     project root."""
