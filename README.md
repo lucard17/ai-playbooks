@@ -8,7 +8,7 @@ The tool refuses a step that is not in the agreed plan, belongs to another actor
 After each mark it [hands the work over](docs/glossary.md#handover) to the next actor itself.
 
 It is a Claude Code plugin with a small CLI, `aipb`.
-Python 3.8 or later, standard library only.
+Python 3.9 or later, standard library only.
 
 ## Where a plan runs
 
