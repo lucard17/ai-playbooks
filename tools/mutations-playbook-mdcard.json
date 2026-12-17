@@ -1,0 +1,482 @@
+[
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "(?:[^/@]*@)?(?P<host>[^/:@]+)",
+  "new": "(?P<host>[^/:@]+)",
+  "why": "the credentials of an https or ssh remote are not stripped"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "_SCP_FORM = re.compile(r\"^(?:[^@/\\s:]+@)?",
+  "new": "_SCP_FORM = re.compile(r\"^(?:[^@/\\s:]+)?",
+  "why": "the user of a scp-like remote is not stripped (or not allowed)"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if m.group(\"scheme\") in (\"http\", \"https\") and m.group(\"port\"):",
+  "new": "if m.group(\"scheme\") in (\"http\", \"https\", \"ssh\") and m.group(\"port\"):",
+  "why": "the ssh port reaches the web address"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "return \"gitlab\" if \"gitlab\" in host.lower() else \"github\"",
+  "new": "return \"github\" if \"gitlab\" in host.lower() else \"gitlab\"",
+  "why": "the form is chosen the wrong way round by the host name"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    if want in STYLES:\n        return want",
+  "new": "    if False:\n        return want",
+  "why": "`playbook.web_url_style` does not override the host name"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "blob = \"/-/blob/\" if style_of(cfg, host) == \"gitlab\" else \"/blob/\"",
+  "new": "blob = \"/blob/\" if style_of(cfg, host) == \"gitlab\" else \"/-/blob/\"",
+  "why": "the two web forms are swapped"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    return bool(mine) and mine == _git(top, \"rev-parse\", \"--verify\", \"-q\", \"%s:%s\" % (rev, rel))",
+  "new": "    return True",
+  "why": "a file that differs from its commit in any byte gets a link"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "_git(top, \"log\", \"-1\", \"--no-show-signature\", \"--format=%H\", \"--\", rel)",
+  "new": "_git(top, \"rev-parse\", \"HEAD\")",
+  "why": "the link names the head of the repository, not the commit of the file"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "urllib.parse.quote(x, safe=\"/\")",
+  "new": "urllib.parse.quote(x, safe=\"/ #\")",
+  "why": "spaces and marks of a path are not escaped"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "os.path.relpath(real, top)",
+  "new": "os.path.relpath(real, here)",
+  "why": "the path is not from the root of the repository"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "timeout=GIT_TIMEOUT,",
+  "new": "timeout=None,",
+  "why": "git runs without a timeout"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "\"-c\", \"core.fsmonitor=false\", \"-c\", \"core.hooksPath=/dev/null\",",
+  "new": "",
+  "why": "a repository's own config can start a program"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if not k.startswith(\"GIT_\")}",
+  "new": "}",
+  "why": "GIT_DIR and the like redirect the calls"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "GIT_CONFIG_NOSYSTEM=\"1\", GIT_OPTIONAL_LOCKS=\"0\"",
+  "new": "GIT_CONFIG_NOSYSTEM=\"0\", GIT_OPTIONAL_LOCKS=\"1\"",
+  "why": "the system config is read and locks are taken"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if not w or w[0] != top or not (_tracked(top, w[1]) and _same_as(top, \"HEAD\", w[1], d)):",
+  "new": "if False:",
+  "why": "a changed file beside the plan keeps the link"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if not m or re.fullmatch(r\"[A-Za-z]\", m.group(\"host\")):",
+  "new": "if not m:",
+  "why": "a Windows drive path is taken for a host"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "or any(x in (\"\", \".\", \"..\") for x in path.split(\"/\"))",
+  "new": "",
+  "why": "a path with empty or dot segments is taken"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "len([x for x in path.split(\"/\") if x]) < 2",
+  "new": "len([x for x in path.split(\"/\") if x]) < 1",
+  "why": "a remote of one path segment is a web repository"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "return sorted({v for k, v in values.items() if plan_autorun.secret(k) and v}, key=lambda v: (-len(v), v))",
+  "new": "return sorted({v for k, v in values.items() if False and v}, key=lambda v: (-len(v), v))",
+  "why": "a secret value is not masked in the text"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "            text = text.replace(v, SECRET)",
+  "new": "            text = text",
+  "why": "the masker masks nothing"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    plan = masked(plan, mask)\n",
+  "new": "    plan = plan\n",
+  "why": "the plan is not masked before it is written (a value with markdown marks would escape the mask)"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if cur and len(cur) + len(piece) + 2 > room:",
+  "new": "if False:",
+  "why": "a long plan is not split into posts at step boundaries"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    posts[-1] += tail",
+  "new": "    posts[0] += tail",
+  "why": "the link is on the first post and not the last"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "tail = \"\\n\\n\" + links[0] if links else \"\"",
+  "new": "tail = \"\"",
+  "why": "the link is not the last line of the post"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "room = max(20, form.FIRST_MAX - 20 - len(first % \"\"))",
+  "new": "room = 100000",
+  "why": "the first line of the post is over 200 characters"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if \"\\n\" in value.strip():",
+  "new": "if False:",
+  "why": "a field of several lines is put on one line"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if any(_fence_line(x) for x in lines):",
+  "new": "if False:",
+  "why": "a text with a fence line is put in a fenced block and breaks out of it"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "return _MARKS.sub(r\"\\\\\\1\", text).replace(\"@\", \"@\" + ZWSP)",
+  "new": "return _MARKS.sub(r\"\\\\\\1\", text).replace(\"@\", \"@\")",
+  "why": "a mention in the plan's words notifies"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "_MARKS = re.compile(r\"([\\\\`*_<>\\[\\]|#~])\")",
+  "new": "_MARKS = re.compile(r\"([\\\\`*_<>\\[\\]|#])\")",
+  "why": "a strike-through mark of the plan's words is live"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if tail and len(tail) + 40 > limit:",
+  "new": "if False:",
+  "why": "a link too long for the card crowds the words out or is cut"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if len(\"\\n\".join(cur + [piece])) + 8 > limit and cur:",
+  "new": "if False:",
+  "why": "one step longer than a post is not split"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "out.append(\"\\n\".join(cur + ([re.match(r\"\\s*`+\", opener).group(0)] if opener else [])))",
+  "new": "out.append(\"\\n\".join(cur))",
+  "why": "a split inside a fence leaves the fence open"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"why\": plan_md.card_why(cfg, mask(goal",
+  "new": "\"why\": plan_md.card_why(cfg, (goal",
+  "why": "a secret in the goal reaches the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "\"do\": mask(tr(cfg, \"ask.do\", name, sha[:8], plan[\"title\"]))",
+  "new": "\"do\": (tr(cfg, \"ask.do\", name, sha[:8], plan[\"title\"]))",
+  "why": "a secret in the title reaches the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_cards.fenced(mask(plan[\"goal\"]))",
+  "new": "plan_cards.fenced(plan[\"goal\"])",
+  "why": "a secret in a goal with a command reaches the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "posts += [(t, False) for t in plan_md.text(cfg, name, plan)]",
+  "new": "pass",
+  "why": "the playbook is not posted before the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_md.name_links(cfg, name)),",
+  "new": "[]),",
+  "why": "the card has no link"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not _send(cfg, name, posts, root):  # a person never agrees",
+  "new": "    if False:  # a person never agrees",
+  "why": "the card is sent although the post did not reach the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return done\n",
+  "new": "    return True\n",
+  "why": "a failed post is reported as sent"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "        if shown is None or shown.returncode != 0:",
+  "new": "        if False:",
+  "why": "the shared card is sent although the post did not reach the thread"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "\"commands\": [state[\"line\"]]",
+  "new": "\"commands\": []",
+  "why": "the command block of the shared card changed"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "why = plan_md.card_why(cfg, body, links)",
+  "new": "why = body",
+  "why": "a shared card has no file link"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "plan_md.masker(name)(plan_.get(\"goal\") or plan_.get(\"title\") or \"\")",
+  "new": "(plan_.get(\"goal\") or plan_.get(\"title\") or \"\")",
+  "why": "a secret in the goal reaches the shared card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "[mask(plan_cards.full(s)).replace(\"@\", \"@\" + plan_md.ZWSP) for s in steps]",
+  "new": "[plan_cards.full(s).replace(\"@\", \"@\" + plan_md.ZWSP) for s in steps]",
+  "why": "the post of a person's step or a go carries a secret"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    spec = plan_links.card_why(plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg), plan_links.about(cfg, name))  # one step's own card",
+  "new": "    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))  # one step's own card",
+  "why": "a secret in the words of a go card reaches the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    spec = plan_links.card_why(plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg), plan_links.about(cfg, name))\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\")",
+  "new": "    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\")",
+  "why": "a secret in the words of a person's step card reaches the card"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not _send(cfg, name, posts, root):  # a go is never asked",
+  "new": "    if False:  # a go is never asked",
+  "why": "a go card is sent although its post did not reach the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not _send(cfg, name, posts, root):\n        return _fail(\"the step did not reach",
+  "new": "    if False:\n        return _fail(\"the step did not reach",
+  "why": "a step card is sent although its post did not reach the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        refused = [str(e)]",
+  "new": "        refused = []",
+  "why": "the agreement card is sent although the posts would lose words"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    except plan_md.PostError as e:\n        return _fail(str(e))",
+  "new": "    except plan_md.PostError as e:\n        parts = []",
+  "why": "the shared card is sent although the posts would lose words"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "\"--no-replace-objects\", ",
+  "new": "",
+  "why": "a replace ref makes other content pass the hash check"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "\"-c\", \"core.useReplaceRefs=false\", ",
+  "new": "",
+  "why": "replace refs are not switched off by config"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "GIT_NO_REPLACE_OBJECTS=\"1\"",
+  "new": "GIT_NO_REPLACE_OBJECTS=\"0\"",
+  "why": "replace refs are not switched off in the environment"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "\"-c\", \"log.showSignature=false\", ",
+  "new": "",
+  "why": "a repository can make log verify a signature"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "\"-c\", \"gpg.program=false\", ",
+  "new": "",
+  "why": "a repository's gpg.program is run"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "\"-c\", \"gpg.ssh.program=false\",\n            ",
+  "new": "",
+  "why": "a repository's gpg.ssh.program is run"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "\"gpg.x509.program=false\"]",
+  "new": "\"gpg.x509.program=false\"][:-2]",
+  "why": "a repository's gpg.x509.program is run"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "\"log\", \"-1\", \"--no-show-signature\", \"--format=%H\"",
+  "new": "\"log\", \"-1\", \"--format=%H\"",
+  "why": "the log call shows a signature"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if \"@\" in path or \":\" in path:",
+  "new": "if False:",
+  "why": "a credential in an scp-like remote reaches the link"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "for piece in [line] if len(line) + 8 <= limit else _chunks_of(line, limit - 8, bool(opener)):",
+  "new": "for piece in [line]:",
+  "why": "a line longer than a post is cut by the form"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "        while len(w) > word:",
+  "new": "        while False:",
+  "why": "a word longer than a line is not broken"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "word = size if fenced else min(size, 190)",
+  "new": "word = size",
+  "why": "a long word outside a fence makes a line the form refuses"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "if i and not fenced and not quote and re.match(",
+  "new": "if False and re.match(",
+  "why": "a piece of a long line starts like a list item"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    check_whole(masked(plan, mask), posts)\n",
+  "new": "    pass\n",
+  "why": "posts that lost words are sent"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "        if len(p) > form.POST_MAX:",
+  "new": "        if False:",
+  "why": "a post over the server's limit is sent"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    return x.lstrip().startswith((\"```\", \"~~~\"))",
+  "new": "    return x.lstrip().startswith((\"```\",))",
+  "why": "a tilde line closes a block and frees a mention"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    if \"`\" in text:\n        return plain(text)",
+  "new": "    if False:\n        return plain(text)",
+  "why": "a value with back-ticks is made a code span"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "out.append(plain(m.group(0)) if \"`\" in m.group(2) else m.group(1) + m.group(2).replace(\"@\", \"@\" + ZWSP) + m.group(1))",
+  "new": "out.append(m.group(1) + m.group(2).replace(\"@\", \"@\" + ZWSP) + m.group(1))",
+  "why": "a span with a back-tick inside is kept as a span"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "m.group(1) + m.group(2).replace(\"@\", \"@\" + ZWSP) + m.group(1))",
+  "new": "m.group(0))",
+  "why": "an at-sign in a code span has no zero-width space"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "        lines = [x.replace(\"@\", \"@\" + ZWSP) for x in lines]\n",
+  "new": "",
+  "why": "an at-sign in a fenced block has no zero-width space"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    if s.get(\"kind\") == \"recovery\":",
+  "new": "    if False:",
+  "why": "a recovery is not said to be one"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    b = s.get(\"branch\")\n    if b:",
+  "new": "    b = s.get(\"branch\")\n    if False:",
+  "why": "the branch of a step is not shown"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    if str(s[\"num\"]) in [str(x) for x in (plan or {}).get(\"noreturn\") or []]:",
+  "new": "    if False:",
+  "why": "a point of no return is not shown"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "        if s.get(key):\n            out += _field(tr(cfg, label), s[key])",
+  "new": "        if False:\n            out += _field(tr(cfg, label), s[key])",
+  "why": "the window of a step is not shown"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "        if arms:",
+  "new": "        if False:",
+  "why": "the two branches of an if are not shown on it"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    if plan.get(\"approvers\"):",
+  "new": "    if False:",
+  "why": "the approvers of the plan are not shown"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    if plan.get(\"modes\"):",
+  "new": "    if False:",
+  "why": "the modes of the actors are not shown"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    for key in (\"go\", \"lock\", \"night\"):",
+  "new": "    for key in ():",
+  "why": "the go, lock and night rules of the plan are not shown"
+ },
+ {
+  "file": "src/aipb/plan_md.py",
+  "old": "    shown, cut = _fit_title(title, room)",
+  "new": "    shown, cut = escape(_cut_line(title, room)), False",
+  "why": "the title is cut before it is escaped and the first line passes 200"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_md.card_why(cfg, mask(goal",
+  "new": "plan_md.card_why(cfg, plan_md.plain(goal",
+  "why": "the card's words are escaped like the post (a zero-width space on the card)"
+ }
+]

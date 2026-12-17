@@ -431,6 +431,63 @@ Test: `tests/test_plan_card_names.py` (Cards)
 - **THEN** `ask` says "no chat thread" and sends nothing, and no card has a `commands` field
 Test: `tests/test_plan_card_names.py` (Cards)
 
+### Requirement: The playbook is a markdown post before the agreement card, with a link to the commit
+Before a card is asked, `aipb playbook ask` SHALL post the playbook into the plan's thread as markdown: the title, the goal, the values of the case, then every step in order with who does it, what it says and does, "done when" and "if not".
+The agreement card SHALL shrink to the question, one line that points at the post, and the link; its command block and the press mapping SHALL stay as they were.
+A post that does not reach the thread SHALL stop the card from being sent, both in the local and in the shared flow.
+A plan too long for one post SHALL go in several posts split at step boundaries and SHALL NEVER be cut: no word of the plan may be left out.
+A value the tool treats as a secret by its name SHALL be replaced by `(secret)` in the raw text of the plan before it is escaped, fenced or cut.
+A text that markdown would read as formatting SHALL be escaped; an `@` SHALL get a zero-width space; a field of several lines SHALL go in a fenced block as written; one that holds a fence line SHALL go as a quote with every mark escaped.
+The post and the card SHALL end with a link to `plan.md` at the last commit that changed it — `https://<host>/<owner>/<repo>/blob/<sha>/<path>` (GitLab: `/-/blob/`), labelled `plan.md at commit <sha>:` — only when the bytes of the file just read are the blob of that commit and every file beside the plan is tracked and unchanged in this repository; otherwise there is no link.
+The form of the link SHALL come from the host name (`gitlab` in it) unless `playbook.web_url_style` says; credentials, query, fragment and ssh port SHALL never reach it.
+Git SHALL run read-only with a timeout, without the repository's own programs, without `GIT_*` variables and system config; any failure is "no link".
+`plan_md.link_lines` SHALL be the one place that lists the lines under a post and a card.
+
+#### Scenario: the playbook post before the card
+- **WHEN** `ask` asks for the agreement of a playbook
+- **THEN** the markdown post comes before the card, and the card is short and says where the steps are
+Test: `tests/test_plan_md.py` (Post, SharedCard)
+
+#### Scenario: a post that does not reach the thread
+- **WHEN** the bridge refuses the post, in the local or in the shared flow
+- **THEN** no card is sent and nothing is agreed
+Test: `tests/test_plan_md.py` (Hostile, SharedCard, Refused)
+
+#### Scenario: a long plan
+- **WHEN** a plan does not fit one post
+- **THEN** it goes in several posts split at step boundaries, every step is there, and a post that would lose words is refused
+Test: `tests/test_plan_md.py` (Post, Whole, Refused)
+
+#### Scenario: a secret and markdown marks
+- **WHEN** the plan holds a secret value, an `@`, a fence line or several lines in a field
+- **THEN** the secret is `(secret)` before any escape, fence or cut; `@` gets a zero-width space; the fence line goes as a quote and several lines in a fenced block as written
+Test: `tests/test_plan_md.py` (Hostile, Mentions, Escape)
+
+#### Scenario: the link at a commit
+- **WHEN** `plan.md` is committed with no change and the files beside it are tracked and unchanged
+- **THEN** the post and the card end with `plan.md at commit <sha>: https://<host>/<owner>/<repo>/blob/<sha>/<path>`
+Test: `tests/test_plan_md.py` (Link, Post, SharedCard)
+
+#### Scenario: no link
+- **WHEN** the file differs from its commit, is untracked, has no web remote, or a file beside it is untracked, changed or outside this repository
+- **THEN** there is no link, and no secret or password part of the remote reaches the link
+Test: `tests/test_plan_md.py` (Link, GitSafety, Hostile)
+
+#### Scenario: the link style
+- **WHEN** the host name holds `gitlab`, or `playbook.web_url_style` is set
+- **THEN** the link uses `/-/blob/` or `/blob/` as the setting says
+Test: `tests/test_plan_md.py` (Link)
+
+#### Scenario: read-only git
+- **WHEN** the repository config names a program or a replace ref, or `GIT_*` variables are set
+- **THEN** git runs with a timeout, with no replace ref, no program of the repository, and no `GIT_*` variable; any failure gives no link
+Test: `tests/test_plan_md.py` (GitSafety)
+
+#### Scenario: one place for the link lines
+- **WHEN** the lines under a post or a card are listed
+- **THEN** `plan_md.link_lines` is the one place they come from
+Test: `tests/test_plan_md.py` (Link); `tools/mutations-playbook-mdcard.json`, `tools/mutations-playbook-links.json`
+
 ### Requirement: A card is checked before it is sent and can be shown
 `aipb playbook ask` SHALL build the card with the same functions as `aipb playbook show <name> --card [<step>]` and SHALL refuse a card that breaks a rule, naming the step or the field and the rule, before anything is posted.
 The rules: a step's name stands once in a field and in backticks; no `…` stands inside a line (only at its end, or at the end of the meaning before ` — who`); no typographic hyphen stands where `--` was; a line of a step is at most 190 characters; the raw first line of a long `do` is not on the card.

@@ -124,6 +124,8 @@ FAKE_AIMOST = textwrap.dedent('''\
     log("envs", json.dumps({"AIMOST_ROLE": os.environ.get("AIMOST_ROLE")}) + "\\n")
     if conf.get("stderr"):
         print(conf["stderr"], file=sys.stderr)
+    if args[:1] == ["post"]:  # a post has its own code, `post_rc` (0 unless a test says): `rc` is the answer of the press
+        sys.exit(conf.get("post_rc", 0))
     sys.exit(conf.get("rc", 0))
 ''')
 

@@ -169,14 +169,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\"), problems",
-  "new": "    spec = plan_cards.fit(spec, cfg)\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\"), problems",
+  "old": "    spec = plan_links.card_why(plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg), plan_links.about(cfg, name))\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\"), problems",
+  "new": "    spec = plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg)\n    problems = plan_cards.lint(plan, spec, steps=[s])\n    return posts, _act_card(name, s, spec, \"decide\" if cond else \"done\"), problems",
   "why": "the card of a person step has no link"
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "plan_links.of_playbook(cfg, name))",
-  "new": "(marker(name) or {}).get(\"page\") or \"\")",
+  "old": "plan_links.of_playbook(cfg, name), cfg, path)",
+  "new": "(marker(name) or {}).get(\"page\") or \"\", cfg, path)",
   "why": "the agreement card names the relative page the marker holds"
  },
  {

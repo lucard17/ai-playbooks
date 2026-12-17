@@ -429,7 +429,7 @@ class Person(PlanWorld):
         self.assertIn("anything not in the plan still asks", sent)
 
     def test_declined_in_the_chat(self):
-        self.bridge(1)
+        self.aimost(1, post_rc=0)  # the press is a no; the post before the card is delivered
         ps.append("delivery", {"ev": "thread", "root": "t" * 26, "sha": ps.digest("delivery", ps.read("delivery")[0])})  # the card is asked
         rc, _, err = pb("ask", "delivery")
         self.assertEqual(rc, 1)
@@ -521,7 +521,7 @@ class Person(PlanWorld):
         # the person presses yes, but the plan was edited while the ask was open: nothing is marked
         path, plan_file = os.path.join(self.tmp, "aimost-edit"), ps.path("delivery", "plan.md")
         with open(path, "w") as f:
-            f.write('#!/bin/sh\n[ "$1" = confirm ] || exit 2\ncat > /dev/null\nprintf "\\nEdited while the person was asked.\\n" >> "%s"\nexit 0\n'
+            f.write('#!/bin/sh\n[ "$1" = confirm ] || exit 0\ncat > /dev/null\nprintf "\\nEdited while the person was asked.\\n" >> "%s"\nexit 0\n'
                     % plan_file)
         os.chmod(path, 0o755)
         os.environ["AIPB_AIMOST"] = path

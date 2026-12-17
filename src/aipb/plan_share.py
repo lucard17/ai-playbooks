@@ -17,7 +17,7 @@ import subprocess
 import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_cards, plan_format, plan_links, plan_source, plan_store, state
+from . import bridge, plan_cards, plan_format, plan_links, plan_md, plan_source, plan_store, state
 from .lang import say
 
 MARKER = "shared.json"
@@ -215,14 +215,18 @@ CARD_STEPS = ["Read the plan on its page: the README, every step with who does i
               "The plugin checks your press on the server and records the agreement to this version, nothing else."]
 
 
-def spec(name: str, state: dict, plan_: dict, page: str) -> Tuple[Optional[dict], str]:
+def spec(name: str, state: dict, plan_: dict, page: str, cfg: Optional[dict] = None, path: str = "") -> Tuple[Optional[dict], str]:
     """(the card's description, "") or (None, why not). The description goes through `plan_cards.fit` like every card of this
     tool, so that a goal that reads as a command (`-d`, `&&`, a back-tick) still makes a card ai-most accepts. The page link
     leads the `why` and the title is the `do`: a long goal is cut at its own end, and a name or link that would be cut is refused,
     because the plugin reads the title and the person needs the link."""
     where = page or "the plugin's page"
     do = "agree to playbook %s, version %s" % (name, state.get("latest"))
-    why = " ".join(["Read the plan first: %s." % where, plan_.get("goal") or plan_.get("title") or ""])
+    body = " ".join(["Read the plan first: %s." % where, plan_md.masker(name)(plan_.get("goal") or plan_.get("title") or "")])
+    links = plan_md.link_lines(cfg or {}, path, plan_md.beside(name)) if path else []
+    why = plan_md.card_why(cfg, body, links)  # the link lines end it
+    if where not in plan_cards.say(why, 300):
+        why = body  # the page link is the one that must stay: a file link that crowds it out is left to the post
     card = plan_cards.fit({"do": do, "why": why, "steps": CARD_STEPS,
                            "keeps": "anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement",
                            "rollback": "a later version of the playbook ends this agreement; the steps stop at any time with the stop verb of aipb",
@@ -262,10 +266,26 @@ def ask(cfg: dict, name: str) -> int:
     thread = plan_handover.ensure_thread(cfg, name)
     if not thread:
         return _fail("no thread for the card: the bridge did not make the plan's thread")
-    card, why = spec(name, state, plan_, plan_links.of_playbook(cfg, name))
+    path = plan_md.plan_file(name)
+    card, why = spec(name, state, plan_, plan_links.of_playbook(cfg, name), cfg, path)
     if card is None:
         return _fail(why)
     to = approvers(state)
+    try:
+        parts = plan_md.text(cfg, name, plan_, path)
+    except plan_md.PostError as e:
+        return _fail(str(e))
+    h = hashlib.sha256("\x00".join(parts).encode("utf-8")).hexdigest()[:16]
+    last = ""
+    for r in plan_store.journal(name):
+        if r.get("ev") == "shown" and r.get("root") == thread:
+            last = r.get("h") or ""
+    if last != h:  # the very same posts are already the last ones in this thread: a repeated ask does not post the playbook again
+        for part in parts:  # what the person reads before the card
+            shown = bridge.post(cfg, part, thread=thread)
+            if shown is None or shown.returncode != 0:
+                return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")
+        plan_store.append(name, {"ev": "shown", "root": thread, "h": h})
     t = plan_cards.life(cfg, plan_, "agree")
     card_key = plan_cards.open_card(name, "agree", sha, _clock.now() + t, to)  # ai-most closes the card at t
     try:

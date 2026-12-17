@@ -6,11 +6,12 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 
 import ai_most_confirm_rules as rules
 import ai_most_post_rules as post_rules
 from aipb import plan as cli
-from aipb import plan_cards
+from aipb import plan_cards, plan_md
 from aipb.lang import say as tr
 from aipb import plan_store as ps
 from test_plan import PlanWorld, pb
@@ -121,10 +122,11 @@ class Cards(PlanWorld):
         pb("ask", "cards")
         card = [b for k, b in self.bodies() if k == "confirm"][-1]
         self.assertEqual(rules.check(card), [])
-        self.assertTrue(any(x.startswith("`0100-preflight`: ") for x in card["steps"]), card["steps"])
-        for x in card["steps"]:
-            self.assertNotRegex(x, r"^\d{4}-[a-z]+\. ")
-            self.assertLessEqual(len(re.findall(r"0\d00-[a-z]+", x)), 1, x)
+        self.assertEqual(card["steps"][-1], tr(None, "ask.card_steps"), card["steps"])  # the steps are in the post, not on the card
+        self.assertNotRegex(json.dumps(card), r"0\d00-[a-z]+")
+        sent = self.sent().split("confirm --spec")[0]
+        for n in ("0100-preflight", "0200-signoff", "0300-ship"):
+            self.assertEqual(sent.count("**Step `%s`" % n), 1, n)  # each step is named once, in its own heading, in backticks
         self.assertNotIn("\u2010", json.dumps(card, ensure_ascii=False))
 
     def test_the_go_card_says_the_name_once_in_backticks(self):
@@ -137,6 +139,29 @@ class Cards(PlanWorld):
         self.assertNotIn("\u2010", json.dumps(card, ensure_ascii=False))
         self.assertIn("mover go --now", self.sent().rsplit("confirm --spec", 1)[0])
 
+    def test_a_step_card_and_a_go_card_are_not_sent_when_their_post_did_not_reach_the_thread(self):
+        self.start_ready()
+        self.aimost(post_rc=1, confirm_json={"id": "c1", "by": "alice"})
+        rc, out, err = pb("ask", "cards", "0200-signoff")  # the card of a person's step
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("did not reach the thread", err)
+        self.assertNotIn("confirm --spec", self.sent())
+        self.card("ask", "cards", "0200-signoff")  # the post reaches the thread now: alice presses yes, the step is done
+        sent_before = self.sent().count("confirm --spec")
+        self.aimost(post_rc=1, confirm_json={"id": "c1", "by": "alice"})
+        rc, out, err = pb("start", "cards", "0300-ship")  # the go card of a Confirm step
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.sent().count("confirm --spec"), sent_before)
+        self.assertIn("did not reach the thread", err)
+
+    def test_the_posts_of_a_step_card_and_a_go_card_carry_no_secret_of_the_plan(self):
+        with mock.patch("aipb.plan_md.secrets_of", return_value=["mover go"]):  # the secret value of this plan is "mover go"
+            plan_ = cli.load("cards")[1]
+            s = next(x for x in plan_["steps"] if x["num"] == "0300-ship")
+            posts, spec, bad = cli.card_go(None, "cards", plan_, s, "0" * 40)
+        self.assertNotIn("mover go", "".join(t for t, _ in posts) + json.dumps(spec))
+        self.assertIn("(secret)", "".join(t for t, _ in posts))
+
     def test_a_table_plan_card_keeps_its_number_and_words(self):
         s = {"num": 4, "what": "ship it", "who": "alice", "done": "ok", "if_not": {}}
         self.assertEqual((plan_cards.label(s), plan_cards.lead(s), plan_cards.name(s)), ("4.", ": ship it", "4"))
@@ -148,21 +173,20 @@ class Cards(PlanWorld):
         self.assertEqual(rules.check(out), [])
         self.assertIn("\u2010\u2010force", out["do"])
 
-    def test_the_agreement_card_has_a_name_and_one_short_line_per_step_and_the_whole_text_is_in_the_thread(self):
+    def test_the_agreement_card_is_one_short_line_and_the_whole_text_is_in_the_thread(self):
         ps.write("cards", PLAN + "\n")
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         pb("ask", "cards")
         card = [b for k, b in self.bodies() if k == "confirm"][-1]
         self.assertEqual(rules.check(card), [])
-        lines = [x for x in card["steps"] if x.startswith("`0")]
-        self.assertEqual(len(lines), 3)
-        for x in lines:
+        self.assertEqual(card["steps"][1:], [tr(None, "ask.card_steps")])  # after the one line of what changed: where the steps are
+        self.assertEqual(len(card["steps"]), 2)
+        for x in card["steps"]:
             self.assertLessEqual(len(x), 200)
-            self.assertNotIn("done when", x)
             self.assertNotIn("\u2010", x)
         sent = self.sent().split("confirm --spec")[0]
         self.assertIn("rsync -a --delete /srv/app/ host-b:/srv/app/", sent)  # the whole text, before the card
-        self.assertIn("else: stop", sent)
+        self.assertIn("**If not:** stop", sent)
 
     def test_the_wake_warning_on_the_agreement_card_is_short_and_the_command_is_in_the_thread(self):
         ps.write("cards", PLAN + "\n")
@@ -244,6 +268,15 @@ class Cards(PlanWorld):
         self.assertIn(tr(None, "card.full", "cards", 1, 1, body), sent)  # byte for byte
         self.assertIn(do.replace("\n", "\n    "), sent)  # a continuation line keeps its indent: it is not a field of the step
 
+    def test_a_mention_in_the_text_of_a_step_has_no_bare_at_sign_in_the_thread(self):
+        from aipb import config, plan
+        s = {"num": "0100-x", "what": "0100-x: Ask", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "ask @deployer",
+             "require": "", "kind": "step"}
+        posts = plan._steps_posts(config.load(), "cards", [s])
+        text = "\n".join(t for t, _ in posts)
+        self.assertIn("ask @\u200bdeployer", text)
+        self.assertNotRegex(text, "@(?!\u200b)deployer")
+
     def test_a_nested_id_is_a_name_in_backticks_on_a_card(self):
         s = {"num": "0300.0100-roll", "what": "0300.0100-roll: x", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "x",
              "require": "", "kind": "step", "say": "Roll it"}
@@ -278,7 +311,7 @@ class Cards(PlanWorld):
         from aipb import config, plan
         s = {"num": "0100-x", "what": "0100-x: Run it", "who": "bob", "done": "ok", "if_not": {"kind": "stop"}, "do": "Run it",
              "require": "", "kind": "step"}
-        self.aimost(1)
+        self.aimost(1, post_rc=1)
         cfg = config.load()
         plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), ROOT)
         plan._send(cfg, "cards", plan._steps_posts(cfg, "cards", [s]), ROOT)
@@ -447,8 +480,9 @@ class ReferenceCards(LintBase):
         for s in plan_["steps"]:
             self.assertEqual(plan_cards.say_of(s), s["say"])  # never cut, never cleared
         rc, out, err = self.card("rollout")
-        for s in plan_["steps"]:
-            self.assertIn("%s %s — %s" % (plan_cards.label(s), s["say"], s["who"]), out)
+        for s in plan_["steps"]:  # the post says the line as written, escaped for markdown only
+            self.assertIn("- **What:** %s" % plan_md.escape(s["say"]), out)
+            self.assertNotIn("%s %s — %s" % (plan_cards.label(s), s["say"], s["who"]), out.split("--- card ---")[1])  # none on the card
 
     def test_a_dash_that_is_not_a_flag_is_left_alone_in_the_fields_the_tool_clears(self):
         out = plan_cards.fit({"do": "reload with nginx -t, then check -- x", "why": "w", "keeps": "k", "rollback": "r", "steps": ["a"]})
@@ -574,11 +608,12 @@ class Lint(LintBase):
 
     def test_ask_does_not_send_a_card_that_fails_the_check_and_names_the_step_and_the_rule(self):
         self.put("rollout")
+        ps.append("rollout", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("rollout", sample("rollout"))})
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"}, known={"builder": ROLE})
         keep = plan_cards.say_of
         plan_cards.say_of = lambda s: "run \u2010\u2010limit now"  # a card that rewrites a command
         try:
-            rc, out, err = pb("ask", "rollout")
+            rc, out, err = pb("ask", "rollout", "0300-signoff")  # the card of a person's step says the `say:` line of the step
         finally:
             plan_cards.say_of = keep
         self.assertEqual(rc, 1, out + err)
@@ -587,12 +622,25 @@ class Lint(LintBase):
         self.assertNotIn("confirm --spec", self.sent())
         self.assertEqual(self.bodies(), [])
 
+    def test_ask_does_not_send_an_agreement_card_that_fails_the_check_and_posts_nothing(self):
+        text = sample("rollout").replace("# Plan: roll a release to the hosts one by one", "# Plan: roll with --limit stage")
+        self.assertNotEqual(text, sample("rollout"))
+        ps.write("rollout", text)
+        ps.append("rollout", {"ev": "thread", "root": ROOT, "sha": ps.digest("rollout", text)})
+        self.aimost(0, confirm_json={"id": "c1", "by": "alice"}, known={"builder": ROLE})
+        rc, out, err = pb("ask", "rollout")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("the card is not in form, nothing is sent", err)
+        self.assertIn("a typographic hyphen", err)
+        self.assertEqual(self.sent().count("post "), 0)
+        self.assertNotIn("confirm --spec", self.sent())
+
     def test_show_card_says_the_same_problems_and_exits_1(self):
         self.put("rollout")
         keep = plan_cards.say_of
         plan_cards.say_of = lambda s: "run \u2010\u2010limit now"
         try:
-            rc, out, err = self.card("rollout")
+            rc, out, err = self.card("rollout", "0300-signoff")
         finally:
             plan_cards.say_of = keep
         self.assertEqual(rc, 1)

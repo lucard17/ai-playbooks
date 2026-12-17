@@ -645,7 +645,9 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
     if bad:
         print("aipb playbook: the card is not in form, nothing is sent:\n- " + "\n- ".join(bad), file=sys.stderr)
         return False
-    _send(cfg, name, posts, root)
+    if not _send(cfg, name, posts, root):  # a go is never asked for a step that was not shown
+        print("aipb playbook: the step did not reach the thread: no card is sent, because the person must read what is agreed", file=sys.stderr)
+        return False
     t = plan_cards.life(cfg, plan, "go", fallback=ask_timeout(cfg))
     if root:
         cand = approvers(cfg, plan)
@@ -1425,12 +1427,14 @@ def _steps_posts(cfg: dict, name: str, steps: list, commands: Optional[list] = N
     """The whole text of the steps (and the commands a card cannot carry) as posts for the plan's thread — plain posts in a
     code block whose fence is longer than any run of back-ticks inside — before the card that names the steps and says each
     in one short line. [(text, plain)]"""
-    from . import plan_cards
-    pieces = _chunks([plan_cards.full(s) for s in steps] + (["\n".join(commands)] if commands else []))
+    from . import plan_cards, plan_md
+    mask = plan_md.masker(name)  # a secret put into a step's words never reaches the thread
+    # an at-sign in a step's words gets a zero-width space after it, as in the markdown post: the fence does not stop a mention
+    pieces = _chunks([mask(plan_cards.full(s)).replace("@", "@" + plan_md.ZWSP) for s in steps] + (["\n".join(commands)] if commands else []))
     return [(tr(cfg, "card.full", name, i, len(pieces), plan_cards.fenced(x)), True) for i, x in enumerate(pieces, 1)]
 
 
-def _send(cfg: dict, name: str, posts: list, root: str) -> None:
+def _send(cfg: dict, name: str, posts: list, root: str) -> bool:
     """The step posts into the plan's thread — once per text: a repeated ask whose posts are the very same as the last ones
     sent into this thread (the hash of their text is in the journal) sends none again; the card itself is not one of them."""
     import hashlib
@@ -1440,13 +1444,14 @@ def _send(cfg: dict, name: str, posts: list, root: str) -> None:
         if r.get("ev") == "posted" and r.get("root") == root:
             last = r.get("h") or ""
     if not posts or last == h:
-        return
+        return True
     done = True
     for text, plain in posts:
         out = bridge.post(cfg, text, thread=root, plain=plain)
         done = done and out is not None and out.returncode == 0
     if done:  # a refused or lost post is sent again by the next ask
         plan_store.append(name, {"ev": "posted", "root": root, "h": h})
+    return done
 
 
 NO_THREAD = "cannot ask: no chat thread for the playbook — the card is not sent, because the commands of the steps could not be shown"
@@ -1454,7 +1459,7 @@ NO_THREAD = "cannot ask: no chat thread for the playbook — the card is not sen
 
 def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
     """(posts, spec, problems) of the go card of a Confirm step — what is sent, built the one way for `ask` and `show --card`."""
-    from . import plan_cards
+    from . import plan_cards, plan_md
     spec = {"do": tr(cfg, "go.do", plan_cards.name(s), name, plan_cards.lead(s)),
             "why": tr(cfg, "go.why", sha[:8]),
             "steps": [plan_cards.say_of(s)],
@@ -1464,14 +1469,14 @@ def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
                          "run": lambda: tr(cfg, "go.rb_run", plan_cards.name({"num": s["if_not"].get("run")}))}.get(
                              s["if_not"]["kind"], lambda: tr(cfg, "go.rb_default"))()}
     posts = _steps_posts(cfg, name, [s])  # the whole text of the step is in the thread, as written
-    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))  # one step's own card: its words go on as further lines, uncut
+    spec = plan_links.card_why(plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg), plan_links.about(cfg, name))  # one step's own card: its words go on as further lines, uncut
     problems = plan_cards.lint(plan, spec, steps=[s])  # the words of the card; the title's tail is the protocol's (`_act_card`)
     return posts, _act_card(name, s, spec, "go"), problems
 
 
 def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
     """(posts, spec, problems) of the card of a person's step (or condition)."""
-    from . import plan_cards
+    from . import plan_cards, plan_md
     cond = s.get("kind") == "if"
     yes_no = tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))
     spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), name, sha[:8], plan_cards.lead(s)),
@@ -1480,7 +1485,7 @@ def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
             "keeps": tr(cfg, "step.keeps"),
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
     posts = _steps_posts(cfg, name, [s])
-    spec = plan_links.card_why(plan_cards.fit(spec, cfg), plan_links.about(cfg, name))
+    spec = plan_links.card_why(plan_cards.fit(plan_md.masked(spec, plan_md.masker(name)), cfg), plan_links.about(cfg, name))
     problems = plan_cards.lint(plan, spec, steps=[s])
     return posts, _act_card(name, s, spec, "decide" if cond else "done"), problems
 
@@ -1498,13 +1503,11 @@ def _act_card(name: str, s: dict, spec: dict, ev: str) -> dict:
 def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, cand: list):
     """(posts, spec, problems) of the agreement card: the changes and the whole steps in the thread, a name and one short
     line per step on the card."""
-    from . import plan_cards, plan_values
+    from . import plan_cards, plan_md, plan_values
     values = plan_values.since_agreed(name, st)
     changed = plan_cards.summary(name, text, st, cfg)
     shown = plan_cards.diff(name, text, st, cfg)
-    steps = []
-    for s in plan["steps"]:
-        steps.append(tr(cfg, "ask.step", plan_cards.label(s), plan_cards.say_of(s), s["who"]))
+    mask = plan_md.masker(name)
     unwoken = known_actors(cfg).unwoken(session_actors(cfg, plan))
     # the fix `aimost wake add <role> --relaunch on` is offered only where it can help: the role is in the registry and there
     # is a session to resume; "not in the registry" is not mended by relaunch and no session to resume is not mended by it either
@@ -1514,20 +1517,26 @@ def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, 
     goal, goal_post = plan["goal"], []
     if plan_cards.commandish(goal):  # a goal that holds a command goes as written into the thread
         goal = tr(cfg, "ask.goal_aside")
-        goal_post = [(tr(cfg, "card.commands", name, plan_cards.fenced(plan["goal"])), True)]
-    spec = {"do": tr(cfg, "ask.do", name, sha[:8], plan["title"]),
-            "why": goal + "".join(tr(cfg, "ask.headsup") + w for w in headsup) +
-                   (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else ""),
+        goal_post = [(tr(cfg, "card.commands", name, plan_cards.fenced(mask(plan["goal"]))), True)]
+    spec = {"do": mask(tr(cfg, "ask.do", name, sha[:8], plan["title"])),
+            "why": plan_md.card_why(cfg, mask(goal + "".join(tr(cfg, "ask.headsup") + w for w in headsup) +
+                                              (tr(cfg, "ask.approvers", ", ".join(cand)) if cand else "")),
+                                    plan_md.name_links(cfg, name)),
             "steps": [plan_cards.say(x, plan_cards.STEP_LINE) for x in (
-                ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))] if values else []))]
-                     + steps,
+                ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))] if values else [])
+                + [tr(cfg, "ask.card_steps")])],
             "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
                       if len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
             "rollback": tr(cfg, "ask.rollback", name)}
     posts = goal_post + ([(tr(cfg, "ask.changed_post", name, "\n".join(shown)), False)] if shown else [])
-    posts += _steps_posts(cfg, name, plan["steps"], wake)
+    posts += _steps_posts(cfg, name, [], wake)  # the commands a card cannot carry
+    refused = []
+    try:
+        posts += [(t, False) for t in plan_md.text(cfg, name, plan)]  # the playbook as the person reads it, the last posts before the card
+    except plan_md.PostError as e:
+        refused = [str(e)]
     spec = plan_cards.fit(spec, cfg)
-    return posts, spec, plan_cards.lint(plan, spec, steps=plan["steps"], author=("do", "why"))
+    return posts, spec, plan_cards.lint(plan, spec, steps=plan["steps"], author=("do", "why")) + refused
 
 
 def show_card(cfg: dict, name: str, n: str = "") -> int:
@@ -1595,7 +1604,8 @@ def ask(cfg: dict, name: str) -> int:
     posts, spec, bad = card_agree(cfg, name, plan, text, sha, st, cand)
     if bad:
         return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
-    _send(cfg, name, posts, root)
+    if not _send(cfg, name, posts, root):  # a person never agrees to what was not shown
+        return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")
     t = plan_cards.life(cfg, plan, "agree")
     card_key = plan_cards.open_card(name, "agree", sha, state.now() + t, cand)  # ai-most closes the card at t
     try:
@@ -1673,7 +1683,8 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     posts, spec, bad = card_step(cfg, name, plan, s, sha)
     if bad:
         return _fail("the card is not in form, nothing is sent:\n- " + "\n- ".join(bad))
-    _send(cfg, name, posts, root)
+    if not _send(cfg, name, posts, root):
+        return _fail("the step did not reach the thread: no card is sent, because the person must read what is agreed")
     t, key = plan_cards.life(cfg, plan, "step", s), "step:%s" % s["num"]
     # the timer pass ordered this ask and made its record (AIPB_CARD); a hand-run ask makes its own
     key = os.environ.pop("AIPB_CARD", "") or plan_cards.open_card(name, key, sha, state.now() + t, [s["who"]])

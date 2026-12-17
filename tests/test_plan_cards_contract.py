@@ -49,9 +49,10 @@ class Rules(World):
         self.assertEqual(rc, 0, err + out)
         lines = self.sent().splitlines()
         card = json.loads(lines[next(i for i, l in enumerate(lines) if l.startswith("confirm --spec -")) + 1])
-        self.assertEqual(len(card["steps"]), 7)
-        self.assertEqual(card["steps"][-1], "… and 3 more steps")
+        self.assertEqual(len(card["steps"]), 1)  # the steps are in the post, however many: the card never needs a "more steps" line
         self.assertEqual(rules.check(card), [])
+        post = next(l for l in self.sent().split("confirm --spec")[0].split("post --thread ") if "**Playbook" in l)
+        self.assertEqual(post.count("**Step "), 9)  # every step, whole
 
     def test_a_step_cell_that_reads_as_a_command_is_refused_at_the_agreement(self):
         cell = "step `curl -s http://h/x` && rm -rf /tmp/x; git push --force"
@@ -153,7 +154,7 @@ class Damage(World):
 class UnknownPresser(World):
     def test_a_no_of_an_unnamed_presser_says_ai_most_did_not_say(self):
         self.thread()
-        self.aimost(1, no_json_flag=True, confirm_id="c1")
+        self.aimost(1, no_json_flag=True, confirm_id="c1", post_rc=0)
         pb("ask", "delivery")
         note = self.sent().split("post --thread", 1)[1]
         self.assertIn("ai-most did not say who pressed", note)

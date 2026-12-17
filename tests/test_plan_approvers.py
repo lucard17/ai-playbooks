@@ -284,7 +284,7 @@ class Reminders(CardsWorld):
     def test_a_failed_post_is_tried_again_and_not_recorded(self):
         self.card()
         self.at(T0 + 4000)
-        self.aimost(1)
+        self.aimost(1, post_rc=1)
         self.watch()
         self.aimost(0)
         self.watch()
@@ -627,7 +627,7 @@ class ChangedPlan(World):
     def test_a_note_that_was_not_delivered_is_tried_again_and_then_said_once(self):
         self.prompt("/playbook agree delivery")
         self.edit()
-        self.aimost(1)
+        self.aimost(1, post_rc=1)
         self.watch()
         self.assertFalse(os.path.exists(ps.path("delivery", "announced.json")))
         self.aimost(0)

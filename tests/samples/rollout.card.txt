@@ -1,38 +1,53 @@
 --- post in the thread ---
-playbook rollout — the steps in full, as written (1 of 1):
-```
-0100-preflight — builder
-do: Check that the control host is current and that host-a and host-b are both in the list of the stage before anything is rolled, because a host outside the list would be skipped silently.
-    `git fetch` on the control host, then `deploy-map --hosts stage` must print both hosts.
-ensure: `git rev-list --count HEAD..origin/main` prints 0 on the control host
-else: stop
+**Playbook `rollout` — roll a release to the hosts one by one**
 
-0200-roll — builder
-do: One run of the roll playbook for the stage with the release 1.2.3.
-    The command: `-t app -e release=1.2.3 --limit stage`.
-ensure: the run ends with 0 failed hosts and `deploy-map --hosts stage` shows the new release on both hosts
-else: run 0400-undo
+**Goal:** every listed host runs the release; nothing else changed.
 
-0300-signoff — alice
-do: Look at the dashboard of the stage and confirm that the error rate did not grow.
-ensure: "ok" from alice that the error rate is flat
-else: run 0400-undo
+**Step `0100-preflight` — builder**
+- **What:** Check that the control host is current and both hosts are in the stage
+- **Do:**
+  ```
+  Check that the control host is current and that host-a and host-b are both in the list of the stage before anything is rolled, because a host outside the list would be skipped silently.
+  `git fetch` on the control host, then `deploy-map --hosts stage` must print both hosts.
+  ```
+- **Done when:** `git rev-list --count HEAD..origin/main` prints 0 on the control host
+- **If not:** stop
 
-0400-undo — builder
-do: Put the previous release back with the same playbook.
-    The command: `-e release=1.2.2 --limit stage`.
-ensure: `deploy-map --hosts stage` shows release 1.2.2 on both hosts
-else: stop
-```
+**Step `0200-roll` — builder**
+- **What:** Roll release 1.2.3 to both hosts of the stage
+- **Do:**
+  ```
+  One run of the roll playbook for the stage with the release 1.2.3.
+  The command: `-t app -e release=1.2.3 --limit stage`.
+  ```
+- **After:** `0100-preflight`
+- **Waits for the go of a person at its start**
+- **Done when:** the run ends with 0 failed hosts and `deploy-map --hosts stage` shows the new release on both hosts
+- **If not:** run 0400-undo
+
+**Step `0300-signoff` — alice**
+- **What:** Look at the dashboard and confirm the error rate did not grow
+- **Do:** Look at the dashboard of the stage and confirm that the error rate did not grow.
+- **After:** `0200-roll`
+- **Done when:** "ok" from alice that the error rate is flat
+- **If not:** run 0400-undo
+
+**Step `0400-undo` — builder**
+- **What:** Put the previous release back on the stage
+- **A recovery: it runs only when a step fails into it**
+- **Do:**
+  ```
+  Put the previous release back with the same playbook.
+  The command: `-e release=1.2.2 --limit stage`.
+  ```
+- **Done when:** `deploy-map --hosts stage` shows release 1.2.2 on both hosts
+- **If not:** stop
 --- card ---
 {
  "do": "agree to playbook rollout @4d8792ca: roll a release to the hosts one by one",
  "why": "every listed host runs the release, nothing else changed. Approvers: alice (any one may press, a press by anyone else agrees nothing).",
  "steps": [
-  "`0100-preflight`: Check that the control host is current and both hosts are in the stage — builder",
-  "`0200-roll`: Roll release 1.2.3 to both hosts of the stage — builder",
-  "`0300-signoff`: Look at the dashboard and confirm the error rate did not grow — alice",
-  "`0400-undo`: Put the previous release back on the stage — builder"
+  "The steps, who does each, and the values are in the post above — read it before you press."
  ],
  "keeps": "anything not in the plan still asks, any edit of the plan withdraws the agreement",
  "rollback": "stop it at any step with: aipb playbook stop rollout <step>",
