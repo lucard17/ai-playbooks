@@ -135,6 +135,7 @@ class WatchStepsAside(World):
 
     def test_a_plugin_run_is_not(self):
         self.plugin_run()
+        ps.append(NAME, {"ev": "thread", "root": "t1"})  # a thread exists: were the local watch to tell, it would be delivered there
         with open(ps.path(NAME, "journal.jsonl"), "a") as f:  # the journal, a cache of the run, shows the step running
             f.write(json.dumps({"ev": "start", "step": 1, "by": "builder", "sha": self.server.digest, "ts": 1000000}) + "\n")
         os.environ["AIPB_NOW"] = str(1000000 + 4 * 3600 + 1)
