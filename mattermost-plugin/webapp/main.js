@@ -80,11 +80,21 @@
     // A copy above the display limit is never downloaded: the version answer already says how large it is.
     const tooBig = (f) => Number(f.size) > TEXT_LIMIT;
 
+    // The counts of the tabs the server put in a header of the list: only a number for each known status counts; {} when there is none or it is not that.
+    function countsOf(header) {
+        let c = null;
+        try { c = JSON.parse(str(header)); } catch (e) { return {}; }
+        if (!c || typeof c !== "object" || Array.isArray(c)) return {};
+        const out = {};
+        for (const k of ["all", "active", "waiting", "finished"]) if (Number.isInteger(c[k]) && c[k] >= 0) out[k] = c[k];
+        return Object.keys(out).length === 4 ? {counts: out} : {};
+    }
+
     // GET of a read route of the plugin with the person's session cookie; no token and no credentials header.
     function makeGet(fetchFn, base) {
         return (path, as) => fetchFn(base + path, {credentials: "same-origin", headers: {"X-Requested-With": "XMLHttpRequest"}})
             .then((r) => (r.ok ? (as === "bytes" ? r.arrayBuffer().then((b) => new Uint8Array(b))
-                : as === "page" ? r.json().then((rows) => ({rows, total: Number(r.headers && r.headers.get && r.headers.get("X-Total-Count")) || (Array.isArray(rows) ? rows.length : 0)}))
+                : as === "page" ? r.json().then((rows) => Object.assign({rows, total: Number(r.headers && r.headers.get && r.headers.get("X-Total-Count")) || (Array.isArray(rows) ? rows.length : 0)}, countsOf(r.headers && r.headers.get && r.headers.get("X-Run-Counts"))))
                 : r.json())
                 : r.json().catch(() => ({})).then((b) => { throw new Error(b.error || `HTTP ${r.status}`); })));
     }
@@ -145,9 +155,6 @@
         callout: {borderLeft: "4px solid var(--accent)", padding: "4px 12px", margin: "8px 0", background: "var(--panel)"},
         input: {border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)", borderRadius: 4, padding: "4px 8px", font: "inherit", fontSize: 13},
         link: {color: "var(--accent)", cursor: "pointer", background: "none", border: 0, padding: 0, font: "inherit", textDecoration: "underline"},
-        cardOn: {border: "1px solid var(--accent)", boxShadow: "inset 0 0 0 1px var(--accent)", background: "var(--panel)", borderRadius: 8, padding: "10px 14px", margin: "8px 0", display: "flex", flexDirection: "column", gap: 3},
-        stepLink: {fontFamily: "monospace", fontSize: 12, fontWeight: 600, color: "var(--accent)"},
-        proofOn: {whiteSpace: "pre-wrap", wordBreak: "break-word"},
         tabs: {display: "flex", gap: 4, borderBottom: "1px solid var(--line)", margin: "0 0 12px"},
         tab: {color: "var(--accent)", padding: "6px 14px", textDecoration: "none", borderBottom: "3px solid transparent"},
         tabOn: {color: "var(--text)", padding: "6px 14px", textDecoration: "none", fontWeight: 700, borderBottom: "3px solid var(--accent)"},
@@ -260,7 +267,6 @@
 
     // ── runs (stage 3a): what the plugin mirrors of the local journals; the page reads, it decides nothing ────────────────────
     const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;
-    const MARKS = {wait: "⏳", run: "▶", done: "✅", stop: "⛔", rollback: "↩", skip: "⏭", off: "–"};
     const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed", stood: "stood", cancelled: "cancelled"};
     const WAIT_WORDS = {go: "press the go on the card of this run", card: "decide what to do with the run that stands"};
     const FINISHED = ["done", "stopped", "failed", "declined", "lapsed", "cancelled"];   // the same set as runFinished on the server
@@ -282,7 +288,6 @@
         if (FRONT.test(str(pathname))) return {view: "playbooks", id: "", name: ""};
         return {view: "playbook", id: "", name: nameOf(pathname)};
     }
-    const markOf = (m) => MARKS[str(m)] || "?";
     const stateWord = (s) => STATE_WORDS[str(s)] || "unknown";
     const stateBad = (s) => s === "failed" || s === "stopped" || s === "stood";
     const isFinished = (word) => FINISHED.includes(word);
@@ -342,9 +347,6 @@
     const REFRESH_SECONDS = 20;
     // The page of a run asks again by itself only while the run goes on and the tab is seen.
     const shouldPoll = (state, visible) => !!visible && !isFinished(stateWord(state));
-    // A step's mark as a glyph and a word: the word is always there, so a glyph is never the only signal.
-    const MARK_WORDS = {wait: "waiting", run: "running", done: "done", stop: "stopped", rollback: "rolled back", skip: "skipped", off: "off"};
-    const markWord = (m) => MARK_WORDS[str(m)] || "unknown";
 
     // The last line of the timeline that decided how a run ended, with the words a person reads it in; null while the run goes on or has no such line.
     const DECIDING = {fail: "failed", stop: "stopped", "go-lapsed": "nobody pressed the go in time", "go-declined": "the go was declined",
@@ -581,8 +583,9 @@
         const since = dayTime(st.since), until = dayTime(st.until, true);
         if (since) q.push("since=" + since);
         if (until) q.push("until=" + until);
-        if (st.rsort) q.push("sort=" + st.rsort);
-        if (st.order) q.push("order=" + st.order);
+        q.push("sort=" + (st.rsort || "start"));   // what the page asks for is a pure order of time unless a sort is chosen; the server's own default floats the runs that stand
+        if (st.order || !st.rsort) q.push("order=" + (st.order || "desc"));
+        q.push("counts=1");   // and how many runs each tab holds under these filters, in the same answer
         return base + "?" + q.join("&");
     }
     // The list of what waits for the viewer cut for the filter and the page (that route is not paged by the server).
@@ -672,7 +675,7 @@
                 h("td", {className: "aipb-main"},
                     nav("run/" + encodeURIComponent(x.id), `#${x.short}: ${x.playbook}`, S.runLink, () => o.open(x.id)),
                     h("div", {style: {display: "flex", flexWrap: "wrap", gap: 6, margin: "4px 0 0"}}, chips),
-                    todo ? h("div", {style: S.muted}, todo, x.sinceTs ? [" · ", Time(h, x.sinceTs, o.now, "waiting ")] : null) : null),
+                    todo ? h("div", {style: S.muted}, todo, x.sinceTs ? h("span", {key: "since"}, " · ", Time(h, x.sinceTs, o.now, "waiting ")) : null) : null),
                 h("td", {}, h("div", {}, account(r.started_by) || "—"), x.stepId && !x.finished ? h("div", {style: S.muted}, "Step: " + x.stepId) : null),
                 h("td", {}, StepStrip(h, x.strip)),
                 h("td", {style: {textAlign: "right"}}, h("span", {className: "aipb-vh"}, "no action"))));
@@ -746,7 +749,7 @@
     const RUN_TABS = [["all", "All"], ["active", "Active"], ["waits", "Waiting"], ["mine", "Waiting for me"], ["finished", "Finished"]];
     function RunTabs(h, current, o) {
         const counts = o.counts || {};
-        return h("nav", {"aria-label": "which runs", style: S.tabs}, RUN_TABS.map(([key, text]) => h("span", {key}, Link(h, o.tabHref ? o.tabHref({status: key}) : "?" + key, [text, Number.isFinite(counts[key]) ? h("span", {style: S.count}, String(counts[key])) : null],
+        return h("nav", {"aria-label": "which runs", style: S.tabs}, RUN_TABS.map(([key, text]) => h("span", {key}, Link(h, o.tabHref ? o.tabHref({status: key}) : queryString("", {status: key}) || "?", [text, Number.isFinite(counts[key]) ? h("span", {key: "n", style: S.count}, String(counts[key])) : null].filter((x) => x !== null),
             () => o.go({status: key}), key === current ? S.tabOn : S.tab, key === current ? "page" : ""))));
     }
 
@@ -900,7 +903,9 @@
         if (ids.includes(str(requested))) return str(requested);
         if (ids.includes(str(current))) return str(current);
         const bad = (jobs || []).find((j) => j.id && (j.state === "failed" || j.state === "stopped"));
-        return bad ? bad.id : ids.length ? ids[ids.length - 1] : "";
+        if (bad) return bad.id;
+        const begun = (jobs || []).some((j) => ["done", "running"].includes(j.state));   // a run that has not begun has no last step to look at: its first
+        return ids.length ? ids[begun ? ids.length - 1 : 0] : "";
     }
 
     // The pipeline of a run, like the stages of a GitLab pipeline: one box for each step, left to right, an arrow between them (the steps are a chain in the plan's order; no
@@ -948,7 +953,7 @@
         const copyBtn = (text, what) => (o.copy && text ? h("button", {style: S.chip, onClick: () => o.copy(text), title: "copy the " + what, "aria-label": "copy the " + what}, "Copy") : null);
         const near = (rel, label) => (rel ? Link(h, href("run/" + encodeURIComponent(rel)), label, () => nav("run/" + encodeURIComponent(rel))) : null);
         const jobs = stepJobs(d, now), on = selectedStep(jobs, d.current_step, view.step), job = jobs.find((j) => j.id && j.id === on) || null;
-        const all = timeline(d.timeline), tl = filterTimeline(all, view.tl, view.step);
+        const all = timeline(d.timeline), tl = filterTimeline(all, view.tl, on);
         return h("div", {}, [
             RunCrumbs(h, x, o),
             h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, `${x.playbook} · run ${x.short} `, Badge(h, x.badge)),
@@ -964,6 +969,10 @@
                 o.refreshedAt ? h("span", {style: S.muted, title: when(o.refreshedAt)}, "updated " + (now === undefined ? when(o.refreshedAt) : agoWords(o.refreshedAt, now, true) || "just now")) : null),
             AskedView(h, o.asked, d, o),
             EndingView(h, endingOf(d), d, o),
+            !x.finished && (x.actor || x.step) ? h("div", {key: "s", style: S.callout},
+                x.stepId ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
+                x.actor ? h("div", {style: S.muted}, joinDot([h("span", {}, h("strong", {}, x.actor.kind === "person" ? "person: " : x.actor.kind === "session" ? "session: " : "role: "), x.actor.text,
+                    x.todo && !d.current_by ? " — " + x.todo : ""), x.sinceTs ? Time(h, x.sinceTs, now, d.current_by ? "since " : "waiting ") : null])) : null) : null,
             d.status === "draft" || d.status === "changed" ? h("div", {key: "w", style: S.warn},
                 d.status === "draft" ? "The server holds no agreement of this version of the playbook, so no mark below counts."
                     : "The playbook changed after it was agreed: the marks below are of the agreed content.") : null,
@@ -975,7 +984,7 @@
             d.may_ping === true && typeof o.onPing === "function" ? PingView(h, d, o) : null,
             h("details", {key: "ev", id: "events", style: S.fold, open: view.events ? true : undefined, onToggle: typeof o.onToggleEvents === "function" ? (e) => { if (e.target && e.target.open !== view.events) o.onToggleEvents(!!e.target.open); } : undefined},
                 h("summary", {style: S.summary}, `All events (${all.length}), newest first`),
-                h("div", {key: "tf", style: S.bar}, Chips(h, "Timeline", [["all", "All"], ["step", "This step", !view.step], ["marks", "Marks only"], ["plugin", "Plugin events"]], view.tl, (v) => nav(evAt({tl: v, events: 1})))),
+                h("div", {key: "tf", style: S.bar}, Chips(h, "Timeline", [["all", "All"], ["step", "This step", !on], ["marks", "Marks only"], ["plugin", "Plugin events"]], view.tl, (v) => nav(evAt({tl: v, events: 1})))),
                 tl.length ? tl.map((e) => h("div", {key: "e" + e.seq, style: S.card},
                     h("div", {}, joinDot([h("span", {style: S.muted, title: e.when}, e.at && now !== undefined ? (agoWords(e.at, now) || e.when) : e.when), h("strong", {}, e.label),
                         e.as ? h("span", {style: S.muted}, `as ${e.as}`) : null, e.plugin ? h("span", {style: S.muted}, "plugin") : null,
@@ -1127,7 +1136,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, markWord, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1235,25 +1244,26 @@
     const frame = (theme, active, children, extra, exact) => PageFrame(h, theme, active, children, {href: hrefOf, nav: go, exact, extra});
 
     // The runs under a heading: all of them (the Runs tab) or those of one playbook; the filter and the page are in the address.
-    function RunsSection({base, fixedPlaybook, playbooks, heading}) {
+    function RunsSection({base, fixedPlaybook, heading}) {
         const st = scopeState(listState(location.search), fixedPlaybook);
         const path = rangeBad(st) ? "" : runsPath(base, st, PAGE_SIZE);   // a period that ends before it begins is not asked
         const res = useGet(path, st.status === "mine" ? undefined : "page"), clocks = useGet("/clocks");
         const [filterError, setFilterError] = React.useState("");
-        // the count of each tab: one small ask for each (a page of one run, its total), the playbook's own when the page is a playbook's
-        const count = (status) => useGet(runsPath(base, {status, page: 1, playbook: fixedPlaybook || ""}, 1), status === "mine" ? undefined : "page");
-        const cAll = count("all"), cActive = count("active"), cWaits = count("waits"), cMine = count("mine"), cFinished = count("finished");
-        const n = (r, mine) => (r.data ? (mine ? (Array.isArray(r.data) ? r.data.filter((x) => x && (!fixedPlaybook || x.playbook === fixedPlaybook)).length : undefined) : r.data.total) : undefined);
-        const counts = {all: n(cAll), active: n(cActive), waits: n(cWaits), mine: n(cMine, true), finished: n(cFinished)};
+        // the counts of the tabs come with the list itself (the same filters); what waits for the viewer is its own short list, asked once
+        const waits = useGet(st.status === "mine" ? "" : "/runs?waits=me");
+        const mineRows = st.status === "mine" ? res.data : waits.data;
+        const mine = Array.isArray(mineRows) ? mineRows.filter((x) => x && (!st.playbook || x.playbook === st.playbook)).length : undefined;
+        const c = res.data && res.data.counts;
+        const counts = c ? {all: c.all, active: c.active, waits: c.waiting, finished: c.finished, mine} : {mine};
         const now = nowSec();
         let data = null;
         if (res.data) data = st.status === "mine" ? waitsPage(res.data, st, PAGE_SIZE) : res.data;
         const clamp = data && st.status !== "mine" ? needsClamp(data.total, st.page, PAGE_SIZE) : 0;   // a page past the last: the address goes to the last page
         React.useEffect(() => { if (clamp) navigate({page: clamp}, true); }, [clamp]);
         const tabHref = (changes) => root() + location.pathname.slice(root().length) + queryString(location.search, changes);
-        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, playbooks, go: navigate, heading, href: hrefOf, nav: go, error: res.error, account, counts, tabHref, filterError, setFilterError};
+        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, go: navigate, heading, href: hrefOf, nav: go, error: res.error, account, counts, tabHref, filterError, setFilterError};
         return h("div", {}, ClocksView(h, clocks.data),
-            path && (res.loading || clamp) ? [RunTabs(h, st.status, o), Note(h, "loading…")] : RunsPanel(h, st, data || {rows: [], total: 0}, o),   // a refused ask keeps the filters on screen, with the words
+            path && (res.loading || clamp) ? h("div", {key: "load"}, RunTabs(h, st.status, o), Note(h, "loading…")) : RunsPanel(h, st, data || {rows: [], total: 0}, o),   // a refused ask keeps the filters on screen, with the words
             ClocksLine(h, clocks.data, now));
     }
 
@@ -1394,8 +1404,7 @@
     function RunsTab() {
         const theme = useTheme();
         useAccounts();
-        const pbs = useGet("/playbooks?archived=all");
-        return frame(theme, "runs", h(RunsSection, {base: "/runs", fixedPlaybook: "", playbooks: (pbs.data || []).map((p) => str(p.name)).sort(), heading: "Runs"}));
+        return frame(theme, "runs", h(RunsSection, {base: "/runs", fixedPlaybook: "", heading: "Runs"}));
     }
 
     // a glyph that exists in the compass-icons font of Mattermost 12.1.0 (clipboard-text-outline does not)

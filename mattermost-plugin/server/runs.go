@@ -564,7 +564,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 	}
 	var cur Step
 	for _, s := range steps {
-		if isIn(f.Marks[StepNum(s)], "run", "rollback") {
+		if r.Phase != PhaseCancelled && isIn(f.Marks[StepNum(s)], "run", "rollback") {
 			cur = s
 			break
 		}
@@ -598,7 +598,11 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 	}
 	for _, s := range steps {
 		n := StepNum(s)
-		d.Strip = append(d.Strip, StripStep{ID: n, State: stripState(f.Marks[n], d.Current == n, f.Marked[n].Ev)})
+		st := stripState(f.Marks[n], d.Current == n, f.Marked[n].Ev)
+		if r.Phase == PhaseCancelled && st == "running" { // a person ended the run: nothing in it goes on
+			st = "stopped"
+		}
+		d.Strip = append(d.Strip, StripStep{ID: n, State: st})
 	}
 	return d
 }

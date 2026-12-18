@@ -5096,5 +5096,29 @@
   "old": "StripStep{ID: n, State: stripState(f.Marks[n], d.Current == n, f.Marked[n].Ev)}",
   "new": "StripStep{ID: n, State: stripState(f.Marks[n], false, f.Marked[n].Ev)}",
   "why": "no step is waiting in the strip"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\t\t\tq.status = st\n",
+  "new": "\t\t\t\tq.status = pg.status\n",
+  "why": "the counts of the tabs follow the status of the page, not their own"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tpg.counts = true\n",
+  "new": "\t\tpg.counts = false\n",
+  "why": "the counts are never given"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if r.Phase == PhaseCancelled && st == \"running\" {",
+  "new": "if false {",
+  "why": "a cancelled run's strip shows a step running"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if r.Phase != PhaseCancelled && isIn(f.Marks[StepNum(s)], \"run\", \"rollback\") {",
+  "new": "if isIn(f.Marks[StepNum(s)], \"run\", \"rollback\") {",
+  "why": "a cancelled run has a step in hand"
  }
 ]

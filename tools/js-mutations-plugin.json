@@ -1330,5 +1330,29 @@
   "old": "x.finished ? \"aipb-quiet\" : undefined",
   "new": "undefined",
   "why": "a finished row is not quieter"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "ids[begun ? ids.length - 1 : 0]",
+  "new": "ids[ids.length - 1]",
+  "why": "a run that has not begun opens its last step"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "q.push(\"sort=\" + (st.rsort || \"start\"));",
+  "new": "q.push(\"sort=\" + (st.rsort || \"name\"));",
+  "why": "the page does not ask for a pure order of time"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "Object.keys(out).length === 4 ? {counts: out} : {}",
+  "new": "{counts: out}",
+  "why": "a partial counts header is taken"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "[\"step\", \"This step\", !on]",
+  "new": "[\"step\", \"This step\", !view.step]",
+  "why": "the events chip is off while the default step is shown"
  }
 ]

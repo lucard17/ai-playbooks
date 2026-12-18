@@ -339,10 +339,6 @@ test("runRow says the state, the step in hand, who has it and since when", () =>
     assert.strictEqual(lib.runRow({state: "<b>x</b>"}).state, "unknown");
 });
 
-test("the marks have their glyphs and an unknown one a question mark", () => {
-    assert.deepStrictEqual(["wait", "run", "done", "stop", "rollback", "skip", "off", "nope"].map(lib.markOf), ["⏳", "▶", "✅", "⛔", "↩", "⏭", "–", "?"]);
-});
-
 const TL = [
     {seq: 0, at: 1796000000, ev: "run-requested", by: "alice", plugin: true, label: "requested by alice (button)"},
     {seq: 1, at: 1796000010, ev: "go-pressed", by: "carol", plugin: true, label: "go pressed by carol"},
@@ -881,9 +877,9 @@ test("pages: the page asked for is held between the first and the last", () => {
     assert.strictEqual(lib.pageOf(20, 2, 20).pages, 1);
     assert.strictEqual(lib.pageOf(21, 2, 20).pages, 2);
     const st = (o) => Object.assign({status: "all", playbook: "", page: 1}, o);
-    assert.strictEqual(lib.runsPath("/runs", st({}), 20), "/runs?limit=20&offset=0");
-    assert.strictEqual(lib.runsPath("/runs", st({page: 3, status: "finished", playbook: "db-vacuum"}), 20), "/runs?limit=20&offset=40&status=finished&playbook=db-vacuum");
-    assert.strictEqual(lib.runsPath("/playbooks/x/runs", st({status: "active", playbook: "y"}), 20), "/playbooks/x/runs?limit=20&offset=0&status=active", "a playbook's own page filters by itself");
+    assert.strictEqual(lib.runsPath("/runs", st({}), 20), "/runs?limit=20&offset=0&sort=start&order=desc&counts=1");
+    assert.strictEqual(lib.runsPath("/runs", st({page: 3, status: "finished", playbook: "db-vacuum"}), 20), "/runs?limit=20&offset=40&status=finished&playbook=db-vacuum&sort=start&order=desc&counts=1");
+    assert.strictEqual(lib.runsPath("/playbooks/x/runs", st({status: "active", playbook: "y"}), 20), "/playbooks/x/runs?limit=20&offset=0&status=active&sort=start&order=desc&counts=1", "a playbook's own page filters by itself");
     assert.strictEqual(lib.runsPath("/runs", st({status: "mine"}), 20), "/runs?waits=me");
     const rows = Array.from({length: 45}, (_, i) => ({id: "run-" + i, playbook: i % 3 === 0 ? "a" : "b"}));
     const w = lib.waitsPage(rows, st({page: 2}), 20);
@@ -1021,6 +1017,9 @@ test("makeGet in page mode returns the rows and the total the server counted", a
     const fetchFn = (url, init) => Promise.resolve({ok: true, headers: {get: (k) => (k === "X-Total-Count" ? "63" : null)}, json: () => Promise.resolve([{id: "a"}])});
     const got = await lib.makeGet(fetchFn, "")("/x", "page");
     assert.deepStrictEqual(got, {rows: [{id: "a"}], total: 63});
+    const header = (v) => lib.makeGet((u) => Promise.resolve({ok: true, headers: {get: (k) => (k === "X-Run-Counts" ? v : null)}, json: () => Promise.resolve([])}), "")("/x", "page");
+    assert.deepStrictEqual((await header('{"all":9,"active":4,"waiting":2,"finished":5}')).counts, {all: 9, active: 4, waiting: 2, finished: 5});
+    for (const bad of ['{"all":9}', "nope", "[]", '{"all":-1,"active":1,"waiting":1,"finished":1}', '{"all":"9","active":1,"waiting":1,"finished":1}', "null"]) assert.strictEqual((await header(bad)).counts, undefined, bad);
     const plain = await lib.makeGet((u) => Promise.resolve({ok: true, headers: {get: () => null}, json: () => Promise.resolve([1, 2])}), "")("/x", "page");
     assert.deepStrictEqual(plain, {rows: [1, 2], total: 2}, "without the header the length of the rows");
 });
@@ -1069,7 +1068,7 @@ test("on a playbook's own page the playbook is that page's, in every tab, the wa
     assert.strictEqual(st.playbook, "other", "the state is not changed in place");
     const rows = [{id: "run-1", playbook: "delivery"}, {id: "run-2", playbook: "other"}, {id: "run-3", playbook: "delivery"}];
     assert.deepStrictEqual(lib.waitsPage(rows, lib.scopeState(st, "delivery"), 20).rows.map((r) => r.id), ["run-1", "run-3"]);
-    assert.strictEqual(lib.runsPath("/playbooks/delivery/runs", lib.scopeState({status: "active", playbook: "other", page: 2}, "delivery"), 20), "/playbooks/delivery/runs?limit=20&offset=20&status=active");
+    assert.strictEqual(lib.runsPath("/playbooks/delivery/runs", lib.scopeState({status: "active", playbook: "other", page: 2}, "delivery"), 20), "/playbooks/delivery/runs?limit=20&offset=20&status=active&sort=start&order=desc&counts=1");
 });
 
 test("a page past the last goes to the last, and the line and the rows agree", () => {
@@ -1162,7 +1161,6 @@ test("the buttons that act carry the theme's own button style, so they read on a
     assert.strictEqual(ping[0].props.style, lib.S.chipStart);
     const start = []; walk(lib.StartView(h, {hasBlock: false, text: "", busy: false}, {onText() {}, onStart() {}, open() {}}), (n) => { if (n && n.type === "button" && texts(n).join("") === "Start") start.push(n); });
     assert.strictEqual(start[0].props.style, lib.S.chip);
-    assert.strictEqual(lib.markOf("off"), "–");
 });
 
 test("the steps of a playbook say the step's id once", () => {
@@ -1343,14 +1341,6 @@ test("the tab bar is on every page, marks the chosen tab by more than colour, an
     assert.ok(lib.S.tabOn.borderBottom.includes("3px solid var(--accent)"));
 });
 
-test("a step's mark is said in a glyph and in a word", () => {
-    for (const [m, w] of [["wait", "waiting"], ["run", "running"], ["done", "done"], ["stop", "stopped"], ["rollback", "rolled back"], ["skip", "skipped"], ["off", "off"], ["zz", "unknown"], [undefined, "unknown"]]) assert.strictEqual(lib.markWord(m), w, String(m));
-    const view = lib.RunPageView(h, DETAIL, {account: (id) => id, nav() {}, href: (r) => "/" + r});
-    const all = texts(view).join("|");
-    assert.ok(all.includes("done") && all.includes("stopped"));
-    const glyphs = []; walk(view, (n) => { if (n && n.type === "span" && n.props["aria-hidden"] === "true") glyphs.push(texts(n).join("")); });
-    assert.ok(glyphs.includes("✓") && glyphs.includes("■"), "the pipeline's glyphs: " + glyphs.join());
-});
 test("endingOf reads the last deciding line of a run that ended, and nothing for a run that goes on", () => {
     const tl = (ev, extra) => Object.assign({seq: 1, ev, at: 1796000500, label: ev, step: "", by: "", text: ""}, extra);
     const base = Object.assign({}, DETAIL, {state: "failed"});
@@ -1477,12 +1467,12 @@ test("the runs list filters and sorts through the address and sends only what th
     for (const bad of ["", "2026-13-01", "2026-02-30", "26-1-1", "2026-12-01x", "1970-01-01", undefined, "x"]) assert.strictEqual(lib.dayTime(bad), 0, String(bad));
     const st = lib.listState("?status=waits&by=alice&awaited=builder&since=2026-12-01&until=2026-12-05&rsort=duration&order=asc&page=2&playbook=delivery");
     assert.deepStrictEqual([st.status, st.by, st.awaited, st.since, st.until, st.rsort, st.order], ["waits", "alice", "builder", "2026-12-01", "2026-12-05", "duration", "asc"]);
-    assert.strictEqual(lib.runsPath("/runs", st, 20), `/runs?limit=20&offset=20&status=waiting&playbook=delivery&started_by=alice&awaited=builder&since=${day(2026, 12, 1)}&until=${day(2026, 12, 5, true)}&sort=duration&order=asc`);
-    assert.strictEqual(lib.runsPath("/playbooks/x/runs", lib.listState("?by=bob&rsort=status"), 20), "/playbooks/x/runs?limit=20&offset=0&started_by=bob&sort=status");
+    assert.strictEqual(lib.runsPath("/runs", st, 20), `/runs?limit=20&offset=20&status=waiting&playbook=delivery&started_by=alice&awaited=builder&since=${day(2026, 12, 1)}&until=${day(2026, 12, 5, true)}&sort=duration&order=asc&counts=1`);
+    assert.strictEqual(lib.runsPath("/playbooks/x/runs", lib.listState("?by=bob&rsort=status"), 20), "/playbooks/x/runs?limit=20&offset=0&started_by=bob&sort=status&counts=1");
     // what the server would refuse never leaves the page: a bad value reads as no filter
     const bad = lib.listState("?by=a%20b&awaited=%3Bdrop&since=2026-02-30&until=x&rsort=name&order=up&status=any");
     assert.deepStrictEqual([bad.by, bad.awaited, bad.since, bad.until, bad.rsort, bad.order, bad.status], ["", "", "", "", "", "", "all"]);
-    assert.strictEqual(lib.runsPath("/runs", bad, 20), "/runs?limit=20&offset=0");
+    assert.strictEqual(lib.runsPath("/runs", bad, 20), "/runs?limit=20&offset=0&sort=start&order=desc&counts=1");
     assert.strictEqual(lib.runsFiltered(lib.listState("")), false);
     for (const q of ["?by=a", "?awaited=a", "?since=2026-01-01", "?until=2026-01-01", "?rsort=start", "?order=asc", "?status=active", "?playbook=x"]) assert.strictEqual(lib.runsFiltered(lib.listState(q)), true, q);
     // a change of any filter goes back to page 1 and a default is left out
@@ -1554,7 +1544,7 @@ test("a playbook's card links its runs to the Runs tab filtered by it", () => {
 test("an old link with status=waiting still shows what waits for the viewer", () => {
     assert.strictEqual(lib.listState("?status=waiting").status, "mine");
     assert.strictEqual(lib.listState("?status=waits").status, "waits");
-    assert.strictEqual(lib.runsPath("/runs", lib.listState("?status=waits"), 20), "/runs?limit=20&offset=0&status=waiting");
+    assert.strictEqual(lib.runsPath("/runs", lib.listState("?status=waits"), 20), "/runs?limit=20&offset=0&status=waiting&sort=start&order=desc&counts=1");
     assert.strictEqual(lib.runsPath("/runs", lib.listState("?status=waiting"), 20), "/runs?waits=me");
 });
 
@@ -1593,7 +1583,7 @@ test("the tab of a page that is not the tab itself says so, and a chip with noth
     const o = {href: (r) => "/aipb/" + r, nav() {}};
     assert.strictEqual(anchors(lib.TabBar(h, "runs", o)).find((n) => n.props["aria-current"]).props["aria-current"], "page");
     assert.strictEqual(anchors(lib.TabBar(h, "runs", Object.assign({}, o, {exact: false}))).find((n) => n.props["aria-current"]).props["aria-current"], "true");
-    const noStep = lib.RunPageView(h, DETAIL, {account: (id) => id, search: ""});
+    const noStep = lib.RunPageView(h, Object.assign({}, DETAIL, {steps: [], timeline: []}), {account: (id) => id, search: ""});
     const chip = (v, text) => btns(v).find((b) => texts(b).join("") === text);
     assert.strictEqual(chip(noStep, "This step").props.disabled, true);
     assert.strictEqual(chip(noStep, "Marks only").props.disabled, undefined);
@@ -1826,6 +1816,8 @@ test("the step in view is the one in the address, else the step in hand, else th
     assert.strictEqual(lib.selectedStep(jobs(["done", "failed", "failed"]), "", ""), "s1", "no step in hand: the first that failed");
     assert.strictEqual(lib.selectedStep(jobs(["done", "stopped", "pending"]), "", ""), "s1", "a stopped one counts as failed");
     assert.strictEqual(lib.selectedStep(jobs(["done", "done", "done"]), "", ""), "s2", "else the last");
+    assert.strictEqual(lib.selectedStep(jobs(["pending", "pending", "pending"]), "", ""), "s0", "a run that has not begun: its first step, not its last");
+    assert.strictEqual(lib.selectedStep(jobs(["done", "pending", "pending"]), "", ""), "s2", "one that has begun and has no step in hand: the last");
     assert.strictEqual(lib.selectedStep(jobs(["done"]), "nope", "nope"), "s0", "a step the run does not have is not chosen");
     assert.strictEqual(lib.selectedStep([], "", ""), "");
     assert.strictEqual(lib.selectedStep(null, undefined, undefined), "");
@@ -1883,4 +1875,32 @@ test("the run page has the pipeline before the log, the folded events after, and
     const told = []; const f = lib.RunPageView(h, d, {account: (id) => id, now: 1796000900, onToggleEvents: (x) => told.push(x)}); const det = []; walk(f, (n) => { if (n && n.type === "details") det.push(n); });
     det[0].props.onToggle({target: {open: true}}); det[0].props.onToggle({target: {open: false}});
     assert.deepStrictEqual(told, [true], "a toggle that changes nothing is not told");
+});
+
+test("the chip 'This step' is on whenever a step is in view, also the default one, and filters the events by it", () => {
+    const d = Object.assign({}, JOBS_RUN);
+    const view = lib.RunPageView(h, d, {account: (id) => id, search: "?tl=step", now: 1796000900});
+    const chip = btns(view).find((b) => texts(b).join("") === "This step");
+    assert.strictEqual(chip.props.disabled, undefined);
+    const shown = []; walk(view, (n) => { if (n && n.type === "details") walk(n, (x) => { if (x.type === "div" && x.props.style === lib.S.card) shown.push(texts(x).join("|")); }); });
+    assert.strictEqual(shown.length, 2, "the two lines of the default step 0200-migrate");
+    assert.ok(shown.every((t) => t.includes("0200-migrate") || t.includes("bob was asked")));
+    const none = lib.RunPageView(h, Object.assign({}, JOBS_RUN, {steps: [], strip: []}), {account: (id) => id});
+    assert.strictEqual(btns(none).find((b) => texts(b).join("") === "This step").props.disabled, true, "no step in view, nothing to filter by");
+});
+
+test("a run that is not finished says who must do what, as the page's callout", () => {
+    const d = Object.assign({}, JOBS_RUN, {state: "running"});
+    const all = texts(lib.RunPageView(h, d, {account: (id) => id, now: 1796000900})).join("|");
+    for (const want of ["role: ", "bob", "run the migration", "waiting 10 min ago"]) assert.ok(all.includes(want), want + " in " + all);
+    const fin = lib.RunPageView(h, Object.assign({}, JOBS_RUN, {state: "done"}), {account: (id) => id, now: 1796000900});
+    let callouts = 0; walk(fin, (n) => { if (n && n.props && n.props.style === lib.S.callout) callouts++; });
+    assert.strictEqual(callouts, 0);
+});
+
+test("a tab without a way to make addresses still links to its status, and a list has keys", () => {
+    const tabs = []; walk(lib.RunTabs(h, "all", {go() {}}), (n) => { if (n && n.type === "a") tabs.push(n.props.href); });
+    assert.deepStrictEqual(tabs, ["?", "?status=active", "?status=waits", "?status=mine", "?status=finished"]);
+    const withCount = []; walk(lib.RunTabs(h, "all", {go() {}, counts: {all: 3}}), (n) => { if (n && n.type === "a") withCount.push(n.children.map((c) => (typeof c === "string" ? c : c.props.key))); });
+    assert.deepStrictEqual(withCount[0], ["All", "n"], "the count has a key beside the word");
 });

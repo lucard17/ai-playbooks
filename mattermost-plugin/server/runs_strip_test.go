@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -112,5 +113,64 @@ func TestAStepThatRollsBackIsRunningInTheStrip(t *testing.T) {
 	d := derive(Run{ID: "run-strip-jj10"}, steps, evs, "d", "d")
 	if got := stripWords(d.Strip); !reflect.DeepEqual(got, []string{"1:running"}) {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestACancelledRunHasNoStepRunningOrInHand(t *testing.T) {
+	plan, _ := ParsePlan(runPlan)
+	evs := []RunEvent{{Ev: "start", Step: "1", SHA: "d"}}
+	d := derive(Run{ID: "run-strip-kk11", Phase: PhaseCancelled, Authority: AuthorityPlugin}, plan.Steps, evs, "d", "d")
+	if got := stripWords(d.Strip); !reflect.DeepEqual(got, []string{"1:stopped", "2:pending"}) {
+		t.Fatalf("a cancelled run's strip: %v", got)
+	}
+	if d.Current != "" {
+		t.Fatalf("a cancelled run has no step in hand: %q", d.Current)
+	}
+}
+
+func TestTheListSaysHowManyRunsEachTabHoldsUnderTheSameFilters(t *testing.T) {
+	e := newEnv(t)
+	sha := e.seedRunList(t)
+	osha := e.digest("other", 1)
+	e.send("delivery", "run-cnt-aaaa01", "alice", 1, ev(0, "start", "1", "sha", sha))
+	e.send("delivery", "run-cnt-bbbb02", "alice", 1, ev(0, "start", "1", "sha", sha), ev(1, "done", "1", "sha", sha, "proof", "a"), ev(2, "start", "2", "sha", sha), ev(3, "done", "2", "sha", sha, "proof", "b"))
+	e.send("delivery", "run-cnt-cccc03", "alice", 1, ev(0, "start", "1", "sha", sha), ev(1, "fail", "1", "sha", sha, "why", "red"))
+	e.send("other", "run-cnt-dddd04", "alice", 1, ev(0, "start", "1", "sha", osha))
+	counts := func(q string) (map[string]int, int) {
+		t.Helper()
+		w := e.do("GET", "/api/v1/runs?"+q, "bob", nil)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", q, w.Code, w.Body.String())
+		}
+		total, _ := strconv.Atoi(w.Header().Get("X-Total-Count"))
+		var c map[string]int
+		if h := w.Header().Get("X-Run-Counts"); h != "" {
+			if err := json.Unmarshal([]byte(h), &c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return c, total
+	}
+	for _, filter := range []string{"", "&playbook=delivery", "&playbook=other", "&started_by=nobody-here"} {
+		c, _ := counts("limit=1&counts=1" + filter)
+		if c == nil {
+			t.Fatalf("no counts for %q", filter)
+		}
+		for _, status := range []string{"all", "active", "waiting", "finished"} {
+			_, total := counts("limit=1&status=" + status + filter)
+			if c[status] != total {
+				t.Fatalf("%q: the tab %s says %d, the list of that status holds %d", filter, status, c[status], total)
+			}
+		}
+	}
+	// the counts do not depend on the status the page itself asks for
+	a, _ := counts("limit=1&counts=1&status=finished&playbook=delivery")
+	b, tot := counts("limit=1&counts=1&playbook=delivery")
+	if !reflect.DeepEqual(a, b) || a["all"] != 3 || a["finished"] != 2 || tot != 3 {
+		t.Fatalf("%v %v %d", a, b, tot)
+	}
+	// no counts asked, none given
+	if c, _ := counts("limit=1"); c != nil {
+		t.Fatalf("%v", c)
 	}
 }

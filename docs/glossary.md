@@ -36,6 +36,14 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 The append-only record of a playbook's marks: approvals, starts, proofs, failures, stops and the notices already sent.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
+### job
+One step of a [run](#run) as the plugin's run page draws it: a box with the state word, the step id, its text, who has it and how long it took; the box is a link that puts the step in view, and the log below shows that step.
+Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
+### pipeline
+The steps of a [run](#run) as a left-to-right chain of [jobs](#job) on the run's page, in the playbook's order; no edge is made up, because the playbook gives none.
+Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
 ### playbook
 The agreed template of work: steps with their actors, what each waits for, what proves it done and what happens if it fails.
 People say only "playbook" for it and [run](#run) for one carrying out of it.
@@ -47,6 +55,10 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 
 ### run
 One carrying out of a [playbook](#playbook), from the person's go to its end; one the plugin made has an id of `run-` and twelve hex digits, no local record, and its steps are marked by that id.
+Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
+### strip
+The row of small segments in the list of runs, one for each step of a [run](#run), shaped and written by the step's state; the server computes it on every answer from the run's events.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### standing agreement
