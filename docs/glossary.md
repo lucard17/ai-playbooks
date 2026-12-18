@@ -10,15 +10,17 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 
 ### agreement
 The person's approval of the exact content of a playbook, recorded as the digest of what was read; any edit withdraws it, and only the person can give it — in the terminal by their own prompt, or with a chat button.
-For a concept with the values of a case it is two, of the concept and of the values, and an edit withdraws only the part it touches.
+For a concept with the values of a run it is two, of the concept and of the values, and an edit withdraws only the part it touches.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
-### case
-A folder that holds the values of one run of a concept (`values.env`) and its README; the agreement covers every file in it.
+### run folder
+A folder that holds the values of one run of a concept (`values.env`) and its README, before and after the [run](#run) is made; the agreement covers every file in it.
+`--run <dir>` names it (`--case` is the old spelling).
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### concept
-A reusable plan with `${NAME}` placeholders, read in place together with the values of a case; an edit of a concept withdraws the agreement of every case built on it.
+A reusable [playbook](#playbook) with `${NAME}` placeholders, read in place together with the values of a run; an edit of a concept withdraws the agreement of every run built on it.
+Its file is `playbook.md` (`plan.md`, the old name, is still accepted; both in one folder are refused); only a concept with one of these names, in its own folder, owns the files beside it.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### curator
@@ -34,7 +36,8 @@ The append-only record of a playbook's marks: approvals, starts, proofs, failure
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### playbook
-An agreed plan: steps with their actors, what each waits for, what proves it done and what happens if it fails, kept on disk with its journal.
+The agreed template of work: steps with their actors, what each waits for, what proves it done and what happens if it fails.
+People say only "playbook" for it and [run](#run) for one carrying out of it.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### proof
@@ -42,7 +45,7 @@ What an actor gives when it marks a step done: a link, a number, an output; the 
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### run
-One carrying out of a playbook, from the person's go to its end; one the plugin made has an id of `run-` and twelve hex digits, no local record, and its steps are marked by that id.
+One carrying out of a [playbook](#playbook), from the person's go to its end; one the plugin made has an id of `run-` and twelve hex digits, no local record, and its steps are marked by that id.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### standing agreement

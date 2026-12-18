@@ -354,3 +354,14 @@ A run asked for before the archive and not yet begun does not begin on an archiv
 `aipb playbook ls` of shared playbooks hides the archived ones unless `--all` and says how many; `concepts` marks an archived concept.
 Not decided here: purging a playbook (the operator does it in the database; the README says "ask the operator"), a button on a page, a cancel of a mirror run.
 Tests: `mattermost-plugin/server/lifecycle_test.go`, `tests/test_plan_lifecycle.py`, `mattermost-plugin/webapp-test/main.test.js`; the mutation lists `tools/mutations-playbook-lifecycle.json`, `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`.
+
+## D43. A person reads only "playbook" and "run"; the concept file is `playbook.md` — 2026-12-18
+Three words named the same thing in the texts people read: plan, playbook and case (and Russian «плейбук», «план», «случай», «дело»), and the CLI taught `--case` for a folder that holds the values of a run.
+Decided, by the maintainer (17.12): everything a person reads says "playbook" for the agreed template and "run" for its execution, in English and, with the Latin word, in Russian; the guard is a test (`tests/test_terms.py`, `tools/terms_guard.py`) that scans the visible strings and names file and line, with one allow-list for what is the format itself.
+The format is not renamed: the `# Plan:` heading, the ```` ```plan ```` fence, the block keywords, the store file `plan.md` and every key of the digest stay, because an agreement is a digest of bytes and a rename of any of them would withdraw every agreement.
+`--run <dir>` is the spelling that the help and the messages use; `--case` is kept undocumented and works everywhere it did, and the `case` subcommand keeps its name (its help says "run folder").
+The concept file is `playbook.md`; `plan.md` stays accepted with the same rules, in the tool and in the plugin's import, and a folder with both is refused (a person would not know which one the agreement is of); the digest has no file name in it, so the same bytes under either name are one agreement.
+The `autorun-ask` hint for a concept the server cannot read an autorun block of says how to publish it (`new <name> --concept <playbook.md> --values <values.env>`, then `share`).
+Not decided here: the `work-plans` default of `playbook.concept_dirs` (a config value), the key `plan` of a shared file and the JSON field `plan` of the plugin's API (data, read by the page).
+Tests: `tests/test_terms.py`, `tests/test_plan_concept_names.py`, `mattermost-plugin/server/gitimport_test.go`; the mutation lists `tools/mutations-playbook-terms.json`, `tools/go-mutations-plugin.json`.
+

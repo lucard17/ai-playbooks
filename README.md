@@ -2,15 +2,15 @@
 
 Status: 0.1.0 — split out of `ai-most-agents`; published at github.com/lucard17/ai-playbooks.
 
-Agreed [playbooks](docs/glossary.md#playbook) for agent sessions: a plan of work whose every step can be checked, which the person [agrees](docs/glossary.md#agreement) once and whose [actors](docs/glossary.md#actor) then carry out without asking.
+Agreed [playbooks](docs/glossary.md#playbook) for agent sessions: work whose every step can be checked, which the person [agrees](docs/glossary.md#agreement) once and whose [actors](docs/glossary.md#actor) then carry out without asking.
 Each step names who does it, what it waits for, what proves it done and what happens if it fails.
-The tool refuses a step that is not in the agreed plan, belongs to another actor or starts before its predecessors, and marks a step done only with a [proof](docs/glossary.md#proof).
+The tool refuses a step that is not in the agreed playbook, belongs to another actor or starts before its predecessors, and marks a step done only with a [proof](docs/glossary.md#proof).
 After each mark it [hands the work over](docs/glossary.md#handover) to the next actor itself.
 
 It is a Claude Code plugin with a small CLI, `aipb`.
 Python 3.9 or later, standard library only.
 
-## Where a plan runs
+## Where a playbook runs
 
 The direction of the project: Mattermost and the playbook plugin for it are the environment that provides and regulates the joint work of agents and people.
 The environment holds the rules (who may do what, in which order, within which time, with which proof), the state and the journal of every run, and the clocks; agents and people take part by doing their own step.
@@ -18,7 +18,7 @@ No run may depend on a participant's machine: when an agent, a session or a pers
 Every run is recorded and can be opened later: who did what, when, with which proof, who pressed what.
 The presses stay cards of ai-most's edge, shown inside the run's page; the page has no button that decides, because a press must not be forgeable with a token.
 
-What exists today: the CLI and the timer on a machine carry a plan out (agreement, hand-over, reminders, a person's card), and the Mattermost plugin shows a shared playbook in full and checks the agreement on the server.
+What exists today: the CLI and the timer on a machine carry a playbook out (agreement, hand-over, reminders, a person's card), and the Mattermost plugin shows a shared playbook in full and checks the agreement on the server.
 Every run of a shared playbook is also mirrored to the plugin as it goes (the list of runs, and a page of each run with its steps, marks, proofs and timeline); the local journal still decides, and a plugin that cannot be reached costs one line on standard error and nothing else.
 In the plugin's web pages the Playbooks tab holds what waits for you and the catalog, the Runs tab lists every run with filters (state, playbook, who started, who is awaited, a period) and a sort, and a run's page links its chat thread and cards and refreshes while the run goes on; every choice is in the address, and no page has a button that agrees, goes or stops.
 A run the plugin owns decides its marks there instead: `aipb playbook adopt <name>` (and the next write of a shared playbook, quietly) makes the plugin fold the lines it holds and compare them with the local fold; when they agree the run is the plugin's, `aipb` writes its marks through the plugin and the local journal is only a cache, a step does not start while the plugin does not answer, and a `done`, `fail` or `stop` written meanwhile waits in a local outbox and is sent late, once, as the account that wrote it (the timer delivers it too).
@@ -77,60 +77,60 @@ ln -s /path/to/ai-playbooks/bin/aipb ~/.local/bin/aipb
 ## Use
 
 ```bash
-aipb playbook new <name>            # a template to fill in (or --case <dir>, or --concept <f> --values <f>)
+aipb playbook new <name>            # a template to fill in (or --run <dir>, or --concept <f> --values <f>)
 aipb playbook check <name>          # what keeps it from being agreed
-aipb playbook show <name>           # the plan, the marks, the agreement
+aipb playbook show <name>           # the playbook, the marks, the agreement
 aipb playbook start <name> <n>      # an actor starts its step — only inside the agreed playbook
 aipb playbook done <name> <n> --proof "<link, number, output>"
 aipb playbook ask <name>            # ask the person for the agreement with a chat button
-aipb playbook set-value <name> NAME=value   # change a value of a case in place; the approver agrees the values
-aipb playbook relocate <name> --case <dir>  # the files moved: re-point the registration (--concept <f> --values <f> for a pair)
+aipb playbook set-value <name> NAME=value   # change a value of a run in place; the approver agrees the values
+aipb playbook relocate <name> --run <dir>  # the files moved: re-point the registration (--concept <f> --values <f> for a pair)
 ```
 
-When a person's step becomes ready, `aipb playbook watch` (the timer pass) orders its Done / Cannot card in the plan's thread itself, once per step and agreed content, through a detached `aipb playbook ask <name> <step>`; the plain "type /playbook agree" line stays beside it.
+When a person's step becomes ready, `aipb playbook watch` (the timer pass) orders its Done / Cannot card in the playbook's thread itself, once per step and agreed content, through a detached `aipb playbook ask <name> <step>`; the plain "type /playbook agree" line stays beside it.
 ai-most counts the press of any of its confirmers, so a press by someone other than the step's person marks nothing and a fresh card for the person follows (at most three times).
 
-A block plan names its steps `nnnn-name` (four digits, a dash, a lowercase name: `0100-compose`; leave gaps to insert steps).
+A block playbook names its steps `nnnn-name` (four digits, a dash, a lowercase name: `0100-compose`; leave gaps to insert steps).
 A step id may be nested, `nnnn.nnnn-name` (`0300.0100-compose`).
-`aipb playbook check` (and so `ask`, `agree`, a changed plan) refuses any other id, and a step's name inside a text is written in backticks too — a bare one is refused.
-A playbook already agreed or running with plain ids is read as before (`show`, `ls`, `start`, `done`, `fail`, `stop` work); only `check` fails on it, with "rename the steps and agree the plan again".
-A step of a block plan carries `say:`, one line for the person (at most 100 characters, no command, no step name); a card is the step's name and that line as written, the same bytes for the same plan, and the whole text of the step goes into the plan's thread in a code block.
-A running plan without `say:` needs an edit and a new agreement; the marks of its steps stay, because the line is not part of a step's fingerprint.
-The Step cell of a table plan is judged by the same rule as a card's line: a cell that reads as a command, or a line over 200 characters, is refused by `check` and `ask`.
+`aipb playbook check` (and so `ask`, `agree`, a changed playbook) refuses any other id, and a step's name inside a text is written in backticks too — a bare one is refused.
+A playbook already agreed or running with plain ids is read as before (`show`, `ls`, `start`, `done`, `fail`, `stop` work); only `check` fails on it, with "rename the steps and agree the playbook again".
+A step of a block playbook carries `say:`, one line for the person (at most 100 characters, no command, no step name); a card is the step's name and that line as written, the same bytes for the same playbook, and the whole text of the step goes into the playbook's thread in a code block.
+A running playbook without `say:` needs an edit and a new agreement; the marks of its steps stay, because the line is not part of a step's fingerprint.
+The Step cell of a table playbook is judged by the same rule as a card's line: a cell that reads as a command, or a line over 200 characters, is refused by `check` and `ask`.
 `aipb playbook show <name> --card [<step>]` prints exactly what `ask` would send (the posts of the thread, the card and the check of the card); `ask` refuses a card that breaks a rule and says which step and which rule.
 
-### A step chosen by the values of a case
+### A step chosen by the values of a run
 
-A `step` or `recovery` block may carry `when: <condition>`: a condition on the values of the case, evaluated when the plan is expanded from its concept and values — no actor decides it, and it costs no `decide`.
+A `step` or `recovery` block may carry `when: <condition>`: a condition on the values of the run, evaluated when the playbook is expanded from its concept and values — no actor decides it, and it costs no `decide`.
 One line: `when: ROLL_MAIN=yes`, `when: TIER in (main, predprod)` or terms joined by `and` (`when: ROLL_MAIN=yes and TIER in (main, predprod)`; the keyword `and` is lower case).
-`NAME` is an upper case value name of the case, written literally; values are not substituted into `when:`, a placeholder `${…}` is refused, and so are `!`, `not` and `or`.
+`NAME` is an upper case value name of the run, written literally; values are not substituted into `when:`, a placeholder `${…}` is refused, and so are `!`, `not` and `or`.
 A literal is a word of letters, digits and `._:/@+-` and is compared exactly with the value.
-A step whose condition is false is removed whole from the plan text that is agreed, posted, rendered and executed; a kept step carries no `when:` line.
+A step whose condition is false is removed whole from the playbook text that is agreed, posted, rendered and executed; a kept step carries no `when:` line.
 The skipped step's id stays reserved (steps are not renumbered); an `after:` that names a skipped step is replaced by the skipped step's own `after:` list, transitively (so the order through it holds and `noreturn` still applies), and the skipped step's `not-before:`/`not-after:` window does not apply; a kept step whose `else run` names a skipped recovery is refused, as is a `noreturn` of a skipped step.
 `when:` stands only on `step` and `recovery`, never on `if` or `for` (a step inside a `for` body is kept or skipped for every iteration alike; a `for` whose body is all skipped is dropped, and an `if` whose branches are all skipped is dropped with its `after:` passed through the same way).
-A case where every step is skipped is refused (`every step is skipped by the values`); a plain `plan.md` with no values refuses `when:`, and a plan that still carries `when:` is refused by `share` and by the plugin.
+A run where every step is skipped is refused (`every step is skipped by the values`); a plain `playbook.md` with no values refuses `when:`, and a playbook that still carries `when:` is refused by `share` and by the plugin.
 A `when:` naming a value not in `values.env` is an error naming the value and the line; a `when:` field found only after substitution (a placeholder in the step header, or a value in the condition) is refused, never evaluated.
 A recovery used by an optional step needs the same `when:` as that step, or `check` refuses it as never run.
 In a concept with `autorun:` a `when:` name is bounded by the same `autorun values:` as the value, and under an `autorun values:` (or `Bounds:`) line a literal must lie inside the bound of its name.
 The autorun skeleton allows a `when:` step to disappear whole (and an `if` whose branches all disappeared) and refuses any other change of a kept step, expecting the transitive `after:` replacement.
 Values in `values.env` may not hold control characters or line separators (`Cc`/`Zl`/`Zp`).
 
-A plan is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [case](docs/glossary.md#case), read in place and agreed together.
-The agreement of such a plan is two: the concept (with its includes and the files beside it) and the values of the case (`values.env`, the README and the other files of the case folder); a run needs both, an edit of the values withdraws only the second, and an agreement made before the split counts as both.
-`aipb playbook case <dir> --concept <file> [--values-json <file>|-] [NAME=value …]` writes a case folder so nobody writes `values.env` by hand: the values come from a JSON object (a script's output, or `-` for the standard input), the arguments override them, each is quoted so the reader returns the same string, and a value with a line break, a placeholder without a value or a value the concept does not use is refused before anything is written; `--force` replaces an existing `values.env`, an existing README stays.
-It writes no state and needs no chat; the next command is `aipb playbook new --case <dir>`.
-Example: `aipb playbook case work-plans/move/runs/20261215-1000_move-app --concept work-plans/move/plan.md --values-json - HOST=host-b < gathered.json`.
-`aipb playbook set-value <name> NAME=value` changes a value of a case in place, without a merge request, and prints the old and new value and the steps whose text changes; the steps that do not use it keep their marks.
-`playbook.root` (a key under `playbook` of the user's config file only — not of a project file; an absolute path, `~` and `{data}` expand, `{project}` is refused) names the folder of plans and cases: a playbook whose files lie under it is registered relative to it and reads them through the setting, so moving the folder is one change of the setting; files outside it stay registered by absolute path, and without the key everything works as before.
-`aipb playbook relocate <name> (--case <dir> | --concept <f> --values <f>) [--dry-run]` re-points one registration to files that are what the agreement holds — the same digest, or a digest that differs only by the repository paths of the files (a `git mv` inside the repository) and by the `# concept:` line of `values.env`, every other byte being the agreed one; then a carry-over record in the journal moves the agreement to the new digest and the marks follow (a shared playbook's agreement is the server's: nothing is carried, `share` runs again and a person agrees the new version).
+A playbook is written in the table of the template, or as blocks: a [concept](docs/glossary.md#concept) with `${NAME}` placeholders plus the `values.env` of one [run](docs/glossary.md#run), read in place and agreed together.
+The agreement of such a playbook is two: the concept (with its includes and the files beside it) and the values of the run (`values.env`, the README and the other files of the run folder); a run needs both, an edit of the values withdraws only the second, and an agreement made before the split counts as both.
+`aipb playbook case <dir> --concept <file> [--values-json <file>|-] [NAME=value …]` writes a run folder so nobody writes `values.env` by hand: the values come from a JSON object (a script's output, or `-` for the standard input), the arguments override them, each is quoted so the reader returns the same string, and a value with a line break, a placeholder without a value or a value the concept does not use is refused before anything is written; `--force` replaces an existing `values.env`, an existing README stays.
+It writes no state and needs no chat; the next command is `aipb playbook new --run <dir>`.
+Example: `aipb playbook case work-plans/move/runs/20261215-1000_move-app --concept work-plans/move/playbook.md --values-json - HOST=host-b < gathered.json`.
+`aipb playbook set-value <name> NAME=value` changes a value of a run in place, without a merge request, and prints the old and new value and the steps whose text changes; the steps that do not use it keep their marks.
+`playbook.root` (a key under `playbook` of the user's config file only — not of a project file; an absolute path, `~` and `{data}` expand, `{project}` is refused) names the folder of playbooks and runs: a playbook whose files lie under it is registered relative to it and reads them through the setting, so moving the folder is one change of the setting; files outside it stay registered by absolute path, and without the key everything works as before.
+`aipb playbook relocate <name> (--run <dir> | --concept <f> --values <f>) [--dry-run]` re-points one registration to files that are what the agreement holds — the same digest, or a digest that differs only by the repository paths of the files (a `git mv` inside the repository) and by the `# concept:` line of `values.env`, every other byte being the agreed one; then a carry-over record in the journal moves the agreement to the new digest and the marks follow (a shared playbook's agreement is the server's: nothing is carried, `share` runs again and a person agrees the new version).
 Anything else that differs is refused naming the file, and `--dry-run` shows the verdict.
 Nothing else changes: marks, shared flag and the person's agreement stay.
 Run again with the files' current path under the root, it converts an absolute registration to the relative form.
 The concept may bound a value with a header line `Bounds: NAME in (a, b)`; when `Approvers: ${APPROVER}` names a placeholder, the concept must bound it, so the approver comes from a set the reviewed concept permits.
 The changed values are agreed by the approvers that stood before the change, and a step that is started and not done and uses the changed value must be stopped first.
-The person agrees on the card that `aipb playbook ask <name>` orders in the case's thread in the chat.
+The person agrees on the card that `aipb playbook ask <name>` orders in the run's thread in the chat.
 The terminal is the fallback for an emergency, when the chat is unavailable: typing `/playbook agree <name>` — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
-A playbook shared to the Mattermost plugin (`aipb playbook share`) is agreed differently: `aipb playbook ask <name>` orders a card of ai-most's edge in the plan's thread, the person presses ✅ on it (laptop or phone), and the plugin checks that press on the server; the terminal does not agree a shared playbook.
+A playbook shared to the Mattermost plugin (`aipb playbook share`) is agreed differently: `aipb playbook ask <name>` orders a card of ai-most's edge in the playbook's thread, the person presses ✅ on it (laptop or phone), and the plugin checks that press on the server; the terminal does not agree a shared playbook.
 The server's admin may also set the plugin setting `Confirmers` (logins, comma-separated): then a press agrees only if the person is on that list **and** on the playbook's `Approvers:` line (when the playbook has no `Approvers:` line, the owner of the name), so a bot that writes an `Approvers:` line cannot widen the circle; empty means no limit of the server's own.
 A login the server does not know refuses every agreement until it is corrected.
 That proof does not hold against a press made through the Mattermost API with a person's token, nor against a session that holds Mattermost server admin; on a personal install where the chat and the agents run under one OS user it is a conscious risk, and it is real on a separate chat server or with sandboxed agents.
@@ -138,44 +138,44 @@ A repair that should start by itself (an alert, a failed check) needs no button 
 Anything outside the bounds stays a draft for the person; an edit of the concept or of the files beside it withdraws the agreement.
 ### The card in chat
 
-`aipb playbook ask <name>` first posts the playbook into the case's thread as markdown, then the short card that asks for the agreement.
-The post is the playbook as a person reads it: its title and goal, the values of the case (a value whose name holds `TOKEN`, `KEY`, `SECRET` or `PASS` shows as `(secret)`, wherever it was put into a step), then every step in order with who does it, what it does, "done when" and "if not".
+`aipb playbook ask <name>` first posts the playbook into the run's thread as markdown, then the short card that asks for the agreement.
+The post is the playbook as a person reads it: its title and goal, the values of the run (a value whose name holds `TOKEN`, `KEY`, `SECRET` or `PASS` shows as `(secret)`, wherever it was put into a step), then every step in order with who does it, what it does, "done when" and "if not".
 The person agrees to what they read there; nothing else is needed — the Mattermost plugin is not required, and a shared playbook gets the same post before its card.
 The card is the question (`agree to playbook <name> @<digest>: <title>`), one line that points at the post, and the link; its command block, which the press is read from, is unchanged.
-A long plan goes in several posts, split at step boundaries (each under about 15000 characters); no step is ever left out.
-If a post does not reach the thread, no card is sent and the command fails: a person never agrees to a plan they were not shown.
-The words of the plan are shown as written: a secret is masked before anything else is done to the text, markdown marks are escaped, `@name` gets a zero-width space so that it notifies nobody, and a field of several lines is a fenced block (or, when it holds a line that starts a fence itself, a quote with every mark escaped).
+A long playbook goes in several posts, split at step boundaries (each under about 15000 characters); no step is ever left out.
+If a post does not reach the thread, no card is sent and the command fails: a person never agrees to a playbook they were not shown.
+The words of the playbook are shown as written: a secret is masked before anything else is done to the text, markdown marks are escaped, `@name` gets a zero-width space so that it notifies nobody, and a field of several lines is a fenced block (or, when it holds a line that starts a fence itself, a quote with every mark escaped).
 
-The last line of the last post and of the card is a link to `plan.md` at a commit in the web UI of the git host, labelled `plan.md at commit <short sha>:`, when the file lies in a git repository whose `origin` is a GitHub- or GitLab-style remote and the file is committed with no change.
+The last line of the last post and of the card is a link to the concept file (`playbook.md`, or `plan.md` as the old name) at a commit in the web UI of the git host, labelled `<file name> at commit <short sha>:`, when the file lies in a git repository whose `origin` is a GitHub- or GitLab-style remote and the file is committed with no change.
 It is built from `git remote get-url origin` (ssh and https forms; credentials and an ssh port never reach the link): `https://<host>/<owner>/<repo>/blob/<sha>/<path>`, or `https://<host>/<group>/<project>/-/blob/<sha>/<path>` for a host with `gitlab` in its name; the key `playbook.web_url_style` (`github` or `gitlab`) overrides the guess.
 `<sha>` is the last commit that changed the file.
-The tool compares the bytes of the file it read with the blob of that commit (not `git status`, which an `assume-unchanged` flag can fool); any difference, or a values file, README, include or other file of the plan that is untracked or differs from its commit, gives no link and no error.
+The tool compares the bytes of the file it read with the blob of that commit (not `git status`, which an `assume-unchanged` flag can fool); any difference, or a values file, README, include or other file of the playbook that is untracked or differs from its commit, gives no link and no error.
 Every git call runs with the repository's own program hooks switched off (`core.fsmonitor`, `core.hooksPath`), no `GIT_*` variable from the environment and a timeout.
-The link shows `plan.md` only: the includes, the values and the files beside it are at that commit what was committed then, which can differ from the agreed ones when they were committed later, and a commit that was never pushed is a 404 for everyone else.
+The link shows that file only: the includes, the values and the files beside it are at that commit what was committed then, which can differ from the agreed ones when they were committed later, and a commit that was never pushed is a 404 for everyone else.
 
 ### A run asked for from Mattermost
 
-For a playbook shared to the plugin a run is **asked for**, not made on a laptop: a person on its `Approvers:` line presses Start on its page, or the bot of a role the concept's `autorun:` block lists in `by:` runs `aipb playbook new --case <dir>` (it prints "waiting for go" and makes nothing local).
-A role with no case folder asks with values on the line: `aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] [--json]` — the arguments win over the JSON, a value of a secret name is refused, nothing is written here, and the plugin's refusal is printed as it said it.
+For a playbook shared to the plugin a run is **asked for**, not made on a laptop: a person on its `Approvers:` line presses Start on its page, or the bot of a role the concept's `autorun:` block lists in `by:` runs `aipb playbook new --run <dir>` (it prints "waiting for go" and makes nothing local).
+A role with no run folder asks with values on the line: `aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] [--json]` — the arguments win over the JSON, a value of a secret name is refused, nothing is written here, and the plugin's refusal is printed as it said it.
 The [run](docs/glossary.md#run) is the plugin's and has no local record: its steps are marked by its id — `aipb playbook start <run-id> <step>`, `done <run-id> <step> --proof …` (also `fail`, `take`, `stop`, `decide`) — and `aipb playbook show <run-id>` reads it; the plugin judges every mark and its refusal is printed as it said it.
 The actor is the role it runs under or the login of its bot.
 The plugin checks who asks, the bounds of the block and its `limit:`, makes the run, and its own bot orders a card of ai-most's edge in the run's thread, addressed to the approvers who are also on the server's `Confirmers`.
 The first ✅ of one of them starts the run and mentions its first actor; a ❌ that came first declines it; a card for a version that is no longer the one in force is closed as stale.
-A plan may say `Go: none` (no card) and `Lock: <name>` (one run at a time per lock: the others queue in the order of their presses, `Go: none` too, and start when the lock is free and their agreement is still current).
-A plan may also say how long its cards can be pressed: `Go within: <duration>` (the go card of a run), `Agree within: <duration>` (the agreement card of a version), and a step's own `within:` is the life of that step's person card.
+A playbook may say `Go: none` (no card) and `Lock: <name>` (one run at a time per lock: the others queue in the order of their presses, `Go: none` too, and start when the lock is free and their agreement is still current).
+A playbook may also say how long its cards can be pressed: `Go within: <duration>` (the go card of a run), `Agree within: <duration>` (the agreement card of a version), and a step's own `within:` is the life of that step's person card.
 A duration is `30m`, `2h` or `1d`, from `1m` to `7d` (the most ai-most gives a card); `check` refuses any other.
 The tool and the plugin send the life with the card as its `ttl`, so the card is not closed after ai-most's own 15 minutes, and the wait of the call is never longer than the life.
-When the plan says none: in the tool a go card takes `playbook.ask_timeout` if set (30 minutes if not), its other cards `playbook.card_timeout` (two hours); a setting under a minute or not a number gives that default; in the plugin a go card and a stood run's card take `GoWithin` (30 min) and the agreement card `CardTTLHours` (2).
-In both a step's card without a `within:` of its own takes the plan's `Go within:` first.
+When the playbook says none: in the tool a go card takes `playbook.ask_timeout` if set (30 minutes if not), its other cards `playbook.card_timeout` (two hours); a setting under a minute or not a number gives that default; in the plugin a go card and a stood run's card take `GoWithin` (30 min) and the agreement card `CardTTLHours` (2).
+In both a step's card without a `within:` of its own takes the playbook's `Go within:` first.
 A card shorter than twice the reminder interval is reminded at half its life.
-A step may say `not-before:` and `not-after:` (a time such as `03:00 UTC`, a date before it for a particular day, a zone after it, or a `${VALUE}` of the case): the step is not ready before the first, and it is not started after the second, by the plugin or by a local `aipb` alike.
+A step may say `not-before:` and `not-after:` (a time such as `03:00 UTC`, a date before it for a particular day, a zone after it, or a `${VALUE}` of the run): the step is not ready before the first, and it is not started after the second, by the plugin or by a local `aipb` alike.
 A time with no date is on the day of the go, read in its own zone; with no zone it is UTC.
-A plan may say `Night: go`: without it the go card of a request that comes in the plugin's quiet hours waits for their end.
+A playbook may say `Night: go`: without it the go card of a request that comes in the plugin's quiet hours waits for their end.
 
 Set the plugin setting `RunChannel` (`<team>/<channel>`) first: the plugin's bot opens each run's thread there, and without it no run can be asked for.
 
 A concept with an `autorun:` block needs a **standing agreement kept by the plugin** before a role may ask for a run of it; the plugin never reads one from a person's machine, and does not copy the ones given under the local verb.
-Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the plan's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
+Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the playbook's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
 A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
 
 #### Archiving a playbook and cancelling a run
@@ -184,7 +184,7 @@ Nothing is deleted from a page, and a page never decides.
 Both ends below are a person's press on a card of ai-most's edge: the session orders the card and carries the pressed record to the plugin, which checks the press on the server and writes the row.
 `aipb playbook archive <name>` orders the card that **archives** a shared playbook (`… off` the card that brings it back).
 The press is of a person on its `Approvers:` line, or of the person the name belongs to, and of the server's `Confirmers` when they are set; a card made for an older version of the playbook is refused, and a press is valid only for the state the playbook is in now (a card gives one act, and a press made before the last change of the state gives none).
-A playbook read from git has the plugin's own bot as owner and no person: its card may be sent by any bot and is pressed by a person on its `Approvers:` line (the plan must name them).
+A playbook read from git has the plugin's own bot as owner and no person: its card may be sent by any bot and is pressed by a person on its `Approvers:` line (the playbook must name them).
 An archived playbook is hidden from the Playbooks tab (its page and the link of every old run still work; the chip "Archived", `?archived=1`, lists them; `?archived=0` is the default and `?archived=all` lists both), takes no new run from an approver's Start or a role's request (409 naming the command that brings it back), and its standing agreement is paused until it is brought back; a run under way goes on, and its versions, runs and history stay.
 A run asked for before the archive that has not begun does not begin either: its go is refused and its card closed, and bringing the playbook back asks for the go again.
 A mirror run (one the tool keeps on a machine and the plugin only mirrors) is not blocked by the archive.
@@ -198,22 +198,22 @@ A playbook is removed completely only by the operator of the plugin, in its data
 #### The plugin's clocks
 
 The plugin keeps the time of its runs; `aipb playbook watch` does nothing clock-like for a run of the plugin, and a closed laptop stops nothing.
-Every `TickSeconds` (30), on one node at a time, it fires what is due, once: the go card is reminded after `RemindEvery` (1 h, doubling, three times; at half of the card's life when that is shorter) and the run lapses after its go card's life (the plan's `Go within:`, else `GoWithin`, 30 min) if nobody pressed; a step with a window is called at its `not-before:`; a ready step whose actor does not start it is mentioned again after `ReadyWait` (15 min, doubling up to half an hour, six times); a started step past its `within:` is told to the curator and its holder is asked after it; a queued run starts when its lock is free.
-Every card the plugin orders carries its life as the `ttl` of its spec: a go card its plan's `Go within:` else `GoWithin`; a stood run's card the step's own `within:` else the go card's life; the agreement card of a version from git its plan's `Agree within:` else `CardTTLHours` (2; 1 to 168, a week is ai-most's limit; another value gives 2).
+Every `TickSeconds` (30), on one node at a time, it fires what is due, once: the go card is reminded after `RemindEvery` (1 h, doubling, three times; at half of the card's life when that is shorter) and the run lapses after its go card's life (the playbook's `Go within:`, else `GoWithin`, 30 min) if nobody pressed; a step with a window is called at its `not-before:`; a ready step whose actor does not start it is mentioned again after `ReadyWait` (15 min, doubling up to half an hour, six times); a started step past its `within:` is told to the curator and its holder is asked after it; a queued run starts when its lock is free.
+Every card the plugin orders carries its life as the `ttl` of its spec: a go card its playbook's `Go within:` else `GoWithin`; a stood run's card the step's own `within:` else the go card's life; the agreement card of a version from git its playbook's `Agree within:` else `CardTTLHours` (2; 1 to 168, a week is ai-most's limit; another value gives 2).
 After a pause of the plugin each overdue clock fires once, not once per missed period.
 When the waiting ends with nobody answering, or a window passes with its step not started, the run **stands**: a mark, not an end.
 The curator is told, a card asks the approvers (run the step now, wait once more or stop the run), the run keeps its lock, and any later mark returns it to `running`.
 The plugin writes to people in the run's thread, never in a direct message, and holds no notice back by a count of posts: what addresses an actor is a new post with a real mention.
 Set `QuietFrom`, `QuietTo` and `QuietZone` so that nobody is woken at night: reminders to people wait for the end of the quiet hours, agents are still called and windows still open.
 If the clocks stop ticking the page of the plugin says so.
-The example concept of a back-end rollout in a window, with its case, is in `docs/examples/backend-rollout/`.
+The example concept of a back-end rollout in a window, with its run, is in `docs/examples/backend-rollout/`.
 
 #### Playbooks from git
 
 The plugin can read its playbooks from one repository of GitHub or GitLab instead of from `aipb playbook share`.
 Set `SourceKind`, `SourceRepo`, `SourceToken` (a read token for that one repository), `SourceHookSecret`, and if needed `SourceBaseURL`, `SourceRef` (default `main`) and `SourceRoot` (a folder; the plugin reads nothing outside it).
 The repository's webhook (a push event) goes to `<server>/plugins/ai-playbooks/api/v1/hooks/git`, signed with the same secret; a poll every 15 minutes covers a lost webhook.
-A folder with a `plan.md` is a playbook, and so is a case folder (`values.env` with a `# concept: <path>` line) with its concept, includes and files; the folder's name is its name and the folder above it is its category.
+A folder with a `playbook.md` (or `plan.md`, the old name; both in one folder is refused) is a playbook, and so is a run folder (`values.env` with a `# concept: <path>` line) with its concept, includes and files; the folder's name is its name and the folder above it is its category.
 A merge that changes a playbook makes its next version, ends the agreement of the old one, and the plugin's own bot orders the agreement card in the channel `RunChannel` names, to the playbook's approvers; a run under way keeps its version.
 A merge that changes none of its files makes nothing, a commit is imported once, and a ref that went back or was rewritten holds the import ("history rewound") until a system administrator re-imports; no version is ever deleted.
 A name from git belongs to the repository: `aipb playbook share` of it is refused.
@@ -244,7 +244,7 @@ The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary 
 | user configuration | `$XDG_CONFIG_HOME/ai-playbooks/config.json` (default `~/.config/ai-playbooks`) |
 | project configuration | `<project>/.claude/ai-playbooks.json` |
 
-Keys live under `playbook`: `people` (logins of the people who agree), `owner` (the terminal's login for `/playbook agree` and for changing an approver's value; needed only when a plan names `Approvers:` and `people` does not hold exactly one person — otherwise the terminal agreement is refused, and the refusal names this key and the file; set it in the user or the project file above), `remind_after` (seconds before an unanswered card is reminded in the thread, and between reminders; default 3600; a card with less than twice that to live is reminded at half its life, and never in the last tenth of it), `ask_timeout` (how long a go card can be pressed, seconds, a minute or more; default 1800), `card_timeout` (the life of the agreement card and a person's card, sent to ai-most as the card's `ttl` so the card says its own life and is not closed after ai-most's own 15 minutes; default two hours (a value under a minute gives that default); a plan's `Agree within:`, `Go within:` or step `within:` wins; ai-most allows a week at most, so a larger value is cut to a week), `step_within` (the default time limit of a step), `channel` (the chat channel where the threads of the plans open, e.g. `playbooks`; without it a thread opens where ai-most puts a new thread (the bot's own place, which nobody else can read), so set it; a plan may name its own with a `Channel:` header line), `channels` (the allowlist of channel names a plan's `Channel:` may use; `check` refuses any other; without the list only the form is checked), `bridge` (`false` keeps playbooks off the chat), `concept_dirs` (where `/playbook autorun <name>` looks for concepts, default `work-plans` in the project), `root` (the folder of plans and cases, see above), `web_url_style` (`github` or `gitlab`: the form of the link to the plan file in the chat; without it, by the host's name), `lang` (`en`, the default, or `ru`: the fixed phrases the tool puts into chat for people — card texts, reminders, hand-over notices — in that language; commands, identifiers and the plan's own words are never translated; an unknown value gives English), `bot` (the ai-most role that posts when no session speaks), `check_words`.
+Keys live under `playbook`: `people` (logins of the people who agree), `owner` (the terminal's login for `/playbook agree` and for changing an approver's value; needed only when a playbook names `Approvers:` and `people` does not hold exactly one person — otherwise the terminal agreement is refused, and the refusal names this key and the file; set it in the user or the project file above), `remind_after` (seconds before an unanswered card is reminded in the thread, and between reminders; default 3600; a card with less than twice that to live is reminded at half its life, and never in the last tenth of it), `ask_timeout` (how long a go card can be pressed, seconds, a minute or more; default 1800), `card_timeout` (the life of the agreement card and a person's card, sent to ai-most as the card's `ttl` so the card says its own life and is not closed after ai-most's own 15 minutes; default two hours (a value under a minute gives that default); a playbook's `Agree within:`, `Go within:` or step `within:` wins; ai-most allows a week at most, so a larger value is cut to a week), `step_within` (the default time limit of a step), `channel` (the chat channel where the threads of the playbooks open, e.g. `playbooks`; without it a thread opens where ai-most puts a new thread (the bot's own place, which nobody else can read), so set it; a playbook may name its own with a `Channel:` header line), `channels` (the allowlist of channel names a playbook's `Channel:` may use; `check` refuses any other; without the list only the form is checked), `bridge` (`false` keeps playbooks off the chat), `concept_dirs` (where `/playbook autorun <name>` looks for concepts, default `work-plans` in the project), `root` (the folder of playbooks and runs, see above), `web_url_style` (`github` or `gitlab`: the form of the link to the playbook file in the chat; without it, by the host's name), `lang` (`en`, the default, or `ru`: the fixed phrases the tool puts into chat for people — card texts, reminders, hand-over notices — in that language; commands, identifiers and the playbook's own words are never translated; an unknown value gives English), `bot` (the ai-most role that posts when no session speaks), `check_words`.
 
 ### Coming from ai-most-agents
 
