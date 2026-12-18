@@ -82,3 +82,9 @@ Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:
 - [x] 9.3 A run's page is a pipeline of jobs with the log of the step in view and the events folded; one bar of tabs on every page.
 Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red before, green after.
 
+
+## 10. The page orders a card; a Share button (Decision 46)
+- [x] 10.1 The routes `cancel-request` and `archive-request`, the order store (`aipb_order`, `orders.go`), the card drawn by the plugin's own bot and the press read by `orderPress` into the existing routes; `cancel_card` and `ask_card` in the answers.
+- [x] 10.2 "Request cancel…" on the run page and in the actions cell of a row, "Request archive" / "Request restore" on a playbook's page; a "Share" button on every page.
+- [ ] 10.3 The plugin page in the centre of the channel area with the channel list on the left: not possible in Mattermost 12.1 (a route of a plugin has no channel list), left to a decision.
+Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red before, green after.

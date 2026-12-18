@@ -892,3 +892,55 @@ There SHALL be one bar of tabs on every page, and no button that agrees, starts,
 - **WHEN** any page of the plugin is drawn
 - **THEN** its Playbooks and Runs tabs appear once
 Test: `mattermost-plugin/webapp-test/main.test.js` (a job of the pipeline; the step in view; the log of a step; every page has the tabs once; the run page has the pipeline before the log); `tools/js-mutations-plugin.json`
+
+### Requirement: A page may order the card of a cancel or an archive, and the press is the act
+The page SHALL carry, for a run of the plugin that is not finished, "Request cancel…" (on the run page and in the actions cell of the row) and, on a playbook's page, "Request archive" or "Request restore"; the button SHALL only ask the plugin to order the card, and SHALL change no state.
+The plugin SHALL accept the request only from a person who may press the card (an approver of the playbook, the person it belongs to, for a run also the person who asked for it, and a Confirmer when the server names any), refuse a run that is over, a run the tool keeps, a playbook already in the state asked for and a second request while a card for the same run and kind is open, read one JSON object with no unknown field, and take a reason of one line of 1 to 200 characters.
+It SHALL draw the card by its own bot, in the run's thread (a cancel) or under a new post of the run channel (an archive), with the command line the terminal's card has; the press SHALL take the existing route of the act, and a press that is refused SHALL be answered on the card and leave it open.
+The page SHALL say where the card is and that nothing changes until a press, also after a reload.
+No page SHALL be able to post to a route that carries out the act itself.
+
+#### Scenario: a request changes nothing
+- **WHEN** an approver asks for the cancel card of a run that waits for its go
+- **THEN** the answer is 202 with the card, the card is in the run's thread with the cancel line of that run and reason, and the run is still waiting for its go
+
+#### Scenario: the press is the act
+- **WHEN** an approver presses ✅ on that card
+- **THEN** the run is cancelled with that person and that reason on its line, by the same path as a cancel ordered from a terminal
+
+#### Scenario: who may ask
+- **WHEN** a person outside the approvers, a bot or a caller with no account asks
+- **THEN** the request is refused (403, 403, 401) and no card is drawn
+
+#### Scenario: one open card
+- **WHEN** a card for the run is open and another request comes
+- **THEN** it is refused with 409 naming the open card, and no second card is drawn; after the card lapses a new one may be asked for
+
+#### Scenario: a bad reason
+- **WHEN** the reason is empty, longer than 200 characters, has a control character or a line break, or the body has a field the route does not know
+- **THEN** it is refused with 400 and no card is drawn
+
+#### Scenario: a refused or declined press
+- **WHEN** a person who may not decide presses ✅, or an approver presses ❌
+- **THEN** nothing is changed; the first is answered on the card and the card stays open, the second ends the order so that a new card may be asked for
+
+#### Scenario: archive and restore
+- **WHEN** an approver asks to archive a playbook and presses the card, then asks to bring it back and presses that card
+- **THEN** the playbook leaves the list and then returns to it, and its versions and runs are there all the time
+
+#### Scenario: the page orders and does not decide
+- **WHEN** the page's script is read
+- **THEN** the only routes it posts to are the start, the ping, the re-import and the two requests
+Test: `mattermost-plugin/server/orders_test.go` (OrderCancel…, OrderArchive…, OrderStore…); `mattermost-plugin/webapp-test/main.test.js` (a cancel request is a button that opens a one-line form; once a card is ordered; an archive request; the run page and the row carry the request; the runs panel hands the request to the rows; the only routes the page posts to); `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`
+
+### Requirement: Every page has a Share button that copies its address
+Every page of the plugin (the front page, the Runs tab with its filters, a playbook's page, a run's page with its chosen step) SHALL have a "Share" button that copies the exact address in the bar, with its query, to the clipboard, says "Copied" in a polite live region for two seconds, and, when the clipboard is refused, shows the address in a field to select.
+
+#### Scenario: copied
+- **WHEN** the button is pressed on a page whose address has `?status=active&page=2`
+- **THEN** the clipboard holds that address with its query and the page says "Copied"
+
+#### Scenario: refused
+- **WHEN** the browser refuses the clipboard
+- **THEN** a read-only field with the address is shown, selected when focused
+Test: `mattermost-plugin/webapp-test/main.test.js` (copyAddress; the Share button says Copied in a live region; the frame puts the Share button once next to the tabs); `tools/js-mutations-plugin.json`

@@ -155,7 +155,10 @@
         callout: {borderLeft: "4px solid var(--accent)", padding: "4px 12px", margin: "8px 0", background: "var(--panel)"},
         input: {border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)", borderRadius: 4, padding: "4px 8px", font: "inherit", fontSize: 13},
         link: {color: "var(--accent)", cursor: "pointer", background: "none", border: 0, padding: 0, font: "inherit", textDecoration: "underline"},
-        tabs: {display: "flex", gap: 4, borderBottom: "1px solid var(--line)", margin: "0 0 12px"},
+        top: {display: "flex", alignItems: "flex-start", gap: 12, flexWrap: "wrap"},
+        share: {display: "inline-flex", alignItems: "center", gap: 8, margin: "4px 0 0 auto"},
+        shareField: {font: "inherit", fontSize: 12, width: 280, maxWidth: "100%", boxSizing: "border-box", border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)", borderRadius: 4, padding: "3px 6px"},
+        tabs: {display: "flex", flex: "1 1 auto", gap: 4, borderBottom: "1px solid var(--line)", margin: "0 0 12px"},
         tab: {color: "var(--accent)", padding: "6px 14px", textDecoration: "none", borderBottom: "3px solid transparent"},
         tabOn: {color: "var(--text)", padding: "6px 14px", textDecoration: "none", fontWeight: 700, borderBottom: "3px solid var(--accent)"},
         count: {display: "inline-block", marginLeft: 6, padding: "0 7px", borderRadius: 10, fontSize: 12, lineHeight: "18px", background: "var(--line)", color: "var(--text)", fontWeight: 600},
@@ -267,6 +270,7 @@
 
     // ── runs (stage 3a): what the plugin mirrors of the local journals; the page reads, it decides nothing ────────────────────
     const RUN_ID = /^[a-z0-9][a-z0-9-]{7,63}$/;
+    const ASK_WHY_MAX = 200;   // the characters of the reason a cancel card carries (the plugin's own limit)
     const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed", stood: "stood", cancelled: "cancelled"};
     const WAIT_WORDS = {go: "press the go on the card of this run", card: "decide what to do with the run that stands"};
     const FINISHED = ["done", "stopped", "failed", "declined", "lapsed", "cancelled"];   // the same set as runFinished on the server
@@ -678,7 +682,7 @@
                     todo ? h("div", {style: S.muted}, todo, x.sinceTs ? h("span", {key: "since"}, " · ", Time(h, x.sinceTs, o.now, "waiting ")) : null) : null),
                 h("td", {}, h("div", {}, account(r.started_by) || "—"), x.stepId && !x.finished ? h("div", {style: S.muted}, "Step: " + x.stepId) : null),
                 h("td", {}, StepStrip(h, x.strip)),
-                h("td", {style: {textAlign: "right"}}, h("span", {className: "aipb-vh"}, "no action"))));
+                h("td", {style: {textAlign: "right"}}, (typeof o.ask === "function" && r.authority === "plugin" && !x.finished ? o.ask(r) : null) || h("span", {className: "aipb-vh"}, "no action"))));
     }
 
     // The table of runs: the heads of its columns and one row for each run.
@@ -741,7 +745,65 @@
     // The frame of every page: the stylesheet, the one bar of tabs (nothing below repeats it) and the page's own parts.
     function PageFrame(h, theme, active, children, o) {
         return h("div", {className: "aipb", style: Object.assign({}, S.page, theme.vars)}, h("style", {key: "css"}, CSS),
-            TabBar(h, active, {href: o.href, nav: o.nav, exact: o.exact !== false}), o.extra || null, children);
+            h("div", {key: "top", style: S.top}, TabBar(h, active, {href: o.href, nav: o.nav, exact: o.exact !== false}), o.share || null), o.extra || null, children);
+    }
+
+    // Asking for a card (Decision 46). Cancelling a run and archiving a playbook are decisions of a person's press on a card; this control only ORDERS the
+    // card (the plugin's bot draws it in the run's thread) and changes nothing by itself. `st` is {open, text, busy, error, card}; `o.card` is a card the
+    // plugin already holds open for this (read from the server), so the control shows where it is instead of ordering another.
+    const ASK_NOTE = "Nothing changes until one of the approvers presses the card.";
+    function AskView(h, st, o) {
+        const card = str(st.card || o.card), href = card ? permalink(o.root === undefined ? "" : o.root, card) : "";
+        if (card) {
+            return h("div", {key: o.key || "ask", style: S.callout, role: "status", "aria-live": "polite"},
+                "A card was sent to the approvers in the thread: ", href ? h("a", {href, style: S.link}, "open the card") : "the card is in the thread", ". " + ASK_NOTE);
+        }
+        const busy = !!st.busy, err = st.error ? h("div", {key: "er", style: S.warn, role: "alert"}, str(st.error)) : null;
+        if (!o.field) {   // a button that orders the card at once
+            return h("div", {key: o.key || "ask"}, h("button", {type: "button", style: S.chip, disabled: busy, onClick: o.onSend, title: o.title, "aria-label": o.label}, busy ? "Sending…" : o.label), err);
+        }
+        if (!st.open) {
+            return h("div", {key: o.key || "ask"}, h("button", {type: "button", style: S.chip, onClick: o.onOpen, "aria-expanded": "false", title: o.title, "aria-label": o.label}, o.label));
+        }
+        const empty = !str(st.text).trim();
+        return h("form", {key: o.key || "ask", style: {display: "flex", flexDirection: "column", gap: 6, margin: "6px 0"}, onSubmit: (e) => { if (e && e.preventDefault) e.preventDefault(); if (!empty && !busy) o.onSend(); }},
+            h("label", {style: S.muted}, o.field + " (one line)"),
+            h("input", {type: "text", value: str(st.text), maxLength: ASK_WHY_MAX, style: S.shareField && Object.assign({}, S.shareField, {width: 420}), disabled: busy, autoFocus: true, "aria-label": o.field, onChange: (e) => o.onText(e.target.value)}),
+            h("div", {style: S.muted}, "This orders a card for the approvers in the thread of the run. " + ASK_NOTE),
+            h("div", {style: S.bar}, h("button", {type: "submit", style: S.chip, disabled: empty || busy}, busy ? "Sending…" : "Send the request"),
+                h("button", {type: "button", style: S.chip, disabled: busy, onClick: o.onClose}, "Close")),
+            err);
+    }
+
+    // What the AskBox posts and says, as plain functions: the route and body of a request, the words of its button, and the card a refusal names.
+    function askRequest(kind, target, state, text) {
+        if (kind === "archive") return {path: `/playbooks/${encodeURIComponent(target)}/archive-request`, body: {state}};
+        return {path: `/runs/${encodeURIComponent(target)}/cancel-request`, body: {why: str(text).trim()}};
+    }
+    function askLabel(kind, state) { return kind === "archive" ? (state === "off" ? "Request restore" : "Request archive") : "Request cancel…"; }
+    function askTitle(kind, state) {
+        if (kind !== "archive") return "Orders a card for the approvers in the thread of this run; the run is cancelled only when one of them presses it.";
+        return "Orders a card for the approvers. " + (state === "off" ? "Restoring brings the playbook back to the list." : "Archiving hides the playbook from the list and keeps its versions, runs and history; nothing is deleted.");
+    }
+    const askRefusedCard = (e, before) => (e && e.body && e.body.card ? str(e.body.card) : str(before));   // a refusal that names the open card shows it
+
+    // The Share button of every page: it copies the exact address in the bar (the path and the query: filters, sort, page, ?step) and says so for two seconds;
+    // when the clipboard is refused it shows the address in a field to select. It orders nothing: it only hands the address to the person.
+    async function copyAddress(clipboard, url) {
+        try {
+            if (!clipboard || typeof clipboard.writeText !== "function") return "manual";
+            await clipboard.writeText(url);
+            return "copied";
+        } catch (e) { return "manual"; }
+    }
+    const SHARE_MS = 2000;   // how long "Copied" is shown
+    const shareUrl = (loc) => str(loc && loc.href);   // the address as it is in the bar, with its query and hash
+    function ShareView(h, st, o) {
+        return h("span", {key: "share", style: S.share},
+            h("button", {type: "button", style: S.chip, onClick: o.onShare, title: "Copy the address of this page", "aria-label": "Share: copy the address of this page"}, "Share"),
+            h("span", {role: "status", "aria-live": "polite", style: S.muted}, st.phase === "copied" ? "Copied" : ""),
+            st.phase === "manual" ? h("input", {type: "text", readOnly: true, value: str(st.url), style: S.shareField, "aria-label": "Address of this page: select it and copy",
+                onFocus: (e) => { if (e && e.target && e.target.select) e.target.select(); }, autoFocus: true}) : null);
     }
 
     // The tabs of the runs, as GitLab's list of jobs has them: a link each (the address keeps it), the chosen one marked by aria-current, bold type and a line under it, with the
@@ -803,7 +865,7 @@
     function RunsPanel(h, st, data, o) {
         const pg = pageOf(data.total, st.page, PAGE_SIZE);
         const filtered = runsFiltered(st, o.fixedPlaybook), bad = rangeBad(st);
-        const own = {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, href: o.href, nav: o.nav, account: o.account};
+        const own = {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, href: o.href, nav: o.nav, account: o.account, ask: o.ask};
         return h("div", {},
             o.heading ? h("h3", {style: {margin: "24px 0 8px"}}, o.heading, h("span", {style: S.muted}, ` · ${data.total}`)) : null,
             RunTabs(h, st.status, o),
@@ -967,6 +1029,7 @@
                 h("span", {style: S.muted}, x.finished ? "This run is finished; the page does not refresh by itself." : `The page refreshes every ${REFRESH_SECONDS} s while this run goes on and the tab is shown.`),
                 o.refreshFailed ? h("span", {style: S.warn}, "could not refresh: " + str(o.refreshFailed) + " — retry with Refresh") : null,
                 o.refreshedAt ? h("span", {style: S.muted, title: when(o.refreshedAt)}, "updated " + (now === undefined ? when(o.refreshedAt) : agoWords(o.refreshedAt, now, true) || "just now")) : null),
+            cancelHint(d) && o.ask ? h("div", {key: "ak"}, o.ask) : null,
             AskedView(h, o.asked, d, o),
             EndingView(h, endingOf(d), d, o),
             !x.finished && (x.actor || x.step) ? h("div", {key: "s", style: S.callout},
@@ -1023,7 +1086,7 @@
     function makePost(fetchFn, base, csrf) {
         return (path, body) => fetchFn(base + path, {method: "POST", credentials: "same-origin",
             headers: {"X-Requested-With": "XMLHttpRequest", "Content-Type": "application/json", "X-CSRF-Token": str(csrf())}, body: JSON.stringify(body)})
-            .then((r) => r.json().catch(() => ({})).then((b) => { if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`); return b; }));
+            .then((r) => r.json().catch(() => ({})).then((b) => { if (!r.ok) throw Object.assign(new Error(b.error || `HTTP ${r.status}`), {body: b}); return b; }));
     }
 
     // The Start box of a playbook's page: one button that asks, and (for a concept with an `autorun:` block) the values it asks with. It
@@ -1136,7 +1199,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1241,7 +1304,41 @@
     const nowSec = () => Math.floor(Date.now() / 1000);
 
     // Every view of the plugin has the same bar of tabs on top; `active` is the tab it belongs to.
-    const frame = (theme, active, children, extra, exact) => PageFrame(h, theme, active, children, {href: hrefOf, nav: go, exact, extra});
+    const frame = (theme, active, children, extra, exact) => PageFrame(h, theme, active, children, {href: hrefOf, nav: go, exact, extra, share: h(Share, {key: "share"})});
+
+    // The state of the Share button is its own: the address is read at the press, so a filter changed a moment ago is in it.
+    function Share() {
+        const [st, setSt] = React.useState({phase: "idle", url: ""});
+        const timer = React.useRef(null);
+        React.useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+        const onShare = () => {
+            const url = shareUrl(location);
+            copyAddress(navigator.clipboard, url).then((phase) => {
+                setSt({phase, url});
+                if (timer.current) clearTimeout(timer.current);
+                if (phase === "copied") timer.current = setTimeout(() => setSt({phase: "idle", url: ""}), SHARE_MS);
+            });
+        };
+        return ShareView(h, st, {onShare});
+    }
+
+    // The request for a card (AskView) with its own state. It posts to the plugin, which has its bot draw the card; the page is read again afterwards, so
+    // that the card the server holds is shown, and a refusal says why (the run is over, a card is asked for already, the viewer may not).
+    function AskBox({kind, target, state, card, onDone}) {
+        const [st, setSt] = React.useState({open: false, text: "", busy: false, error: "", card: ""});
+        const archive = kind === "archive";
+        const send = () => {
+            setSt((x) => Object.assign({}, x, {busy: true, error: ""}));
+            const done = typeof onDone === "function" ? onDone : () => {};
+            const req = askRequest(kind, target, state, st.text);
+            postApi(req.path, req.body)
+                .then((r) => { setSt({open: false, text: "", busy: false, error: "", card: str(r.card)}); done(); },
+                    (e) => { setSt((x) => Object.assign({}, x, {busy: false, error: e.message, card: askRefusedCard(e, x.card)})); done(); });
+        };
+        return AskView(h, st, {key: "ask:" + kind + ":" + target, label: askLabel(kind, state), title: askTitle(kind, state), field: archive ? "" : "Reason", card, root: root(),
+            onOpen: () => setSt((x) => Object.assign({}, x, {open: true})), onClose: () => setSt((x) => Object.assign({}, x, {open: false, error: ""})),
+            onText: (t) => setSt((x) => Object.assign({}, x, {text: t})), onSend: send});
+    }
 
     // The runs under a heading: all of them (the Runs tab) or those of one playbook; the filter and the page are in the address.
     function RunsSection({base, fixedPlaybook, heading}) {
@@ -1261,7 +1358,8 @@
         const clamp = data && st.status !== "mine" ? needsClamp(data.total, st.page, PAGE_SIZE) : 0;   // a page past the last: the address goes to the last page
         React.useEffect(() => { if (clamp) navigate({page: clamp}, true); }, [clamp]);
         const tabHref = (changes) => root() + location.pathname.slice(root().length) + queryString(location.search, changes);
-        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, go: navigate, heading, href: hrefOf, nav: go, error: res.error, account, counts, tabHref, filterError, setFilterError};
+        const ask = (r) => h(AskBox, {key: "ask:" + r.id, kind: "cancel", target: r.id});   // the actions cell of a run that is not finished
+        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, go: navigate, heading, href: hrefOf, nav: go, error: res.error, account, counts, tabHref, filterError, setFilterError, ask};
         return h("div", {}, ClocksView(h, clocks.data),
             path && (res.loading || clamp) ? h("div", {key: "load"}, RunTabs(h, st.status, o), Note(h, "loading…")) : RunsPanel(h, st, data || {rows: [], total: 0}, o),   // a refused ask keeps the filters on screen, with the words
             ClocksLine(h, clocks.data, now));
@@ -1309,7 +1407,8 @@
         const box = (children) => frame(theme, "runs", children, ClocksView(h, clocks.data), false);
         if (st.loading) return box(Note(h, "loading…"));
         if (st.error) return box([RunCrumbs(h, {playbook: "", short: shortId(id)}, {href: hrefOf, nav: go}), Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true)]);
-        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText, href: hrefOf, nav: go, root: root(), refreshedAt, refreshFailed: fresh.error && last.current ? fresh.error : "", search: location.search, onToggleEvents: (open) => navigate({events: open ? 1 : ""}, true), asked: askedOf(lastWaits.current, id), onRefresh: refresh}), ClocksLine(h, clocks.data, nowSec())]);
+        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText, href: hrefOf, nav: go, root: root(), refreshedAt, refreshFailed: fresh.error && last.current ? fresh.error : "", search: location.search, onToggleEvents: (open) => navigate({events: open ? 1 : ""}, true), asked: askedOf(lastWaits.current, id), onRefresh: refresh,
+            ask: h(AskBox, {key: "ask:cancel:" + id, kind: "cancel", target: id, card: st.data.cancel_card, onDone: refresh})}), ClocksLine(h, clocks.data, nowSec())]);
     }
 
     // Start: the one new button of the page. It posts a request; the answer says the run waits for its go (or for an agreement).
@@ -1342,7 +1441,8 @@
         const one = useGet(name && n ? `/playbooks/${encodeURIComponent(name)}/versions/${n}` : "");
         const cmp = from || (n > 1 ? n - 1 : 0);
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
-        const arch = useGet(name ? `/playbooks/${encodeURIComponent(name)}/archive` : "");
+        const [archAgain, setArchAgain] = React.useState(0);
+        const arch = useGet(name ? `/playbooks/${encodeURIComponent(name)}/archive?n=${archAgain}` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
         const box = (children) => frame(theme, "playbooks", children, null, false);
         if (!name) return box(Note(h, "This address names no playbook. Open one from the list on the Playbooks page.", true));
@@ -1355,6 +1455,7 @@
             h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, name),
             h("div", {key: "m", style: S.muted}, v ? `Version ${v.n} · shared by ${account(v.shared_by)} · ${when(v.shared_at)}` : ""),
             ArchiveView(h, archiveNote(name, arch.data)),
+            arch.data && typeof arch.data.archived === "boolean" ? h(AskBox, {key: "ask:archive:" + name, kind: "archive", target: name, state: arch.data.archived ? "off" : "on", card: arch.data.ask_card, onDone: () => setArchAgain((n) => n + 1)}) : null,
             one.error ? Note(h, one.error, true) : null,
             agr.error ? Note(h, agr.error, true) : h("div", {key: "ag"}, h("h2", {style: S.h2}, "Agreement"), AgreementView(h, agr.data)),
             h("div", {key: "st"}, h("h2", {style: S.h2}, "Runs of this playbook"), h(StartBox, {name, key: "start:" + name})),

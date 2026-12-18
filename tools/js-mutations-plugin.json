@@ -451,7 +451,7 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": ".then((b) => { if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`); return b; }));\n    }\n\n    // The Start box",
+  "old": ".then((b) => { if (!r.ok) throw Object.assign(new Error(b.error || `HTTP ${r.status}`), {body: b}); return b; }));\n    }\n\n    // The Start box",
   "new": ".then((b) => b));\n    }\n\n    // The Start box",
   "why": "a refusal of the plugin is read as a request"
  },
@@ -1354,5 +1354,137 @@
   "old": "[\"step\", \"This step\", !on]",
   "new": "[\"step\", \"This step\", !view.step]",
   "why": "the events chip is off while the default step is shown"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "await clipboard.writeText(url);\n            return \"copied\";",
+  "new": "clipboard.writeText(url);\n            return \"copied\";",
+  "why": "a refused clipboard is told as Copied"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "st.phase === \"copied\" ? \"Copied\" : \"\"",
+  "new": "st.phase !== \"idle\" ? \"Copied\" : \"\"",
+  "why": "the live region says Copied also when the copy was refused"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "st.phase === \"manual\" ? h(\"input\", {type: \"text\", readOnly: true,",
+  "new": "st.phase !== \"idle\" ? h(\"input\", {type: \"text\", readOnly: true,",
+  "why": "the field shows also after a copy"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "h(\"div\", {key: \"top\", style: S.top}, TabBar(h, active, {href: o.href, nav: o.nav, exact: o.exact !== false}), o.share || null)",
+  "new": "h(\"div\", {key: \"top\", style: S.top}, TabBar(h, active, {href: o.href, nav: o.nav, exact: o.exact !== false}))",
+  "why": "the frame drops the Share button"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const empty = !str(st.text).trim();",
+  "new": "const empty = false;",
+  "why": "an empty reason may be sent"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!empty && !busy) o.onSend(); }},",
+  "new": "if (!busy) o.onSend(); }},",
+  "why": "Enter sends an empty reason"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!empty && !busy) o.onSend(); }},",
+  "new": "if (!empty) o.onSend(); }},",
+  "why": "Enter sends again while busy"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "maxLength: ASK_WHY_MAX,",
+  "new": "maxLength: 2000,",
+  "why": "the reason field takes more than the card carries"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const card = str(st.card || o.card), href = card ? permalink(o.root === undefined ? \"\" : o.root, card) : \"\";\n        if (card) {",
+  "new": "const card = str(st.card), href = card ? permalink(o.root === undefined ? \"\" : o.root, card) : \"\";\n        if (card) {",
+  "why": "a reload loses the card the server holds"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!o.field) {   // a button that orders the card at once",
+  "new": "if (o.field) {   // a button that orders the card at once",
+  "why": "the archive request needs a reason and the cancel request has none"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "typeof o.ask === \"function\" && r.authority === \"plugin\" && !x.finished ? o.ask(r) : null",
+  "new": "typeof o.ask === \"function\" && !x.finished ? o.ask(r) : null",
+  "why": "a mirror run gets a cancel request"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "typeof o.ask === \"function\" && r.authority === \"plugin\" && !x.finished ? o.ask(r) : null",
+  "new": "typeof o.ask === \"function\" && r.authority === \"plugin\" ? o.ask(r) : null",
+  "why": "a finished run gets a cancel request"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "cancelHint(d) && o.ask ? h(\"div\", {key: \"ak\"}, o.ask) : null",
+  "new": "o.ask ? h(\"div\", {key: \"ak\"}, o.ask) : null",
+  "why": "the run page offers a cancel request for a finished run"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "account: o.account, ask: o.ask};",
+  "new": "account: o.account};",
+  "why": "the runs panel does not hand the request to its rows"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const shareUrl = (loc) => str(loc && loc.href);",
+  "new": "const shareUrl = (loc) => str(loc && loc.pathname);",
+  "why": "Share copies the path without its query"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const SHARE_MS = 2000;",
+  "new": "const SHARE_MS = 20000;",
+  "why": "Copied stays 20 s, not 2"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return kind === \"archive\" ? (state === \"off\" ? \"Request restore\" : \"Request archive\") : \"Request cancel…\";",
+  "new": "return kind === \"archive\" ? (state === \"off\" ? \"Request archive\" : \"Request restore\") : \"Request cancel…\";",
+  "why": "the archive button names the wrong direction"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return {path: `/runs/${encodeURIComponent(target)}/cancel-request`, body: {why: str(text).trim()}};",
+  "new": "return {path: `/runs/${encodeURIComponent(target)}/cancel-request`, body: {why: str(text)}};",
+  "why": "the reason is sent untrimmed"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return {path: `/runs/${encodeURIComponent(target)}/cancel-request`, body: {why: str(text).trim()}};",
+  "new": "return {path: `/runs/${target}/cancel-request`, body: {why: str(text).trim()}};",
+  "why": "a run id goes into the route unescaped"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (kind === \"archive\") return {path: `/playbooks/${encodeURIComponent(target)}/archive-request`, body: {state}};",
+  "new": "if (kind === \"archive\") return {path: `/playbooks/${encodeURIComponent(target)}/archive-request`, body: {state: \"on\"}};",
+  "why": "a restore request asks to archive"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const askRefusedCard = (e, before) => (e && e.body && e.body.card ? str(e.body.card) : str(before));",
+  "new": "const askRefusedCard = (e, before) => str(before);",
+  "why": "a refusal that names an open card loses it"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "throw Object.assign(new Error(b.error || `HTTP ${r.status}`), {body: b});",
+  "new": "throw new Error(b.error || `HTTP ${r.status}`);",
+  "why": "a refused post loses the body the plugin sent"
  }
 ]

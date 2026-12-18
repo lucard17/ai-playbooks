@@ -1904,3 +1904,173 @@ test("a tab without a way to make addresses still links to its status, and a lis
     const withCount = []; walk(lib.RunTabs(h, "all", {go() {}, counts: {all: 3}}), (n) => { if (n && n.type === "a") withCount.push(n.children.map((c) => (typeof c === "string" ? c : c.props.key))); });
     assert.deepStrictEqual(withCount[0], ["All", "n"], "the count has a key beside the word");
 });
+
+// ── the Share button ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+test("copyAddress hands the exact address to the clipboard, and falls back to a field when the clipboard is refused or missing", async () => {
+    const url = "https://chat.example/team/ai-playbooks/runs?status=active&sort=start&page=2#top";
+    const got = [];
+    assert.strictEqual(await lib.copyAddress({writeText: (t) => { got.push(t); return Promise.resolve(); }}, url), "copied");
+    assert.deepStrictEqual(got, [url]);   // the full address with its query and hash, untouched
+    assert.strictEqual(await lib.copyAddress({writeText: () => Promise.reject(new Error("denied"))}, url), "manual");
+    assert.strictEqual(await lib.copyAddress({writeText: () => { throw new Error("not allowed"); }}, url), "manual");
+    assert.strictEqual(await lib.copyAddress({}, url), "manual");
+    assert.strictEqual(await lib.copyAddress(undefined, url), "manual");
+});
+
+test("the Share button says Copied in a live region, and shows a field with the address only when the copy was refused", () => {
+    const url = "https://chat.example/team/ai-playbooks/run/run-0123456789ab?step=0200-x";
+    const view = (phase) => lib.ShareView(h, {phase, url}, {onShare() {}});
+    const live = (v) => { const out = []; walk(v, (n) => { if (n && n.props && n.props["aria-live"]) out.push(n); }); return out; };
+    const field = (v) => { const out = []; walk(v, (n) => { if (n && n.type === "input") out.push(n); }); return out; };
+    assert.deepStrictEqual(live(view("idle")).map((n) => texts(n).join("")), [""]);   // the region exists before it speaks, so a reader announces the change
+    assert.deepStrictEqual(live(view("copied")).map((n) => [n.props["aria-live"], texts(n).join("")]), [["polite", "Copied"]]);
+    assert.strictEqual(field(view("idle")).length + field(view("copied")).length, 0);
+    const manual = field(view("manual"));
+    assert.strictEqual(manual.length, 1);
+    assert.strictEqual(manual[0].props.value, url);
+    assert.strictEqual(manual[0].props.readOnly, true);
+    let selected = 0;
+    manual[0].props.onFocus({target: {select: () => { selected++; }}});
+    assert.strictEqual(selected, 1);
+    const pressed = []; const btn = []; walk(lib.ShareView(h, {phase: "idle", url: ""}, {onShare: () => pressed.push(1)}), (n) => { if (n && n.type === "button") btn.push(n); });
+    assert.strictEqual(btn.length, 1);
+    assert.strictEqual(texts(btn[0]).join(""), "Share");
+    btn[0].props.onClick();
+    assert.strictEqual(pressed.length, 1);
+});
+
+test("the frame puts the Share button once next to the tabs on every page", () => {
+    const theme = lib.themeOf(() => "");
+    const o = {href: (r) => "/x/" + r, nav() {}, share: lib.ShareView(h, {phase: "idle", url: ""}, {onShare() {}})};
+    for (const active of ["playbooks", "runs"]) {
+        const page = lib.PageFrame(h, theme, active, null, o);
+        const shares = []; walk(page, (n) => { if (n && n.type === "button" && texts(n).join("") === "Share") shares.push(n); });
+        assert.strictEqual(shares.length, 1, active);
+    }
+    const bare = lib.PageFrame(h, theme, "runs", null, {href: (r) => r, nav() {}});   // a frame without it still draws the tabs
+    const navs = []; walk(bare, (n) => { if (n && n.type === "nav") navs.push(n); });
+    assert.strictEqual(navs.length, 1);
+});
+
+// ── asking for a card from the page (Decision 46) ───────────────────────────────────────────────────────────────────────────
+
+const askOf = (st, o) => lib.AskView(h, st, Object.assign({key: "k", label: "Request cancel…", title: "t", field: "Reason", root: "/chat", onOpen() {}, onClose() {}, onText() {}, onSend() {}}, o || {}));
+const buttonsOf = (v) => { const out = []; walk(v, (n) => { if (n && n.type === "button") out.push(n); }); return out; };
+
+test("a cancel request is a button that opens a one-line form; it only orders a card, and says nothing changes until a press", () => {
+    const calls = [];
+    const closed = askOf({open: false}, {onOpen: () => calls.push("open")});
+    assert.deepStrictEqual(buttonsOf(closed).map((b) => [texts(b).join(""), b.props["aria-expanded"]]), [["Request cancel…", "false"]]);
+    buttonsOf(closed)[0].props.onClick();
+    const open = askOf({open: true, text: "wrong host"}, {onSend: () => calls.push("send"), onClose: () => calls.push("close"), onText: (t) => calls.push("text:" + t)});
+    const input = []; walk(open, (n) => { if (n && n.type === "input") input.push(n); });
+    assert.strictEqual(input.length, 1);
+    assert.strictEqual(input[0].props.maxLength, lib.ASK_WHY_MAX);
+    assert.strictEqual(input[0].props.value, "wrong host");
+    input[0].props.onChange({target: {value: "x"}});
+    assert.ok(texts(open).join(" ").includes("Nothing changes until one of the approvers presses the card"));
+    const [send, close] = buttonsOf(open);
+    assert.deepStrictEqual([texts(send).join(""), send.props.disabled, texts(close).join("")], ["Send the request", false, "Close"]);
+    let prevented = 0;
+    open.props.onSubmit({preventDefault: () => prevented++});
+    close.props.onClick();
+    assert.deepStrictEqual(calls, ["open", "text:x", "send", "close"]);
+    assert.strictEqual(prevented, 1);
+    // an empty (or blank) reason is not sent, and a busy form does not send twice
+    assert.strictEqual(buttonsOf(askOf({open: true, text: "   "}))[0].props.disabled, true);
+    const busy = askOf({open: true, text: "r", busy: true});
+    assert.deepStrictEqual(buttonsOf(busy).map((b) => [texts(b).join(""), b.props.disabled]), [["Sending…", true], ["Close", true]]);
+    let sent = 0;
+    askOf({open: true, text: "   "}, {onSend: () => sent++}).props.onSubmit({preventDefault() {}});
+    askOf({open: true, text: "r", busy: true}, {onSend: () => sent++}).props.onSubmit({preventDefault() {}});
+    assert.strictEqual(sent, 0);
+});
+
+test("once a card is ordered the control shows where it is and no button, from this press or from the server; a refusal shows its reason", () => {
+    for (const v of [askOf({card: POST1}), askOf({open: false}, {card: POST1})]) {
+        assert.strictEqual(buttonsOf(v).length, 0);
+        const a = []; walk(v, (n) => { if (n && n.type === "a") a.push(n); });
+        assert.deepStrictEqual(a.map((n) => n.props.href), ["/chat/_redirect/pl/" + POST1]);
+        assert.ok(texts(v).join("").includes("A card was sent to the approvers in the thread") && texts(v).join("").includes("Nothing changes until"));
+        assert.strictEqual(v.props["aria-live"], "polite");
+    }
+    const noId = askOf({card: "not an id"});   // a value that is not a post id never becomes a link
+    const links = []; walk(noId, (n) => { if (n && n.type === "a") links.push(n); });
+    assert.strictEqual(links.length, 0);
+    const refused = askOf({open: true, text: "r", error: "this run is over already (done): nothing is left to cancel"});
+    const alert = []; walk(refused, (n) => { if (n && n.props && n.props.role === "alert") alert.push(texts(n).join("")); });
+    assert.deepStrictEqual(alert, ["this run is over already (done): nothing is left to cancel"]);
+});
+
+test("an archive request is one button that orders the card, named for the state, and its title says archiving hides and keeps the history", () => {
+    const calls = [];
+    const archive = askOf({}, {label: "Request archive", field: "", title: "Orders a card for the approvers. Archiving hides the playbook from the list and keeps its versions, runs and history; nothing is deleted.", onSend: () => calls.push("send")});
+    const [b] = buttonsOf(archive);
+    assert.strictEqual(texts(b).join(""), "Request archive");
+    assert.ok(b.props.title.includes("hides the playbook") && b.props.title.includes("keeps its versions, runs and history") && b.props.title.includes("nothing is deleted"));
+    b.props.onClick();
+    assert.deepStrictEqual(calls, ["send"]);
+    assert.strictEqual(buttonsOf(askOf({busy: true}, {field: ""}))[0].props.disabled, true);
+});
+
+test("the run page and the row of a run that is not finished carry the request; a finished run, a mirror and a page without it do not", () => {
+    const ask = h("div", {className: "the-ask"}, "ASK");
+    const has = (v) => { let n = 0; walk(v, (x) => { if (x && x.props && x.props.className === "the-ask") n++; }); return n; };
+    const live = Object.assign({}, DETAIL, {authority: "plugin", state: "running"});
+    assert.strictEqual(has(lib.RunPageView(h, live, {account: (id) => id, now: NOW, ask})), 1);
+    assert.strictEqual(has(lib.RunPageView(h, Object.assign({}, live, {state: "done"}), {account: (id) => id, now: NOW, ask})), 0, "a finished run has nothing to cancel");
+    assert.strictEqual(has(lib.RunPageView(h, Object.assign({}, live, {authority: "mirror"}), {account: (id) => id, now: NOW, ask})), 0, "the tool keeps a mirror");
+    assert.strictEqual(has(lib.RunPageView(h, live, {account: (id) => id, now: NOW})), 0);
+    const row = (r, o) => lib.RunRowView(h, r, Object.assign({now: NOW, open() {}, account: (id) => id}, o));
+    const asked = [];
+    const mk = (r) => { asked.push(r.id); return ask; };
+    assert.strictEqual(has(row(Object.assign({}, RUNS60[0], {authority: "plugin", state: "running"}), {ask: mk})), 1);
+    assert.strictEqual(has(row(Object.assign({}, RUNS60[0], {authority: "plugin", state: "done"}), {ask: mk})), 0);
+    assert.strictEqual(has(row(Object.assign({}, RUNS60[0], {authority: "mirror", state: "running"}), {ask: mk})), 0);
+    assert.strictEqual(asked.length, 1);
+});
+
+test("the only routes the page posts to are the start, the ping and the two requests; none of them is a route that carries out an act", () => {
+    const src = require("node:fs").readFileSync(require.resolve("../webapp/main.js"), "utf8");
+    const routes = [...src.matchAll(/(?:postApi\(|\{path: )`([^`]+)`/g)].map((m) => m[1].replace(/\$\{[^}]*\}/g, "{}")).sort();
+    assert.deepStrictEqual(routes, ["/playbooks/{}/archive-request", "/playbooks/{}/runs", "/runs/{}/cancel-request", "/runs/{}/ping"]);
+    assert.ok(src.includes('postApi("/sources/import"'), "the re-import is the one other post");
+});
+
+test("the runs panel hands the request to the rows of its table, so a run that is not finished has it in its actions cell", () => {
+    const rows = [Object.assign({}, RUNS60[0], {authority: "plugin", state: "running"}), Object.assign({}, RUNS60[1], {authority: "plugin", state: "done"})];
+    const seen = [];
+    const o = {now: NOW, open() {}, openPlaybook() {}, go() {}, href: (r) => "/x/" + r, nav() {}, ask: (r) => { seen.push(r.id); return h("div", {className: "the-ask"}, "ASK"); }};
+    const panel = lib.RunsPanel(h, lib.listState(""), {rows, total: 2}, o);
+    let n = 0; walk(panel, (x) => { if (x && x.props && x.props.className === "the-ask") n++; });
+    assert.strictEqual(n, 1);
+    assert.deepStrictEqual(seen, [rows[0].id]);
+});
+
+test("what the request posts: the route of each kind, the reason trimmed, the state of an archive; the words of its button; the card a refusal names", () => {
+    assert.deepStrictEqual(lib.askRequest("cancel", "run-0123456789ab", "", "  wrong host \n"), {path: "/runs/run-0123456789ab/cancel-request", body: {why: "wrong host"}});
+    assert.deepStrictEqual(lib.askRequest("archive", "old-one", "on", "ignored"), {path: "/playbooks/old-one/archive-request", body: {state: "on"}});
+    assert.deepStrictEqual(lib.askRequest("archive", "old-one", "off"), {path: "/playbooks/old-one/archive-request", body: {state: "off"}});
+    assert.strictEqual(lib.askRequest("cancel", "a/b", "", "r").path, "/runs/a%2Fb/cancel-request");   // a target is escaped, never a path of its own
+    assert.deepStrictEqual([lib.askLabel("cancel", ""), lib.askLabel("archive", "on"), lib.askLabel("archive", "off")], ["Request cancel…", "Request archive", "Request restore"]);
+    assert.ok(lib.askTitle("archive", "on").includes("hides the playbook") && lib.askTitle("archive", "on").includes("nothing is deleted"));
+    assert.ok(lib.askTitle("archive", "off").includes("back to the list") && lib.askTitle("cancel", "").includes("only when one of them presses it"));
+    assert.strictEqual(lib.askRefusedCard(Object.assign(new Error("x"), {body: {card: POST1}}), ""), POST1);
+    assert.strictEqual(lib.askRefusedCard(new Error("x"), POST2), POST2);
+    assert.strictEqual(lib.askRefusedCard(Object.assign(new Error("x"), {body: {error: "no card here"}}), ""), "");
+});
+
+test("a refused post keeps the body the plugin sent, so the page can name the open card", async () => {
+    const post = lib.makePost(() => Promise.resolve({ok: false, status: 409, json: () => Promise.resolve({error: "asked for already", card: POST1})}), "/api", () => "tok");
+    await assert.rejects(post("/runs/x/cancel-request", {why: "w"}), (e) => e.message === "asked for already" && e.body.card === POST1);
+});
+
+test("Share copies the address as it is in the bar, with the query and the hash, for two seconds", () => {
+    assert.strictEqual(lib.shareUrl({href: "https://chat.example/t/ai-playbooks/runs?status=active&page=2#top", pathname: "/t/ai-playbooks/runs"}), "https://chat.example/t/ai-playbooks/runs?status=active&page=2#top");
+    assert.strictEqual(lib.shareUrl(undefined), "");
+    assert.strictEqual(lib.SHARE_MS, 2000);
+    const manual = lib.ShareView(h, {phase: "manual", url: "u"}, {onShare() {}});
+    const region = []; walk(manual, (n) => { if (n && n.props && n.props["aria-live"]) region.push(texts(n).join("")); });
+    assert.deepStrictEqual(region, [""], "a refused copy does not say Copied");
+});

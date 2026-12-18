@@ -153,3 +153,13 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 4. Open a run: expect the tabs once (no second Playbooks/Runs line), a chain of boxes, the log of the step in hand below, "All events" folded; press a box and expect `?step=<id>` and its log; no button that agrees, starts, stops or cancels.
 5. Look at both in the light and the dark theme and at a narrow window (about 480 px): the table turns into lines and the boxes wrap.
 
+
+## Asking for a card from the page, and Share (D46)
+
+1. Open a run of the plugin that has not ended: expect "Request cancel…" under the refresh line. Press it, type a reason, press "Send the request": expect "A card was sent to the approvers in the thread: open the card", the run still where it was, and a card of the edge in the run's thread naming `cancel run <id>`.
+2. Reload the page: expect the same line (the card is read from the server), no button.
+3. Ask again from the Runs tab row of the same run: expect a refusal that says a card was asked for already.
+4. Press ❌ as an approver: expect the card says "Declined: nothing was changed", and a new request is possible. Ask again, press ✅ as a person who is not an approver: expect "That press was not taken" on the card and the run unchanged. Press ✅ as an approver: expect the run cancelled with that person and reason on its page.
+5. On a playbook's page press "Request archive" (hover: the title says it hides the playbook and keeps its history): expect a card under a new post in the run channel; press ✅: the playbook leaves the list (the chip "Archived" lists it); press "Request restore" and ✅ on that card: it returns.
+6. As a person who is not an approver, press "Request cancel…": expect the refusal's reason on the page and no card.
+7. Press "Share" on the Runs tab with a filter and a page, on a playbook's page and on a run's page with `?step=`: expect "Copied" for two seconds and, pasted into a new tab, the same page. In a browser that refuses the clipboard: expect a field with the address, selected.
