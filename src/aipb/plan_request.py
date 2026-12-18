@@ -7,6 +7,7 @@ decides, and nothing is written to this machine (no run may depend on a particip
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import Optional, Tuple
 
@@ -14,6 +15,36 @@ from . import bridge, plan_autorun, plan_cards, plan_handover, plan_links, plan_
 
 ROUTE = "/api/v1/playbooks/%s/runs"
 STANDING = "/api/v1/playbooks/%s/standing"
+
+POST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def thread_id(spec: str) -> str:
+    """The id of the post a run's thread starts at, from the id itself or from a link to the post in the chat; "" when it is neither."""
+    s = str(spec or "").strip()
+    if not s:
+        return ""
+    if POST_ID.match(s):
+        return s
+    path = s.split("#", 1)[0].split("?", 1)[0]
+    if "://" in path:
+        host, _, rest = path.partition("://")
+        path = "/" + rest.split("/", 1)[1] if "/" in rest else ""
+    parts = [p for p in path.split("/") if p]
+    for i in range(len(parts) - 2, -1, -1):
+        if parts[i] == "pl" and POST_ID.match(parts[i + 1]):
+            return parts[i + 1]
+    return ""
+
+
+def clean_thread(spec: str) -> Tuple[str, str]:
+    """(the post id of the thread, "") or ("", why not): every new run belongs to a thread its starter names."""
+    if not str(spec or "").strip():
+        return "", "a run needs a thread: pass --thread <id|link> (the id of the post the thread starts at, or the link to it)"
+    tid = thread_id(spec)
+    if not tid:
+        return "", "--thread is neither the id of a post nor a link to a post in the chat"
+    return tid, ""
 
 
 def shared_name(concept: str) -> str:
@@ -24,10 +55,10 @@ def shared_name(concept: str) -> str:
     return name if name and plan_share.is_shared(name) else ""
 
 
-def ask(cfg: dict, playbook: str, values: dict) -> Tuple[Optional[dict], str]:
+def ask(cfg: dict, playbook: str, values: dict, thread: str) -> Tuple[Optional[dict], str]:
     """(the plugin's answer, "") or (None, why not): the request goes to `POST /api/v1/playbooks/<playbook>/runs` as the account of
-    the role that sends it."""
-    res = bridge.api(cfg, "POST", ROUTE % playbook, json.dumps({"values": values}), timeout=30)
+    the role that sends it, into the thread its starter named."""
+    res = bridge.api(cfg, "POST", ROUTE % playbook, json.dumps({"values": values, "thread": thread}), timeout=30)
     if not res.ok:
         return None, res.reason()
     answer = res.json()
@@ -41,21 +72,26 @@ def next_line(run: str) -> str:
     return "mark with: aipb playbook start %s <step>; read it: aipb playbook show %s" % (run, run)
 
 
-def new_case(cfg: dict, case: str, as_json: bool = False) -> Optional[int]:
+def new_case(cfg: dict, case: str, as_json: bool = False, thread: str = "") -> Optional[int]:
     """The request of a role for a run of a shared concept: exit 0 when the plugin made the run (it waits for its go, or for an
-    agreement), 1 when it refused, and None when the concept is not a shared one (the caller makes a local run)."""
+    agreement), 1 when it refused, 2 when the command line names no thread, and None when the concept is not a shared one (the
+    caller makes a local run)."""
     src, err = plan_source.case_source(case, True)
     if not src or not src.get("concept"):
         return None
     playbook = shared_name(src["concept"])
     if not playbook:
         return None
+    tid, bad = clean_thread(thread)
+    if bad:
+        print("aipb playbook: " + bad, file=sys.stderr)
+        return 2
     try:
         with open(src["values"], encoding="utf-8", newline="") as f:
             values, errors = plan_source.parse_values(f.read())
     except (OSError, UnicodeDecodeError, KeyError):
         values, errors = {}, ["values.env cannot be read"]
-    answer, why = (None, "values.env: " + "; ".join(errors)) if errors else ask(cfg, playbook, values)
+    answer, why = (None, "values.env: " + "; ".join(errors)) if errors else ask(cfg, playbook, values, tid)
     return report(cfg, playbook, answer, why, as_json)
 
 

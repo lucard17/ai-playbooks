@@ -7,18 +7,23 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/mattermost/mattermost/server/public/model"
 )
 
-// The request for a run (design.md, Decisions 18 to 21 and 30): `POST /api/v1/playbooks/{name}/runs` makes a run in `requested`, pinned to
+// The request for a run (design.md, Decisions 18 to 21, 30 and 48): `POST /api/v1/playbooks/{name}/runs` makes a run in `requested`, pinned to
 // the version in force, from a person's Start (an approver) or from a role's autorun (the bot of a role listed in the concept's `by:`).
-// It never starts a run by itself: with `Go: approvers` a go card does, in the run's thread.
+// It never starts a run by itself: with `Go: approvers` a go card does, in the thread its starter named.
+
+// postIDRe is the shape of a post id the plugin takes as the thread of a run: letters, digits, `-` and `_`, at most 64 characters.
+var postIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 type runRequest struct {
 	Values  map[string]string `json:"values"`
 	Trigger string            `json:"trigger"` // a label: `button` or `autorun`; the plugin decides which it is and refuses a label that disagrees
+	Thread  string            `json:"thread"`  // the id of the post the thread of the run starts at (or a reply in it); the starter names it
 }
 
 // mayRequest is the table "Who may do what" for a request: an approver who is a person (the Start button), the bot of a role the concept
@@ -52,18 +57,55 @@ func newRunID() string {
 	return "run-" + hex.EncodeToString(b)
 }
 
-// runChannel is the channel the threads of runs live in (the plugin setting RunChannel, `<team>/<channel>`).
+// runChannel is the channel of the plugin's cards that belong to no run (the agreement card of a version read from git, a request to
+// archive a playbook), the plugin setting RunChannel, `<team>/<channel>`. A run's thread is named by its starter and carries its channel.
 func (p *Plugin) runChannel() (*model.Channel, *refusal) {
 	spec := strings.TrimSpace(p.settings().RunChannel)
 	team, name, ok := strings.Cut(spec, "/")
 	if !ok || team == "" || name == "" {
-		return nil, refuse(http.StatusConflict, "the plugin has no channel for the threads of runs (the plugin setting RunChannel, as <team>/<channel>): no run can be asked for yet")
+		return nil, refuse(http.StatusConflict, "the plugin has no channel for the cards that belong to no run (the plugin setting RunChannel, as <team>/<channel>)")
 	}
 	ch, appErr := p.API.GetChannelByNameForTeamName(strings.TrimSpace(team), strings.TrimSpace(name), false)
 	if appErr != nil || ch == nil {
 		return nil, refuse(http.StatusConflict, "the channel %q of the plugin setting RunChannel is not found", spec)
 	}
 	return ch, nil
+}
+
+// runThread is the thread a run is asked into, named by its starter: the post must be in the chat, a reply post names its root, the root
+// must be in the same channel, and the plugin's bot must be a member of that channel to post there.
+func (p *Plugin) runThread(thread string) (root, channel, bot string, why *refusal) {
+	post, appErr := p.API.GetPost(thread)
+	if appErr != nil || post == nil {
+		return "", "", "", refuse(http.StatusNotFound, "no post %q in the chat: pass the id of the post the thread starts at", thread)
+	}
+	if post.ChannelId == "" {
+		return "", "", "", refuse(http.StatusConflict, "the post %q of the thread has no channel", thread)
+	}
+	root = post.Id
+	if post.RootId != "" {
+		rp, rErr := p.API.GetPost(post.RootId)
+		if rErr != nil || rp == nil {
+			return "", "", "", refuse(http.StatusConflict, "the root of the thread post %q is not found", thread)
+		}
+		if rp.ChannelId != post.ChannelId {
+			return "", "", "", refuse(http.StatusConflict, "the post %q is not in the same channel as its thread root", thread)
+		}
+		root = rp.Id
+	}
+	ch, appErr := p.API.GetChannel(post.ChannelId)
+	if appErr != nil || ch == nil {
+		return "", "", "", refuse(http.StatusConflict, "the channel of the thread post %q is not found", thread)
+	}
+	bot, err := p.botUserID()
+	if err != nil {
+		return "", "", "", refuse(http.StatusServiceUnavailable, "%s", err.Error())
+	}
+	member, appErr := p.API.GetChannelMember(ch.Id, bot)
+	if appErr != nil || member == nil {
+		return "", "", "", refuse(http.StatusConflict, "the plugin's bot is not a member of the channel of the thread post %q: add the bot to that channel and ask again", thread)
+	}
+	return root, ch.Id, bot, nil
 }
 
 func valuesLine(values map[string]string) string {
@@ -96,6 +138,16 @@ func (p *Plugin) requestRun(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad body")
 		return
 	}
+	thread := strings.TrimSpace(req.Thread)
+	if thread == "" {
+		fail(w, http.StatusBadRequest, "a run needs a thread: pass the id of the post the thread starts at")
+		return
+	}
+	if !postIDRe.MatchString(thread) {
+		fail(w, http.StatusBadRequest, "the thread is not a post id: pass the id of the post the thread starts at or the link to it")
+		return
+	}
+	req.Thread = thread
 	run, answer, why := p.makeRequest(uid, name, req)
 	if why != nil {
 		fail(w, why.code, why.msg)
@@ -161,28 +213,23 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 			return Run{}, nil, refusal409("nobody may press the go card of %s: its approvers are not among the confirmers of this server", name)
 		}
 	}
-	ch, bad2 := p.runChannel()
+	threadRoot, channel, bot, bad2 := p.runThread(req.Thread)
 	if bad2 != nil {
 		return Run{}, nil, bad2
 	}
-	bot, err := p.botUserID()
-	if err != nil {
-		return Run{}, nil, refuse(http.StatusServiceUnavailable, "%s", err.Error())
-	}
 	run := Run{ID: newRunID(), Playbook: name, Version: latest.N, StartedAt: now.Unix(), StartedBy: uid, Phase: PhaseRequested, Trigger: trigger,
-		RequestedBy: login, Digest: vi.digest, Lock: plan.Lock, Channel: ch.Id}
+		RequestedBy: login, Digest: vi.digest, Lock: plan.Lock, Thread: threadRoot, Channel: channel}
 	if vi.block != nil {
 		run.Values = req.Values
 		if run.Values == nil {
 			run.Values = map[string]string{}
 		}
 	}
-	root, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id, Message: p.withRun(run, fmt.Sprintf(
+	line, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, RootId: threadRoot, Message: p.withRun(run, fmt.Sprintf(
 		"▶ Run %s of %s, version %d — asked for by @%s (%s). Values: %s.", run.ID, name, latest.N, login, trigger, valuesLine(run.Values)))})
-	if appErr != nil || root == nil {
-		return Run{}, nil, refuse(http.StatusServiceUnavailable, "the chat server did not take the thread of the run")
+	if appErr != nil || line == nil {
+		return Run{}, nil, refuse(http.StatusServiceUnavailable, "the chat server did not take the post of the run in the thread")
 	}
-	run.Thread = root.Id
 	first := stamp("run-requested", login, trigger, "", "", uid)
 	first.SHA, first.What = vi.digest, "values "+valuesHash(run.Values)
 	var limit RequestLimit
@@ -193,13 +240,13 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	switch err := p.store.CreateRequest(run, first, limit); {
 	case err == nil:
 	case errors.As(err, &over):
-		_ = p.API.DeletePost(root.Id)
+		_ = p.API.DeletePost(line.Id)
 		return Run{}, nil, refusal409("limit %s reached (%d asked for in the window)", vi.block.LimitLabel, over.N)
 	case errors.Is(err, ErrTooManyRuns):
-		_ = p.API.DeletePost(root.Id)
+		_ = p.API.DeletePost(line.Id)
 		return Run{}, nil, refuse(http.StatusTooManyRequests, "%s", err.Error())
 	default:
-		_ = p.API.DeletePost(root.Id)
+		_ = p.API.DeletePost(line.Id)
 		return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")
 	}
 	p.promote(run.Lock) // a lock that was freed with nobody to tell is looked at whenever another run asks

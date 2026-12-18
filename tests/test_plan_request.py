@@ -7,7 +7,7 @@ from unittest import mock
 
 from aipb import bridge, plan_request
 from aipb import plan_store as ps
-from test_plan_autorun import NAME, Autorun
+from test_plan_autorun import BOT, NAME, Autorun
 
 
 class Server:
@@ -27,6 +27,9 @@ class Server:
                                                   "message": "waiting for go; the first actor is told at go", "page": "/plug/ai-playbooks/run/run-0123456789ab"}))
 
 
+THREAD = "abcdefghijklmnopqrstuvwxyz"
+
+
 class Request(Autorun):
     def setUp(self):
         super().setUp()
@@ -34,6 +37,9 @@ class Request(Autorun):
         patch = mock.patch.object(bridge, "api", self.server)
         patch.start()
         self.addCleanup(patch.stop)
+
+    def new(self, case, *extra, who=BOT):
+        return super().new(case, "--thread", THREAD, *extra, who=who)
 
     def share(self, name=NAME):
         os.makedirs(ps.path(name), exist_ok=True)
@@ -49,7 +55,37 @@ class Request(Autorun):
         self.assertIn("run-0123456789ab", out)
         (method, route, body), = [c for c in self.server.calls if c[1] != "/api/v1/health"]  # the chat's site is asked for the link, once
         self.assertEqual((method, route), ("POST", "/api/v1/playbooks/%s/runs" % NAME))
-        self.assertEqual(body, {"values": {"HOST": "host-a", "SERVICE": "api", "REASON": "health-check-red"}})
+        self.assertEqual(body, {"values": {"HOST": "host-a", "SERVICE": "api", "REASON": "health-check-red"}, "thread": THREAD})
+
+    def test_a_shared_concept_needs_a_thread_and_the_plugin_is_not_asked(self):
+        self.share()
+        rc, out, err = super().new(self.case())
+        self.assertEqual(rc, 2)
+        self.assertIn("needs a thread", err)
+        self.assertEqual(self.server.calls, [])
+
+    def test_a_bad_thread_is_a_usage_error_and_the_plugin_is_not_asked(self):
+        self.share()
+        for bad in ("not a post id", "https://chat.example.test/deploy/channels/window"):
+            rc, out, err = super().new(self.case(), "--thread", bad)
+            self.assertEqual(rc, 2, (bad, out, err))
+            self.assertIn("--thread", err)
+        self.assertEqual(self.server.calls, [])
+
+    def test_a_link_to_the_post_gives_the_thread_id(self):
+        self.share()
+        rc, out, err = super().new(self.case(), "--thread", "https://chat.example.test/deploy/pl/%s?focus=true#note" % THREAD)
+        self.assertEqual((rc, err), (0, ""))
+        calls = [c for c in self.server.calls if c[1] != "/api/v1/health"]
+        self.assertEqual(len(calls), 1, calls)
+        self.assertEqual(calls[0][2]["thread"], THREAD)
+
+    def test_a_local_run_needs_no_thread(self):
+        self.agree_concept()
+        case = self.case()
+        rc, out, err = super().new(case)
+        self.assertEqual((rc, self.server.calls), (0, []), err)
+        self.assertEqual(len(self.approvals(plan_request.plan_source.case_name(case))), 1)
 
     def test_nothing_is_made_on_this_machine(self):
         self.share()

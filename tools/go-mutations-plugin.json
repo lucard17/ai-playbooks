@@ -5282,5 +5282,65 @@
   "old": "if p.agreePress(card, record) || p.orderPress(card, record) {",
   "new": "if p.agreePress(card, record) {",
   "why": "a press on a card the page asked for is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tthread := strings.TrimSpace(req.Thread)\n\tif thread == \"\" {",
+  "new": "\tthread := strings.TrimSpace(req.Thread)\n\tif false {",
+  "why": "a request with no thread is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tif !postIDRe.MatchString(thread) {",
+  "new": "\tif false {",
+  "why": "a thread id with bad characters is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tpost, appErr := p.API.GetPost(thread)\n\tif appErr != nil || post == nil {",
+  "new": "\tpost, appErr := p.API.GetPost(thread)\n\tif false {",
+  "why": "a thread post that is not in the chat is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\troot = post.Id\n\tif post.RootId != \"\" {",
+  "new": "\troot = post.Id\n\tif false {",
+  "why": "a reply post is stored as the thread root itself"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\troot = post.Id\n\tif post.RootId != \"\" {",
+  "new": "\troot = \"\"\n\tif post.RootId != \"\" {",
+  "why": "a root post of a thread stores no thread"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\t\tif rp.ChannelId != post.ChannelId {",
+  "new": "\t\tif false {",
+  "why": "a thread root in another channel is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tch, appErr := p.API.GetChannel(post.ChannelId)\n\tif appErr != nil || ch == nil {",
+  "new": "\tch, appErr := p.API.GetChannel(post.ChannelId)\n\tif false {",
+  "why": "a thread post whose channel is not found is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tmember, appErr := p.API.GetChannelMember(ch.Id, bot)\n\tif appErr != nil || member == nil {",
+  "new": "\tmember, appErr := p.API.GetChannelMember(ch.Id, bot)\n\tif false && member == nil {",
+  "why": "the plugin's bot needs not be a member of the thread's channel"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\treturn root, ch.Id, bot, nil",
+  "new": "\treturn root, \"\", bot, nil",
+  "why": "the run gets no channel from the thread post"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "RootId: threadRoot, Message: p.withRun(run, fmt.Sprintf(",
+  "new": "RootId: \"\", Message: p.withRun(run, fmt.Sprintf(",
+  "why": "the ▶ Run line opens a new root post instead of a reply in the thread"
  }
 ]

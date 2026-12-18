@@ -79,7 +79,7 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "json.dumps({\"values\": values})",
+  "old": "json.dumps({\"values\": values, \"thread\": thread})",
   "new": "json.dumps({})",
   "why": "the values are not sent"
  },
@@ -100,5 +100,35 @@
   "old": "\"mark with: aipb playbook start %s <step>; read it",
   "new": "\"mark with: aipb playbook go %s <step>; read it",
   "why": "the line says a wrong way to mark the run"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "json.dumps({\"values\": values, \"thread\": thread})",
+  "new": "json.dumps({\"values\": values})",
+  "why": "the thread is not sent with the request"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    for i in range(len(parts) - 2, -1, -1):\n        if parts[i] == \"pl\" and POST_ID.match(parts[i + 1]):\n            return parts[i + 1]",
+  "new": "    for i in range(len(parts) - 2, -1, -1):\n        if parts[i] == \"pl\" and POST_ID.match(parts[i + 1]):\n            return parts[i]",
+  "why": "a link to the post gives the wrong segment instead of the post id"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if POST_ID.match(s):",
+  "new": "    if True:",
+  "why": "any text is taken as a thread id"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if not tid:\n        return \"\", \"--thread is neither the id of a post nor a link to a post in the chat\"",
+  "new": "    if False:\n        return \"\", \"--thread is neither the id of a post nor a link to a post in the chat\"",
+  "why": "a bad --thread is not refused"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        vjson, rest = _opt(rest, \"--values-json\")\n        thread, rest = _opt(rest, \"--thread\")",
+  "new": "        vjson, rest = _opt(rest, \"--values-json\")\n        thread = \"\"",
+  "why": "the --thread option of run is not read"
  }
 ]

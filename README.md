@@ -156,8 +156,9 @@ The link shows that file only: the includes, the values and the files beside it 
 
 ### A run asked for from Mattermost
 
-For a playbook shared to the plugin a run is **asked for**, not made on a laptop: a person on its `Approvers:` line presses Start on its page, or the bot of a role the concept's `autorun:` block lists in `by:` runs `aipb playbook new --run <dir>` (it prints "waiting for go" and makes nothing local).
-A role with no run folder asks with values on the line: `aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] [--json]` — the arguments win over the JSON, a value of a secret name is refused, nothing is written here, and the plugin's refusal is printed as it said it.
+For a playbook shared to the plugin a run is **asked for**, not made on a laptop: a person on its `Approvers:` line presses Start on its page, or the bot of a role the concept's `autorun:` block lists in `by:` runs `aipb playbook new --run <dir> --thread <id|link>` (it prints "waiting for go" and makes nothing local).
+A role with no run folder asks with values on the line: `aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] --thread <id|link> [--json]` — the arguments win over the JSON, a value of a secret name is refused, nothing is written here, and the plugin's refusal is printed as it said it.
+`--thread` is required: the id of the post the thread starts at, or the chat's link to that post.
 The [run](docs/glossary.md#run) is the plugin's and has no local record: its steps are marked by its id — `aipb playbook start <run-id> <step>`, `done <run-id> <step> --proof …` (also `fail`, `take`, `stop`, `decide`) — and `aipb playbook show <run-id>` reads it; the plugin judges every mark and its refusal is printed as it said it.
 The actor is the role it runs under or the login of its bot.
 The plugin checks who asks, the bounds of the block and its `limit:`, makes the run, and its own bot orders a card of ai-most's edge in the run's thread, addressed to the approvers who are also on the server's `Confirmers`.
@@ -173,7 +174,10 @@ A step may say `not-before:` and `not-after:` (a time such as `03:00 UTC`, a dat
 A time with no date is on the day of the go, read in its own zone; with no zone it is UTC.
 A playbook may say `Night: go`: without it the go card of a request that comes in the plugin's quiet hours waits for their end.
 
-Set the plugin setting `RunChannel` (`<team>/<channel>`) first: the plugin's bot opens each run's thread there, and without it no run can be asked for.
+Every run belongs to a thread that its starter names: the starter opens the thread in the chat (for example the window thread of a working channel) and passes the id of its post (or of a reply in it, or a link to the post); the plugin's bot posts the `▶ Run … asked for by …` line, the go card, the reminders, the notices to actors and people, a refusal and a stop into that thread and never opens a thread for a run itself.
+Without a thread no run is made; the bot must be a member of the thread's channel.
+The plugin setting `RunChannel` is no longer used for new runs: it is still the channel of the plugin's own cards that belong to no run (the agreement card of a version read from git, and the post under which a requested archive or restore card is drawn).
+Old runs keep the thread and the channel they have.
 
 A concept with an `autorun:` block needs a **standing agreement kept by the plugin** before a role may ask for a run of it; the plugin never reads one from a person's machine, and does not copy the ones given under the local verb.
 Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the playbook's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
@@ -231,7 +235,7 @@ The token and the secret are plugin secrets: no page or message shows them.
 
 A card, a notice or a message about a shared playbook or its run ends with the link to its page, so that a person reading the chat can open it: `<site>/plug/ai-playbooks/<name>` for a playbook and `<site>/plug/ai-playbooks/run/<id>` for a run (the site is the chat server's site URL setting).
 The link is the last line of a post or of a notice to an agent, the last words of a card's text, and a `link:` line in the output of `aipb playbook show` and `start`; it is never inside a card's command block.
-It appears in the posts of the plugin's bot (the thread of a request, the go card and its reminders, the lapse, a stand and its card, the notices of the clocks, the notices to people) and in what the tool says (the agreement card and the standing-agreement card, the notice to the next actor, the person's step card, the reminders and the overdue notice, the line of a request).
+It appears in the posts of the plugin's bot (the `▶ Run` line in the thread the starter named, the go card and its reminders, the lapse, a stand and its card, the notices of the clocks, the notices to people) and in what the tool says (the agreement card and the standing-agreement card, the notice to the next actor, the person's step card, the reminders and the overdue notice, the line of a request).
 A text about a run links the run; one about a playbook with no run yet links the playbook; a playbook that was never shared has no page and gets no link.
 When the server has no site URL set, or one that is not a plain `http` or `https` address (a user name, a space or a mark such as `;` in it) or makes a link over 200 characters, there is no link at all, never a relative one: set `SiteURL` in the server's settings.
 A run whose journal the plugin has not taken yet (it was down) is not linked: the text links the playbook.

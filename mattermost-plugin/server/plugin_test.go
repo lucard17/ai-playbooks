@@ -43,10 +43,12 @@ type fakeServer struct {
 	botLists    int                                                           // how many pages of the bot list the server was asked for
 	botErr      error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
 	errAfter    func(p *model.Post) bool                                      // a post this says true of is made, and the server still answers with an error (the answer was lost)
+	members     map[string]map[string]bool                                    // channel id -> user id -> a member of the channel
+	missing     map[string]bool                                               // channel ids the server does not know
 }
 
 func newFakeServer() *fakeServer {
-	return &fakeServer{posts: map[string]*model.Post{}, users: map[string]string{}, settings: map[string]any{}}
+	return &fakeServer{posts: map[string]*model.Post{}, users: map[string]string{}, settings: map[string]any{}, members: map[string]map[string]bool{}, missing: map[string]bool{}}
 }
 
 func (f fakeAPI) LoadPluginConfiguration(dest any) error {
@@ -258,7 +260,17 @@ func (f fakeAPI) GetChannelByNameForTeamName(team, name string, _ bool) (*model.
 }
 
 func (f fakeAPI) GetChannel(id string) (*model.Channel, *model.AppError) {
+	if f.srv.missing[id] {
+		return nil, model.NewAppError("GetChannel", "app.channel.missing", nil, "", http.StatusNotFound)
+	}
 	return &model.Channel{Id: id, TeamId: "team1"}, nil
+}
+
+func (f fakeAPI) GetChannelMember(channelID, userID string) (*model.ChannelMember, *model.AppError) {
+	if f.srv.members[channelID][userID] {
+		return &model.ChannelMember{ChannelId: channelID, UserId: userID}, nil
+	}
+	return nil, model.NewAppError("GetChannelMember", "app.channel_member.missing", nil, "", http.StatusNotFound)
 }
 
 func (f fakeAPI) LogWarn(msg string, _ ...any)  { f.srv.logs = append(f.srv.logs, msg) }
