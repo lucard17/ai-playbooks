@@ -120,34 +120,43 @@ test("the module registers nothing and holds no token when loaded outside Matter
     for (const bad of ["innerHTML", "dangerouslySetInnerHTML", "Authorization", "localStorage", "eval(", "document.write"]) assert.ok(!src.includes(bad), bad);
 });
 
-test("inside Mattermost the plugin registers the page route of the share link, no side panel and the dark-theme preference", () => {
+test("inside Mattermost the plugin registers the centre routes, the app-bar and channel-header doors, no product page and the dark-theme preference", () => {
     const path = require.resolve("../webapp/main.js");
     delete require.cache[path];
     let got = null;
-    const ticks = [], listeners = [];
+    const ticks = [], listeners = [], pushed = [];
     globalThis.window = {React: {createElement: h, useState: (v) => [v, (f) => ticks.push(f)], useEffect: (fn) => { fn(); }},
         addEventListener: () => {}, removeEventListener: () => {},
-        WebappUtils: {browserHistory: {listen: (fn) => { listeners.push(fn); return () => {}; }}},
+        WebappUtils: {browserHistory: {listen: (fn) => { listeners.push(fn); return () => {}; }, push: (url) => pushed.push(url)}},
         registerPlugin: (id, plugin) => { got = {id, plugin}; }};
     const W = globalThis.window;
     try { require(path); } finally { delete globalThis.window; delete require.cache[path]; }
     assert.strictEqual(got.id, "ai-playbooks");
-    const seen = {routes: [], rhs: 0, header: 0, settings: null, subscribed: 0};
+    const seen = {routes: [], rhs: 0, header: 0, products: 0, settings: null, subscribed: 0};
     const registry = {
         registerCustomRoute: (route, component) => { assert.strictEqual(typeof component, "function"); seen.routes.push(route); seen.page = component; },
         registerRightHandSidebarComponent: () => { seen.rhs++; return {toggleRHSPlugin: {}}; },
-        registerChannelHeaderButtonAction: (icon) => { seen.header++; seen.icon = icon; },
-        registerProduct: (p) => { seen.product = p; },
+        registerChannelHeaderButtonAction: (icon, action, text, tooltip) => { seen.header++; seen.icon = icon; seen.headerAction = action; seen.headerText = text; seen.headerTooltip = tooltip; },
+        registerAppBarComponent: (spec) => { seen.appBar = spec; },
+        registerProduct: () => { seen.products++; },
         registerUserSettings: (s) => { seen.settings = s; },
     };
     got.plugin.initialize(registry, {subscribe: () => { seen.subscribed++; }, dispatch: () => {}, getState: () => ({})});
     assert.deepStrictEqual(seen.routes, ["/run/:id", "/:name", "/"]);   // the page lives at /plug/ai-playbooks/<name>, a run at /plug/ai-playbooks/run/<id>
+    assert.strictEqual(seen.products, 0);   // no product page and no line of the product switcher
+    // the right-hand rail icon (Mattermost's app bar) and the channel-header button are both doors to the centre page
+    assert.ok(seen.appBar && typeof seen.appBar.iconUrl === "string" && seen.appBar.iconUrl.startsWith("data:image/"), "an app-bar icon");
+    assert.strictEqual(seen.appBar.tooltipText, "Playbooks");
+    assert.strictEqual(typeof seen.appBar.action, "function");
     // the page is keyed by the playbook name: another name is another component, so a version picked on one is not carried over
     globalThis.location = {pathname: "/plug/ai-playbooks/alpha"};
     globalThis.window = W;   // the page reads window at render time
     try {
+        seen.appBar.action();
+        seen.headerAction();
+        assert.deepStrictEqual(pushed, ["/plug/ai-playbooks/", "/plug/ai-playbooks/"]);
         const first = seen.page();
-        assert.strictEqual(listeners.length, 1);   // a move inside the product re-renders the page
+        assert.strictEqual(listeners.length, 1);   // a move inside the page re-renders it
         listeners[0]();
         assert.strictEqual(ticks.length, 1);
         globalThis.location = {pathname: "/plug/ai-playbooks/beta"};
@@ -169,19 +178,17 @@ test("inside Mattermost the plugin registers the page route of the share link, n
     } finally { delete globalThis.location; delete globalThis.window; }
     assert.strictEqual(seen.rhs, 0);      // no side panel: the thread of a plan keeps the right-hand side
     assert.strictEqual(seen.header, 1);   // a header button that goes to the page in the centre, not a panel
-    assert.strictEqual(seen.product.baseURL, "/aipb");   // a line of the product switcher
-    assert.strictEqual(seen.product.switcherText, "Playbooks");
-    assert.strictEqual(seen.product.mainComponent, seen.page);
     assert.strictEqual(seen.subscribed, 1);
     const radio = seen.settings.sections[0].settings[0];
     assert.strictEqual(radio.name, "theme");
     assert.deepStrictEqual(radio.options.map((o) => o.value), ["mattermost", "playbooks"]);
     // the glyphs must exist in the compass-icons font of Mattermost 12.1.0 (checked against the server's CSS); a missing one renders 0x0
     const GLYPHS = ["icon-playlist-check", "icon-book-outline", "icon-book", "icon-file-text-outline", "icon-check-circle-outline"];
-    const shown = seen.product.switcherIcon.type().props.className.split(" ").filter((c) => c !== "icon");
+    const shown = seen.icon.type().props.className.split(" ").filter((c) => c !== "icon");
     assert.deepStrictEqual(shown.filter((c) => !GLYPHS.includes(c)), []);
     assert.ok(shown.length === 1);
     assert.ok(GLYPHS.includes(seen.settings.icon));
+    assert.ok(seen.headerText.length > 0 && seen.headerTooltip.length > 0);
 });
 
 test("the README comes first and is not listed again among the files", () => {
@@ -254,9 +261,13 @@ test("the source gives no server text to href, src, style or an HTML sink", () =
     assert.ok(count > 10, "the scan found the style props: " + count);
 });
 
-test("the page fills the whole main area, not one grid cell", () => {
-    assert.strictEqual(lib.S.page.gridColumn, "1 / -1");
+test("the page sizes itself to the centre of the channel area and turns its table into lines when that column is narrow", () => {
+    assert.strictEqual(lib.S.page.gridArea, "center");   // the centre column of Mattermost's main grid, beside an open thread panel
     assert.strictEqual(lib.S.page.width, "100%");
+    assert.strictEqual(String(lib.S.page.minWidth), "0");
+    assert.strictEqual(lib.S.page.containerType, "inline-size");
+    assert.ok(lib.CSS.includes("@container (max-width:760px)"));   // the thread panel shrinks the centre at a wide window too
+    assert.ok(!/\d+px/.test(String(lib.S.page.width)));          // no fixed width of its own
 });
 
 test("a person who is not in the store yet is fetched once and shown by name afterwards", async () => {
@@ -314,7 +325,8 @@ test("runIdOf reads a valid run id from the page address and nothing else", () =
     assert.strictEqual(lib.runIdOf("/aipb/run/0123456789abcdef/"), "0123456789abcdef");
     assert.strictEqual(lib.runIdOf("/team/plug/ai-playbooks/run/0123456789abcdef"), "0123456789abcdef");
     for (const bad of ["/aipb/run/", "/aipb/run/short", "/aipb/run/UPPERCASE1234", "/aipb/run/-0123456789", "/aipb/run/../etc/passwd", "/aipb/run/a/b",
-        "/aipb/run/%E0%A4%A", "/plug/other/run/0123456789abcdef", "/run/0123456789abcdef", "/aipb/0123456789abcdef", "/aipb", "", undefined, "/aipb/run/" + "a".repeat(65)]) {
+        "/aipb/run/%E0%A4%A", "/plug/other/run/0123456789abcdef", "/run/0123456789abcdef", "/aipb/0123456789abcdef", "/aipb", "", undefined, "/aipb/run/" + "a".repeat(65),
+        "/plug/ai-playbooks/run/0123456789abcdef/../x", "/plug/other/run/0123456789abcdef"]) {
         assert.strictEqual(lib.runIdOf(bad), "", String(bad));
     }
     // a run address is not a playbook address, and a playbook named run still is one
@@ -407,7 +419,7 @@ const DETAIL = Object.assign({}, RUN, {state: "failed", steps: [
 
 test("a run page shows the pipeline of its steps, the log of the step in view, and the timeline folded", () => {
     const back = [];
-    const view = lib.RunPageView(h, DETAIL, {account: (id) => "name-of-" + id, nav: (rel) => back.push(rel), href: (rel) => "/aipb/" + rel});
+    const view = lib.RunPageView(h, DETAIL, {account: (id) => "name-of-" + id, nav: (rel) => back.push(rel), href: (rel) => "/plug/ai-playbooks/" + rel});
     const all = texts(view).join("|");
     for (const want of ["delivery", " · run 012345 ", "name-of-u1", "version 2", "failed", "Pipeline", "build", "ship it", "stopped", "done", "marked by bob-session", lib.when(1796000020),
         "failed → recovery x: red", "fix rounds 1", "All events (3), newest first", "start", "Journal of this step",
@@ -416,7 +428,7 @@ test("a run page shows the pipeline of its steps, the log of the step in view, a
     }
     // the boxes of the pipeline are real links that put the step in the address
     const boxes = []; walk(view, (n) => { if (n && n.type === "a" && n.props.className && n.props.className.includes("aipb-job")) boxes.push(n); });
-    assert.deepStrictEqual(boxes.map((b) => b.props.href), ["/aipb/run/0123456789abcdef?step=1", "/aipb/run/0123456789abcdef?step=2"]);
+    assert.deepStrictEqual(boxes.map((b) => b.props.href), ["/plug/ai-playbooks/run/0123456789abcdef?step=1", "/plug/ai-playbooks/run/0123456789abcdef?step=2"]);
     const links = [];
     walk(view, (n) => { if (n && n.type === "button" && !("aria-pressed" in n.props)) links.push(n); });   // the chips of the timeline filter are no control that acts
     assert.strictEqual(links.length, 0);   // no control at all: the way around is made of links
@@ -963,15 +975,15 @@ const RUNS60 = Array.from({length: 20}, (_, i) => Object.assign({}, RUN, {id: "r
 
 test("the runs panel has the tabs with their counts, the one filter bar, the group switch and a pager, all through the address, and no button that decides", () => {
     const calls = [];
-    const o = {now: NOW, open() {}, openPlaybook() {}, go: (c) => calls.push(c), counts: {all: 63, active: 40, waits: 5, mine: 2, finished: 23}, tabHref: (c) => "/aipb/runs" + lib.queryString("?status=active", c)};
+    const o = {now: NOW, open() {}, openPlaybook() {}, go: (c) => calls.push(c), counts: {all: 63, active: 40, waits: 5, mine: 2, finished: 23}, tabHref: (c) => "/plug/ai-playbooks/runs" + lib.queryString("?status=active", c)};
     const st = (x) => Object.assign({}, lib.listState(""), x);
     const view = lib.RunsPanel(h, st({status: "active", page: 2}), {rows: RUNS60, total: 63}, o);
     const all = texts(view).join("|");
     for (const want of ["page 2 of 4", "runs 21–40 of 63", "← Previous", "Next →"]) assert.ok(all.includes(want), want + " in " + all);
     // the tabs are links with the count of each; the chosen one is marked by aria-current
     const tabs = []; walk(view, (n) => { if (n && n.type === "nav" && n.props["aria-label"] === "which runs") walk(n, (a) => { if (a.type === "a") tabs.push(a); }); });
-    assert.deepStrictEqual(tabs.map((a) => [texts(a).join(""), a.props["aria-current"], a.props.href]), [["All63", undefined, "/aipb/runs"], ["Active40", "page", "/aipb/runs?status=active"],
-        ["Waiting5", undefined, "/aipb/runs?status=waits"], ["Waiting for me2", undefined, "/aipb/runs?status=mine"], ["Finished23", undefined, "/aipb/runs?status=finished"]]);
+    assert.deepStrictEqual(tabs.map((a) => [texts(a).join(""), a.props["aria-current"], a.props.href]), [["All63", undefined, "/plug/ai-playbooks/runs"], ["Active40", "page", "/plug/ai-playbooks/runs?status=active"],
+        ["Waiting5", undefined, "/plug/ai-playbooks/runs?status=waits"], ["Waiting for me2", undefined, "/plug/ai-playbooks/runs?status=mine"], ["Finished23", undefined, "/plug/ai-playbooks/runs?status=finished"]]);
     tabs[4].props.onClick({button: 0, preventDefault() {}});
     assert.deepStrictEqual(calls[0], {status: "finished"});
     // a tab with no count known says no number
@@ -1285,7 +1297,7 @@ test("the way around a run's page does not repeat the tabs: the playbook and thi
 
 test("every page has the tabs once: the frame draws them, nothing below repeats them", () => {
     const theme = lib.themeOf(() => "");
-    const o = {href: (r) => "/aipb/" + r, nav() {}};
+    const o = {href: (r) => "/plug/ai-playbooks/" + r, nav() {}};
     const link = (view, label) => anchors(view).filter((n) => texts(n).join("") === label).length;
     const run = lib.RunPageView(h, Object.assign({}, DETAIL, {state: "running", may_ping: true, thread: POST1, go_card: POST2, prev_run: "run-before-1", next_run: "run-after-01"}), Object.assign({account: (id) => id, root: "/chat", onPing() {}}, o));
     for (const [active, body] of [["runs", run], ["runs", lib.RunsPanel(h, lib.listState(""), {rows: RUNS60.slice(0, 3), total: 3}, Object.assign({now: NOW, open() {}, openPlaybook() {}, go() {}}, o))],
@@ -1305,7 +1317,7 @@ test("every page has the tabs once: the frame draws them, nothing below repeats 
 });
 
 test("the address names its view: the front page, the Runs tab, one run or one playbook", () => {
-    for (const base of ["/plug/ai-playbooks", "/aipb", "/team/plug/ai-playbooks"]) {
+    for (const base of ["/plug/ai-playbooks", "/aipb", "/team/plug/ai-playbooks"]) {   // /aipb stays readable while an old link is replaced
         assert.deepStrictEqual(lib.viewOf(base), {view: "playbooks", id: "", name: ""}, base);
         assert.deepStrictEqual(lib.viewOf(base + "/"), {view: "playbooks", id: "", name: ""}, base);
         assert.strictEqual(lib.viewOf(base + "/runs").view, "runs");
@@ -1317,9 +1329,42 @@ test("the address names its view: the front page, the Runs tab, one run or one p
     assert.strictEqual(lib.viewOf("/aipb/runs/extra").view, "playbook");
 });
 
+test("every link is built on the centre base and an old /aipb address is mapped there with its query and hash", () => {
+    assert.strictEqual(lib.centreHref("", ""), "/plug/ai-playbooks/");
+    assert.strictEqual(lib.centreHref("", "run/0123456789abcdef?step=1"), "/plug/ai-playbooks/run/0123456789abcdef?step=1");
+    assert.strictEqual(lib.centreHref("/chat", "runs"), "/chat/plug/ai-playbooks/runs");
+    assert.strictEqual(lib.centreHref("/chat/", ""), "/chat/plug/ai-playbooks/");
+    assert.strictEqual(lib.oldAddress("/aipb", "", "", ""), "/plug/ai-playbooks/");
+    assert.strictEqual(lib.oldAddress("/aipb/", "?archived=1", "", ""), "/plug/ai-playbooks/?archived=1");
+    assert.strictEqual(lib.oldAddress("/aipb/runs", "?status=active&page=2", "", ""), "/plug/ai-playbooks/runs?status=active&page=2");
+    assert.strictEqual(lib.oldAddress("/aipb/run/run-abcdef12", "?step=2", "#log", ""), "/plug/ai-playbooks/run/run-abcdef12?step=2#log");
+    assert.strictEqual(lib.oldAddress("/chat/aipb/run/run-abcdef12", "", "", "/chat"), "/plug/ai-playbooks/run/run-abcdef12");
+    for (const bad of ["", "/plug/ai-playbooks/", "/aipbx", "/aipb-other/run/x", "/x/aipb/run/x", "/team/plug/ai-playbooks/run/x"]) {
+        assert.strictEqual(lib.oldAddress(bad, "", "", ""), "", bad);
+    }
+});
+
+test("opening an old /aipb address inside Mattermost replaces it with the centre address, query and hash kept", () => {
+    const path = require.resolve("../webapp/main.js");
+    delete require.cache[path];
+    let got = null;
+    const replaced = [];
+    globalThis.location = {pathname: "/aipb/run/0123456789abcdef", search: "?step=2", hash: "#log"};
+    globalThis.window = {React: {createElement: h, useState: (v) => [v, () => {}], useEffect: (fn) => { fn(); }},
+        addEventListener: () => {}, removeEventListener: () => {},
+        WebappUtils: {browserHistory: {replace: (url) => replaced.push(url), listen: () => () => {}}},
+        registerPlugin: (id, plugin) => { got = {id, plugin}; }};
+    try {
+        require(path);
+        got.plugin.initialize({registerCustomRoute: () => {}, registerChannelHeaderButtonAction: () => {}, registerAppBarComponent: () => {}}, {subscribe: () => {}});
+        assert.deepStrictEqual(replaced, ["/plug/ai-playbooks/run/0123456789abcdef?step=2#log"]);
+        assert.strictEqual(globalThis.location.pathname, "/aipb/run/0123456789abcdef");   // a pure helper: the caller's history does the move
+    } finally { delete globalThis.location; delete globalThis.window; delete require.cache[path]; }
+});
+
 test("the tab bar is on every page, marks the chosen tab by more than colour, and its tabs are links", () => {
     const moved = [];
-    const o = {href: (rel) => "/aipb/" + rel, nav: (rel) => moved.push(rel)};
+    const o = {href: (rel) => "/plug/ai-playbooks/" + rel, nav: (rel) => moved.push(rel)};
     for (const [active, other] of [["playbooks", "Runs"], ["runs", "Playbooks"]]) {
         const bar = lib.TabBar(h, active, o);
         assert.strictEqual(bar.type, "nav");
@@ -1334,7 +1379,7 @@ test("the tab bar is on every page, marks the chosen tab by more than colour, an
         assert.strictEqual(off.props["aria-current"], undefined);
     }
     const tabs = anchors(lib.TabBar(h, "playbooks", o));
-    assert.deepStrictEqual(tabs.map((n) => n.props.href), ["/aipb/", "/aipb/runs"]);
+    assert.deepStrictEqual(tabs.map((n) => n.props.href), ["/plug/ai-playbooks/", "/plug/ai-playbooks/runs"]);
     tabs.forEach((n) => n.props.onClick({button: 0, preventDefault() {}}));
     assert.deepStrictEqual(moved, ["", "runs"]);
     assert.strictEqual(lib.S.tabOn.fontWeight, 700);
@@ -1398,12 +1443,12 @@ test("askedOf finds the viewer's row of this run and the box says what is asked 
 test("the waits list links each row to its card in chat", () => {
     const rows = [{id: "run-aaaa0001", playbook: "pb", state: "requested", expects: "go", go_card: POST2, thread: POST1, version: 1, expects_since: 1796000000},
         {id: "run-bbbb0002", playbook: "pb", state: "running", expects: "step", expects_step: "1", current_what: "build", thread: POST1, version: 1}];
-    const view = lib.WaitsView(h, rows, {now: 1796000100, root: "/chat", href: (r) => "/aipb/" + r, nav() {}});
+    const view = lib.WaitsView(h, rows, {now: 1796000100, root: "/chat", href: (r) => "/plug/ai-playbooks/" + r, nav() {}});
     const hrefs = anchors(view).map((n) => n.props.href).filter((x) => x.includes("_redirect"));
     assert.deepStrictEqual(hrefs, ["/chat/_redirect/pl/" + POST2, "/chat/_redirect/pl/" + POST1]);
     assert.ok(texts(view).join("|").includes("Go to the card in chat") && texts(view).join("|").includes("Open the thread in chat"));
     // the run and the playbook are real links
-    assert.ok(anchors(view).some((n) => n.props.href === "/aipb/run/run-aaaa0001") && anchors(view).some((n) => n.props.href === "/aipb/pb"));
+    assert.ok(anchors(view).some((n) => n.props.href === "/plug/ai-playbooks/run/run-aaaa0001") && anchors(view).some((n) => n.props.href === "/plug/ai-playbooks/pb"));
 });
 
 test("a run's page lists the facts of the request with its values, in the order of the names", () => {
@@ -1433,12 +1478,12 @@ test("the page keeps the step and the timeline filter in the address, and only a
     assert.deepStrictEqual(lib.filterTimeline(tl, "plugin", "").map((e) => e.seq), [1]);
     assert.deepStrictEqual(lib.filterTimeline(null, "marks", ""), []);
     // the page draws the chosen step on, and each box of the pipeline is a link that keeps the other keys
-    const o = {account: (id) => id, search: "?tl=marks&step=2", nav() {}, href: (r) => "/aipb/" + r};
+    const o = {account: (id) => id, search: "?tl=marks&step=2", nav() {}, href: (r) => "/plug/ai-playbooks/" + r};
     const view = lib.RunPageView(h, DETAIL, o);
     const on = []; walk(view, (n) => { if (n && n.props && n.props["aria-current"] === "true") on.push(n); });
     assert.strictEqual(on.length, 1);
     assert.ok(on[0].props.className.includes("aipb-job"));
-    const step1 = anchors(view).find((n) => n.props.href === "/aipb/run/0123456789abcdef?step=1&tl=marks");
+    const step1 = anchors(view).find((n) => n.props.href === "/plug/ai-playbooks/run/0123456789abcdef?step=1&tl=marks");
     assert.ok(step1, "the other box keeps the filter of the timeline");
     const chips = btns(view).filter((b) => ["All", "This step", "Marks only", "Plugin events"].includes(texts(b).join("")));
     assert.deepStrictEqual(chips.map((b) => b.props["aria-pressed"]), [false, false, true, false]);
@@ -1449,14 +1494,14 @@ test("the title of the tab names the run, its playbook and its state", () => {
 });
 
 test("a row, a group and a playbook open by a real link when the view can make addresses, and by a button when it cannot", () => {
-    const o = {now: 1796000100, withPlaybook: true, open() {}, openPlaybook() {}, href: (r) => "/aipb/" + r, nav() {}};
+    const o = {now: 1796000100, withPlaybook: true, open() {}, openPlaybook() {}, href: (r) => "/plug/ai-playbooks/" + r, nav() {}};
     const card = lib.RunRowView(h, RUN, o);
-    assert.deepStrictEqual(anchors(card).map((n) => n.props.href), ["/aipb/run/0123456789abcdef"]);
+    assert.deepStrictEqual(anchors(card).map((n) => n.props.href), ["/plug/ai-playbooks/run/0123456789abcdef"]);
     assert.strictEqual(btns(card).length, 0);
     const plain = lib.RunRowView(h, RUN, Object.assign({}, o, {href: undefined, nav: undefined}));
     assert.strictEqual(btns(plain).length, 1);
     const pb = lib.PlaybookCard(h, {name: "delivery", version: 1, runs: 0}, {account: (id) => id, href: o.href, nav: o.nav, openPlaybook() {}});
-    assert.deepStrictEqual(anchors(pb).map((n) => n.props.href), ["/aipb/delivery"]);
+    assert.deepStrictEqual(anchors(pb).map((n) => n.props.href), ["/plug/ai-playbooks/delivery"]);
 });
 
 test("the runs list filters and sorts through the address and sends only what the server checks", () => {
@@ -1532,11 +1577,11 @@ test("a filter typed in the bar is read as a change of the address, and a wrong 
     assert.deepStrictEqual(lib.parseFilter("by=alice", "db-vacuum").changes, {by: "alice"});
 });
 test("a playbook's card links its runs to the Runs tab filtered by it", () => {
-    const o = {account: (id) => id, now: 1796000100, href: (r) => "/aipb/" + r, nav() {}, openPlaybook() {}};
+    const o = {account: (id) => id, now: 1796000100, href: (r) => "/plug/ai-playbooks/" + r, nav() {}, openPlaybook() {}};
     const card = lib.PlaybookCard(h, {name: "delivery", version: 1, runs: 3, shared_at: 1796000000}, o);
-    assert.deepStrictEqual(anchors(card).map((n) => [n.props.href, texts(n).join("")]), [["/aipb/delivery", "delivery"], ["/aipb/runs?playbook=delivery", "3 runs"]]);
+    assert.deepStrictEqual(anchors(card).map((n) => [n.props.href, texts(n).join("")]), [["/plug/ai-playbooks/delivery", "delivery"], ["/plug/ai-playbooks/runs?playbook=delivery", "3 runs"]]);
     const none = lib.PlaybookCard(h, {name: "delivery", version: 1, runs: 0}, o);
-    assert.deepStrictEqual(anchors(none).map((n) => n.props.href), ["/aipb/delivery"]);
+    assert.deepStrictEqual(anchors(none).map((n) => n.props.href), ["/plug/ai-playbooks/delivery"]);
     assert.ok(texts(none).join("|").includes("0 runs"));
     assert.ok(texts(lib.PlaybookCard(h, {name: "delivery", version: 1, runs: 1}, Object.assign({}, o, {href: undefined}))).join("|").includes("1 run"));
 });
@@ -1580,7 +1625,7 @@ test("a playbook's own page is not filtered by its own name", () => {
     assert.ok(!("playbook" in calls[0]) || calls[0].playbook === undefined, "the page's own playbook is not cleared");
 });
 test("the tab of a page that is not the tab itself says so, and a chip with nothing to act on is off", () => {
-    const o = {href: (r) => "/aipb/" + r, nav() {}};
+    const o = {href: (r) => "/plug/ai-playbooks/" + r, nav() {}};
     assert.strictEqual(anchors(lib.TabBar(h, "runs", o)).find((n) => n.props["aria-current"]).props["aria-current"], "page");
     assert.strictEqual(anchors(lib.TabBar(h, "runs", Object.assign({}, o, {exact: false}))).find((n) => n.props["aria-current"]).props["aria-current"], "true");
     const noStep = lib.RunPageView(h, Object.assign({}, DETAIL, {steps: [], timeline: []}), {account: (id) => id, search: ""});
@@ -1789,11 +1834,11 @@ test("a job of the pipeline has its state, its id, its text, who and how long; t
     const running = lib.stepJobs(Object.assign({}, JOBS_RUN, {strip: [{id: "0100-build", state: "running"}]}), 1796000400);
     assert.strictEqual(running[0].duration, 300);
     assert.deepStrictEqual(lib.stepJobs(null, 1), []);
-    const view = lib.Pipeline(h, jobs, "0200-migrate", {at: (id) => "run/x?step=" + id, nav() {}, href: (r) => "/aipb/" + r});
+    const view = lib.Pipeline(h, jobs, "0200-migrate", {at: (id) => "run/x?step=" + id, nav() {}, href: (r) => "/plug/ai-playbooks/" + r});
     assert.strictEqual(view.type, "ol");
     assert.strictEqual(view.props.className, "aipb-pipe");
     const boxes = anchors(view);
-    assert.deepStrictEqual(boxes.map((a) => a.props.href), ["/aipb/run/x?step=0100-build", "/aipb/run/x?step=0200-migrate", "/aipb/run/x?step=0300-ship"]);
+    assert.deepStrictEqual(boxes.map((a) => a.props.href), ["/plug/ai-playbooks/run/x?step=0100-build", "/plug/ai-playbooks/run/x?step=0200-migrate", "/plug/ai-playbooks/run/x?step=0300-ship"]);
     assert.deepStrictEqual(boxes.map((a) => a.props["aria-current"]), [undefined, "true", undefined], "the selected job is marked by aria-current");
     const first = texts(boxes[0]).join("|");
     for (const want of ["done", "0100-build", "build it", "alice-session", "00:01:40"]) assert.ok(first.includes(want), want + " in " + first);
@@ -1804,7 +1849,7 @@ test("a job of the pipeline has its state, its id, its text, who and how long; t
     assert.ok(texts(lib.Pipeline(h, [], "", {})).join("").includes("could not be read"));
     // a click keeps the page: a plain click moves inside it
     const moved = [];
-    const live = lib.Pipeline(h, jobs, "", {at: (id) => "run/x?step=" + id, nav: (r) => moved.push(r), href: (r) => "/aipb/" + r});
+    const live = lib.Pipeline(h, jobs, "", {at: (id) => "run/x?step=" + id, nav: (r) => moved.push(r), href: (r) => "/plug/ai-playbooks/" + r});
     anchors(live)[2].props.onClick({button: 0, preventDefault() {}});
     assert.deepStrictEqual(moved, ["run/x?step=0300-ship"]);
 });

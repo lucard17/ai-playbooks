@@ -133,14 +133,14 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "gridColumn: \"1 / -1\", ",
-  "new": "",
-  "why": "the page sits in one grid cell of the main area"
+  "old": "gridArea: \"center\", ",
+  "new": "gridArea: \"auto\", ",
+  "why": "the page sits outside the centre column of the main area"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "width: \"100%\", height",
-  "new": "height",
+  "old": "width: \"100%\", minWidth",
+  "new": "minWidth",
   "why": "the page is not given the full width"
  },
  {
@@ -1486,5 +1486,53 @@
   "old": "throw Object.assign(new Error(b.error || `HTTP ${r.status}`), {body: b});",
   "new": "throw new Error(b.error || `HTTP ${r.status}`);",
   "why": "a refused post loses the body the plugin sent"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "minWidth: 0, ",
+  "new": "minWidth: 400, ",
+  "why": "the page cannot shrink to the centre column beside the thread panel"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return str(base).replace(/\\/$/, \"\") + \"/plug/\" + ID + (to ? \"/\" + str(to) : \"/\");",
+  "new": "return str(base).replace(/\\/$/, \"\") + \"/aipb\" + (to ? \"/\" + str(to) : \"/\");",
+  "why": "links are built on the old product base"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return centreHref(\"\", m[1].replace(/^\\//, \"\")) + str(search) + str(hash);",
+  "new": "return centreHref(\"\", m[1].replace(/^\\//, \"\"));",
+  "why": "an old address loses its query and hash on the way to the centre"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const m = /^\\/aipb(?:\\/|$)(.*)$/.exec(p);\n        if (!m) return \"\";",
+  "new": "const m = /^\\/aipb(?:\\/|$)(.*)$/.exec(p);\n        if (!m) return centreHref(\"\", \"\");",
+  "why": "every address is taken as an old /aipb one"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (registry.registerAppBarComponent) registry.registerAppBarComponent({iconUrl: APP_ICON, action: openCentre, tooltipText: \"Playbooks\"});",
+  "new": "",
+  "why": "no app-bar icon opens the page"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "registry.registerChannelHeaderButtonAction(h(Icon), openCentre, \"Playbooks\", \"Playbooks\");",
+  "new": "registry.registerChannelHeaderButtonAction(h(Icon), () => {}, \"Playbooks\", \"Playbooks\");",
+  "why": "the channel-header button does nothing"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "\"@container (max-width:760px){",
+  "new": "\"@media (min-width:9999px){",
+  "why": "the table does not turn into lines when the centre column is narrow"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "redirectOld();",
+  "new": "",
+  "why": "an old /aipb address is not moved to the centre"
  }
 ]

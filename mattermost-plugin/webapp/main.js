@@ -1,5 +1,5 @@
 // Web half of the ai-playbooks plugin. Plain JavaScript, no bundler: Mattermost exposes React on window.
-// Stage 1: read a shared playbook. The page (/plug/ai-playbooks/<name>, or /aipb/<name> in the product) reads only the plugin's
+// Stage 1: read a shared playbook. The page (/plug/ai-playbooks/<name>, in the centre of the channel area) reads only the plugin's
 // own read routes with the person's Mattermost session; the web part never holds a token. Nothing from the server is ever
 // put into the page as HTML: every text is a React child, so React escapes it. No Agree and no marks here (stages 2 and 3).
 (function () {
@@ -39,13 +39,28 @@
         "--text": "#e3e7ee", "--hi": "#e3e7ee", "--accent": "#6ea8ff", "--warn": "#e3b341", "--warn-text": "#e3b341"}};
     const pickTheme = (pref, mm) => (pref === "playbooks" ? OWN_DARK : mm);
 
-    // The playbook name of a page address: /plug/ai-playbooks/<name> or, in the product, /aipb/<name>; "" when there is none or it is not a valid name.
+    // The playbook name of a page address: /plug/ai-playbooks/<name> (or an old /aipb/<name> until it is replaced); "" when there is none or it is not a valid name.
     function nameOf(pathname) {
         const m = /\/(?:plug\/ai-playbooks|aipb)\/([^/?#]+)\/?$/.exec(str(pathname));
         if (!m) return "";
         let n = "";
         try { n = decodeURIComponent(m[1]); } catch (e) { return ""; }
         return NAME.test(n) ? n : "";
+    }
+
+    // The address of a page of the plugin: the centre of the channel area, under /plug/ai-playbooks. `base` is the site's own path (window.basename); `to` is relative to the base.
+    function centreHref(base, to) {
+        return str(base).replace(/\/$/, "") + "/plug/" + ID + (to ? "/" + str(to) : "/");
+    }
+
+    // An old /aipb address of the product page mapped to the centre base, with its query and hash kept; "" when the address is not one.
+    function oldAddress(pathname, search, hash, base) {
+        const b = str(base).replace(/\/$/, "");
+        let p = str(pathname);
+        if (b && p.indexOf(b + "/") === 0) p = p.slice(b.length);
+        const m = /^\/aipb(?:\/|$)(.*)$/.exec(p);
+        if (!m) return "";
+        return centreHref("", m[1].replace(/^\//, "")) + str(search) + str(hash);
     }
 
     // The plan the plugin parsed from the text itself (`plan` of a version) as rows for the page; null when it is not usable. Only
@@ -130,7 +145,7 @@
     // ── views: pure functions of (h, data); h is React.createElement. Server text only ever goes in as a child string. ──
     const TONES = {ok: "#3fa66b", info: "#4a8df0", wait: "#d9a21b", bad: "#e0524f", neutral: "#8b94a3"};
     const S = {
-        page: {gridColumn: "1 / -1", width: "100%", height: "100%", overflow: "auto", padding: 16, boxSizing: "border-box", background: "var(--bg)", color: "var(--text)", fontSize: 14, lineHeight: 1.5},
+        page: {gridArea: "center", width: "100%", minWidth: 0, height: "100%", overflow: "auto", padding: 16, boxSizing: "border-box", containerType: "inline-size", background: "var(--bg)", color: "var(--text)", fontSize: 14, lineHeight: 1.5},
         h2: {fontSize: 16, margin: "20px 0 8px", color: "var(--text)"},
         muted: {color: "var(--muted)", fontSize: 12},
         box: {border: "1px solid var(--line)", background: "var(--panel)", borderRadius: 6, padding: "8px 12px", margin: "6px 0"},
@@ -195,7 +210,7 @@
         ".aipb-job:hover{border-color:var(--accent);text-decoration:none}",
         ".aipb-job[aria-current=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--bg)}",
         ".aipb-job.aipb-skipped{opacity:.6}",
-        "@media (max-width:760px){.aipb-runs thead{display:none}.aipb-runs,.aipb-runs tbody{display:block}.aipb-runs tr{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;padding:10px 4px;border-top:1px solid var(--line)}.aipb-runs tbody:first-of-type tr{border-top:0}.aipb-runs td{display:block;padding:0;border:0}.aipb-runs td.aipb-main{flex:1 1 100%;order:-1}.aipb-pipe{gap:10px 30px}.aipb-job{width:100%;max-width:none}.aipb-pipe>li{flex:1 1 200px}.aipb-pipe>li:not(:last-child)::after{content:\"\\2193\";right:auto;left:50%;top:auto;bottom:-16px;transform:translateX(-50%)}}",
+        "@container (max-width:760px){.aipb-runs thead{display:none}.aipb-runs,.aipb-runs tbody{display:block}.aipb-runs tr{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;padding:10px 4px;border-top:1px solid var(--line)}.aipb-runs tbody:first-of-type tr{border-top:0}.aipb-runs td{display:block;padding:0;border:0}.aipb-runs td.aipb-main{flex:1 1 100%;order:-1}.aipb-pipe{gap:10px 30px}.aipb-job{width:100%;max-width:none}.aipb-pipe>li{flex:1 1 200px}.aipb-pipe>li:not(:last-child)::after{content:\"\\2193\";right:auto;left:50%;top:auto;bottom:-16px;transform:translateX(-50%)}}",
     ].join("\n");
 
     function Note(h, text, warn) { return h("div", {style: Object.assign({padding: 12}, warn ? S.warn : S.muted)}, text); }
@@ -275,7 +290,7 @@
     const WAIT_WORDS = {go: "press the go on the card of this run", card: "decide what to do with the run that stands"};
     const FINISHED = ["done", "stopped", "failed", "declined", "lapsed", "cancelled"];   // the same set as runFinished on the server
 
-    // The run id of a page address: /plug/ai-playbooks/run/<id> or, in the product, /aipb/run/<id>; "" when there is none.
+    // The run id of a page address: /plug/ai-playbooks/run/<id> (or an old /aipb/run/<id> until it is replaced); "" when there is none.
     function runIdOf(pathname) {
         const m = /\/(?:plug\/ai-playbooks|aipb)\/run\/([^/?#]+)\/?$/.exec(str(pathname));
         if (!m) return "";
@@ -1199,7 +1214,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1280,10 +1295,17 @@
         return h(PageFor, {key: v.name || "none", name: v.name});
     }
 
-    // A click stays in the view the page was opened in (the centre, /plug/ai-playbooks, or the full page of the product, /aipb).
-    const viewBase = () => (/\/plug\/ai-playbooks(?:\/|$)/.test(location.pathname) ? "/plug/" + ID : "/aipb");
-    const relPath = (to) => viewBase() + (to ? "/" + to : "");
-    const hrefOf = (to) => root() + relPath(to);   // the real address of a page of the plugin, for a link
+    // The centre of the channel area is the only door of the page: every link and every move the pages make stays on that base.
+    const relPath = (to) => centreHref("", to);
+    const hrefOf = (to) => centreHref(root(), to);   // the real address of a page of the plugin, for a link
+    // An old /aipb address (the product page, removed) is replaced by the centre address at once, its query and hash kept, so old links keep working.
+    function redirectOld() {
+        if (typeof location === "undefined") return;
+        const target = oldAddress(location.pathname, location.search, location.hash, root());
+        if (!target) return;
+        const bh = window.WebappUtils && window.WebappUtils.browserHistory;
+        if (bh && bh.replace) bh.replace(target); else location.replace(root() + target);
+    }
     function go(to) {
         const bh = window.WebappUtils && window.WebappUtils.browserHistory;
         if (bh) bh.push(relPath(to)); else location.assign(hrefOf(to));
@@ -1511,6 +1533,8 @@
     // a glyph that exists in the compass-icons font of Mattermost 12.1.0 (clipboard-text-outline does not)
     const GLYPH = "icon-playlist-check";
     const Icon = () => h("i", {className: "icon " + GLYPH, style: {fontSize: 18}});
+    // the icon of Mattermost's right-hand rail (the app bar): a checklist in the colour of the rail's icons, as a data URL (registerAppBarComponent takes a URL)
+    const APP_ICON = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-opacity%3D%220.8%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206l2%202%203-5M3%2012l2%202%203-5M3%2018l2%202%203-5%22%2F%3E%3Cpath%20d%3D%22M11%206h10M11%2012h10M11%2018h10%22%2F%3E%3C%2Fsvg%3E";
 
     const settings = () => ({
         uiName: "ai-playbooks", icon: GLYPH,
@@ -1521,20 +1545,20 @@
     class PluginClass {
         initialize(registry, store) {
             mmStore = store;
-            if (registry.registerProduct) {  // a line of the product switcher, like Plan and OpenSpec
-                registry.registerProduct({baseURL: "/aipb", switcherIcon: h(Icon), switcherText: "Playbooks",
-                    switcherLinkURL: "/aipb", mainComponent: Page, headerCentreComponent: () => null,
-                    headerRightComponent: () => null, showTeamSidebar: false, showAppBar: true});
-            }
-            // the header button goes to the page in the centre (the channel list stays, the right-hand side stays free for the thread)
-            registry.registerChannelHeaderButtonAction(h(Icon), () => {
+            // the centre of the channel area is the only door: no product page and no line of the product switcher
+            const openCentre = () => {
                 const bh = window.WebappUtils && window.WebappUtils.browserHistory;
-                if (bh) bh.push(`/plug/${ID}/`); else location.assign(root() + `/plug/${ID}/`);
-            }, "Playbooks", "Playbooks");
+                if (bh && bh.push) bh.push(`/plug/${ID}/`); else location.assign(root() + `/plug/${ID}/`);
+            };
+            // the app-bar icon (right-hand rail) and the channel-header button both open the page in the centre
+            if (registry.registerAppBarComponent) registry.registerAppBarComponent({iconUrl: APP_ICON, action: openCentre, tooltipText: "Playbooks"});
+            registry.registerChannelHeaderButtonAction(h(Icon), openCentre, "Playbooks", "Playbooks");
             registry.registerCustomRoute && registry.registerCustomRoute("/run/:id", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/:name", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/", Page);
             registry.registerUserSettings && registry.registerUserSettings(settings());
+            redirectOld();
+            if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("popstate", redirectOld);
             store.subscribe(onStore);
         }
     }

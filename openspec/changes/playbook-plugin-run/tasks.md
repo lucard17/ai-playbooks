@@ -86,5 +86,6 @@ Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red b
 ## 10. The page orders a card; a Share button (Decision 46)
 - [x] 10.1 The routes `cancel-request` and `archive-request`, the order store (`aipb_order`, `orders.go`), the card drawn by the plugin's own bot and the press read by `orderPress` into the existing routes; `cancel_card` and `ask_card` in the answers.
 - [x] 10.2 "Request cancel…" on the run page and in the actions cell of a row, "Request archive" / "Request restore" on a playbook's page; a "Share" button on every page.
-- [ ] 10.3 The plugin page in the centre of the channel area with the channel list on the left: not possible in Mattermost 12.1 (a route of a plugin has no channel list), left to a decision.
+- [x] 10.3 (D47) The product page is gone; `/plug/ai-playbooks` in the centre is the only door (app-bar icon and channel-header button), old `/aipb` addresses redirect there, the page sizes itself to the centre column beside an open thread panel and its table turns into lines by a container query.
+  On Mattermost 12.1 a plugin route has no channel list beside it.
 Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red before, green after.

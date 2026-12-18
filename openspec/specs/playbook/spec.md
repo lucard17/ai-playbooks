@@ -933,6 +933,26 @@ No page SHALL be able to post to a route that carries out the act itself.
 - **THEN** the only routes it posts to are the start, the ping, the re-import and the two requests
 Test: `mattermost-plugin/server/orders_test.go` (OrderCancel…, OrderArchive…, OrderStore…); `mattermost-plugin/webapp-test/main.test.js` (a cancel request is a button that opens a one-line form; once a card is ordered; an archive request; the run page and the row carry the request; the runs panel hands the request to the rows; the only routes the page posts to); `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`
 
+### Requirement: The plugin page is the centre route only, and old addresses still open it
+The plugin SHALL NOT register a product page or a line of the product switcher.
+Its only door SHALL be the plugin route `/plug/ai-playbooks/...`, opened by the app-bar (right-hand rail) icon and by the channel-header button, and every link and move the pages build SHALL stay on that base (`centreHref`).
+The page SHALL fill the centre column of Mattermost's main area with no fixed width, beside an open thread panel too, and SHALL turn its runs table into lines when that column itself is narrow (a container query on the page's width, not only the window width).
+An old `/aipb` address SHALL be replaced by the same page under `/plug/ai-playbooks/`, its query and hash kept.
+
+#### Scenario: the doors and the base
+- **WHEN** the plugin is initialized in Mattermost
+- **THEN** no product is registered, the app-bar icon and the channel-header button both open `/plug/ai-playbooks/`, and every page link is built on `/plug/ai-playbooks/`
+
+#### Scenario: an old link
+- **WHEN** a person opens `/aipb/run/<id>?step=2#log`
+- **THEN** the address becomes `/plug/ai-playbooks/run/<id>?step=2#log` and the run page opens there
+
+#### Scenario: a narrow centre
+- **WHEN** the thread panel is open and the centre column is narrower than 760 px
+- **THEN** the runs table shows lines instead of columns, and the page itself has no fixed width or sideways overflow
+
+Test: `mattermost-plugin/webapp-test/main.test.js` (inside Mattermost the plugin registers the centre routes…; every link is built on the centre base…; opening an old /aipb address…; the page sizes itself to the centre…); `tools/js-mutations-plugin.json`
+
 ### Requirement: Every page has a Share button that copies its address
 Every page of the plugin (the front page, the Runs tab with its filters, a playbook's page, a run's page with its chosen step) SHALL have a "Share" button that copies the exact address in the bar, with its query, to the clipboard, says "Copied" in a polite live region for two seconds, and, when the clipboard is refused, shows the address in a field to select.
 
