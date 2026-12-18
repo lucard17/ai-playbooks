@@ -351,8 +351,8 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 	if actors != "" {
 		msg += "\n" + actors + ": the run is over, stop what you are doing for it."
 	}
-	p.say(got, msg)
-	p.tell(got, got.StartedBy, fmt.Sprintf("Run %s of %s was cancelled by @%s: %s", got.ID, got.Playbook, login, req.Why))
+	// one post in the thread: it mentions who asked and the actor of the step in hand (D41, D42)
+	p.tell(got, got.StartedBy, msg)
 	p.promote(got.Lock) // the lock it held, or waited for, is free for the run behind it
 	writeJSON(w, http.StatusOK, map[string]any{"run": got.ID, "state": PhaseCancelled, "by": login, "why": req.Why})
 }

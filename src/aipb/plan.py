@@ -668,33 +668,27 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
         print("aipb playbook: the step did not reach the thread: no card is sent, because the person must read what is agreed", file=sys.stderr)
         return False
     t = plan_cards.life(cfg, plan, "go", fallback=ask_timeout(cfg))
-    if root:
-        cand = approvers(cfg, plan)
-        deadline, wrong = state.now() + t, 0
-        while True:
-            left = t if not wrong else max(1.0, deadline - state.now())
-            p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), ",".join(cand), root, timeout=left, wait=left + 60)
-            if p is None or p.returncode != 0:
-                return False
-            record = bridge.confirm_record(p)  # the edge's press record: the plugin takes the go of a run of its own only with it
-            who, why = agreer(cfg, plan, by or "", "chat")
-            if who:
-                break
-            # ai-most counts the press of any of its confirmers and then closes the card: a press of someone who may not
-            # give the go burns it, so a fresh card for the approvers goes up (as for a person's step) before the step is refused
-            if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:
-                wrong += 1
-                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], by, ", ".join(cand), ", ".join(cand))), thread=root)
-                continue
-            print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
+    cand = approvers(cfg, plan)
+    deadline, wrong = state.now() + t, 0
+    while True:
+        left = t if not wrong else max(1.0, deadline - state.now())
+        p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), ",".join(cand), root, timeout=left, wait=left + 60)
+        if p is None or p.returncode != 0:
             return False
-        plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha,
-                                      "sid": _edge_sid("chat", who, record)}, **({"record": record} if record else {})))
-        return True
-    p = bridge.confirm(cfg, json.dumps(plan_cards.with_ttl(spec, t), ensure_ascii=False), timeout=t, wait=t + 60)
-    if p is None or p.returncode != 0:
+        record = bridge.confirm_record(p)  # the edge's press record: the plugin takes the go of a run of its own only with it
+        who, why = agreer(cfg, plan, by or "", "chat")
+        if who:
+            break
+        # ai-most counts the press of any of its confirmers and then closes the card: a press of someone who may not
+        # give the go burns it, so a fresh card for the approvers goes up (as for a person's step) before the step is refused
+        if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:
+            wrong += 1
+            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], by, ", ".join(cand), ", ".join(cand))), thread=root)
+            continue
+        print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
         return False
-    plan_store.append(name, {"ev": "go", "step": s["num"], "by": _person(cfg), "via": "chat", "sha": sha, "sid": _edge_sid("chat", _person(cfg), "")})
+    plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": who if who != UNKNOWN else _person(cfg), "via": "chat", "sha": sha,
+                                  "sid": _edge_sid("chat", who, record)}, **({"record": record} if record else {})))
     return True
 
 

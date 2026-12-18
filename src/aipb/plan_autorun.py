@@ -851,9 +851,7 @@ def create(cfg: dict, name: str, case: str, who: Optional[Tuple[str, str, str]] 
                 plan_store.append(name, {"ev": "autorun-draft", "by": who[0], "sid": who[2], "reason": ev["reason"]})
                 _jappend(concept, ".autoruns.jsonl", {"ev": "draft", "run": name, "caller": who[0], "reason": ev["reason"]})
                 last = max([float(r.get("ts") or 0) for r in journal(concept) if r.get("ev") == "draft-notice"] or [0])
-                if state.now() - last >= period:
-                    _jappend(concept, ".autoruns.jsonl", {"ev": "draft-notice", "run": name})
-                    notify_draft = True
+                notify_draft = state.now() - last >= period
             else:
                 std = ev["standing"]
                 plan_store.append(name, {"ev": "approve", "by": who[0], "via": "autorun", "sid": who[2], "sha": ev["digest"],
@@ -867,8 +865,9 @@ def create(cfg: dict, name: str, case: str, who: Optional[Tuple[str, str, str]] 
     from . import plan_handover
     try:
         if ev["reason"]:
-            if notify_draft:
-                plan_handover.autorun_draft_notice(cfg, name, out["concept"], who[0], ev["reason"], std, period)
+            if notify_draft and plan_handover.autorun_draft_notice(cfg, name, out["concept"], who[0], ev["reason"], std, period):
+                with concept_lock(concept):  # the period's notice is given only when it was sent: else the next draft tries again
+                    _jappend(concept, ".autoruns.jsonl", {"ev": "draft-notice", "run": name})
         else:
             plan_handover.autorun_started(cfg, name, who[0], ev["values"], std)
     except Exception as e:  # a notice never undoes a run

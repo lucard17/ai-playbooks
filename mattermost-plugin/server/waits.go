@@ -231,8 +231,7 @@ func tooManyPings(w http.ResponseWriter, l pingLimit) {
 	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": l.why, "reason": "rate", "retry_after": l.secs})
 }
 
-// ping answers `POST runs/{run}/ping`: one mention of the actor of the step the run waits for, in the run's thread (or, when the thread is
-// at its limit, a direct message to the requester), and a line `pinged` in the run's timeline. It decides nothing.
+// ping answers `POST runs/{run}/ping`: one mention of the actor of the step the run waits for, in the run's thread, and a line `pinged` in the run's timeline. It decides nothing.
 func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	if p.API == nil || !p.knownAccount(uid) {
@@ -313,7 +312,7 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 		owner, _ := p.store.Owner(run.Playbook)
 		actors = p.shownActorsOf(owner, who, " ")
 	}
-	told, err := p.budgetedTold(run, secretHider(run.Values)(pingMessage(actors, u.Username, step, what, id)), 0, false)
+	err = p.post(run, secretHider(run.Values)(pingMessage(actors, u.Username, step, what, id)), 0)
 	if err != nil {
 		p.logf("run %s: the ping of %s was not delivered: %v", id, u.Username, err)
 		fail(w, http.StatusBadGateway, "the chat server did not take the ping: nothing is written, try again")
@@ -337,11 +336,7 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	delivered := "thread"
-	if told {
-		delivered = "requester"
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"run": id, "step": step, "delivered": delivered})
+	writeJSON(w, http.StatusOK, map[string]any{"run": id, "step": step, "delivered": "thread"})
 }
 
 // ── the timeline ─────────────────────────────────────────────────────────────────────────────────────────────────────────

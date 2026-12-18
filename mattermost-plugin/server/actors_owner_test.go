@@ -316,9 +316,9 @@ func TestOneBookAsksTheServerOnceForANameAndSaysWhatItCannotRead(t *testing.T) {
 	if n := p.API.(fakeAPI).srv.lookups["carol"]; n != 1 {
 		t.Fatalf("the account was asked for %d times", n)
 	}
-	p.API.(fakeAPI).srv.botListErr = true // the bot list is not there: a person stays as written, a stranger is no (no bot), no guess
+	p.API.(fakeAPI).srv.botListErr = true // the bot list is not there: a person is her account, a stranger is no (no bot), no guess
 	b = p.actorBookOf("alice")
-	if got := b.shown("kim_x, nobody, @kim_x", " "); got != "kim_x nobody @​kim\\_x" {
+	if got := b.shown("kim_x, nobody, @kim_x", " "); got != "@kim_x nobody @​kim\\_x" {
 		t.Fatalf("%q", got)
 	}
 }
@@ -334,6 +334,21 @@ func TestAutorunABotThatMatchesTheRoleStillNeedsTheOwnersLeave(t *testing.T) {
 	e.p.store.(*MemoryStore).owners[e.name] = bot
 	w := e.request("id-alice-builder", okValues)
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "no autorun block") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestAutorunAGitPlaybookRefusesTheExactBotOfAnotherPerson(t *testing.T) {
+	e := roleEnv(t, map[string]string{"sam-ci": "sam"})
+	e.by = "sam-ci" // the login of a bot of someone else, listed in `by:` as it stands
+	goodConcept(e, "")
+	bot, err := e.p.botUserID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.p.store.(*MemoryStore).owners[e.name] = bot // read from git: owned by the plugin's own bot, no person's bots are told apart
+	w := e.request("id-sam-ci", okValues)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "whose owner may not publish") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

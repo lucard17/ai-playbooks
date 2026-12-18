@@ -226,7 +226,7 @@ func TestPingWhoMay(t *testing.T) {
 	c.shareTwo("", "", "")
 	id := c.running()
 	for _, user := range []string{"alice", "carol", "bot-alice", "bot-alice2"} { // an approver, an approver, an actor, the curator
-		c.personSays(id, "carol") // a person's post begins the count of the thread again: the budget is not what this test is about
+		c.personSays(id, "carol") // a person's post in the thread
 		if w := c.ping(id, user, ""); w.Code != http.StatusOK {
 			t.Fatalf("%s may ping: %d %s", user, w.Code, w.Body.String())
 		}
@@ -373,24 +373,21 @@ func TestPingTenPerAccountPerHourWhateverTheRun(t *testing.T) {
 	}
 }
 
-func TestPingCountsAgainstTheBudgetOfTheThread(t *testing.T) {
+func TestPingIsAThreadPostWhateverTheThreadHolds(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.running()
 	run := c.run(id)
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 8; i++ {
 		c.p.say(run, "filler")
-	}
-	if n := c.p.agentTail(c.run(id)); n < 4 {
-		t.Fatalf("the thread is at its limit: %d", n)
 	}
 	before := len(c.srv.sent)
 	w := c.ping(id, "carol", "")
-	if w.Code != http.StatusOK || decode(t, w)["delivered"] != "requester" {
+	if w.Code != http.StatusOK || decode(t, w)["delivered"] != "thread" {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
-	if c.threadPosts(id, "asks for step") != 0 || c.dms("alice", "asks for step") != 1 || len(c.srv.sent) != before+1 {
-		t.Fatalf("the requester is told by direct message and the thread gets nothing")
+	if c.threadPosts(id, "asks for step") != 1 || len(c.srv.sent) != before+1 {
+		t.Fatalf("the ping is one new post in the thread")
 	}
 	c.eventOf(id, "pinged") // and the timeline has it
 }

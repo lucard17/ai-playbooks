@@ -30,6 +30,7 @@ type fakeServer struct {
 	sent        []*model.Post                                                 // the posts the plugin made, in order
 	logs        []string                                                      // what it logged
 	slash       func(args *model.CommandArgs) (*model.CommandResponse, error) // the answer of the command API (nil: no answer)
+	personDMs   []string                                                      // the accounts the plugin opened a direct channel to (the edge excepted)
 	failPost    func(p *model.Post) bool                                      // a post this says true of is refused by the server (nil: none is)
 	admins      map[string]bool                                               // the accounts that hold the system administrator's permission
 	botCalls    int                                                           // how many times EnsureBotUser was called
@@ -41,6 +42,7 @@ type fakeServer struct {
 	lookups     map[string]int                                                // how many times an account was asked for by its login
 	botLists    int                                                           // how many pages of the bot list the server was asked for
 	botErr      error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
+	errAfter    func(p *model.Post) bool                                      // a post this says true of is made, and the server still answers with an error (the answer was lost)
 }
 
 func newFakeServer() *fakeServer {
@@ -228,6 +230,9 @@ func (f fakeAPI) CreatePost(p *model.Post) (*model.Post, *model.AppError) {
 	c.CreateAt = int64(f.srv.seq)
 	f.srv.posts[c.Id] = c
 	f.srv.sent = append(f.srv.sent, c)
+	if f.srv.errAfter != nil && f.srv.errAfter(p) {
+		return nil, model.NewAppError("CreatePost", "app.post.lost", nil, "", http.StatusInternalServerError)
+	}
 	return c, nil
 }
 
@@ -236,7 +241,12 @@ func (f fakeAPI) DeletePost(id string) *model.AppError {
 	return nil
 }
 
+func (s *fakeServer) personDMsCount() int { return len(s.personDMs) }
+
 func (f fakeAPI) GetDirectChannel(a, b string) (*model.Channel, *model.AppError) {
+	if b != "edge" { // the channel to ai-most's edge orders a card; a direct message to anyone else is what the plugin must never open
+		f.srv.personDMs = append(f.srv.personDMs, b)
+	}
 	return &model.Channel{Id: "dm-" + a + "-" + b, Type: model.ChannelTypeDirect}, nil
 }
 

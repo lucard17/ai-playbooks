@@ -13,7 +13,7 @@ import threading
 import time
 import unittest
 
-from aipb import config, plan_autorun, plan_source, procs
+from aipb import config, plan_autorun, plan_handover, plan_source, procs
 from aipb import plan as cli
 from aipb import plan_store as ps
 from test_plan import SIDS, PlanWorld, pb
@@ -558,14 +558,56 @@ class Runs(Autorun):
             t.join()
         self.assertEqual(sorted(out), ["agreed", "draft"])
 
+    BAD = VALUES.replace("SERVICE=api", "SERVICE=db")
+
+    def notices(self):
+        return [l for l in self.sent().splitlines() if "autorun draft" in l]
+
+    def test_a_draft_with_no_thread_is_announced_in_a_new_one_with_no_value_in_the_text(self):
+        name, _ = self.drafted(self.case(self.BAD, label="t1"))
+        got = self.notices()
+        self.assertEqual(len(got), 1, self.sent())
+        self.assertIn("--new-thread", got[0])  # a draft has no thread: the notice opens one, as the notice of a run that started does
+        self.assertNotIn("SERVICE", got[0])  # the value of a draft may be out of bounds: it is not repeated in the chat
+        self.assertNotIn("db", got[0].replace("aipb playbook", ""))
+        self.assertTrue(plan_handover.thread_of(name), "the thread is the plan's: what is said of it later goes there")
+        self.assertNotIn("--channel dm", self.sent())
+
+    def test_a_draft_that_has_a_thread_is_announced_in_it(self):
+        name, _ = self.drafted(self.case(self.BAD, label="t1"))
+        root = plan_handover.thread_of(name)
+        again = self.case(self.BAD, label="t2")
+        ps.append(plan_source.case_name(again), {"ev": "thread", "root": root})  # a plan folder that has a thread already
+        plan_handover.autorun_draft_notice(self.cfg, plan_source.case_name(again), "restart-service", "worker-7", "out of bounds", {}, 86400)
+        self.assertIn("post --thread %s autorun draft" % root, self.notices()[-1])
+
     def test_drafts_are_limited_too_and_announced_once(self):
-        bad = VALUES.replace("SERVICE=api", "SERVICE=db")
         for i in range(2):
-            self.drafted(self.case(bad, label="d%d" % i))
-        self.assertEqual(len([l for l in self.sent().splitlines() if "autorun draft" in l]), 1, self.sent())
-        rc, out, err = self.new(self.case(bad, label="d3"))
+            self.drafted(self.case(self.BAD, label="d%d" % i))
+        self.assertEqual(len(self.notices()), 1, self.sent())  # one line per period for the concept, not one per draft
+        self.assertNotIn("--channel dm", self.sent())
+        rc, out, err = self.new(self.case(self.BAD, label="d3"))
         self.assertEqual(rc, 1)  # the drafts of this period reached the limit: refused, not one more folder
         self.assertEqual(self.new(self.case(label="fine"))[0], 0)  # an acceptable run still passes
+
+    def test_a_notice_nobody_could_be_sent_is_not_recorded_as_sent(self):
+        os.environ["AIPB_AIMOST"] = "-"  # no bridge: nowhere to say
+        self.drafted(self.case(self.BAD, label="n1"))
+        self.assertEqual([r for r in plan_autorun.journal(self.concept) if r.get("ev") == "draft-notice"], [])
+        os.environ["AIPB_AIMOST"] = self.aimost_path  # the bridge is back
+        self.drafted(self.case(self.BAD, label="n2"))
+        self.assertEqual(len(self.notices()), 1, "the period's notice is still due, and now it is sent")
+        self.assertEqual(len([r for r in plan_autorun.journal(self.concept) if r.get("ev") == "draft-notice"]), 1)
+
+    def test_a_thread_that_could_not_be_opened_is_no_notice_and_the_next_draft_tries_again(self):
+        self.aimost_conf["post_rc"] = 1  # the bridge is there and refuses the post
+        self._save_aimost()
+        self.drafted(self.case(self.BAD, label="r1"))
+        self.assertEqual([r for r in plan_autorun.journal(self.concept) if r.get("ev") == "draft-notice"], [])
+        self.aimost_conf["post_rc"] = 0
+        self._save_aimost()
+        self.drafted(self.case(self.BAD, label="r2"))
+        self.assertEqual(len([r for r in plan_autorun.journal(self.concept) if r.get("ev") == "draft-notice"]), 1)
 
     def test_a_persons_step_inside_an_autorun_run_still_waits(self):
         self.set_concept(CONCEPT.replace("  else     stop\n```\n", "  else     stop\n" + PERSON_STEP))

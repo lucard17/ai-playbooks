@@ -6,6 +6,7 @@ the plan go to the person once. Once = a `notified` record per (what, step, sha)
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -107,6 +108,11 @@ def ensure_thread(cfg: dict, name: str) -> str:
         print("aipb playbook: %s: Channel: %s is not in playbook.channels — the thread opens in the default channel" % (name, ch),
               file=sys.stderr)
         ch = ""
+    return _open_thread(cfg, name, head, p, sha, ch)
+
+
+def _open_thread(cfg: dict, name: str, head: str, p: dict, sha: str, ch: str = "") -> str:
+    """Post `head` as a new thread, note it as the plan's thread and let its actors follow it. "" — nothing was posted."""
     out = bridge.post(cfg, head, new_thread=True, channel=ch)
     if out is None:
         return ""
@@ -130,17 +136,19 @@ def follow_thread(cfg: dict, p: dict, root: str) -> None:
         bridge.follow(cfg, who, root)
 
 
-def to_person(cfg: dict, text: str, agreed: dict, root: str = "") -> str:
-    """The person: the playbook's thread, else the bridge's DM, else the inbox of the session where it was agreed."""
+def to_person(cfg: dict, text: str, agreed: dict, root: str = "", label: str = "") -> str:
+    """The person: the playbook's thread, else the inbox of the session where it was agreed — never a direct message.
+    `label` names the notice in the log (a retry that finds nowhere to say is logged once per label, without the text)."""
     if plan.chat_bridge(cfg):
-        p = bridge.post(cfg, text, thread=root)
+        p = bridge.post(cfg, text, thread=root) if root else None
         if p is not None and p.returncode == 0:
             return "aimost"
         sid = (agreed or {}).get("sid") or ""
         name = bridge.own_name(sid, cfg) if sid else ""
         if name and bridge.put(cfg, name, text):
             return "aimost"
-    _log("handover person: nowhere to say: " + text)
+    label = label or "notice " + hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:10]
+    _told_once("handover person: nowhere to say (%s): no thread, no session — will retry" % label, "nowhere|" + label)
     return ""
 
 
@@ -157,7 +165,7 @@ def notify(cfg: dict, name: str) -> list:
     out = []
     link = plan_links.about(cfg, name)  # the playbook's page, or its run's: the last line of what is said about it
     L = lambda msg: plan_links.add(msg, link)
-    person = lambda msg: (lambda: to_person(cfg, L(msg + plan.origin(st, cfg)), st["agreed"], root))
+    person = lambda msg: (lambda: to_person(cfg, L(msg + plan.origin(st, cfg)), st["agreed"], root, label=name))
 
     def once(what, step, how_fn):
         if (what, step) in done_before:
@@ -235,22 +243,28 @@ def _one_line(text: str) -> str:
 
 def autorun_started(cfg: dict, name: str, caller: str, values: dict, std: dict) -> str:
     """A run was agreed by the standing agreement: its first steps go to their actors, the person gets one line after the
-    fact (the playbook's thread, else the bridge's DM, else the inbox of the session where the standing agreement was
-    given)."""
+    fact (the playbook's thread, else the inbox of the session where the standing agreement was given)."""
     root = ensure_thread(cfg, name)
     plan._after_mark(cfg, name)
     st = plan.load(name)[3]
     text = plan_links.add(_one_line(tr(cfg, "n.autorun", name, caller, ", ".join("%s=%s" % kv for kv in values.items()),
                                        std.get("by"), (std.get("digest") or "")[:8], name)), plan_links.about(cfg, name))
-    how = to_person(cfg, text, {"sid": std.get("sid")}, root)
+    how = to_person(cfg, text, {"sid": std.get("sid")}, root, label="%s|autorun" % name)
     plan_store.append(name, {"ev": "notified", "what": "autorun", "step": 0, "sha": (st["agreed"] or {}).get("sha"), "how": how})
     return how
 
 
 def autorun_draft_notice(cfg: dict, name: str, concept: str, caller: str, reason: str, std: dict, period: int) -> str:
-    """One line per period for the drafts of a concept (not one per draft)."""
-    text = plan_links.add(_one_line(tr(cfg, "n.draft", concept, name, caller, reason, period)), plan_links.about(cfg, name))
-    return to_person(cfg, text, {"sid": (std or {}).get("sid")}, "")
+    """One line per period for the drafts of a concept (not one per draft), with no value in it (a draft's values may be out of
+    bounds, and `reason` names them): into the draft's thread, and a draft that has none gets a new one, as a run that started
+    does. "" — nothing was sent (no bridge): the caller does not count the period's notice as given."""
+    text = plan_links.add(_one_line(tr(cfg, "n.draft", concept, name, caller, period)), plan_links.about(cfg, name))
+    root = thread_of(name)
+    if not root and plan.chat_bridge(cfg):
+        _text, p, sha, _st = plan.load(name)
+        root = _open_thread(cfg, name, text, p, sha, bridge.channel_name(p.get("channel")))
+        return "aimost" if root else ""
+    return to_person(cfg, text, {"sid": (std or {}).get("sid")}, root, label="%s|draft" % concept)
 
 
 _UNWRITTEN: dict = {}  # name -> digest announced while announced.json could not be written (kept for this process)
@@ -294,7 +308,7 @@ def changed_note(cfg: dict, name: str, text: str, st: dict, sha: str, root: str)
         return []
     what = plan_cards.changes(name, text, st, cfg) or tr(cfg, "n.files_differ")
     msg = plan_links.add(_one_line(tr(cfg, "n.changed", name, what, st["agreed"].get("t"), name, name)), plan_links.about(cfg, name))
-    how = to_person(cfg, msg, st["agreed"], root)
+    how = to_person(cfg, msg, st["agreed"], root, label="%s|changed" % name)
     if not how:
         _told_once("%s plan changed: not delivered — will retry" % name, "%s|changed|%s" % (name, sha))
         return []
@@ -395,7 +409,7 @@ def watch(cfg: dict) -> list:
             if p.get("curator"):
                 how = to_actor(cfg, p["curator"], "[curator] " + msg)
             else:
-                how = to_person(cfg, msg, st["agreed"], root)
+                how = to_person(cfg, msg, st["agreed"], root, label="%s|overdue|%s" % (name, n))
             if not how:  # nowhere to say it: not recorded, the next pass tries again
                 _told_once("%s step %s overdue: not delivered — will retry" % (name, n), "%s|overdue|%s|%s" % (name, key, sha))
                 continue

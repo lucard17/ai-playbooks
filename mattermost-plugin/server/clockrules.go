@@ -12,8 +12,28 @@ import (
 // when it fires. Everything here is a decision over data loaded beforehand (a clockEnv), so that it runs inside the step that writes
 // and touches neither the store nor the chat server; what a decision must say is returned as a Notice and delivered after the step.
 
-// maxChain is how many times a chain mentions again (design.md, Decision 23: "at most the three of ready-wait"); the row after the last is the end.
+// maxChain is how many times the go card is reminded of (design.md, Decision 23); the row after the last is the end. A chain of a ready or an
+// overdue step has its own number, maxNudges.
 const maxChain = 3
+
+// maxNudges is how many times a chain of a ready or an overdue step mentions again before the run stands, and maxNudgeGap the longest wait
+// between two of them: the gaps double from ReadyWait and stop growing at half an hour (2m, 4m, 8m, 16m, 30m, 30m for a ReadyWait of 2m), so an
+// actor is never called every few minutes and a long wait is still looked at (D41 of docs/decisions.md).
+const (
+	maxNudges   = 6
+	maxNudgeGap = 30 * time.Minute
+)
+
+// nudgeGap is the wait before the n-th mention of a chain (n counts from 1): ReadyWait doubled n-1 times, at most maxNudgeGap.
+func nudgeGap(readyWait time.Duration, n int) time.Duration {
+	if readyWait >= maxNudgeGap || n < 1 {
+		return min(readyWait, maxNudgeGap)
+	}
+	for ; n > 1 && readyWait < maxNudgeGap; n-- {
+		readyWait *= 2
+	}
+	return min(readyWait, maxNudgeGap)
+}
 
 // clockEnv is what a decision reads of a run besides its state and journal: its plan and digest, who the performers of each step are, who may
 // press its cards, the settings and the time.
@@ -25,7 +45,7 @@ type clockEnv struct {
 	approvers []string            // the logins the run's cards are addressed to
 	set       clockSettings
 	now       int64
-	shown     func(who, sep string) string // how a person reads the performers of a step (actors.go); nil: as written
+	shown     func(who, sep string) string // how the performers of a step are written in a notice (actors.go, foldActors); nil: as written
 }
 
 // clockEnvOf loads what a decision of the run reads; a plan that cannot be read is an error (the clocks of that run wait).
@@ -36,9 +56,8 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	}
 	owner, _ := p.store.Owner(run.Playbook) // the bots of her role are the ones that count (actors.go)
 	book := p.actorBookOf(owner)
-	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: book.shown}
+	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: foldActors}
 	for _, s := range plan.Steps {
-		book.shown(asString(s["who"]), " ") // every name is resolved here, before the run's lock: a post made inside the lock asks the server nothing
 		perfs, why := p.performersOf(book, asString(s["who"]))
 		if why != nil || len(perfs) == 0 {
 			continue
@@ -224,7 +243,7 @@ func (r *recon) stand(num, cause, why string) {
 	r.emit(r.e.stamp("stood", num, cause, why))
 	msg := fmt.Sprintf("Run %s stands: %s.", r.run.ID, why)
 	if c := r.e.plan.Curator; c != "" {
-		msg = "@" + c + " " + msg
+		msg = r.e.actors(c, " ") + " " + msg
 	}
 	r.stood = &Notice{Way: "stood", Msg: msg, Step: num, Cause: cause}
 }
@@ -307,7 +326,7 @@ func (r *recon) waiting(s Step, f Fold) {
 		r.ensure(Clock{Kind: ClockReadyWait, Step: num, Performer: asString(s["who"]), N: 0, DueAt: e.now, FiredAt: e.now, PostedAt: e.now})
 		r.readied = append(r.readied, num)
 	}
-	r.ensure(Clock{Kind: ClockReadyWait, Step: num, Performer: asString(s["who"]), N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})
+	r.ensure(Clock{Kind: ClockReadyWait, Step: num, Performer: asString(s["who"]), N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})
 }
 
 func (r *recon) running(s Step, f Fold) {
@@ -331,7 +350,7 @@ func (r *recon) running(s Step, f Fold) {
 			break
 		}
 		if ev.Step == num && ev.Ev == "overdue" && ev.Value == key {
-			r.ensure(Clock{Kind: ClockHolderWait, Step: num, Performer: key, N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})
+			r.ensure(Clock{Kind: ClockHolderWait, Step: num, Performer: key, N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})
 			break
 		}
 	}
@@ -470,14 +489,14 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 			return moot, nil
 		}
 		s := e.step(row.Step)
-		who := f.Holder[row.Step].By
+		who := e.actors(f.Holder[row.Step].By, " ")
 		r.emit(e.stamp("overdue", row.Step, row.Performer, fmt.Sprintf("step %s is past its within (%s)", row.Step, asString(s["within"]))))
-		r.ensure(Clock{Kind: ClockHolderWait, Step: row.Step, Performer: row.Performer, N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})
-		msg := fmt.Sprintf("Run %s of %s: step %s «%s» is past its within (%s); %s holds it.", run.ID, run.Playbook, row.Step, asString(s["what"]), asString(s["within"]), who)
+		r.ensure(Clock{Kind: ClockHolderWait, Step: row.Step, Performer: row.Performer, N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})
+		msg := fmt.Sprintf("Run %s of %s: step %s is past its within (%s); %s holds it.", run.ID, run.Playbook, row.Step, asString(s["within"]), who)
 		if c := e.plan.Curator; c != "" {
-			return done(&Notice{Way: "say", Msg: "@" + c + " " + msg})
+			return done(&Notice{Way: "say", Msg: e.actors(c, " ") + " " + msg})
 		}
-		return done(&Notice{Way: "dm", To: []string{run.StartedBy}, Msg: msg})
+		return done(&Notice{Way: "tell", To: []string{run.StartedBy}, Msg: msg})
 	}
 	return moot, nil
 }
@@ -497,8 +516,8 @@ func (e *clockEnv) holdStand(run Run, evs []RunEvent, f Fold) int64 {
 	return end
 }
 
-// chain is a step's waiting: the actor of a ready step, or the holder of an overdue one, is mentioned again up to three times with doubling
-// gaps; when the chain ends with no mark the run stands. A person is reminded by direct message and not in the quiet hours.
+// chain is a step's waiting: the actor of a ready step, or the holder of an overdue one, is mentioned again up to six times (maxNudges) with doubling
+// gaps; when the chain ends with no mark the run stands. A person is reminded by a mention in the thread and not in the quiet hours.
 func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 	row, run := ctx.Clock, ctx.Run
 	f := FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest)
@@ -513,8 +532,8 @@ func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 		return ClockFiring{Hold: e.now + int64(e.set.ReadyWait/time.Second)}, nil
 	}
 	s := e.step(row.Step)
-	person := len(e.people[row.Step]) > 0 // a step of people: she is reminded by direct message, and not in the quiet hours
-	if row.N > maxChain {
+	person := len(e.people[row.Step]) > 0 // a step of people: she is reminded in the thread by a mention, and not in the quiet hours
+	if row.N > maxNudges {
 		if end := e.holdStand(r.run, ctx.Events, f); end > 0 {
 			return ClockFiring{Hold: end}, nil
 		}
@@ -531,22 +550,22 @@ func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 			return ClockFiring{Hold: end}, nil
 		}
 	}
-	gap := int64(e.set.ReadyWait/time.Second) << row.N
+	gap := int64(nudgeGap(e.set.ReadyWait, row.N+1) / time.Second)
 	r.ensure(Clock{Kind: row.Kind, Step: row.Step, Performer: row.Performer, N: row.N + 1, DueAt: e.now + gap})
 	ev := "step-nudged"
 	var n *Notice
 	switch {
 	case holder && person:
 		ev = "holder-nudged"
-		n = &Notice{Way: "dm", To: e.people[row.Step], Msg: fmt.Sprintf("Run %s still holds you on step %s «%s»: say where it stands (done, fail or stop).", run.ID, row.Step, asString(s["what"]))}
+		n = &Notice{Way: "tell", To: e.people[row.Step], Msg: fmt.Sprintf("Run %s still holds you on step %s: say where it stands (done, fail or stop).", run.ID, row.Step)}
 	case holder:
 		ev = "holder-nudged"
-		n = &Notice{Way: "say", Msg: fmt.Sprintf("@%s — run %s still holds step %s «%s»: say where it stands (done, fail or stop).", f.Holder[row.Step].By, run.ID, row.Step, asString(s["what"]))}
+		n = &Notice{Way: "say", Msg: fmt.Sprintf("%s — run %s still holds step %s: say where it stands (done, fail or stop).", e.actors(f.Holder[row.Step].By, " "), run.ID, row.Step)}
 	case person:
-		n = &Notice{Way: "dm", To: e.people[row.Step], Msg: fmt.Sprintf("Step %s «%s» of run %s waits for you.", row.Step, asString(s["what"]), run.ID)}
+		n = &Notice{Way: "tell", To: e.people[row.Step], Msg: fmt.Sprintf("Step %s of run %s waits for you.", row.Step, run.ID)}
 	default:
 		m := e.actors(asString(s["who"]), " ")
-		n = &Notice{Way: "say", Msg: fmt.Sprintf("Run %s still waits for %s to start step %s «%s».", run.ID, m, row.Step, asString(s["what"]))}
+		n = &Notice{Way: "say", Msg: fmt.Sprintf("Run %s still waits for %s to start step %s.", run.ID, m, row.Step)}
 	}
 	r.emit(e.stamp(ev, row.Step, strconv.Itoa(row.N), ""))
 	return ClockFiring{Transition: r.transition(), Notice: n}, nil

@@ -50,9 +50,9 @@ func TestTheLoginOfAnotherRoleIsNotTheBotOfThisOne(t *testing.T) {
 	}
 }
 
-func TestAnActiveBotAccountOfExactlyThatNameIsTheActorAndAPersonIsWrittenAsIs(t *testing.T) {
+func TestAnActiveBotAccountOfExactlyThatNameIsTheActorAndAPersonIsMentionedByHerAccount(t *testing.T) {
 	p := actorsPlugin(map[string]string{"bot-x": "l17-devops", "u1": "alice"}, "l17-devops")
-	if got := p.shownActors("alice, l17-devops", " or "); got != "alice or @l17-devops" {
+	if got := p.shownActors("alice, l17-devops", " or "); got != "@alice or @l17-devops" {
 		t.Fatalf("%q", got)
 	}
 }
@@ -214,6 +214,15 @@ func TestAnAccountTheServerReturnsForAnotherNameIsNoActor(t *testing.T) {
 	p := actorsPlugin(map[string]string{"bot-x": "l17-devops"}, "l17-devops")
 	p.API.(fakeAPI).srv.fuzzy = true
 	if got := p.shownActors("L17-DEVOPS", " "); got != "L17-DEVOPS (no bot)" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// the list of bots is not there: a person is still mentioned by her account, a name that is no account is shown as written, no guess either way
+func TestActorsWhenTheListOfBotsIsNotThereAPersonIsMentionedAndTheRestIsNotGuessed(t *testing.T) {
+	p := actorsPlugin(map[string]string{"u1": "alice"}, "l17-devops")
+	p.API.(fakeAPI).srv.botListErr = true
+	if got := p.shownActors("alice, devops, **x**", " "); got != "@alice devops \\*\\*x\\*\\*" {
 		t.Fatalf("%q", got)
 	}
 }

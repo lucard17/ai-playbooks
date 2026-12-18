@@ -284,6 +284,15 @@ class GoCardInTheThread(PlanWorld):
         self.assertIn("--to alice,bob --thread %s --json" % ROOT, self.sent())
         self.assertEqual([r["by"] for r in self.goes()], ["alice"])
 
+    def test_a_go_card_with_no_thread_is_refused_with_its_reason_and_no_card_is_sent(self):
+        ps.write("lone-go", GO_PLAN)
+        ps.append("lone-go", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("lone-go", GO_PLAN)})
+        self.aimost(1, post_rc=1)  # the thread cannot be posted
+        rc, out, err = pb("start", "lone-go", "0100-first")
+        self.assertEqual(rc, 1)
+        self.assertIn("no chat thread for the playbook", out + err)
+        self.assertNotIn("confirm --spec", self.sent())
+
     def test_a_press_of_someone_who_may_not_approve_is_not_the_go(self):
         self.aimost(0, confirm_json={"id": "c1", "by": "mallory"})
         self.assertEqual(pb("start", "gated", "0100-first")[0], 1)

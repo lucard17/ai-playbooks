@@ -661,7 +661,7 @@ func TestGoABotOrAStrangerStartsNothingAndTheRefusalBringsAFreshCard(t *testing.
 	}
 }
 
-func TestGoAtMostThreeFreshCardsThenTheRequesterIsToldByDirectMessage(t *testing.T) {
+func TestGoAtMostThreeFreshCardsThenTheRequesterIsToldInTheThread(t *testing.T) {
 	e := newTrigEnv(t)
 	goodConcept(e, "")
 	id := e.requested("bot-alice", okValues)
@@ -680,12 +680,12 @@ func TestGoAtMostThreeFreshCardsThenTheRequesterIsToldByDirectMessage(t *testing
 	if inThread != maxFreshGoCards {
 		t.Fatalf("a refusal past the limit posts nothing into the thread: %d answers there", inThread)
 	}
-	dm := false
+	told := false
 	for _, p := range e.srv.sent {
-		dm = dm || strings.HasPrefix(p.ChannelId, "dm-pbot-") && strings.Contains(p.Message, "No more cards")
+		told = told || p.RootId == e.run(id).Thread && strings.Contains(p.Message, "No more cards")
 	}
-	if !dm {
-		t.Fatal("the requester is told")
+	if !told {
+		t.Fatal("the requester is told, in the thread")
 	}
 }
 

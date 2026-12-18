@@ -14,7 +14,7 @@ import (
 )
 
 // Slice 3 of playbook-plugin-run, "the clocks" (design.md, Decisions 22 to 25): the plugin's tick, the reminders and the lapse of a go card, the
-// window of a step, the waiting of a ready step, `within:`, the plan that stood, the budget of the plugin's posts and the quiet hours.
+// window of a step, the waiting of a ready step, `within:`, the plan that stood, the mention of actors and people in the thread and the quiet hours.
 // The time is the test's: nothing sleeps, and every test moves the clock by hand and ticks.
 
 // rollTwo is a rollout in two steps, staging then prod; the keys of each step (a window, a within) are put after its `say`.
@@ -79,7 +79,12 @@ func (c *clkEnv) tickAfter(d time.Duration) { c.advance(d); c.p.Tick() }
 // shareTwo shares `roll` as the plan of two steps and agrees to it.
 func (c *clkEnv) shareTwo(headers, k1, k2 string) {
 	c.t.Helper()
-	text := fmt.Sprintf(rollTwo, headers, k1, k2)
+	c.shareTwoOf(fmt.Sprintf(rollTwo, headers, k1, k2))
+}
+
+// shareTwoOf shares the text as the plan of `roll` and agrees to it.
+func (c *clkEnv) shareTwoOf(text string) {
+	c.t.Helper()
 	w := c.do("POST", "/api/v1/playbooks/"+c.name+"/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
 		"files": []map[string]any{file("plan", "plan.md", text)}})
 	if w.Code != http.StatusCreated && w.Code != http.StatusOK {
@@ -144,15 +149,24 @@ func (c *clkEnv) threadPosts(id, substr string) int {
 	return n
 }
 
-// dms counts the direct messages to an account that hold the text.
-func (c *clkEnv) dms(user, substr string) int {
+// told counts the posts of the run threads that mention the account and hold the text: what a person is told is said in the thread, never in a
+// direct message (D41 of docs/decisions.md).
+func (c *clkEnv) told(user, substr string) int {
 	n := 0
 	for _, p := range c.srv.sent {
-		if p.ChannelId == "dm-pbot-"+user && strings.Contains(p.Message, substr) {
+		if p.RootId != "" && strings.Contains(p.Message, "@"+user+" ") && strings.Contains(p.Message, substr) {
 			n++
 		}
 	}
 	return n
+}
+
+// untilStood lets the clocks run, half an hour at a time (the longest gap of a chain), until the run stands.
+func (c *clkEnv) untilStood(id string) {
+	c.t.Helper()
+	for i := 0; i < 12 && c.run(id).Phase == PhaseRunning; i++ {
+		c.tickAfter(30 * time.Minute)
+	}
 }
 
 func (c *clkEnv) mark(id, user string, b map[string]any) *httpResult {
@@ -293,8 +307,8 @@ func TestClockNobodyPressesTheRunLapses(t *testing.T) {
 	if !contains(c.cards.closed, card) {
 		t.Fatalf("the card is closed: %v", c.cards.closed)
 	}
-	if c.dms("alice", "lapsed") != 1 {
-		t.Fatalf("the requester is told by direct message: %v", c.srv.sent[len(c.srv.sent)-1])
+	if c.told("alice", "lapsed") != 1 {
+		t.Fatalf("the requester is told in the thread: %v", c.srv.sent[len(c.srv.sent)-1])
 	}
 	if c.threadPosts(id, "lapsed") != 1 {
 		t.Fatal("the thread says it")
@@ -739,21 +753,26 @@ func TestStoodNobodyTakesAReadyStepAfterTheWaitingChain(t *testing.T) {
 	if got := c.due(id, ClockReadyWait) - c.now.Unix(); got != 30*60 {
 		t.Fatalf("the gap doubles: %d seconds to the second mention", got)
 	}
-	c.tickAfter(30 * time.Minute)
-	if got := c.due(id, ClockReadyWait) - c.now.Unix(); got != 60*60 {
-		t.Fatalf("and doubles again: %d", got)
+	for _, want := range []int64{30, 30, 30, 30} { // and stops at half an hour: never longer, never every few minutes
+		c.tickAfter(30 * time.Minute)
+		if got := c.due(id, ClockReadyWait) - c.now.Unix(); got != want*60 {
+			t.Fatalf("the gap stays at half an hour: %d", got)
+		}
 	}
-	c.tickAfter(60 * time.Minute)
-	if got := c.due(id, ClockReadyWait) - c.now.Unix(); got != 120*60 {
-		t.Fatalf("the end of the chain is one gap further: %d", got)
-	}
-	if n := c.threadPosts(id, "still waits for @alice-builder"); n != 3 {
-		t.Fatalf("the actor is mentioned again three times: %d", n)
+	if n := countOf(c.evs(id), "step-nudged"); n != 5 {
+		t.Fatalf("the actor is mentioned again five times by now: %d", n)
 	}
 	if c.run(id).Phase != PhaseRunning {
 		t.Fatal("not stood yet")
 	}
-	c.tickAfter(120 * time.Minute)
+	c.tickAfter(30 * time.Minute)
+	if n := countOf(c.evs(id), "step-nudged"); n != 6 {
+		t.Fatalf("six mentions in all: %d", n)
+	}
+	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre.") != 6 {
+		t.Fatalf("each mention is a new post in the thread: %d", c.threadPosts(id, "still waits for @alice-builder"))
+	}
+	c.tickAfter(30 * time.Minute)
 	r := c.run(id)
 	if r.Phase != PhaseStood || r.StandCard == "" {
 		t.Fatalf("the chain ended: %+v", r)
@@ -775,6 +794,16 @@ func TestStoodNobodyTakesAReadyStepAfterTheWaitingChain(t *testing.T) {
 	}
 }
 
+func countOf(list []string, what string) int {
+	n := 0
+	for _, x := range list {
+		if x == what {
+			n++
+		}
+	}
+	return n
+}
+
 func lastStood(c *clkEnv, id string) RunEvent {
 	evs, _ := c.p.store.RunEvents(id)
 	for i := len(evs) - 1; i >= 0; i-- {
@@ -788,26 +817,22 @@ func lastStood(c *clkEnv, id string) RunEvent {
 
 func lastCardOf(c *clkEnv, id string) string { return c.cards.order[len(c.cards.order)-1] }
 
-func TestStoodTheDecisionCardIsOrderedEvenWhenTheThreadIsAtTheLimit(t *testing.T) {
+func TestStoodTheDecisionCardIsOrderedAndTheStandIsSaidWhateverTheThreadHolds(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.running()
-	for _, d := range []time.Duration{15, 30, 60} { // announcement + three nudges: four posts of agents end the thread
-		c.tickAfter(d * time.Minute)
+	for i := 0; i < 8; i++ {
+		c.p.say(c.run(id), "filler")
 	}
-	if n := c.p.agentTail(c.run(id)); n < 4 {
-		t.Fatalf("the thread ends with %d posts of agents", n)
-	}
-	c.tickAfter(120 * time.Minute)
+	c.untilStood(id)
 	r := c.run(id)
 	if r.Phase != PhaseStood || r.StandCard == "" {
-		t.Fatalf("the card is outside the budget: %+v", r)
+		t.Fatalf("the card is ordered: %+v", r)
 	}
-	if c.dms("alice", "stands") != 1 {
-		t.Fatal("what the thread could not take goes to the requester by direct message")
+	if c.threadPosts(id, "stands") < 1 {
+		t.Fatal("the stand is said in the thread")
 	}
 }
-
 func TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "  within:  1h\n", "")
@@ -834,11 +859,14 @@ func TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands(
 	c.personSays(id, "carol")
 	c.tickAfter(15 * time.Minute)
 	c.tickAfter(30 * time.Minute)
-	c.tickAfter(60 * time.Minute)
-	if n := c.threadPosts(id, "still holds step 0100-pre"); n != 3 {
+	c.tickAfter(30 * time.Minute)
+	if n := countOf(c.evs(id), "holder-nudged"); n != 3 {
 		t.Fatalf("the holder is mentioned again three times: %d", n)
 	}
-	c.tickAfter(120 * time.Minute)
+	if c.threadPosts(id, "«") != 0 {
+		t.Fatal("a reminder names the step by its id and does not repeat its text")
+	}
+	c.untilStood(id)
 	r := c.run(id)
 	if r.Phase != PhaseStood || r.StandCard == "" {
 		t.Fatalf("the holder is gone: %+v", r)
@@ -988,70 +1016,25 @@ func TestClockTheTickAdvancesAQueuedRunWhenItsLockIsFreeWithNoOtherEvent(t *test
 	}
 }
 
-// ── the budget of the plugin's posts, and the quiet hours ─────────────────────────────────────────────────────────────────
+// ── what is said in a thread that holds many posts, and the quiet hours ─────────────────────────────────────────────────────────────────
 
-func TestBudgetFourPostsOfAgentsInARowThenTheReminderGoesToTheRequester(t *testing.T) {
+func TestNoticeThreadFullOfAgentPostsStillGetsTheActorsMentionAsANewPost(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.asked()
 	run := c.run(id)
-	for i := 0; i < 3; i++ { // the thread: its root and three more posts of the plugin's bot
+	for i := 0; i < 8; i++ { // the thread holds many posts of agents: nothing holds a notice back
 		c.p.say(run, fmt.Sprintf("filler %d", i))
-	}
-	if n := c.p.agentTail(c.run(id)); n != 4 {
-		t.Fatalf("four posts of agents end the thread: %d", n)
 	}
 	before := len(c.srv.sent)
 	c.tickAfter(time.Hour)
-	if c.threadPosts(id, "still waits for a press") != 0 {
-		t.Fatal("the thread gets nothing")
+	if c.threadPosts(id, "still waits for a press") != 1 || len(c.srv.sent) != before+1 || c.srv.personDMsCount() != 0 {
+		t.Fatalf("the reminder is a new post in the thread: %d new posts", len(c.srv.sent)-before)
 	}
-	if c.dms("alice", "still waits for a press") != 1 || len(c.srv.sent) != before+1 {
-		t.Fatalf("it goes to the requester by direct message: %d new posts", len(c.srv.sent)-before)
-	}
-}
-
-func TestBudgetAPostOfAPersonStartsTheCountAgain(t *testing.T) {
-	c := newClkEnv(t)
-	c.shareTwo("", "", "")
-	id := c.asked()
-	run := c.run(id)
-	for i := 0; i < 3; i++ {
-		c.p.say(run, fmt.Sprintf("filler %d", i))
-	}
-	c.srv.seq++
-	reply := &model.Post{Id: fmt.Sprintf("post%d", c.srv.seq), UserId: "carol", RootId: run.Thread, ChannelId: run.Channel, Message: "looking", CreateAt: int64(c.srv.seq)}
-	c.srv.posts[reply.Id] = reply
-	c.srv.seq++
-	if n := c.p.agentTail(run); n != 0 {
-		t.Fatalf("a person's reply ends the run of agents' posts: %d", n)
-	}
-	c.tickAfter(time.Hour)
-	if c.threadPosts(id, "still waits for a press") != 1 {
-		t.Fatal("so the reminder goes into the thread")
+	if !strings.Contains(c.lastPost(id), "@alice @carol — the go card") {
+		t.Fatalf("it mentions the approvers by their logins: %q", c.lastPost(id))
 	}
 }
-
-func TestBudgetAPressRecordCountsAsAPersonAndACardOfTheEdgeAsAnAgent(t *testing.T) {
-	c := newClkEnv(t)
-	c.shareTwo("", "", "")
-	id := c.asked()
-	run := c.run(id)
-	c.srv.seq++
-	card := &model.Post{Id: fmt.Sprintf("post%d", c.srv.seq), UserId: "edge", RootId: run.Thread, Message: "card", CreateAt: int64(c.srv.seq)}
-	c.srv.posts[card.Id] = card
-	if n := c.p.agentTail(run); n != 2 {
-		t.Fatalf("the root of the thread and the edge's card: %d", n)
-	}
-	c.srv.seq++
-	rec := &model.Post{Id: fmt.Sprintf("post%d", c.srv.seq), UserId: "edge", RootId: run.Thread, Message: "press", CreateAt: int64(c.srv.seq)}
-	rec.AddProp("aimost_press", map[string]any{"post": card.Id})
-	c.srv.posts[rec.Id] = rec
-	if n := c.p.agentTail(run); n != 0 {
-		t.Fatalf("a press is a person's act: %d", n)
-	}
-}
-
 func TestQuietHoursHoldAReminderToPeopleUntilTheirEnd(t *testing.T) {
 	c := newClkEnv(t)
 	c.srv.settings["QuietFrom"], c.srv.settings["QuietTo"], c.srv.settings["QuietZone"] = "22:00", "08:00", "Europe/Moscow"
@@ -1166,13 +1149,13 @@ func TestQuietAPersonsReminderOfAReadyStepIsHeldAndTheAgentsIsNot(t *testing.T) 
 	c.at("2026-12-20T18:50:00Z") // 21:50
 	id := c.running()
 	c.tickAfter(15 * time.Minute) // 22:05: carol's reminder is due, in the quiet hours
-	if c.dms("carol", "waits for you") != 0 {
+	if c.told("carol", "waits for you") != 0 {
 		t.Fatal("a person is not woken at night")
 	}
 	c.at("2026-12-21T05:00:00Z")
 	c.tick()
-	if c.dms("carol", "waits for you") != 1 {
-		t.Fatalf("she is told by direct message in the morning: %v", c.rows(id))
+	if c.told("carol", "waits for you") != 1 {
+		t.Fatalf("she is told in the thread in the morning: %v", c.rows(id))
 	}
 }
 
@@ -1251,16 +1234,14 @@ func TestClockWhatIsSaidToARoleBotIsReadByTheOwnerOfTheBot(t *testing.T) {
 	if c.run(id).StartedBy != "bot-alice" {
 		t.Fatalf("%+v", c.run(id))
 	}
-	for i := 0; i < 3; i++ { // the thread is at the limit: the reminder goes to a direct message
-		e.p.say(c.run(id), "filler")
-	}
+	// the login of the account "bot-alice" of the fake server is alice-builder: a mention of it would wake the bot, which reads nothing as a person
 	c.tickAfter(time.Hour)
-	if c.dms("bot-alice", "") != 0 || c.dms("alice", "still waits for a press") != 1 {
-		t.Fatalf("the reminder is read by the person who owns the bot: bot %d, owner %d", c.dms("bot-alice", ""), c.dms("alice", "still waits"))
+	if c.told("alice-builder", "") != 0 {
+		t.Fatalf("nobody mentions the bot of a role as a person: %d", c.told("alice-builder", ""))
 	}
 	c.tickAfter(30 * time.Hour)
-	if c.run(id).Phase != PhaseLapsed || c.dms("bot-alice", "") != 0 || c.dms("alice", "lapsed") != 1 {
-		t.Fatalf("the lapse too: %s bot %d owner %d", c.run(id).Phase, c.dms("bot-alice", ""), c.dms("alice", "lapsed"))
+	if c.run(id).Phase != PhaseLapsed || c.told("alice-builder", "") != 0 || c.told("alice", "lapsed") != 1 {
+		t.Fatalf("the lapse is read by the owner: %s bot %d owner %d", c.run(id).Phase, c.told("alice-builder", ""), c.told("alice", "lapsed"))
 	}
 }
 
@@ -1287,21 +1268,6 @@ func TestClockARunOlderThanTheClocksOrWithoutItsRowsGetsThemAtTheNextSweep(t *te
 	c.tick()
 	if c.run(waiting).Phase != PhaseLapsed {
 		t.Fatalf("and the lapse works: %s", c.run(waiting).Phase)
-	}
-}
-
-func TestBudgetThePropsOfAnotherAccountsPostAreNotAPress(t *testing.T) {
-	c := newClkEnv(t)
-	c.shareTwo("", "", "")
-	id := c.asked()
-	run := c.run(id)
-	c.srv.seq++
-	spoof := &model.Post{Id: fmt.Sprintf("post%d", c.srv.seq), UserId: "pbot", RootId: run.Thread, Message: "x", CreateAt: int64(c.srv.seq)}
-	spoof.AddProp("aimost_press", map[string]any{"post": "x"})
-	c.srv.posts[spoof.Id] = spoof
-	c.srv.seq++
-	if n := c.p.agentTail(run); n != 2 {
-		t.Fatalf("a bot that writes press props is still an agent: %d", n)
 	}
 }
 
@@ -1356,7 +1322,7 @@ func TestClockAGoCardThatCouldNotBeOrderedIsTriedAgainAndAfterADayTheRunLapses(t
 	c2.tick()
 	c2.advance(25 * time.Hour)
 	c2.tick()
-	if r := c2.run(id2); r.Phase != PhaseLapsed || c2.dms("alice", "lapsed") != 1 {
+	if r := c2.run(id2); r.Phase != PhaseLapsed || c2.told("alice", "lapsed") != 1 {
 		t.Fatalf("lapsed after a day with no card: %s", c2.run(id2).Phase)
 	}
 }
@@ -1384,11 +1350,12 @@ func TestQuietAStandBroughtByAClockIsHeldForTheMorningUnlessAWindowIsOpen(t *tes
 	c.shareTwo("Night: go", "", "")
 	c.at("2026-12-20T18:30:00Z") // 21:30 in Moscow
 	id := c.running()
-	for _, d := range []time.Duration{15, 30, 60} {
+	for _, d := range []time.Duration{15, 30, 30, 30, 30, 30} {
 		c.personSays(id, "carol")
 		c.tickAfter(d * time.Minute)
 	}
-	c.tickAfter(120 * time.Minute) // 01:15 or so: the end of the chain, in the night
+	c.personSays(id, "carol")
+	c.tickAfter(30 * time.Minute) // 01:15 or so: the end of the chain, in the night
 	if c.run(id).Phase != PhaseRunning {
 		t.Fatalf("not stood at night: %s", c.run(id).Phase)
 	}
@@ -1403,17 +1370,18 @@ func TestQuietAStandBroughtByAClockIsHeldForTheMorningUnlessAWindowIsOpen(t *tes
 	d.shareTwo("Night: go", "  not-before: 2026-12-20 20:00 Europe/Moscow\n  not-after: 2026-12-21 05:00 Europe/Moscow\n", "")
 	d.at("2026-12-20T18:30:00Z")
 	id2 := d.running()
-	for _, dd := range []time.Duration{15, 30, 60} {
+	for _, dd := range []time.Duration{15, 30, 30, 30, 30, 30} {
 		d.personSays(id2, "carol")
 		d.tickAfter(dd * time.Minute)
 	}
-	d.tickAfter(120 * time.Minute)
+	d.personSays(id2, "carol")
+	d.tickAfter(30 * time.Minute)
 	if d.run(id2).Phase != PhaseStood {
 		t.Fatalf("a window is open: the stand is said at once: %s", d.run(id2).Phase)
 	}
 }
 
-func TestQuietAPersonWhoHoldsAnOverdueStepIsToldByDirectMessageAndNotAtNight(t *testing.T) {
+func TestQuietAPersonWhoHoldsAnOverdueStepIsToldInTheThreadAndNotAtNight(t *testing.T) {
 	step := Step{"num": "0100-pre", "who": "carol", "what": "do it", "kind": "step", "after": []any{}, "within": "1h"}
 	env := &clockEnv{plan: &Plan{}, steps: []Step{step}, digest: "d", people: map[string][]string{"0100-pre": {"carol"}},
 		set: clockSettings{ReadyWait: 15 * time.Minute, Quiet: Quiet{From: "22:00", To: "08:00", Zone: "UTC"}}}
@@ -1425,24 +1393,119 @@ func TestQuietAPersonWhoHoldsAnOverdueStepIsToldByDirectMessageAndNotAtNight(t *
 		t.Fatalf("she is not woken: %+v", f)
 	}
 	env.now = at(t, "2026-12-20T12:00:00Z").Unix()
-	if f, _ := env.decide(ctx); f.Notice == nil || f.Notice.Way != "dm" || f.Notice.To[0] != "carol" {
-		t.Fatalf("by day she is told by direct message: %+v", f.Notice)
+	if f, _ := env.decide(ctx); f.Notice == nil || f.Notice.Way != "tell" || f.Notice.To[0] != "carol" {
+		t.Fatalf("by day she is told in the thread: %+v", f.Notice)
 	}
 }
 
-func TestClockADirectMessageIsNotSentTwiceToTheSameRecipientOnARetry(t *testing.T) {
+func TestClockANoticeIsNotSentTwiceToTheRecipientsOnARetry(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
-	n := Notice{Way: "dm", To: []string{"alice", "carol"}, Msg: "hello"}
-	c.srv.failPost = func(p *model.Post) bool { return p.ChannelId == "dm-pbot-carol" }
-	if err := c.p.tellAll(Run{ID: "run-1"}, &n, 0); err == nil {
-		t.Fatal("carol's message fails")
+	n := Notice{Way: "tell", To: []string{"alice", "carol"}, Msg: "hello"}
+	c.srv.failPost = func(p *model.Post) bool { return strings.Contains(p.Message, "hello") }
+	run := c.run(c.asked())
+	if err := c.p.tellAll(run, n, 7, false); err == nil {
+		t.Fatal("the post fails")
 	}
 	c.srv.failPost = nil
-	if err := c.p.tellAll(Run{ID: "run-1"}, &n, 0); err != nil {
+	if err := c.p.tellAll(run, n, 7, true); err != nil {
 		t.Fatal(err)
 	}
-	if c.dms("alice", "hello") != 1 || c.dms("carol", "hello") != 1 {
-		t.Fatalf("each is told once: alice %d carol %d", c.dms("alice", "hello"), c.dms("carol", "hello"))
+	if err := c.p.tellAll(run, n, 7, true); err != nil {
+		t.Fatal(err)
+	}
+	if c.told("alice", "hello") != 1 || c.told("carol", "hello") != 1 {
+		t.Fatalf("one post tells both, once: alice %d carol %d", c.told("alice", "hello"), c.told("carol", "hello"))
+	}
+	if err := c.p.tellAll(run, Notice{Way: "tell", To: []string{"alice", "carol"}, Sent: []string{"alice"}, Msg: "again"}, 0, false); err != nil || c.told("alice", "again") != 0 || c.told("carol", "again") != 1 {
+		t.Fatalf("a recipient an older row marked as told is left out: %v", err)
+	}
+}
+
+func TestNudgeGapDoublesFromReadyWaitAndStopsAtHalfAnHour(t *testing.T) {
+	var got []time.Duration
+	for n := 1; n <= 7; n++ {
+		got = append(got, nudgeGap(2*time.Minute, n))
+	}
+	want := []time.Duration{2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 16 * time.Minute, 30 * time.Minute, 30 * time.Minute, 30 * time.Minute}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("the gaps %v, want %v", got, want)
+	}
+	if g := nudgeGap(time.Hour, 1); g != 30*time.Minute {
+		t.Fatalf("a long ReadyWait is cut to the cap: %v", g)
+	}
+	if g := nudgeGap(15*time.Minute, 2); g != 30*time.Minute {
+		t.Fatalf("the default doubles once: %v", g)
+	}
+}
+
+func TestClockAReminderNamesTheStepByItsIdAndNeverRepeatsItsText(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "")
+	id := c.running()
+	c.untilStood(id)
+	for _, p := range c.srv.sent {
+		if strings.Contains(p.Message, "still waits for") && strings.Contains(p.Message, "«") {
+			t.Fatalf("a reminder repeats the step's text: %q", p.Message)
+		}
+		if strings.Contains(p.Message, "still waits for") && strings.Contains(p.Message, "Roll staging") {
+			t.Fatalf("a reminder does not carry the text of the step: %q", p.Message)
+		}
+	}
+	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre.") < 1 {
+		t.Fatal("one line: who, which step")
+	}
+}
+
+func TestClockAPersonIsToldInTheThreadByMentionWhateverTheThreadHolds(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "")
+	id := c.asked()
+	run := c.run(id)
+	if err := c.p.deliver(run, Notice{Way: "dm", To: []string{"carol"}, Msg: "an old row"}, 0, false); err != nil { // the name rows kept
+		t.Fatal(err)
+	}
+	if c.told("carol", "an old row") != 1 {
+		t.Fatal("a person is mentioned in the run's thread")
+	}
+	for i := 0; i < 8; i++ {
+		c.p.say(run, "filler")
+	}
+	before := len(c.srv.sent)
+	if err := c.p.deliver(run, Notice{Way: "tell", To: []string{"carol"}, Msg: "waits for you"}, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.srv.sent) != before+1 || c.told("carol", "waits for you") != 1 {
+		t.Fatalf("a new post that mentions her: %d new", len(c.srv.sent)-before)
+	}
+	if err := c.p.deliver(run, Notice{Way: "tell", To: []string{"ghost"}, Msg: "nobody of that name"}, 0, false); err != nil || c.threadPosts(id, "nobody of that name") != 1 {
+		t.Fatalf("a name the server does not resolve: the post goes to the thread all the same (%v)", err)
+	}
+}
+
+func TestClockTheCuratorAndTheHolderAreMentionedByTheLoginOfTheirBots(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "  within:  1h\n", "")
+	id := c.running()
+	c.advance(5 * time.Minute)
+	if w := c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"}); w.code != http.StatusOK {
+		t.Fatalf("%d %s", w.code, w.body)
+	}
+	srv := c.p.API.(fakeAPI).srv
+	for id, l := range srv.users {
+		if l == "alice-builder" || l == "alice-ops" {
+			delete(srv.users, id)
+		}
+	}
+	srv.bots = []string{"zed-alice-builder", "zed-alice-ops"}
+	c.advance(59 * time.Minute)
+	c.tickAfter(2 * time.Minute)
+	if c.threadPosts(id, "@zed-alice-ops ") != 1 || c.threadPosts(id, "@alice-ops") != 0 {
+		t.Fatalf("the curator is mentioned by the login of her bot: %q", c.lastPost(id))
+	}
+	c.personSays(id, "carol")
+	c.tickAfter(15 * time.Minute)
+	if c.threadPosts(id, "@zed-alice-builder — run") != 1 {
+		t.Fatalf("the holder is mentioned by the login of its bot: %q", c.lastPost(id))
 	}
 }

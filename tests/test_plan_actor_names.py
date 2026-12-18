@@ -322,4 +322,4 @@ class SharedVectors(Isolated):
             logins = {r: "%s-%s" % (v["owner"], r) for r in v["roles"]}
             with fake(logins, v["bots"]):
                 got = plan_cards.who_shown({"playbook": {"people": v["persons"]}}, v["who"])
-            self.assertEqual(got, v["shown"], v["name"])
+            self.assertEqual(got, v.get("shown_aipb", v["shown"]), v["name"])  # aipb cannot know the accounts of the server: a person stays as written

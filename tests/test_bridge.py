@@ -270,9 +270,9 @@ class Identity(PlanWorld):
     def test_the_post_forms(self):
         self.aimost(0)
         bridge.post({}, "a", thread="t1")
-        bridge.post({}, "b")
+        self.assertIsNone(bridge.post({}, "b"))  # neither a thread nor a new thread: never a direct message
         bridge.post({}, "c", new_thread=True)
-        self.assertEqual(self.sent().splitlines(), ["post --thread t1 a", "post --channel dm b", "post --new-thread c"])
+        self.assertEqual(self.sent().splitlines(), ["post --thread t1 a", "post --new-thread c"])
 
 
     def test_a_new_thread_opens_in_the_plans_channel(self):

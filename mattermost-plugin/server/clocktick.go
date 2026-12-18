@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -18,11 +17,11 @@ import (
 
 const (
 	tickKey        = "aipb_tick"
-	maxAgentPosts  = 4 // the posts of agents that may end a run's thread: ai-most pauses a thread at six (design.md, Decision 23)
 	dueBatch       = 200
 	giveUpAfter    = 24 * 3600    // seconds a fired row's notice is tried for
 	sweepGap       = 300          // seconds between two looks for runs that have no clocks
 	clockPostProp  = "aipb_clock" // on a post of a clock: its row's id, so that a retry finds the post that was made
+	clockToProp    = "aipb_to"    // on a post that tells people: their ids, so that a retry of a row tells the same ones
 	freshStandCard = "stand"
 )
 
@@ -121,15 +120,23 @@ func (p *Plugin) deliverRow(row Clock, retry bool) {
 	_ = p.store.ClockPosted(row.ID, p.now().Unix())
 }
 
-// deliver says a notice. key is the id of the row whose notice it is (0: none), so that a retry finds the post the row already made.
+// deliver says a notice. key is the id of the row whose notice it is (0: none), so that a retry finds the post the row already made. The names
+// the decision left as marks become the shown names here, outside the lock of the run; when the list of bots is not there a row's notice is
+// not said (the next tick tries again) rather than said without the mention it is for.
 func (p *Plugin) deliver(run Run, n Notice, key int64, retry bool) error {
+	owner, _ := p.store.Owner(run.Playbook)
+	msg, failed := p.unfoldActors(owner, n.Msg)
+	if failed && key != 0 {
+		return errors.New("the bots of the server could not be listed, so the names of the actors are not known")
+	}
+	n.Msg = msg
 	switch n.Way {
 	case "say":
-		return p.budgeted(run, n.Msg, key, retry)
-	case "dm":
-		return p.tellAll(run, &n, key)
+		return p.postOnce(run, n.Msg, key, retry)
+	case "tell", "dm": // "dm" is the name rows kept before the plugin stopped writing to people in direct messages
+		return p.tellAll(run, n, key, retry)
 	case "stood":
-		if err := p.budgeted(run, n.Msg, key, retry); err != nil {
+		if err := p.postOnce(run, n.Msg, key, retry); err != nil {
 			return err
 		}
 		return p.orderStand(run.ID, n.Step, n.Cause)
@@ -137,35 +144,31 @@ func (p *Plugin) deliver(run Run, n Notice, key int64, retry bool) error {
 		if n.Card != "" {
 			_ = p.orderer().Close(n.Card)
 		}
-		told, err := p.budgetedTold(run, n.Msg, key, retry)
-		if err != nil {
-			return err
-		}
-		if told { // the requester has it already, from the budget's fall-back
-			n.Sent = append(n.Sent, run.StartedBy)
-		}
-		return p.tellAll(run, &n, key)
+		return p.postOnce(run, p.mention(n.To)+n.Msg, key, retry) // the requester is named in the one post that says it
 	case "gocard":
 		return p.orderGoErr(run.ID, "", !retry)
 	}
 	return fmt.Errorf("a notice of the way %q", n.Way)
 }
 
-// tellAll sends the notice to each recipient that was not told yet and marks each on the row, so that a retry does not tell the same person twice.
-func (p *Plugin) tellAll(run Run, n *Notice, key int64) error {
+// tellAll says the notice once, in a new post of the run's thread that mentions every recipient (a step of three people gets one post a
+// reminder, not three). The post carries the row's id and its recipients, so that a retry after a lost answer finds it and tells nobody twice;
+// a recipient a row of the older kind already marked as told is left out.
+func (p *Plugin) tellAll(run Run, n Notice, key int64, retry bool) error {
+	var pending []string
 	for _, id := range n.To {
-		if isIn(id, n.Sent...) {
-			continue
-		}
-		if err := p.dm(id, p.withRun(run, n.Msg)); err != nil {
-			return err
-		}
-		n.Sent = append(n.Sent, id)
-		if key != 0 {
-			_ = p.store.ClockNotice(key, n.json())
+		if !isIn(id, n.Sent...) {
+			pending = append(pending, id)
 		}
 	}
-	return nil
+	if len(pending) == 0 {
+		return nil
+	}
+	to := strings.Join(pending, ",")
+	if retry && key != 0 && p.alreadyPosted(run, key, to) {
+		return nil
+	}
+	return p.postTo(run, p.mention(pending)+n.Msg, key, to)
 }
 
 // lapseNow lapses a run that still waits for its go: the requester is told, the card closed.
@@ -186,7 +189,7 @@ func (p *Plugin) lapseNow(runID, why string) {
 	if card != "" {
 		_ = p.orderer().Close(card)
 	}
-	p.deliverNow(got, &Notice{Way: "dm", To: []string{got.StartedBy}, Msg: fmt.Sprintf("Run %s of %s lapsed: %s.", got.ID, got.Playbook, why)})
+	p.deliverNow(got, &Notice{Way: "tell", To: []string{got.StartedBy}, Msg: fmt.Sprintf("Run %s of %s lapsed: %s.", got.ID, got.Playbook, why)})
 }
 
 // reader is who reads what is sent to an account: a bot has no one to read it, so its owner does (a run asked for by a role's bot is read by the
@@ -269,74 +272,18 @@ func (p *Plugin) deliverNow(run Run, n *Notice) {
 	}
 }
 
-// ── the budget (design.md, Decision 23) ─────────────────────────────────────────────────────────────────────────
-
-// agentTail is how many posts of agents end a run's thread since the last post of a person: the plugin's own bot, the edge's cards and the
-// bots of roles are agents; an account that is not a bot is a person, and so is the record of her press.
-func (p *Plugin) agentTail(run Run) int {
-	if run.Thread == "" {
-		return 0
+// postOnce puts a message into the run's thread as a new post, whatever the thread holds: what the plugin says is read by the actor it names, and a
+// mention is made only by a new post (an edit reaches nobody), so no count of posts holds a notice back (D41 of docs/decisions.md). A retry of a
+// row finds the post its first try made (key).
+func (p *Plugin) postOnce(run Run, msg string, key int64, retry bool) error {
+	if retry && key != 0 && p.alreadyPosted(run, key, "") {
+		return nil
 	}
-	list, appErr := p.API.GetPostThread(run.Thread)
-	if appErr != nil || list == nil {
-		return 0
-	}
-	posts := make([]*model.Post, 0, len(list.Posts))
-	for _, post := range list.Posts {
-		posts = append(posts, post)
-	}
-	sort.Slice(posts, func(i, j int) bool {
-		return posts[i].CreateAt > posts[j].CreateAt || posts[i].CreateAt == posts[j].CreateAt && posts[i].Id > posts[j].Id
-	})
-	bot, _ := p.botUserID()
-	edge := p.edgeID()
-	prefix := p.settings().PropsPrefix
-	kinds := map[string]bool{}
-	person := func(post *model.Post) bool {
-		if post.UserId == edge && edge != "" && mapProp(post, prefix+"_press") != nil {
-			return true // a press is a person's act, recorded by the edge: the props of any other account's post are not believed
-		}
-		uid := post.UserId
-		if uid == bot || uid == edge {
-			return false
-		}
-		if v, ok := kinds[uid]; ok {
-			return v
-		}
-		u, appErr := p.API.GetUser(uid)
-		v := appErr == nil && u != nil && !u.IsBot && p.botOwner(uid) == ""
-		kinds[uid] = v
-		return v
-	}
-	n := 0
-	for _, post := range posts {
-		if person(post) {
-			break
-		}
-		n++
-	}
-	return n
+	return p.post(run, msg, key)
 }
 
-// budgeted says a message in the run's thread, unless the thread already ends in as many posts of agents as the plugin allows itself: then the
-// person who asked for the run is told by direct message and the thread gets nothing.
-func (p *Plugin) budgeted(run Run, msg string, key int64, retry bool) error {
-	_, err := p.budgetedTold(run, msg, key, retry)
-	return err
-}
-
-// budgetedTold is budgeted that says whether the message went to the requester instead of the thread.
-func (p *Plugin) budgetedTold(run Run, msg string, key int64, retry bool) (bool, error) {
-	if retry && key != 0 && p.alreadyPosted(run, key) {
-		return false, nil
-	}
-	if p.agentTail(run) >= maxAgentPosts {
-		return true, p.dm(run.StartedBy, p.withRun(run, fmt.Sprintf("%s\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)", msg, run.ID, maxAgentPosts)))
-	}
-	return false, p.post(run, msg, key)
-}
-
-func (p *Plugin) alreadyPosted(run Run, key int64) bool {
+// alreadyPosted says the plugin's bot already made the post of the row; to (the recipients, when the post tells people) must be the same.
+func (p *Plugin) alreadyPosted(run Run, key int64, to string) bool {
 	bot, err := p.botUserID()
 	if err != nil {
 		return false
@@ -346,7 +293,9 @@ func (p *Plugin) alreadyPosted(run Run, key int64) bool {
 		return false
 	}
 	for _, post := range list.Posts {
-		if v, _ := post.GetProp(clockPostProp).(string); v == strconv.FormatInt(key, 10) && post.UserId == bot {
+		v, _ := post.GetProp(clockPostProp).(string)
+		sent, _ := post.GetProp(clockToProp).(string)
+		if v == strconv.FormatInt(key, 10) && post.UserId == bot && sent == to {
 			return true
 		}
 	}
@@ -354,7 +303,10 @@ func (p *Plugin) alreadyPosted(run Run, key int64) bool {
 }
 
 // post puts a message into the run's thread as the plugin's bot; key marks the post as that of a row.
-func (p *Plugin) post(run Run, msg string, key int64) error {
+func (p *Plugin) post(run Run, msg string, key int64) error { return p.postTo(run, msg, key, "") }
+
+// postTo is post for a post that tells people: to (their ids) is kept on it beside the row's id.
+func (p *Plugin) postTo(run Run, msg string, key int64, to string) error {
 	bot, err := p.botUserID()
 	if err != nil {
 		return err
@@ -365,6 +317,9 @@ func (p *Plugin) post(run Run, msg string, key int64) error {
 	post := &model.Post{UserId: bot, ChannelId: run.Channel, RootId: run.Thread, Message: p.withRun(run, msg)}
 	if key != 0 {
 		post.AddProp(clockPostProp, strconv.FormatInt(key, 10))
+		if to != "" {
+			post.AddProp(clockToProp, to)
+		}
 	}
 	if _, appErr := p.API.CreatePost(post); appErr != nil {
 		return errors.New(appErr.Error())
@@ -372,21 +327,26 @@ func (p *Plugin) post(run Run, msg string, key int64) error {
 	return nil
 }
 
-// dm sends a direct message from the plugin's bot.
-func (p *Plugin) dm(userID, msg string) error {
-	userID = p.reader(userID)
-	bot, err := p.botUserID()
-	if err != nil || userID == "" {
-		return err
+// mention is the "@name " of each account, by the name the server resolves; an account it cannot resolve is not mentioned. What is said to a
+// bot's account is read by its owner (reader).
+func (p *Plugin) mention(ids []string) string {
+	out := ""
+	for _, id := range ids {
+		if id = p.reader(id); id == "" {
+			continue
+		}
+		if u, appErr := p.API.GetUser(id); appErr == nil && u != nil && u.Username != "" && !strings.Contains(out, "@"+u.Username+" ") {
+			out += "@" + u.Username + " "
+		}
 	}
-	ch, appErr := p.API.GetDirectChannel(bot, userID)
-	if appErr != nil {
-		return errors.New(appErr.Error())
-	}
-	if _, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id, Message: msg}); appErr != nil {
-		return errors.New(appErr.Error())
-	}
-	return nil
+	return out
+}
+
+// tellPerson tells a person something: a new post in the run's thread that mentions her, as the plugin's bot — never a direct message (D41 of
+// docs/decisions.md): a question or a notice goes where the run is read, and a silence there would look like a breakage. A name the server does not resolve
+// is left out of the mention; the post is made all the same.
+func (p *Plugin) tellPerson(run Run, id, msg string) error {
+	return p.post(run, p.mention([]string{id})+msg, 0)
 }
 
 // ── the page: the time of the last tick ─────────────────────────────────────────────────────────────────────────
@@ -461,7 +421,7 @@ func (p *Plugin) standTTL(rc *runCtx, step string) int {
 	return int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)
 }
 
-// orderStand asks the approvers, on a card of the edge outside the budget of the thread, what a run that stands is to do.
+// orderStand asks the approvers, on a card of the edge, what a run that stands is to do.
 func (p *Plugin) orderStand(runID, step, cause string) error {
 	run, err := p.store.Run(runID)
 	if err != nil || run.Phase != PhaseStood || run.StandCard != "" {
@@ -473,7 +433,7 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 	}
 	to, bad := p.goAddressees(rc.version, rc.owner)
 	if bad != nil || len(to) == 0 {
-		return p.dm(run.StartedBy, p.withRun(run, fmt.Sprintf("Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.", run.ID, run.Playbook)))
+		return p.tellPerson(run, run.StartedBy, fmt.Sprintf("Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.", run.ID, run.Playbook))
 	}
 	team := ""
 	if ch, appErr := p.API.GetChannel(run.Channel); appErr == nil && ch != nil {

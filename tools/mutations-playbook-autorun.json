@@ -223,8 +223,8 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "                if state.now() - last >= period:",
-  "new": "                if True:",
+  "old": "                notify_draft = state.now() - last >= period",
+  "new": "                notify_draft = True",
   "why": "drafts: one summary line per period becomes one per draft"
  },
  {
@@ -454,5 +454,23 @@
   "old": "    out += id_problems(spliced)\n",
   "new": "",
   "why": "a concept with old ids or a bare step name is accepted for autorun"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "if notify_draft and plan_handover.autorun_draft_notice(cfg, name, out[\"concept\"], who[0], ev[\"reason\"], std, period):",
+  "new": "if notify_draft and (plan_handover.autorun_draft_notice(cfg, name, out[\"concept\"], who[0], ev[\"reason\"], std, period) or True):",
+  "why": "the period's draft notice is recorded as sent when nothing was sent"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    if not root and plan.chat_bridge(cfg):\n        _text, p, sha, _st = plan.load(name)",
+  "new": "    if False:\n        _text, p, sha, _st = plan.load(name)",
+  "why": "a draft that has no thread gets no notice"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "        return \"aimost\" if root else \"\"\n    return to_person(cfg, text, {\"sid\": (std or {}).get(\"sid\")}, root, label=\"%s|draft\" % concept)",
+  "new": "        return \"aimost\"\n    return to_person(cfg, text, {\"sid\": (std or {}).get(\"sid\")}, root, label=\"%s|draft\" % concept)",
+  "why": "a thread that could not be opened counts as a notice sent"
  }
 ]

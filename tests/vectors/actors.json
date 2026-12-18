@@ -52,7 +52,7 @@
   "shown": "tool-x (no bot)"
  },
  {
-  "name": "a person is written as is",
+  "name": "a person is mentioned by her account",
   "owner": "alice",
   "roles": [],
   "bots": [],
@@ -61,7 +61,8 @@
   ],
   "who": "carol",
   "sep": ", ",
-  "shown": "carol"
+  "shown": "@carol",
+  "shown_aipb": "carol"
  },
  {
   "name": "the bare role wins over the owner's login when both bots exist",

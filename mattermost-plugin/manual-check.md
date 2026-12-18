@@ -83,15 +83,15 @@ The layout of the card request (a post with `<prefix>_card_request` in the bot's
    Expect: exit 0 and "waiting for go; the first actor is told at go"; a thread in the run channel, and in it a card of the edge drawn for the plugin's bot (its first line `… 🗂 for @ai-playbooks`, then `🛡 **Confirm: start run <id> of <name>, version <n>**`), addressed to the approvers.
    A value outside the bounds, a bot of another role, and a person who is not an approver: each refused with its reason, no run, no card.
 4. A bot's press (a second account that is a bot, through the API), a press of a person who is not an approver, and a press of an approver who is not on `Confirmers`: expect the run still `requested`, "That press was not taken: …" under the card, and a fresh card.
-   After the third fresh card: a direct message to the requester instead of a fourth.
+   After the third fresh card: a post in the thread that mentions the requester instead of a fourth card.
 5. Edit the card's post as an admin (or any account) and press: expect the press refused (the edge refuses an edited card; the plugin refuses a record whose hash is not the text it was pressed on).
 6. Two approvers press ✅ within a second: expect one run started (the first press is the go; the second a no-op), one "started on the go of @…" post that mentions the first actor, and the page of the run reading `running`.
-7. Press ❌ first: expect `declined`, the thread told, the requester told by direct message; a ✅ after it starts nothing.
+7. Press ❌ first: expect `declined`, one post in the thread that says who declined and mentions the requester; a ✅ after it starts nothing.
 8. Ask for a second run of a plan with `Lock: prod` while the first runs: expect `queued` (the page says "position 1 of 1 for prod") whether its plan says `Go: none` or its card was pressed; finish the first run (every step done): expect the second to start by itself and mention its first actor.
 9. Share a new version of the concept (any edit) while a run waits for its go and press ✅ on the old card: expect "is stale", the old card closed, no run started; a fresh card only after the standing agreement is given again.
 10. Open the page of a playbook: expect one new button, Start (and a values box when the concept has an `autorun:` block); press it as an approver: expect "waiting for go" and a link to the run; as a person who is not an approver: the plugin's refusal shown.
     The page has no button that decides.
-11. Note which of the plugin's own posts ai-most counts toward its loop limit (the card request is deleted after the answer): the number belongs to design.md, Decision 23 (task 3.4).
+11. The plugin keeps no count of its own posts: nothing it says is held back (D41 of `docs/decisions.md`). Whether the pause of ai-most (six posts of agents in a row) is ever reached by it is checked in Slice 3, item 8.
 
 ## Slice 3 — the clocks (only a live server shows these)
 
@@ -101,7 +101,7 @@ Set the settings `RemindEvery` to `2m`, `GoWithin` to `20m`, `ReadyWait` to `1m`
 
 The cards' life: set `GoWithin` to `10m`, ask for a run and expect the go card to say it ends in about ten minutes and the run to lapse then; add `Go within: 1h` to the plan and expect an hour; set `CardTTLHours` to `1`, merge a change to a playbook in git and expect its agreement card to end in an hour, `169` or `0` two hours; put the settings back.
 1. Ask for a run of a plan with `Go: approvers` and press nothing.
-   Expect: a reminder to the approvers in the thread after two minutes, another after four more, a third after eight more (at 2, 6 and 14 minutes), no fourth; after twenty minutes the run is `lapsed`, the card is closed and the requester has a direct message.
+   Expect: a reminder to the approvers in the thread after two minutes, another after four more, a third after eight more (at 2, 6 and 14 minutes), no fourth; after twenty minutes the run is `lapsed`, the card is closed and a post in the thread mentions the requester.
    Press ✅ on a second run's card after one reminder: expect no further reminder and no lapse.
 2. Disable the plugin for five minutes while a go card waits, enable it: expect one reminder in the first ticks, not one for each missed period.
 3. Open the plugin's page at the front: expect no banner.
@@ -111,11 +111,8 @@ The cards' life: set `GoWithin` to `10m`, ask for a run and expect the go card t
 5. Let a ready step wait: expect the actor mentioned again after a minute, two minutes, four, and after eight more the run `stood` with a card; any `start` by the actor returns it to `running` and the card is closed.
    Give a started step `within:  1m` and let it run on: expect the curator told once, the holder mentioned three times, then `stood`.
 6. Set `QuietFrom`, `QuietTo` and `QuietZone` around the present time: a reminder to the approvers falls inside the quiet hours and waits for their end, the actor of a ready step is still mentioned, and a request that comes inside them has its go card ordered at their end (`Night: go` in the plan: at once).
-7. Let four posts of agents end a run's thread (a few reminders and mentions with no reply of a person) and wait for the next one: expect a direct message to the requester and nothing in the thread; a person's reply or a press on a card makes the thread take posts again.
-8. The question of task 3.4 — **does a card of ai-most's edge count toward the six posts of agents after which ai-most pauses a thread?** How to try it: open a fresh thread with a person's post, then make a card of the edge in it (the go card of a run asked for from the page) and then have the plugin's bot post mentions of a role's bot into the thread one after another (shorten `ReadyWait`, or press Ping on the waits list) while counting.
-   If the thread pauses after the card and five more posts, the card counts (six); if it pauses after six posts with the card there, it does not.
-   Do the same with the press of a person after the card: does ai-most count that record as a person's post, so that its count begins again (the plugin assumes it does, `design.md` Decision 23)?
-   Write both answers into Decision 23 and tick task 3.4; if a card counts, the card of a decision is to be sent with its link by direct message as well (Decision 23, last paragraph before the quiet hours).
+7. Let many posts of agents end a run's thread (a few reminders and mentions with no reply of a person) and wait for the next one: expect it as a new post in the thread that mentions the actor (or, for a person, her account), and no direct message to anyone.
+8. **Does ai-most pause a thread of reminders?** Read from its code, not tried: its count of "six posts of agents in a row" is of the owner's own role bots, so the plugin's bot should not extend it, and the edge's loop arbiter needs bot-to-bot addressing that a reminder to a silent actor does not make. Try it: set `ReadyWait` to `1m`, ask for a run whose first actor never answers, and let it run until the run stands (seven mentions, about an hour) with no person posting; expect every reminder to be posted and the thread not paused. Write what you see into D41 of `docs/decisions.md`.
 9. Run the example `docs/examples/backend-rollout` with the roles it names (`rollout-bot`, `rollout-curator`) and the approvers of your server on a day at a time a few minutes ahead; write down what differs from `clock_example_test.go`.
 
 ## Slice 5 — playbooks from git (only a live server and a live repository show these)

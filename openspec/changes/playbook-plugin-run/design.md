@@ -78,8 +78,8 @@ Numbers continue those of `playbook-mattermost`.
     A press counts under the checks of stage 2: the card is the edge's and unedited, the presser is on `Approvers:` and on `Confirmers`, and is not a bot, the record is new, and the block equals the line the plugin builds from its own row.
     **The first valid `yes` wins**; the owner and the co-owner are equals, so either one starts the run, and a `no` of an approver that came first declines it.
     When a press arrives, the run's version and digest are those pinned at the request: if the agreement changed meanwhile the plugin does not start it and closes the card as stale; it re-pins the run and orders a fresh card for the new version only if that version has a current agreement, else the run waits as above.
-    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders a fresh card, at most **three** times per run (the budget of Decision 23 counts them).
-    A further refusal is told to the requester by direct message, so that cards cannot take the thread to ai-most's limit (task 3.4 decides whether the thread budget must also count cards).
+    A press the plugin refuses for any other reason (an account the edge let through that is no longer valid, a record it cannot verify) is answered on the card, and the plugin orders a fresh card, at most **three** times per run.
+    A further refusal is told to the requester in a new post of the thread that mentions her (D41 of `docs/decisions.md`).
     **The transition `queued` to `running` re-checks the agreement:** when the version the run was pinned to has no current agreement, the run goes back to `requested`, the lock passes to the next queued run, and the approvers are told.
     A press given on a version that no longer stands is not carried over, and a fresh card is ordered when the agreement is current again.
     **A pressed go and a decline cancel the clocks `go-remind` and `go-lapse` of the run.** The card is the event; the page, the button and the route carry no start by themselves when the plan says `Go: approvers`.
@@ -111,16 +111,10 @@ Numbers continue those of `playbook-mattermost`.
     Only the server's time is used.
     A server with several nodes runs the tick on one node at a time through the plugin framework's cluster helper (`cluster.Schedule` of `pluginapi`: checked in slice 3 against the pinned `server/public` v0.6.1 — it exists, takes the plugin API, runs the callback on one node per interval and keeps its time in the plugin's key-value store; the row is also taken with `FOR UPDATE SKIP LOCKED`, so a second node that ticks anyway fires nothing twice).
 23. **Whom the plugin pings, and how often (the loop limit).** Known (Decision 6, ai-most's answer of 08.12 read from its code): a post of another bot reaches a role only if it mentions that role's bot; and after six posts of agents in a row in a thread with no person, ai-most pauses the thread.
-    **The plugin keeps its own budget below that.** It counts the posts at the end of the run's thread since the last post of a person (a Mattermost account that is not a bot), and when four are already there it posts nothing more into the thread.
-    What it must say then goes to a person: a direct message to the person who asked for the run, or a card to the approvers.
-    **The budget limits the plugin's mentions and reminders in the thread; a card ordered for a person and a direct message are outside it**, because each asks a person, whose reply or press resets the count, and without this carve-out the decision card of Decisions 25 and 26 could never be ordered.
-    The edge's cards are posts of a bot account.
-    Whether ai-most counts them toward the six is **not known** (not read here), so they are counted as agents' posts when the plugin counts the end of the thread, and task 3.4 tries it against a live ai-most.
-    Slice 3 counts as the plugin's `agentTail`: the posts of the thread from its end back to the first post of a person, where a person is an account that is not a bot (not the plugin's own bot, not the edge account, not a role's bot) and the record of a press (a post of the edge with the press props) counts as the person's own act, because it resets ai-most's count in the same way as her reply would — that last point is a reading, not a fact, and 3.4 is where it is checked.
-    What the thread may not take goes to the person who asked for the run by direct message, whatever the notice (a reminder, the stand of the run, a nudge); the card of a decision is ordered all the same.
-    If ai-most does count a card, the card of a decision is sent with its link in a direct message as well.
-    An agent actor is woken by a mention in the thread (at most the three of `ready-wait`); a person is reminded by direct message or by the card, at most three times with doubling gaps, and by nothing once the run is final.
-    **Quiet hours** are settings `QuietFrom`, `QuietTo` and `QuietZone` (default none): reminders **to people** that fall inside are held until the end; waking an agent and a window's start are never held; a notice that the plan stood while a window of the run is open is not held either.
+    **Superseded by D41 of `docs/decisions.md` (17.12): the plugin keeps no budget of posts.** Its own posts and the edge's cards counted as "posts of agents" and held the actor's mention back, so the actor was never woken and a person was written to in a direct message.
+    What addresses an actor is always a new post with a real mention (an edit reaches nobody); a person is mentioned in the thread, never written to in a direct message; a card ordered for a person was and is outside any count.
+    An agent actor is woken by a mention in the thread (the ready-now post and at most six reminders of `ready-wait`, seven mentions in all; every gap, the first too, doubles from `ReadyWait` and stops at half an hour); a person is reminded by a mention in the thread or by the card, with the same gaps, and by nothing once the run is final.
+    **Quiet hours** are settings `QuietFrom`, `QuietTo` and `QuietZone` (default none): the reminders of a chain **to people** and a stand that a clock brings about fall inside are held until the end; waking an agent, a window's start, a lapse, a refusal and a decline are never held; a stand while a window of the run is open is not held either.
     The go card of a request that arrives inside quiet hours is ordered at their end (the reminders and the card are held together), so a night request waits for the morning (decided 12.12, the owner: nobody is woken at night by default).
     A plan may allow a night go with the header `Night: go`: it is a line of the plan text, so part of the agreed text and of the digest, `check` accepts only that value, and a request inside quiet hours then has its go card ordered at once.
 24. **Window, and what is not a window.** A step may carry `not-before: <time or ${VALUE}>` (a local time with its zone, or a value of the case); the step is not ready before it, and `within:` counts from the later of the start and `not-before`.
@@ -131,7 +125,7 @@ Numbers continue those of `playbook-mattermost`.
     A local run ignores `Go:`, `Lock:`, `Night:` and `take:`, because they need the plugin.
     A change of the time is a change of the run's values only before the first step starts, and only through a new request, so a window never moves under a running plan.
 25. **The plan stood.** A run is `stood` when a ready step has no performer that can take it: the `ready-wait` chain ended and nobody started the step, or the `holder-wait` chain of a started step ended after `overdue` (Decision 26 decides what then), or the window of a step passed (Decision 24, which has its own card).
-    `stood` is a mark, not an end: the curator is told, then the people who must decide (a card to the approvers, outside the budget of Decision 23); any later mark returns the run to `running` and writes the time it stood.
+    `stood` is a mark, not an end: the curator is told, then the people who must decide (a card to the approvers); any later mark returns the run to `running` and writes the time it stood.
     A run that stands keeps its lock, and the clocks that nag (the waiting of a ready step, of a holder) wait until it runs again.
     Until Decision 26 is built (slice 6) the card of a run that stands for a step nobody takes has the two answers ✅ "wait once more" (the chain begins again) and ❌ "stop the run"; "hand to <performer>" comes with the take-over.
     The list shows `stood` runs first.
@@ -197,7 +191,7 @@ Numbers continue those of `playbook-mattermost`.
     The page of a run adds to what exists a **timeline** that merges the marks with the plugin's own events (requested, go ordered, go pressed by whom, window open, reminder sent, pinged by whom, overdue, stood, adopted, late report accepted or refused).
     **Start** and **Ping** are the only new buttons.
     Neither decides: Start posts a request that a rule above may refuse or park behind a go card, and Ping posts one mention in the thread; a press that decides (go, agree, a person's step, decide) stays a card of the edge (Decision 7).
-    A ping is limited to one per run, step and account per ten minutes and ten per account per hour, counts against the budget of Decision 23, and is written to the timeline.
+    A ping is limited to one per run, step and account per ten minutes and ten per account per hour, is a new post with a real mention (D41), and is written to the timeline.
     Built in slice 4, with these readings:
     - **What waits for whom.** `GET runs?waits=me` takes no other value of `waits`; it lists the runs of the plugin that are `requested` (the go card is addressed to the viewer: the approvers the server's confirmers allow), `stood` (the stand card is addressed to the viewer) or running with a step in hand that names the viewer's own account, the longest wait first.
       Her own account only: the owner of a bot is not listed for the bot's step (she may mark it, but the agent does the work).
@@ -208,7 +202,7 @@ Numbers continue those of `playbook-mattermost`.
     - **Ping.** A ping is for the step in hand of a run that is `running` or `stood`; a step that does not wait yet is refused with 409 naming the step that does, and so is a run that waits for its go.
       "An actor of the run" is an account named by any step of its plan (the account itself, not the owner of a bot); "the curator" is the account the `Curator:` header names.
       The limit of ten minutes is checked on the run's own journal under its lock, the limit of an hour on the lines `pinged` of all runs the account sent in the hour (a soft limit: two pings at the very same moment may pass the eleventh).
-      A ping the limits refuse writes nothing; one the budget sends to the requester by direct message is still written.
+      A ping the limits refuse writes nothing; a ping is always a new post of the thread.
       A ping is written to the timeline after its message is sent: a send that failed is answered 502, writes nothing and uses up no limit, so the retry is taken at once.
       The hourly limit is counted outside the run's transaction, so N parallel pings by one account to N different runs can pass it; the ten-minute limit is checked again inside the transaction, so two pings of one step at the same moment write one line and the second is told 429 though its message went.
       A step with no actor is pinged without a mention: the text starts with the account that asks.
@@ -325,6 +319,6 @@ This is the maintainer's; the design does not assume an answer.
 
 ## Risks
 
-- The loop budget is a rule of ai-most's that the plugin can only approximate from the thread; a change there changes the number four.
+- ai-most pauses a thread after six posts of agents in a row with no person (read from its code, not tried live: its count is of the owner's own role bots, so the plugin's bot does not extend it); the plugin keeps no count of its own and a reminder chain is bounded at seven mentions, so a change there is seen in `mattermost-plugin/manual-check.md`, not guarded in code.
 - The clocks make the server the single place that wakes agents: a stuck tick stops every reminder, so the page shows the time of the last tick and the list says "clocks stalled" when it is old.
 - Reading git with one token gives the plugin the right to read the whole repository; the token is a read token for that repository only, and the plugin ignores every path outside `SourceRoot`.

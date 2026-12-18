@@ -62,13 +62,13 @@ type ClockFiring struct {
 	Notice *Notice
 }
 
-// Notice is what a firing says, kept with the row until it is delivered. Way is `say` (into the run's thread, within the budget of Decision 23,
-// to a direct message of the requester when the thread is at the limit), `dm` (direct messages to To), `stood` (what the run's stand says, then
-// the card for the people who decide: outside the budget), `gocard` (order the go card now), `lapsed` (say it, tell the requester, close the card).
+// Notice is what a firing says, kept with the row until it is delivered. Way is `say` (a new post in the run's thread, whatever it holds: D41 of
+// docs/decisions.md), `tell` (one new post in the thread that mentions all of To; `dm` is the name older rows kept), `stood` (what the run's
+// stand says, then the card for the people who decide), `gocard` (order the go card now), `lapsed` (say it once, naming the requester, and close the card).
 type Notice struct {
 	Way   string   `json:"way"`
 	Msg   string   `json:"msg,omitempty"`
-	To    []string `json:"to,omitempty"` // account ids, for a direct message
+	To    []string `json:"to,omitempty"` // account ids of the people to tell (a mention in the run's thread)
 	Step  string   `json:"step,omitempty"`
 	Cause string   `json:"cause,omitempty"`
 	Card  string   `json:"card,omitempty"` // the card to close

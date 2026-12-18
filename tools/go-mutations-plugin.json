@@ -2137,9 +2137,9 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\tif fresh { // past the limit nothing more goes into the thread",
-  "new": "\tif true { // past the limit nothing more goes into the thread",
-  "why": "a refusal past the limit is posted into the thread"
+  "old": "\tif fresh { // a fresh card is ordered; past the limit of them the person who asked is told instead, below",
+  "new": "\tif true { // a fresh card is ordered; past the limit of them the person who asked is told instead, below",
+  "why": "a refusal past the limit orders one more card instead of telling the person who asked"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
@@ -2329,14 +2329,14 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "if row.N > maxChain {\n\t\tif end := e.holdStand(",
-  "new": "if row.N > maxChain+1 {\n\t\tif end := e.holdStand(",
-  "why": "the waiting of a ready step ends one gap too late"
+  "old": "if row.N > maxNudges {\n\t\tif end := e.holdStand(",
+  "new": "if row.N > maxNudges+1 {\n\t\tif end := e.holdStand(",
+  "why": "the waiting of a ready step ends one reminder too late"
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "gap := int64(e.set.ReadyWait/time.Second) << row.N",
-  "new": "gap := int64(e.set.ReadyWait/time.Second)",
+  "old": "gap := int64(nudgeGap(e.set.ReadyWait, row.N+1) / time.Second)",
+  "new": "gap := int64(e.set.ReadyWait / time.Second)",
   "why": "the gap of the waiting of a step does not double"
  },
  {
@@ -2347,7 +2347,7 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "r.ensure(Clock{Kind: ClockHolderWait, Step: row.Step, Performer: row.Performer, N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})",
+  "old": "r.ensure(Clock{Kind: ClockHolderWait, Step: row.Step, Performer: row.Performer, N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})",
   "new": "_ = row",
   "why": "an overdue step has no waiting for its holder"
  },
@@ -2365,37 +2365,7 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "maxAgentPosts  = 4 ",
-  "new": "maxAgentPosts  = 5 ",
-  "why": "the budget lets five posts of agents end a thread"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "if p.agentTail(run) >= maxAgentPosts {",
-  "new": "if p.agentTail(run) > maxAgentPosts {",
-  "why": "the budget is reached one post late"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "if post.UserId == edge && edge != \"\" && mapProp(post, prefix+\"_press\") != nil {\n\t\t\treturn true",
-  "new": "if mapProp(post, prefix+\"_press\") != nil {\n\t\t\treturn false",
-  "why": "a press of a person does not start the count of agents' posts again"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "if uid == bot || uid == edge {\n\t\t\treturn false",
-  "new": "if (uid == bot || uid == edge) && false {\n\t\t\treturn false",
-  "why": "the plugin's own bot and the edge are counted as people"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "return posts[i].CreateAt > posts[j].CreateAt ||",
-  "new": "return posts[i].CreateAt < posts[j].CreateAt ||",
-  "why": "the thread is read from its start"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "if retry && key != 0 && p.alreadyPosted(run, key) {",
+  "old": "if retry && key != 0 && p.alreadyPosted(run, key, \"\") {",
   "new": "if false {",
   "why": "a post that was made is made again at the retry"
  },
@@ -2655,14 +2625,8 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "post.UserId == edge && edge != \"\" && mapProp",
-  "new": "mapProp",
-  "why": "a post of any account with the props of a press counts as a person's act"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "&& post.UserId == bot {",
-  "new": "&& (post.UserId == bot || true) {",
+  "old": "&& post.UserId == bot && sent == to {",
+  "new": "&& (post.UserId == bot || true) && sent == to {",
   "why": "a post of another account with the row's prop stands for the plugin's post"
  },
  {
@@ -2673,15 +2637,9 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "if isIn(id, n.Sent...) {",
-  "new": "if false {",
-  "why": "a retry tells a recipient again"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\t\tif told { // the requester has it already, from the budget's fall-back\n\t\t\tn.Sent = append(n.Sent, run.StartedBy)\n\t\t}",
-  "new": "\t\t_ = told",
-  "why": "the requester is told twice of a lapse when the thread is at the limit"
+  "old": "if !isIn(id, n.Sent...) {",
+  "new": "if true {",
+  "why": "a recipient an older row marked as told is told again"
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
@@ -2829,21 +2787,9 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "p.dm(id, p.withRun(run, n.Msg))",
-  "new": "p.dm(id, n.Msg)",
-  "why": "a direct message of a clock has no link"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "p.withRun(run, fmt.Sprintf(\"%s\\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)\", msg, run.ID, maxAgentPosts))",
-  "new": "fmt.Sprintf(\"%s\\n(The thread of run %s ends in %d posts of agents, so the plugin says nothing more there.)\", msg, run.ID, maxAgentPosts)",
-  "why": "the message that takes the place of a post over the budget has no link"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "p.dm(run.StartedBy, p.withRun(run, fmt.Sprintf(\"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.\", run.ID, run.Playbook)))",
-  "new": "p.dm(run.StartedBy, fmt.Sprintf(\"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.\", run.ID, run.Playbook))",
-  "why": "the direct message of a stand nobody can press has no link"
+  "old": "Message: p.withRun(run, msg)}",
+  "new": "Message: msg}",
+  "why": "a post of the bot about a run has no link"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
@@ -2862,12 +2808,6 @@
   "old": "\tmsg = p.withRun(run, msg, extra...)\n",
   "new": "",
   "why": "a post of the bot into a run's thread has no link"
- },
- {
-  "file": "mattermost-plugin/server/gocard.go",
-  "old": "func (p *Plugin) tell(run Run, userID, msg string) {\n\tmsg = p.withRun(run, msg)\n",
-  "new": "func (p *Plugin) tell(run Run, userID, msg string) {\n",
-  "why": "a direct message of the bot about a run has no link"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
@@ -3944,9 +3884,9 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\tif account != nil && !at {\n\t\treturn name\n\t}\n\treturn harmless(name) + noBotNote",
-  "new": "\tif account != nil && !at {\n\t\treturn \"@\" + name\n\t}\n\treturn harmless(name) + noBotNote",
-  "why": "a person is shown as a mention"
+  "old": "\tif account != nil && !at {\n\t\treturn \"@\" + name\n\t}\n\treturn harmless(name) + noBotNote",
+  "new": "\tif account != nil && !at {\n\t\treturn name\n\t}\n\treturn harmless(name) + noBotNote",
+  "why": "a person who is the actor is not mentioned by her account"
  },
  {
   "file": "mattermost-plugin/server/actors.go",
@@ -3997,6 +3937,66 @@
   "why": "the announcement of a started run names the actors as written"
  },
  {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\tif id = p.reader(id); id == \"\" {",
+  "new": "\t\tif id == \"\" {",
+  "why": "a role's bot is mentioned as the person instead of its owner"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tcase \"tell\", \"dm\":",
+  "new": "\tcase \"tell\":",
+  "why": "a row that kept the old name of a notice is not delivered"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "return p.postOnce(run, p.mention(n.To)+n.Msg, key, retry)",
+  "new": "return p.postOnce(run, n.Msg, key, retry)",
+  "why": "the lapse does not name the requester"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tmaxNudgeGap = 30 * time.Minute",
+  "new": "\tmaxNudgeGap = 120 * time.Minute",
+  "why": "the gap of a reminder keeps doubling past half an hour"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tmaxNudges   = 6",
+  "new": "\tmaxNudges   = 3",
+  "why": "the chain of reminders ends after three"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "nudgeGap(e.set.ReadyWait, row.N+1)",
+  "new": "nudgeGap(e.set.ReadyWait, row.N)",
+  "why": "the gap of a reminder is one step short"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\treturn p.post(run, p.mention([]string{id})+msg, 0)",
+  "new": "\tch, _ := p.API.GetDirectChannel(run.Channel, id)\n\t_, _ = p.API.CreatePost(&model.Post{ChannelId: ch.Id, Message: msg})\n\treturn nil",
+  "why": "a person is written to in a direct message"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\treturn p.post(run, p.mention([]string{id})+msg, 0)",
+  "new": "\treturn p.post(run, msg, 0)",
+  "why": "a person's notice mentions nobody"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\treturn p.post(run, msg, key)\n}\n\n// alreadyPosted says",
+  "new": "\tif len(msg) > 0 {\n\t\treturn nil\n\t}\n\treturn p.post(run, msg, key)\n}\n\n// alreadyPosted says",
+  "why": "a notice to an actor is not posted"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "e.actors(f.Holder[row.Step].By, \" \"), run.ID, row.Step)",
+  "new": "\"@\"+f.Holder[row.Step].By, run.ID, row.Step)",
+  "why": "a holder is mentioned by the name of its session, not the login of its bot"
+ },
+ {
   "file": "mattermost-plugin/server/actors.go",
   "old": "case appErr == nil && u != nil && u.Username == name && u.DeleteAt == 0:",
   "new": "case appErr == nil && u != nil && strings.EqualFold(u.Username, name) && u.DeleteAt == 0:",
@@ -4034,14 +4034,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "\t\tbook.shown(asString(s[\"who\"]), \" \") // every name",
-  "new": "\t\t_ = asString(s[\"who\"]) // every name",
-  "why": "the names of a notice are resolved inside the run's lock"
- },
- {
-  "file": "mattermost-plugin/server/clockrules.go",
-  "old": "Msg: fmt.Sprintf(\"Run %s still waits for %s to start step %s «%s».\", run.ID, m, row.Step, asString(s[\"what\"]))}",
-  "new": "Msg: fmt.Sprintf(\"%s — run %s still waits for %s to start step %s «%s».\", m, run.ID, m, row.Step, asString(s[\"what\"]))}",
+  "old": "Msg: fmt.Sprintf(\"Run %s still waits for %s to start step %s.\", run.ID, m, row.Step)}",
+  "new": "Msg: fmt.Sprintf(\"%s — run %s still waits for %s to start step %s.\", m, run.ID, m, row.Step)}",
   "why": "the actors are named twice in a notice"
  },
  {
@@ -4623,7 +4617,7 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\t\tif account != nil && !at {\n\t\t\treturn name\n\t\t}\n\t\treturn harmless(name)",
+  "old": "\t\tif account != nil && !at {\n\t\t\treturn \"@\" + name\n\t\t}\n\t\treturn harmless(name)",
   "new": "\t\treturn harmless(name)",
   "why": "a person of the name is shown as a stranger when the list is not there"
  },
@@ -4862,5 +4856,119 @@
   "old": "\"archived is 0 (not archived), 1 (archived), all or left out\"",
   "new": "\"archived is 1 or all\"",
   "why": "the refusal of the archived filter does not name 0"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(total))",
+  "new": "_ = total",
+  "why": "a page has no X-Total-Count"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "case !pg.general(): // count and slice on the run rows",
+  "new": "case false: // count and slice on the run rows",
+  "why": "a page of runs with no filter reads every run with its events"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tname, _ = strings.CutPrefix(name, \"@\")",
+  "new": "\t_, _ = strings.CutPrefix(name, \"@\")",
+  "why": "@login of a bot is not its login (aipb reads it so)"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "d.PrevRun, d.NextRun = prev, next",
+  "new": "d.PrevRun, d.NextRun = prev, next\n\t\td.NextRun = run.ID",
+  "why": "the newer run is the run itself"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "d.PrevRun, d.NextRun = prev, next",
+  "new": "d.PrevRun, d.NextRun = prev, next\n\t\td.PrevRun = \"\"",
+  "why": "a run has no older neighbour"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tn.Msg = msg\n\tswitch n.Way {",
+  "new": "\t_ = msg\n\tswitch n.Way {",
+  "why": "the names of a notice are left as marks and never turned into logins"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if failed && key != 0 {",
+  "new": "if failed && false {",
+  "why": "a reminder whose lookup of bots failed is said with no mention instead of at the next tick"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if failed && key != 0 {",
+  "new": "if failed {",
+  "why": "a notice of the plugin's own, that cannot be tried again, is lost when the lookup of bots fails"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "return out, book.failed",
+  "new": "return out, false",
+  "why": "a failed list of bots is not told to the delivery"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "n = strings.NewReplacer(nameOpen, \"\", nameClose, \"\").Replace(asciiTrim(n))",
+  "new": "n = asciiTrim(n)",
+  "why": "a name that holds a mark ends the mark of the name early"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\tif account != nil && !at {\n\t\t\treturn \"@\" + name\n\t\t}\n\t\treturn harmless(name)",
+  "new": "\t\tif account != nil {\n\t\t\treturn name\n\t\t}\n\t\treturn harmless(name)",
+  "why": "a person is not mentioned when the list of bots is not there"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "msg = r.e.actors(c, \" \") + \" \" + msg",
+  "new": "msg = \"@\" + c + \" \" + msg",
+  "why": "the curator of a stand is mentioned by the name as written, not by the login of her bot"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "Performer: asString(s[\"who\"]), N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})",
+  "new": "Performer: asString(s[\"who\"]), N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})",
+  "why": "the first reminder of a ready step waits for ReadyWait, however long"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "Kind: ClockHolderWait, Step: num, Performer: key, N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})",
+  "new": "Kind: ClockHolderWait, Step: num, Performer: key, N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})",
+  "why": "the first reminder to a holder found overdue waits for ReadyWait, however long"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tif retry && key != 0 && p.alreadyPosted(run, key, to) {",
+  "new": "\tif false {",
+  "why": "a post of a row that was made and not confirmed is made again for the same people"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\treturn p.postTo(run, p.mention(pending)+n.Msg, key, to)",
+  "new": "\treturn p.postTo(run, n.Msg, key, to)",
+  "why": "a person told by a reminder is not mentioned"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\tif to != \"\" {\n\t\t\tpost.AddProp(clockToProp, to)\n\t\t}",
+  "new": "",
+  "why": "a post that tells people does not keep whom it told"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "was declined by @%s.\", got.ID, got.Playbook, how.by))",
+  "new": "was declined.\", got.ID, got.Playbook))",
+  "why": "the post of a decline does not say who declined"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t}\n\treturn min(readyWait, maxNudgeGap)\n}",
+  "new": "\t}\n\treturn readyWait\n}",
+  "why": "a gap that doubled past half an hour is not cut"
  }
 ]

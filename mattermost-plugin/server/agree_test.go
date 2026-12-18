@@ -36,6 +36,11 @@ func newAgreeEnv(t *testing.T) *agreeEnv {
 	srv.users = map[string]string{"edge": "edge-bot", "alice": "alice", "carol": "carol", "bot-alice": "alice-builder", "bot-alice2": "alice-ops", "bot-bob": "bob-builder", "mallory": "mallory"}
 	srv.settings["EdgeAccount"] = "edge-bot"
 	a := &agreeEnv{env: e, srv: srv, name: "retire", bodies: map[string]string{}, inCard: pressInCard}
+	t.Cleanup(func() { // every test that builds on the agreement env: the plugin never opens a direct channel to a person
+		if len(srv.personDMs) > 0 {
+			t.Errorf("the plugin opened a direct channel to a person: %v", srv.personDMs)
+		}
+	})
 	a.share(approverPlan)
 	return a
 }
