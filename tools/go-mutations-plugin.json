@@ -5114,5 +5114,53 @@
   "old": "hasBlock := hasBlock(concept)",
   "new": "hasBlock := strings.Contains(concept, \"```playbook\")",
   "why": "an old plan block is not read for its when: lines"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\tif ev == \"fail\" {\n\t\t\treturn \"failed\"\n\t\t}\n\t\treturn \"stopped\"",
+  "new": "\t\treturn \"stopped\"",
+  "why": "a failed step is told as stopped in the strip"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tif current {\n\t\treturn \"waiting\"\n\t}\n\treturn \"pending\"",
+  "new": "\treturn \"pending\"",
+  "why": "the step in hand is not waiting in the strip"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "case \"run\", \"rollback\":\n\t\treturn \"running\"",
+  "new": "case \"run\":\n\t\treturn \"running\"",
+  "why": "a step that rolls back is not running in the strip"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "st := stripState(f.Marks[n], d.Current == n, f.Marked[n].Ev)",
+  "new": "st := stripState(f.Marks[n], false, f.Marked[n].Ev)",
+  "why": "no step is waiting in the strip"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\t\t\tq.status = st\n",
+  "new": "\t\t\t\tq.status = pg.status\n",
+  "why": "the counts of the tabs follow the status of the page, not their own"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tpg.counts = true\n",
+  "new": "\t\tpg.counts = false\n",
+  "why": "the counts are never given"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if r.Phase == PhaseCancelled && st == \"running\" {",
+  "new": "if false {",
+  "why": "a cancelled run's strip shows a step running"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "if r.Phase != PhaseCancelled && isIn(f.Marks[StepNum(s)], \"run\", \"rollback\") {",
+  "new": "if isIn(f.Marks[StepNum(s)], \"run\", \"rollback\") {",
+  "why": "a cancelled run has a step in hand"
  }
 ]

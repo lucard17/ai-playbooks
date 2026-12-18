@@ -368,6 +368,15 @@ The card vector `tests/vectors/card-text.json` was made again by `tools/gen-card
 Not decided here: the `work-plans` default of `playbook.concept_dirs` (a config value), the key `plan` of a shared file and the JSON field `plan` of the plugin's API (data, read by the page).
 Tests: `tests/test_terms.py`, `tests/test_plan_concept_names.py`, `mattermost-plugin/server/gitimport_test.go`; the mutation lists `tools/mutations-playbook-terms.json`, `tools/go-mutations-plugin.json`.
 
+## D44. The Runs list is flat and looks like GitLab's pipelines; a run's page is a pipeline with a job log — 2026-12-18
+The list had grouped runs by playbook and folded the finished ones away; the maintainer had not asked for that. Decided (18.12): the list is one flat table, newest first, one row for each run (status with duration and age, title with chips, who started it, a [strip](../docs/glossary.md#strip) of the steps, a cell kept for actions); grouping exists only for `?group=playbook`.
+A run's page follows GitLab's pipeline page: the steps as a [pipeline](../docs/glossary.md#pipeline) of [jobs](../docs/glossary.md#job) (no edge is made up; the playbook gives none), the chosen step as a job log, all events folded.
+Order: the page asks for a pure order of time (`sort=start&order=desc`) unless a sort is chosen, so "newest first" is true; the server's own default for a caller that sends no sort still floats the runs that stand.
+Counts: the answer of the list carries `X-Run-Counts` (all, active, waiting, finished) under the same filters as the table, from the same pass of the kept folds, so a tab's number and the table never disagree; what waits for the viewer is its own short list, asked once.
+The step in view: the one in the address, else the step in hand, else the first that failed, else the last; a run that has not begun shows its first.
+The server gives each run row a `strip` of ids and states, computed from the events on each answer, not read from the kept fold; a cancelled run shows nothing running and has no step in hand.
+Decision 7 stands: no button agrees, starts, stops, cancels or confirms; the cell kept for actions is empty, and a later slice may put a request to cancel there.
+Tests: `mattermost-plugin/webapp-test/main.test.js`, `mattermost-plugin/server/runs_strip_test.go`.
 
 ## D45. A playbook starts with `# Playbook:` and holds its steps in a `playbook` block; the old forms are a silent transition — 2026-12-18
 

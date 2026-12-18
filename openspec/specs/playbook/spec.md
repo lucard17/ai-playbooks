@@ -876,3 +876,43 @@ The link under a post and a card is labelled with the real file name.
 - **WHEN** a playbook was registered with the concept `x/playbook.md` under another name and shared
 - **THEN** that name is still the playbook's name
 Test: `tests/test_plan_concept_names.py` (ConceptNames, Vectors, OrdinaryPlaybookMd, RegisteredNames, TheClashMessage); `mattermost-plugin/server/gitimport_test.go`; `tools/mutations-playbook-terms.json`, `tools/go-mutations-plugin.json`
+
+### Requirement: The Runs list is flat, like GitLab's list of pipelines, and groups by playbook only on request
+The plugin's Runs tab SHALL list the runs as a table, one row for each run, newest first by default (the page asks for a pure order of time unless a sort is chosen): the status (a glyph and a word) with the duration and how long ago the run last moved; the run's title with chips (the step in hand, the version, who has it); who started it; a strip with one segment for each step, shaped and written by its state; and a cell kept for a person's actions, empty for now.
+A run that is over SHALL be drawn quieter, not folded away.
+Grouping by playbook SHALL exist only for `?group=playbook` and never on a playbook's own page.
+The tabs (all, active, waiting, waiting for me, finished) carry their counts, which come with the list in one answer under the same filters as the table, and the filters are tokens in one bar; every choice stays in the address.
+The list answer of a run SHALL carry its strip as ids and states only, and the strip SHALL be computed from the run's events on each answer, so a kept fold never gives a stale one.
+
+#### Scenario: a plain address
+- **WHEN** the Runs tab is opened with no query
+- **THEN** the runs are one table in the order the server sent them, with no heading for a playbook and no fold
+
+#### Scenario: the group switch
+- **WHEN** the address has `group=playbook`
+- **THEN** the same rows are under one heading for each playbook, and a playbook's own page ignores it
+
+#### Scenario: the counts
+- **WHEN** the address filters by playbook or by who started
+- **THEN** every tab's number is the number of runs that tab would list under those filters
+
+#### Scenario: the strip
+- **WHEN** a run has a step done, a step in hand and a step that comes later
+- **THEN** its row has three segments whose labels say "step <id>: done", "running" or "waiting", and "pending"
+Test: `mattermost-plugin/webapp-test/main.test.js` (the list is flat; the strip of a run; a row of the list); `mattermost-plugin/server/runs_strip_test.go` (the strip, a cancelled run, the counts); `tools/js-mutations-plugin.json`, `tools/go-mutations-plugin.json`
+
+### Requirement: A run's page is a pipeline of jobs with the log of one, and decides nothing
+A run's page SHALL show its steps as a left-to-right chain of boxes (the state word, the step id, its text, who and how long), each box a link that puts `?step=<id>` in the address and the chosen one marked by `aria-current`; no edge is made up.
+Below it the page SHALL show the step in view as a log: who, by whom and when, the proof or reason in monospace with its lines kept and a copy, and the journal lines of that step, the newest last.
+With no step in the address the step in view is the step in hand, else the first that failed, else the last (the first, for a run that has not begun).
+All events SHALL be folded below.
+There SHALL be one bar of tabs on every page, and no button that agrees, starts, stops, cancels or confirms.
+
+#### Scenario: the step in view
+- **WHEN** a run has no `step` in its address and a failed step
+- **THEN** the log is of the first failed step
+
+#### Scenario: no second bar
+- **WHEN** any page of the plugin is drawn
+- **THEN** its Playbooks and Runs tabs appear once
+Test: `mattermost-plugin/webapp-test/main.test.js` (a job of the pipeline; the step in view; the log of a step; every page has the tabs once; the run page has the pipeline before the log); `tools/js-mutations-plugin.json`

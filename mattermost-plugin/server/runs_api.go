@@ -235,6 +235,7 @@ type runPaging struct {
 	awaited        string
 	since, until   int64 // the time a run began, in seconds; 0 is open
 	sort, order    string
+	counts         bool // ?counts=1: the answer says how many runs each status holds under the same other filters
 }
 
 // maxRunPage is the most runs one page may hold.
@@ -248,7 +249,7 @@ var (
 
 // general says the list needs the fold of each run (a state, a waiting one, a sort by state or time); a plain page is cut on the run rows alone.
 func (pg runPaging) general() bool {
-	return pg.status != "all" || pg.startedBy != "" || pg.awaited != "" || pg.since > 0 || pg.until > 0 || pg.sort != "" || pg.order != ""
+	return pg.status != "all" || pg.startedBy != "" || pg.awaited != "" || pg.since > 0 || pg.until > 0 || pg.sort != "" || pg.order != "" || pg.counts
 }
 
 // pagingOf reads ?limit, ?offset, ?status (all, active, waiting or finished), ?playbook, ?started_by, ?awaited, ?since, ?until, ?sort and ?order;
@@ -256,7 +257,7 @@ func (pg runPaging) general() bool {
 func pagingOf(r *http.Request) (runPaging, string) {
 	q := r.URL.Query()
 	pg := runPaging{status: "all", filter: q.Get("playbook")}
-	for _, k := range []string{"limit", "offset", "status", "playbook", "started_by", "awaited", "since", "until", "sort", "order"} {
+	for _, k := range []string{"limit", "offset", "status", "playbook", "started_by", "awaited", "since", "until", "sort", "order", "counts"} {
 		if q.Has(k) {
 			pg.on = true
 		}
@@ -265,6 +266,12 @@ func pagingOf(r *http.Request) (runPaging, string) {
 		return pg, ""
 	}
 	pg.limit = maxRunPage
+	if q.Has("counts") {
+		if q.Get("counts") != "1" {
+			return pg, "counts is 1"
+		}
+		pg.counts = true
+	}
 	if q.Has("limit") {
 		n, err := strconv.Atoi(q.Get("limit"))
 		if err != nil || n < 1 || n > maxRunPage {
@@ -420,7 +427,19 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 				return
 			}
 		}
-		rows := selectRuns(runs, folds, pg, by, time.Now().Unix())
+		now := time.Now().Unix()
+		if pg.counts { // one pass of the folds the list already made: each status under the same other filters
+			c := map[string]int{}
+			for _, st := range runStates {
+				q := pg
+				q.status = st
+				c[st] = len(selectRuns(runs, folds, q, by, now))
+			}
+			if b, err := json.Marshal(c); err == nil {
+				w.Header().Set("X-Run-Counts", string(b))
+			}
+		}
+		rows := selectRuns(runs, folds, pg, by, now)
 		w.Header().Set("X-Total-Count", strconv.Itoa(len(rows)))
 		if pg.offset >= len(rows) {
 			rows = rows[:0]
