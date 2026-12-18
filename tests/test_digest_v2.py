@@ -134,9 +134,9 @@ class Machine(PlanWorld):
         self.assertNotEqual(ps.digest("delivery", ps.read("delivery")[0]), want)
 
     def test_a_crlf_plan_md_digests_as_git_reads_it(self):
-        ps.write("crlf", "# Plan: t\r\nGoal: g\r\n")
+        ps.write("crlf", "# Playbook: t\r\nGoal: g\r\n")
         self.assertEqual(ps.digest("crlf", ps.read("crlf")[0]), plan_source.digest_of_entries(
-            [{"key": "plan", "path": "plan.md", "sha256": hashlib.sha256(b"# Plan: t\nGoal: g\n").hexdigest()}]))
+            [{"key": "plan", "path": "plan.md", "sha256": hashlib.sha256(b"# Playbook: t\nGoal: g\n").hexdigest()}]))
 
     def test_a_local_playbook_outside_a_repository_still_works(self):
         c, v = os.path.join(self.tmp, "p", "c.md"), os.path.join(self.tmp, "p", "v.env")

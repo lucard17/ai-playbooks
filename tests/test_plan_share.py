@@ -300,6 +300,16 @@ class Share(PlanWorld):
         self.assertEqual(rc, 1)
         self.assertLess(err.index("not tracked by git go to the server"), err.index("was not shared"))
 
+    def test_the_old_title_line_is_named_as_a_warning_and_the_share_goes_on(self):
+        self.aimost(api=CREATED)
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("the old `# Plan:`", err)
+        self.write(os.path.join(self.dir, "plan.md"), CONCEPT.replace("# Playbook: ", "# Plan: ", 1))
+        rc, _, err = pb("share", "app-to-b")
+        self.assertEqual(rc, 0)
+        self.assertIn("WARNING: the title line is the old `# Plan:`", err)
+
     def test_a_file_not_tracked_yet_is_sent_and_named(self):
         self.aimost(api=CREATED)
         rc, _, err = pb("share", "app-to-b")

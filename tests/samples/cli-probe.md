@@ -1,4 +1,4 @@
-# Plan: probe a command line tool on one host
+# Playbook: probe a command line tool on one host
 Goal: the tool answers on host-a with the expected version; nothing is left behind.
 Curator: builder
 
@@ -9,7 +9,7 @@ Curator: builder
 **Risks.** None beyond the one host.
 **Rollback.** `0300-remove` deletes the copy.
 
-```plan
+```playbook
 step 0100-install
   who:     builder
   say:     Put the tool on host-a and set its executable bit

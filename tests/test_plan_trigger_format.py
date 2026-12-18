@@ -5,7 +5,7 @@ import unittest
 
 from aipb import plan_blocks, plan_format
 
-HEAD = """# Plan: roll the release
+HEAD = """# Playbook: roll the release
 Goal: the release runs on both hosts
 Curator: ops
 %s
@@ -16,7 +16,7 @@ Curator: ops
 **Risks.** r
 **Rollback.** b
 
-```plan
+```playbook
 step 0100-roll
   who:     builder
   say:     Roll the release

@@ -5,8 +5,8 @@
    {
     "key": "concept",
     "path": "work-plans/move/plan.md",
-    "text": "# Plan: t\n",
-    "sha256": "70cc91dd97ce952979d5d2c8f10c0c6f8d5a06faf1eff611275fc20483c2399a"
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
    },
    {
     "key": "values",
@@ -15,7 +15,7 @@
     "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
    }
   ],
-  "digest": "94c07abd4438de07eed8ac3a7e75929214c7457f4b89f692cd3fca7877e26152"
+  "digest": "0ef8fbe7439512a14055805081cdbfa7d085ca8351ee10e4d5242546423aa66c"
  },
  {
   "name": "case-with-everything",
@@ -23,8 +23,8 @@
    {
     "key": "concept",
     "path": "work-plans/move/plan.md",
-    "text": "# Plan: t\n# include: shared/b.md\n# include: shared/a.md\n",
-    "sha256": "58fb5f1f87131b32cbcaa5d49b9d0b9f0184d7a1252d69d656f8243689f313ae"
+    "text": "# Playbook: t\n# include: shared/b.md\n# include: shared/a.md\n",
+    "sha256": "04c03898234507bbb07c7387ff7e0cb1ee878f1e746cbec595738d895d2b3a11"
    },
    {
     "key": "values",
@@ -62,7 +62,7 @@
     "sha256": "556ebc86e4e4485b370f3a442caba17e16fd91172e85598b6f935b8b278176cf"
    }
   ],
-  "digest": "913d9b49dcb5fc20f2009c2231f2c634970c7b462c22f347850e3ece517733ea"
+  "digest": "1f2cdd91b022339c32f22b2fe983e49cf4c8b7d645f224bd1460b43cc64cbd08"
  },
  {
   "name": "input-order-does-not-matter",
@@ -131,8 +131,8 @@
    {
     "key": "concept",
     "path": "p.md",
-    "text": "# Plan: t\r\nGoal: g\r\n",
-    "sha256": "41bd7b819724f7909f40af2b885d11decd2be4a3cdb304c72489c320e97de7bb"
+    "text": "# Playbook: t\r\nGoal: g\r\n",
+    "sha256": "fa8a7483557a7a67b1c095549bb07950eb9cb3f2d916b992cab78921d5ab5d0e"
    },
    {
     "key": "values",
@@ -147,7 +147,7 @@
     "exec": true
    }
   ],
-  "digest": "509d2c822a8bd608a03307e48c241eebb91a58db89004fb1f822ad4934f2bfc0"
+  "digest": "ed2a21894d3370a417a7d2511db40308fa2c48e66c9899106726b1836781c129"
  },
  {
   "name": "missing-file",
@@ -199,11 +199,11 @@
    {
     "key": "plan",
     "path": "plan.md",
-    "text": "# Plan: t\nGoal: g\n",
-    "sha256": "41bd7b819724f7909f40af2b885d11decd2be4a3cdb304c72489c320e97de7bb"
+    "text": "# Playbook: t\nGoal: g\n",
+    "sha256": "fa8a7483557a7a67b1c095549bb07950eb9cb3f2d916b992cab78921d5ab5d0e"
    }
   ],
-  "digest": "7d04351ee0776833918b87d459fb5924f6c4f51ac69679d1092cf8e85254f57a"
+  "digest": "203df535a537bab180cb23e05f3ce97be653baace635d1dd67301ccbde193344"
  },
  {
   "name": "plan-with-the-exec-bit-is-the-same-line",
@@ -211,11 +211,11 @@
    {
     "key": "plan",
     "path": "plan.md",
-    "text": "# Plan: t\nGoal: g\n",
-    "sha256": "41bd7b819724f7909f40af2b885d11decd2be4a3cdb304c72489c320e97de7bb",
+    "text": "# Playbook: t\nGoal: g\n",
+    "sha256": "fa8a7483557a7a67b1c095549bb07950eb9cb3f2d916b992cab78921d5ab5d0e",
     "exec": true
    }
   ],
-  "digest": "7d04351ee0776833918b87d459fb5924f6c4f51ac69679d1092cf8e85254f57a"
+  "digest": "203df535a537bab180cb23e05f3ce97be653baace635d1dd67301ccbde193344"
  }
 ]

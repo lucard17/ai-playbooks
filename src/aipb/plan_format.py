@@ -1,6 +1,6 @@
 """The format of an agreed plan (plan spec, "Format") — parse and check, pure functions.
 
-  # Plan: <title>
+  # Playbook: <title>   (the old `# Plan: <title>` is read too)
   Goal: <one sentence>
   Approvers: <login>, <login>        optional: who may agree to the playbook (default: playbook.people)
   Channel: <channel>                 optional: the chat channel where the plan's thread opens (default: playbook.channel)
@@ -199,14 +199,14 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         m = re.match(r"^Channel:[ \t]*(\S.*?)\s*$", l)
         if m and not channel:
             channel = m.group(1)
-        m = re.match(r"^#\s+Plan:\s*(.+?)\s*$", l)
+        m = re.match(r"^#\s+(?:Playbook|Plan):\s*(.+?)\s*$", l)
         if m and not title:
             title = m.group(1)
         m = re.match(r"^Goal:\s*(.+?)\s*$", l)
         if m and not goal:
             goal = m.group(1)
     if not title:
-        errors.append("no title: the first heading must be '# Plan: <title>'")
+        errors.append("no title: the first heading must be '# Playbook: <title>'")
     if not goal:
         errors.append("no Goal: line")
     from . import plan_blocks

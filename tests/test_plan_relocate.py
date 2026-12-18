@@ -15,7 +15,7 @@ from aipb import plan_source
 from aipb import plan_store as ps
 from test_plan import PlanWorld, pb
 
-CONCEPT = """# Plan: move ${APP}
+CONCEPT = """# Playbook: move ${APP}
 Goal: ${APP} runs on ${HOST}
 
 | # | Step | Who | After | Done when | If not |
@@ -243,7 +243,7 @@ class Pair(World):
         self.assertIn("values changed", err)
 
     def test_a_playbook_without_a_source_is_refused(self):
-        ps.write("plain", "# Plan: t\nGoal: g\n")
+        ps.write("plain", "# Playbook: t\nGoal: g\n")
         rc, out, err = pb("relocate", "plain", "--concept", self.nconcept, "--values", self.nvalues)
         self.assertEqual(rc, 1)
         self.assertIn("not file-sourced", err)

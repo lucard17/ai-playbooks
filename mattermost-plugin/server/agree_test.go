@@ -13,7 +13,7 @@ import (
 // The agreement route: every scenario of the spec requirement "The agreement is the person's press on an edge card" against a fake
 // chat server. The records and cards are drawn the way ai-most's edge draws them (the layout is documented in agree.go).
 
-const approverPlan = "# Plan: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n"
+const approverPlan = "# Playbook: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n"
 
 type agreeEnv struct {
 	*env
@@ -243,7 +243,7 @@ func TestAPersonWhoIsNotAnApproverDoesNotAgree(t *testing.T) {
 
 func TestWithoutAnApproversLineTheOwnerAgrees(t *testing.T) {
 	a := newAgreeEnv(t)
-	a.share("# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
+	a.share("# Playbook: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
 	v := decode(t, a.do("GET", "/api/v1/playbooks/retire/agreement", "alice", nil))
 	if ap := v["approvers"].([]any); len(ap) != 1 || ap[0] != "alice" {
 		t.Fatalf("default approvers: %v", ap)
@@ -383,7 +383,7 @@ func TestARecordUsedTwice(t *testing.T) {
 		t.Fatalf("first: %d", w.Code)
 	}
 	// the same record for a later version of the same playbook, and for another playbook
-	a.share("# Plan: t\nGoal: g2\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
+	a.share("# Playbook: t\nGoal: g2\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
 	if w := a.agree("bot-alice", rec.Id, 2); w.Code != http.StatusForbidden && w.Code != http.StatusConflict {
 		t.Fatalf("reused for version 2: %d %s", w.Code, w.Body.String())
 	}
@@ -442,14 +442,14 @@ func TestOnlyTheLatestVersionIsAgreed(t *testing.T) {
 	a := newAgreeEnv(t)
 	oldLine := a.line
 	rec := a.press(a.card(cardOpts{}), pressOpts{})
-	a.share("# Plan: t\nGoal: other\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
+	a.share("# Playbook: t\nGoal: other\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
 	a.mustRefuse(a.agree("bot-alice", rec.Id, 1), 409, "agree to the latest version")
 	_ = oldLine
 }
 
 func TestAChangedShareEndsTheAgreementAndNamesTheStepsItCarried(t *testing.T) {
 	a := newAgreeEnv(t)
-	two := "# Plan: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n| 2 | b | builder | 1 | 2 | stop |\n"
+	two := "# Playbook: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n| 2 | b | builder | 1 | 2 | stop |\n"
 	a.share(two)
 	if w := a.agree("bot-alice", a.press(a.card(cardOpts{}), pressOpts{}).Id, 2); w.Code != 201 {
 		t.Fatalf("agree v2: %d %s", w.Code, w.Body.String())
@@ -545,7 +545,7 @@ func TestAnEdgeAccountMadeAgainUnderTheSameLoginIsFound(t *testing.T) {
 	// the account is deleted and made again: a new id under the login the setting names
 	delete(a.srv.users, "edge")
 	a.srv.users["edge2"] = "edge-bot"
-	a.share("# Plan: t\nGoal: g3\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
+	a.share("# Playbook: t\nGoal: g3\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
 	old := a.press(a.card(cardOpts{}), pressOpts{})
 	a.mustRefuse(a.agree("bot-alice", old.Id, 2), 403, "not a press record of the edge")
 	for _, p := range a.srv.posts {
@@ -563,7 +563,7 @@ func TestAnEdgeAccountMadeAgainUnderTheSameLoginIsFound(t *testing.T) {
 	}
 }
 
-const twoApproversPlan = "# Plan: t\nGoal: g\nApprovers: alice, carol\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n"
+const twoApproversPlan = "# Playbook: t\nGoal: g\nApprovers: alice, carol\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n"
 
 // The plugin setting Confirmers is the server's own list of people whose press may agree to anything; a bot that writes an
 // Approvers line cannot widen it.

@@ -368,3 +368,9 @@ The card vector `tests/vectors/card-text.json` was made again by `tools/gen-card
 Not decided here: the `work-plans` default of `playbook.concept_dirs` (a config value), the key `plan` of a shared file and the JSON field `plan` of the plugin's API (data, read by the page).
 Tests: `tests/test_terms.py`, `tests/test_plan_concept_names.py`, `mattermost-plugin/server/gitimport_test.go`; the mutation lists `tools/mutations-playbook-terms.json`, `tools/go-mutations-plugin.json`.
 
+
+## D45. A playbook starts with `# Playbook:` and holds its steps in a `playbook` block; the old forms are a silent transition — 2026-12-18
+
+D43 left the `# Plan:` heading and the `plan` fence as the format; a person who opens a file still met the old word. The form is now `# Playbook: <title>` and a ```` ```playbook ```` block, and only that form is written anywhere: the template, the examples, the README, the skill, the spec, every message and refusal text and the test fixtures. The old `# Plan:` title line and the `plan` fence are no longer documented. They are still read, in the tool and in the plugin, with the same result, because a stored version or an existing file that uses them must keep parsing or every agreed playbook would break. `aipb playbook check` and `share` print a warning (not an error) for a file whose title line is the old one: rename it to `# Playbook:`, a new version, since the title text is part of the agreed content and the person agrees again.
+The old form is read until no stored version uses it; that is the one condition to drop it. The terms guard lets `# Plan:` and the `plan` fence stand only after the word "old" (the compatibility code's own texts); the rest is in test fixtures of the compatibility itself.
+Tests: `tests/test_plan_title.py`, `tests/test_plan_share.py`, `tests/vectors/plan-parse.json`, `tests/vectors/concept-names.json`, `mattermost-plugin/server/plan_parse_test.go`.

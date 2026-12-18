@@ -15,7 +15,7 @@ from helpers import Isolated  # noqa: F401
 from aipb import plan_source
 from test_plan import pb
 
-CONCEPT = """# Plan: move ${APP}
+CONCEPT = """# Playbook: move ${APP}
 Goal: ${APP} runs on ${HOST}
 Curator: ai-most
 
@@ -26,7 +26,7 @@ Curator: ai-most
 **Risks.** d
 **Rollback.** e
 
-```plan
+```playbook
 step 0100-move
   who:     builder
   say:     does the work

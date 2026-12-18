@@ -91,17 +91,17 @@ func TestApproversLine(t *testing.T) {
 		text string
 		want []string
 	}{
-		{"# Plan: t\nApprovers: alice, bob ,alice\nGoal: g\n", []string{"alice", "bob"}},
-		{"# Plan: t\nApprovers: alice\nApprovers: bob\n", []string{"alice"}},
-		{"# Plan: t\nGoal: g\n", nil},
-		{"# Plan: t\n approvers: alice\n", nil},
+		{"# Playbook: t\nApprovers: alice, bob ,alice\nGoal: g\n", []string{"alice", "bob"}},
+		{"# Playbook: t\nApprovers: alice\nApprovers: bob\n", []string{"alice"}},
+		{"# Playbook: t\nGoal: g\n", nil},
+		{"# Playbook: t\n approvers: alice\n", nil},
 		{"Approvers:   \n", nil},
 	} {
 		if got := ParseApprovers(c.text); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%q: got %v, want %v", c.text, got, c.want)
 		}
 	}
-	p, errs := ParsePlan("# Plan: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
+	p, errs := ParsePlan("# Playbook: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
 	if p == nil || len(errs) != 0 || !reflect.DeepEqual(p.Approvers, []string{"alice"}) {
 		t.Fatalf("plan with approvers: %v %v", p, errs)
 	}
@@ -130,11 +130,11 @@ func TestSplitLinesLikePython(t *testing.T) {
 }
 
 func TestPlanHeadersAndWindowsAreReadAsThePythonToolReadsThem(t *testing.T) {
-	p, errs := ParsePlan("# Plan: t\nGoal: g\nGo: none\nGo: approvers\nLock: prod\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
+	p, errs := ParsePlan("# Playbook: t\nGoal: g\nGo: none\nGo: approvers\nLock: prod\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
 	if p == nil || len(errs) != 0 || p.Go != "none" || p.Lock != "prod" || p.GoOf() != "none" {
 		t.Fatalf("headers: %v %v", p, errs)
 	}
-	plain, _ := ParsePlan("# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
+	plain, _ := ParsePlan("# Playbook: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
 	if plain.GoOf() != "approvers" || len(plain.HeaderProblems()) != 0 {
 		t.Fatalf("default: %q", plain.GoOf())
 	}
@@ -177,7 +177,7 @@ func TestWindowVectors(t *testing.T) {
 }
 
 func TestCardLifeHeadersAreReadAndCheckedAsThePythonToolDoes(t *testing.T) {
-	head := "# Plan: t\nGoal: g\n%s| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n"
+	head := "# Playbook: t\nGoal: g\n%s| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n"
 	p, errs := ParsePlan(strings.Replace(head, "%s", "Go within: 20m\nGo within: 2h\nAgree within: 3h\n", 1))
 	if p == nil || len(errs) != 0 || p.GoWithin != "20m" || p.AgreeWithin != "3h" || p.Go != "" {
 		t.Fatalf("both headers, the first line of each, no Go: %+v %v", p, errs)
@@ -205,5 +205,38 @@ func TestCardLifeHeadersAreReadAndCheckedAsThePythonToolDoes(t *testing.T) {
 		if got := r.HeaderProblems(); len(got) != 1 || !strings.HasPrefix(got[0], "Agree within: "+pyRepr(bad)) || r.AgreeLife() != 0 {
 			t.Errorf("%s: %q", bad, got)
 		}
+	}
+}
+
+func TestPlaybookTitleAndBlockFormsAreAllRead(t *testing.T) {
+	base := "{title}: move the app\nGoal: g\n\n```{fence}\nstep 0100-move\n  who:     builder\n  say:     moves it\n  do       move it\n  ensure   `true` exits 0\n  else     stop\n```\n"
+	mk := func(title, fence string) string {
+		return strings.NewReplacer("{title}", title, "{fence}", fence).Replace(base)
+	}
+	var want *Plan
+	for _, title := range []string{"# Plan", "# Playbook"} {
+		for _, fence := range []string{"plan", "playbook"} {
+			p, errs := ParsePlan(mk(title, fence))
+			if p == nil || len(errs) != 0 {
+				t.Fatalf("%s / %s: %q", title, fence, errs)
+			}
+			if want == nil {
+				want = p
+			} else if !reflect.DeepEqual(p, want) {
+				t.Errorf("%s / %s reads differently", title, fence)
+			}
+			if !isPlaybookText([]byte(mk(title, fence))) || !hasBlock(mk(title, fence)) {
+				t.Errorf("%s / %s: not seen as a playbook with a block", title, fence)
+			}
+		}
+	}
+	if isPlaybookText([]byte("# Playbook notes\n")) || hasBlock("```playbooks\nx\n```\n") {
+		t.Error("a heading that is no title, a fence of another name")
+	}
+	if _, errs := ParsePlan(strings.Replace(mk("# Playbook", "playbook"), "# Playbook: move the app\n", "# Playbook:\n", 1)); len(errs) == 0 || errs[0] != "no title: the first heading must be '# Playbook: <title>'" {
+		t.Errorf("the refusal text: %q", errs)
+	}
+	if got, _ := outsideFence(mk("# Playbook", "playbook") + "\nafter\n"); !strings.Contains(strings.Join(got, "\n"), "after") || strings.Contains(strings.Join(got, "\n"), "step 0100") {
+		t.Error("lines outside a playbook fence are read")
 	}
 }

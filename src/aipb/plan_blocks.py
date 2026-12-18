@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Tuple
 
 from . import ascii_re as re
 
-FENCE = re.compile(r"^```plan\s*$")
+FENCE = re.compile(r"^```(?:playbook|plan)\s*$")  # `plan` is the old name of the block
 ID = r"(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*"   # what is read: `0100-compose`, and a plain `compose` of an older plan (check refuses it)
 NUMBERED = re.compile(r"^[0-9]{4}(?:\.[0-9]{4})*-[a-z][a-z0-9-]*$")  # `0300-roll`, or nested: `0300.0100-compose`
 STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
@@ -49,7 +49,7 @@ def _block(text: str) -> Tuple[List[Tuple[int, int, str]], List[str]]:
         if "\t" in raw[:len(raw) - len(re.lstrip(raw))]:
             errors.append("line %d: a tab in the indent — use spaces" % no)
         out.append((no, len(raw) - len(raw.lstrip(" ")), re.strip(raw)))
-    errors.append("the ```plan block is not closed")
+    errors.append("the ```playbook block is not closed")
     return out, errors
 
 
@@ -261,7 +261,7 @@ def parse_steps(text: str) -> Tuple[Optional[dict], List[str]]:
         errors.append("%s: the id repeats" % x)
     errors += out["errors"]
     if not out["steps"]:
-        errors.append("the ```plan block has no steps")
+        errors.append("the ```playbook block has no steps")
     if errors:
         return None, errors
     return {"steps": out["steps"], "noreturn": noreturn}, []

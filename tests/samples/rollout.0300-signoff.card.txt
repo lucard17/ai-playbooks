@@ -8,7 +8,7 @@ else: run 0400-undo
 ```
 --- card ---
 {
- "do": "the ok of step `0300-signoff` of playbook rollout (@4d8792ca)",
+ "do": "the ok of step `0300-signoff` of playbook rollout (@a181d5b0)",
  "why": "step `0300-signoff` is alice's (a person's step)",
  "steps": [
   "Look at the dashboard and confirm the error rate did not grow",

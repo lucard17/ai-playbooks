@@ -1,21 +1,21 @@
 [
  {
   "name": "plain",
-  "concept": "# Plan: t\nGoal: g\n",
+  "concept": "# Playbook: t\nGoal: g\n",
   "values": {},
-  "text": "# Plan: t\nGoal: g\n",
-  "sha256": "41bd7b819724f7909f40af2b885d11decd2be4a3cdb304c72489c320e97de7bb"
+  "text": "# Playbook: t\nGoal: g\n",
+  "sha256": "fa8a7483557a7a67b1c095549bb07950eb9cb3f2d916b992cab78921d5ab5d0e"
  },
  {
   "name": "values",
-  "concept": "# Plan: ${WHAT}\nGoal: move ${OLD} to ${NEW}\n",
+  "concept": "# Playbook: ${WHAT}\nGoal: move ${OLD} to ${NEW}\n",
   "values": {
    "WHAT": "move",
    "OLD": "host-a",
    "NEW": "host-b"
   },
-  "text": "# Plan: move\nGoal: move host-a to host-b\n",
-  "sha256": "399f9b2dadc5c5cfab247547d02437717f70c2b7f24951bf3cdb957bc76dfb4b"
+  "text": "# Playbook: move\nGoal: move host-a to host-b\n",
+  "sha256": "6b0cbb605f0ccf6947a19e091377c5e3129c3756ef104a875760cc7297352780"
  },
  {
   "name": "literal",
@@ -28,21 +28,21 @@
  },
  {
   "name": "unicode",
-  "concept": "# Plan: проверка\nGoal: ${G}\n",
+  "concept": "# Playbook: проверка\nGoal: ${G}\n",
   "values": {
    "G": "naïve café ✓"
   },
-  "text": "# Plan: проверка\nGoal: naïve café ✓\n",
-  "sha256": "b3e6d3699c2076aff66376f9340fe51bb2c50a74f9786120d0cfafeac64cd6b3"
+  "text": "# Playbook: проверка\nGoal: naïve café ✓\n",
+  "sha256": "c9a608ef976de3d352f49a4746e93cb6618f86d06f75f0f4affc95d0bb1f7d02"
  },
  {
   "name": "crlf",
-  "concept": "# Plan: t\r\nGoal: ${G}\r\n",
+  "concept": "# Playbook: t\r\nGoal: ${G}\r\n",
   "values": {
    "G": "x"
   },
-  "text": "# Plan: t\r\nGoal: x\r\n",
-  "sha256": "be028839d82646c49b683a391b50b99df98d4cc485ebfb4d6ef95c74e5ef535d"
+  "text": "# Playbook: t\r\nGoal: x\r\n",
+  "sha256": "de2cd6a7b2c9d93d71d640c62e775c320dc3cefd60c4f524ff169e4635cd2e5d"
  },
  {
   "name": "no-final-newline",
@@ -55,34 +55,34 @@
  },
  {
   "name": "when-kept",
-  "concept": "# Plan: ${WHAT}\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ROLL=yes\n  do       roll ${WHAT}\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, prod)\n  ensure   b exits 0\n  else     stop\n```\n",
+  "concept": "# Playbook: ${WHAT}\nGoal: roll the tiers\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ROLL=yes\n  do       roll ${WHAT}\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, prod)\n  ensure   b exits 0\n  else     stop\n```\n",
   "values": {
    "WHAT": "main",
    "ROLL": "yes",
    "TIER": "main"
   },
-  "text": "# Plan: main\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       roll main\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  ensure   b exits 0\n  else     stop\n```\n",
-  "sha256": "ead098110bc1a85b64e9cf86031bbde1dfba4455be4213390edadf60ca01e280"
+  "text": "# Playbook: main\nGoal: roll the tiers\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       roll main\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  ensure   b exits 0\n  else     stop\n```\n",
+  "sha256": "48d69ba396768090b2eed6b352dc1161a27c5e0a835743622bdd680a1582c38f"
  },
  {
   "name": "when-skipped",
-  "concept": "# Plan: ${WHAT}\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ROLL=yes\n  do       roll ${WHAT}\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, prod)\n  ensure   b exits 0\n  else     stop\n```\n",
+  "concept": "# Playbook: ${WHAT}\nGoal: roll the tiers\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ROLL=yes\n  do       roll ${WHAT}\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, prod)\n  ensure   b exits 0\n  else     stop\n```\n",
   "values": {
    "WHAT": "main",
    "ROLL": "no",
    "TIER": "main"
   },
-  "text": "# Plan: main\nGoal: roll the tiers\n\n```plan\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  ensure   b exits 0\n  else     stop\n```\n",
-  "sha256": "ecf6f031b8d7838e18ed2b9895ad727dab899ac9966bdb96fb04ccd1dcc15978"
+  "text": "# Playbook: main\nGoal: roll the tiers\n\n```playbook\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  ensure   b exits 0\n  else     stop\n```\n",
+  "sha256": "4d944bd6b4207b25cc9cf5b1b0aa7af5cf1aa34c77a2dae06e6d0208edb2362b"
  },
  {
   "name": "when-chain",
-  "concept": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  when:    X=a\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\nstep 0200-migrate\n  who:     builder\n  say:     does the work\n  when:    Y=b\n  after:   0100-deploy\n  do       migrate\n  ensure   migrate exits 0\n  else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-migrate, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "concept": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  when:    X=a\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\nstep 0200-migrate\n  who:     builder\n  say:     does the work\n  when:    Y=b\n  after:   0100-deploy\n  do       migrate\n  ensure   migrate exits 0\n  else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-migrate, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
   "values": {
    "X": "no",
    "Y": "no"
   },
-  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\n\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
-  "sha256": "398326534be2ff45068855d1a09783fd2b63f9b77fea2f30dea58e0b0a7424c9"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\n\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
+  "sha256": "213d8c893cd980fbbc45f046f36e6c14ecc59d6eb6a0a8fae9c7fdb7436eba30"
  }
 ]

@@ -1,4 +1,4 @@
-# Plan: roll a release
+# Playbook: roll a release
 Goal: the release runs on the host
 Approvers: alice, carol
 
@@ -9,7 +9,7 @@ Approvers: alice, carol
 **Risks.** r
 **Rollback.** b
 
-```plan
+```playbook
 step 0100-roll
   who:     alice-builder
   say:     Roll the release

@@ -18,7 +18,7 @@ from aipb import plan as cli
 from aipb import plan_store as ps
 from test_plan import SIDS, PlanWorld, pb
 
-CONCEPT = """# Plan: restart a service
+CONCEPT = """# Playbook: restart a service
 Goal: the service answers again after a restart
 
 autorun:
@@ -33,7 +33,7 @@ autorun:
 **Risks.** A second of downtime.
 **Rollback.** Start the service again.
 
-```plan
+```playbook
 step 0100-restart
   who:     builder
   say:     does the work
@@ -53,7 +53,7 @@ step 0200-accept
 ```
 """
 
-TABLE = """# Plan: restart a service
+TABLE = """# Playbook: restart a service
 Goal: the service answers again
 
 autorun:
@@ -155,7 +155,7 @@ class Block(PlanWorld):
         self.assertEqual(block["limit"][:2], (5, 3600))
 
     def test_no_block_is_not_an_error(self):
-        self.assertEqual(plan_autorun.parse_block("# Plan: x\nGoal: y\n"), (None, []))
+        self.assertEqual(plan_autorun.parse_block("# Playbook: x\nGoal: y\n"), (None, []))
 
     def test_a_bad_block(self):
         for bad, what in ((BLOCK_ONLY.replace("  limit:  2 per 1d\n", ""), "limit"),
@@ -259,7 +259,7 @@ class Positions(Autorun):
         self.refused(text, "if")
 
     def test_the_title_and_the_goal_and_the_block_itself(self):
-        self.refused(CONCEPT.replace("# Plan: restart a service", "# Plan: restart ${SERVICE}"), "title")
+        self.refused(CONCEPT.replace("# Playbook: restart a service", "# Playbook: restart ${SERVICE}"), "title")
         self.refused(CONCEPT.replace("Goal: the service", "Goal: ${SERVICE} the service"), "outside")
         self.refused(CONCEPT.replace("2 per 1d", "${REASON} per 1d"), "outside")
 
@@ -317,7 +317,7 @@ class Standing(Autorun):
         frag = os.path.join(self.dir, "frag.md")
         self.write(frag, "step 0100-restart\n  who:     builder\n  say:     does the work\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because ${REASON}\n"
                          "  ensure   `curl -s http://${HOST}/health` returns 200\n  else     stop\n")
-        body = CONCEPT.split("```plan\n")[0] + "```plan\n# include: work-plans/restart-service/frag.md\n```\n"
+        body = CONCEPT.split("```playbook\n")[0] + "```playbook\n# include: work-plans/restart-service/frag.md\n```\n"
         self.set_concept(body)
         self.agree_concept()
         self.assertTrue(plan_autorun.standing_valid(self.standing(), plan_source.concept_digest(self.concept)))

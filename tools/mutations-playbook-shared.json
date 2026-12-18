@@ -352,5 +352,11 @@
   "old": "json.dumps(plan_cards.with_ttl(card, t), ensure_ascii=False)",
   "new": "json.dumps(card, ensure_ascii=False)",
   "why": "the shared agreement card goes without a ttl"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "for w in plan_source.title_warnings(body.get(\"text\") or \"\"):",
+  "new": "for w in []:",
+  "why": "share does not warn about the old title line"
  }
 ]

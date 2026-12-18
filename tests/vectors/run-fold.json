@@ -31,7 +31,7 @@
    }
   },
   "name": "nothing-agreed",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -73,7 +73,7 @@
    }
   },
   "name": "agreed-nothing-started",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -127,7 +127,7 @@
    }
   },
   "name": "marks-without-an-agreement-count-for-nothing",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -206,7 +206,7 @@
    }
   },
   "name": "running",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -271,7 +271,7 @@
    }
   },
   "name": "first-start-holds-the-step",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -379,7 +379,7 @@
    }
   },
   "name": "fix-round-then-done",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -468,7 +468,7 @@
    }
   },
   "name": "one-failure-within-the-limit-waits-again",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -576,7 +576,7 @@
    }
   },
   "name": "fix-rounds-over-the-limit-stop",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -697,7 +697,7 @@
    }
   },
   "name": "rollback-then-rolled-back-with-no-reason",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -763,7 +763,7 @@
    }
   },
   "name": "stop-by-a-person",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -875,7 +875,7 @@
    }
   },
   "name": "all-done",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -989,7 +989,7 @@
    }
   },
   "name": "listed-performers-only-the-holder-marks",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -1103,7 +1103,7 @@
    }
   },
   "name": "listed-performers-the-holder-marks",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -1202,7 +1202,7 @@
    }
   },
   "name": "take-of-a-listed-step-nobody-holds-changes-nothing",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -1326,7 +1326,7 @@
    }
   },
   "name": "listed-performers-take-moves-the-holder",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
@@ -1411,7 +1411,7 @@
    }
   },
   "name": "an-edited-plan-keeps-the-marks-of-an-untouched-step",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
@@ -1467,7 +1467,7 @@
    }
   },
   "name": "the-plan-changed-after-the-agreement",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -1535,7 +1535,7 @@
    }
   },
   "name": "a-step-the-plan-does-not-have-is-ignored",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -1614,7 +1614,7 @@
    }
   },
   "name": "other-lines-do-not-mark",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -1721,7 +1721,7 @@
    }
   },
   "name": "blocks-decide-yes-opens-the-then-branch",
-  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n"
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -1839,7 +1839,7 @@
    }
   },
   "name": "blocks-decide-no-skips-the-then-branch",
-  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n"
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -1969,7 +1969,7 @@
    }
   },
   "name": "blocks-failure-sends-to-the-recovery-step",
-  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n"
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2053,7 +2053,7 @@
    }
   },
   "name": "blocks-recovery-step-is-off-until-sent-to",
-  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n"
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2136,7 +2136,7 @@
    }
   },
   "name": "blocks-otherwise-branch",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2219,7 +2219,7 @@
    }
   },
   "name": "blocks-then-branch-skips-otherwise",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2347,7 +2347,7 @@
    }
   },
   "name": "loop-steps-run-one-by-one",
-  "text": "# Plan: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nfor h in 1,2,3 confirm:\n  step restart\n    who: ops\n    do restart ${h}\n    ensure `check ${h}` exits 0\n    else stop\n  step verify\n    who: ops\n    after: restart\n    ensure 5 hosts\n    else fix 1\n\nstep done\n  who: ops\n  after: verify\n  ensure 1\n  else rollback (undo it)\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nfor h in 1,2,3 confirm:\n  step restart\n    who: ops\n    do restart ${h}\n    ensure `check ${h}` exits 0\n    else stop\n  step verify\n    who: ops\n    after: restart\n    ensure 5 hosts\n    else fix 1\n\nstep done\n  who: ops\n  after: verify\n  ensure 1\n  else rollback (undo it)\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2462,7 +2462,7 @@
    }
   },
   "name": "loop-fix-round-on-one-iteration",
-  "text": "# Plan: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nfor h in 1,2,3 confirm:\n  step restart\n    who: ops\n    do restart ${h}\n    ensure `check ${h}` exits 0\n    else stop\n  step verify\n    who: ops\n    after: restart\n    ensure 5 hosts\n    else fix 1\n\nstep done\n  who: ops\n  after: verify\n  ensure 1\n  else rollback (undo it)\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nfor h in 1,2,3 confirm:\n  step restart\n    who: ops\n    do restart ${h}\n    ensure `check ${h}` exits 0\n    else stop\n  step verify\n    who: ops\n    after: restart\n    ensure 5 hosts\n    else fix 1\n\nstep done\n  who: ops\n  after: verify\n  ensure 1\n  else rollback (undo it)\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2529,7 +2529,7 @@
    }
   },
   "name": "nested-if-no-skips-the-inner-and-its-bodies",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif outer: `a` exits 0\n  who: ops\n  then\n    if inner: `b` exits 0\n      who: ops\n      then\n        step deep\n          who: ops\n          ensure 1\n          else stop\n      otherwise\n        step mid\n          who: ops\n          ensure 2\n          else stop\n  otherwise\n    step shallow\n      who: ops\n      ensure 3\n      else stop\n\nstep last\n  who: ops\n  after: outer\n  ensure 4\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif outer: `a` exits 0\n  who: ops\n  then\n    if inner: `b` exits 0\n      who: ops\n      then\n        step deep\n          who: ops\n          ensure 1\n          else stop\n      otherwise\n        step mid\n          who: ops\n          ensure 2\n          else stop\n  otherwise\n    step shallow\n      who: ops\n      ensure 3\n      else stop\n\nstep last\n  who: ops\n  after: outer\n  ensure 4\n  else stop\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2608,7 +2608,7 @@
    }
   },
   "name": "nested-if-yes-then-no",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif outer: `a` exits 0\n  who: ops\n  then\n    if inner: `b` exits 0\n      who: ops\n      then\n        step deep\n          who: ops\n          ensure 1\n          else stop\n      otherwise\n        step mid\n          who: ops\n          ensure 2\n          else stop\n  otherwise\n    step shallow\n      who: ops\n      ensure 3\n      else stop\n\nstep last\n  who: ops\n  after: outer\n  ensure 4\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif outer: `a` exits 0\n  who: ops\n  then\n    if inner: `b` exits 0\n      who: ops\n      then\n        step deep\n          who: ops\n          ensure 1\n          else stop\n      otherwise\n        step mid\n          who: ops\n          ensure 2\n          else stop\n  otherwise\n    step shallow\n      who: ops\n      ensure 3\n      else stop\n\nstep last\n  who: ops\n  after: outer\n  ensure 4\n  else stop\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2711,7 +2711,7 @@
    }
   },
   "name": "nested-if-yes-then-yes",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif outer: `a` exits 0\n  who: ops\n  then\n    if inner: `b` exits 0\n      who: ops\n      then\n        step deep\n          who: ops\n          ensure 1\n          else stop\n      otherwise\n        step mid\n          who: ops\n          ensure 2\n          else stop\n  otherwise\n    step shallow\n      who: ops\n      ensure 3\n      else stop\n\nstep last\n  who: ops\n  after: outer\n  ensure 4\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif outer: `a` exits 0\n  who: ops\n  then\n    if inner: `b` exits 0\n      who: ops\n      then\n        step deep\n          who: ops\n          ensure 1\n          else stop\n      otherwise\n        step mid\n          who: ops\n          ensure 2\n          else stop\n  otherwise\n    step shallow\n      who: ops\n      ensure 3\n      else stop\n\nstep last\n  who: ops\n  after: outer\n  ensure 4\n  else stop\n```\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2788,7 +2788,7 @@
    }
   },
   "name": "fix-limit-two-waits-twice-then-stops",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | try | ops | | ok | fix 2: again |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | try | ops | | ok | fix 2: again |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2884,7 +2884,7 @@
    }
   },
   "name": "fix-limit-two-stops-on-the-third-failure",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | try | ops | | ok | fix 2: again |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | try | ops | | ok | fix 2: again |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -2998,7 +2998,7 @@
    }
   },
   "name": "stop-by-a-non-holder-of-a-listed-step-is-passed-by",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -3112,7 +3112,7 @@
    }
   },
   "name": "stop-by-the-holder-of-a-listed-step",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -3181,7 +3181,7 @@
    }
   },
   "name": "a-late-done-counts-like-a-done",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -3260,7 +3260,7 @@
    }
   },
   "name": "adopt-and-late-refused-lines-mark-nothing",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -3406,6 +3406,6 @@
    }
   },
   "name": "take-during-rollback-moves-the-holder",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  }
 ]

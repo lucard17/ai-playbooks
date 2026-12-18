@@ -118,7 +118,7 @@ var (
 	reGoWithin  = regexp.MustCompile(`^Go within:\s*(.+?)\s*$`)
 	reAgreeWith = regexp.MustCompile(`^Agree within:\s*(.+?)\s*$`)
 	reChannel   = regexp.MustCompile(`^Channel:[ \t]*(\S.*?)\s*$`)
-	reTitle     = regexp.MustCompile(`^#\s+Plan:\s*(.+?)\s*$`)
+	reTitle     = regexp.MustCompile(`^#\s+(?:Playbook|Plan):\s*(.+?)\s*$`)
 	reGoal      = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
 	reApprover  = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
 	reIfNot     = regexp.MustCompile(`(?i)^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$`)
@@ -219,7 +219,7 @@ func ParsePlan(text string) (*Plan, []string) {
 	}
 	p.Approvers = ParseApprovers(text)
 	if p.Title == "" {
-		errs = append(errs, "no title: the first heading must be '# Plan: <title>'")
+		errs = append(errs, "no title: the first heading must be '# Playbook: <title>'")
 	}
 	if p.Goal == "" {
 		errs = append(errs, "no Goal: line")
@@ -385,7 +385,7 @@ func pyRepr(s string) string {
 const blockID = `(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*`
 
 var (
-	reFence    = regexp.MustCompile("^```plan\\s*$")
+	reFence    = regexp.MustCompile("^```(?:playbook|plan)\\s*$")
 	reStep     = regexp.MustCompile(`^(step|recovery)\s+(` + blockID + `)(\s+confirm)?$`)
 	reIf       = regexp.MustCompile(`^if\s+(` + blockID + `)\s*:\s*(.+)$`)
 	reFor      = regexp.MustCompile(`^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$`)
@@ -441,7 +441,7 @@ func blockLines(text string) ([]blockLine, []string) {
 		}
 		out = append(out, blockLine{no, len(raw) - len(strings.TrimLeft(raw, " ")), asciiTrim(raw)})
 	}
-	errs = append(errs, "the ```plan block is not closed")
+	errs = append(errs, "the ```playbook block is not closed")
 	return out, errs
 }
 
@@ -803,7 +803,7 @@ func parseBlockSteps(text string) ([]Step, []string, []string) {
 	}
 	errs = append(errs, out.errs...)
 	if len(out.steps) == 0 {
-		errs = append(errs, "the ```plan block has no steps")
+		errs = append(errs, "the ```playbook block has no steps")
 	}
 	if len(errs) > 0 {
 		return nil, nil, errs

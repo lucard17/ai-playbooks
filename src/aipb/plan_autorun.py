@@ -196,7 +196,7 @@ def position_problems(text: str) -> List[str]:
                 if i != 4 and PLACEHOLDER.search(c):
                     out.append("line %d: ${%s} in the %s cell — a value may stand only in the Done when cell (autorun)"
                                % (no, PLACEHOLDER.search(c).group(1), head[i] if i < len(head) else "#%d" % (i + 1)))
-        elif re.match(r"^#\s+Plan:", line):
+        elif re.match(r"^#\s+(?:Playbook|Plan):", line):
             out.append("line %d: ${%s} in the title — a value may stand only in do, ensure and require (autorun)"
                        % (no, names[0]))
         else:

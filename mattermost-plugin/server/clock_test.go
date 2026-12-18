@@ -18,7 +18,7 @@ import (
 // The time is the test's: nothing sleeps, and every test moves the clock by hand and ticks.
 
 // rollTwo is a rollout in two steps, staging then prod; the keys of each step (a window, a within) are put after its `say`.
-const rollTwo = `# Plan: roll a release
+const rollTwo = `# Playbook: roll a release
 Goal: the release runs on both tiers
 Approvers: alice, carol
 Curator: alice-ops
@@ -30,7 +30,7 @@ Curator: alice-ops
 **Risks.** r
 **Rollback.** b
 
-` + "```plan" + `
+` + "```playbook" + `
 step 0100-pre
   who:     alice-builder
   say:     Roll staging

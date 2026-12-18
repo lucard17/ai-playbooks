@@ -261,7 +261,7 @@ func TestPlanRunAppendJudgesWholeBatch(t *testing.T) {
 
 // ── the routes ────────────────────────────────────────────────────────────────────────────────────────────────
 
-const runPlan = "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n" +
+const runPlan = "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n" +
 	"| 1 | build | alice | | built | stop |\n| 2 | ship | bob | 1 | shipped | fix 1 |\n"
 
 func (e *env) shareRunPlan(name, user string) {

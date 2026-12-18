@@ -203,7 +203,7 @@ func TestCardTTLTheOrdererNamesALifeInRangeAndLeavesTheSpecOfTheCallerAlone(t *t
 }
 
 func TestCardTTLAValueMayNotChangeTheLifeOfACard(t *testing.T) {
-	base := "# Plan: t\nGoal: g\n%s| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n"
+	base := "# Playbook: t\nGoal: g\n%s| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n"
 	a, _ := ParsePlan(fmt.Sprintf(base, "Go within: 20m\n"))
 	for _, other := range []string{"Go within: 30m\n", "Agree within: 20m\n", ""} {
 		b, _ := ParsePlan(fmt.Sprintf(base, other))
