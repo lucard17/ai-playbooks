@@ -24,7 +24,7 @@ func openPG(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, tb := range []string{"aipb_import", "aipb_source_state", "aipb_clock", "aipb_tick", "aipb_run_event", "aipb_run", "aipb_agreement", "aipb_standing", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
+	for _, tb := range []string{"aipb_import", "aipb_source_state", "aipb_clock", "aipb_tick", "aipb_run_event", "aipb_run", "aipb_agreement", "aipb_standing", "aipb_act", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
 		if _, err := db.Exec("DROP TABLE IF EXISTS " + tb + " CASCADE"); err != nil {
 			t.Fatal(err)
 		}
@@ -463,6 +463,20 @@ func TestSQLStoreImportKeepsTheContractOfTheMemoryStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	importContract(t, NewSQLStore(db))
+}
+
+func TestSQLStoreArchive(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	archiveContract(t, NewSQLStore(db))
+	// the journal of acts keeps a real time and the person for the act that brought the playbook back too
+	var at int64
+	var actor string
+	if err := db.QueryRow("SELECT at, actor FROM aipb_act WHERE record = 'rec-3'").Scan(&at, &actor); err != nil || at != 12000 || actor != "carol" {
+		t.Fatalf("the act that brought it back: %d %q %v", at, actor, err)
+	}
 }
 
 func TestSQLStoreImportOfOneCommitAtTheSameMomentWritesOnce(t *testing.T) {

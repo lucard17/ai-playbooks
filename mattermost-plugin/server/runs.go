@@ -95,6 +95,8 @@ const (
 	PhaseRunning   = "running"
 	PhaseLapsed    = "lapsed"
 	PhaseDeclined  = "declined"
+	// PhaseCancelled is final: a person pressed the card that cancels the run as a whole (design.md, Decision 42).
+	PhaseCancelled = "cancelled"
 )
 
 // notStarted says the run has not begun: no mark moves a step of it.
@@ -512,6 +514,9 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 				d.State = "failed"
 			}
 		}
+	}
+	if r.Phase == PhaseCancelled { // a person ended the run as a whole: whatever its marks say, it is cancelled
+		d.State = PhaseCancelled
 	}
 	// the step in hand: the one that runs, else the first that waits and has its predecessors done
 	ready := func(s Step) bool {

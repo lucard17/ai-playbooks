@@ -23,7 +23,10 @@
   aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
   aipb playbook share <name>                      publish the plan and its files to the Mattermost plugin (through `aimost api`)
                                              and mark the playbook shared; the page link is printed
-  aipb playbook show <name> [--full] | ls                  the table with the marks and the agreement / all playbooks
+  aipb playbook show <name> [--full] | ls [--all]          the table with the marks and the agreement / all playbooks (--all: the archived ones too)
+  aipb playbook archive <name> [off]               a shared playbook: the person's card that archives it (hidden from the Playbooks tab, no new
+                                             runs, history kept) or, with `off`, brings it back
+  aipb playbook cancel <run-id> --why "<…>"        a run of the plugin that has not ended: the card of a person that cancels it as a whole
   aipb playbook start <name> <n>                  start step n — only inside the agreed playbook, only its actor, only
                                              after the steps it waits for
   aipb playbook done <name> <n> --proof "<…>"     the step is done — a proof is required (a link, a number, an output)
@@ -431,16 +434,27 @@ def _summary(plan: dict, st: dict) -> str:
     return " · ".join(parts) or "status: " + st["status"]
 
 
-def ls() -> int:
-    for n in plan_store.names():
+def ls(show_all: bool = False, cfg: Optional[dict] = None) -> int:
+    from . import plan_lifecycle, plan_share
+    names = plan_store.names()
+    archived = plan_lifecycle.archived_names(cfg if cfg is not None else config.load()) if any(plan_share.is_shared(n) for n in names) else None  # one question to the server
+    hidden = 0
+    for n in names:
+        if archived and n in archived and plan_share.is_shared(n) and not show_all:
+            hidden += 1
+            continue
         try:
             _, plan, _, st = load(n)
             d = _autorun_draft(n)
             tag = ("  [autorun by %s]" % st["agreed"].get("by")) if (st["agreed"] or {}).get("via") == "autorun" else (
                 ("  [autorun draft by %s]" % d.get("by")) if d and not st["agreed"] else "")
+            if archived and n in archived and plan_share.is_shared(n):
+                tag += "  [archived]"
             print("%-28s %-8s %s%s" % (n, st["status"], plan["title"], tag))
         except ValueError as e:
             print("%-28s %-8s %s" % (n, "broken", e))
+    if hidden:
+        print("(%d archived playbook%s not shown: `aipb playbook ls --all` lists them)" % (hidden, "" if hidden == 1 else "s"))
     return 0
 
 
@@ -1053,8 +1067,8 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd in ("adopt", "thread") and rest and not plan_store.valid(rest[0]):  # a name that is no playbook's makes no folder, no traceback
         print("aipb playbook %s: %r is no playbook name (a-z, 0-9, '-')" % (cmd, rest[0]), file=sys.stderr)
         return 2
-    if cmd == "ls" and not rest:
-        return ls()
+    if cmd == "ls" and rest in ([], ["--all"]):
+        return ls("--all" in rest, cfg)
     if cmd == "new" and rest:
         src, rest = _opt(rest, "--from")
         concept, rest = _opt(rest, "--concept")
@@ -1163,6 +1177,11 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "autorun-ask" and (len(rest) == 1 or (len(rest) == 2 and rest[1] == "off")):
         from . import plan_request
         return plan_request.ask_standing(cfg, rest[0], "off" if len(rest) == 2 else "on")
+    if cmd in ("archive", "cancel"):
+        from . import plan_lifecycle
+        code = plan_lifecycle.main(cfg, cmd, rest)
+        if code is not None:
+            return code
     if cmd == "adopt" and len(rest) == 1:
         with plan_store.locked(rest[0]):  # no mark is written between the fold that is sent and the flip
             ok, text = plan_runs.adopt(cfg, rest[0])

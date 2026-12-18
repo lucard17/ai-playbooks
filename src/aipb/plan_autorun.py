@@ -567,9 +567,14 @@ def listing(cfg: dict, cwd: str = "") -> int:
     if not found:
         print("aipb playbook: no concept with an autorun: block found")
         return 0
+    from . import plan_lifecycle, plan_request
+    shared = {p: plan_request.shared_name(p) for name in found for p in found[name]}
+    archived = plan_lifecycle.archived_names(cfg) if any(shared.values()) else None  # one question to the server, only for shared concepts
     for name in sorted(found):
         for p in found[name]:
             note = "  DUPLICATE name" if len(found[name]) > 1 else ("  SYMLINK" if _linked(p) else "")
+            if archived and shared[p] in archived:
+                note += "  ARCHIVED (no new runs)"
             print("%-28s %s  %s%s" % (name, status(cfg, p)[1], p, note))
     return 0
 

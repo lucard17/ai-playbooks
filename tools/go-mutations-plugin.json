@@ -1850,8 +1850,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
-  "new": "if r.Version == latest && (pinned.current(latest, ctx.Agreements, ctx.Standings) || true) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "old": "if !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "new": "if !archived && r.Version == latest && (pinned.current(latest, ctx.Agreements, ctx.Standings) || true) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
   "why": "the queue does not look at the agreement again"
  },
  {
@@ -2149,8 +2149,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\t\tif staleCard != \"\" {\n\t\t\t_ = p.orderer().Close(staleCard)\n\t\t}",
-  "new": "\t\t_ = p.orderer().Close(staleCard)",
+  "old": "\tcase \"stale\", \"stale-fresh\":\n\t\tif staleCard != \"\" {\n\t\t\t_ = p.orderer().Close(staleCard)\n\t\t}",
+  "new": "\tcase \"stale\", \"stale-fresh\":\n\t\t_ = p.orderer().Close(staleCard)",
   "why": "an empty card is closed"
  },
  {
@@ -3482,9 +3482,9 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(total))",
-  "new": "_ = total",
-  "why": "a page has no X-Total-Count"
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(rows)))",
+  "new": "_ = len(rows)",
+  "why": "a page of a state filter has no X-Total-Count"
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
@@ -3500,9 +3500,9 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "case !pg.general(): // count and slice on the run rows",
-  "new": "case false: // count and slice on the run rows",
-  "why": "a page of runs with no filter reads every run with its events"
+  "old": "case !pg.general():",
+  "new": "case false:",
+  "why": "the page of all runs reads every run with its events"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
@@ -4022,8 +4022,8 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\tname, _ = strings.CutPrefix(name, \"@\")",
-  "new": "\t_, _ = strings.CutPrefix(name, \"@\")",
+  "old": "\t\treturn \"@\" + login",
+  "new": "\t\treturn \"@\" + login + login",
   "why": "@login of a bot is not its login (aipb reads it so)"
  },
  {
@@ -4125,14 +4125,14 @@
  {
   "file": "mattermost-plugin/server/runs_api.go",
   "old": "d.PrevRun, d.NextRun = prev, next",
-  "new": "d.PrevRun, d.NextRun = prev, next\n\t\td.NextRun = run.ID",
-  "why": "the newer run is the run itself"
+  "new": "d.PrevRun, d.NextRun = next, prev",
+  "why": "the newer and the older neighbour of a run are swapped"
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "d.PrevRun, d.NextRun = prev, next",
-  "new": "d.PrevRun, d.NextRun = prev, next\n\t\td.PrevRun = \"\"",
-  "why": "a run has no older neighbour"
+  "old": "RunNeighbours(run.Playbook, run.ID, run.StartedAt); err == nil {",
+  "new": "RunNeighbours(run.Playbook, run.ID, run.StartedAt); err != nil {",
+  "why": "a run has no neighbours"
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
@@ -4202,88 +4202,298 @@
   "pg": true
  },
  {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\tn.Msg = msg\n\tswitch n.Way {",
-  "new": "\t_ = msg\n\tswitch n.Way {",
-  "why": "the names of a notice are left as marks and never turned into logins"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "func archiveDo(name, state string) string {\n\tif state == \"off\" {",
+  "new": "func archiveDo(name, state string) string {\n\tif false {",
+  "why": "the card that brings a playbook back is titled as the one that archives it"
  },
  {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "if failed && key != 0 {",
-  "new": "if failed && false {",
-  "why": "a reminder whose lookup of bots failed is said with no mention instead of at the next tick"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return title == \"🛡 **Confirm: \"+archiveDo(name, state)+\"**\"",
+  "new": "return title != \"\"",
+  "why": "any title is the title of an archive card"
  },
  {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "if failed && key != 0 {",
-  "new": "if failed {",
-  "why": "a notice of the plugin's own, that cannot be tried again, is lost when the lookup of bots fails"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return hex.EncodeToString(sum[:])[:16]",
+  "new": "return hex.EncodeToString(sum[:])[:15]",
+  "why": "the hash of the reason is cut short"
  },
  {
-  "file": "mattermost-plugin/server/actors.go",
-  "old": "return out, book.failed",
-  "new": "return out, false",
-  "why": "a failed list of bots is not told to the delivery"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return title == \"🛡 **Confirm: \"+cancelDo(run)+\"**\"",
+  "new": "return title != \"\"",
+  "why": "any title is the title of a cancel card"
  },
  {
-  "file": "mattermost-plugin/server/actors.go",
-  "old": "n = strings.NewReplacer(nameOpen, \"\", nameClose, \"\").Replace(asciiTrim(n))",
-  "new": "n = asciiTrim(n)",
-  "why": "a name that holds a mark ends the mark of the name early"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif !nameRe.MatchString(name) {\n\t\tfail(w, http.StatusBadRequest, \"bad playbook name\")",
+  "new": "\tif false {\n\t\tfail(w, http.StatusBadRequest, \"bad playbook name\")",
+  "why": "any playbook name is archived"
  },
  {
-  "file": "mattermost-plugin/server/actors.go",
-  "old": "\t\tif account != nil && !at {\n\t\t\treturn \"@\" + name\n\t\t}\n\t\treturn harmless(name)",
-  "new": "\t\tif account != nil {\n\t\t\treturn name\n\t\t}\n\t\treturn harmless(name)",
-  "why": "a person is not mentioned when the list of bots is not there"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "(req.State != \"on\" && req.State != \"off\")",
+  "new": "false",
+  "why": "a state that is neither on nor off is taken"
  },
  {
-  "file": "mattermost-plugin/server/clockrules.go",
-  "old": "msg = r.e.actors(c, \" \") + \" \" + msg",
-  "new": "msg = \"@\" + c + \" \" + msg",
-  "why": "the curator of a stand is mentioned by the name as written, not by the login of her bot"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif p.API == nil || p.botOwner(uid) == \"\" {\n\t\tfail(w, http.StatusForbidden, \"archiving comes",
+  "new": "\tif false {\n\t\tfail(w, http.StatusForbidden, \"archiving comes",
+  "why": "a person, not a bot, carries an archive"
  },
  {
-  "file": "mattermost-plugin/server/clockrules.go",
-  "old": "Performer: asString(s[\"who\"]), N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})",
-  "new": "Performer: asString(s[\"who\"]), N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})",
-  "why": "the first reminder of a ready step waits for ReadyWait, however long"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif !p.maySend(uid, owner) {\n\t\tfail(w, http.StatusForbidden, notYours(name))",
+  "new": "\tif false {\n\t\tfail(w, http.StatusForbidden, notYours(name))",
+  "why": "a bot of another person archives"
  },
  {
-  "file": "mattermost-plugin/server/clockrules.go",
-  "old": "Kind: ClockHolderWait, Step: num, Performer: key, N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})",
-  "new": "Kind: ClockHolderWait, Step: num, Performer: key, N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})",
-  "why": "the first reminder to a holder found overdue waits for ReadyWait, however long"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return approvers[strings.ToLower(l)] || (person != \"\" && strings.EqualFold(l, person))\n\t}\n\tvar press",
+  "new": "return approvers[strings.ToLower(l)] && false || (person != \"\" && strings.EqualFold(l, person))\n\t}\n\tvar press",
+  "why": "an approver who is not the owner archives"
  },
  {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\tif retry && key != 0 && p.alreadyPosted(run, key, to) {",
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return approvers[strings.ToLower(l)] || (person != \"\" && strings.EqualFold(l, person))\n\t}\n\tvar press",
+  "new": "return approvers[strings.ToLower(l)] || true || person != \"\"\n\t}\n\tvar press",
+  "why": "anyone archives"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif why == nil && !eligible(pid, login) {\n\t\twhy = refuseMark(http.StatusForbidden, \"record\", \"\", \"%s is not among the approvers of %s, nor",
+  "new": "\tif false {\n\t\twhy = refuseMark(http.StatusForbidden, \"record\", \"\", \"%s is not among the approvers of %s, nor",
+  "why": "the presser of an archive card is not checked against the approvers"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "nor is the person it belongs to\", login, name)\n\t}\n\tif why == nil {\n\t\twhy = p.confirmed(pid, login)",
+  "new": "nor is the person it belongs to\", login, name)\n\t}\n\tif false {\n\t\twhy = p.confirmed(pid, login)",
+  "why": "the Confirmers do not limit an archive"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "case errors.Is(err, ErrRecordUsed):\n\t\tfail(w, http.StatusConflict, \"this press, or another",
+  "new": "case false:\n\t\tfail(w, http.StatusConflict, \"this press, or another",
+  "why": "a press gives an archive act twice"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif !validRunID(id) {",
   "new": "\tif false {",
-  "why": "a post of a row that was made and not confirmed is made again for the same people"
+  "why": "any run id is taken for a cancel"
  },
  {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\treturn p.postTo(run, p.mention(pending)+n.Msg, key, to)",
-  "new": "\treturn p.postTo(run, n.Msg, key, to)",
-  "why": "a person told by a reminder is not mentioned"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "n == 0 || n > maxCancelWhy || hasControl(req.Why) || strings.ContainsAny(req.Why, \"\\n\\r\\t\")",
+  "new": "n > maxCancelWhy || hasControl(req.Why) || strings.ContainsAny(req.Why, \"\\n\\r\\t\")",
+  "why": "a run is cancelled with no reason"
  },
  {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\t\tif to != \"\" {\n\t\t\tpost.AddProp(clockToProp, to)\n\t\t}",
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "n == 0 || n > maxCancelWhy ||",
+  "new": "n == 0 ||",
+  "why": "a reason of any length is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "|| strings.ContainsAny(req.Why, \"\\n\\r\\t\")",
   "new": "",
-  "why": "a post that tells people does not keep whom it told"
+  "why": "a reason with a line break is taken"
  },
  {
-  "file": "mattermost-plugin/server/gocard.go",
-  "old": "was declined by @%s.\", got.ID, got.Playbook, how.by))",
-  "new": "was declined.\", got.ID, got.Playbook))",
-  "why": "the post of a decline does not say who declined"
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\treq.Why = strings.TrimSpace(req.Why)\n",
+  "new": "",
+  "why": "a reason is not trimmed as the tool trims it"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif p.API == nil || p.botOwner(uid) == \"\" {\n\t\tfail(w, http.StatusForbidden, \"cancelling comes",
+  "new": "\tif false {\n\t\tfail(w, http.StatusForbidden, \"cancelling comes",
+  "why": "a person, not a bot, carries a cancel"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif run.Authority != AuthorityPlugin {",
+  "new": "\tif false {",
+  "why": "a run the tool keeps is cancelled in the plugin"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif runOver(run.Phase) {\n\t\tfail(w, http.StatusConflict, \"this run is over already (\"",
+  "new": "\tif false {\n\t\tfail(w, http.StatusConflict, \"this run is over already (\"",
+  "why": "a run that is over is cancelled"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return isIn(phase, \"finished\", \"stopped\", PhaseLapsed, PhaseDeclined, PhaseCancelled)",
+  "new": "return isIn(phase, \"finished\", \"stopped\", PhaseLapsed, PhaseDeclined)",
+  "why": "a cancelled run is cancelled again"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return isIn(phase, \"finished\", \"stopped\", PhaseLapsed, PhaseDeclined, PhaseCancelled)",
+  "new": "return isIn(phase, \"finished\", \"stopped\", PhaseCancelled)",
+  "why": "a run that lapsed or was declined is cancelled"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif !p.mayOrderCancel(uid, run, owner) {\n\t\tfail(w, http.StatusForbidden, \"the card",
+  "new": "\tif false {\n\t\tfail(w, http.StatusForbidden, \"the card",
+  "why": "a bot of another person carries a cancel"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif p.maySend(uid, owner) {\n\t\treturn true\n\t}",
+  "new": "\tif false {\n\t\treturn true\n\t}",
+  "why": "a bot of the owner may not order a cancel"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "(run.Trigger == \"button\" && run.RequestedBy != \"\" && strings.EqualFold(l, run.RequestedBy))",
+  "new": "(run.RequestedBy != \"\" && strings.EqualFold(l, run.RequestedBy))",
+  "why": "the login a role asked as counts as a person who asked"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return approvers[strings.ToLower(l)] || (person != \"\" && strings.EqualFold(l, person)) ||",
+  "new": "return approvers[strings.ToLower(l)] && false || (person != \"\" && strings.EqualFold(l, person)) ||",
+  "why": "an approver who is neither the owner nor the one who asked may not cancel"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif why == nil && !eligible(pid, login) {\n\t\twhy = refuseMark(http.StatusForbidden, \"record\", \"\", \"%s is neither",
+  "new": "\tif false {\n\t\twhy = refuseMark(http.StatusForbidden, \"record\", \"\", \"%s is neither",
+  "why": "the presser of a cancel card is not checked"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "nor the person it belongs to, nor the person who asked for this run\", login, run.Playbook)\n\t}\n\tif why == nil {\n\t\twhy = p.confirmed(pid, login)",
+  "new": "nor the person it belongs to, nor the person who asked for this run\", login, run.Playbook)\n\t}\n\tif false {\n\t\twhy = p.confirmed(pid, login)",
+  "why": "the Confirmers do not limit a cancel"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "line: cancelLine(run.ID, req.Why), answer: \"yes\"",
+  "new": "line: cancelLine(run.ID, \"\"), answer: \"yes\"",
+  "why": "the reason of the card is not the reason of the body"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\t\t\tnext.StoodTotal += now - next.StoodAt",
+  "new": "\t\t\tnext.StoodTotal += 0",
+  "why": "the time a run stood is lost at its cancel"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "next.Phase, next.StoodAt, next.GoCard, next.StandCard = PhaseCancelled, 0, \"\", \"\"",
+  "new": "next.Phase, next.StoodAt, next.GoCard = PhaseCancelled, 0, \"\"",
+  "why": "the stand card stays on a cancelled run"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "next.Phase, next.StoodAt, next.GoCard, next.StandCard = PhaseCancelled, 0, \"\", \"\"",
+  "new": "next.Phase, next.StoodAt, next.StandCard = PhaseCancelled, 0, \"\"",
+  "why": "the go card stays on a cancelled run"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "ev.Via, ev.SHA = via, ctx.Run.Digest",
+  "new": "ev.Via, ev.SHA = \"\", \"\"",
+  "why": "the line of a cancel says nothing of the card it rests on"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "Cancel: []ClockCancel{{Fired: true}}}, nil",
+  "new": "Cancel: nil}, nil",
+  "why": "the clocks of a cancelled run stay"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\t\tif c != \"\" {\n\t\t\t_ = p.orderer().Close(c)\n\t\t}",
+  "new": "\t\tif false {\n\t\t\t_ = p.orderer().Close(c)\n\t\t}",
+  "why": "the cards of a cancelled run stay open"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tp.promote(got.Lock) // the lock",
+  "new": "\t// the lock",
+  "why": "the lock of a cancelled run is not given on"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "was cancelled by @%s: %s\", got.ID, login, req.Why)\n\tif actors",
+  "new": "was ended by @%s: %s\", got.ID, login, req.Why)\n\tif actors",
+  "why": "the thread does not say who cancelled and why"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "meta.ArchivedAt != 0 {",
+  "new": "meta.ArchivedAt < 0 {",
+  "why": "an archived playbook takes a new run"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "(which == \"1\" && !archived) ||",
+  "new": "false ||",
+  "why": "?archived=1 lists the playbooks that are not archived"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "((which == \"\" || which == \"0\") && archived)",
+  "new": "false",
+  "why": "the default list shows the archived playbooks"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "if !isIn(which, \"\", \"0\", \"1\", \"all\") {",
+  "new": "if false {",
+  "why": "any word is taken for the archived filter"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\"runs\": counts[name], \"archived\": metas[name].ArchivedAt != 0}",
+  "new": "\"runs\": counts[name], \"archived\": false}",
+  "why": "the list does not say which playbook is archived"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tif r.Phase == PhaseCancelled { // a person ended",
+  "new": "\tif false { // a person ended",
+  "why": "a cancelled run reads by its marks"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "case \"done\", \"stopped\", \"failed\", PhaseDeclined, PhaseLapsed, PhaseCancelled:",
+  "new": "case \"done\", \"stopped\", \"failed\", PhaseDeclined, PhaseLapsed:",
+  "why": "a cancelled run is not finished"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif run.Phase == PhaseCancelled {\n\t\treturn refuse(refuseMark(http.StatusConflict, \"final\"",
+  "new": "\tif false {\n\t\treturn refuse(refuseMark(http.StatusConflict, \"final\"",
+  "why": "a cancelled run takes a mark"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "err != nil || run.Phase == PhaseCancelled {",
+  "new": "err != nil {",
+  "why": "a reminder is said after a cancel"
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "\t}\n\treturn min(readyWait, maxNudgeGap)\n}",
-  "new": "\t}\n\treturn readyWait\n}",
-  "why": "a gap that doubled past half an hour is not cut"
+  "old": "if run.Authority != AuthorityPlugin || isIn(run.Phase, \"finished\", \"stopped\", PhaseLapsed, PhaseDeclined, PhaseCancelled) {\n\t\treturn ClockFiring",
+  "new": "if run.Authority != AuthorityPlugin || isIn(run.Phase, \"finished\", \"stopped\", PhaseLapsed, PhaseDeclined) {\n\t\treturn ClockFiring",
+  "why": "a clock of a cancelled run fires"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "\"cancelled\": \"run cancelled\",",
+  "new": "\"cancelled\": \"run ended\",",
+  "why": "the timeline does not say the run was cancelled"
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
@@ -4416,5 +4626,349 @@
   "old": "\tif b.strict && scope == \"\" {",
   "new": "\tif false && b.strict && scope == \"\" {",
   "why": "a bot of anyone named like a role marks the step of a git playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tif m.actRecords[a.Record] || (a.Card != \"\" && m.actCards[a.Card]) {",
+  "new": "\tif a.Card != \"\" && m.actCards[a.Card] {",
+  "why": "the memory store gives an archive act twice for one press"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tif m.actRecords[a.Record] || (a.Card != \"\" && m.actCards[a.Card]) {",
+  "new": "\tif m.actRecords[a.Record] {",
+  "why": "the memory store takes a second press of one card for another act"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tif _, ok := m.owners[a.Playbook]; !ok {\n\t\treturn ErrNotFound\n\t}\n\tif m.actRecords",
+  "new": "\tif false {\n\t\treturn ErrNotFound\n\t}\n\tif m.actRecords",
+  "why": "the memory store archives a name nobody published"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tcase a.On == (cur.at != 0):\n\t\treturn ErrArchiveState",
+  "new": "\tcase false:\n\t\treturn ErrArchiveState",
+  "why": "the memory store archives a playbook that is archived, or brings back one that is not"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tcase a.PressAt <= cur.changed:\n\t\treturn ErrArchiveStale",
+  "new": "\tcase false:\n\t\treturn ErrArchiveStale",
+  "why": "the memory store takes a press made before the last change of the state"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tcase a.PressAt <= cur.changed:",
+  "new": "\tcase a.PressAt < cur.changed:",
+  "why": "the memory store takes a press made at the moment of the last change"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tmark := archiveMark{changed: a.At}",
+  "new": "\tmark := archiveMark{}",
+  "why": "the memory store forgets the time of a change"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tmark.at, mark.by = archiveSecond(a.At), a.By",
+  "new": "\t\tmark.at = archiveSecond(a.At)",
+  "why": "the memory store forgets who archived"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tif a.On {\n\t\tmark.at",
+  "new": "\tif true {\n\t\tmark.at",
+  "why": "a playbook that is brought back stays archived in the memory store"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tif s := at / 1000; s > 0 {",
+  "new": "\tif s := at / 1000; s >= 0 {",
+  "why": "an archive in the first second reads as not archived"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\tif k, err := res.RowsAffected(); err == nil && k == 0 {\n\t\treturn ErrRecordUsed\n\t}",
+  "new": "\tif k, err := res.RowsAffected(); err == nil && k == 0 {\n\t\treturn nil\n\t}",
+  "why": "the SQL store gives an archive act twice",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "ON CONFLICT DO NOTHING\",\n\t\ta.Record, a.Playbook",
+  "new": "ON CONFLICT (record) DO NOTHING\",\n\t\ta.Record, a.Playbook",
+  "why": "the SQL store takes a second press of one card for another act",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tcase errors.Is(err, sql.ErrNoRows):\n\t\t\treturn ErrNotFound",
+  "new": "\t\tcase errors.Is(err, sql.ErrNoRows):\n\t\t\treturn nil",
+  "why": "the SQL store archives a name nobody published",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tcase archived == a.On:\n\t\t\treturn ErrArchiveState",
+  "new": "\t\tcase false:\n\t\t\treturn ErrArchiveState",
+  "why": "the SQL store says a press is stale when the state is the one asked for",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": " AND archive_changed_at < $6\"",
+  "new": " AND $6 > 0\"",
+  "why": "the SQL store takes a press made before the last change of the state",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "WHERE name = $1 AND (archived_at <> 0) <> $5::boolean AND",
+  "new": "WHERE name = $1 AND",
+  "why": "the SQL store changes a state to the one it is in, in the write itself",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "archived_by = $3, archive_changed_at = $4 WHERE",
+  "new": "archived_by = $3, archive_changed_at = archive_changed_at WHERE",
+  "why": "the SQL store forgets the time of a change",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tby = \"\" // it is archived by no one now;",
+  "new": "\t\t// it is archived by no one now;",
+  "why": "the SQL store keeps who archived after the return",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "Card: press.card, PressAt: press.at}",
+  "new": "Card: \"\", PressAt: press.at}",
+  "why": "the card of a press is not kept: a second press of it gives a second act"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "Card: press.card, PressAt: press.at}",
+  "new": "Card: press.card, PressAt: 1 << 62}",
+  "why": "a press is taken at any time: an old one archives"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "At: p.now().UnixMilli(), By: login",
+  "new": "At: 1, By: login",
+  "why": "the time of a change is lost"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return p.botOwner(uid) != \"\" && (p.fromGit(owner) || p.mayPublish(uid, owner))",
+  "new": "return p.botOwner(uid) != \"\" && (false || p.mayPublish(uid, owner))",
+  "why": "a playbook from git cannot be archived by any bot"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "return p.botOwner(uid) != \"\" && (p.fromGit(owner) || p.mayPublish(uid, owner))",
+  "new": "return p.botOwner(uid) != \"\" && (true || p.mayPublish(uid, owner))",
+  "why": "a bot of another person archives a playbook of someone"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tbot, _ := p.botUserID()\n\treturn bot != \"\" && owner == bot",
+  "new": "\treturn false",
+  "why": "a name from git is no name of the plugin's bot"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "requesterOK: func(id string) bool { return p.maySend(id, owner) },",
+  "new": "requesterOK: func(id string) bool { return true },",
+  "why": "an archive card asked for by a bot of another person counts"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "requesterOK: func(rid string) bool { return p.mayOrderCancel(rid, run, owner) },",
+  "new": "requesterOK: func(rid string) bool { return true },",
+  "why": "a cancel card asked for by a bot of another person counts"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "(person != \"\" && strings.EqualFold(l, person)) ||\n\t\t\t(run.Trigger",
+  "new": "(person != \"\" && false && strings.EqualFold(l, person)) ||\n\t\t\t(run.Trigger",
+  "why": "the person the name belongs to may not cancel its runs"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\t\tif req.State == \"off\" {\n\t\t\tp.resumeWaiting(name)",
+  "new": "\t\tif false {\n\t\t\tp.resumeWaiting(name)",
+  "why": "a run that waited for its go is not asked for again after the return"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "actors = p.shownActorsOf(owner, d.CurrentWho, \" \")",
+  "new": "actors = \"\"",
+  "why": "the cancel does not mention the actor of the step in hand"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "\tif actors != \"\" {\n\t\tmsg +=",
+  "new": "\tif false {\n\t\tmsg +=",
+  "why": "the cancel does not mention the actor of the step in hand (the post)"
+ },
+ {
+  "file": "mattermost-plugin/server/lifecycle.go",
+  "old": "actors = p.shownActorsOf(owner, d.CurrentWho, \" \")",
+  "new": "actors = p.shownActors(d.CurrentWho, \" \")",
+  "why": "the actor of the step in hand is resolved among the bots of any owner"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tarchived := p.archivedNow(run.Playbook) // a yes",
+  "new": "\tarchived := false // a yes",
+  "why": "a go press starts a run of an archived playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\tcase \"archived\":\n\t\tif staleCard != \"\" {\n\t\t\t_ = p.orderer().Close(staleCard)\n\t\t}",
+  "new": "\tcase \"archived\":\n\t\tif staleCard != \"\" {\n\t\t}",
+  "why": "the go card of a refused go stays open"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\tarchived := p.archivedNow(head.Playbook)",
+  "new": "\t\tarchived := false",
+  "why": "a queued run of an archived playbook starts when its lock is free"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "\t\t\tif !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "new": "\t\t\tif r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "why": "a queued run of an archived playbook starts when its lock is free (the check)"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "p.logf(\"lock %s: the next run could not be looked for, the next tick tries again: %v\", lock, err) // the tick promotes every queue again",
+  "new": "",
+  "why": "a failed look at a lock is not logged"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\"archived is 0 (not archived), 1 (archived), all or left out\"",
+  "new": "\"archived is 1 or all\"",
+  "why": "the refusal of the archived filter does not name 0"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(total))",
+  "new": "_ = total",
+  "why": "a page has no X-Total-Count"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "case !pg.general(): // count and slice on the run rows",
+  "new": "case false: // count and slice on the run rows",
+  "why": "a page of runs with no filter reads every run with its events"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\tname, _ = strings.CutPrefix(name, \"@\")",
+  "new": "\t_, _ = strings.CutPrefix(name, \"@\")",
+  "why": "@login of a bot is not its login (aipb reads it so)"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "d.PrevRun, d.NextRun = prev, next",
+  "new": "d.PrevRun, d.NextRun = prev, next\n\t\td.NextRun = run.ID",
+  "why": "the newer run is the run itself"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "d.PrevRun, d.NextRun = prev, next",
+  "new": "d.PrevRun, d.NextRun = prev, next\n\t\td.PrevRun = \"\"",
+  "why": "a run has no older neighbour"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tn.Msg = msg\n\tswitch n.Way {",
+  "new": "\t_ = msg\n\tswitch n.Way {",
+  "why": "the names of a notice are left as marks and never turned into logins"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if failed && key != 0 {",
+  "new": "if failed && false {",
+  "why": "a reminder whose lookup of bots failed is said with no mention instead of at the next tick"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if failed && key != 0 {",
+  "new": "if failed {",
+  "why": "a notice of the plugin's own, that cannot be tried again, is lost when the lookup of bots fails"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "return out, book.failed",
+  "new": "return out, false",
+  "why": "a failed list of bots is not told to the delivery"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "n = strings.NewReplacer(nameOpen, \"\", nameClose, \"\").Replace(asciiTrim(n))",
+  "new": "n = asciiTrim(n)",
+  "why": "a name that holds a mark ends the mark of the name early"
+ },
+ {
+  "file": "mattermost-plugin/server/actors.go",
+  "old": "\t\tif account != nil && !at {\n\t\t\treturn \"@\" + name\n\t\t}\n\t\treturn harmless(name)",
+  "new": "\t\tif account != nil {\n\t\t\treturn name\n\t\t}\n\t\treturn harmless(name)",
+  "why": "a person is not mentioned when the list of bots is not there"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "msg = r.e.actors(c, \" \") + \" \" + msg",
+  "new": "msg = \"@\" + c + \" \" + msg",
+  "why": "the curator of a stand is mentioned by the name as written, not by the login of her bot"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "Performer: asString(s[\"who\"]), N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})",
+  "new": "Performer: asString(s[\"who\"]), N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})",
+  "why": "the first reminder of a ready step waits for ReadyWait, however long"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "Kind: ClockHolderWait, Step: num, Performer: key, N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})",
+  "new": "Kind: ClockHolderWait, Step: num, Performer: key, N: 1, DueAt: e.now + int64(e.set.ReadyWait/time.Second)})",
+  "why": "the first reminder to a holder found overdue waits for ReadyWait, however long"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tif retry && key != 0 && p.alreadyPosted(run, key, to) {",
+  "new": "\tif false {",
+  "why": "a post of a row that was made and not confirmed is made again for the same people"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\treturn p.postTo(run, p.mention(pending)+n.Msg, key, to)",
+  "new": "\treturn p.postTo(run, n.Msg, key, to)",
+  "why": "a person told by a reminder is not mentioned"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\t\tif to != \"\" {\n\t\t\tpost.AddProp(clockToProp, to)\n\t\t}",
+  "new": "",
+  "why": "a post that tells people does not keep whom it told"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "was declined by @%s.\", got.ID, got.Playbook, how.by))",
+  "new": "was declined.\", got.ID, got.Playbook))",
+  "why": "the post of a decline does not say who declined"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t}\n\treturn min(readyWait, maxNudgeGap)\n}",
+  "new": "\t}\n\treturn readyWait\n}",
+  "why": "a gap that doubled past half an hour is not cut"
  }
 ]
