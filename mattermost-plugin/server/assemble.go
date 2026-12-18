@@ -138,7 +138,7 @@ func splice(text string, fragment func(rel string) (string, bool), limit int) (o
 // text would be longer than `limit` bytes; it is counted as the text it makes, and the assembly stops at that point.
 func expand(concept string, values map[string]string, limit int) (out string, ok bool, big bool) {
 	ok = true
-	hasBlock := strings.Contains(concept, "```plan")
+	hasBlock := hasBlock(concept)
 	beforeWhen := map[int]string{}
 	whenLines := map[int]bool{}
 	if hasBlock {

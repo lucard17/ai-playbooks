@@ -156,7 +156,7 @@ def split_lines(text: str) -> List[Tuple[str, str]]:
 
 
 class _Structure:
-    """The lines and nodes of the first ```plan block: enough of the block grammar to find a step's `when:` field and its
+    """The lines and nodes of the first ```playbook block: enough of the block grammar to find a step's `when:` field and its
     lines. Malformed lines are left untouched for plan_blocks to report."""
 
     def __init__(self, text: str):

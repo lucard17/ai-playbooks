@@ -13,7 +13,7 @@ Delivery to an actor, chat posts and the person's buttons go through the CLI of 
 ## Format
 
 ```markdown
-# Plan: <title>
+# Playbook: <title>
 Goal: <one sentence: what is true when the plan is done>
 
 | # | Step | Who | After | Done when | If not |
@@ -39,7 +39,7 @@ A plan may also be written as **blocks** (pseudocode with conditions, loops and 
 
 ### Requirement: The surface is the playbook command
 The feature SHALL be named **playbook** end to end: the person's command is `/playbook agree …` (applied by the `UserPromptSubmit` hook from the person's own prompt, also as `/ai-playbooks:playbook agree …`), the agent CLI is `aipb playbook <sub>` with subcommands `new | case | run | render | check | show | verify | ls | start | done | fail | take | stop | decide | ask | autorun-ask | watch | thread | concepts | set-value | relocate | share | adopt`, the skill is `playbook`, the store root is `{data}/playbooks/<name>/`, the config keys are `playbook.*`.
-The file names are the format's own: the concept `playbook.md` (or `plan.md`), `values.env` and `README.md` of a run folder, the store's `journal.jsonl`, the ```` ```plan ```` fence and its grammar tokens.
+The file names are the format's own: the concept `playbook.md` (or `plan.md`), `values.env` and `README.md` of a run folder, the store's `journal.jsonl`, the ```` ```playbook ```` fence and its grammar tokens.
 The skill also carries the working mode: while it is in force an agent runs its playbook steps without asking for confirmations between steps, and stops and asks (a button through the bridge, else its person's session) at anything the playbook does not say; `/playbook free` ends the mode for this conversation, returning to ordinary confirmations.
 The mode is a property of the conversation the skill was invoked into — the tool stores no mode state.
 
@@ -323,7 +323,7 @@ Test: `tests/test_card_life.py`; `tests/vectors/plan-parse.json` (`*-card-life-*
 NEW
 
 ### Requirement: A plan may be written as blocks
-A plan file with a fenced ```` ```plan ```` block SHALL be read as a **block plan** (design: "Grammar"); a step id is `nnnn-name` or nested `nnnn.nnnn-name` (`0100-compose`, `0300.0100-compose`, see "A step id is nnnn-name…") and the old bare ids are still read: `step <id> [confirm]` blocks with `who:`, `after:`, `within:` and the sections `require`, `do`, `ensure` (required), `else` (required: `fix <N>` — at most N rounds of fixing this same step | `rollback (<how>)` | `stop` | `run <recovery id>`), applied when `ensure` is not met; a failed `require` stops the step (nothing was done); `if <id>: <condition>` with `then` and an optional `otherwise` body; `for <var> in <list>:`; `recovery <id>`; `noreturn <step id>`.
+A plan file with a fenced ```` ```playbook ```` block SHALL be read as a **block plan** (design: "Grammar"); a step id is `nnnn-name` or nested `nnnn.nnnn-name` (`0100-compose`, `0300.0100-compose`, see "A step id is nnnn-name…") and the old bare ids are still read: `step <id> [confirm]` blocks with `who:`, `after:`, `within:` and the sections `require`, `do`, `ensure` (required), `else` (required: `fix <N>` — at most N rounds of fixing this same step | `rollback (<how>)` | `stop` | `run <recovery id>`), applied when `ensure` is not met; a failed `require` stops the step (nothing was done); `if <id>: <condition>` with `then` and an optional `otherwise` body; `for <var> in <list>:`; `recovery <id>`; `noreturn <step id>`.
 A file without such a block is a table plan, read exactly as before.
 A block plan SHALL have a `## Proposal` with Why, What changes, What does not change, Risks and Rollback, each with text; it is part of the agreed content.
 
@@ -654,7 +654,7 @@ The included files SHALL join the agreement as `include` entries after concept, 
 Because the directive line starts with `#`, a plugin version without includes (and a plan read as plain text) ignores it as a comment — the agreed text stays valid, only without the fragment.
 
 #### Scenario: a fragment of shared access checks
-- **WHEN** concept `app-move.md` has `# include: work-plans/preflight-access.md` inside its ```plan fence
+- **WHEN** concept `app-move.md` has `# include: work-plans/preflight-access.md` inside its ```playbook fence
 - **THEN** `show app-to-b` prints the fragment's steps in place, its `${OLD}`/`${NEW}` of the case, and the file table lists `include|work-plans/preflight-access.md` with its sha256
 NEW
 
@@ -797,10 +797,34 @@ Nothing is written here.
 - **THEN** the command prints its words and exits 1
 Test: `tests/test_plan_run_request.py`
 
+### Requirement: A playbook starts with `# Playbook:` and holds its steps in a `playbook` block
+A playbook file SHALL start with `# Playbook: <title>` and hold its steps in a fenced ```` ```playbook ```` block; the template of `new`, the examples and every message and refusal text use only that form ("no title: the first heading must be '# Playbook: <title>'").
+The pre-D45 title line and fence SHALL still be read, in `aipb` and in the plugin, everywhere the new ones are and with the same result (parse, the concept test, an `autorun:` block outside the fence, a value in the title, the assembly), so that a stored version keeps parsing; they are not documented.
+A file with two title lines of one form takes the first; with both forms it is refused.
+`check` and `share` SHALL print a warning, not an error, for a file whose title line is the pre-D45 one: rename it, a new version (the title text is part of the agreed content).
+
+#### Scenario: either form
+- **WHEN** the same playbook is written with the two title lines and with the two block names
+- **THEN** all four read to the same playbook, and the tool and the plugin agree (`tests/vectors/plan-parse.json`, `tests/vectors/concept-names.json`)
+
+#### Scenario: a mixed text
+- **WHEN** a text holds both title lines, or both a `playbook` and a `plan` block
+- **THEN** it is refused in the tool and in the plugin (a stored text of that shape cannot run); a human `playbook.md` that starts with `# Playbook:` beside a `plan.md` is a conflict
+
+#### Scenario: no title
+- **WHEN** a file has no title line of either form
+- **THEN** `check` says "no title: the first heading must be '# Playbook: <title>'"
+
+#### Scenario: the old title line
+- **WHEN** `check` or `share` meets a concept whose first title line is the pre-D45 one
+- **THEN** it prints a warning that names `# Playbook:` and goes on
+Test: `tests/test_plan_title.py`; `tests/test_plan_share.py`; `mattermost-plugin/server/plan_parse_test.go` (TestPlaybookTitleAndBlockFormsAreAllRead)
+
 ### Requirement: A person reads only "playbook" and "run"
 Every text a person reads — a card, a chat post, a message and the help of the CLI, the pages and the settings of the plugin, the README — SHALL name the agreed template "playbook" and one execution of it "run", and no other word: not "plan", not "case", not the Russian «плейбук», «план», «случай», «дело».
 In a Russian sentence the word stays the Latin "playbook".
-What stays is the file format and the spellings kept for old callers: the file names `playbook.md` and `plan.md`, the ```` ```plan ```` fence and the `# Plan:` heading, the `case` subcommand, `--case`, and the `work-plans` folder.
+What stays is the file format and the spellings kept for old callers: the file names `playbook.md` and `plan.md`, the `case` subcommand, `--case`, and the `work-plans` folder.
+The pre-D45 `# Plan:` title line and `plan` fence stand in a scanned text only after the word "old".
 The guard is `tools/terms_guard.py`, run by `tests/test_terms.py`: it scans the phrases of `lang.py`, the strings of the CLI and its help, the strings of the plugin's Go and page code, `plugin.json` files, the README, the skill and the glossary, and fails with file and line.
 
 #### Scenario: a visible string says plan
@@ -808,7 +832,7 @@ The guard is `tools/terms_guard.py`, run by `tests/test_terms.py`: it scans the 
 - **THEN** `tests/test_terms.py` fails with the file, the line and the word
 
 #### Scenario: the format and the old spelling
-- **WHEN** a string names `plan.md`, the `plan` fence, `--case` or the `case` subcommand
+- **WHEN** a string names `plan.md`, `--case` or the `case` subcommand
 - **THEN** the guard lets it stand
 Test: `tests/test_terms.py`; `tools/mutations-playbook-terms.json`
 
@@ -823,7 +847,7 @@ Test: `tests/test_plan_concept_names.py` (RunFlag)
 
 ### Requirement: The concept file is playbook.md, and plan.md is still accepted
 A concept in its own folder SHALL be named `playbook.md` or, as the old name, `plan.md`; both own their folder the same way (the files beside it are agreed, `runs/` and `result.md` are not), in `aipb` and in the plugin's import from git.
-Only a file that is a playbook counts as a concept: it has a `# Plan: <title>` line or a `plan` block (a symlink or a file that cannot be read counts too).
+Only a file that is a playbook counts as a concept: it has a `# Playbook: <title>` line or a `playbook` block (the pre-D45 forms count too; a symlink or a file that cannot be read counts too).
 A `playbook.md` that is none is an ordinary document: the import, `concepts` and `check` leave it out without a word, it is no clash, and beside a concept it is agreed as any other file of the folder.
 A folder in which both `playbook.md` and `plan.md` are playbooks SHALL be refused with "holds both playbook.md and plan.md — keep one": by `check`, `new` and `share` of the tool, by `concepts` (which lists the folder with that line instead of leaving it out) and by the import of the plugin; neither file is taken.
 Names SHALL be compared exactly as written, so a file system that ignores case makes no clash of `Playbook.md`; the tool and the plugin SHALL decide alike (`tests/vectors/concept-names.json`).

@@ -13,7 +13,7 @@ from aipb import plan as cli
 from aipb import plan_store as ps
 from test_plan import PlanWorld, pb
 
-CONCEPT = """# Plan: rollout tiers
+CONCEPT = """# Playbook: rollout tiers
 Goal: roll every tier the values choose, in order
 Curator: builder
 
@@ -24,7 +24,7 @@ Curator: builder
 **Risks.** A minute of downtime on the tier rolled.
 **Rollback.** The rollback of the tier itself.
 
-```plan
+```playbook
 step 0100-main
   who:     builder
   say:     does the work
@@ -149,14 +149,14 @@ class Condition(unittest.TestCase):
         self.assertTrue(any("PLAN" in p and "built in" in p for p in problems), problems)
 
     def test_when_may_stand_only_on_a_step_or_recovery_and_once(self):
-        with_if = CONCEPT.replace("```plan\n",
-                                  "```plan\nif 0050-carried: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  when:    ROLL_MAIN=yes\n  then\n    step 0060-opt\n      who:     builder\n      say:     does the work\n      ensure   opt exits 0\n      else     stop\n\n", 1)
+        with_if = CONCEPT.replace("```playbook\n",
+                                  "```playbook\nif 0050-carried: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  when:    ROLL_MAIN=yes\n  then\n    step 0060-opt\n      who:     builder\n      say:     does the work\n      ensure   opt exits 0\n      else     stop\n\n", 1)
         p, errors = plan_format.parse(with_if)
         self.assertTrue(any("when" in e and "if" in e for e in errors), errors)
-        header = CONCEPT.replace("```plan\n", "```plan\nfor x in a, b when: ROLL_MAIN=yes:\n  step 0900-x\n    who:     builder\n    say:     does the work\n    ensure   x exits 0\n    else     stop\n\n", 1)
+        header = CONCEPT.replace("```playbook\n", "```playbook\nfor x in a, b when: ROLL_MAIN=yes:\n  step 0900-x\n    who:     builder\n    say:     does the work\n    ensure   x exits 0\n    else     stop\n\n", 1)
         p, errors = plan_format.parse(header)
         self.assertTrue(any("when" in e and "for" in e for e in errors), errors)
-        body = CONCEPT.replace("```plan\n", "```plan\nfor x in a, b:\n  when: ROLL_MAIN=yes\n  step 0900-x\n    who:     builder\n    say:     does the work\n    ensure   x exits 0\n    else     stop\n\n", 1)
+        body = CONCEPT.replace("```playbook\n", "```playbook\nfor x in a, b:\n  when: ROLL_MAIN=yes\n  step 0900-x\n    who:     builder\n    say:     does the work\n    ensure   x exits 0\n    else     stop\n\n", 1)
         p, errors = plan_format.parse(body)
         self.assertTrue(any("when" in e and "for" in e for e in errors), errors)
         twice = CONCEPT.replace("when:    ROLL_MAIN=yes\n", "when:    ROLL_MAIN=yes\n  when:    TIER=main\n", 1)
@@ -164,7 +164,7 @@ class Condition(unittest.TestCase):
         self.assertTrue(any("when given twice" in e for e in errors), errors)
 
     def test_a_plain_plan_with_when_is_refused_by_check(self):
-        plain = "# Plan: t\nGoal: g\n\n```plan\nstep 0100-x\n  who:     builder\n  say:     does the work\n  when:    X=yes\n  ensure   x exits 0\n  else     stop\n```\n"
+        plain = "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-x\n  who:     builder\n  say:     does the work\n  when:    X=yes\n  ensure   x exits 0\n  else     stop\n```\n"
         plan, errors = plan_format.parse(plain)
         self.assertEqual(errors, [])
         out = plan_format.check(plan, {"builder"}, {"alice"}, [], None)
@@ -222,7 +222,7 @@ class FilteredText(unittest.TestCase):
 
     def test_else_run_a_skipped_recovery_is_refused(self):
         concept = CONCEPT.replace("  else     fix 1", "  else     run 0900-rb").replace(
-            "```plan\n", "```plan\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  when:    TIER=both\n  do       undo main\n  ensure   main is back on 1\n  else     stop\n\n", 1)
+            "```playbook\n", "```playbook\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  when:    TIER=both\n  do       undo main\n  ensure   main is back on 1\n  else     stop\n\n", 1)
         # step 0100 kept, recovery skipped: refused
         _, problems = expanded(concept, {"ROLL_MAIN": "yes", "TIER": "main"})
         self.assertTrue(any("else run 0900-rb" in p and "skipped" in p for p in problems), problems)
@@ -238,7 +238,7 @@ class FilteredText(unittest.TestCase):
 
     def test_a_recovery_of_a_skipped_step_is_never_run_and_the_message_names_when(self):
         concept = CONCEPT.replace("  else     fix 1", "  else     run 0900-rb").replace(
-            "```plan\n", "```plan\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  do       undo main\n  ensure   main is back on 1\n  else     stop\n\n", 1)
+            "```playbook\n", "```playbook\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  do       undo main\n  ensure   main is back on 1\n  else     stop\n\n", 1)
         text, problems = expanded(concept, {"ROLL_MAIN": "no", "TIER": "main"})
         self.assertEqual(problems, [])
         plan, _ = steps_of(text)
@@ -246,7 +246,7 @@ class FilteredText(unittest.TestCase):
         self.assertTrue(any("recovery 0900-rb is never run" in p and "needs the same when:" in p for p in out), out)
 
     def test_noreturn_a_skipped_step_is_refused(self):
-        concept = CONCEPT.replace("```plan\n", "```plan\nnoreturn 0200-predprod\n", 1)
+        concept = CONCEPT.replace("```playbook\n", "```playbook\nnoreturn 0200-predprod\n", 1)
         _, problems = expanded(concept, {"ROLL_MAIN": "yes", "TIER": "main"})
         self.assertTrue(any("noreturn 0200-predprod" in p and "skipped" in p for p in problems), problems)
         text, problems = expanded(concept, {"ROLL_MAIN": "yes", "TIER": "predprod"})
@@ -263,7 +263,7 @@ class FilteredText(unittest.TestCase):
         self.assertNotIn("when:", text)
 
     def test_for_a_loop_all_skipped_is_dropped_and_kept_is_unrolled(self):
-        concept = """# Plan: rollout tiers
+        concept = """# Playbook: rollout tiers
 Goal: roll the tiers the values choose
 Curator: builder
 
@@ -274,7 +274,7 @@ Curator: builder
 **Risks.** A minute of downtime on the tier rolled.
 **Rollback.** The rollback of the tier itself.
 
-```plan
+```playbook
 step 0100-main
   who:     builder
   say:     does the work
@@ -313,7 +313,7 @@ step 0300-report
         self.assertEqual(steps["0300-report"]["after"], [])
 
     def test_an_if_whose_branches_are_all_skipped_is_dropped_and_its_after_passes_through(self):
-        concept = """# Plan: rollout tiers
+        concept = """# Playbook: rollout tiers
 Goal: roll the tiers the values choose
 Curator: builder
 
@@ -324,7 +324,7 @@ Curator: builder
 **Risks.** A minute of downtime on the tier rolled.
 **Rollback.** The rollback of the tier itself.
 
-```plan
+```playbook
 step 0100-main
   who:     builder
   say:     does the work
@@ -363,7 +363,7 @@ step 0300-report
         self.assertEqual(steps["0300-report"]["after"], ["0100-main"])
 
     def test_a_skipped_steps_after_replaces_it_transitively(self):
-        concept = """# Plan: rollout tiers
+        concept = """# Playbook: rollout tiers
 Goal: keep the order through a skipped step
 Curator: builder
 
@@ -374,7 +374,7 @@ Curator: builder
 **Risks.** None here.
 **Rollback.** Undo the deploy.
 
-```plan
+```playbook
 noreturn 0100-deploy
 
 step 0100-deploy
@@ -417,7 +417,7 @@ step 0300-verify
                             plan_format.check(plan, {"builder"}, {"alice"}, [], None)))
 
     def test_a_chain_of_skipped_steps_is_replaced_transitively(self):
-        concept = """# Plan: rollout tiers
+        concept = """# Playbook: rollout tiers
 Goal: keep the order through a chain of skipped steps
 Curator: builder
 
@@ -428,7 +428,7 @@ Curator: builder
 **Risks.** None here.
 **Rollback.** Undo the deploy.
 
-```plan
+```playbook
 step 0050-root
   who:     builder
   say:     does the work
@@ -471,7 +471,7 @@ step 0300-verify
         self.assertEqual(plan_format.check(plan, {"builder"}, {"alice"}, [], None), [])
 
     def test_an_if_branch_all_skipped_removes_its_label_and_keeps_the_other_branch(self):
-        concept = """# Plan: t
+        concept = """# Playbook: t
 Goal: g
 Curator: builder
 
@@ -482,7 +482,7 @@ Curator: builder
 **Risks.** None.
 **Rollback.** Stop.
 
-```plan
+```playbook
 if 0100-q: `test -f /tmp/x` exits 0
   who:     builder
   say:     does the work
@@ -615,7 +615,7 @@ class CaseFlow(PlanWorld):
         self.assertIn("0100-main", out)
         self.assertNotIn("when:", out)
     def test_a_when_under_a_placeholder_header_or_with_a_placeholder_value_is_refused(self):
-        concept = """# Plan: rollout tiers
+        concept = """# Playbook: rollout tiers
 Goal: roll the tier the values choose
 Curator: builder
 
@@ -626,7 +626,7 @@ Curator: builder
 **Risks.** None here.
 **Rollback.** Undo the roll.
 
-```plan
+```playbook
 step ${S}
   who:     builder
   say:     does the work
@@ -681,7 +681,7 @@ step ${S}
         self.assertTrue(any("control character" in e for e in errors), errors)
 
 
-AUTORUN_CONCEPT = """# Plan: rollout tiers
+AUTORUN_CONCEPT = """# Playbook: rollout tiers
 Goal: roll every tier the values choose, in order
 Curator: builder
 
@@ -697,7 +697,7 @@ autorun:
 **Risks.** A minute of downtime on the tier rolled.
 **Rollback.** The rollback of the tier itself.
 
-```plan
+```playbook
 step 0100-main
   who:     builder
   say:     does the work
@@ -722,10 +722,10 @@ class Skeleton(unittest.TestCase):
     """plan_autorun.skeleton_problems: only a when: step (and an if whose branches are all skipped) may disappear; an
     after: reference to it must be replaced by its own after: list transitively."""
 
-    BASE = """# Plan: order through a skipped step
+    BASE = """# Playbook: order through a skipped step
 Goal: keep the order
 
-```plan
+```playbook
 step 0050-root
   who:     builder
   say:     does the work
@@ -768,10 +768,10 @@ step 0200-verify
         self.assertTrue(plan_autorun.skeleton_problems(self.BASE, wrong))
 
     def test_an_if_with_every_branch_skipped_may_disappear(self):
-        base = """# Plan: empty if
+        base = """# Playbook: empty if
 Goal: g
 
-```plan
+```playbook
 step 0050-root
   who:     builder
   say:     does the work
@@ -806,10 +806,10 @@ step 0200-verify
         self.assertEqual(plan_autorun.skeleton_problems(base, run), [])
 
     def test_a_non_when_step_missing_in_the_middle_or_at_the_end_is_refused(self):
-        base = """# Plan: t
+        base = """# Playbook: t
 Goal: g
 
-```plan
+```playbook
 step 0100-a
   who:     builder
   say:     does the work
@@ -890,12 +890,12 @@ class AutorunWhen(PlanWorld):
         self.assertTrue(any("in when" in p for p in pos), pos)
 
     def test_bounds_header_of_a_case_checks_when_literals_too(self):
-        concept = "# Plan: t\nGoal: g\nBounds: TIER in (main, predprod)\n\n```plan\nstep 0100-x\n  who:     builder\n  say:     does the work\n  when:    TIER=dev\n  do       ${TIER}\n  ensure   x exits 0\n  else     stop\n```\n"
+        concept = "# Playbook: t\nGoal: g\nBounds: TIER in (main, predprod)\n\n```playbook\nstep 0100-x\n  who:     builder\n  say:     does the work\n  when:    TIER=dev\n  do       ${TIER}\n  ensure   x exits 0\n  else     stop\n```\n"
         values = {"TIER": "main"}
         out = plan_values.bound_problems(concept, values)
         self.assertTrue(any("TIER=dev" in p and "out of bounds" in p for p in out), out)
         # a bound of a name used only in `when:` is not "not a value of the concept"
-        only_when = "# Plan: t\nGoal: g\nBounds: ROLL_MAIN in (yes, no)\n\n```plan\nstep 0100-x\n  who:     builder\n  say:     does the work\n  when:    ROLL_MAIN=yes\n  ensure   x exits 0\n  else     stop\n```\n"
+        only_when = "# Playbook: t\nGoal: g\nBounds: ROLL_MAIN in (yes, no)\n\n```playbook\nstep 0100-x\n  who:     builder\n  say:     does the work\n  when:    ROLL_MAIN=yes\n  ensure   x exits 0\n  else     stop\n```\n"
         self.assertEqual(plan_values.bound_problems(only_when, {"ROLL_MAIN": "yes"}), [])
 
     def test_a_when_step_may_disappear_whole_and_the_skeleton_allows_it(self):

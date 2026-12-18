@@ -42,7 +42,7 @@ func (f *fakeCards) Close(card string) error {
 }
 
 // the concept of a rollout: a role may ask for it inside bounds, an approver may press its go, runs queue on the lock `prod`.
-const rollConcept = `# Plan: roll a release
+const rollConcept = `# Playbook: roll a release
 Goal: the release runs on the host
 Approvers: alice, carol
 %s
@@ -58,7 +58,7 @@ autorun:
 **Risks.** r
 **Rollback.** b
 
-` + "```plan" + `
+` + "```playbook" + `
 step 0100-roll
   who:     alice-builder
   say:     Roll the release
@@ -69,7 +69,7 @@ step 0100-roll
 `
 
 // rollPlain is a plan with no autorun block: its agreement is the agreement of the version.
-const rollPlain = `# Plan: roll a release
+const rollPlain = `# Playbook: roll a release
 Goal: the release runs on the host
 Approvers: alice, carol
 %s
@@ -80,7 +80,7 @@ Approvers: alice, carol
 **Risks.** r
 **Rollback.** b
 
-` + "```plan" + `
+` + "```playbook" + `
 step 0100-roll
   who:     alice-builder
   say:     Roll the release

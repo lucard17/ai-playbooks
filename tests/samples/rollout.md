@@ -1,4 +1,4 @@
-# Plan: roll a release to the hosts one by one
+# Playbook: roll a release to the hosts one by one
 Goal: every listed host runs the release; nothing else changed.
 Curator: builder
 
@@ -9,7 +9,7 @@ Curator: builder
 **Risks.** A host answers slowly for a minute.
 **Rollback.** `0400-undo` puts the previous release back.
 
-```plan
+```playbook
 step 0100-preflight
   who:     builder
   say:     Check that the control host is current and both hosts are in the stage

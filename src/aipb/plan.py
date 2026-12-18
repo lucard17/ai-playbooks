@@ -47,7 +47,7 @@ The person agrees on the chat card (`aipb playbook ask <name>`, in the run's thr
 (`aipb playbook ask <name> <n>`). Only when the chat is unavailable: `/playbook agree <name>` and `/playbook agree <name> <n>`
 typed in the terminal (applied by the plugin's prompt hook from the person's own prompt). No command here writes
 an agreement — the one exception is `new --run` inside a standing agreement (`/playbook autorun <concept> [off]`, the
-person's own verb, never a command). Inside a run folder the file names (`playbook.md`, `plan.md`, the ```plan fence) are the format's own and
+person's own verb, never a command). Inside a run folder the file names (`playbook.md`, the old `plan.md`, the ```playbook fence and the old ```plan one) are the format's own and
 do not change.
 Exit codes: 0 done; 1 refused (the reason); 2 usage; 3 (`new`) created as a draft.
 """
@@ -62,7 +62,7 @@ from typing import List, Optional, Set, Tuple
 from . import bridge, config, plan_format, plan_guard, plan_links, plan_run_marks, plan_runs, plan_store, procs, session, state
 from .lang import say as tr
 
-TEMPLATE = """# Plan: <title>
+TEMPLATE = """# Playbook: <title>
 Goal: <one sentence: what is true when the playbook is done>
 
 ## Proposal
@@ -72,7 +72,7 @@ Goal: <one sentence: what is true when the playbook is done>
 **Risks.** <what can go wrong>
 **Rollback.** <how to go back>
 
-```plan
+```playbook
 step 0100-first
   who:     <session or role>
   say:     <one line for the person: what the step does, no command, no step name>

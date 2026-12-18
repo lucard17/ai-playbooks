@@ -262,7 +262,7 @@ func TestArchiveAPressOlderThanTheLastChangeOfTheStateGivesNoAct(t *testing.T) {
 
 func TestArchiveThePersonTheNameBelongsToMayPressWithoutAnApproversLine(t *testing.T) {
 	a := newAgreeEnv(t)
-	a.share("# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
+	a.share("# Playbook: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n")
 	d, _ := a.p.VersionDigest(mustLatest(t, a))
 	card := func(user string) *httptest.ResponseRecorder {
 		line := archiveLine(a.name, "on", d)

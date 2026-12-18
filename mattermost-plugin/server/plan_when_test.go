@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const whenConcept = "# Plan: t\nGoal: g\n\n## Proposal\n**Why.** y\n**What changes.** w\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  do       x\n  ensure   x exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       y\n  ensure   y exits 0\n  else     stop\n```\n"
+const whenConcept = "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** y\n**What changes.** w\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  do       x\n  ensure   x exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       y\n  ensure   y exits 0\n  else     stop\n```\n"
 
 // Assemble evaluates `when:` as the Python tool does: a false step is removed whole, a kept step carries no `when:` line.
 func TestWhenAssembleFiltersSteps(t *testing.T) {
@@ -83,7 +83,7 @@ func TestWhenSkeletonAllowsADisappearingStepAndRefusesAChange(t *testing.T) {
 	}
 }
 
-const whenChain = "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  when:    X=a\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\nstep 0200-migrate\n  who:     builder\n  say:     does the work\n  when:    Y=b\n  after:   0100-deploy\n  do       migrate\n  ensure   migrate exits 0\n  else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-migrate, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n"
+const whenChain = "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nstep 0100-deploy\n  who:     builder\n  say:     does the work\n  when:    X=a\n  after:   0050-root\n  do       deploy\n  ensure   deploy exits 0\n  else     stop\n\nstep 0200-migrate\n  who:     builder\n  say:     does the work\n  when:    Y=b\n  after:   0100-deploy\n  do       migrate\n  ensure   migrate exits 0\n  else     stop\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0200-migrate, 0050-root\n  ensure   verify exits 0\n  else     stop\n```\n"
 
 // A skipped step's id in another step's after: is replaced by the skipped step's own after: list, transitively.
 func TestWhenAfterReplacesSkippedStepsTransitively(t *testing.T) {
@@ -141,7 +141,7 @@ func TestWhenConditionSyntaxErrors(t *testing.T) {
 }
 
 func TestWhenEmptyIfIsDroppedAndPassesItsAfterThrough(t *testing.T) {
-	concept := "# Plan: t\nGoal: g\n\n```plan\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nif 0100-q: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  then\n    step 0150-opt\n      who:     builder\n      say:     does the work\n      when:    X=a\n      do       opt\n      ensure   opt exits 0\n      else     stop\n\nstep 0200-verify\n  who:     builder\n  say:     does the work\n  after:   0100-q\n  ensure   verify exits 0\n  else     stop\n```\n"
+	concept := "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\nif 0100-q: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  then\n    step 0150-opt\n      who:     builder\n      say:     does the work\n      when:    X=a\n      do       opt\n      ensure   opt exits 0\n      else     stop\n\nstep 0200-verify\n  who:     builder\n  say:     does the work\n  after:   0100-q\n  ensure   verify exits 0\n  else     stop\n```\n"
 	text, ok := Assemble(concept, "X=b\n", nil, "app")
 	if !ok {
 		t.Fatal("assemble")
@@ -175,7 +175,7 @@ func TestWhenSkeletonRefusesMissingNonWhenStepsAndHeaderChanges(t *testing.T) {
 		t.Fatal("a trailing non-when step that disappears passes the skeleton")
 	}
 	// middle non-when step missing
-	pair := "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       a\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       b\n  ensure   b exits 0\n  else     stop\n```\n"
+	pair := "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       a\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       b\n  ensure   b exits 0\n  else     stop\n```\n"
 	base2, _ := ParsePlan(pair)
 	full, _ := Assemble(pair, "", nil, "app")
 	run2, _ := ParsePlan(full)
@@ -193,11 +193,11 @@ func TestWhenSkeletonRefusesMissingNonWhenStepsAndHeaderChanges(t *testing.T) {
 }
 
 func TestWhenUnderAPlaceholderHeaderIsRefusedAndLeftoverWhenRefused(t *testing.T) {
-	concept := "# Plan: t\nGoal: g\n\n```plan\nstep ${S}\n  who:     builder\n  say:     does the work\n  when:    X=${V}\n  do       roll ${V} ${X}\n  ensure   roll exits 0\n  else     stop\n```\n"
+	concept := "# Playbook: t\nGoal: g\n\n```playbook\nstep ${S}\n  who:     builder\n  say:     does the work\n  when:    X=${V}\n  do       roll ${V} ${X}\n  ensure   roll exits 0\n  else     stop\n```\n"
 	if _, ok := Assemble(concept, "S=0100-a\nX=z\nV=z\n", nil, "app"); ok {
 		t.Fatal("a when: substituted under a placeholder header is accepted")
 	}
-	plain := "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    X=a\n  ensure   a exits 0\n  else     stop\n```\n"
+	plain := "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    X=a\n  ensure   a exits 0\n  else     stop\n```\n"
 	p, errs := ParsePlan(plain)
 	if p == nil || len(errs) != 0 {
 		t.Fatalf("parse: %v", errs)
@@ -214,7 +214,7 @@ func TestWhenUnderAPlaceholderHeaderIsRefusedAndLeftoverWhenRefused(t *testing.T
 }
 
 func TestWhenConceptWithMillionsOfPlaceholdersStopsAtTheCap(t *testing.T) {
-	concept := "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    X=a\n  do       " + strings.Repeat("${A}", maxMatches+2) + "\n  ensure   a exits 0\n  else     stop\n```\n"
+	concept := "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    X=a\n  do       " + strings.Repeat("${A}", maxMatches+2) + "\n  ensure   a exits 0\n  else     stop\n```\n"
 	text, ok, big := AssembleMax(concept, "X=a\nA=\n", nil, "app", maxTextSize)
 	if !big || ok || text != "" {
 		t.Fatalf("big=%v ok=%v len=%d", big, ok, len(text))
@@ -223,7 +223,7 @@ func TestWhenConceptWithMillionsOfPlaceholdersStopsAtTheCap(t *testing.T) {
 
 func TestWhenTheAfterRewriteIsCountedInTheLimit(t *testing.T) {
 	var b strings.Builder
-	b.WriteString("# Plan: t\nGoal: g\n\n```plan\nstep 0001-a\n  who:     builder\n  say:     does the work\n  do       a\n  ensure   a exits 0\n  else     stop\n\nstep 0002-dep\n  who:     builder\n  say:     does the work\n  do       dep\n  ensure   dep exits 0\n  else     stop\n\nstep 0003-b\n  who:     builder\n  say:     does the work\n  when:    OFF=yes\n  after:   0001-a, 0002-dep\n  do       b\n  ensure   b exits 0\n  else     stop\n\n")
+	b.WriteString("# Playbook: t\nGoal: g\n\n```playbook\nstep 0001-a\n  who:     builder\n  say:     does the work\n  do       a\n  ensure   a exits 0\n  else     stop\n\nstep 0002-dep\n  who:     builder\n  say:     does the work\n  do       dep\n  ensure   dep exits 0\n  else     stop\n\nstep 0003-b\n  who:     builder\n  say:     does the work\n  when:    OFF=yes\n  after:   0001-a, 0002-dep\n  do       b\n  ensure   b exits 0\n  else     stop\n\n")
 	for i := 0; i < 40; i++ {
 		fmt.Fprintf(&b, "step %04d-k%d\n  who:     builder\n  say:     does the work\n  after:   0003-b\n  do       k\n  ensure   k exits 0\n  else     stop\n\n", 10+i, i)
 	}
@@ -245,8 +245,23 @@ func TestWhenTheAfterRewriteIsCountedInTheLimit(t *testing.T) {
 }
 
 func TestWhenNoreturnOfASkippedStepIsRefused(t *testing.T) {
-	concept := "# Plan: t\nGoal: g\n\n```plan\nnoreturn 0100-a\n\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    X=a\n  do       a\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       b\n  ensure   b exits 0\n  else     stop\n```\n"
+	concept := "# Playbook: t\nGoal: g\n\n```playbook\nnoreturn 0100-a\n\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    X=a\n  do       a\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       b\n  ensure   b exits 0\n  else     stop\n```\n"
 	if _, ok := Assemble(concept, "X=b\n", nil, "app"); ok {
 		t.Fatal("a noreturn of a skipped step is accepted")
+	}
+}
+
+// A `when:` is read in a `playbook` block and in an old `plan` block alike: a value in the line is refused in both.
+func TestWhenInABlockOfEitherNameIsEvaluatedAndAValueInItsLineIsRefused(t *testing.T) {
+	for _, fence := range []string{"playbook", "plan"} {
+		concept := strings.Replace(whenConcept, "```playbook", "```"+fence, 1)
+		text, ok := Assemble(concept, "GO=no\n", nil, "app")
+		if !ok || strings.Contains(text, "0100-a") || !strings.Contains(text, "0200-b") {
+			t.Errorf("%s: the false step is removed: %v %q", fence, ok, text)
+		}
+		withValue := strings.Replace(concept, "when:    GO=yes", "when:    GO=${V}", 1)
+		if _, ok := Assemble(withValue, "V=yes\nGO=yes\n", nil, "app"); ok {
+			t.Errorf("%s: a value in a when line is accepted", fence)
+		}
 	}
 }

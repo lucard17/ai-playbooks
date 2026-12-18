@@ -79,7 +79,7 @@ class ConceptNames(PlanWorld):
         self.assertEqual(plan_autorun.concept_name("/r/work-plans/move/other.md"), "other")
 
     def test_an_autorun_concept_must_be_one_of_the_two_names_in_its_own_folder(self):
-        raw = "# Plan: t\nautorun:\n  by: ops\n"
+        raw = "# Playbook: t\nautorun:\n  by: ops\n"
         for name in NAMES:
             out = plan_autorun.concept_problems({}, raw, raw, "/r/move/" + name)
             self.assertFalse(any("own folder" in p for p in out), (name, out))
@@ -91,7 +91,7 @@ class ConceptNames(PlanWorld):
         root = os.path.join(self.tmp, "found")
         for folder, names in (("a", ("playbook.md",)), ("b", ("plan.md",)), ("c", ("playbook.md", "plan.md"))):
             for n in names:
-                self.write(os.path.join(root, folder, n), "# Plan: t\nautorun:\n  by: ops\n")
+                self.write(os.path.join(root, folder, n), "# Playbook: t\nautorun:\n  by: ops\n")
         self.config({"playbook": {"concept_dirs": [root]}}, user=True)
         found = plan_autorun.find_concepts(config.load(), root)
         self.assertEqual(sorted(found), ["a", "b"])
@@ -104,7 +104,7 @@ class ConceptNames(PlanWorld):
     def test_a_clash_alone_is_listed_not_hidden_behind_no_concept_found(self):
         root = os.path.join(self.tmp, "found")
         for n in NAMES:
-            self.write(os.path.join(root, "c", n), "# Plan: t\nautorun:\n  by: ops\n")
+            self.write(os.path.join(root, "c", n), "# Playbook: t\nautorun:\n  by: ops\n")
         self.config({"playbook": {"concept_dirs": [root]}}, user=True)
         rc, out, err = pb("concepts")
         self.assertEqual(rc, 0, err)
@@ -218,7 +218,7 @@ class OrdinaryPlaybookMd(PlanWorld):
         self.assertNotIn("playbook.md", err)
 
     def test_concepts_lists_the_real_concept_and_no_problem(self):
-        self.write(os.path.join(self.dir, "plan.md"), CONCEPT.replace("# Plan: t", "# Plan: t") + "\nautorun:\n  by: ops\n")
+        self.write(os.path.join(self.dir, "plan.md"), CONCEPT.replace("# Playbook: t", "# Playbook: t") + "\nautorun:\n  by: ops\n")
         self.config({"playbook": {"concept_dirs": [os.path.join(self.repo, "work-plans")]}}, user=True)
         found = plan_autorun.find_concepts(config.load(), self.repo)
         self.assertEqual(sorted(found), ["move"])

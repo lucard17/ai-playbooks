@@ -74,7 +74,7 @@ type tree struct {
 // isConceptName is plan_source.is_concept_name: `playbook.md`, or `plan.md` as the old name.
 func isConceptName(base string) bool { return base == conceptName || base == oldConceptName }
 
-// isPlaybookText is plan_source.is_playbook_text: the text has a `# Plan: <title>` line or a plan block. An ordinary document that
+// isPlaybookText is plan_source.is_playbook_text: the text has a `# Playbook: <title>` line (or the old `# Plan:`) or a block. An ordinary document that
 // is called `playbook.md` has neither and is not a playbook.
 func isPlaybookText(b []byte) bool {
 	text := string(b)

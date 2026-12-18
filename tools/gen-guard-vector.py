@@ -19,7 +19,7 @@ from test_vectors import records  # noqa: E402
 VEC = os.path.join(HERE, "..", "tests", "vectors")
 PLANS = {x["name"]: x["text"] for x in json.load(open(os.path.join(VEC, "plan-parse.json"), encoding="utf-8"))}
 TABLE, BRANCH = PLANS["table"], PLANS["blocks-if-else-branches"]
-CONFIRM = """# Plan: t
+CONFIRM = """# Playbook: t
 Goal: g
 
 | # | Step | Who | After | Done when | If not | Confirm |
@@ -28,10 +28,10 @@ Goal: g
 | 2 | ship | ops | 1 | shipped | stop | |
 | 3 | look | alice | 2 | looked | stop | |
 """
-PERSON_IF = """# Plan: t
+PERSON_IF = """# Playbook: t
 Goal: g
 
-```plan
+```playbook
 if ok: `t` exits 0
   who: alice
   then

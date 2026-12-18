@@ -379,7 +379,7 @@
  },
  {
   "file": "mattermost-plugin/server/plan_parse.go",
-  "old": "errs = append(errs, \"the ```plan block is not closed\")",
+  "old": "errs = append(errs, \"the ```playbook block is not closed\")",
   "new": "",
   "why": "an unclosed plan block is accepted"
  },
@@ -5072,6 +5072,48 @@
   "old": "\tcase pb.counts():\n\t\treturn conceptName, false",
   "new": "\tcase old.counts():\n\t\treturn oldConceptName, false",
   "why": "playbook.md is not preferred"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "(Playbook|Plan):\\s*(.+?)",
+  "new": "(Plan):\\s*(.+?)",
+  "why": "the new title line is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "(Playbook|Plan):\\s*(.+?)",
+  "new": "(Playbook):\\s*(.+?)",
+  "why": "the old title line is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "must be '# Playbook: <title>'",
+  "new": "must be '# Plan: <title>'",
+  "why": "the refusal names the old title form"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "^```(playbook|plan)\\\\s*$",
+  "new": "^```(plan)\\\\s*$",
+  "why": "the playbook block is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "^```(playbook|plan)\\\\s*$",
+  "new": "^```(playbook)\\\\s*$",
+  "why": "the old plan block is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "hasBlock := hasBlock(concept)",
+  "new": "hasBlock := strings.Contains(concept, \"```plan\")",
+  "why": "a playbook block is not read for its when: lines"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "hasBlock := hasBlock(concept)",
+  "new": "hasBlock := strings.Contains(concept, \"```playbook\")",
+  "why": "an old plan block is not read for its when: lines"
  },
  {
   "file": "mattermost-plugin/server/runs.go",

@@ -16,7 +16,7 @@ import (
 // source of the marks, written under the rules of stage 3 with the digests the server computes; a mark that was written offline
 // is sent late and kept once; a local run is adopted only when the two folds agree.
 
-const authPlan = "# Plan: t\nGoal: g\nApprovers: alice\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n" +
+const authPlan = "# Playbook: t\nGoal: g\nApprovers: alice\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n" +
 	"| 1 | build | alice-builder | | built | fix 2 |\n" +
 	"| 2 | ship | alice-builder, alice-ops | 1 | shipped | stop |\n" +
 	"| 3 | look | alice | 2 | looked | stop |\n"
@@ -252,7 +252,7 @@ func TestAuthorityOnePressRecordGivesOneAct(t *testing.T) {
 	}
 }
 
-const confirmPlan = "# Plan: t\nGoal: g\nApprovers: alice, carol\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n" +
+const confirmPlan = "# Playbook: t\nGoal: g\nApprovers: alice, carol\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n" +
 	"| 1 | build | alice-builder | | built | fix 3 | yes |\n"
 
 func TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover(t *testing.T) {
@@ -815,7 +815,7 @@ func TestAuthorityTheFirstPressOfAnEligiblePersonDecidesTheCard(t *testing.T) {
 	b.must(b.mark("bot-alice", map[string]any{"ev": "done", "step": "3", "sid": "s3", "proof": "x", "record": late}), 403, "earlier press")
 }
 
-const decidePlan = "# Plan: t\nGoal: g\nApprovers: alice\n\n```plan\nif ok: `t` exits 0\n  who: alice\n  then\n    step y\n      who: alice-builder\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: alice-builder\n      ensure 2\n      else stop\n```\n"
+const decidePlan = "# Playbook: t\nGoal: g\nApprovers: alice\n\n```playbook\nif ok: `t` exits 0\n  who: alice\n  then\n    step y\n      who: alice-builder\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: alice-builder\n      ensure 2\n      else stop\n```\n"
 
 func TestAuthorityAPersonsAnswerToAConditionIsThePressItself(t *testing.T) {
 	a := newAuthEnv(t)

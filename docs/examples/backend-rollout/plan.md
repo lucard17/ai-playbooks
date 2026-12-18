@@ -1,4 +1,4 @@
-# Plan: roll the back-end release
+# Playbook: roll the back-end release
 Goal: the release runs on staging and then on prod inside the window, and the smoke check passes on both
 Curator: rollout-curator
 Approvers: alice, carol
@@ -17,7 +17,7 @@ autorun:
 **Risks.** A failed smoke check on prod; the plan rolls prod back by itself to the tag it had.
 **Rollback.** `0900-rollback` puts prod back on the previous tag and checks it.
 
-```plan
+```playbook
 step 0100-staging
   who:         rollout-bot
   say:         Roll ${TAG} to staging

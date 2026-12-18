@@ -1058,7 +1058,7 @@ func TestImportAnIncludeOutsideTheRootIsRefusedWithItsPlaybook(t *testing.T) {
 //	cp -a testdata/tree/. $D && cd $D && git init && git add -A && git commit
 //	python3 -c 'from aipb import plan_source as ps; src,_=ps.case_source("ops/backend/runs/20261221-0900_backend-rollout");
 //	  print(ps.digest(src, ps.files(src)))'
-const caseDigestOfTheTool = "d3a843c6c7da54ccc6623ffc4467bb859dd2e27de19b5235ec63ad91d0b612af"
+const caseDigestOfTheTool = "fd5779fd34242f330c5e526883da33e3cd5a94d8d34189923993de77f61f2ec5"
 
 func TestImportACaseFolderMakesTheTextAndTheDigestTheToolMakesFromACheckout(t *testing.T) {
 	g := newGitEnv(t)

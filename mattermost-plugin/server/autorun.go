@@ -46,7 +46,7 @@ var (
 	reEnd         = regexp.MustCompile(`^[ \t\n\v\f\r]*(?:;|$)`)
 )
 
-// outsideFence is the lines of the text that stand outside a ```plan fence (the block is the concept's own text, not a step's).
+// outsideFence is the lines of the text that stand outside a ```playbook fence (the block is the concept's own text, not a step's).
 func outsideFence(text string) (lines []string, nos []int) {
 	fenced := false
 	for i, l := range pySplitLines(text) {

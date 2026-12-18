@@ -86,11 +86,16 @@ class Guard(unittest.TestCase):
         self.assertEqual(hit[:2], ("R.md", 2))
 
     def test_the_file_format_the_old_flag_and_the_old_idioms_are_allowed(self):
-        for text in ("the ```plan block is not closed", "the first heading must be '# Plan: <title>'", "the plan.md the tool keeps",
+        for text in ("the ```playbook block is not closed", "the old `# Plan:` heading is read too", "the plan.md the tool keeps",
                      "the old spelling --case <dir>", "usage: aipb playbook case <dir> --concept <f>", "folder work-plans/x",
                      "a lower case name", "an upper case name", "ORDER BY x LIMIT CASE WHEN 1 THEN 2 END",
-                     "the file `plan`, or the files `concept` and `values`", "the `plan` fence"):
+                     "the file `plan`, or the files `concept` and `values`", "the old `plan` fence"):
             self.assertEqual(g.scan_python("x", "a.py", "x = %r\n" % text), [], text)
+
+    def test_the_old_title_and_fence_stand_only_as_the_old_form(self):
+        for text in ("the first heading must be '# Plan: <title>'", "the ```plan block is not closed", "the `plan` fence",
+                     "a `# Plan:` heading"):
+            self.assertTrue(g.scan_python("x", "a.py", "x = %r\n" % text), text)
 
     def test_one_word_strings_are_keys_not_texts(self):
         self.assertEqual(g.scan_python("x", "a.py", 'k = {"plan": 1, "case": 2}\nif c == "case":\n    pass\n'), [])

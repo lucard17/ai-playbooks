@@ -156,7 +156,7 @@ class BareNames(unittest.TestCase):
         self.assertIn("step 0500-gateway (do)", out[0])
 
     def test_the_proposal_ends_at_the_next_section(self):
-        text = numbered().replace("```plan\n", "## Notes\n0100-preflight was the first.\n\n```plan\n", 1)
+        text = numbered().replace("```playbook\n", "## Notes\n0100-preflight was the first.\n\n```playbook\n", 1)
         self.assertEqual(self.bare(text), [])
 
     def test_the_proposal_ends_at_the_plan_block(self):

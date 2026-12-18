@@ -142,6 +142,8 @@ def share(cfg: dict, name: str) -> int:
     if notes:  # before anything leaves the machine
         print("aipb playbook: note: %d file(s) not tracked by git go to the server as they are: %s" % (
             len(notes), ", ".join(notes)), file=sys.stderr)
+    for w in plan_source.title_warnings(body.get("text") or ""):
+        print("aipb playbook: " + w, file=sys.stderr)
     res = bridge.api(cfg, "POST", ROUTE % name, json.dumps(body), timeout=60)
     if not res.ok:
         state.log("playbook", "%s share failed: %s" % (name, res.kind))

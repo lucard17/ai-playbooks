@@ -24,7 +24,7 @@
 - **If not:** stop
 --- card ---
 {
- "do": "agree to playbook cli-probe @7b2e3de9: probe a command line tool on one host",
+ "do": "agree to playbook cli-probe @1a3f3b2d: probe a command line tool on one host",
  "why": "the tool answers on host-a with the expected version, nothing is left behind. Approvers: alice (any one may press, a press by anyone else agrees nothing).",
  "steps": [
   "The steps, who does each, and the values are in the post above — read it before you press."

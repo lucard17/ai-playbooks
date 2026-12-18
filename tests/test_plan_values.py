@@ -12,7 +12,7 @@ from aipb import plan_source
 from aipb import plan_store as ps
 from test_plan import PlanWorld, pb
 
-CONCEPT = """# Plan: move ${APP}
+CONCEPT = """# Playbook: move ${APP}
 Approvers: ${APPROVER}
 Bounds: APPROVER in (alice, bob)
 Goal: ${APP} runs on ${HOST}
@@ -250,7 +250,7 @@ class Migration(World):
         self.assertIn("agreed %s @" % NAME, self.agree("alice"))
 
     def test_a_plan_that_is_only_a_plan_md_has_no_parts(self):
-        ps.write("plain", "# Plan: x\nGoal: y\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n"
+        ps.write("plain", "# Playbook: x\nGoal: y\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n"
                  "| 1 | s | builder | | `a` exits 0 | stop |\n")
         st = cli.load("plain")[3]
         self.assertNotIn("pending", st)
@@ -443,7 +443,7 @@ class SetValue(World):
         self.assertIn("HOST=host-c", self.read(pair))
 
     def test_a_plan_that_is_only_a_plan_md_is_refused(self):
-        ps.write("plain", "# Plan: x\nGoal: y\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n"
+        ps.write("plain", "# Playbook: x\nGoal: y\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n"
                  "| 1 | s | builder | | `a` exits 0 | stop |\n")
         rc, _, err = pb("set-value", "plain", "A=1")
         self.assertEqual(rc, 1)

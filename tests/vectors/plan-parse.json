@@ -1,7 +1,7 @@
 [
  {
   "name": "table",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
   "errors": [],
   "plan": {
    "title": "move the app",
@@ -79,7 +79,7 @@
  },
  {
   "name": "table-optional-columns",
-  "text": "# Plan: with options\nGoal: g\n| # | Step | Who | After | Done when | If not | Confirm | Within |\n|---|------|-----|-------|-----------|--------|---------|--------|\n| 1 | a | alice | | 1 | stop | YES | 2h |\n| 2 | b | bot | 1 | 2 | Rollback | | |\n",
+  "text": "# Playbook: with options\nGoal: g\n| # | Step | Who | After | Done when | If not | Confirm | Within |\n|---|------|-----|-------|-----------|--------|---------|--------|\n| 1 | a | alice | | 1 | stop | YES | 2h |\n| 2 | b | bot | 1 | 2 | Rollback | | |\n",
   "errors": [],
   "plan": {
    "title": "with options",
@@ -133,7 +133,7 @@
  },
  {
   "name": "table-crlf",
-  "text": "# Plan: move the app\r\nGoal: the app runs on host-b\r\nCurator: ops-curator\r\nActors: builder=chat, ops=auto\r\n\r\n| # | Step | Who | After | Done when | If not |\r\n|---|------|-----|-------|-----------|--------|\r\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\r\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\r\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\r\n",
+  "text": "# Playbook: move the app\r\nGoal: the app runs on host-b\r\nCurator: ops-curator\r\nActors: builder=chat, ops=auto\r\n\r\n| # | Step | Who | After | Done when | If not |\r\n|---|------|-----|-------|-----------|--------|\r\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\r\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\r\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\r\n",
   "errors": [],
   "plan": {
    "title": "move the app",
@@ -211,7 +211,7 @@
  },
  {
   "name": "table-unicode",
-  "text": "# Plan: move the app\nGoal: the app runs on хост-б ✓\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "text": "# Playbook: move the app\nGoal: the app runs on хост-б ✓\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
   "errors": [],
   "plan": {
    "title": "move the app",
@@ -289,7 +289,7 @@
  },
  {
   "name": "table-errors",
-  "text": "# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|--|--|--|--|--|\n| x | a | w | | 1 | stop |\n| 2 | a | w | z, 1 | 1 | stop |\n| 3 | a | w |\n",
+  "text": "# Playbook: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|--|--|--|--|--|\n| x | a | w | | 1 | stop |\n| 2 | a | w | z, 1 | 1 | stop |\n| 3 | a | w |\n",
   "errors": [
    "step number is not a number: 'x'",
    "step 2: After 'z' is not a step number",
@@ -300,7 +300,7 @@
  },
  {
   "name": "table-empty",
-  "text": "# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|--|--|--|--|--|\n",
+  "text": "# Playbook: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|---|--|--|--|--|--|\n",
   "errors": [
    "the step table has no steps"
   ],
@@ -310,7 +310,7 @@
   "name": "no-title-no-goal-no-table",
   "text": "just words\n",
   "errors": [
-   "no title: the first heading must be '# Plan: <title>'",
+   "no title: the first heading must be '# Playbook: <title>'",
    "no Goal: line",
    "no step table with the columns: # | Step | Who | After | Done when | If not"
   ],
@@ -318,7 +318,7 @@
  },
  {
   "name": "no-table",
-  "text": "# Plan: t\nGoal: g\n",
+  "text": "# Playbook: t\nGoal: g\n",
   "errors": [
    "no step table with the columns: # | Step | Who | After | Done when | If not"
   ],
@@ -326,7 +326,7 @@
  },
  {
   "name": "blocks",
-  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "move the app from host-a to host-b",
@@ -586,7 +586,7 @@
  },
  {
   "name": "blocks-no-proposal",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nstep a\n  who: x\n  ensure `a` exits 0\n  else stop\n```\n",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep a\n  who: x\n  ensure `a` exits 0\n  else stop\n```\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -629,7 +629,7 @@
  },
  {
   "name": "blocks-loop-confirm",
-  "text": "# Plan: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nfor h in 1,2,3 confirm:\n  step restart\n    who: ops\n    do restart ${h}\n    ensure `check ${h}` exits 0\n    else stop\n  step verify\n    who: ops\n    after: restart\n    ensure 5 hosts\n    else fix 1\n\nstep done\n  who: ops\n  after: verify\n  ensure 1\n  else rollback (undo it)\n```\n",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nfor h in 1,2,3 confirm:\n  step restart\n    who: ops\n    do restart ${h}\n    ensure `check ${h}` exits 0\n    else stop\n  step verify\n    who: ops\n    after: restart\n    ensure 5 hosts\n    else fix 1\n\nstep done\n  who: ops\n  after: verify\n  ensure 1\n  else rollback (undo it)\n```\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -812,7 +812,7 @@
  },
  {
   "name": "blocks-errors",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nstep a\n  who: x\n  who: y\n  frob: 1\n\tstep b\nstep a\n  who: x\nfor v in 1:\nnoreturn zz\nwhat is this\nif c: yes\n  then\n```",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep a\n  who: x\n  who: y\n  frob: 1\n\tstep b\nstep a\n  who: x\nfor v in 1:\nnoreturn zz\nwhat is this\nif c: yes\n  then\n```",
   "errors": [
    "line 9: a tab in the indent — use spaces",
    "line 8: unknown field: frob: 1",
@@ -831,15 +831,15 @@
  },
  {
   "name": "blocks-unclosed",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nstep a\n  who: x\n  ensure 1\n  else stop\n",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep a\n  who: x\n  ensure 1\n  else stop\n",
   "errors": [
-   "the ```plan block is not closed"
+   "the ```playbook block is not closed"
   ],
   "plan": null
  },
  {
   "name": "blocks-unicode-and-crlf",
-  "text": "# Plan: t\r\nGoal: g\r\n\r\n```plan\r\nstep a\r\n  who: ops\r\n  do сделать ✓\r\n       и ещё\r\n  ensure `x` exits 0\r\n  else stop\r\n```\r\n",
+  "text": "# Playbook: t\r\nGoal: g\r\n\r\n```playbook\r\nstep a\r\n  who: ops\r\n  do сделать ✓\r\n       и ещё\r\n  ensure `x` exits 0\r\n  else stop\r\n```\r\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -882,7 +882,7 @@
  },
  {
   "name": "blocks-if-else-branches",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -1001,7 +1001,7 @@
  },
  {
   "name": "nbsp-is-not-white-space",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop |\n",
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -1035,7 +1035,7 @@
  },
  {
   "name": "arabic-indic-step-number",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| ١ | a | alice | | 1 | stop |\n",
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| ١ | a | alice | | 1 | stop |\n",
   "errors": [
    "step number is not a number: '١'",
    "the step table has no steps"
@@ -1044,7 +1044,7 @@
  },
  {
   "name": "arabic-indic-after",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop |\n| 2 | b | alice | ١ | 1 | stop |\n",
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop |\n| 2 | b | alice | ١ | 1 | stop |\n",
   "errors": [
    "step 2: After '١' is not a step number"
   ],
@@ -1052,7 +1052,7 @@
  },
  {
   "name": "arabic-indic-fix-number",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | fix ٢ |\n",
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | fix ٢ |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -1086,7 +1086,7 @@
  },
  {
   "name": "unit-separator-in-actors",
-  "text": "# Plan: t\nGoal: g\nActors: builder=chat\u001f, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n",
+  "text": "# Playbook: t\nGoal: g\nActors: builder=chat\u001f, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -1123,7 +1123,7 @@
  },
  {
   "name": "long-s-is-not-stop",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | ſtop |\n",
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | ſtop |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -1157,7 +1157,7 @@
  },
  {
   "name": "unicode-confirm-value",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop | İ |\n",
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop | İ |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -1191,7 +1191,7 @@
  },
  {
   "name": "huge-step-number",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 99999999999999999999 | a | alice | | 1 | stop |\n",
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 99999999999999999999 | a | alice | | 1 | stop |\n",
   "errors": [
    "step number is not a number: '99999999999999999999'",
    "the step table has no steps"
@@ -1200,7 +1200,7 @@
  },
  {
   "name": "huge-fix-number",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | fix 99999999999999999999 |\n",
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | fix 99999999999999999999 |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -1234,7 +1234,7 @@
  },
  {
   "name": "no-break-space-after-a-row",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop | \n",
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | alice | | 1 | stop | \n",
   "errors": [
    "a row with 7 cells instead of 6: | 1 | a | alice | | 1 | stop | ",
    "the step table has no steps"
@@ -1243,7 +1243,7 @@
  },
  {
   "name": "approvers-listed",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nApprovers: alice, bob,  alice ,carol\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nApprovers: alice, bob,  alice ,carol\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
   "errors": [],
   "plan": {
    "title": "move the app",
@@ -1325,7 +1325,7 @@
  },
  {
   "name": "approvers-first-line-without-names-is-skipped",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nApprovers: , ,\nApprovers: dave\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nApprovers: , ,\nApprovers: dave\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
   "errors": [],
   "plan": {
    "title": "move the app",
@@ -1405,7 +1405,7 @@
  },
  {
   "name": "approvers-no-break-space-is-not-white-space",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nApprovers: alice, bob\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nApprovers: alice, bob\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
   "errors": [],
   "plan": {
    "title": "move the app",
@@ -1486,7 +1486,7 @@
  },
  {
   "name": "unit-separator-and-tab-in-an-indent-is-no-tab-error",
-  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n\u001f\t           more\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n\u001f\t           more\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
   "errors": [
    "line 18: not a statement (step, recovery, if, for, noreturn): \u001f\t           more",
    "line 19: unexpected indent: host-verify before",
@@ -1499,7 +1499,7 @@
  },
  {
   "name": "blocks-numbered-ids",
-  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before `0400-switch` nothing changed; it has its own rollback.\n\n```plan\nstep 0100-preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif 0200-carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   0100-preflight\n  then\n    step 0300-carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep 0400-switch confirm   # the person picks the minute\n  who:     ops\n  after:   0100-preflight, 0300-carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run 0800-switch-back\n\nfor gw in gw-1, gw-2:\n  step 0500-gateway\n    who:     ops\n    after:   0400-switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn 0600-accept\nstep 0600-accept\n  who:     ops\n  after:   0500-gateway\n  ensure   `verify after` shows 0 red lines\n  else     run 0900-move-back\n\nstep 0700-report\n  who:     ops-curator\n  after:   0600-accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery 0800-switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery 0900-move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before `0400-switch` nothing changed; it has its own rollback.\n\n```playbook\nstep 0100-preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif 0200-carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   0100-preflight\n  then\n    step 0300-carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep 0400-switch confirm   # the person picks the minute\n  who:     ops\n  after:   0100-preflight, 0300-carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run 0800-switch-back\n\nfor gw in gw-1, gw-2:\n  step 0500-gateway\n    who:     ops\n    after:   0400-switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn 0600-accept\nstep 0600-accept\n  who:     ops\n  after:   0500-gateway\n  ensure   `verify after` shows 0 red lines\n  else     run 0900-move-back\n\nstep 0700-report\n  who:     ops-curator\n  after:   0600-accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery 0800-switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery 0900-move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "move the app from host-a to host-b",
@@ -1759,7 +1759,7 @@
  },
  {
   "name": "blocks-say",
-  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-one\n  who:     ops\n  say:     Roll the release to both hosts\n  ensure   `x` exits 0\n  else     stop\n\nif 0200-cond: `y` exits 0\n  who:     ops\n  say:     Is the window open\n  after:   0100-one\n  then\n    step 0300-then\n      who:     ops\n      say:     Run it in the window\n      ensure   `z` exits 0\n      else     stop\n```\n",
+  "text": "# Playbook: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-one\n  who:     ops\n  say:     Roll the release to both hosts\n  ensure   `x` exits 0\n  else     stop\n\nif 0200-cond: `y` exits 0\n  who:     ops\n  say:     Is the window open\n  after:   0100-one\n  then\n    step 0300-then\n      who:     ops\n      say:     Run it in the window\n      ensure   `z` exits 0\n      else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "say",
@@ -1854,7 +1854,7 @@
  },
  {
   "name": "blocks-say-in-a-loop",
-  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nfor h in host-a, host-b:\n  step 0100-reload\n    who:     ops\n    say:     Reload ${h}\n    ensure   `x` exits 0\n    else     stop\n```\n",
+  "text": "# Playbook: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nfor h in host-a, host-b:\n  step 0100-reload\n    who:     ops\n    say:     Reload ${h}\n    ensure   `x` exits 0\n    else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "say",
@@ -1919,7 +1919,7 @@
  },
  {
   "name": "blocks-say-empty",
-  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-one\n  who:     ops\n  say:\n  ensure   `x` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-one\n  who:     ops\n  say:\n  ensure   `x` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "say",
@@ -1960,7 +1960,7 @@
  },
  {
   "name": "blocks-say-twice",
-  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-one\n  who:     ops\n  say:     one\n  say:     two\n  ensure   `x` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-one\n  who:     ops\n  say:     one\n  say:     two\n  ensure   `x` exits 0\n  else     stop\n```\n",
   "errors": [
    "line 16: say given twice"
   ],
@@ -1969,7 +1969,7 @@
  },
  {
   "name": "blocks-compound-ids",
-  "text": "# Plan: compound\nGoal: nested ids.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0300-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.0100-roll\n  who:     ops\n  say:     Do the work\n  after:   0300-roll\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.0100.0200-roll\n  who:     ops\n  say:     Do the work\n  after:   0300.0100-roll\n  ensure   `x` exits 0\n  else     stop\n\nif 0400.0100-cond: `y` exits 0\n  who:     ops\n  say:     Is it ready\n  after:   0300.0100.0200-roll\n  then\n    step 0400.0200-then\n      who:     ops\n      say:     Run it\n      ensure   `z` exits 0\n      else     run 0500.0100-back\n\nrecovery 0500.0100-back\n  who:     ops\n  say:     Put it back\n  ensure   `w` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: compound\nGoal: nested ids.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0300-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.0100-roll\n  who:     ops\n  say:     Do the work\n  after:   0300-roll\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.0100.0200-roll\n  who:     ops\n  say:     Do the work\n  after:   0300.0100-roll\n  ensure   `x` exits 0\n  else     stop\n\nif 0400.0100-cond: `y` exits 0\n  who:     ops\n  say:     Is it ready\n  after:   0300.0100.0200-roll\n  then\n    step 0400.0200-then\n      who:     ops\n      say:     Run it\n      ensure   `z` exits 0\n      else     run 0500.0100-back\n\nrecovery 0500.0100-back\n  who:     ops\n  say:     Put it back\n  ensure   `w` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "compound",
@@ -2137,7 +2137,7 @@
  },
  {
   "name": "blocks-compound-id-short-tail",
-  "text": "# Plan: compound\nGoal: nested ids.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0300-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.01-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: compound\nGoal: nested ids.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0300-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.01-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n```\n",
   "errors": [
    "line 19: not a statement (step, recovery, if, for, noreturn): step 0300.01-roll",
    "line 20: unexpected indent: who:     ops",
@@ -2150,7 +2150,7 @@
  },
  {
   "name": "blocks-compound-id-empty-tail",
-  "text": "# Plan: compound\nGoal: nested ids.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0300-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: compound\nGoal: nested ids.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0300-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n\nstep 0300.-roll\n  who:     ops\n  say:     Do the work\n  ensure   `x` exits 0\n  else     stop\n```\n",
   "errors": [
    "line 19: not a statement (step, recovery, if, for, noreturn): step 0300.-roll",
    "line 20: unexpected indent: who:     ops",
@@ -2163,7 +2163,7 @@
  },
  {
   "name": "table-channel",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nChannel: ~Ops-Alerts\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nChannel: ~Ops-Alerts\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
   "errors": [],
   "plan": {
    "title": "move the app",
@@ -2242,7 +2242,7 @@
  },
  {
   "name": "blocks-channel",
-  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nChannel: ${CHANNEL}\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nChannel: ${CHANNEL}\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "move the app from host-a to host-b",
@@ -2503,7 +2503,7 @@
  },
  {
   "name": "table-channel-first-wins",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nChannel: first\nChannel: second\nChannel:\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nChannel: first\nChannel: second\nChannel:\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
   "errors": [],
   "plan": {
    "title": "move the app",
@@ -2582,7 +2582,7 @@
  },
  {
   "name": "table-channel-blank-lines-skipped",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nChannel:   \nChannel: \t\nChannel: real\nChannel: later\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nChannel:   \nChannel: \t\nChannel: real\nChannel: later\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n",
   "errors": [],
   "plan": {
    "title": "move the app",
@@ -2661,7 +2661,7 @@
  },
  {
   "name": "blocks-go-lock-headers",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -2705,7 +2705,7 @@
  },
  {
   "name": "blocks-headers-first-line-stands",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: approvers\nGo: none\nLock: a\nLock: b\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: approvers\nGo: none\nLock: a\nLock: b\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -2749,7 +2749,7 @@
  },
  {
   "name": "blocks-windows",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-before: 2026-12-20 03:00 Europe/Moscow\n  not-after:  05:00 UTC\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-before: 2026-12-20 03:00 Europe/Moscow\n  not-after:  05:00 UTC\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -2793,7 +2793,7 @@
  },
  {
   "name": "blocks-window-values",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-before: ${FROM}\n  not-after: ${TO}\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-before: ${FROM}\n  not-after: ${TO}\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -2837,7 +2837,7 @@
  },
  {
   "name": "blocks-window-twice-is-the-last",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-before: 03:00\n  not-before: 04:00\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-before: 03:00\n  not-before: 04:00\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -2880,7 +2880,7 @@
  },
  {
   "name": "blocks-window-unknown-key",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-sooner: 03:00\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  not-sooner: 03:00\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [
    "line 16: unknown field: not-sooner: 03:00"
   ],
@@ -2888,7 +2888,7 @@
  },
  {
   "name": "blocks-window-in-a-loop",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nfor h in host-a, host-b:\n  step 0100-roll\n    who:     builder\n    say:     Roll ${h}\n    not-before: 03:00 ${h}\n    ensure   `check` exits 0\n    else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nfor h in host-a, host-b:\n  step 0100-roll\n    who:     builder\n    say:     Roll ${h}\n    not-before: 03:00 ${h}\n    ensure   `check` exits 0\n    else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -2955,7 +2955,7 @@
  },
  {
   "name": "table-go-lock-headers",
-  "text": "# Plan: t\nGo: none\nLock: prod\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "text": "# Playbook: t\nGo: none\nLock: prod\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -2991,7 +2991,7 @@
  },
  {
   "name": "blocks-night-header",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\nNight: go\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\nNight: go\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -3036,7 +3036,7 @@
  },
  {
   "name": "blocks-night-first-line-stands",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nNight: go\nNight: never\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nNight: go\nNight: never\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -3080,7 +3080,7 @@
  },
  {
   "name": "table-night-header",
-  "text": "# Plan: t\nGo: none\nLock: prod\nNight: go\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "text": "# Playbook: t\nGo: none\nLock: prod\nNight: go\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -3117,7 +3117,7 @@
  },
  {
   "name": "blocks-card-life-headers",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\nNight: go\nGo within: 20m\nAgree within: 3h\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\nNight: go\nGo within: 20m\nAgree within: 3h\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -3164,7 +3164,7 @@
  },
  {
   "name": "blocks-card-life-first-line-stands",
-  "text": "# Plan: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\nGo within: 20m\nGo within: 2h\nAgree within: 3h\nAgree within: 1d\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: roll the release\nGoal: the release runs on both hosts\nCurator: ops\nGo: none\nLock: prod-tier\nGo within: 20m\nGo within: 2h\nAgree within: 3h\nAgree within: 1d\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-roll\n  who:     builder\n  say:     Roll the release\n  ensure   `check` exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "roll the release",
@@ -3210,7 +3210,7 @@
  },
  {
   "name": "table-card-life-headers",
-  "text": "# Plan: t\nGo: none\nLock: prod\nNight: go\nGo within: 90m\nAgree within: 2h\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "text": "# Playbook: t\nGo: none\nLock: prod\nNight: go\nGo within: 90m\nAgree within: 2h\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -3249,7 +3249,7 @@
  },
  {
   "name": "go-within-is-not-the-go-header",
-  "text": "# Plan: t\nGo within: 30m\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "text": "# Playbook: t\nGo within: 30m\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -3284,7 +3284,7 @@
  },
  {
   "name": "card-life-bad-values-are-kept-as-written",
-  "text": "# Plan: t\nGo: none\nLock: prod\nGo within: soon\nAgree within: 9d\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
+  "text": "# Playbook: t\nGo: none\nLock: prod\nGo within: soon\nAgree within: 9d\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -3412,7 +3412,7 @@
  },
  {
   "name": "blocks-when-fields",
-  "text": "# Plan: t\nGoal: g\n\n## Proposal\n**Why.** y\n**What changes.** w\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes and TIER in (main, prod)\n  after:   0200-b\n  do       x\n  ensure   x exits 0\n  else     run 0900-rb\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       y\n  ensure   y exits 0\n  else     stop\n\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  when:    GO=no\n  ensure   z exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** y\n**What changes.** w\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes and TIER in (main, prod)\n  after:   0200-b\n  do       x\n  ensure   x exits 0\n  else     run 0900-rb\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  do       y\n  ensure   y exits 0\n  else     stop\n\nrecovery 0900-rb\n  who:     builder\n  say:     does the work\n  when:    GO=no\n  ensure   z exits 0\n  else     stop\n```\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -3504,7 +3504,7 @@
  },
  {
   "name": "blocks-when-on-if",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif 0100-carried: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  then\n    step 0200-a\n      who:     builder\n      say:     does the work\n      ensure   a exits 0\n      else     stop\n```\n",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif 0100-carried: `test -f /tmp/x` exits 0\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  then\n    step 0200-a\n      who:     builder\n      say:     does the work\n      ensure   a exits 0\n      else     stop\n```\n",
   "errors": [
    "line 8: when: is not allowed on an if — an if is decided by its actor; write when: on a step or recovery"
   ],
@@ -3512,16 +3512,16 @@
  },
  {
   "name": "blocks-when-on-for",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nfor x in a, b when: GO=yes:\n  step 0100-a\n    who:     builder\n    say:     does the work\n    ensure   a exits 0\n    else     stop\n```\n",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nfor x in a, b when: GO=yes:\n  step 0100-a\n    who:     builder\n    say:     does the work\n    ensure   a exits 0\n    else     stop\n```\n",
   "errors": [
    "line 5: when: is not allowed on a for — put when: on the steps inside the loop",
-   "the ```plan block has no steps"
+   "the ```playbook block has no steps"
   ],
   "plan": null
  },
  {
   "name": "blocks-when-twice",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  when:    TIER=main\n  ensure   a exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    GO=yes\n  when:    TIER=main\n  ensure   a exits 0\n  else     stop\n```\n",
   "errors": [
    "line 9: when given twice"
   ],
@@ -3529,10 +3529,826 @@
  },
  {
   "name": "blocks-less-indented-than-the-first",
-  "text": "# Plan: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```plan\n  step 0100-one\n    who:     ops\n    ensure   `x` exits 0\n    else     stop\nstep 0200-two\n  who:     ops\n  ensure   `y` exits 0\n  else     stop\n```\n",
+  "text": "# Playbook: say\nGoal: the lines for the person.\nCurator: ops\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\n  step 0100-one\n    who:     ops\n    ensure   `x` exits 0\n    else     stop\nstep 0200-two\n  who:     ops\n  ensure   `y` exits 0\n  else     stop\n```\n",
   "errors": [
    "line 17: less indented than the first statement: step 0200-two"
   ],
   "plan": null
+ },
+ {
+  "name": "blocks-old-title-and-fence",
+  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "move the app from host-a to host-b",
+   "goal": "the app runs on host-b; nothing points to 203.0.113.1",
+   "curator": "ops-curator",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "preflight",
+     "who": "ops",
+     "within": "10m",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "what": "preflight: mover verify",
+     "done": "`mover verify` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "host-b is up; the app's containers there are stopped",
+     "do": "mover verify\nhost-verify before",
+     "after": []
+    },
+    {
+     "num": "carried",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 22,
+     "group": "",
+     "what": "if carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "done": "`ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "kind": "if",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "preflight"
+     ]
+    },
+    {
+     "num": "carry-opt",
+     "who": "ops",
+     "within": "",
+     "branch": [
+      "carried",
+      "then"
+     ],
+     "line": 26,
+     "group": "",
+     "what": "carry-opt: rsync /opt/app from host-a to host-b",
+     "done": "`diff -r` of the two trees is empty",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "rsync /opt/app from host-a to host-b",
+     "after": [
+      "carried"
+     ]
+    },
+    {
+     "num": "switch",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 32,
+     "group": "",
+     "what": "switch: mover go",
+     "done": "`mover check` exits 0; 203.0.113.1 in the proxy config — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "switch-back"
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "mover go",
+     "after": [
+      "preflight",
+      "carry-opt"
+     ]
+    },
+    {
+     "num": "gateway[gw-1]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "gateway[gw-1]: on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-1 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "switch"
+     ]
+    },
+    {
+     "num": "gateway[gw-2]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "gateway[gw-2]: on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-2 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "switch"
+     ]
+    },
+    {
+     "num": "accept",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 48,
+     "group": "",
+     "what": "accept",
+     "done": "`verify after` shows 0 red lines",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "move-back"
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "gateway[gw-1]",
+      "gateway[gw-2]"
+     ]
+    },
+    {
+     "num": "report",
+     "who": "ops-curator",
+     "within": "",
+     "branch": null,
+     "line": 54,
+     "group": "",
+     "what": "report",
+     "done": "a link to the post https://chat.example/p/1",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "accept"
+     ]
+    },
+    {
+     "num": "switch-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 60,
+     "group": "",
+     "what": "switch-back: mover rollback",
+     "done": "the app answers 200 on host-a",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "mover rollback",
+     "after": []
+    },
+    {
+     "num": "move-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 66,
+     "group": "",
+     "what": "move-back: the same move from host-b to host-a",
+     "done": "`verify` on host-a exits 0",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "the same move from host-b to host-a",
+     "after": []
+    }
+   ],
+   "noreturn": [
+    "accept"
+   ],
+   "proposal": []
+  },
+  "fingerprints": {
+   "preflight": "e2eae59cb17ca5dc9f7567a3bbece3cae66c014f378a9314cfd4e01e310543ee",
+   "carried": "afef9d2f3cf37e28fd37b4725d8b2a7877a255c806c48f96fcaa5b3c7794de17",
+   "carry-opt": "5a0f28dee96668b4a7b74ca1d24f4eabc60ea7c673c3e9d97521888b58e8f674",
+   "switch": "cfaa4414782fdac814b69343d1ff5e35bb1b9c5a416fa271582ffcaf37394a8a",
+   "gateway[gw-1]": "447682da90872dab9bece2cf634b90cef04f87127521c80264dc70d29368cab5",
+   "gateway[gw-2]": "f42b8158bbc7a9fa4bc52065391205b5697e2adf6653f14fb9b0e87324b720b4",
+   "accept": "c0fc4c9f5987a9df49c495e2f93666bb796a544d62b9cdc60ab1180e4510bd88",
+   "report": "4e41a527268a2e0f5f91692560e96fc8c9228f49913c54125523c11d3444b61c",
+   "switch-back": "c03f4cb7b4e50851f76172ca522eb56ded8ad47f2230b4fe20f7d1ed9606e9f4",
+   "move-back": "f703ceca0cf8aee3a5e810b07f79679223c3cb059fed88be53cec9cc258cb176"
+  }
+ },
+ {
+  "name": "blocks-old-title-new-fence",
+  "text": "# Plan: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "move the app from host-a to host-b",
+   "goal": "the app runs on host-b; nothing points to 203.0.113.1",
+   "curator": "ops-curator",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "preflight",
+     "who": "ops",
+     "within": "10m",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "what": "preflight: mover verify",
+     "done": "`mover verify` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "host-b is up; the app's containers there are stopped",
+     "do": "mover verify\nhost-verify before",
+     "after": []
+    },
+    {
+     "num": "carried",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 22,
+     "group": "",
+     "what": "if carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "done": "`ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "kind": "if",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "preflight"
+     ]
+    },
+    {
+     "num": "carry-opt",
+     "who": "ops",
+     "within": "",
+     "branch": [
+      "carried",
+      "then"
+     ],
+     "line": 26,
+     "group": "",
+     "what": "carry-opt: rsync /opt/app from host-a to host-b",
+     "done": "`diff -r` of the two trees is empty",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "rsync /opt/app from host-a to host-b",
+     "after": [
+      "carried"
+     ]
+    },
+    {
+     "num": "switch",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 32,
+     "group": "",
+     "what": "switch: mover go",
+     "done": "`mover check` exits 0; 203.0.113.1 in the proxy config — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "switch-back"
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "mover go",
+     "after": [
+      "preflight",
+      "carry-opt"
+     ]
+    },
+    {
+     "num": "gateway[gw-1]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "gateway[gw-1]: on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-1 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "switch"
+     ]
+    },
+    {
+     "num": "gateway[gw-2]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "gateway[gw-2]: on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-2 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "switch"
+     ]
+    },
+    {
+     "num": "accept",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 48,
+     "group": "",
+     "what": "accept",
+     "done": "`verify after` shows 0 red lines",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "move-back"
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "gateway[gw-1]",
+      "gateway[gw-2]"
+     ]
+    },
+    {
+     "num": "report",
+     "who": "ops-curator",
+     "within": "",
+     "branch": null,
+     "line": 54,
+     "group": "",
+     "what": "report",
+     "done": "a link to the post https://chat.example/p/1",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "accept"
+     ]
+    },
+    {
+     "num": "switch-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 60,
+     "group": "",
+     "what": "switch-back: mover rollback",
+     "done": "the app answers 200 on host-a",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "mover rollback",
+     "after": []
+    },
+    {
+     "num": "move-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 66,
+     "group": "",
+     "what": "move-back: the same move from host-b to host-a",
+     "done": "`verify` on host-a exits 0",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "the same move from host-b to host-a",
+     "after": []
+    }
+   ],
+   "noreturn": [
+    "accept"
+   ],
+   "proposal": []
+  },
+  "fingerprints": {
+   "preflight": "e2eae59cb17ca5dc9f7567a3bbece3cae66c014f378a9314cfd4e01e310543ee",
+   "carried": "afef9d2f3cf37e28fd37b4725d8b2a7877a255c806c48f96fcaa5b3c7794de17",
+   "carry-opt": "5a0f28dee96668b4a7b74ca1d24f4eabc60ea7c673c3e9d97521888b58e8f674",
+   "switch": "cfaa4414782fdac814b69343d1ff5e35bb1b9c5a416fa271582ffcaf37394a8a",
+   "gateway[gw-1]": "447682da90872dab9bece2cf634b90cef04f87127521c80264dc70d29368cab5",
+   "gateway[gw-2]": "f42b8158bbc7a9fa4bc52065391205b5697e2adf6653f14fb9b0e87324b720b4",
+   "accept": "c0fc4c9f5987a9df49c495e2f93666bb796a544d62b9cdc60ab1180e4510bd88",
+   "report": "4e41a527268a2e0f5f91692560e96fc8c9228f49913c54125523c11d3444b61c",
+   "switch-back": "c03f4cb7b4e50851f76172ca522eb56ded8ad47f2230b4fe20f7d1ed9606e9f4",
+   "move-back": "f703ceca0cf8aee3a5e810b07f79679223c3cb059fed88be53cec9cc258cb176"
+  }
+ },
+ {
+  "name": "blocks-new-title-old-fence",
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [],
+  "plan": {
+   "title": "move the app from host-a to host-b",
+   "goal": "the app runs on host-b; nothing points to 203.0.113.1",
+   "curator": "ops-curator",
+   "approvers": [],
+   "modes": {},
+   "format": "blocks",
+   "steps": [
+    {
+     "num": "preflight",
+     "who": "ops",
+     "within": "10m",
+     "branch": null,
+     "line": 13,
+     "group": "",
+     "what": "preflight: mover verify",
+     "done": "`mover verify` exits 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "host-b is up; the app's containers there are stopped",
+     "do": "mover verify\nhost-verify before",
+     "after": []
+    },
+    {
+     "num": "carried",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 22,
+     "group": "",
+     "what": "if carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "done": "`ssh host-a test -f /opt/app/.deployed-after-leave` exits 0",
+     "kind": "if",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "preflight"
+     ]
+    },
+    {
+     "num": "carry-opt",
+     "who": "ops",
+     "within": "",
+     "branch": [
+      "carried",
+      "then"
+     ],
+     "line": 26,
+     "group": "",
+     "what": "carry-opt: rsync /opt/app from host-a to host-b",
+     "done": "`diff -r` of the two trees is empty",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "rsync /opt/app from host-a to host-b",
+     "after": [
+      "carried"
+     ]
+    },
+    {
+     "num": "switch",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 32,
+     "group": "",
+     "what": "switch: mover go",
+     "done": "`mover check` exits 0; 203.0.113.1 in the proxy config — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "switch-back"
+     },
+     "confirm": "yes",
+     "require": "",
+     "do": "mover go",
+     "after": [
+      "preflight",
+      "carry-opt"
+     ]
+    },
+    {
+     "num": "gateway[gw-1]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "gateway[gw-1]: on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-1 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-1: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "switch"
+     ]
+    },
+    {
+     "num": "gateway[gw-2]",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 40,
+     "group": "",
+     "what": "gateway[gw-2]: on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "done": "203.0.113.1 in the file on gw-2 — 0",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 2,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "on gw-2: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload",
+     "after": [
+      "switch"
+     ]
+    },
+    {
+     "num": "accept",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 48,
+     "group": "",
+     "what": "accept",
+     "done": "`verify after` shows 0 red lines",
+     "kind": "step",
+     "if_not": {
+      "kind": "run",
+      "n": 0,
+      "text": "",
+      "run": "move-back"
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "gateway[gw-1]",
+      "gateway[gw-2]"
+     ]
+    },
+    {
+     "num": "report",
+     "who": "ops-curator",
+     "within": "",
+     "branch": null,
+     "line": 54,
+     "group": "",
+     "what": "report",
+     "done": "a link to the post https://chat.example/p/1",
+     "kind": "step",
+     "if_not": {
+      "kind": "fix",
+      "n": 1,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "",
+     "after": [
+      "accept"
+     ]
+    },
+    {
+     "num": "switch-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 60,
+     "group": "",
+     "what": "switch-back: mover rollback",
+     "done": "the app answers 200 on host-a",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "mover rollback",
+     "after": []
+    },
+    {
+     "num": "move-back",
+     "who": "ops",
+     "within": "",
+     "branch": null,
+     "line": 66,
+     "group": "",
+     "what": "move-back: the same move from host-b to host-a",
+     "done": "`verify` on host-a exits 0",
+     "kind": "recovery",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": "",
+      "run": ""
+     },
+     "confirm": "",
+     "require": "",
+     "do": "the same move from host-b to host-a",
+     "after": []
+    }
+   ],
+   "noreturn": [
+    "accept"
+   ],
+   "proposal": []
+  },
+  "fingerprints": {
+   "preflight": "e2eae59cb17ca5dc9f7567a3bbece3cae66c014f378a9314cfd4e01e310543ee",
+   "carried": "afef9d2f3cf37e28fd37b4725d8b2a7877a255c806c48f96fcaa5b3c7794de17",
+   "carry-opt": "5a0f28dee96668b4a7b74ca1d24f4eabc60ea7c673c3e9d97521888b58e8f674",
+   "switch": "cfaa4414782fdac814b69343d1ff5e35bb1b9c5a416fa271582ffcaf37394a8a",
+   "gateway[gw-1]": "447682da90872dab9bece2cf634b90cef04f87127521c80264dc70d29368cab5",
+   "gateway[gw-2]": "f42b8158bbc7a9fa4bc52065391205b5697e2adf6653f14fb9b0e87324b720b4",
+   "accept": "c0fc4c9f5987a9df49c495e2f93666bb796a544d62b9cdc60ab1180e4510bd88",
+   "report": "4e41a527268a2e0f5f91692560e96fc8c9228f49913c54125523c11d3444b61c",
+   "switch-back": "c03f4cb7b4e50851f76172ca522eb56ded8ad47f2230b4fe20f7d1ed9606e9f4",
+   "move-back": "f703ceca0cf8aee3a5e810b07f79679223c3cb059fed88be53cec9cc258cb176"
+  }
+ },
+ {
+  "name": "blocks-title-empty",
+  "text": "# Playbook:\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [
+   "no title: the first heading must be '# Playbook: <title>'"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ },
+ {
+  "name": "blocks-two-title-lines-new-above-old",
+  "text": "# Playbook: move the app from host-a to host-b\n# Plan: second\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [
+   "two title lines — the old `# Plan:` and `# Playbook:`: keep `# Playbook:`"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ },
+ {
+  "name": "blocks-two-title-lines-old-above-new",
+  "text": "# Plan: move the app from host-a to host-b\n# Playbook: second\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [
+   "two title lines — the old `# Plan:` and `# Playbook:`: keep `# Playbook:`"
+  ],
+  "plan": null,
+  "fingerprints": {}
+ },
+ {
+  "name": "blocks-both-block-names",
+  "text": "# Playbook: move the app from host-a to host-b\nGoal: the app runs on host-b; nothing points to 203.0.113.1\nCurator: ops-curator\n\n## Proposal\n**Why.** host-a goes away for maintenance.\n**What changes.** The app runs on host-b.\n**What does not change.** Code and images.\n**Risks.** About a minute of downtime.\n**Rollback.** Before switch nothing changed; switch has its own rollback.\n\n```playbook\nstep 0050-x\n  who: a\n  say: x\n  ensure `x`\n  else stop\n```\n\n```plan\nstep preflight\n  who:     ops\n  within:  10m\n  require  host-b is up; the app's containers there are stopped\n  do       mover verify\n           host-verify before\n  ensure   `mover verify` exits 0\n  else     stop\n\nif carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n  who:     ops\n  after:   preflight\n  then\n    step carry-opt\n      who:     ops\n      do       rsync /opt/app from host-a to host-b\n      ensure   `diff -r` of the two trees is empty\n      else     fix 1\n\nstep switch confirm   # the person picks the minute\n  who:     ops\n  after:   preflight, carry-opt\n  do       mover go\n  ensure   `mover check` exits 0; 203.0.113.1 in the proxy config — 0\n  else     run switch-back\n\nfor gw in gw-1, gw-2:\n  step gateway\n    who:     ops\n    after:   switch\n    do       on ${gw}: upstreams 203.0.113.1 -> 203.0.113.2, `nginx -t`, reload\n    ensure   203.0.113.1 in the file on ${gw} — 0\n    else     fix 2\n\nnoreturn accept\nstep accept\n  who:     ops\n  after:   gateway\n  ensure   `verify after` shows 0 red lines\n  else     run move-back\n\nstep report\n  who:     ops-curator\n  after:   accept\n  ensure   a link to the post https://chat.example/p/1\n  else     fix 1\n\nrecovery switch-back\n  who:     ops\n  do       mover rollback\n  ensure   the app answers 200 on host-a\n  else     stop\n\nrecovery move-back\n  who:     ops\n  do       the same move from host-b to host-a\n  ensure   `verify` on host-a exits 0\n  else     stop\n```\n",
+  "errors": [
+   "a ```playbook block and an old ```plan block in one text — keep one"
+  ],
+  "plan": null,
+  "fingerprints": {}
  }
 ]

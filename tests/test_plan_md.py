@@ -35,7 +35,7 @@ class Repo(Isolated):
         if remote:
             git(self.repo, "remote", "add", "origin", remote)
         self.plan = os.path.join(self.repo, rel)
-        self.write(self.plan, "# Plan: x\n")
+        self.write(self.plan, "# Playbook: x\n")
         self.write(os.path.join(self.repo, "docs", "notes.md"), "not a plan\n")
         self.write(os.path.join(self.repo, "docs", "work-plans", "rollout", "runs", "case-1", "values.env"), "A=1\n")
         if commit:
@@ -110,7 +110,7 @@ class Link(Repo):
 
     def test_a_dirty_file_has_no_link(self):
         self.make("https://git.example.org/team/workspace.git")
-        self.write(self.plan, "# Plan: changed\n")
+        self.write(self.plan, "# Playbook: changed\n")
         self.assertEqual(self.link(), "")
         git(self.repo, "add", "-A")  # staged and not committed is dirty too
         self.assertEqual(self.link(), "")
@@ -131,7 +131,7 @@ class Link(Repo):
         git(self.repo, "commit", "-q", "-m", "x")
         self.assertNotEqual(self.link(), "")
         self.write(os.path.join(self.repo, ".gitignore"), "ignored.md\n")
-        self.write(os.path.join(self.repo, "ignored.md"), "# Plan: i\n")
+        self.write(os.path.join(self.repo, "ignored.md"), "# Playbook: i\n")
         self.assertEqual(self.link(os.path.join(self.repo, "ignored.md")), "")
 
     def test_a_file_taken_out_of_the_index_and_ignored_has_no_link_to_an_older_commit(self):
@@ -174,7 +174,7 @@ class Link(Repo):
         self.assertTrue(self.link().endswith("/docs/work-plans/rollout/plan.md"))
         # the files beside the plan, and a plan.md that is the folder of a case of another concept, are linked the same way
         other = os.path.join(self.repo, "docs", "work-plans", "rollout", "runs", "case-1", "plan.md")
-        self.write(other, "# Plan: a case\n")
+        self.write(other, "# Playbook: a case\n")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "case")
         self.assertTrue(self.link(other).endswith("/docs/work-plans/rollout/runs/case-1/plan.md"))
@@ -216,7 +216,7 @@ class Link(Repo):
 
 
 # a plan in a repository, as a case of a concept: a secret value, an expanded value, a person's step, a long text
-PLAN = """# Plan: move the app
+PLAN = """# Playbook: move the app
 Goal: the app runs on ${NEW}
 Curator: ai-most
 
@@ -227,7 +227,7 @@ Curator: ai-most
 **Risks.** d
 **Rollback.** e
 
-```plan
+```playbook
 step 0100-preflight
   who:     builder
   say:     checks host ${NEW}
@@ -304,7 +304,7 @@ class Post(PostBase):
         self.assertEqual(sent.count(post.splitlines()[0]), 1)
 
     def test_the_first_line_is_short_and_the_post_is_in_the_form_ai_most_accepts(self):
-        self.build(PLAN.replace("# Plan: move the app", "# Plan: " + "move the app and " * 30))
+        self.build(PLAN.replace("# Playbook: move the app", "# Playbook: " + "move the app and " * 30))
         post, _ = self.md()
         self.assertLessEqual(len(post.splitlines()[0]), 200)
         self.assertIsNone(form.problem(post), form.problem(post))
@@ -375,7 +375,7 @@ class Post(PostBase):
 
     def test_a_secret_in_the_goal_or_the_title_never_reaches_the_card_or_the_post(self):
         self.build(PLAN.replace("Goal: the app runs on ${NEW}", "Goal: the app runs on ${NEW} with ${API_TOKEN}")
-                   .replace("# Plan: move the app", "# Plan: move the app ${API_TOKEN}"))
+                   .replace("# Playbook: move the app", "# Playbook: move the app ${API_TOKEN}"))
         post, spec = self.md()
         for text in (post, json.dumps(spec), self.sent()):
             self.assertNotIn("tok-9f8e7d6c5b4a", text)
@@ -410,7 +410,7 @@ class Post(PostBase):
                       % (100 + i, i, i, "work " * 150, i) for i in range(60))
 
     def long_posts(self, commit):
-        text = PLAN.split("```plan\n")[0] + "```plan\n" + self.LONG + "```\n"
+        text = PLAN.split("```playbook\n")[0] + "```playbook\n" + self.LONG + "```\n"
         self.build(text.replace("${API_TOKEN}", "x"), VALS.replace("API_TOKEN=tok-9f8e7d6c5b4a\n", ""), name="long", commit=commit)
         posts, spec = self.shown("long")
         return [p for p in posts if p.startswith("**Playbook") or p.startswith("**Step")], spec
@@ -476,7 +476,7 @@ class Hostile(PostBase):
     SECRETS = {"API_TOKEN": "pa_ss*w0rd", "SECRET_B": "t~~i[l]d<e>|#", "PASS_C": "b\\ack`tick", "KEY_D": "k_e_y"}
 
     def test_a_secret_with_markdown_characters_is_masked_in_every_field(self):
-        text = PLAN.replace("# Plan: move the app", "# Plan: move ${API_TOKEN} ${SECRET_B}")
+        text = PLAN.replace("# Playbook: move the app", "# Playbook: move ${API_TOKEN} ${SECRET_B}")
         text = text.replace("Goal: the app runs on ${NEW}", "Goal: ${PASS_C} and ${KEY_D} on ${NEW} ${API_TOKEN}")
         text = text.replace("say:     checks host ${NEW}", "say:     checks ${API_TOKEN} ${SECRET_B} ${PASS_C} ${KEY_D}")
         text = text.replace("  do       run `mover verify ${NEW}` with the token ${API_TOKEN} and read the answer",
@@ -497,7 +497,7 @@ class Hostile(PostBase):
 
     def test_mask_runs_before_the_title_is_cut_and_before_the_escape(self):
         title = "x" * 150 + " ${API_TOKEN}"
-        self.build(PLAN.replace("# Plan: move the app", "# Plan: " + title).replace("API_TOKEN=tok-9f8e7d6c5b4a", "API_TOKEN=tok_9f*8e"),
+        self.build(PLAN.replace("# Playbook: move the app", "# Playbook: " + title).replace("API_TOKEN=tok-9f8e7d6c5b4a", "API_TOKEN=tok_9f*8e"),
                    "NEW=host-b\nAPI_TOKEN=tok_9f*8e\n")
         post, _ = self.md()
         self.assertNotIn("tok", post.replace("token", ""))
@@ -703,14 +703,14 @@ class GitSafety(Repo):
         self.make("https://git.example.org/team/workspace.git")
         v1 = git(self.repo, "rev-parse", "HEAD")
         git(self.repo, "checkout", "-q", "--orphan", "other")  # a commit that is NOT a descendant of v1 (a descendant would make a cycle)
-        self.write(self.plan, "# Plan: the version the host does not hold\n")
+        self.write(self.plan, "# Playbook: the version the host does not hold\n")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "v2")
         v2 = git(self.repo, "rev-parse", "HEAD")
         git(self.repo, "checkout", "-q", "--detach", v1)
         git(self.repo, "replace", v1, v2)  # reading v1 gives v2's tree: the file below would match a commit that is not v1
         self.assertEqual(git(self.repo, "log", "-1", "--format=%H", "--", self.plan), v1)  # (git's own run walks through the replacement)
-        self.write(self.plan, "# Plan: the version the host does not hold\n")
+        self.write(self.plan, "# Playbook: the version the host does not hold\n")
         self.assertEqual(self.link(), "")
         with mock.patch.object(plan_md, "SAFE_GIT", []), \
                 mock.patch.object(plan_md, "_git_env", lambda: {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}):
@@ -757,7 +757,7 @@ class GitSafety(Repo):
     def test_a_file_git_was_told_not_to_see_changes_of_has_no_link(self):
         self.make("https://git.example.org/team/workspace.git")
         git(self.repo, "update-index", "--assume-unchanged", self.plan)
-        self.write(self.plan, "# Plan: changed behind git's back\n")
+        self.write(self.plan, "# Playbook: changed behind git's back\n")
         self.assertEqual(self.link(), "")
         git(self.repo, "update-index", "--no-assume-unchanged", self.plan)
         git(self.repo, "update-index", "--skip-worktree", self.plan)
@@ -770,7 +770,7 @@ class GitSafety(Repo):
         def racing(path):
             data = real(path)
             if path == self.plan:
-                self.write(self.plan, "# Plan: someone edited it a moment after it was read\n")
+                self.write(self.plan, "# Playbook: someone edited it a moment after it was read\n")
                 git(self.repo, "commit", "-q", "-am", "edit")
             return data  # the bytes that were read are the old ones
         with mock.patch("aipb.plan_md._read", side_effect=racing):
