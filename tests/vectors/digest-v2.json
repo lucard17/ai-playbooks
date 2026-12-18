@@ -217,5 +217,17 @@
    }
   ],
   "digest": "203df535a537bab180cb23e05f3ce97be653baace635d1dd67301ccbde193344"
+ },
+ {
+  "name": "plan-only-old-form",
+  "entries": [
+   {
+    "key": "plan",
+    "path": "plan.md",
+    "text": "# Plan: t\nGoal: g\n",
+    "sha256": "41bd7b819724f7909f40af2b885d11decd2be4a3cdb304c72489c320e97de7bb"
+   }
+  ],
+  "digest": "7d04351ee0776833918b87d459fb5924f6c4f51ac69679d1092cf8e85254f57a"
  }
 ]

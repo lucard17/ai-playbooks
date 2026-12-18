@@ -379,14 +379,14 @@
  },
  {
   "file": "src/aipb/plan_format.py",
-  "old": "(?:Playbook|Plan):\\s*(.+?)",
-  "new": "(?:Plan):\\s*(.+?)",
+  "old": "(Playbook|Plan):\\s*(.+?)",
+  "new": "(Plan):\\s*(.+?)",
   "why": "the new title line is not read"
  },
  {
   "file": "src/aipb/plan_format.py",
-  "old": "(?:Playbook|Plan):\\s*(.+?)",
-  "new": "(?:Playbook):\\s*(.+?)",
+  "old": "(Playbook|Plan):\\s*(.+?)",
+  "new": "(Playbook):\\s*(.+?)",
   "why": "the old title line is not read"
  },
  {
@@ -409,14 +409,14 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "```(?:playbook|plan)\\s*$",
-  "new": "```(?:plan)\\s*$",
+  "old": "```(playbook|plan)\\s*$",
+  "new": "```(plan)\\s*$",
   "why": "the playbook block is not read"
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "```(?:playbook|plan)\\s*$",
-  "new": "```(?:playbook)\\s*$",
+  "old": "```(playbook|plan)\\s*$",
+  "new": "```(playbook)\\s*$",
   "why": "the old plan block is not read"
  },
  {

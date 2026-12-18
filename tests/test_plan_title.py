@@ -52,11 +52,27 @@ class Forms(unittest.TestCase):
         got, errors = plan_format.parse(table)
         self.assertEqual((errors, got["title"]), ([], "t"))
 
-    def test_both_title_lines_the_first_stands(self):
-        got, errors = plan_format.parse(text("# Playbook: first\n# Plan", "playbook"))
+    def test_two_title_lines_of_two_forms_are_refused_in_either_order(self):
+        for a, b in (("# Playbook", "# Plan"), ("# Plan", "# Playbook")):
+            got, errors = plan_format.parse(text("%s: first\n%s" % (a, b), "playbook"))
+            self.assertIsNone(got)
+            self.assertIn("two title lines — the old `# Plan:` and `# Playbook:`: keep `# Playbook:`", errors)
+
+    def test_two_title_lines_of_one_form_stay_first_wins_as_before(self):
+        got, errors = plan_format.parse(text("# Plan: first\n# Plan", "plan"))
         self.assertEqual((errors, got["title"]), ([], "first"))
-        got, _ = plan_format.parse(text("# Plan: first\n# Playbook", "plan"))
-        self.assertEqual(got["title"], "first")
+
+    def test_a_text_with_both_block_names_is_refused(self):
+        both = text() + "\n```plan\nstep 0200-x\n  who: a\n  say: x\n  ensure `x`\n  else stop\n```\n"
+        got, errors = plan_format.parse(both)
+        self.assertIsNone(got)
+        self.assertIn("a ```playbook block and an old ```plan block in one text — keep one", errors)
+        self.assertEqual(plan_blocks.fence_names(both), {"playbook", "plan"})
+        self.assertEqual(plan_blocks.fence_names(text(fence="plan")), {"plan"})
+
+    def test_a_human_runbook_with_a_playbook_title_beside_plan_md_is_a_conflict(self):
+        entries = {"plan.md": text("# Plan", "plan"), "playbook.md": "# Playbook: incident response\n\nA human runbook.\n"}
+        self.assertEqual(plan_source.pick_concept(entries), ("", True))
 
     def test_no_title_says_the_new_form(self):
         for t in ("# Playbook:", "# Playbook notes", "Playbook: x"):
@@ -116,7 +132,7 @@ class OldTitleWarning(unittest.TestCase):
     def test_the_new_title_has_no_warning_and_the_first_title_decides(self):
         self.assertEqual(plan_source.title_warnings(text("# Playbook", "plan")), [])
         self.assertEqual(plan_source.title_warnings(text("# Playbook: a\n# Plan", "playbook")), [])
-        self.assertEqual(len(plan_source.title_warnings(text("# Plan: a\n# Playbook", "playbook"))), 1)
+        self.assertEqual(len(plan_source.title_warnings(text("# Plan: a\n# Plan", "playbook"))), 1)
         self.assertEqual(plan_source.title_warnings("Notes.\n"), [])
 
     def test_warnings_of_a_source_read_its_concept_file(self):

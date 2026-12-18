@@ -800,12 +800,16 @@ Test: `tests/test_plan_run_request.py`
 ### Requirement: A playbook starts with `# Playbook:` and holds its steps in a `playbook` block
 A playbook file SHALL start with `# Playbook: <title>` and hold its steps in a fenced ```` ```playbook ```` block; the template of `new`, the examples and every message and refusal text use only that form ("no title: the first heading must be '# Playbook: <title>'").
 The pre-D45 title line and fence SHALL still be read, in `aipb` and in the plugin, everywhere the new ones are and with the same result (parse, the concept test, an `autorun:` block outside the fence, a value in the title, the assembly), so that a stored version keeps parsing; they are not documented.
-A file with both title lines takes the first as its title.
+A file with two title lines of one form takes the first; with both forms it is refused.
 `check` and `share` SHALL print a warning, not an error, for a file whose title line is the pre-D45 one: rename it, a new version (the title text is part of the agreed content).
 
 #### Scenario: either form
 - **WHEN** the same playbook is written with the two title lines and with the two block names
 - **THEN** all four read to the same playbook, and the tool and the plugin agree (`tests/vectors/plan-parse.json`, `tests/vectors/concept-names.json`)
+
+#### Scenario: a mixed text
+- **WHEN** a text holds both title lines, or both a `playbook` and a `plan` block
+- **THEN** it is refused in the tool and in the plugin (a stored text of that shape cannot run); a human `playbook.md` that starts with `# Playbook:` beside a `plan.md` is a conflict
 
 #### Scenario: no title
 - **WHEN** a file has no title line of either form

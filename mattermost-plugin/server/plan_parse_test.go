@@ -240,3 +240,22 @@ func TestPlaybookTitleAndBlockFormsAreAllRead(t *testing.T) {
 		t.Error("lines outside a playbook fence are read")
 	}
 }
+
+func TestMixedTitleLinesAndMixedBlockNamesAreRefused(t *testing.T) {
+	base := "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     x\n  ensure   `true` exits 0\n  else     stop\n```\n"
+	for name, text := range map[string]string{
+		"new above old": strings.Replace(base, "Goal:", "# Plan: second\nGoal:", 1),
+		"old above new": strings.Replace(strings.Replace(base, "# Playbook: t", "# Plan: t", 1), "Goal:", "# Playbook: second\nGoal:", 1),
+	} {
+		if p, errs := ParsePlan(text); p != nil || len(errs) != 1 || !strings.HasPrefix(errs[0], "two title lines") {
+			t.Errorf("%s: %v %q", name, p != nil, errs)
+		}
+	}
+	both := base + "\n```plan\nstep 0200-b\n  who:     builder\n  say:     x\n  ensure   `true` exits 0\n  else     stop\n```\n"
+	if p, errs := ParsePlan(both); p != nil || len(errs) != 1 || !strings.HasPrefix(errs[0], "a ```playbook block and an old ```plan block") {
+		t.Errorf("both block names: %v %q", p != nil, errs)
+	}
+	if p, errs := ParsePlan(strings.Replace(base, "Goal:", "# Playbook: second\nGoal:", 1)); p == nil || len(errs) != 0 || p.Title != "t" {
+		t.Errorf("two titles of one form: the first stands: %v", errs)
+	}
+}

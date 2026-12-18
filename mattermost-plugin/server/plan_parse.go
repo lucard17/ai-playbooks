@@ -118,7 +118,7 @@ var (
 	reGoWithin  = regexp.MustCompile(`^Go within:\s*(.+?)\s*$`)
 	reAgreeWith = regexp.MustCompile(`^Agree within:\s*(.+?)\s*$`)
 	reChannel   = regexp.MustCompile(`^Channel:[ \t]*(\S.*?)\s*$`)
-	reTitle     = regexp.MustCompile(`^#\s+(?:Playbook|Plan):\s*(.+?)\s*$`)
+	reTitle     = regexp.MustCompile(`^#\s+(Playbook|Plan):\s*(.+?)\s*$`)
 	reGoal      = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
 	reApprover  = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
 	reIfNot     = regexp.MustCompile(`(?i)^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$`)
@@ -180,6 +180,7 @@ func ParsePlan(text string) (*Plan, []string) {
 	var errs []string
 	lines := pySplitLines(text)
 	p := &Plan{Modes: map[string]string{}}
+	titleForms := map[string]bool{}
 	for _, l := range lines {
 		if m := reActors.FindStringSubmatch(l); m != nil && len(p.Modes) == 0 {
 			for _, part := range strings.Split(m[1], ",") {
@@ -210,8 +211,11 @@ func ParsePlan(text string) (*Plan, []string) {
 		if m := reChannel.FindStringSubmatch(l); m != nil && p.Channel == "" {
 			p.Channel = m[1]
 		}
-		if m := reTitle.FindStringSubmatch(l); m != nil && p.Title == "" {
-			p.Title = m[1]
+		if m := reTitle.FindStringSubmatch(l); m != nil {
+			titleForms[m[1]] = true
+			if p.Title == "" {
+				p.Title = m[2]
+			}
 		}
 		if m := reGoal.FindStringSubmatch(l); m != nil && p.Goal == "" {
 			p.Goal = m[1]
@@ -223,6 +227,16 @@ func ParsePlan(text string) (*Plan, []string) {
 	}
 	if p.Goal == "" {
 		errs = append(errs, "no Goal: line")
+	}
+	// an old text has one title line and one block name: a mixed text is not read (D45)
+	if len(titleForms) > 1 {
+		errs = append(errs, "two title lines — the old `# Plan:` and `# Playbook:`: keep `# Playbook:`")
+	}
+	if len(fenceNames(text)) > 1 {
+		errs = append(errs, "a ```playbook block and an old ```plan block in one text — keep one")
+	}
+	if len(titleForms) > 1 || len(fenceNames(text)) > 1 {
+		return nil, errs
 	}
 	if hasBlock(text) {
 		steps, noreturn, berr := parseBlockSteps(text)
@@ -385,7 +399,7 @@ func pyRepr(s string) string {
 const blockID = `(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*`
 
 var (
-	reFence    = regexp.MustCompile("^```(?:playbook|plan)\\s*$")
+	reFence    = regexp.MustCompile("^```(playbook|plan)\\s*$")
 	reStep     = regexp.MustCompile(`^(step|recovery)\s+(` + blockID + `)(\s+confirm)?$`)
 	reIf       = regexp.MustCompile(`^if\s+(` + blockID + `)\s*:\s*(.+)$`)
 	reFor      = regexp.MustCompile(`^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$`)
@@ -404,6 +418,17 @@ var (
 	blockSect  = []string{"require", "do", "ensure", "else"}
 	proposal   = []string{"Why", "What changes", "What does not change", "Risks", "Rollback"}
 )
+
+// fenceNames is plan_blocks.fence_names: the names of the block fences of the text.
+func fenceNames(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, l := range pySplitLines(text) {
+		if m := reFence.FindStringSubmatch(l); m != nil {
+			out[m[1]] = true
+		}
+	}
+	return out
+}
 
 func hasBlock(text string) bool {
 	for _, l := range pySplitLines(text) {

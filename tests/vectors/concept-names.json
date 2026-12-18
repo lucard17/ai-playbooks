@@ -161,6 +161,15 @@
    "clash": false
   },
   {
+   "name": "a human runbook with a Playbook title next to plan.md is a clash",
+   "files": {
+    "plan.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n",
+    "playbook.md": "# Playbook: incident response\n\nA human runbook.\n"
+   },
+   "concept": "",
+   "clash": true
+  },
+  {
    "name": "an empty folder",
    "files": {},
    "concept": "",

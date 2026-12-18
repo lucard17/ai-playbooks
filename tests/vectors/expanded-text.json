@@ -84,5 +84,16 @@
   },
   "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-root\n  who:     builder\n  say:     does the work\n  do       root\n  ensure   root exits 0\n  else     stop\n\n\n\nstep 0300-verify\n  who:     builder\n  say:     does the work\n  after:   0050-root\n  ensure   verify exits 0\n  else     stop\n```\n",
   "sha256": "213d8c893cd980fbbc45f046f36e6c14ecc59d6eb6a0a8fae9c7fdb7436eba30"
+ },
+ {
+  "name": "when-kept-old-form",
+  "concept": "# Plan: ${WHAT}\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    ROLL=yes\n  do       roll ${WHAT}\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, prod)\n  ensure   b exits 0\n  else     stop\n```\n",
+  "values": {
+   "WHAT": "main",
+   "ROLL": "yes",
+   "TIER": "main"
+  },
+  "text": "# Plan: main\nGoal: roll the tiers\n\n```plan\nstep 0100-a\n  who:     builder\n  say:     does the work\n  do       roll main\n  ensure   a exits 0\n  else     stop\n\nstep 0200-b\n  who:     builder\n  say:     does the work\n  ensure   b exits 0\n  else     stop\n```\n",
+  "sha256": "ead098110bc1a85b64e9cf86031bbde1dfba4455be4213390edadf60ca01e280"
  }
 ]

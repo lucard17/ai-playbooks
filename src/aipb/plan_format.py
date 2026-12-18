@@ -167,6 +167,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     lines = (text or "").splitlines()
     title = goal = curator = channel = go = lock = night = go_within = agree_within = ""
     approvers: List[str] = []
+    title_forms = set()
     modes: Dict[str, str] = {}
     for l in lines:
         m = re.match(r"^Approvers:\s*(.+?)\s*$", l)
@@ -199,9 +200,11 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         m = re.match(r"^Channel:[ \t]*(\S.*?)\s*$", l)
         if m and not channel:
             channel = m.group(1)
-        m = re.match(r"^#\s+(?:Playbook|Plan):\s*(.+?)\s*$", l)
+        m = re.match(r"^#\s+(Playbook|Plan):\s*(.+?)\s*$", l)
+        if m:
+            title_forms.add(m.group(1))
         if m and not title:
-            title = m.group(1)
+            title = m.group(2)
         m = re.match(r"^Goal:\s*(.+?)\s*$", l)
         if m and not goal:
             goal = m.group(1)
@@ -210,6 +213,12 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     if not goal:
         errors.append("no Goal: line")
     from . import plan_blocks
+    if len(title_forms) > 1:  # an old text has one title line: a mixed text is not read (D45)
+        errors.append("two title lines — the old `# Plan:` and `# Playbook:`: keep `# Playbook:`")
+    if len(plan_blocks.fence_names(text or "")) > 1:  # a ```playbook line of an old text was a code block: the text is not re-read
+        errors.append("a ```playbook block and an old ```plan block in one text — keep one")
+    if len(title_forms) > 1 or len(plan_blocks.fence_names(text or "")) > 1:
+        return None, errors
     if plan_blocks.has_block(text or ""):
         body, berr = plan_blocks.parse_steps(text)
         errors += berr

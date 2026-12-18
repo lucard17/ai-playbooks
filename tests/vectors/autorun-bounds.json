@@ -309,6 +309,41 @@
    "errors": [
     "autorun: line 6 is not by:, values: or limit: —  values: X any"
    ]
+  },
+  {
+   "name": "the concept of the tests (old form)",
+   "text": "# Plan: restart a service\nGoal: the service answers again after a restart\n\nautorun:\n  by:     devops\n  values: HOST in (host-a, host-b); SERVICE in (api, worker); REASON any\n  limit:  2 per 1d\n\n## Proposal\n**Why.** A service that fails its health check is restarted by a bot.\n**What changes.** One restart of one service on one host.\n**What does not change.** Configuration and data.\n**Risks.** A second of downtime.\n**Rollback.** Start the service again.\n\n```plan\nstep 0100-restart\n  who:     builder\n  say:     does the work\n  do       on ${HOST}: `systemctl restart ${SERVICE}` because ${REASON}\n  ensure   `curl -s http://${HOST}/health` returns 200\n  else     stop\n```\n",
+   "block": {
+    "by": [
+     "devops"
+    ],
+    "values": {
+     "HOST": [
+      "in",
+      [
+       "host-a",
+       "host-b"
+      ]
+     ],
+     "SERVICE": [
+      "in",
+      [
+       "api",
+       "worker"
+      ]
+     ],
+     "REASON": [
+      "any",
+      null
+     ]
+    },
+    "limit": [
+     2,
+     86400,
+     "2 per 1d"
+    ]
+   },
+   "errors": []
   }
  ],
  "values": [
