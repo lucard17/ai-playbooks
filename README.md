@@ -194,6 +194,12 @@ A mirror run (one the tool keeps on a machine and the plugin only mirrors) is no
 The press is of a person on the playbook's `Approvers:` line, the person the name belongs to, or the person who asked for the run (also one who pressed Start, and for a playbook from git), and is checked as above; the card names the run and the reason, so the reason cannot change after the press.
 On the press the run is in the final state `cancelled` (shown as finished, with its own badge): its page says who cancelled it and why, no step starts, its lock goes to the run behind it (a handover that fails is logged and tried again on the next tick), its go card and stand card are closed, its reminders stop, and the thread's post mentions the bot of the step in hand.
 A run that is over, or a run the tool keeps on a machine (`aipb playbook stop` ends that one), is refused.
+From the page, a person on the approvers' list (or the person who asked for the run) may ask for either card without a terminal: the run page and the row of a run that is not finished have "Request cancel…" (with a one-line reason), a playbook's page has "Request archive" or "Request restore".
+This only orders the card: the plugin's bot draws it in the run's thread, the page says "a card was sent to the approvers in the thread" with the link and changes nothing, and the act happens on a press, by the path above.
+Every page has a "Share" button that copies the address of the page as it is in the bar, with its filters, page and chosen step.
+The pages live only at the centre route `/plug/ai-playbooks`, opened by the Playbooks icon in the right-hand rail (the app bar; the channel-header button where a server has no app bar).
+An old address under `/aipb` is replaced by the same page under `/plug/ai-playbooks` with its query and hash kept.
+The page fills the centre column and shrinks beside an open thread panel; its tables turn into lines when that column is narrow.
 A playbook is removed completely only by the operator of the plugin, in its database: ask the operator.
 
 #### The plugin's clocks

@@ -1,0 +1,537 @@
+package main
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/mattermost/mattermost/server/public/model"
+)
+
+// The page orders a card, a person presses it (design.md, Decision 46). Cancelling a run and archiving a playbook are decisions (Decision 42): the
+// page has no button that carries one out. A person may, from the page, ask the plugin's own bot to draw the card of the edge that carries it
+// out, in the run's thread; the press on that card is the act, and it takes the same path as a press ordered from the terminal (`runCancel`,
+// `archive`: the edge's record is checked on the server). The page changes no state until the press.
+
+const (
+	OrderCancel  = "cancel"  // the card that cancels a run
+	OrderArchive = "archive" // the card that archives a playbook
+	OrderRestore = "restore" // the card that brings an archived playbook back
+)
+
+// Order is a card the plugin ordered for a person's request and its press has not been read yet. An order is open while its card can still be
+// pressed: not finished and not expired. One run (or playbook) has one open order per kind.
+type Order struct {
+	Card      string `json:"card"`
+	Kind      string `json:"kind"`
+	Target    string `json:"target"` // a run id, or a playbook name
+	Why       string `json:"why,omitempty"`
+	By        string `json:"by"` // the login of the person who asked
+	At        int64  `json:"at"`
+	ExpiresAt int64  `json:"expires_at"`
+	DoneAt    int64  `json:"done_at,omitempty"`
+}
+
+// ErrOrderOpen is what AddOrder returns when the target has an open order of the kind already.
+var ErrOrderOpen = errors.New("a card was ordered for this already")
+
+// OrderStore is the part of Store that the ordered cards need.
+type OrderStore interface {
+	// AddOrder keeps an order in one step: ErrOrderOpen when the target has an open order of the kind at o.At (two requests at once keep one).
+	AddOrder(o Order) error
+	// OpenOrder is the open order of the kind for the target at `now`, or ErrNotFound.
+	OpenOrder(kind, target string, now int64) (Order, error)
+	// OrderOfCard is the order the card was drawn for (finished ones too), or ErrNotFound.
+	OrderOfCard(card string) (Order, error)
+	// FinishOrder marks the order of the card as carried out or refused for good: it is not open any more.
+	FinishOrder(card string, at int64) error
+}
+
+func (o Order) open(now int64) bool { return o.DoneAt == 0 && o.ExpiresAt > now }
+
+func (m *MemoryStore) AddOrder(o Order) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, x := range m.orders {
+		if x.Kind == o.Kind && x.Target == o.Target && x.open(o.At) {
+			return ErrOrderOpen
+		}
+	}
+	m.orders = append(m.orders, o)
+	return nil
+}
+
+func (m *MemoryStore) OpenOrder(kind, target string, now int64) (Order, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, x := range m.orders {
+		if x.Kind == kind && x.Target == target && x.open(now) {
+			return x, nil
+		}
+	}
+	return Order{}, ErrNotFound
+}
+
+func (m *MemoryStore) OrderOfCard(card string) (Order, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, x := range m.orders {
+		if card != "" && x.Card == card {
+			return x, nil
+		}
+	}
+	return Order{}, ErrNotFound
+}
+
+func (m *MemoryStore) FinishOrder(card string, at int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.orders {
+		if m.orders[i].Card == card && m.orders[i].DoneAt == 0 {
+			m.orders[i].DoneAt = at
+		}
+	}
+	return nil
+}
+
+const orderColumns = "card, kind, target, why, by, at, expires_at, done_at"
+
+func scanOrder(row interface{ Scan(...any) error }) (Order, error) {
+	var o Order
+	err := row.Scan(&o.Card, &o.Kind, &o.Target, &o.Why, &o.By, &o.At, &o.ExpiresAt, &o.DoneAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Order{}, ErrNotFound
+	}
+	return o, err
+}
+
+func (s *SQLStore) AddOrder(o Order) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_order:"+o.Kind+":"+o.Target); err != nil {
+		return err
+	}
+	var one int
+	if err := tx.QueryRow("SELECT 1 FROM aipb_order WHERE kind = $1 AND target = $2 AND done_at = 0 AND expires_at > $3", o.Kind, o.Target, o.At).Scan(&one); err == nil {
+		return ErrOrderOpen
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if _, err := tx.Exec("INSERT INTO aipb_order ("+orderColumns+") VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+		o.Card, o.Kind, o.Target, o.Why, o.By, o.At, o.ExpiresAt, o.DoneAt); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *SQLStore) OpenOrder(kind, target string, now int64) (Order, error) {
+	return scanOrder(s.db.QueryRow("SELECT "+orderColumns+" FROM aipb_order WHERE kind = $1 AND target = $2 AND done_at = 0 AND expires_at > $3 ORDER BY at DESC LIMIT 1", kind, target, now))
+}
+
+func (s *SQLStore) OrderOfCard(card string) (Order, error) {
+	return scanOrder(s.db.QueryRow("SELECT "+orderColumns+" FROM aipb_order WHERE card = $1", card))
+}
+
+func (s *SQLStore) FinishOrder(card string, at int64) error {
+	_, err := s.db.Exec("UPDATE aipb_order SET done_at = $2 WHERE card = $1 AND done_at = 0", card, at)
+	return err
+}
+
+// ── asking for a card ────────────────────────────────────────────────────────────────────────────────────────────
+
+// ownBot says the account is the plugin's own bot: the one that orders these cards, and the one whose carrying of a pressed card the act routes accept
+// (the plugin has checked who asked for the card; the press is checked as for any card).
+func (p *Plugin) ownBot(uid string) bool {
+	bot, err := p.botUserID()
+	return err == nil && bot != "" && uid == bot
+}
+
+// strictBody reads one JSON object with no field the route does not know and nothing after it.
+func strictBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return false
+	}
+	var rest json.RawMessage
+	return dec.Decode(&rest) == io.EOF
+}
+
+// cleanWhy is the one-line reason of a cancel as every cancel route reads it: trimmed, 1 to maxCancelWhy characters, no control character.
+func cleanWhy(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if n := utf8.RuneCountInString(s); n == 0 || n > maxCancelWhy || hasControl(s) || strings.ContainsAny(s, "\n\r\t") {
+		return "", false
+	}
+	return s, true
+}
+
+// askedFor is the answer of a request that ordered a card: the page says where it is, and that nothing has changed until it is pressed.
+func (p *Plugin) askedFor(w http.ResponseWriter, o Order) {
+	writeJSON(w, http.StatusAccepted, map[string]any{"card": o.Card, "link": p.permalink(o.Card), "kind": o.Kind, "target": o.Target, "expires_at": o.ExpiresAt,
+		"message": "A card was sent to the approvers in the thread; nothing changes until one of them presses it."})
+}
+
+func (p *Plugin) permalink(post string) string {
+	if base := p.siteURL(); base != "" && post != "" {
+		return fitLink(base + "/_redirect/pl/" + post)
+	}
+	return ""
+}
+
+// addressees are the logins a card is addressed to: the approvers the server's Confirmers allow, and the person who asked (she is allowed to press it:
+// the caller has checked that).
+func (p *Plugin) addressees(v Version, owner, asker string) ([]string, *refusal) {
+	to, bad := p.goAddressees(v, owner)
+	if bad != nil {
+		return nil, bad
+	}
+	for _, l := range to {
+		if strings.EqualFold(l, asker) {
+			return to, nil
+		}
+	}
+	to = append(to, asker)
+	sortStrings(to)
+	return to, nil
+}
+
+type cancelAsk struct {
+	Why string `json:"why"`
+}
+
+// runCancelAsk orders the card that cancels a run, for a person who may press it: an approver of the playbook, the person it belongs to, or the person
+// who asked for the run. The plugin's own bot draws the card in the run's thread; the cancelling itself happens on the press.
+func (p *Plugin) runCancelAsk(w http.ResponseWriter, r *http.Request) {
+	uid, id := userID(r), r.PathValue("run")
+	if !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	var req cancelAsk
+	if !strictBody(w, r, &req) {
+		fail(w, http.StatusBadRequest, "asking for the card that cancels a run names only the reason, one line")
+		return
+	}
+	why, ok := cleanWhy(req.Why)
+	if !ok {
+		fail(w, http.StatusBadRequest, fmt.Sprintf("the reason is a line of 1 to %d characters", maxCancelWhy))
+		return
+	}
+	if p.API == nil || !p.knownAccount(uid) {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	run, err := p.store.Run(id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if run.Authority != AuthorityPlugin {
+		fail(w, http.StatusConflict, "this run is kept by the tool on the machine that made it: stop it there (aipb playbook stop); the plugin only mirrors it")
+		return
+	}
+	if runOver(run.Phase) {
+		fail(w, http.StatusConflict, "this run is over already ("+run.Phase+"): nothing is left to cancel")
+		return
+	}
+	owner, err := p.store.Owner(run.Playbook)
+	if err != nil {
+		fail(w, http.StatusNotFound, "not found")
+		return
+	}
+	v, err := p.store.Version(run.Playbook, run.Version)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	u, appErr := p.API.GetUser(uid)
+	if appErr != nil || u == nil || u.IsBot || p.botOwner(uid) != "" {
+		fail(w, http.StatusForbidden, "a card to cancel a run is asked for by a person")
+		return
+	}
+	login := u.Username
+	person := p.ownerLogin(owner)
+	if !p.approvers(v, owner)[strings.ToLower(login)] && !(person != "" && strings.EqualFold(login, person)) &&
+		!(run.Trigger == "button" && run.RequestedBy != "" && strings.EqualFold(login, run.RequestedBy)) {
+		fail(w, http.StatusForbidden, login+" is neither among the approvers of "+run.Playbook+", nor the person it belongs to, nor the person who asked for this run: a card from this account would be refused when pressed")
+		return
+	}
+	if bad := p.confirmed(uid, login); bad != nil {
+		bad.write(w)
+		return
+	}
+	if run.Channel == "" || run.Thread == "" {
+		fail(w, http.StatusConflict, "this run has no thread to draw the card in")
+		return
+	}
+	now := p.now().Unix()
+	if o, err := p.store.OpenOrder(OrderCancel, id, now); err == nil {
+		w.Header().Set("Retry-After", fmt.Sprint(o.ExpiresAt-now))
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "a card to cancel this run was asked for already: press it, or wait for it to lapse", "card": o.Card, "link": p.permalink(o.Card)})
+		return
+	}
+	to, bad := p.addressees(v, owner, login)
+	if bad != nil {
+		fail(w, bad.code, bad.msg)
+		return
+	}
+	team := ""
+	if ch, appErr := p.API.GetChannel(run.Channel); appErr == nil && ch != nil {
+		team = ch.TeamId
+	}
+	life := p.cardTTL()
+	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
+		Spec: cancelSpec(run, login, why, p.runLink(run.ID)), To: to, Mention: to, TTL: life})
+	if err != nil {
+		fail(w, http.StatusBadGateway, "the card could not be drawn: "+err.Error())
+		return
+	}
+	o := Order{Card: card, Kind: OrderCancel, Target: id, Why: why, By: login, At: now, ExpiresAt: now + int64(life)}
+	p.keepOrder(w, o)
+}
+
+// keepOrder stores an order whose card is drawn and answers the request; an order that lost to another request at once has its card closed.
+func (p *Plugin) keepOrder(w http.ResponseWriter, o Order) {
+	switch err := p.store.AddOrder(o); {
+	case err == nil:
+		p.askedFor(w, o)
+	case errors.Is(err, ErrOrderOpen):
+		_ = p.orderer().Close(o.Card)
+		fail(w, http.StatusConflict, "a card for this was asked for at the same moment: press that one")
+	default:
+		_ = p.orderer().Close(o.Card)
+		fail(w, http.StatusInternalServerError, "storage error")
+	}
+}
+
+func cancelSpec(run Run, login, why, link string) map[string]any {
+	text := fmt.Sprintf("@%s asks to cancel run %s of %s: %s", login, run.ID, run.Playbook, why)
+	return map[string]any{
+		"do":  cancelDo(run.ID),
+		"why": whyWithLink(text, link, "The run:"),
+		"steps": []string{"Press ✅ if this run must end now, ❌ if not.",
+			"The plugin checks your press on the server and puts the run in the final state cancelled, with your name and this reason."},
+		"keeps":    "The run's history, its marks and its page stay; a cancel is final.",
+		"rollback": "None: a cancelled run cannot be resumed; ask for a new run.",
+		"commands": []string{cancelLine(run.ID, why)},
+	}
+}
+
+type archiveAsk struct {
+	State string `json:"state"` // "on" asks to archive, "off" to bring the playbook back
+}
+
+// archiveAsk orders the card that archives a playbook (or brings it back) for a person who may press it: an approver, or the person the name belongs to.
+// Archiving hides the playbook from the list and keeps its history; there is no deletion.
+func (p *Plugin) archiveAsk(w http.ResponseWriter, r *http.Request) {
+	uid, name := userID(r), r.PathValue("name")
+	if !nameRe.MatchString(name) {
+		fail(w, http.StatusBadRequest, "bad playbook name")
+		return
+	}
+	var req archiveAsk
+	if !strictBody(w, r, &req) || (req.State != "on" && req.State != "off") {
+		fail(w, http.StatusBadRequest, "asking for the card that archives names `on` or `off`")
+		return
+	}
+	if p.API == nil || !p.knownAccount(uid) {
+		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	owner, err := p.store.Owner(name)
+	if err != nil {
+		fail(w, http.StatusNotFound, "not found")
+		return
+	}
+	vs, err := p.store.Versions(name)
+	if err != nil || len(vs) == 0 {
+		fail(w, http.StatusNotFound, "not found")
+		return
+	}
+	latest := vs[len(vs)-1]
+	u, appErr := p.API.GetUser(uid)
+	if appErr != nil || u == nil || u.IsBot || p.botOwner(uid) != "" {
+		fail(w, http.StatusForbidden, "a card to archive a playbook is asked for by a person")
+		return
+	}
+	login, person := u.Username, p.ownerLogin(owner)
+	if !p.approvers(latest, owner)[strings.ToLower(login)] && !(person != "" && strings.EqualFold(login, person)) {
+		fail(w, http.StatusForbidden, login+" is not among the approvers of "+name+", nor is the person it belongs to: a card from this account would be refused when pressed")
+		return
+	}
+	if bad := p.confirmed(uid, login); bad != nil {
+		bad.write(w)
+		return
+	}
+	meta, err := p.store.PlaybookMeta(name)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if archived := meta.ArchivedAt != 0; archived == (req.State == "on") {
+		fail(w, http.StatusConflict, name+" is "+map[bool]string{true: "archived", false: "not archived"}[archived]+" already")
+		return
+	}
+	kind := map[string]string{"on": OrderArchive, "off": OrderRestore}[req.State]
+	now := p.now().Unix()
+	if o, err := p.store.OpenOrder(kind, name, now); err == nil {
+		w.Header().Set("Retry-After", fmt.Sprint(o.ExpiresAt-now))
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "a card for this was asked for already: press it, or wait for it to lapse", "card": o.Card, "link": p.permalink(o.Card)})
+		return
+	}
+	digest, err := p.VersionDigest(latest)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	to, bad := p.addressees(latest, owner, login)
+	if bad != nil {
+		fail(w, bad.code, bad.msg)
+		return
+	}
+	ch, bad := p.runChannel()
+	if bad != nil {
+		fail(w, bad.code, bad.msg)
+		return
+	}
+	bot, err := p.botUserID()
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	head, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id, Message: withLink(fmt.Sprintf("@%s asks to %s the playbook **%s**.", login,
+		map[string]string{"on": "archive", "off": "bring back from the archive"}[req.State], name), p.playbookLink(name))})
+	if appErr != nil || head == nil {
+		fail(w, http.StatusServiceUnavailable, "the chat server did not take the post of the card")
+		return
+	}
+	life := p.cardTTL()
+	card, err := p.orderer().Order(CardOrder{Channel: ch.Id, Root: head.Id, TeamID: ch.TeamId, ID: newConfirmID(),
+		Spec: archiveSpec(name, req.State, login, archiveLine(name, req.State, digest), p.playbookLink(name)), To: to, Mention: to, TTL: life})
+	if err != nil {
+		_ = p.API.DeletePost(head.Id)
+		fail(w, http.StatusBadGateway, "the card could not be drawn: "+err.Error())
+		return
+	}
+	p.keepOrder(w, Order{Card: card, Kind: kind, Target: name, By: login, At: now, ExpiresAt: now + int64(life)})
+}
+
+func archiveSpec(name, state, login, line, link string) map[string]any {
+	what := "archive"
+	keeps := "The playbook's versions, runs, pages and history stay; it is only hidden from the list and takes no new run. There is no deletion."
+	rollback := "The same card with off brings it back."
+	if state == "off" {
+		what = "bring back from the archive"
+		keeps = "Nothing is lost: the playbook shows in the list again and takes new runs."
+		rollback = "Archive it again with a new card."
+	}
+	return map[string]any{
+		"do":  archiveDo(name, state),
+		"why": whyWithLink(fmt.Sprintf("@%s asks to %s the playbook %s.", login, what, name), link, "The playbook:"),
+		"steps": []string{"Press ✅ if this must be done, ❌ if not.",
+			"The plugin checks your press on the server and changes the state of the playbook."},
+		"keeps":    keeps,
+		"rollback": rollback,
+		"commands": []string{line},
+	}
+}
+
+// ── the press ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// orderPress reads a press on a card the plugin ordered for a person's request. It says whether the post is such a card. A ✅ press takes the path of
+// the act itself, as a terminal's bot would carry it (the same route, the same checks of the edge's record); the plugin's own bot carries it. A ❌ press
+// changes nothing and ends the order (the edge takes no ✅ after it from this card): a new card may be asked for.
+func (p *Plugin) orderPress(card, record string) bool {
+	o, err := p.store.OrderOfCard(card)
+	if err != nil {
+		return false
+	}
+	edge := p.edgeID()
+	if edge == "" || o.DoneAt != 0 {
+		return true
+	}
+	press, _, _, bad := p.pressRecord(record, edge, p.settings().PropsPrefix)
+	answer := strProp(press, "answer")
+	if bad != nil || strProp(press, "post") != card || (answer != "yes" && answer != "no") {
+		return true
+	}
+	if _, seen := p.pressSaid.LoadOrStore(record, true); seen {
+		return true
+	}
+	if answer == "no" { // a card is decided by the first valid press: after a ❌ no ✅ is taken from this card, so a new one must be asked for
+		_ = p.store.FinishOrder(card, p.now().Unix())
+		p.sayOn(card, "Declined: nothing was changed. Ask for a new card if it is still wanted.")
+		return true
+	}
+	bot, err := p.botUserID()
+	if err != nil {
+		return true
+	}
+	var path string
+	var body map[string]any
+	switch o.Kind {
+	case OrderCancel:
+		path, body = "/api/v1/runs/"+o.Target+"/cancel", map[string]any{"record": record, "why": o.Why}
+	case OrderArchive, OrderRestore:
+		path, body = "/api/v1/playbooks/"+o.Target+"/archive", map[string]any{"record": record, "state": map[string]string{OrderArchive: "on", OrderRestore: "off"}[o.Kind]}
+	default:
+		return true
+	}
+	raw, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
+	req.Header.Set("Mattermost-User-Id", bot)
+	rec := httptest.NewRecorder()
+	p.mux.ServeHTTP(rec, req)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	switch {
+	case rec.Code == http.StatusOK:
+		_ = p.store.FinishOrder(card, p.now().Unix())
+		p.sayOn(card, orderDone(o, out))
+	case rec.Code == http.StatusConflict: // over already, in the state asked for already, or the card gave its act: nothing is left to do
+		_ = p.store.FinishOrder(card, p.now().Unix())
+		p.sayOn(card, "Nothing was changed: "+orderWhy(out))
+	default: // refused: the card stays open for a press that is valid
+		p.sayOn(card, "That press was not taken: "+orderWhy(out))
+	}
+	return true
+}
+
+func orderWhy(out map[string]any) string {
+	for _, k := range []string{"error", "reason", "message"} {
+		if s, ok := out[k].(string); ok && s != "" {
+			return s
+		}
+	}
+	return "the plugin did not take it"
+}
+
+func orderDone(o Order, out map[string]any) string {
+	by, _ := out["by"].(string)
+	switch o.Kind {
+	case OrderCancel:
+		return fmt.Sprintf("Run %s was cancelled by @%s.", o.Target, by)
+	case OrderArchive:
+		return fmt.Sprintf("Playbook %s was archived by @%s. Its history stays.", o.Target, by)
+	}
+	return fmt.Sprintf("Playbook %s was brought back from the archive by @%s.", o.Target, by)
+}
+
+// openCard is the card of the open order of the kind for the target, "" when there is none.
+func (p *Plugin) openCard(kind, target string) string {
+	if o, err := p.store.OpenOrder(kind, target, p.now().Unix()); err == nil {
+		return o.Card
+	}
+	return ""
+}

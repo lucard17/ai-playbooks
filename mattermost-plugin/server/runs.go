@@ -493,6 +493,8 @@ type RunDetail struct {
 	// Timeline merges the marks with the plugin's own events, oldest first (design.md, Decision 28); MayPing says the viewer may press Ping now.
 	Timeline []TimelineEntry `json:"timeline"`
 	MayPing  bool            `json:"may_ping"`
+	// CancelCard is the card a person asked the plugin for to cancel the run, while it can still be pressed (Decision 46); "" when there is none.
+	CancelCard string `json:"cancel_card,omitempty"`
 	// PrevRun and NextRun are the runs of the same playbook that began just before and just after this one ("" when there is none).
 	PrevRun string `json:"prev_run,omitempty"`
 	NextRun string `json:"next_run,omitempty"`

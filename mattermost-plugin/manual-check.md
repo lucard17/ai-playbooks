@@ -22,9 +22,11 @@ Do it on a server where agents are not trusted with admin rights, or accept the 
    Expect: the text shows as text, no alert, and the page stays usable.
 8. Switch the Mattermost theme light to dark with the page open: the page repaints without a reload.
    Settings, Plugin preferences, ai-playbooks, "the plugin's own dark theme": the page uses it.
-9. Open the channel header button: the page of the plugin opens in the centre (the channel list stays, the right-hand side stays free for a thread) and lists the shared playbooks; a link opens one.
-   The Playbooks line of the product menu opens the same page full width.
-   There is no side panel.
+9. Open the plugin's page from the Playbooks icon in the right-hand rail (the app bar; on a server without the app bar, the channel-header button): the page opens at `/plug/ai-playbooks/` in the centre column under the global header and lists the shared playbooks; a link opens one.
+   Open a thread first so the right-hand panel is open: it stays open, the page shrinks to the centre column beside it, its header starts at the same height as the panel's and no empty band is left; when that column is narrow the runs table turns into lines.
+   There is no product page and no Playbooks line in the product switcher, and no side panel.
+   Open an old `/aipb/<name>` or `/aipb/run/<id>?step=2` address: it is replaced by `/plug/ai-playbooks/<name>` or `/plug/ai-playbooks/run/<id>?step=2`.
+   On Mattermost 12.1 a plugin route is drawn across the main grid itself: the thread panel stays but the channel list is not shown beside it.
 10. Share the same name from another account or another person's bot: expect a refusal that says the name belongs to another account.
 11. Open a name that was never shared: expect "No playbook named ...
     has been shared".
@@ -57,8 +59,8 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 ## Stage 3a — runs visible (only a live server shows these)
 
 1. Share a playbook (`aipb playbook share <name>`) and mark a step (`aipb playbook start <name> <step>`, then `done`) as a session that may do it.
-   Expect: on the list page (header button, or the Playbooks line of the product menu) a "Runs" section with a row for the run: the playbook, its version, the state, the step in hand and who has it, "waiting since" or "running since".
-2. Open the run (its link): `/plug/ai-playbooks/run/<id>` (the same under `/aipb/run/<id>`).
+   Expect: on the list page (the app-bar icon, or the channel-header button) a "Runs" section with a row for the run: the playbook, its version, the state, the step in hand and who has it, "waiting since" or "running since".
+2. Open the run (its link): `/plug/ai-playbooks/run/<id>` (an old `/aipb/run/<id>` link redirects there).
    Expect: every step with its mark, who marked it, when, and the proof; the timeline newest first; a link back to the playbook; no button that changes anything.
 3. Open the playbook's page: its runs are listed under "Runs".
 4. Stop the plugin (disable it), mark a step, enable it again, run `aipb playbook watch`.
@@ -153,3 +155,13 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 4. Open a run: expect the tabs once (no second Playbooks/Runs line), a chain of boxes, the log of the step in hand below, "All events" folded; press a box and expect `?step=<id>` and its log; no button that agrees, starts, stops or cancels.
 5. Look at both in the light and the dark theme and at a narrow window (about 480 px): the table turns into lines and the boxes wrap.
 
+
+## Asking for a card from the page, and Share (D46)
+
+1. Open a run of the plugin that has not ended: expect "Request cancel…" under the refresh line. Press it, type a reason, press "Send the request": expect "A card was sent to the approvers in the thread: open the card", the run still where it was, and a card of the edge in the run's thread naming `cancel run <id>`.
+2. Reload the page: expect the same line (the card is read from the server), no button.
+3. Ask again from the Runs tab row of the same run: expect a refusal that says a card was asked for already.
+4. Press ❌ as an approver: expect the card says "Declined: nothing was changed", and a new request is possible. Ask again, press ✅ as a person who is not an approver: expect "That press was not taken" on the card and the run unchanged. Press ✅ as an approver: expect the run cancelled with that person and reason on its page.
+5. On a playbook's page press "Request archive" (hover: the title says it hides the playbook and keeps its history): expect a card under a new post in the run channel; press ✅: the playbook leaves the list (the chip "Archived" lists it); press "Request restore" and ✅ on that card: it returns.
+6. As a person who is not an approver, press "Request cancel…": expect the refusal's reason on the page and no card.
+7. Press "Share" on the Runs tab with a filter and a page, on a playbook's page and on a run's page with `?step=`: expect "Copied" for two seconds and, pasted into a new tab, the same page. In a browser that refuses the clipboard: expect a field with the address, selected.
