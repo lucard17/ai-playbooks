@@ -264,7 +264,6 @@ BYTE_KEYS = (FILE, CONCEPT_FILE)  # hashed as bytes, with the executable bit; th
 CONCEPT_NAME = "playbook.md"  # only a concept with this name (or the old one) owns its folder
 OLD_CONCEPT_NAME = "plan.md"  # the name before 0.2: still accepted, the same rule
 CONCEPT_NAMES = (CONCEPT_NAME, OLD_CONCEPT_NAME)
-CONCEPT_BASE_FILES = CONCEPT_NAMES + ("result.md",)  # the concept itself (its own key) and what is written after the work
 CONCEPT_SKIP_DIRS = ("runs",)  # the cases: each is agreed by its own digest
 IGNORED_DIRS = ("__pycache__", ".git")
 IGNORED_SUFFIXES = (".pyc", ".pyo", ".log", ".swp", "~")
@@ -355,17 +354,62 @@ def is_concept_name(path: str) -> bool:
     return os.path.basename(path or "") in CONCEPT_NAMES
 
 
-def concept_in(folder: str) -> str:
-    """The concept file of a folder: `playbook.md`, else `plan.md`, else "" (both together are `name_clash`'s)."""
+_TITLE_LINE = re.compile(r"^#\s+Plan:\s*(.+?)\s*$", re.ASCII)
+
+
+def is_playbook_text(text: str) -> bool:
+    """Is this text a playbook concept: it has a `# Plan: <title>` line or a plan block. An ordinary document named `playbook.md`
+    has neither and is not one (the plugin's `isPlaybookText` says the same; tests/vectors/concept-names.json)."""
+    from . import plan_blocks
+    return any(_TITLE_LINE.match(l) for l in (text or "").splitlines()) or plan_blocks.has_block(text or "")
+
+
+def pick_concept(entries: Dict[str, Optional[str]]) -> Tuple[str, bool]:
+    """(the concept file name, a clash) of a folder. `entries` maps a concept name that the folder holds (exactly as written) to its text,
+    None for a symlink or a file that cannot be read — such an entry counts as a playbook. Both names being playbooks is a clash
+    (no concept); else a `playbook.md` that is a playbook wins; else `plan.md` (the old name takes any file, as before); else none."""
+    def counts(n: str) -> bool:
+        return n in entries and (entries[n] is None or is_playbook_text(entries[n]))
+    if counts(CONCEPT_NAME) and counts(OLD_CONCEPT_NAME):
+        return "", True
+    if counts(CONCEPT_NAME):
+        return CONCEPT_NAME, False
+    return (OLD_CONCEPT_NAME if OLD_CONCEPT_NAME in entries else ""), False
+
+
+def folder_entries(folder: str) -> Dict[str, Optional[str]]:
+    """The concept names a folder holds, compared exactly as written (a case-insensitive file system does not make `Playbook.md` one):
+    name -> its text, None for a symlink or a file that cannot be read. A directory of that name is no entry."""
+    try:
+        present = set(os.listdir(folder))
+    except OSError:
+        return {}
+    out: Dict[str, Optional[str]] = {}
     for n in CONCEPT_NAMES:
-        if os.path.isfile(os.path.join(folder, n)):
-            return os.path.join(folder, n)
-    return ""
+        p = os.path.join(folder, n)
+        if n not in present or not (os.path.islink(p) or os.path.isfile(p)):
+            continue
+        text = None
+        if not os.path.islink(p):
+            try:
+                with open(p, encoding="utf-8", newline="") as f:
+                    text = f.read()
+            except (OSError, UnicodeDecodeError):
+                text = None
+        out[n] = text
+    return out
+
+
+def concept_in(folder: str) -> str:
+    """The concept file of a folder (see `pick_concept`), "" when it has none or when both names are a clash."""
+    name, _ = pick_concept(folder_entries(folder))
+    return os.path.join(folder, name) if name else ""
 
 
 def name_clash(folder: str) -> str:
-    """A refusal when the folder holds both concept names (which one is the playbook?); "" otherwise."""
-    if all(os.path.lexists(os.path.join(folder, n)) for n in CONCEPT_NAMES):
+    """A refusal when both `playbook.md` and `plan.md` of the folder are playbooks (which one is it?); "" otherwise — an ordinary
+    document that happens to be called `playbook.md` is no clash."""
+    if pick_concept(folder_entries(folder))[1]:
         return ("%s holds both %s and %s — keep one: %s is the name, %s the old one"
                 % (folder, CONCEPT_NAME, OLD_CONCEPT_NAME, CONCEPT_NAME, OLD_CONCEPT_NAME))
     return ""
@@ -377,7 +421,7 @@ def _concept_dir(src: dict) -> Optional[str]:
 
 
 def _concept_entries(src: dict, errors: Optional[list] = None) -> List[str]:
-    return folder_files(_concept_dir(src), CONCEPT_BASE_FILES, CONCEPT_SKIP_DIRS,
+    return folder_files(_concept_dir(src), (os.path.basename(src["concept"]), "result.md"), CONCEPT_SKIP_DIRS,
                         concept=src["concept"],
                         exclude=_taken(src), errors=errors)
 

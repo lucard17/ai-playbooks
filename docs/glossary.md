@@ -15,7 +15,7 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 
 ### run folder
 A folder that holds the values of one run of a concept (`values.env`) and its README, before and after the [run](#run) is made; the agreement covers every file in it.
-`--run <dir>` names it (`--case` is the old spelling).
+`--run <dir>` names it.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### concept

@@ -935,7 +935,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
 
 
 def _new_autorun(name: str, case: str, as_json: bool) -> int:
-    """`new --case` of a concept with an `autorun:` block: exit 0 agreed by the standing agreement, 3 a draft, 1 refused."""
+    """`new --run` of a concept with an `autorun:` block: exit 0 agreed by the standing agreement, 3 a draft, 1 refused."""
     import json
     from . import plan_autorun
     res = plan_autorun.create(config.load(), name, case)
@@ -956,12 +956,20 @@ def _new_autorun(name: str, case: str, as_json: bool) -> int:
 _RUN_SHAPED = "playbook name %r is the shape of a run id of the plugin (run- and twelve hex digits): its commands would go to the plugin — choose another name"
 
 
+def _clash(concept: str) -> str:
+    """The refusal of a concept whose folder holds both concept names (a playbook that is not one is no clash), else ""."""
+    from . import plan_source
+    return plan_source.name_clash(os.path.dirname(os.path.abspath(concept))) if plan_source.is_concept_name(concept) else ""
+
+
 def new(name: str, src: str, concept: str = "", values: str = "", case: str = "", as_json: bool = False) -> int:
     if case:
         from . import plan_autorun, plan_source
         csrc, err = plan_source.case_source(case)
         if not csrc:
             return _fail(err, 2)
+        if csrc.get("concept") and _clash(csrc["concept"]):
+            return _fail("not created — " + _clash(csrc["concept"]))
         name = name or plan_source.case_name(case)
         if not plan_store.valid(name):
             return _fail("bad playbook name %r — [a-z0-9][a-z0-9-]*; give a name: aipb playbook new <name> --run <dir>" % name, 2)
@@ -1002,6 +1010,8 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         for f in (concept, values):
             if not os.path.isfile(f):
                 return _fail("no file %s" % f, 2)
+        if _clash(concept):
+            return _fail("not created — " + _clash(concept))
         from . import plan_source
         plan_source.write_source(plan_store.path(name), concept, values)
         print("aipb playbook: %s = %s + %s (read in place, not copied) — then: aipb playbook check %s; aipb playbook show %s"
@@ -1049,11 +1059,24 @@ def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
     return "", rest
 
 
+class _Usage(Exception):
+    """A command line that cannot be read: said once, exit 2."""
+
+
 def _opt_run(rest: List[str]) -> Tuple[str, List[str]]:
-    """The run folder: `--run <dir>`; `--case <dir>` is its old spelling, still accepted (not shown in the help)."""
-    folder, rest = _opt(rest, "--run")
-    old, rest = _opt(rest, "--case")
-    return folder or old, rest
+    """The run folder: `--run <dir>`; `--case <dir>` is its old spelling, still accepted (not shown in the help). Both together, or
+    the flag without a folder (the next word is another flag), is a usage error."""
+    got = []
+    for flag in ("--run", "--case"):
+        if flag in rest:
+            i = rest.index(flag)
+            if i + 1 >= len(rest) or rest[i + 1].startswith("--"):
+                raise _Usage("--run needs a run folder: --run <dir>")
+            got.append(rest[i + 1])
+            rest = rest[:i] + rest[i + 2:]
+    if len(got) > 1:
+        raise _Usage("give the run folder once: --run <dir>")
+    return (got[0] if got else ""), rest
 
 
 def main(argv: list) -> int:
@@ -1062,6 +1085,8 @@ def main(argv: list) -> int:
     plan_runs.remember(cfg)  # the mirror of an append reads the configuration this command has already read
     try:
         return _main(argv, cfg)
+    except _Usage as e:
+        return _fail(str(e), 2)
     finally:
         plan_runs.remember(None)
 

@@ -1,4 +1,4 @@
-"""A case folder written from a concept and values (playbook spec: "A case folder is written from a concept and values").
+"""A run folder written from a concept and values (playbook spec: "A case folder is written from a concept and values").
 
   aipb playbook case <dir> --concept <file> [--values-json <file>|-] [--force] [NAME=value …]
 
@@ -6,7 +6,7 @@ The values come from a JSON object of strings (a script that gathers them from t
 arguments override. The folder gets `values.env` — a `# concept: <path>` line and every value in double quotes, which
 `plan_source.parse_values` reads back byte for byte — and a short `README.md` when there is none. What the format cannot
 carry (a line break) is refused, not mangled. Nothing is written to the playbook state and no chat is needed: it neither
-agrees nor starts anything (`aipb playbook new --case <dir>` does the next step).
+agrees nor starts anything (`aipb playbook new --run <dir>` does the next step).
 """
 
 from __future__ import annotations

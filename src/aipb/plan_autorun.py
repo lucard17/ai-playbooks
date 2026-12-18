@@ -243,7 +243,7 @@ def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "") -> List[
         return []
     out = list(errors)
     if path and not plan_source.is_concept_name(path):
-        out.append("autorun: the concept must be <dir>/playbook.md in its own folder — the files beside any other concept are not "
+        out.append("autorun: the concept must be <dir>/playbook.md (or the old plan.md) in its own folder — the files beside any other concept are not "
                    "part of its digest, so an edit of a script next to %s would not withdraw the agreement"
                    % os.path.basename(path))
     if has_block(spliced) and spliced != raw and not has_block(raw):
@@ -388,6 +388,31 @@ def concept_name(path: str) -> str:
     return name if plan_store.valid(name) else ""
 
 
+def registered_name(path: str) -> str:
+    """The name a concept already has: the name of the standing record kept for it, else of a registered playbook (shared ones first)
+    that is made of this very concept file (its `source.json`) — "" when it has none. A registration keeps the name it was made
+    with: the folder-name rule of `concept_name` is for a concept that is not registered, never applied again to one that is."""
+    rec = read_standing(path)
+    if rec and rec.get("name"):
+        return rec["name"]
+    from . import plan_share
+    want, found = os.path.realpath(path), []
+    for n in plan_store.names():
+        data = plan_source.raw_source(plan_store.path(n))
+        try:
+            data = plan_source.resolved(data) if data else None
+        except (OSError, ValueError):
+            data = None
+        if data and not data.get("case") and data.get("concept") and os.path.realpath(data["concept"]) == want:
+            found.append(n)
+    return next((n for n in found if plan_share.is_shared(n)), found[0] if found else "")
+
+
+def name_of(path: str) -> str:
+    """The name of a concept: the one it was registered with, else the rule of `concept_name`."""
+    return registered_name(path) or concept_name(path)
+
+
 def cid(path: str) -> str:
     return hashlib.sha256(os.path.realpath(path).encode("utf-8")).hexdigest()[:32]
 
@@ -460,14 +485,15 @@ def _linked(path: str) -> bool:
     return os.path.islink(path) or os.path.islink(os.path.dirname(path))
 
 
-def find_concepts(cfg: dict, cwd: str = "") -> Dict[str, List[str]]:
+def find_concepts(cfg: dict, cwd: str = "", clashes: Optional[List[str]] = None) -> Dict[str, List[str]]:
     """{name: [paths]} of the concepts with an `autorun:` block: the folders in `playbook.concept_dirs` (default
-    `work-plans`, relative to the repository of `cwd`), the concepts of existing runs, the concepts that have a record."""
+    `work-plans`, relative to the repository of `cwd`), the concepts of existing runs, the concepts that have a record.
+    A folder that holds both concept names is no concept; its refusal is appended to `clashes` (when given), for `concepts` to say."""
     found: Dict[str, List[str]] = {}
 
     def add(p: str) -> None:
         p = os.path.abspath(p)
-        name = concept_name(p)
+        name = name_of(p)
         text = _read(p)
         if not name or text is None or not has_block(text):
             return
@@ -485,7 +511,11 @@ def find_concepts(cfg: dict, cwd: str = "") -> Dict[str, List[str]]:
         for c in children:
             p = os.path.join(root, c)
             if os.path.isdir(p):
-                if not plan_source.name_clash(p):
+                clash = plan_source.name_clash(p)
+                if clash:
+                    if clashes is not None:
+                        clashes.append(clash)
+                else:
                     add(plan_source.concept_in(p) or os.path.join(p, plan_source.CONCEPT_NAME))
             elif c.endswith(".md"):
                 add(p)
@@ -564,9 +594,13 @@ def status(cfg: dict, path: str) -> Tuple[str, str]:
 
 
 def listing(cfg: dict, cwd: str = "") -> int:
-    found = find_concepts(cfg, cwd)
+    clashes: List[str] = []
+    found = find_concepts(cfg, cwd, clashes)
+    for c in clashes:
+        print("aipb playbook: " + c)
     if not found:
-        print("aipb playbook: no concept with an autorun: block found")
+        if not clashes:
+            print("aipb playbook: no concept with an autorun: block found")
         return 0
     from . import plan_lifecycle, plan_request
     shared = {p: plan_request.shared_name(p) for name in found for p in found[name]}
@@ -643,7 +677,7 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
     """`/playbook autorun <concept> [off]` — the person's standing agreement (the prompt hook is its only door)."""
     from . import plan_share
     found, _ = resolve_concept(cfg, name, cwd)
-    shared = (concept_name(found) if found else "") or name
+    shared = (name_of(found) if found else "") or name
     if plan_share.is_shared(shared):  # the plugin holds the standing agreement of a shared concept (Decision 30); a local record is not read by it
         return False, ("not changed — %s is shared to the plugin, which keeps its standing agreement: the person gives or withdraws it on a card "
                        "(`aipb playbook autorun-ask %s%s`), and this verb would only write a local record the plugin never reads"
@@ -653,7 +687,7 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
     path, err = resolve_concept(cfg, name, cwd)
     if not path:
         return False, err
-    name = concept_name(path) or name
+    name = name_of(path) or name
     real = os.path.realpath(path)
     with concept_lock(path):
         problems = concept_check(cfg, path)
@@ -710,7 +744,7 @@ def not_a_person_session(sid: str = "") -> str:
 
 def eligible(cfg: dict, concept: str) -> bool:
     """The caller takes the autorun path only when its ROLE (verified against its own session id) is in `by:` of a valid
-    block; anyone else — a person, a session without a role — gets the ordinary `new --case`."""
+    block; anyone else — a person, a session without a role — gets the ordinary `new --run`."""
     from . import plan as plan_cli
     block, _ = parse_block(_read(concept) or "")
     who = plan_cli.caller()
@@ -753,7 +787,7 @@ def evaluate(cfg: dict, name: str, case: str, who: Tuple[str, str, str]) -> dict
     ev["block"] = block
     if block is None:
         return no("the concept has no valid autorun: block (%s)" % ("; ".join(errors) or "none"))
-    cname_c = concept_name(src["concept"])
+    cname_c = name_of(src["concept"])
     if not cname:
         return no("no named session — a bare script has no identity; a trigger wakes the bot's session and the bot creates "
                   "the run")
@@ -820,7 +854,7 @@ def evaluate(cfg: dict, name: str, case: str, who: Tuple[str, str, str]) -> dict
 
 
 def create(cfg: dict, name: str, case: str, who: Optional[Tuple[str, str, str]] = None) -> dict:
-    """`aipb playbook new --case <dir>` of a concept with an `autorun:` block: {"outcome": agreed | draft | refused,
+    """`aipb playbook new --run <dir>` of a concept with an `autorun:` block: {"outcome": agreed | draft | refused,
     "name", "reason", "concept", …}. The decision, the run's `approve` and the concept's journal are written under the
     concept's lock — two triggers cannot both pass a limit of one."""
     from . import plan as plan_cli
@@ -831,7 +865,7 @@ def create(cfg: dict, name: str, case: str, who: Optional[Tuple[str, str, str]] 
         out["reason"] = err or "values.env names no concept ('# concept: <path>')"
         return out
     concept = src["concept"]
-    out["concept"] = concept_name(concept)
+    out["concept"] = name_of(concept)
     notify_draft = False
     with concept_lock(concept):
         if plan_store.read(name)[0] is not None or plan_store.source(name):

@@ -793,7 +793,7 @@ class ConceptFolder(PlanWorld):
             seen.append(p)
             return real(p, *a, **k)
         with mock.patch("aipb.plan_source.os.lstat", counting):
-            got = plan_source.folder_files(self.dir, plan_source.CONCEPT_BASE_FILES, ("runs",), concept=self.concept)
+            got = plan_source.folder_files(self.dir, (os.path.basename(self.concept), "result.md"), ("runs",), concept=self.concept)
         self.assertEqual(len(got), plan_source.MAX_FILES + 1)
         self.assertLess(len(seen), 2 * plan_source.MAX_FILES)
         big = os.path.join(self.tmp, "big.bin")

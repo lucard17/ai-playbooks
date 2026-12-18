@@ -1,4 +1,4 @@
-"""`aipb playbook new --case <dir>` of a concept the plugin holds (playbook-plugin-run, slice 2; design.md, Decision 18): a role that the
+"""`aipb playbook new --run <dir>` of a concept the plugin holds (playbook-plugin-run, slice 2; design.md, Decision 18): a role that the
 concept's `autorun:` block lists asks the plugin for a run instead of making a local one. The plugin checks who asks, the bounds, the
 limit and the standing agreement it holds itself, makes the run in `requested` and orders the go card in the run's thread; nothing here
 decides, and nothing is written to this machine (no run may depend on a participant's laptop).
@@ -17,9 +17,10 @@ STANDING = "/api/v1/playbooks/%s/standing"
 
 
 def shared_name(concept: str) -> str:
-    """The name of the shared playbook the concept is the plan of: the folder name of `<dir>/plan.md` (else the file name), when that
-    name was shared from here. "" — the concept is not a shared one: its runs are local, as before."""
-    name = plan_autorun.concept_name(concept)
+    """The name of the shared playbook the concept is the playbook of: the name it was registered with, else the folder name of
+    `<dir>/playbook.md` (or the old `<dir>/plan.md`; else the file name), when that name was shared from here. "" — the concept is
+    not a shared one: its runs are local, as before."""
+    name = plan_autorun.name_of(concept)
     return name if name and plan_share.is_shared(name) else ""
 
 
