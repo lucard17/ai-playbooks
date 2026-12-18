@@ -1155,13 +1155,109 @@ func TestImportAFolderWithPlaybookMdIsAPlaybookAndSoIsTheOldPlanMd(t *testing.T)
 			t.Fatalf("%s: its one file is the plan, read from %s: %+v", name, file, vs)
 		}
 	}
-	// the digest does not depend on the name of the file: the same bytes under either name are the same agreement
+	// the text digest has no file name in it: the same bytes under either name in a fresh folder agree to the same text digest
 	g2 := newGitEnv(t)
 	g2.mustPush(g2.commit(sh(1), ftree{}.put("ops/rollout/new-name/plan.md", planOf("roll the new name")), ""))
-	d1, _ := g.p.VersionDigest(g.versions("new-name")[0])
-	d2, _ := g2.p.VersionDigest(g2.versions("new-name")[0])
-	if d1 != d2 {
-		t.Fatalf("the name of the file is not in the digest: %s %s", d1, d2)
+	if a, b := g.versions("new-name")[0].TextSHA, g2.versions("new-name")[0].TextSHA; a != b {
+		t.Fatalf("the name of the file is not in the text: %s %s", a, b)
+	}
+}
+
+// A commit that renames the concept file is a new version, with the same text: the files of a version carry their paths. The agreement
+// of version 1 stays the record of version 1; the person agrees version 2 again.
+func TestImportACommitThatRenamesTheConceptFileIsANewVersionAndTheOldAgreementStandsForTheOldOne(t *testing.T) {
+	g := newGitEnv(t)
+	g.mustPush(g.commit(sh(1), oneBackend("roll"), ""))
+	g.agree(1)
+	if !g.agreedNow() {
+		t.Fatal("version 1 is agreed")
+	}
+	renamed := ftree{}.put("ops/rollout/backend/playbook.md", planOf("roll"))
+	g.mustPush(g.commit(sh(2), renamed, sh(1)))
+	vs := g.versions("backend")
+	if len(vs) != 2 {
+		t.Fatalf("the same bytes under another name are a new version: %d versions, %v", len(vs), g.state().Problems)
+	}
+	if vs[0].Text != vs[1].Text || vs[0].TextSHA != vs[1].TextSHA {
+		t.Fatal("the text is the same")
+	}
+	ags, err := g.p.store.Agreements("backend")
+	if err != nil || len(ags) != 1 || ags[0].Version != 1 || ags[0].EndedAt == 0 || !strings.Contains(ags[0].EndedWhy, "version 2 was imported") {
+		t.Fatalf("the agreement stays the record of version 1 and ends with it: %+v %v", ags, err)
+	}
+	if g.agreedNow() {
+		t.Fatal("version 2 is not agreed until a person agrees it again")
+	}
+}
+
+func TestImportAnOrdinaryPlaybookMdIsAnOrdinaryDocumentAndMakesNoNoise(t *testing.T) {
+	g := newGitEnv(t)
+	prose := "Notes for the people who run the rollout.\n"
+	tr := oneBackend("roll").put("ops/notes/playbook.md", prose).put("ops/docs/backend/playbook.md", prose).put("ops/rollout/backend/playbook.md", prose)
+	g.mustPush(g.commit(sh(1), tr, ""))
+	if names := g.gitNames(); strings.Join(names, ",") != "backend" {
+		t.Fatalf("the plan.md is the one playbook, the documents are none: %v", names)
+	}
+	if p := g.state().Problems; len(p) != 0 {
+		t.Fatalf("an ordinary document says nothing: %v", p)
+	}
+	if vs := g.versions("backend"); len(vs) != 1 || vs[0].Files[0].Path != "plan.md" {
+		t.Fatalf("%+v", vs)
+	}
+}
+
+func TestImportAConceptWithAnOrdinaryPlaybookMdBesideItAgreesThatFileAsAFileBesideIt(t *testing.T) {
+	g := newGitEnv(t)
+	g.mustPush(g.commit(sh(1), baseTree().put("ops/backend/playbook.md", "Notes.\n"), ""))
+	vs := g.versions("backend-rollout")
+	if len(vs) != 1 {
+		t.Fatalf("%v", g.state().Problems)
+	}
+	for _, f := range vs[0].Files {
+		if f.Key == "concept-file:playbook.md" {
+			return
+		}
+	}
+	t.Fatalf("the document is one of the files beside the concept, as before: %+v", vs[0].Files)
+}
+
+// tests/vectors/concept-names.json: which file of a folder is the concept and when the names clash — the Python tool runs the same cases.
+func TestConceptNamesVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/concept-names.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Cases []struct {
+			Name     string
+			Files    map[string]string
+			Symlinks []string
+			Dirs     []string
+			Concept  string
+			Clash    bool
+		}
+	}
+	if err := json.Unmarshal(raw, &v); err != nil || len(v.Cases) < 12 {
+		t.Fatalf("vectors: %v (%d)", err, len(v.Cases))
+	}
+	for _, c := range v.Cases {
+		tr := &tree{files: map[string]TreeEntry{}}
+		for n := range c.Files {
+			tr.files["d/"+n] = TreeEntry{Path: "d/" + n}
+		}
+		for _, n := range c.Symlinks {
+			tr.files["d/"+n] = TreeEntry{Path: "d/" + n, Symlink: true}
+		}
+		for _, n := range c.Dirs {
+			tr.files["d/"+n+"/inside"] = TreeEntry{Path: "d/" + n + "/inside"}
+		}
+		file, why, err := tr.conceptIn("d", func(p string) ([]byte, string, error) { return []byte(c.Files[strings.TrimPrefix(p, "d/")]), "", nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if file != c.Concept || (why != "") != c.Clash {
+			t.Errorf("%s: got %q %q, want %q clash=%v", c.Name, file, why, c.Concept, c.Clash)
+		}
 	}
 }
 
