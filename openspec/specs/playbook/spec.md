@@ -823,10 +823,13 @@ Test: `tests/test_plan_concept_names.py` (RunFlag)
 
 ### Requirement: The concept file is playbook.md, and plan.md is still accepted
 A concept in its own folder SHALL be named `playbook.md` or, as the old name, `plan.md`; both own their folder the same way (the files beside it are agreed, `runs/` and `result.md` are not), in `aipb` and in the plugin's import from git.
-Only a file that is a playbook counts as a concept: it has a `# Plan: <title>` line or a `plan` block (a symlink or a file that cannot be read counts too). A `playbook.md` that is none is an ordinary document: the import, `concepts` and `check` leave it out without a word, it is no clash, and beside a concept it is agreed as any other file of the folder.
-A folder in which both `playbook.md` and `plan.md` are playbooks SHALL be refused with "holds both playbook.md and plan.md — keep one": by `check`, `new` and `share` of the tool, by `concepts` (which lists the folder with that line instead of leaving it out) and by the import of the plugin; neither file is taken. Names SHALL be compared exactly as written, so a file system that ignores case makes no clash of `Playbook.md`; the tool and the plugin SHALL decide alike (`tests/vectors/concept-names.json`).
+Only a file that is a playbook counts as a concept: it has a `# Plan: <title>` line or a `plan` block (a symlink or a file that cannot be read counts too).
+A `playbook.md` that is none is an ordinary document: the import, `concepts` and `check` leave it out without a word, it is no clash, and beside a concept it is agreed as any other file of the folder.
+A folder in which both `playbook.md` and `plan.md` are playbooks SHALL be refused with "holds both playbook.md and plan.md — keep one": by `check`, `new` and `share` of the tool, by `concepts` (which lists the folder with that line instead of leaving it out) and by the import of the plugin; neither file is taken.
+Names SHALL be compared exactly as written, so a file system that ignores case makes no clash of `Playbook.md`; the tool and the plugin SHALL decide alike (`tests/vectors/concept-names.json`).
 A registered playbook SHALL keep the name it was registered with (`source.json`, or the record of its standing agreement); the name of a concept SHALL NOT be derived again from its path while a registration of that concept exists.
-The same bytes under either name in a fresh folder SHALL agree to the same text digest. A commit that renames the file is a new version, as for any file: the person agrees again, or `relocate` carries a local registration.
+The same bytes under either name in a fresh folder SHALL agree to the same text digest.
+A commit that renames the file is a new version, as for any file: the person agrees again, or `relocate` carries a local registration.
 The link under a post and a card is labelled with the real file name.
 
 #### Scenario: either name
