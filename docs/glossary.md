@@ -20,7 +20,7 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 
 ### concept
 A reusable [playbook](#playbook) with `${NAME}` placeholders, read in place together with the values of a run; an edit of a concept withdraws the agreement of every run built on it.
-Its file is `playbook.md` (`plan.md`, the old name, is still accepted; both in one folder are refused); only a concept with one of these names, in its own folder, owns the files beside it.
+Its file is `playbook.md` (`plan.md`, the old name, is still accepted; two playbooks of both names in one folder are refused, and an ordinary document called `playbook.md` is no concept); only a concept with one of these names, in its own folder, owns the files beside it. A commit that renames the file is a new version: agree again.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### curator

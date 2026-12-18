@@ -39,7 +39,7 @@ A plan may also be written as **blocks** (pseudocode with conditions, loops and 
 
 ### Requirement: The surface is the playbook command
 The feature SHALL be named **playbook** end to end: the person's command is `/playbook agree …` (applied by the `UserPromptSubmit` hook from the person's own prompt, also as `/ai-playbooks:playbook agree …`), the agent CLI is `aipb playbook <sub>` with subcommands `new | case | run | render | check | show | verify | ls | start | done | fail | take | stop | decide | ask | autorun-ask | watch | thread | concepts | set-value | relocate | share | adopt`, the skill is `playbook`, the store root is `{data}/playbooks/<name>/`, the config keys are `playbook.*`.
-Inside a run folder the file names are the format's own: `playbook.md`, `plan.md`, `values.env`, `README.md`, `journal.jsonl`, the ```` ```plan ```` fence and its grammar tokens.
+The file names are the format's own: the concept `playbook.md` (or `plan.md`), `values.env` and `README.md` of a run folder, the store's `journal.jsonl`, the ```` ```plan ```` fence and its grammar tokens.
 The skill also carries the working mode: while it is in force an agent runs its playbook steps without asking for confirmations between steps, and stops and asks (a button through the bridge, else its person's session) at anything the playbook does not say; `/playbook free` ends the mode for this conversation, returning to ordinary confirmations.
 The mode is a property of the conversation the skill was invoked into — the tool stores no mode state.
 
@@ -822,8 +822,11 @@ The JSON the tool prints does not change.
 Test: `tests/test_plan_concept_names.py` (RunFlag)
 
 ### Requirement: The concept file is playbook.md, and plan.md is still accepted
-A concept in its own folder SHALL be named `playbook.md` or, as the old name, `plan.md`; both own their folder the same way (the files beside it are agreed, `runs/` and `result.md` are not), in `aipb` and in the plugin's import from git, and the digest does not depend on which name the file has.
-A folder that holds both names SHALL be refused with "holds both playbook.md and plan.md — keep one", by `check`, `new` and `share` of the tool and by the import of the plugin; neither file is taken.
+A concept in its own folder SHALL be named `playbook.md` or, as the old name, `plan.md`; both own their folder the same way (the files beside it are agreed, `runs/` and `result.md` are not), in `aipb` and in the plugin's import from git.
+Only a file that is a playbook counts as a concept: it has a `# Plan: <title>` line or a plan block (a symlink or a file that cannot be read counts too). A `playbook.md` that is none is an ordinary document: the import, `concepts` and `check` leave it out without a word, it is no clash, and beside a concept it is agreed as any other file of the folder.
+A folder in which both `playbook.md` and `plan.md` are playbooks SHALL be refused with "holds both playbook.md and plan.md — keep one": by `check`, `new` and `share` of the tool, by `concepts` (which lists the folder with that line instead of leaving it out) and by the import of the plugin; neither file is taken. Names SHALL be compared exactly as written, so a file system that ignores case makes no clash of `Playbook.md`; the tool and the plugin SHALL decide alike (`tests/vectors/concept-names.json`).
+A registered playbook SHALL keep the name it was registered with (`source.json`, or the record of its standing agreement); the name of a concept SHALL NOT be derived again from its path while a registration of that concept exists.
+The same bytes under either name in a fresh folder SHALL agree to the same text digest. A commit that renames the file is a new version, as for any file: the person agrees again, or `relocate` carries a local registration.
 The link under a post and a card is labelled with the real file name.
 
 #### Scenario: either name
@@ -831,7 +834,18 @@ The link under a post and a card is labelled with the real file name.
 - **THEN** the script is agreed as `concept-file:<path>` under either name, and the concept is found by `concepts`
 
 #### Scenario: both names
-- **WHEN** a folder holds both
+- **WHEN** a folder holds two playbooks, `playbook.md` and `plan.md`
 - **THEN** it is refused with the message, once, and nothing of it is taken
-Test: `tests/test_plan_concept_names.py` (ConceptNames); `mattermost-plugin/server/gitimport_test.go`; `tools/mutations-playbook-terms.json`, `tools/go-mutations-plugin.json`
 
+#### Scenario: an ordinary document
+- **WHEN** a folder with a concept `plan.md` holds a `playbook.md` that has no playbook title and no plan block
+- **THEN** there is no clash and no message, `plan.md` is the concept, and `playbook.md` is a file beside it
+
+#### Scenario: a rename
+- **WHEN** a commit only renames `plan.md` to `playbook.md`
+- **THEN** it is version 2, the agreement of version 1 stays the record of version 1, and the person agrees again
+
+#### Scenario: a registration made before
+- **WHEN** a playbook was registered with the concept `x/playbook.md` under another name and shared
+- **THEN** that name is still the playbook's name
+Test: `tests/test_plan_concept_names.py` (ConceptNames, Vectors, OrdinaryPlaybookMd, RegisteredNames, TheClashMessage); `mattermost-plugin/server/gitimport_test.go`; `tools/mutations-playbook-terms.json`, `tools/go-mutations-plugin.json`
