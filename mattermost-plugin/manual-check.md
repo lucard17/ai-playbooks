@@ -144,3 +144,12 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 3. (D36, D39) The rehearsal of the incident: a role asks for a run (`aipb playbook run <playbook>` or `new --run`), a person presses go; the actor of step 2, another session, reads the "ready now" post, which carries `aipb playbook start <run-id> <step>`, and runs exactly that: expect the mark taken, no "not agreed".
    Then run `done <run-id> <step> --proof …` as the role whose bot is `<owner>-<role>` while the step names the role: expect it taken; as another role: expect "belongs to X; you are R (bot L): not the actor".
 4. (D36) Let the run stand (a window passed) and mark a step by the id: expect the run back to running.
+
+## The runs as GitLab's pipelines (D44)
+
+1. Open `/plug/ai-playbooks/runs`: expect a flat table, newest first, with Status, Run, Started by, Steps columns, tabs with counts, one filter bar and no heading for a playbook; finished runs quieter but present.
+2. Type `by=alice` in the bar and press Enter: expect a token "started by = alice" with a ✕, the address `?by=alice`; remove it with the ✕.
+3. Press "Group: by playbook": expect the address `?group=playbook` and a heading for each playbook; press "Group: none" to go back.
+4. Open a run: expect the tabs once (no second Playbooks/Runs line), a chain of boxes, the log of the step in hand below, "All events" folded; press a box and expect `?step=<id>` and its log; no button that agrees, starts, stops or cancels.
+5. Look at both in the light and the dark theme and at a narrow window (about 480 px): the table turns into lines and the boxes wrap.
+

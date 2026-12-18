@@ -449,6 +449,40 @@ type RunView struct {
 	// QueuePosition and QueueLength say "position 2 of 3 for <lock>" of a run that waits for its lock (design.md, Decision 21).
 	QueuePosition int `json:"queue_position,omitempty"`
 	QueueLength   int `json:"queue_length,omitempty"`
+	// Strip is one small segment for each step, in the plan's order: what the list draws as the run's mini strip. Only the step's id and
+	// state go into it (no text, no proof), so the list stays small.
+	Strip []StripStep `json:"strip,omitempty"`
+}
+
+// StripStep is one segment of a run's strip: the step's id as the run page names it, and its state: done, running (it runs or is held),
+// waiting (it is the step in hand and is not taken), pending (it comes later), failed or stopped, skipped, off (a recovery step nothing
+// has sent to).
+type StripStep struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
+// stripState is the state word of a step with the mark it has; current says it is the step in hand; ev is the line that put a stop mark.
+func stripState(mark string, current bool, ev string) string {
+	switch mark {
+	case "done":
+		return "done"
+	case "run", "rollback":
+		return "running"
+	case "stop":
+		if ev == "fail" {
+			return "failed"
+		}
+		return "stopped"
+	case "skip":
+		return "skipped"
+	case "off":
+		return "off"
+	}
+	if current {
+		return "waiting"
+	}
+	return "pending"
 }
 
 // RunDetail is the page of a run: the head, the steps and the events.
@@ -530,7 +564,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 	}
 	var cur Step
 	for _, s := range steps {
-		if isIn(f.Marks[StepNum(s)], "run", "rollback") {
+		if r.Phase != PhaseCancelled && isIn(f.Marks[StepNum(s)], "run", "rollback") {
 			cur = s
 			break
 		}
@@ -561,6 +595,14 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 			}
 			d.WaitingSince = since
 		}
+	}
+	for _, s := range steps {
+		n := StepNum(s)
+		st := stripState(f.Marks[n], d.Current == n, f.Marked[n].Ev)
+		if r.Phase == PhaseCancelled && st == "running" { // a person ended the run: nothing in it goes on
+			st = "stopped"
+		}
+		d.Strip = append(d.Strip, StripStep{ID: n, State: st})
 	}
 	return d
 }

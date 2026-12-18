@@ -76,3 +76,9 @@ Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Link'`, `PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k links` and `node --test mattermost-plugin/webapp-test` — red before, green after.
 
+## 9. The runs look like GitLab's pipelines (Decision 44)
+- [x] 9.1 The list answer carries a `strip` for each run (`runs.go`, `runs_strip_test.go`).
+- [x] 9.2 The Runs tab is a flat table with the strip, tabs with counts and one filter bar; grouping only for `?group=playbook`.
+- [x] 9.3 A run's page is a pipeline of jobs with the log of the step in view and the events folded; one bar of tabs on every page.
+Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red before, green after.
+
