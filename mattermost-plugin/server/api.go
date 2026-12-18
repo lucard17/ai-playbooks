@@ -121,7 +121,7 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Text) == "" || len(req.Text) > maxTextSize {
-		fail(w, http.StatusBadRequest, "the plan text is empty or too long")
+		fail(w, http.StatusBadRequest, "the playbook text is empty or too long")
 		return
 	}
 	if len(req.Files) > maxFiles {
@@ -152,11 +152,11 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if made != req.Text {
-		fail(w, http.StatusBadRequest, "the plan text sent is not the text the server builds from the files sent")
+		fail(w, http.StatusBadRequest, "the playbook text sent is not the text the server builds from the files sent")
 		return
 	}
 	if plan, perrs := ParsePlan(req.Text); plan == nil {
-		fail(w, http.StatusBadRequest, "the server cannot parse the plan: "+strings.Join(perrs, "; "))
+		fail(w, http.StatusBadRequest, "the server cannot parse the playbook: "+strings.Join(perrs, "; "))
 		return
 	}
 	for sha, data := range blobs {
@@ -268,7 +268,7 @@ func badEntry(f publishFile) string {
 		}
 	}
 	if f.Key == planKey && f.Exec {
-		return "the plan file is not executable"
+		return "the playbook file is not executable"
 	}
 	return ""
 }

@@ -1,7 +1,7 @@
 {
   "id": "ai-playbooks",
   "name": "ai-playbooks",
-  "description": "Read an agreed playbook in Mattermost: the plan text, the files, the versions and what changed between them.",
+  "description": "Read an agreed playbook in Mattermost: the playbook text, the files, the versions and what changed between them.",
   "homepage_url": "https://github.com/lucard17/ai-playbooks",
   "support_url": "https://github.com/lucard17/ai-playbooks/issues",
   "version": "0.1.0",
@@ -59,7 +59,7 @@
         "display_name": "Go card: lives for",
         "type": "text",
         "default": "30m",
-        "help_text": "How long a go card can be pressed, and how long a run waits for its go before it lapses (a Go duration such as 90m; a bare number is minutes; from a minute to a week; anything else gives 30m). A plan's own `Go within:` line wins; a stood run's card and a step's card without a `within:` of its own live this long too. The card carries its life to the edge, so it is not closed after ai-most's own 15 minutes. A queued run never lapses; the clock starts when the card is ordered."
+        "help_text": "How long a go card can be pressed, and how long a run waits for its go before it lapses (a Go duration such as 90m; a bare number is minutes; from a minute to a week; anything else gives 30m). A playbook's own `Go within:` line wins; a stood run's card and a step's card without a `within:` of its own live this long too. The card carries its life to the edge, so it is not closed after ai-most's own 15 minutes. A queued run never lapses; the clock starts when the card is ordered."
       },
       {
         "key": "ReadyWait",
@@ -73,7 +73,7 @@
         "display_name": "Agreement card: can be pressed for (hours)",
         "type": "text",
         "default": "2",
-        "help_text": "How long the agreement card of a version read from git can be pressed, in whole hours from 1 to 168 (a week is the most ai-most allows); another value gives 2. A plan's own `Agree within:` line wins. The card carries its life to the edge."
+        "help_text": "How long the agreement card of a version read from git can be pressed, in whole hours from 1 to 168 (a week is the most ai-most allows); another value gives 2. A playbook's own `Agree within:` line wins. The card carries its life to the edge."
       },
       {
         "key": "TickSeconds",
@@ -87,7 +87,7 @@
         "display_name": "Quiet hours: from (HH:MM)",
         "type": "text",
         "default": "",
-        "help_text": "With QuietTo and QuietZone: reminders to people that fall inside are held until the end, and the go card of a request that comes inside is ordered at the end (unless its plan says `Night: go`). Waking an agent, the start of a window and the lapse of a go card are never held. Empty: no quiet hours."
+        "help_text": "With QuietTo and QuietZone: reminders to people that fall inside are held until the end, and the go card of a request that comes inside is ordered at the end (unless its playbook says `Night: go`). Waking an agent, the start of a window and the lapse of a go card are never held. Empty: no quiet hours."
       },
       {
         "key": "QuietTo",

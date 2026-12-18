@@ -242,8 +242,8 @@ def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "") -> List[
             return ["autorun: an include carries the autorun: block — it belongs in the concept file itself"]
         return []
     out = list(errors)
-    if path and os.path.basename(path) != plan_source.CONCEPT_NAME:
-        out.append("autorun: the concept must be <dir>/plan.md in its own folder — the files beside any other concept are not "
+    if path and not plan_source.is_concept_name(path):
+        out.append("autorun: the concept must be <dir>/playbook.md in its own folder — the files beside any other concept are not "
                    "part of its digest, so an edit of a script next to %s would not withdraw the agreement"
                    % os.path.basename(path))
     if has_block(spliced) and spliced != raw and not has_block(raw):
@@ -381,9 +381,9 @@ def skeleton_problems(spliced: str, plan: dict) -> List[str]:
 # the standing agreement -------------------------------------------------------------------------------------------------
 
 def concept_name(path: str) -> str:
-    """The folder name of `<dir>/plan.md`, else the file name without `.md`; "" — not addressable."""
+    """The folder name of `<dir>/playbook.md` (or the old `<dir>/plan.md`), else the file name without `.md`; "" — not addressable."""
     base = os.path.basename(path)
-    name = os.path.basename(os.path.dirname(path)) if base == plan_source.CONCEPT_NAME else (
+    name = os.path.basename(os.path.dirname(path)) if base in plan_source.CONCEPT_NAMES else (
         base[:-3] if base.endswith(".md") else base)
     return name if plan_store.valid(name) else ""
 
@@ -485,7 +485,8 @@ def find_concepts(cfg: dict, cwd: str = "") -> Dict[str, List[str]]:
         for c in children:
             p = os.path.join(root, c)
             if os.path.isdir(p):
-                add(os.path.join(p, plan_source.CONCEPT_NAME))
+                if not plan_source.name_clash(p):
+                    add(plan_source.concept_in(p) or os.path.join(p, plan_source.CONCEPT_NAME))
             elif c.endswith(".md"):
                 add(p)
     for rec in standing_records():  # the person's own records — never the concepts of runs (a bot writes those)

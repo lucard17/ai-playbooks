@@ -12,6 +12,7 @@ from test_plan import EXAMPLE, PlanWorld, pb
 from test_plan_person_press import ROOT
 
 SPEC = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[sdr]")
+LATIN_WORD = ("md.playbook",)  # the word "playbook" stays Latin in Russian: its phrase is the same in both languages
 LONG = "very long words about the rollout of the whole service to every host we have, " * 12
 
 
@@ -26,19 +27,19 @@ class Table(unittest.TestCase):
         for mid, row in lang.T.items():
             self.assertEqual(set(row), {"en", "ru"}, mid)
             self.assertEqual(SPEC.findall(row["en"]), SPEC.findall(row["ru"]), mid)
-            if mid not in lang.FOR_AGENTS:
+            if mid not in lang.FOR_AGENTS and mid not in LATIN_WORD:
                 self.assertNotEqual(row["ru"], row["en"], mid)
 
     def test_russian_text_is_cyrillic_where_it_is_a_phrase(self):
         for mid, row in lang.T.items():
-            if mid not in lang.FOR_AGENTS:
+            if mid not in lang.FOR_AGENTS and mid not in LATIN_WORD:
                 self.assertTrue(re.search("[а-яА-Я]", row["ru"]), mid)
 
     def test_say_falls_back_to_english_and_never_crashes(self):
         for cfg in (None, {}, {"playbook": {}}, {"playbook": {"lang": "xx"}}, {"playbook": {"lang": None}},
                     {"playbook": {"lang": "EN"}}):
             self.assertEqual(lang.say(cfg, "n.done", "x", "y"), "playbook x is done: y")
-        self.assertEqual(lang.say({"playbook": {"lang": "ru"}}, "n.done", "x", "y"), "плейбук x выполнен: y")
+        self.assertEqual(lang.say({"playbook": {"lang": "ru"}}, "n.done", "x", "y"), "playbook x выполнен: y")
 
     def test_a_missing_russian_entry_gives_english(self):
         lang.T["t.only_en"] = {"en": "only %s"}
@@ -81,7 +82,7 @@ class Ru(PlanWorld):
     def test_the_agreement_card_is_russian_and_within_the_rules(self):
         self.thread()
         card = self.card()
-        self.assertTrue(card["do"].startswith("Согласовать плейбук delivery @"), card["do"])
+        self.assertTrue(card["do"].startswith("Согласовать playbook delivery @"), card["do"])
         self.assertIn("aipb playbook stop delivery <step>", card["rollback"])  # a command stays as it is
         self.assertEqual(rules.check(plan_cards.fit(card)), [])
 
@@ -90,7 +91,7 @@ class Ru(PlanWorld):
         self.thread()
         card = self.card()
         self.assertEqual(rules.check(card), [])
-        self.assertTrue(card["do"].startswith("Согласовать плейбук"))
+        self.assertTrue(card["do"].startswith("Согласовать playbook"))
         self.assertLessEqual(len(card["do"]), 160)
 
     def test_a_goal_that_reads_as_a_command_still_makes_a_card(self):
@@ -103,9 +104,9 @@ class Ru(PlanWorld):
         ps.write("delivery", EXAMPLE.replace("the builder page opens", "the builder page opens " + LONG))
         self.thread()
         card = self.card()
-        self.assertEqual(card["steps"][0], "план изменён, файлов: 1 (plan.md), +%d -1" % 1)
+        self.assertEqual(card["steps"][0], "playbook изменён, файлов: 1 (plan.md), +%d -1" % 1)
         self.assertEqual(rules.check(card), [])
-        self.assertIn("что изменилось в плане", self.sent())
+        self.assertIn("что изменилось в playbook", self.sent())
 
     def prompt_agree(self):
         return cli.handle_prompt({"session_id": "human-sid", "prompt": "/playbook agree delivery", "cwd": self.project})
@@ -113,13 +114,13 @@ class Ru(PlanWorld):
     def test_the_reminder_is_russian(self):
         plan = cli.load("delivery")[1]
         txt = plan_cards._text({"playbook": {"lang": "ru"}}, "delivery", "agree", {"to": ["alice"], "asked": 1.0}, plan, 7201.0)
-        self.assertEqual(txt, "напоминание: плейбук delivery ждёт согласия: @alice — нажмите кнопку на карточке выше (спросили 2 ч назад).")
+        self.assertEqual(txt, "напоминание: playbook delivery ждёт согласия: @alice — нажмите кнопку на карточке выше (спросили 2 ч назад).")
 
     def test_the_threads_first_post_is_russian(self):
         self.aimost(0)
         plan_handover.ensure_thread(config.load(), "delivery")
         sent = self.sent()
-        self.assertIn("плейбук delivery — builder inside ai-most", sent)
+        self.assertIn("playbook delivery — builder inside ai-most", sent)
         self.assertIn("**Цель:** ", sent)
 
 
@@ -138,7 +139,7 @@ class RuPerson(PlanWorld):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         self.assertEqual(pb("ask", "delivery", "4")[0], 0)
         card = cards(self.sent())[-1]
-        self.assertTrue(card["do"].startswith("Подтвердить шаг 4 плейбука delivery"), card["do"])
+        self.assertTrue(card["do"].startswith("Подтвердить шаг 4 playbook delivery"), card["do"])
         self.assertIn("Готово", card["steps"][1])
         self.assertEqual(rules.check(card), [])
 

@@ -23,7 +23,7 @@ from typing import Dict, List, Optional, Tuple
 
 from . import plan_runs, plan_source, plan_store
 
-USAGE = "usage: aipb playbook relocate <name> (--case <dir> | --concept <file> --values <file>) [--dry-run]"
+USAGE = "usage: aipb playbook relocate <name> (--run <dir> | --concept <file> --values <file>) [--dry-run]"
 
 
 def _fail(msg: str, code: int = 1) -> int:
@@ -101,7 +101,7 @@ def _carry(name: str, recs: List[dict], new: dict, entries: List[dict]):
         for k in sorted(mine):
             e = by_new.get(k)
             if e is None:
-                problems.append("%s is no longer part of the plan" % k)
+                problems.append("%s is no longer part of the playbook" % k)
                 continue
             sha = e["sha256"] + ("\tx" if e["exec"] else "")
             if sha != was[k][0]:
@@ -150,7 +150,7 @@ def _verdict(cfg: dict, name: str, new: dict):
             return "draft-gone", [], []
         if was == plan_source.build(new, name)[0]:
             return "draft", [], []
-        return "refused", [], ["the expanded plan at the new place is not the plan the playbook reads now"]
+        return "refused", [], ["the expanded playbook at the new place is not the one the playbook reads now"]
     entries = plan_source.entries_of(new, plan_source.files(new))
     if agreed.get("sha") == plan_source.digest_of_entries(entries):
         return "same", [], []
@@ -169,18 +169,18 @@ def relocate(cfg: dict, name: str, case: str = "", concept: str = "", values: st
     raw = plan_source.raw_source(plans_dir)
     if raw is None:
         if os.path.isfile(os.path.join(plans_dir, "plan.md")):
-            return _fail("playbook %s is not file-sourced: its plan is the plan.md the tool keeps, there is no file to re-point" % name)
+            return _fail("playbook %s is not file-sourced: its text is the plan.md the tool keeps, there is no file to re-point" % name)
         return _fail("no playbook %r with a source to re-point" % name)
     is_case = bool(raw.get("case"))
     if is_case and (concept or values) or not is_case and case or not (case or concept or values):
-        return _fail("playbook %s is %s — %s" % (name, "a case folder: give --case <dir>" if is_case
+        return _fail("playbook %s is %s — %s" % (name, "a run folder: give --run <dir>" if is_case
                                                  else "a concept + values pair: give --concept <file> --values <file>", USAGE), 2)
     if is_case:
         new, err = plan_source.case_source(case, bool(raw.get("autorun")))
         if not new:
             return _fail(err, 2)
         if not new.get("concept"):
-            return _fail("case %s names no concept (values.env needs a '# concept: <path>' line)" % case, 2)
+            return _fail("run %s names no concept (values.env needs a '# concept: <path>' line)" % case, 2)
         data = dict(raw, case=new["case"])
     else:
         if values and not concept:
@@ -228,7 +228,7 @@ def relocate(cfg: dict, name: str, case: str = "", concept: str = "", values: st
                        "version; run `aipb playbook share %s` and a person must agree the new version again" % (name, name))
     if dry_run:
         print("aipb playbook: dry run: verdict %s: %s — relocate would change (nothing written):\n%s%s" % (
-            name, {"moved": "carry the agreement", "same": "same digest", "draft": "same plan text",
+            name, {"moved": "carry the agreement", "same": "same digest", "draft": "same playbook text",
                                                           "draft-gone": "the old files are gone, the text is not compared"}[kind], "\n".join(lines), shared_note))
         return 0
     with plan_store.locked(name):

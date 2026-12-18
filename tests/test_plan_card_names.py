@@ -565,7 +565,7 @@ class Lint(LintBase):
     def test_a_name_inside_a_path_or_a_file_token_is_not_a_bare_name(self):
         plan = self.plan()
         spec = {"do": "d", "why": "w", "keeps": "k", "rollback": "r", "steps": [
-            "plan changed: 1 file (file:scripts/0100-preflight.sh), +1 -1", "see scripts/0100-preflight.md and 0100-preflight.md",
+            "playbook changed: 1 file (file:scripts/0100-preflight.sh), +1 -1", "see scripts/0100-preflight.md and 0100-preflight.md",
             "`0100-preflight`: ok"]}
         self.assertEqual(plan_cards.lint(plan, spec), [])
         self.assertTrue(plan_cards.lint(plan, dict(spec, steps=["after 0100-preflight comes more"])))

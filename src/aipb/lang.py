@@ -2,7 +2,7 @@
 
 One table: a short message id -> {"en": text, "ru": text}, the text a `%` format. `say(cfg, id, *args)` picks the language
 from the config and never fails on language: an unknown `lang` or a missing translation gives the English text. What stays
-as it is in every language: commands (`aipb playbook start ...`), identifiers, paths, logins, and the words a plan's author
+as it is in every language: commands (`aipb playbook start ...`), identifiers, paths, logins, and the words a playbook's author
 wrote (they are content, not phrases of the tool). Log lines for developers and errors printed for the CLI user are not here.
 """
 
@@ -17,14 +17,14 @@ T = {
     "remind.approvers": {"en": "its approvers", "ru": "согласующих"},
     "remind.agree": {
         "en": "reminder: playbook %s waits for the agreement of %s — press the card above (asked %dh ago).",
-        "ru": "напоминание: плейбук %s ждёт согласия: %s — нажмите кнопку на карточке выше (спросили %d ч назад)."},
+        "ru": "напоминание: playbook %s ждёт согласия: %s — нажмите кнопку на карточке выше (спросили %d ч назад)."},
     "remind.step": {
         "en": "reminder: playbook %s, step %s «%s» waits for %s — press Done or Cannot on the card above (asked %dh ago).",
-        "ru": "напоминание: плейбук %s, шаг %s «%s» ждёт: %s — нажмите «Готово» или «Не могу» на карточке выше (спросили %d ч назад)."},
-    # --- what changed in a plan (plan_cards) ---
+        "ru": "напоминание: playbook %s, шаг %s «%s» ждёт: %s — нажмите «Готово» или «Не могу» на карточке выше (спросили %d ч назад)."},
+    # --- what changed in a playbook (plan_cards) ---
     "changes.file": {"en": "%s: %d changed lines (+%d -%d)", "ru": "%s: изменено строк — %d (+%d -%d)"},
-    "summary.one": {"en": "plan changed: %d file (%s)%s", "ru": "план изменён, файлов: %d (%s)%s"},
-    "summary.many": {"en": "plan changed: %d files (%s)%s", "ru": "план изменён, файлов: %d (%s)%s"},
+    "summary.one": {"en": "playbook changed: %d file (%s)%s", "ru": "playbook изменён, файлов: %d (%s)%s"},
+    "summary.many": {"en": "playbook changed: %d files (%s)%s", "ru": "playbook изменён, файлов: %d (%s)%s"},
     "diff.secret": {"en": "%s changed", "ru": "%s изменено"},
     "values.changed": {"en": "values changed: %s", "ru": "значения изменены: %s"},
     "values.secret": {"en": "%s (the value is not shown)", "ru": "%s (значение не показано)"},
@@ -32,11 +32,11 @@ T = {
     "fit.more": {"en": "… and %d more steps", "ru": "… и ещё шагов: %d"},
     "fit.commands": {"en": "(its commands are in the post above, as written)", "ru": "(команды — в сообщении выше, как написано)"},
     "card.commands": {"en": "playbook %s — what the card below says in commands, as written:\n%s",
-                      "ru": "плейбук %s — что карточка ниже говорит командами, как написано:\n%s"},
+                      "ru": "playbook %s — что карточка ниже говорит командами, как написано:\n%s"},
     # --- the playbook as a markdown post (plan_md) ---
-    "md.playbook": {"en": "Playbook", "ru": "Плейбук"},
+    "md.playbook": {"en": "Playbook", "ru": "Playbook"},
     "md.goal": {"en": "Goal", "ru": "Цель"},
-    "md.values": {"en": "Values of this case:", "ru": "Значения этого случая:"},
+    "md.values": {"en": "Values of this run:", "ru": "Значения этого запуска:"},
     "md.empty": {"en": "(empty)", "ru": "(пусто)"},
     "md.unset": {"en": "(not set)", "ru": "(не задано)"},
     "md.step": {"en": "Step", "ru": "Шаг"},
@@ -66,18 +66,18 @@ T = {
     "md.nothing": {"en": "nothing", "ru": "ничего"},
     "md.done": {"en": "Done when", "ru": "Готово, когда"},
     "md.else": {"en": "If not", "ru": "Иначе"},
-    "md.link": {"en": "plan.md at commit %s:", "ru": "plan.md в коммите %s:"},
+    "md.link": {"en": "%s at commit %s:", "ru": "%s в коммите %s:"},
     "ask.card_steps": {"en": "The steps, who does each, and the values are in the post above — read it before you press.",
                        "ru": "Шаги, кто что делает, и значения — в сообщении выше: прочитайте его, прежде чем нажимать."},
-    # --- the agreement card (plan.ask) ---
-    "ask.do": {"en": "agree to playbook %s @%s: %s", "ru": "Согласовать плейбук %s @%s: %s"},
+    # --- the agreement card (ask) ---
+    "ask.do": {"en": "agree to playbook %s @%s: %s", "ru": "Согласовать playbook %s @%s: %s"},
     "ask.step": {"en": "%s %s — %s", "ru": "%s %s — за %s"},
     "ask.unwoken": {"en": "%s will not be woken when closed: %s", "ru": "%s не проснётся, если закрыт: %s"},
     "wake.registry": {"en": "not in the registry", "ru": "нет в реестре"},
     "wake.relaunch": {"en": "relaunch=%s", "ru": "перезапуск=%s"},
     "wake.resume": {"en": "no session to resume", "ru": "нет сессии, которую можно продолжить"},
     "card.full": {"en": "playbook %s — the steps in full, as written (%d of %d):\n%s",
-                  "ru": "плейбук %s — шаги полностью, как написано (%d из %d):\n%s"},
+                  "ru": "playbook %s — шаги полностью, как написано (%d из %d):\n%s"},
     "ask.goal_aside": {"en": "(the goal holds commands — in the post above, as written)",
                        "ru": "(цель содержит команды — в сообщении выше, как написано)"},
     "ask.headsup": {"en": " Heads-up: ", "ru": " Внимание: "},
@@ -85,36 +85,36 @@ T = {
         "en": " Approvers: %s (any one may press; a press by anyone else agrees nothing).",
         "ru": " Согласующие: %s (достаточно нажатия любого из них; нажатие другого человека ничего не согласует)."},
     "ask.keeps": {
-        "en": "anything not in the plan still asks; any edit of the plan withdraws the agreement",
-        "ru": "всё, чего нет в плане, по-прежнему спрашивает; любая правка плана отзывает согласие"},
+        "en": "anything not in the playbook still asks; any edit of the playbook withdraws the agreement",
+        "ru": "всё, чего нет в playbook, по-прежнему спрашивает; любая правка playbook отзывает согласие"},
     "ask.keeps_part": {
-        "en": "anything not in the plan still asks; this agrees only the %s, an edit of it withdraws only that agreement",
-        "ru": "всё, чего нет в плане, по-прежнему спрашивает; это согласует только %s, правка этой части отзывает только её согласие"},
+        "en": "anything not in the playbook still asks; this agrees only the %s, an edit of it withdraws only that agreement",
+        "ru": "всё, чего нет в playbook, по-прежнему спрашивает; это согласует только %s, правка этой части отзывает только её согласие"},
     "part.concept": {"en": "agreement of the concept", "ru": "согласие концепта"},
     "part.values": {"en": "agreement of the values", "ru": "согласие значений"},
     "ask.rollback": {
         "en": "stop it at any step with: aipb playbook stop %s <step>",
         "ru": "остановить можно на любом шаге: aipb playbook stop %s <step>"},
     "ask.changed_post": {
-        "en": "playbook %s — what changed in the plan since it was agreed:\n```\n%s\n```",
-        "ru": "плейбук %s — что изменилось в плане с тех пор, как его согласовали:\n```\n%s\n```"},
+        "en": "playbook %s — what changed in the playbook since it was agreed:\n```\n%s\n```",
+        "ru": "playbook %s — что изменилось в playbook с тех пор, как его согласовали:\n```\n%s\n```"},
     "ask.pressed_no": {
         "en": "playbook %s: the agreement card was pressed ❌ %s — nothing is declined; ask again: aipb playbook ask %s",
-        "ru": "плейбук %s: на карточке согласования нажата ❌, %s — ничего не отклонено; спросить снова: aipb playbook ask %s"},
+        "ru": "playbook %s: на карточке согласования нажата ❌, %s — ничего не отклонено; спросить снова: aipb playbook ask %s"},
     "ask.pressed_by_other": {"en": "by %s, who is not an approver (%s)", "ru": "это сделал %s, он не из согласующих (%s)"},
     "ask.wrong_press_post": {
         "en": "playbook %s, step %s: the card was pressed by %s, but it is %s's — nothing is marked; a new card for %s follows",
-        "ru": "плейбук %s, шаг %s: карточку нажал %s, но она для %s — ничего не отмечено; для %s придёт новая карточка"},
+        "ru": "playbook %s, шаг %s: карточку нажал %s, но она для %s — ничего не отмечено; для %s придёт новая карточка"},
     "ask.pressed_unknown": {
         "en": "but ai-most did not say who pressed (the approvers are %s)",
         "ru": "неизвестно, кто нажал (согласующие: %s)"},
     "ask.pressed_err": {
         "en": "playbook %s: the agreement card was pressed by %s — %s",
-        "ru": "плейбук %s: карточку согласования нажал %s — %s"},
+        "ru": "playbook %s: карточку согласования нажал %s — %s"},
     "ask.someone": {"en": "someone unknown", "ru": "кто-то неизвестный"},
-    # --- the person's step card (plan.ask_step) ---
-    "step.do_cond": {"en": "the answer of condition %s of playbook %s (@%s)%s", "ru": "Ответ на условие %s плейбука %s (@%s)%s"},
-    "step.do": {"en": "the ok of step %s of playbook %s (@%s)%s", "ru": "Подтвердить шаг %s плейбука %s (@%s)%s"},
+    # --- the person's step card (ask_step) ---
+    "step.do_cond": {"en": "the answer of condition %s of playbook %s (@%s)%s", "ru": "Ответ на условие %s playbook %s (@%s)%s"},
+    "step.do": {"en": "the ok of step %s of playbook %s (@%s)%s", "ru": "Подтвердить шаг %s playbook %s (@%s)%s"},
     "step.why_cond": {"en": "condition %s is decided by %s (a person)", "ru": "условие %s решает %s (человек)"},
     "step.why": {"en": "step %s is %s's (a person's step)", "ru": "шаг %s — за %s (шаг человека)"},
     "step.cond_steps": {"en": "yes — the then-branch runs; no — the otherwise branch",
@@ -123,83 +123,83 @@ T = {
     "step.yes_no": {
         "en": "yes = Done: the step is marked done by you; no = Cannot: the step is marked failed and its If not (%s) runs",
         "ru": "«да» = Готово: шаг отмечается выполненным вами; «нет» = Не могу: шаг отмечается проваленным и срабатывает «если не вышло» (%s)"},
-    "step.keeps": {"en": "every other step of the plan stays as agreed", "ru": "все остальные шаги плана остаются как согласовано"},
-    "step.rollback": {"en": "stop the plan at any step with: aipb playbook stop %s %s",
-                      "ru": "остановить план можно на любом шаге: aipb playbook stop %s %s"},
-    # --- the go card of a Confirm step (plan.ask_go) ---
-    "go.do": {"en": "step %s of playbook %s%s", "ru": "Шаг %s плейбука %s%s"},
-    "go.why": {"en": "the plan is agreed (@%s); this step is marked Confirm — it needs your go now",
-               "ru": "план согласован (@%s); этот шаг помечен «Confirm» — сейчас нужно ваше «поехали»"},
-    "go.keeps": {"en": "the other steps of the plan", "ru": "остальные шаги плана"},
+    "step.keeps": {"en": "every other step of the playbook stays as agreed", "ru": "все остальные шаги playbook остаются как согласовано"},
+    "step.rollback": {"en": "stop the playbook at any step with: aipb playbook stop %s %s",
+                      "ru": "остановить playbook можно на любом шаге: aipb playbook stop %s %s"},
+    # --- the go card of a Confirm step (ask_go) ---
+    "go.do": {"en": "step %s of playbook %s%s", "ru": "Шаг %s playbook %s%s"},
+    "go.why": {"en": "the playbook is agreed (@%s); this step is marked Confirm — it needs your go now",
+               "ru": "playbook согласован (@%s); этот шаг помечен «Confirm» — сейчас нужно ваше «поехали»"},
+    "go.keeps": {"en": "the other steps of the playbook", "ru": "остальные шаги playbook"},
     "go.rb_fix": {"en": "fixed again by its actor, at most %d rounds", "ru": "исполнитель исправит снова, не больше %d раз"},
     "go.rb_rollback": {"en": "the actor rolls this step back", "ru": "исполнитель откатит этот шаг"},
-    "go.rb_stop": {"en": "the plan stops", "ru": "план останавливается"},
+    "go.rb_stop": {"en": "the playbook stops", "ru": "playbook останавливается"},
     "go.rb_run": {"en": "recovery %s takes over", "ru": "дальше идёт шаг восстановления %s"},
     "go.rb_default": {"en": "stop", "ru": "остановка"},
     # --- the thread's first post (plan_handover.ensure_thread) ---
-    "thread.head": {"en": "playbook %s — %s%s\n**Goal:** %s\n%s", "ru": "плейбук %s — %s%s\n**Цель:** %s\n%s"},
+    "thread.head": {"en": "playbook %s — %s%s\n**Goal:** %s\n%s", "ru": "playbook %s — %s%s\n**Цель:** %s\n%s"},
     "origin": {"en": " (agreed by autorun: standing agreement of %s, digest %s, run by %s)",
                "ru": " (согласован автозапуском: постоянное согласие %s, дайджест %s, запустил %s)"},
     # --- the shared playbook (plan_share) ---
     "share.pressed_other": {
         "en": "playbook %s: the agreement card was pressed by %s, who is not an approver (%s) — nothing is agreed; ask again: "
               "aipb playbook ask %s",
-        "ru": "плейбук %s: карточку согласования нажал %s, он не из согласующих (%s) — ничего не согласовано; спросить снова: "
+        "ru": "playbook %s: карточку согласования нажал %s, он не из согласующих (%s) — ничего не согласовано; спросить снова: "
               "aipb playbook ask %s"},
     # --- handover notices (plan_handover.notify and friends) ---
     "n.cond_person": {
         "en": "playbook %s, condition %s is yours: %s — answer on its card in this thread (aipb playbook ask %s %s); if the chat "
               "is unavailable, type /playbook agree %s %s yes or /playbook agree %s %s no",
-        "ru": "плейбук %s, условие %s — ваше: %s — ответьте на его карточке в этом треде (aipb playbook ask %s %s); если чат "
+        "ru": "playbook %s, условие %s — ваше: %s — ответьте на его карточке в этом треде (aipb playbook ask %s %s); если чат "
               "недоступен, напишите /playbook agree %s %s yes или /playbook agree %s %s no"},
     "n.cond_actor": {
         "en": "playbook %s, condition %s is yours: %s. Check it and answer once — aipb playbook decide %s %s yes|no "
               "--proof \"<what the answer rests on>\".",
-        "ru": "плейбук %s, условие %s — ваше: %s. Проверьте и ответьте один раз — aipb playbook decide %s %s yes|no "
+        "ru": "playbook %s, условие %s — ваше: %s. Проверьте и ответьте один раз — aipb playbook decide %s %s yes|no "
               "--proof \"<what the answer rests on>\"."},
     "n.step_person": {
         "en": "playbook %s, step %s «%s» is yours: %s. When it is so — press Done on its card in this thread; if the chat is "
               "unavailable, type /playbook agree %s %s",
-        "ru": "плейбук %s, шаг %s «%s» — ваш: %s. Когда это так — нажмите «Готово» на его карточке в этом треде; если чат "
+        "ru": "playbook %s, шаг %s «%s» — ваш: %s. Когда это так — нажмите «Готово» на его карточке в этом треде; если чат "
               "недоступен, напишите /playbook agree %s %s"},
     "n.step_actor": {
-        "en": "playbook %s, step %s «%s» is yours — aipb playbook start %s %s. Done when: %s. The plan is agreed: do it "
+        "en": "playbook %s, step %s «%s» is yours — aipb playbook start %s %s. Done when: %s. The playbook is agreed: do it "
               "without asking; anything not in it — aipb playbook stop and ask.",
-        "ru": "плейбук %s, шаг %s «%s» — ваш — aipb playbook start %s %s. Готово, когда: %s. План согласован: делайте "
+        "ru": "playbook %s, шаг %s «%s» — ваш — aipb playbook start %s %s. Готово, когда: %s. Playbook согласован: делайте "
               "без вопросов; всё, чего в нём нет, — aipb playbook stop и спросите."},
     "n.confirm_suffix": {
         "en": " This step is marked Confirm: `aipb playbook start` asks the person for the go first.",
         "ru": " Шаг помечен «Confirm»: `aipb playbook start` сначала спросит у человека «поехали»."},
     "n.go": {
         "en": "playbook %s, step %s «%s»: the person gave the go — aipb playbook start %s %s now, and do it without asking.",
-        "ru": "плейбук %s, шаг %s «%s»: человек сказал «поехали» — запускайте aipb playbook start %s %s и делайте без вопросов."},
+        "ru": "playbook %s, шаг %s «%s»: человек сказал «поехали» — запускайте aipb playbook start %s %s и делайте без вопросов."},
     "n.recovered": {
-        "en": "playbook %s: recovery %s done (%s) — the plan is rolled back and stopped. What next? Edit the plan and "
+        "en": "playbook %s: recovery %s done (%s) — the playbook is rolled back and stopped. What next? Edit the playbook and "
               "agree it again (aipb playbook ask %s; the terminal, if the chat is unavailable: /playbook agree %s), or leave it stopped.",
-        "ru": "плейбук %s: восстановление %s выполнено (%s) — план откачен и остановлен. Что дальше? Поправьте план и снова "
+        "ru": "playbook %s: восстановление %s выполнено (%s) — playbook откачен и остановлен. Что дальше? Поправьте playbook и "
               "согласуйте снова (aipb playbook ask %s; в терминале, если чат недоступен: /playbook agree %s), или оставьте остановленным."},
     "n.stop_recovery": {
         "en": "playbook %s: step %s «%s» (%s) %s — recovery %s runs now; you are told when it is done.",
-        "ru": "плейбук %s: шаг %s «%s» (%s) %s — сейчас идёт восстановление %s; когда закончится, вам скажут."},
+        "ru": "playbook %s: шаг %s «%s» (%s) %s — сейчас идёт восстановление %s; когда закончится, вам скажут."},
     "n.stop": {
-        "en": "playbook %s stopped at step %s «%s» (%s): %s. What next? Edit the plan and agree it again (aipb playbook ask %s; "
+        "en": "playbook %s stopped at step %s «%s» (%s): %s. What next? Edit the playbook and agree it again (aipb playbook ask %s; "
               "the terminal, if the chat is unavailable: /playbook agree %s), or leave it stopped.",
-        "ru": "плейбук %s остановлен на шаге %s «%s» (%s): %s. Что дальше? Поправьте план и снова согласуйте (aipb playbook ask %s; "
+        "ru": "playbook %s остановлен на шаге %s «%s» (%s): %s. Что дальше? Поправьте playbook и снова согласуйте (aipb playbook ask %s; "
               "в терминале, если чат недоступен: /playbook agree %s), или оставьте остановленным."},
-    "n.done": {"en": "playbook %s is done: %s", "ru": "плейбук %s выполнен: %s"},
+    "n.done": {"en": "playbook %s is done: %s", "ru": "playbook %s выполнен: %s"},
     "n.taken": {
         "en": "playbook %s: step %s «%s» was taken over by %s (%s). Stop at once — it is not yours any more.",
-        "ru": "плейбук %s: шаг %s «%s» перехватил %s (%s). Остановитесь сразу — он больше не ваш."},
+        "ru": "playbook %s: шаг %s «%s» перехватил %s (%s). Остановитесь сразу — он больше не ваш."},
     "n.overdue": {
         "en": "playbook %s: step %s «%s» (%s) runs longer than %s. Ask the actor what is going on; no answer — "
               "bring it to the person.",
-        "ru": "плейбук %s: шаг %s «%s» (%s) идёт дольше, чем %s. Спросите исполнителя, что происходит; нет ответа — "
+        "ru": "playbook %s: шаг %s «%s» (%s) идёт дольше, чем %s. Спросите исполнителя, что происходит; нет ответа — "
               "скажите человеку."},
     "n.default_within": {"en": "the default", "ru": "положено по умолчанию"},
     "n.autorun": {
         "en": "playbook %s started by autorun (%s; %s) — standing agreement of %s %s; stop it: aipb playbook stop %s "
               "<step> --why \"…\"",
-        "ru": "плейбук %s запущен автозапуском (%s; %s) — постоянное согласие %s %s; остановить: aipb playbook stop %s "
+        "ru": "playbook %s запущен автозапуском (%s; %s) — постоянное согласие %s %s; остановить: aipb playbook stop %s "
               "<step> --why \"…\""},
     "n.draft": {
         "en": "autorun draft of concept %s: %s, created by %s, waits for you — aipb playbook ls shows why. Further drafts of "
@@ -207,9 +207,9 @@ T = {
         "ru": "черновик автозапуска по концепту %s: %s, создал %s, ждёт вас — почему, покажет aipb playbook ls. О новых "
               "черновиках этого концепта не сообщаем %d с."},
     "n.changed": {
-        "en": "playbook %s — plan changed: %s (agreed %s). Agree again: aipb playbook ask %s (a card with buttons) or "
+        "en": "playbook %s — changed: %s (agreed %s). Agree again: aipb playbook ask %s (a card with buttons) or "
               "/playbook agree %s; steps done and untouched keep their marks.",
-        "ru": "плейбук %s — план изменён: %s (согласован %s). Согласуйте снова: aipb playbook ask %s (карточка с кнопками) или "
+        "ru": "playbook %s — изменён: %s (согласован %s). Согласуйте снова: aipb playbook ask %s (карточка с кнопками) или "
               "/playbook agree %s; выполненные и нетронутые шаги сохраняют отметки."},
     "n.files_differ": {"en": "the files differ from the agreed ones", "ru": "файлы отличаются от согласованных"},
 }

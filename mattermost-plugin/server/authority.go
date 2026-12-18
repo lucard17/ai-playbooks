@@ -620,7 +620,7 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 // ── the routes ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 // errUnreadablePlan: the stored plan of the version cannot be parsed (a conflict, not a failure of the server).
-var errUnreadablePlan = errors.New("the server cannot read the plan of this version")
+var errUnreadablePlan = errors.New("the server cannot read the playbook of this version")
 
 // runPlan reads the steps and the digest of the run's version. A store that fails is the store's error (a server error to the
 // client, which keeps its report); a plan that cannot be read is errUnreadablePlan.

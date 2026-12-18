@@ -116,11 +116,11 @@ func valuesHash(values map[string]string) string {
 // assemble is the plan text of a run of this version with the values of its request.
 func (vi *verInfo) assemble(name string, values map[string]string) (string, error) {
 	if vi.concept == "" {
-		return "", fmt.Errorf("this playbook is a plan with no concept: it takes no values")
+		return "", fmt.Errorf("this playbook has no concept: it takes no values")
 	}
 	text, ok := Assemble(vi.concept, valuesEnv(values), vi.includes, name)
 	if !ok {
-		return "", fmt.Errorf("the values do not make a plan: a value the concept uses is missing, or one it does not use is given")
+		return "", fmt.Errorf("the values do not make a playbook: a value the concept uses is missing, or one it does not use is given")
 	}
 	return text, nil
 }
@@ -296,10 +296,10 @@ func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]str
 	}
 	if vi.block == nil {
 		if len(values) > 0 {
-			return nil, "", "this playbook takes no values from a request (it has no autorun block): Start runs the agreed case as it is"
+			return nil, "", "this playbook takes no values from a request (it has no autorun block): Start runs the playbook as agreed"
 		}
 		if vi.plan == nil {
-			return nil, "", "the plugin cannot read the plan of version " + fmt.Sprint(vi.v.N)
+			return nil, "", "the plugin cannot read the playbook of version " + fmt.Sprint(vi.v.N)
 		}
 		return vi.plan, vi.v.Text, ""
 	}

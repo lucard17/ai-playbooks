@@ -366,9 +366,9 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 		return none, refuse(http.StatusConflict, "version %d is not the latest; agree to the latest version", n)
 	}
 	if plan, perrs := ParsePlan(v.Text); plan == nil {
-		return none, refuse(http.StatusForbidden, "the server cannot parse the plan of version %d (%s): no one agrees to a plan the plugin cannot read", n, strings.Join(perrs, "; "))
+		return none, refuse(http.StatusForbidden, "the server cannot parse the playbook of version %d (%s): no one agrees to a playbook the plugin cannot read", n, strings.Join(perrs, "; "))
 	} else if bad := whenLeftover(plan); bad != "" {
-		return none, refuse(http.StatusForbidden, "the server refuses the plan of version %d: %s", n, bad)
+		return none, refuse(http.StatusForbidden, "the server refuses the playbook of version %d: %s", n, bad)
 	}
 	digest, err := p.VersionDigest(v)
 	if err != nil {
@@ -426,7 +426,7 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	if ids, set, why := p.confirmerIDs(); why != nil {
 		return none, why
 	} else if set && !ids[presserID] {
-		return none, refuse(http.StatusForbidden, "%s is not among the confirmers of this server (the plugin setting Confirmers): the Approvers line of a plan does not widen it", presser.Username)
+		return none, refuse(http.StatusForbidden, "%s is not among the confirmers of this server (the plugin setting Confirmers): the Approvers line of a playbook does not widen it", presser.Username)
 	}
 	others, why := p.otherPresses(card, cardID, record, listed, prefix, edge)
 	if why != nil {

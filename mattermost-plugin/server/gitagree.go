@@ -25,14 +25,14 @@ func agreeTitled(rest, name string, n int) bool {
 // agreeSpec is the description of the action the card asks for (ai-most's confirm_spec): the command block is the one line the press is
 // read against.
 func agreeSpec(name string, n int, sha, goal, line string) map[string]any {
-	why := fmt.Sprintf("Version %d of %s was read from git, commit %s. Read the plan first: %s", n, name, short(sha), page(name))
+	why := fmt.Sprintf("Version %d of %s was read from git, commit %s. Read the playbook first: %s", n, name, short(sha), page(name))
 	if goal != "" {
 		why = clip(why+" — "+goal, 300)
 	}
 	return map[string]any{
 		"do":  agreeDo(name, n),
 		"why": why,
-		"steps": []string{"Read the plan on its page: every step with who does it, and every script in full.",
+		"steps": []string{"Read the playbook on its page: every step with who does it, and every script in full.",
 			"Press ✅ if this version may run, ❌ if not.",
 			"The plugin checks your press on the server and records the agreement."},
 		"keeps":    "A run under way stays on the version it began on, and its marks are refused until the owner decides, because this version ends the agreement of the one before; nothing starts without a go card of its own.",
@@ -68,7 +68,7 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 		return &cardSettingError{bad.msg}
 	}
 	if len(to) == 0 {
-		return &cardSettingError{"nobody can press it: the plan has no Approvers line, or none of its approvers is among the confirmers of this server"}
+		return &cardSettingError{"nobody can press it: the playbook has no Approvers line, or none of its approvers is among the confirmers of this server"}
 	}
 	ch, why := p.runChannel()
 	if why != nil {

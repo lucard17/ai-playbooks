@@ -404,7 +404,7 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 				fresh[v.ID], folds[v.ID] = f, f
 			}
 			if rr.failed { // a read that did not work gave a state that may be wrong: the list is served, nothing is kept
-				p.logf("ai-playbooks: the runs list read a plan or an agreement that failed; its folds are not kept")
+				p.logf("ai-playbooks: the runs list read a playbook or an agreement that failed; its folds are not kept")
 			} else if err := p.store.SaveRunFolds(fresh); err != nil {
 				p.logf("ai-playbooks: the folds of the runs list could not be kept: %v", err)
 			}

@@ -260,11 +260,11 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 	}
 	rc, err := p.runCtxOf(run)
 	if err != nil {
-		fail(w, http.StatusInternalServerError, "the plan of the run cannot be read")
+		fail(w, http.StatusInternalServerError, "the playbook of the run cannot be read")
 		return
 	}
 	if !p.mayPing(uid, u.Username, rc) {
-		fail(w, http.StatusForbidden, fmt.Sprintf("%s may not ping run %s: only an approver, the account that asked for it, an actor of its plan or its curator", u.Username, id))
+		fail(w, http.StatusForbidden, fmt.Sprintf("%s may not ping run %s: only an approver, the account that asked for it, an actor of its playbook or its curator", u.Username, id))
 		return
 	}
 	evs, err := p.store.RunEvents(id)

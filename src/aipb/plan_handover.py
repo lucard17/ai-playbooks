@@ -310,7 +310,7 @@ def changed_note(cfg: dict, name: str, text: str, st: dict, sha: str, root: str)
     msg = plan_links.add(_one_line(tr(cfg, "n.changed", name, what, st["agreed"].get("t"), name, name)), plan_links.about(cfg, name))
     how = to_person(cfg, msg, st["agreed"], root, label="%s|changed" % name)
     if not how:
-        _told_once("%s plan changed: not delivered — will retry" % name, "%s|changed|%s" % (name, sha))
+        _told_once("%s playbook changed: not delivered — will retry" % name, "%s|changed|%s" % (name, sha))
         return []
     plan_store.append(name, {"ev": "notified", "what": "changed", "step": 0, "sha": sha, "how": how})
     _announce(name, sha)

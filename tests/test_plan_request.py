@@ -249,6 +249,8 @@ class AskStanding(Shared):
         rc, out, err = pb("autorun-ask", "app-to-b")
         self.assertEqual((rc, self.asked()), (1, []))
         self.assertIn("no readable autorun block", err)
+        self.assertIn("aipb playbook new app-to-b --concept <playbook.md> --values <values.env>", err)  # how to share the concept
+        self.assertIn("aipb playbook share app-to-b", err)
         os.remove(self.marker)
         rc, out, err = pb("autorun-ask", "app-to-b")
         self.assertEqual((rc, self.asked()), (1, []))

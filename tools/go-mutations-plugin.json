@@ -4970,5 +4970,47 @@
   "old": "\t}\n\treturn min(readyWait, maxNudgeGap)\n}",
   "new": "\t}\n\treturn readyWait\n}",
   "why": "a gap that doubled past half an hour is not cut"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "func isConceptName(base string) bool { return base == conceptName || base == oldConceptName }",
+  "new": "func isConceptName(base string) bool { return base == conceptName }",
+  "why": "a folder with plan.md, the old concept name, is no longer a playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "func isConceptName(base string) bool { return base == conceptName || base == oldConceptName }",
+  "new": "func isConceptName(base string) bool { return base == oldConceptName }",
+  "why": "a folder with playbook.md is not a playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif a && b {\n\t\treturn dir + \": holds both \"",
+  "new": "\tif a || b {\n\t\treturn dir + \": holds both \"",
+  "why": "a folder with one concept name is a clash"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif a && b {\n\t\treturn dir + \": holds both \"",
+  "new": "\tif a && b && false {\n\t\treturn dir + \": holds both \"",
+  "why": "a folder with both concept names is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif _, ok := t.files[path.Join(dir, conceptName)]; ok {\n\t\treturn conceptName",
+  "new": "\tif false {\n\t\treturn conceptName",
+  "why": "a plain playbook.md is read as plan.md"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif why := t.conceptClash(cdir); why != \"\" {\n\t\t\treturn Version{}, nil, why, nil\n\t\t}",
+  "new": "",
+  "why": "a run whose concept folder holds both names is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\t\tif base == conceptName {\n\t\t\t\tproblems = append(problems, why)",
+  "new": "\t\t\tif true {\n\t\t\t\tproblems = append(problems, why)",
+  "why": "a clash is reported once per file, twice in all"
  }
 ]

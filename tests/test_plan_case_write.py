@@ -71,7 +71,7 @@ class CaseWrite(Isolated):
         self.assertEqual(self.values_back(), ({"APP": "alice-api", "HOST": "host-a"}, []))
         self.assertEqual(plan_source.concept_of(os.path.join(self.case, "values.env")), self.concept)
         self.assertIn(self.case, out)
-        self.assertIn("aipb playbook new --case %s" % self.case, out)
+        self.assertIn("aipb playbook new --run %s" % self.case, out)
 
     def test_values_from_a_json_file_then_args_override(self):
         js = os.path.join(self.tmp, "v.json")

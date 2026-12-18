@@ -253,7 +253,7 @@ class Pair(World):
         self.write(self.nvalues, VALUES.replace("host-b", "host-c"))
         rc, out, err = pb("relocate", "draft-b", "--concept", self.nconcept, "--values", self.nvalues)
         self.assertEqual(rc, 1)
-        self.assertIn("not the plan", err)
+        self.assertIn("not the one", err)
         self.write(self.nvalues, VALUES)
         rc, out, err = pb("relocate", "draft-b", "--concept", self.nconcept, "--values", self.nvalues)
         self.assertEqual(rc, 0, err)
@@ -293,7 +293,7 @@ class Case(World):
         self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)
         rc, out, err = pb("relocate", NAME, "--concept", os.path.join(self.a, "plans", "move.md"), "--values", "x")
         self.assertEqual(rc, 2)
-        self.assertIn("a case folder", err)
+        self.assertIn("a run folder", err)
 
     def test_the_autorun_flag_is_kept(self):
         b = self.tree("b")
@@ -328,7 +328,7 @@ class Case(World):
         b = self.tree("b")
         rc, out, err = pb("relocate", NAME, "--case", self.case(b))
         self.assertEqual(rc, 1)
-        self.assertIn("file:extra.sh is no longer part of the plan", err)
+        self.assertIn("file:extra.sh is no longer part of the playbook", err)
 
     def test_a_case_with_another_file_is_refused(self):
         self.assertEqual(pb("new", "--case", self.case(self.a))[0], 0)

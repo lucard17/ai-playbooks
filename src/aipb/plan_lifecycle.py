@@ -100,7 +100,7 @@ def ask_archive(cfg: dict, name: str, state: str = "on") -> int:
         return 0
     thread = plan_handover.ensure_thread(cfg, name)
     if not thread:
-        return _fail("no thread for the card: the bridge did not make the plan's thread")
+        return _fail("no thread for the card: the bridge did not make the playbook's thread")
     agreement, bad = plan_share.server_state(cfg, name)  # the approvers: the archive route does not list who may press
     if agreement is None:
         return _fail(bad)

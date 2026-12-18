@@ -371,12 +371,12 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
             continue
         bad = [name for name, _ in terms if name in builtin]
         if bad:
-            problems.append(prefix + "%s is built in (the name of the case), not a value of the case" % bad[0])
+            problems.append(prefix + "%s is built in (the name of the run), not a value of the run" % bad[0])
             continue
         missing = [name for name, _ in terms if name not in values and name not in builtin]
         if missing:
             for name in dict.fromkeys(missing):
-                problems.append(prefix + "value %s is not in values.env (add it to the values of the case)" % name)
+                problems.append(prefix + "value %s is not in values.env (add it to the values of the run)" % name)
             continue
         if holds(terms, values):
             remove.add(f["line"])

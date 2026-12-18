@@ -175,7 +175,7 @@ def link_lines(cfg: dict, path: str, beside_: Tuple[str, ...] = ()) -> List[str]
     """The link lines under a post and on a card, in order: the link to the plan file at its commit. The plugin's page link is
     added HERE, beside the file link, and nowhere else."""
     link, sha = web_link_sha(cfg, path, beside_)
-    return ["%s %s" % (tr(cfg, "md.link", sha[:8]), link)] if link else []
+    return ["%s %s" % (tr(cfg, "md.link", os.path.basename(path), sha[:8]), link)] if link else []
 
 
 def name_links(cfg: dict, name: str) -> List[str]:
@@ -460,7 +460,7 @@ def check_whole(plan: dict, posts: List[str]) -> None:
     for need in _required(plan):
         found = have.find(need, at)
         if found < 0:
-            raise PostError("the posts do not hold the plan whole (%.40s… is missing): nothing is asked, because the person must read "
+            raise PostError("the posts do not hold the playbook whole (%.40s… is missing): nothing is asked, because the person must read "
                             "everything they agree to" % need)
         at = found + len(need)
 
