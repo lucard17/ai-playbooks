@@ -14,8 +14,8 @@ else: run 0400-undo
   "Look at the dashboard and confirm the error rate did not grow",
   "yes = Done: the step is marked done by you; no = Cannot: the step is marked failed and its If not (run) runs"
  ],
- "keeps": "every other step of the plan stays as agreed",
- "rollback": "stop the plan at any step with: aipb playbook stop rollout 0300-signoff",
+ "keeps": "every other step of the playbook stays as agreed",
+ "rollback": "stop the playbook at any step with: aipb playbook stop rollout 0300-signoff",
  "ttl": 7200
 }
 --- check of the card: ok ---

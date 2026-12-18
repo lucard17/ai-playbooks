@@ -426,7 +426,7 @@ class Person(PlanWorld):
         sent = self.read(log)
         self.assertIn("confirm --spec -", sent)
         self.assertIn('"do": "agree to playbook delivery @', sent)
-        self.assertIn("anything not in the plan still asks", sent)
+        self.assertIn("anything not in the playbook still asks", sent)
 
     def test_declined_in_the_chat(self):
         self.aimost(1, post_rc=0)  # the press is a no; the post before the card is delivered

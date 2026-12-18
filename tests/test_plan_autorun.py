@@ -808,7 +808,7 @@ class Review(Autorun):
         self.write(flat, CONCEPT)
         self.write(os.path.join(self.repo, "work-plans", "flat.sh"), "echo x\n")
         out = plan_autorun.concept_check(config.load(), flat)
-        self.assertTrue(any("plan.md" in p and "own folder" in p for p in out), out)
+        self.assertTrue(any("playbook.md" in p and "own folder" in p for p in out), out)
         out = self.person("/playbook autorun flat")
         self.assertIn("not agreed", out)
         self.assertIn("own folder", out)

@@ -156,10 +156,10 @@
     function Note(h, text, warn) { return h("div", {style: Object.assign({padding: 12}, warn ? S.warn : S.muted)}, text); }
 
     function StepsView(h, rows, errors) {
-        if (!rows) return h("div", {}, Note(h, "The steps could not be read from the plan text; the text below is complete."),
+        if (!rows) return h("div", {}, Note(h, "The steps could not be read from the playbook text; the text below is complete."),
             (errors || []).map((e, i) => h("div", {key: i, style: S.warn}, str(e))));
-        return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the plan text"),
-            rows.steps.length === 0 ? Note(h, "The plan has no steps.") : rows.steps.map((s, i) => h("div", {key: i, style: S.box},
+        return h("div", {}, h("div", {style: S.muted}, "Steps as read by the plugin from the playbook text"),
+            rows.steps.length === 0 ? Note(h, "The playbook has no steps.") : rows.steps.map((s, i) => h("div", {key: i, style: S.box},
                 h("div", {}, h("strong", {}, "Step " + s.num), " — ", stepLabel(s.num, s.what).text || s.what),
                 h("div", {style: S.muted}, "who: " + s.who + (s.after ? " · after: " + s.after : "") + (s.within ? " · within: " + s.within : "") + (s.confirm ? " · confirm: " + s.confirm : "")),
                 s.done ? h("div", {}, "done when: " + s.done) : null,
@@ -176,7 +176,7 @@
         const text = diff.text || {};
         const files = (diff.files || []).filter((f) => f.status !== "same");
         return h("div", {}, h("div", {style: S.muted}, "Version " + diff.from + " to version " + diff.to),
-            text.changed ? one("plan text", text, "text") : h("div", {style: S.muted}, "The plan text is the same."),
+            text.changed ? one("playbook text", text, "text") : h("div", {style: S.muted}, "The playbook text is the same."),
             files.length === 0 ? h("div", {style: S.muted}, "No file changed.") : files.map((f, i) => one(f.path + " — " + f.status, f, i)));
     }
 
@@ -1153,7 +1153,7 @@
                 readme ? h("div", {key: "r"}, h("h2", {style: S.h2}, "README"), h(FileBox, {name, n: v.n, f: readme, open0: true, key: v.n + "readme"})) : null,
                 h("h2", {key: "sh", style: S.h2}, "Steps"),
                 StepsView(h, stepRows(v.plan), v.plan_errors),
-                h("h2", {key: "th", style: S.h2}, "Plan text"),
+                h("h2", {key: "th", style: S.h2}, "Playbook text"),
                 h("pre", {key: "tx", style: S.pre}, v.text),
                 h("h2", {key: "fh", style: S.h2}, "Files"),
                 others.length ? others.map((f, i) => h(FileBox, {key: v.n + ":" + i, name, n: v.n, f})) : Note(h, "This version has no other files."),

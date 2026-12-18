@@ -370,7 +370,7 @@ class Case(PlanWorld):
         rc, out, err = pb("render", "--case", self.case, "--format", "md")
         self.assertEqual(rc, 0, err)
         self.assertIn("### Agreed playbook `app-to-b` — ✅ passes check", out)
-        self.assertIn("The case (README.md — agreed too)", out)
+        self.assertIn("The run (README.md — agreed too)", out)
         self.assertIn("| readme | `work-plans/runs/20261130-1900_app-to-b/README.md` |", out)
 
     def test_a_pair_without_readme_digests_as_before(self):
@@ -414,7 +414,7 @@ class CaseFolder(Case):
         os.unlink(os.path.join(self.case, "scripts", "extra.sh"))
         self.assertTrue(cli.load("app-to-b")[3]["current"])
         os.unlink(self.script)
-        self.assertIn("is no longer part of the plan", pb("show", "app-to-b")[1])
+        self.assertIn("is no longer part of the playbook", pb("show", "app-to-b")[1])
 
     def test_the_ignore_list_and_result_stay_out(self):
         from aipb import plan_source
@@ -571,7 +571,7 @@ class ConceptFolder(PlanWorld):
         os.unlink(self.script)
         for n in ("app-to-b", "app-back"):
             self.assertIn("concept-file:scripts/move.sh", pb("show", n)[1])
-            self.assertIn("is no longer part of the plan", pb("show", n)[1])
+            self.assertIn("is no longer part of the playbook", pb("show", n)[1])
 
     def test_runs_the_ignore_list_and_plan_md_are_not_entries(self):
         self.agree()
@@ -793,7 +793,7 @@ class ConceptFolder(PlanWorld):
             seen.append(p)
             return real(p, *a, **k)
         with mock.patch("aipb.plan_source.os.lstat", counting):
-            got = plan_source.folder_files(self.dir, plan_source.CONCEPT_BASE_FILES, ("runs",), concept=self.concept)
+            got = plan_source.folder_files(self.dir, (os.path.basename(self.concept), "result.md"), ("runs",), concept=self.concept)
         self.assertEqual(len(got), plan_source.MAX_FILES + 1)
         self.assertLess(len(seen), 2 * plan_source.MAX_FILES)
         big = os.path.join(self.tmp, "big.bin")

@@ -3261,7 +3261,7 @@
  },
  {
   "file": "mattermost-plugin/server/gitplaybooks.go",
-  "old": "cands = append(cands, candidate{dir: dir, name: path.Base(dir), broken: p + \": \" + broken})\n\t\t\tcontinue",
+  "old": "cands = append(cands, candidate{dir: dir, name: path.Base(dir), file: file, broken: p + \": \" + broken})\n\t\t\tcontinue",
   "new": "_ = broken\n\t\t\tcontinue",
   "why": "a plan.md that cannot be read makes its folder vanish from the tree"
  },
@@ -4970,5 +4970,107 @@
   "old": "\t}\n\treturn min(readyWait, maxNudgeGap)\n}",
   "new": "\t}\n\treturn readyWait\n}",
   "why": "a gap that doubled past half an hour is not cut"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "func isConceptName(base string) bool { return base == conceptName || base == oldConceptName }",
+  "new": "func isConceptName(base string) bool { return base == conceptName }",
+  "why": "a folder with plan.md, the old concept name, is no longer a playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "func isConceptName(base string) bool { return base == conceptName || base == oldConceptName }",
+  "new": "func isConceptName(base string) bool { return base == oldConceptName }",
+  "why": "a folder with playbook.md is not a playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tcase pb.counts() && old.counts():",
+  "new": "\tcase pb.counts() || old.counts():",
+  "why": "a folder with one concept is a clash"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tcase pb.counts() && old.counts():",
+  "new": "\tcase pb.present && old.present:",
+  "why": "two files of both names are a clash even when one is an ordinary document"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tcase pb.counts() && old.counts():",
+  "new": "\tcase false:",
+  "why": "a folder with two playbooks is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tcase pb.counts():\n\t\treturn conceptName, false",
+  "new": "\tcase pb.present:\n\t\treturn conceptName, false",
+  "why": "an ordinary playbook.md is a concept"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tcase old.present:\n\t\treturn oldConceptName, false",
+  "new": "\tcase old.counts():\n\t\treturn oldConceptName, false",
+  "why": "a plan.md that is no playbook is no concept"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "func (e conceptEntry) counts() bool { return e.present && (e.unknown || isPlaybookText(e.text)) }",
+  "new": "func (e conceptEntry) counts() bool { return e.present && isPlaybookText(e.text) }",
+  "why": "a symlink does not count as a playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "func (e conceptEntry) counts() bool { return e.present && (e.unknown || isPlaybookText(e.text)) }",
+  "new": "func (e conceptEntry) counts() bool { return e.present }",
+  "why": "an ordinary document counts as a playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\treturn hasBlock(text)\n}",
+  "new": "\treturn false\n}",
+  "why": "a plan block with no title is no playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif reTitle.MatchString(l) {\n\t\t\treturn true\n\t\t}\n\t}\n\treturn hasBlock(text)",
+  "new": "\t\tif reTitle.MatchString(l) && false {\n\t\t\treturn true\n\t\t}\n\t}\n\treturn hasBlock(text)",
+  "why": "a title with no plan block is no playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\t\treturn conceptEntry{present: true, unknown: true}, nil",
+  "new": "\t\t\treturn conceptEntry{present: false}, nil",
+  "why": "a symlink is no entry"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif !isConceptName(base) || isCase[dir] || doneDir[dir] {",
+  "new": "\t\tif !isConceptName(base) || isCase[dir] {",
+  "why": "a clash is reported once per file, twice in all"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\tif file == \"\" { // a `playbook.md` that is no playbook",
+  "new": "\t\tif false { // a `playbook.md` that is no playbook",
+  "why": "an ordinary playbook.md is read as a playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "map[string]bool{path.Base(conceptPath): true, \"result.md\": true}",
+  "new": "map[string]bool{conceptName: true, oldConceptName: true, \"result.md\": true}",
+  "why": "an ordinary playbook.md beside a plan.md concept is left out of the agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\t\t} else if why != \"\" {\n\t\t\treturn Version{}, nil, why, nil\n\t\t}",
+  "new": "\t\t} else if false {\n\t\t\treturn Version{}, nil, why, nil\n\t\t}",
+  "why": "a run whose concept folder holds both names is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tcase pb.counts():\n\t\treturn conceptName, false",
+  "new": "\tcase old.counts():\n\t\treturn oldConceptName, false",
+  "why": "playbook.md is not preferred"
  }
 ]

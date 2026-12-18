@@ -1,4 +1,4 @@
-"""`aipb playbook new --case <dir>` of a concept the plugin holds (playbook-plugin-run, slice 2; design.md, Decision 18): a role that the
+"""`aipb playbook new --run <dir>` of a concept the plugin holds (playbook-plugin-run, slice 2; design.md, Decision 18): a role that the
 concept's `autorun:` block lists asks the plugin for a run instead of making a local one. The plugin checks who asks, the bounds, the
 limit and the standing agreement it holds itself, makes the run in `requested` and orders the go card in the run's thread; nothing here
 decides, and nothing is written to this machine (no run may depend on a participant's laptop).
@@ -17,9 +17,10 @@ STANDING = "/api/v1/playbooks/%s/standing"
 
 
 def shared_name(concept: str) -> str:
-    """The name of the shared playbook the concept is the plan of: the folder name of `<dir>/plan.md` (else the file name), when that
-    name was shared from here. "" — the concept is not a shared one: its runs are local, as before."""
-    name = plan_autorun.concept_name(concept)
+    """The name of the shared playbook the concept is the playbook of: the name it was registered with, else the folder name of
+    `<dir>/playbook.md` (or the old `<dir>/plan.md`; else the file name), when that name was shared from here. "" — the concept is
+    not a shared one: its runs are local, as before."""
+    name = plan_autorun.name_of(concept)
     return name if name and plan_share.is_shared(name) else ""
 
 
@@ -93,7 +94,7 @@ def standing_do(name: str, state: str) -> str:
 
 
 def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
-    """`aipb playbook autorun-ask <name> [off]` of a shared concept: the edge's card in the plan's thread, the pressed record to the
+    """`aipb playbook autorun-ask <name> [off]` of a shared concept: the edge's card in the playbook's thread, the pressed record to the
     plugin, which writes (or withdraws) the standing agreement. Nothing is written here: the plugin holds the row, and only a person's
     press gives it — a session can order the card, never press it."""
     if not plan_share.is_shared(name):
@@ -103,7 +104,9 @@ def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
     if not isinstance(view, dict) or "status" not in view or not isinstance(view.get("digest"), str):
         return plan_share._fail("the server could not be asked about the standing agreement of %s: %s" % (name, res.reason() if not res.ok else "its answer is not understood"))
     if not view.get("has_block"):
-        return plan_share._fail("%s has no readable autorun block on the server: there is nothing to give a standing agreement to" % name)
+        return plan_share._fail("%s has no readable autorun block on the server: there is nothing to give a standing agreement to — publish the "
+            "playbook with its values (aipb playbook new %s --concept <playbook.md> --values <values.env>), then share it "
+            "(aipb playbook share %s)" % (name, name, name))
     if (state == "on") == (view["status"] == "active"):
         print("aipb playbook: the standing agreement of %s is %s already" % (name, "given" if state == "on" else "not given"))
         return 0
@@ -112,7 +115,7 @@ def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
         return plan_share._fail(why)
     thread = plan_handover.ensure_thread(cfg, name)
     if not thread:
-        return plan_share._fail("no thread for the card: the bridge did not make the plan's thread")
+        return plan_share._fail("no thread for the card: the bridge did not make the playbook's thread")
     to = plan_share.approvers(agreement)
     page = plan_links.of_playbook(cfg, name)
     by = ", ".join(view.get("by") or [])

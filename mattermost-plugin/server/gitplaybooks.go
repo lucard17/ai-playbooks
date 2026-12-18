@@ -19,9 +19,9 @@ import (
 // and hands them to the same checks and the same assembly as a share (buildFiles, textOfVersion).
 //
 // Two shapes of playbook live in the tree (design.md, Decision 27, sub-decision a):
-//   - a plan: a folder holding `plan.md` with no `${NAME}` in it; its one file is `plan`;
+//   - a playbook: a folder holding `playbook.md` (or the old `plan.md`) with no `${NAME}` in it; its one file is `plan`;
 //   - a case: a folder holding `values.env` with a `# concept: <path from the repository root>` line, the concept it names, the
-//     includes of the concept, the case's own files (`file:`) and the files beside a concept called plan.md (`concept-file:`).
+//     includes of the concept, the case's own files (`file:`) and the files beside a concept called playbook.md or plan.md (`concept-file:`).
 // The name is the folder's name (a case's without its `YYYYMMDD-HHMM_` prefix); the category is the folder that holds that folder.
 
 var (
@@ -30,9 +30,10 @@ var (
 )
 
 const (
-	maxTreeFiles   = 20000    // entries of a tree that are looked at
-	maxImportBytes = 64 << 20 // the bytes one commit may bring in, over all its playbooks
-	conceptName    = "plan.md"
+	maxTreeFiles   = 20000         // entries of a tree that are looked at
+	maxImportBytes = 64 << 20      // the bytes one commit may bring in, over all its playbooks
+	conceptName    = "playbook.md" // the name of a concept file that owns its folder
+	oldConceptName = "plan.md"     // the old name: still accepted, the same rule
 	valuesName     = "values.env"
 )
 
@@ -68,6 +69,80 @@ func ignoredRel(rel string, base map[string]bool) bool {
 type tree struct {
 	files map[string]TreeEntry
 	paths []string // sorted bytewise
+}
+
+// isConceptName is plan_source.is_concept_name: `playbook.md`, or `plan.md` as the old name.
+func isConceptName(base string) bool { return base == conceptName || base == oldConceptName }
+
+// isPlaybookText is plan_source.is_playbook_text: the text has a `# Plan: <title>` line or a plan block. An ordinary document that
+// is called `playbook.md` has neither and is not a playbook.
+func isPlaybookText(b []byte) bool {
+	text := string(b)
+	for _, l := range pySplitLines(text) {
+		if reTitle.MatchString(l) {
+			return true
+		}
+	}
+	return hasBlock(text)
+}
+
+// conceptEntry is one of the two concept names in a folder: whether the folder holds it and what it says. An entry whose text is not
+// known (a symlink, a file too big to read) counts as a playbook.
+type conceptEntry struct {
+	present bool
+	text    []byte
+	unknown bool
+}
+
+func (e conceptEntry) counts() bool { return e.present && (e.unknown || isPlaybookText(e.text)) }
+
+// pickConcept is plan_source.pick_concept: the concept file of a folder and whether the two names clash. Both being playbooks is a
+// clash (none is taken); else a `playbook.md` that is a playbook; else `plan.md` (the old name takes any file, as before); else none.
+func pickConcept(pb, old conceptEntry) (file string, clash bool) {
+	switch {
+	case pb.counts() && old.counts():
+		return "", true
+	case pb.counts():
+		return conceptName, false
+	case old.present:
+		return oldConceptName, false
+	}
+	return "", false
+}
+
+const conceptClashText = " — keep one: " + conceptName + " is the name, " + oldConceptName + " the old one"
+
+// conceptIn is plan_source.folder_entries + pick_concept over the tree: a name is compared exactly as written, a directory of that
+// name is no entry (a tree holds files only), a symlink counts. `read` gives a file's bytes, or why it is too big to read.
+func (t *tree) conceptIn(dir string, read func(string) ([]byte, string, error)) (string, string, error) {
+	entry := func(name string) (conceptEntry, error) {
+		p := path.Join(dir, name)
+		e, ok := t.files[p]
+		if !ok {
+			return conceptEntry{}, nil
+		}
+		if e.Symlink {
+			return conceptEntry{present: true, unknown: true}, nil
+		}
+		b, broken, err := read(p)
+		if err != nil {
+			return conceptEntry{}, err
+		}
+		return conceptEntry{present: true, text: b, unknown: broken != ""}, nil
+	}
+	pb, err := entry(conceptName)
+	if err != nil {
+		return "", "", err
+	}
+	old, err := entry(oldConceptName)
+	if err != nil {
+		return "", "", err
+	}
+	file, clash := pickConcept(pb, old)
+	if clash {
+		return "", dir + ": holds both " + conceptName + " and " + oldConceptName + conceptClashText, nil
+	}
+	return file, "", nil
 }
 
 func (t *tree) has(p string) bool {
@@ -186,6 +261,7 @@ func readPlaybooks(src Source, sha, root string, entries []TreeEntry, deadline t
 
 	type candidate struct {
 		dir, name string
+		file      string // the concept file of a playbook that is only a plan
 		isCase    bool
 		concept   string
 		broken    string // why its first file cannot be read: the folder is still there, so it is not gone
@@ -226,14 +302,29 @@ func readPlaybooks(src Source, sha, root string, entries []TreeEntry, deadline t
 			cands = append(cands, candidate{dir: dir, name: reCasePrefix.ReplaceAllString(path.Base(dir), ""), isCase: true, concept: path.Clean(string(m[1]))})
 		}
 	}
+	doneDir := map[string]bool{}
 	for _, p := range t.paths {
 		dir, base := path.Split(p)
 		dir = strings.TrimSuffix(dir, "/")
-		if base != conceptName || isCase[dir] {
+		if !isConceptName(base) || isCase[dir] || doneDir[dir] {
 			continue
 		}
+		doneDir[dir] = true
+		file, why, cerr := t.conceptIn(dir, read)
+		if cerr != nil {
+			return nil, nil, nil, cerr
+		}
+		if why != "" {
+			problems = append(problems, why)
+			continue
+		}
+		if file == "" { // a `playbook.md` that is no playbook: an ordinary document, as any other
+			continue
+		}
+		p = path.Join(dir, file)
+		base = file
 		if !t.has(p) {
-			problems = append(problems, dir+": "+conceptName+" is a symlink")
+			problems = append(problems, dir+": "+base+" is a symlink")
 			continue
 		}
 		b, broken, rerr := read(p)
@@ -241,11 +332,11 @@ func readPlaybooks(src Source, sha, root string, entries []TreeEntry, deadline t
 			return nil, nil, nil, rerr
 		}
 		if broken != "" {
-			cands = append(cands, candidate{dir: dir, name: path.Base(dir), broken: p + ": " + broken})
+			cands = append(cands, candidate{dir: dir, name: path.Base(dir), file: file, broken: p + ": " + broken})
 			continue
 		}
 		if !rePlaceholder.Match(b) { // a plan with a `${NAME}` is a concept: its cases are the playbooks, not the concept itself
-			cands = append(cands, candidate{dir: dir, name: path.Base(dir)})
+			cands = append(cands, candidate{dir: dir, name: path.Base(dir), file: file})
 		}
 	}
 
@@ -281,7 +372,7 @@ func readPlaybooks(src Source, sha, root string, entries []TreeEntry, deadline t
 		if c.isCase {
 			v, blobs, why, err = buildCase(t, f, c.name, c.dir, c.concept)
 		} else {
-			v, blobs, why, err = buildPlan(f, c.name, c.dir)
+			v, blobs, why, err = buildPlan(c.file, f, c.name, c.dir)
 		}
 		if err != nil {
 			return nil, nil, nil, err
@@ -315,12 +406,12 @@ func fileOf(key, p string, exec bool, data []byte) publishFile {
 	return publishFile{Key: key, Path: p, Exec: exec, SHA256: hex.EncodeToString(sum[:]), Data: base64.StdEncoding.EncodeToString(data)}
 }
 
-func buildPlan(f *fetcher, name, dir string) (Version, map[string][]byte, string, error) {
-	b, err := f.get(path.Join(dir, conceptName))
+func buildPlan(file string, f *fetcher, name, dir string) (Version, map[string][]byte, string, error) {
+	b, err := f.get(path.Join(dir, file))
 	if err != nil {
 		return refused(err)
 	}
-	return finishVersion(name, []publishFile{fileOf(planKey, conceptName, false, b)})
+	return finishVersion(name, []publishFile{fileOf(planKey, file, false, b)})
 }
 
 // refused turns what a read gave into the line of a playbook that is not taken, or the failure of the commit.
@@ -377,9 +468,20 @@ func buildCase(t *tree, f *fetcher, name, dir, conceptPath string) (Version, map
 		files = append(files, publishFile{Key: "file:" + rel, Path: rel})
 		taken[path.Join(dir, rel)] = true
 	}
-	if path.Base(conceptPath) == conceptName {
+	if isConceptName(path.Base(conceptPath)) {
 		cdir := path.Dir(conceptPath)
-		for _, rel := range t.folderFiles(cdir, map[string]bool{conceptName: true, "result.md": true}, map[string]bool{"runs": true}, true, taken) {
+		if _, why, cerr := t.conceptIn(cdir, func(p string) ([]byte, string, error) {
+			b, gerr := f.get(p)
+			if errors.Is(gerr, errTooBig) || errors.Is(gerr, errOverBudget) {
+				return nil, gerr.Error(), nil
+			}
+			return b, "", gerr
+		}); cerr != nil {
+			return refused(cerr)
+		} else if why != "" {
+			return Version{}, nil, why, nil
+		}
+		for _, rel := range t.folderFiles(cdir, map[string]bool{path.Base(conceptPath): true, "result.md": true}, map[string]bool{"runs": true}, true, taken) {
 			files = append(files, publishFile{Key: "concept-file:" + rel, Path: rel})
 		}
 	}
@@ -422,7 +524,7 @@ func finishVersion(name string, files []publishFile) (Version, map[string][]byte
 		return Version{}, nil, err.Error(), nil
 	}
 	if plan, perrs := ParsePlan(text); plan == nil {
-		return Version{}, nil, "the server cannot parse the plan: " + strings.Join(perrs, "; "), nil
+		return Version{}, nil, "the server cannot parse the playbook: " + strings.Join(perrs, "; "), nil
 	}
 	tsha := sha256.Sum256([]byte(text))
 	return Version{Playbook: name, Text: text, TextSHA: hex.EncodeToString(tsha[:]), Structure: "{}", Files: refs}, blobs, "", nil

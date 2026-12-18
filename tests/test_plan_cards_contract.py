@@ -147,7 +147,7 @@ class Damage(World):
         os.makedirs(ps.path("delivery", "announced.json"))  # a directory where the file goes: it cannot be written
         self.watch()
         self.watch()
-        self.assertEqual(self.sent().count("plan changed"), 1)
+        self.assertEqual(self.sent().count("— changed:"), 1)
         plan_handover._UNWRITTEN.clear()
 
 

@@ -1,0 +1,128 @@
+{
+ "about": "Which file of a folder is the concept (playbook.md or the old plan.md) and when both names are a clash: the Python tool and the plugin decide alike. A name is compared exactly as written (case-sensitive, even on a case-insensitive file system). A file counts as a playbook when it has a `# Plan: <title>` line or a `plan` block; a symlink or an unreadable file counts as one too. A directory is no entry.",
+ "cases": [
+  {
+   "name": "only playbook.md that is a playbook",
+   "files": {
+    "playbook.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n"
+   },
+   "concept": "playbook.md",
+   "clash": false
+  },
+  {
+   "name": "only plan.md that is a playbook",
+   "files": {
+    "plan.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n"
+   },
+   "concept": "plan.md",
+   "clash": false
+  },
+  {
+   "name": "only an ordinary playbook.md is no concept",
+   "files": {
+    "playbook.md": "Notes about the work.\n\n## Plan of the week\n"
+   },
+   "concept": "",
+   "clash": false
+  },
+  {
+   "name": "only plan.md that is no playbook stays the old concept",
+   "files": {
+    "plan.md": "Notes about the work.\n\n## Plan of the week\n"
+   },
+   "concept": "plan.md",
+   "clash": false
+  },
+  {
+   "name": "both are playbooks: a clash",
+   "files": {
+    "playbook.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n",
+    "plan.md": "# Plan: only a title\nGoal: g\n"
+   },
+   "concept": "",
+   "clash": true
+  },
+  {
+   "name": "a real plan.md and an ordinary playbook.md: no clash, plan.md",
+   "files": {
+    "plan.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n",
+    "playbook.md": "Notes about the work.\n\n## Plan of the week\n"
+   },
+   "concept": "plan.md",
+   "clash": false
+  },
+  {
+   "name": "a real playbook.md and an ordinary plan.md: no clash, playbook.md",
+   "files": {
+    "playbook.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n",
+    "plan.md": "Notes about the work.\n\n## Plan of the week\n"
+   },
+   "concept": "playbook.md",
+   "clash": false
+  },
+  {
+   "name": "two ordinary files: the old name stays",
+   "files": {
+    "playbook.md": "Notes about the work.\n\n## Plan of the week\n",
+    "plan.md": "Notes about the work.\n\n## Plan of the week\n"
+   },
+   "concept": "plan.md",
+   "clash": false
+  },
+  {
+   "name": "a block without a title is a playbook",
+   "files": {
+    "playbook.md": "```plan\nstep 0100-a\n```\n",
+    "plan.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n"
+   },
+   "concept": "",
+   "clash": true
+  },
+  {
+   "name": "a symlink counts as a concept: both is a clash",
+   "files": {
+    "plan.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n"
+   },
+   "symlinks": [
+    "playbook.md"
+   ],
+   "concept": "",
+   "clash": true
+  },
+  {
+   "name": "a directory called playbook.md is no entry",
+   "files": {
+    "plan.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n"
+   },
+   "dirs": [
+    "playbook.md"
+   ],
+   "concept": "plan.md",
+   "clash": false
+  },
+  {
+   "name": "names are compared exactly as written",
+   "files": {
+    "Playbook.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n",
+    "plan.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n"
+   },
+   "concept": "plan.md",
+   "clash": false
+  },
+  {
+   "name": "an upper case old name is no concept name",
+   "files": {
+    "PLAN.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n",
+    "playbook.md": "# Plan: t\nGoal: g\n\n```plan\nstep 0100-a\n  who: builder\n  say: x\n```\n"
+   },
+   "concept": "playbook.md",
+   "clash": false
+  },
+  {
+   "name": "an empty folder",
+   "files": {},
+   "concept": "",
+   "clash": false
+  }
+ ]
+}

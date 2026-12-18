@@ -325,7 +325,7 @@ def bare_name_problems(text: str, plan: dict) -> List[str]:
 def id_problems(plan: dict) -> List[str]:
     """The id rule: every step id is nnnn-name (an old plan is still read, but not agreed or run as new)."""
     return ["step %s: the id must be nnnn-name (four digits, a dash, a lowercase name: 0100-compose) — rename the steps "
-            "and agree the plan again" % x
+            "and agree the playbook again" % x
             for x in dict.fromkeys(base_id(s["num"]) for s in plan["steps"]) if not NUMBERED.match(x)]
 
 
@@ -417,8 +417,8 @@ def check(plan: dict, people) -> List[str]:
             if err:
                 out.append("%sstep %s: when: %s — %s" % (line, s["num"], s.get("when") or "", err))
             else:
-                out.append("%sstep %s: when: %s — a when: condition is evaluated from the values of a case (values.env); "
-                           "a plain plan has no values" % (line, s["num"], s.get("when") or ""))
+                out.append("%sstep %s: when: %s — a when: condition is evaluated from the values of a run (values.env); "
+                           "a plain playbook has no values" % (line, s["num"], s.get("when") or ""))
     steps = {s["num"]: s for s in plan["steps"]}
     used_rec = set()
     for s in plan["steps"]:

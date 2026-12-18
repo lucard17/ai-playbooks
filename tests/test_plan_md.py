@@ -254,7 +254,7 @@ VALS = "NEW=host-b\nAPI_TOKEN=tok-9f8e7d6c5b4a\n"
 
 
 class PostBase(PlanWorld):
-    """The post of `ask` of a local playbook made of a concept and the values of a case, in a git repository."""
+    """The post of `ask` of a local playbook made of a concept and the values of a run, in a git repository."""
 
     def setUp(self):
         super().setUp()

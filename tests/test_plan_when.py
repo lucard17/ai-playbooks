@@ -1,4 +1,4 @@
-"""plan spec — a step chosen by the values of a case: `when:` on a step and recovery block.
+"""plan spec — a step chosen by the values of a run: `when:` on a step and recovery block.
 
 A `when:` condition is evaluated from the values of the case when the plan is expanded; a step whose condition is false is
 removed from the plan text that is agreed, posted, rendered and executed. A kept step carries no `when:` line."""
@@ -168,7 +168,7 @@ class Condition(unittest.TestCase):
         plan, errors = plan_format.parse(plain)
         self.assertEqual(errors, [])
         out = plan_format.check(plan, {"builder"}, {"alice"}, [], None)
-        self.assertTrue(any("when" in p and "values of a case" in p for p in out), out)
+        self.assertTrue(any("when" in p and "values of a run" in p for p in out), out)
         bad = plain.replace("X=yes", "X")
         plan, errors = plan_format.parse(bad)
         out = plan_format.check(plan, {"builder"}, {"alice"}, [], None)
@@ -659,7 +659,7 @@ step ${S}
         body, why = plan_share.payload("plain")
         self.assertIsNone(body)
         self.assertIn("when:", why)
-        self.assertIn("values of a case", why)
+        self.assertIn("values of a run", why)
 
     def test_a_line_separator_in_a_value_is_refused_for_every_case(self):
         concept = CONCEPT.replace("do       roll main", "do       roll ${M}")

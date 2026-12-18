@@ -1,13 +1,13 @@
 ---
 name: playbook
-description: Work by an agreed playbook — draft a playbook of an important, easily checked piece of work across sessions (steps, who, done when, if not), get the person's one agreement, then do your steps without asking, with a proof for each, and the tool hands the work over. Use on "playbook", "agreed plan", "/playbook", when the tool tells you "playbook X, step N is yours", or before multi-session work where every step's success can be checked. Also the person's terminal fallback `/playbook agree …` and `/playbook autorun …`: the hook has already applied it — relay its line.
+description: Work by an agreed playbook — draft a playbook of an important, easily checked piece of work across sessions (steps, who, done when, if not), get the person's one agreement, then do your steps without asking, with a proof for each, and the tool hands the work over. Use on "playbook", "agreed playbook", "/playbook", when the tool tells you "playbook X, step N is yours", or before multi-session work where every step's success can be checked. Also the person's terminal fallback `/playbook agree …` and `/playbook autorun …`: the hook has already applied it — relay its line.
 argument-hint: "[agree <playbook> [<step>|<if> yes|no] | autorun <concept> [off] | free]"
 ---
 
 # Playbook — one agreement, then no questions between steps
 
 `aipb` is this plugin's CLI. A playbook is `{data}/playbooks/<name>/plan.md` (`aipb playbook show <name>` prints it with
-the marks; the file inside is `plan.md`). The working mode below is in force for the conversation this skill was
+the marks; the file inside keeps its old name, `plan.md`). The working mode below is in force for the conversation this skill was
 invoked into; `/playbook free` (the person types it) ends the mode there — from then on ask as you usually do. Nothing
 about the mode is stored: it lives in this conversation only.
 
@@ -36,13 +36,13 @@ agrees once that a concept — with its scripts — may start runs without them,
    200) and `If not` (`fix <N>`, `rollback`, `stop`). Work whose steps cannot be checked is not for a playbook.
 2. `aipb playbook check <name>` until it is clean.
 3. Ask the person to agree: show it (`aipb playbook show <name>`) and run
-   `aipb playbook ask <name>` — the card in the case's thread in the chat (with ai-most installed) is the way. Only when the chat is
+   `aipb playbook ask <name>` — the card in the run's thread in the chat (with ai-most installed) is the way. Only when the chat is
    unavailable, tell the person to type `/playbook agree <name>` in the terminal. Do not agree for the person — there is no such command (the one exception is a run inside a standing agreement, below).
 4. A person's step is the person's to mark: the waiting session runs `aipb playbook ask <name> <step>` — the person answers with a chat button and the
    answer is written into the playbook's own journal (this is how a playbook running on another machine gets its
    person's marks); only when the chat is unavailable, they type `/playbook agree <name> <step>` where the playbook's journal lives. The card's yes is "Done", its no is "Cannot": a "Cannot" of the step's person fails the step and its `If not` runs; an expired ask marks nothing.
-   Who may agree to the playbook: its `Approvers: <login>, <login>` header line (default: `playbook.people`); the press of any one of them agrees, anyone else's agrees nothing. An unanswered card is reminded in the plan's thread once an hour by `aipb playbook watch`.
-   Where the plan's thread opens: its `Channel: <channel>` header line (letters, digits, `-`, `_`, optional `~`; with `playbook.channels` set, only a listed one), else `playbook.channel`, else the bot's direct message. The line is part of the agreed text; `Channel: ${CHANNEL}` works in a concept without an `autorun:` block; with the block write the channel out (a value may stand only in `do`, `ensure`, `require`).
+   Who may agree to the playbook: its `Approvers: <login>, <login>` header line (default: `playbook.people`); the press of any one of them agrees, anyone else's agrees nothing. An unanswered card is reminded in the playbook's thread once an hour by `aipb playbook watch`.
+   Where the playbook's thread opens: its `Channel: <channel>` header line (letters, digits, `-`, `_`, optional `~`; with `playbook.channels` set, only a listed one), else `playbook.channel`, else the bot's direct message. The line is part of the agreed text; `Channel: ${CHANNEL}` works in a concept without an `autorun:` block; with the block write the channel out (a value may stand only in `do`, `ensure`, `require`).
 
 ## Blocks, conditions, loops, recovery (the second format)
 For work that does not fit a table row write the playbook as blocks: a `## Proposal` (**Why.** **What changes.** **What
@@ -77,26 +77,26 @@ step 0200-roll confirm
   ensure   the run ends with 0 failed hosts and `deploy-map --hosts stage` shows the new release on both hosts
   else     run 0400-undo
 ```
-A running or agreed plan whose steps have no `say:` needs an edit and a new agreement; its marks stay with the steps, because `say` is not part of a step's fingerprint. A card is a function of the step's name and its `say:` alone: it says them as written, never cuts or rewrites them, and gives the same bytes for the same plan. The whole text of the step (`require`, `do`, `ensure`, `else`) goes into the plan's thread as written, in a code block, before the card.
+A running or agreed playbook whose steps have no `say:` needs an edit and a new agreement; its marks stay with the steps, because `say` is not part of a step's fingerprint. A card is a function of the step's name and its `say:` alone: it says them as written, never cuts or rewrites them, and gives the same bytes for the same playbook. The whole text of the step (`require`, `do`, `ensure`, `else`) goes into the playbook's thread as written, in a code block, before the card.
 `aipb playbook show <name> --card [<step>]` prints exactly what `ask` would send; `ask` does not send a card that breaks a rule (a bare or repeated step name, a cut command, a typographic hyphen, a long line, the raw `do`) and names the step and the rule.
-A reusable playbook: a **concept** with `${NAME}` and the **values** of one case (`NAME=value`, `#` comments) —
-`aipb playbook new <case> --concept <file> --values <file>` (read in place: the agreement is of the two files; an edit
-of the concept withdraws every case built on it). Hosts and addresses go into the values, never into the concept.
-`${PLAN}` is built in: the name of the case.
+A reusable playbook: a **concept** with `${NAME}` and the **values** of one run (`NAME=value`, `#` comments) —
+`aipb playbook new <name> --concept <file> --values <file>` (read in place: the agreement is of the two files; an edit
+of the concept withdraws every run built on it). Hosts and addresses go into the values, never into the concept.
+`${PLAN}` is built in: the name of the run.
 Shared text (an access check every host move needs) lives in one file, pulled in by a `# include: <path>` line of the
 concept: the text is spliced in at that line before the values are substituted, and its sha256 joins the agreement — an
-edit of the fragment withdraws the agreement of every case that includes it. Depth 1: a fragment may not include. A
-case folder (`values.env` + `README.md`, agreed together): `aipb playbook new --case <dir>`, `aipb playbook render
---case <dir>`. Every other file of the folder (a `scripts/` directory) is agreed too, as `file:<path>`: an edit, an added
+edit of the fragment withdraws the agreement of every run that includes it. Depth 1: a fragment may not include. A
+run folder (`values.env` + `README.md`, agreed together): `aipb playbook new --run <dir>`, `aipb playbook render
+--run <dir>`. Every other file of the folder (a `scripts/` directory) is agreed too, as `file:<path>`: an edit, an added
 or a removed script withdraws the agreement; `result.md`, logs and bytecode are not part of it, symlinks are refused.
-A concept named `plan.md` in its own folder agrees the files beside it too (`work-plans/<plan>/scripts/`, as
-`concept-file:<path>`, `runs/` excluded): an edit, an added or a removed file withdraws the agreement of every case of it.
+A concept named `playbook.md` in its own folder agrees the files beside it too (`work-plans/<plan>/scripts/`, as
+`concept-file:<path>`, `runs/` excluded): an edit, an added or a removed file withdraws the agreement of every run of it.
 A concept with another name owns no folder — `check` warns, and the neighbours are not agreed.
-The agreement is two: the concept (with its includes and the files beside it) and the values (`values.env`, README, the files of the case folder); an edit of the values withdraws only the second.
-To change a value of a case without a merge request: `aipb playbook set-value <name> NAME=value` — it prints the old and new value and the steps that change, the marks of the other steps stay, and the person (the approver that stood) agrees the values: `/playbook agree <name>` or `aipb playbook ask <name>`.
+The agreement is two: the concept (with its includes and the files beside it) and the values (`values.env`, README, the files of the run folder); an edit of the values withdraws only the second.
+To change a value of a run without a merge request: `aipb playbook set-value <name> NAME=value` — it prints the old and new value and the steps that change, the marks of the other steps stay, and the person (the approver that stood) agrees the values: `/playbook agree <name>` or `aipb playbook ask <name>`.
 A step that is started and not done and uses the value is refused — `aipb playbook stop` it first.
 A concept may bound values with a line `Bounds: NAME in (a, b)` (an `Approvers: ${APPROVER}` placeholder must be bounded by `in (…)`): a value outside the set is refused by `check` and `set-value`.
-A step that runs a script starts with `aipb playbook verify <case>` (read-only, exit 0 only while the files match).
+A step that runs a script starts with `aipb playbook verify <name>` (read-only, exit 0 only while the files match).
 `aipb playbook show <name>` prints the expanded playbook before the agreement — show it to the person in full.
 
 A step may name several performers (`Who: a, b` — any of them may do it): the first to `start` holds it, only the holder
@@ -116,7 +116,7 @@ autorun:
   values: HOST in (host-a, host-b); SERVICE matches /[a-z-]+/; REASON any
   limit:  3 per 1d
 ```
-The block is allowed only in a concept named `plan.md` in its own folder.
+The block is allowed only in a concept named `playbook.md` in its own folder.
 Every value the concept uses must be named in `values:`; a value stands only in `do`, `ensure` and `require` (never in who,
 after, within, for, if, else, confirm, a table cell other than Done-when, the title), and its characters are
 `[A-Za-z0-9._:/@,=+-]` (a space only in a value of an explicit `in (…)` list).
@@ -125,9 +125,9 @@ The person gives the standing agreement once — `/playbook autorun <name>` (and
 an include or a file beside it withdraws it.
 You cannot give it: the person's verb is refused from a session started with `--agent`, `--bg` or `-p`, and from a background session.
 
-If you are a named bot session whose **role** (its `--agent`) is in `by:` (any other session — or a person — uses the ordinary `new --case`) and a trigger woke you:
+If you are a named bot session whose **role** (its `--agent`) is in `by:` (any other session — or a person — uses the ordinary `new --run`) and a trigger woke you:
 write the run folder with **only** `values.env` (a `# concept: <path>` line and the values; the reason of the run is a value too — no README, no other file),
-then `aipb playbook new --case <dir> [--json]`.
+then `aipb playbook new --run <dir> [--json]`.
 Exit 0 — the run is agreed by the standing agreement (the person is told in one line) and you start its steps at once, as in "Doing a step".
 Exit 3 — a draft: the reason is printed (out of bounds, limit reached, not listed, no standing agreement); the person agrees it as any run, and you do not start it.
 Exit 1 — refused.
@@ -137,7 +137,7 @@ A person's step or a Confirm go inside such a run still waits for the person.
 - When the tool says "playbook <name>, step N is yours": `aipb playbook start <name> <N>`. A run the plugin made has no name here: its post says "Run <run-id> … ready now", and every mark takes that id — `aipb playbook start <run-id> <N>`, `done <run-id> <N> --proof …`, `fail <run-id> <N> --why …` (the run id is `run-` and twelve hex digits). It refuses outside the
   agreed playbook, before the steps it waits for, outside the step's window (`not-before:` and `not-after:`) or if the step is not
   yours — then do nothing and say so. A run the plugin owns mentions you when the step is ready, again if you do not start it, and
-  the plan stands (a person decides on a card) when nobody does.
+  the playbook stands (a person decides on a card) when nobody does.
 - Inside the step do exactly what it says **without asking the person**. Do not ask "shall I go on?" between steps.
 - Anything the step does not say: **do not do it** — `aipb playbook stop <name> <N> --why "…"` and ask the person with
   AskUserQuestion.
@@ -155,4 +155,4 @@ Keep one status post in its thread, edited in place. You cannot agree, start or 
 A step marked `Confirm`: `aipb playbook start` asks the person for the go first; the person answers its chat button; without the bridge (chat unavailable)
 the person types `/playbook agree <playbook> <n>`.
 
-An edit of `plan.md` after the agreement withdraws it: every start is refused until the person agrees again.
+An edit of the playbook file after the agreement withdraws it: every start is refused until the person agrees again.

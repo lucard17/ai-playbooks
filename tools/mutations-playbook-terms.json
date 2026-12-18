@@ -1,0 +1,380 @@
+[
+ {
+  "file": "tools/terms_guard.py",
+  "old": "r\"плейбук|\\bплан|",
+  "new": "r\"\\bплан|",
+  "why": "the Russian word for playbook is not forbidden"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "|\\bслуча|",
+  "new": "|\\bслучай|",
+  "why": "«в этом случае» is not found"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "|\\bдел[оаеуы]\\b\", re.I)",
+  "new": "\", re.I)",
+  "why": "«дело» is not found"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "\\b(?:plans?|cases?)\\b\", re.I)",
+  "new": "\\b(?:plans?)\\b\", re.I)",
+  "why": "the English word case is not forbidden"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "|\\bplan\\.md\\b|",
+  "new": "|",
+  "why": "the file name plan.md is a violation"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "if not (isinstance(node, ast.Module) and rel in HELP_DOCSTRINGS):",
+  "new": "if True:",
+  "why": "the help docstring of the CLI is not read"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "if not (isinstance(node, ast.Module) and rel in HELP_DOCSTRINGS):",
+  "new": "if not isinstance(node, ast.Module):",
+  "why": "any module docstring is read as help"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "for line, s in _strings(text, '\"`'):",
+  "new": "for line, s in _strings(text, '\"'):",
+  "why": "a Go raw string is not read"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "elif text.startswith(line_comment, i):",
+  "new": "elif False:",
+  "why": "a comment is read as a text"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "elif text.startswith(\"/*\", i):",
+  "new": "elif False:",
+  "why": "a block comment is read as a text"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "elif c == \"'\" and \"'\" not in quotes:",
+  "new": "elif False:",
+  "why": "a Go rune literal opens a string"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "        if fenced:\n            continue",
+  "new": "        if False:\n            continue",
+  "why": "a fenced block of the README is read"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "forbidden(re.sub(r\"`[^`]*`\", \" \", line))",
+  "new": "forbidden(line)",
+  "why": "a code span of the README is read"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "elif isinstance(v, str) and key in JSON_KEYS:",
+  "new": "elif isinstance(v, str):",
+  "why": "every string of plugin.json is read, not the texts of the settings"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "        if name.endswith(\".go\") and not name.endswith(\"_test.go\"):",
+  "new": "        if name.endswith(\".go\"):",
+  "why": "the Go test files are read"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "    for rel in JS_FILES:\n        out += scan_js(",
+  "new": "    for rel in ():\n        out += scan_js(",
+  "why": "the page is not scanned"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "    for rel in PROSE_FILES:\n        out += scan_prose(",
+  "new": "    for rel in ():\n        out += scan_prose(",
+  "why": "the README is not scanned"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "CONCEPT_NAMES = (CONCEPT_NAME, OLD_CONCEPT_NAME)",
+  "new": "CONCEPT_NAMES = (CONCEPT_NAME,)",
+  "why": "the old name plan.md is no longer accepted"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "CONCEPT_NAMES = (CONCEPT_NAME, OLD_CONCEPT_NAME)",
+  "new": "CONCEPT_NAMES = (OLD_CONCEPT_NAME,)",
+  "why": "the new name playbook.md is not accepted"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "if prefix == CONCEPT_FILE and _concept_dir(src) and name_clash(_concept_dir(src)):",
+  "new": "if False:",
+  "why": "check does not refuse a folder with both names"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "return os.path.dirname(concept) if is_concept_name(concept) else None",
+  "new": "return os.path.dirname(concept) if os.path.basename(concept) == CONCEPT_NAME else None",
+  "why": "a concept named plan.md owns no folder"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "if concept and not is_concept_name(concept):",
+  "new": "if concept and os.path.basename(concept) != CONCEPT_NAME:",
+  "why": "check warns about a concept named plan.md"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "if base in plan_source.CONCEPT_NAMES else (",
+  "new": "if base == plan_source.CONCEPT_NAME else (",
+  "why": "a concept named plan.md is addressed by the file name, not its folder"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "if path and not plan_source.is_concept_name(path):",
+  "new": "if path and os.path.basename(path) != plan_source.CONCEPT_NAME:",
+  "why": "an autorun concept named plan.md is refused"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "add(plan_source.concept_in(p) or os.path.join(p, plan_source.CONCEPT_NAME))",
+  "new": "add(os.path.join(p, plan_source.CONCEPT_NAME))",
+  "why": "a concept named plan.md is not found in its folder"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "(aipb playbook share %s)",
+  "new": "(aipb playbook %s)",
+  "why": "the hint does not say to share the concept"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "(aipb playbook new %s --concept <playbook.md> --values <values.env>)",
+  "new": "(aipb playbook new %s --concept <plan.md> --values <values.env>)",
+  "why": "the hint names the old file"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "    return not ((rel == PARSER and text.strip() == OLD_FLAG) or \"old spelling\" in text)",
+  "new": "    return False",
+  "why": "the old spelling --case is never a violation"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "    return not ((rel == PARSER and text.strip() == OLD_FLAG) or \"old spelling\" in text)",
+  "new": "    return not (text.strip() == OLD_FLAG or \"old spelling\" in text)",
+  "why": "--case as a one-word string is a violation only in the parser"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "    return not ((rel == PARSER and text.strip() == OLD_FLAG) or \"old spelling\" in text)",
+  "new": "    return not ((rel == PARSER and text.strip() == OLD_FLAG) or OLD_FLAG in text)",
+  "why": "--case in any sentence is allowed"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "    if not re.search(r\"\\s\", text):  # one word, no space around it",
+  "new": "    if not re.search(r\"\\s\", text.strip()):  # one word, no space around it",
+  "why": "a fragment of a sentence with a space around it is skipped"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "        if merged and re.fullmatch(r\"\\s*\\+\\s*\", text[merged[-1][3]:a]):",
+  "new": "        if False and merged and re.fullmatch(r\"\\s*\\+\\s*\", text[merged[-1][3]:a]):",
+  "why": "a sentence cut over lines is not read whole"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "            if id(node) not in joined and flat(node) and len(parts) > 1:",
+  "new": "            if id(node) not in joined and flat(node) and len(parts) > 9:",
+  "why": "a Python sentence of pieces is not read whole"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "        if line.lstrip().startswith(\"#\"):\n            continue\n        _hit(out, rel, no, line)",
+  "new": "        _hit(out, rel, no, line)",
+  "why": "a comment of a shell script is read as a text"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "    for rel in SHELL_FILES:\n        out += scan_shell(os.path.join(root, rel), rel)\n",
+  "new": "",
+  "why": "the shell scripts are not scanned"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "    for rel in PY_SCRIPTS:\n        out += scan_python(os.path.join(root, rel), rel)\n",
+  "new": "",
+  "why": "the Python scripts of bin are not scanned"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "JSON_FILES = (\"mattermost-plugin/plugin.json\", \".claude-plugin/plugin.json\", \"hooks/hooks.json\")",
+  "new": "JSON_FILES = (\"mattermost-plugin/plugin.json\", \".claude-plugin/plugin.json\")",
+  "why": "the hooks are not scanned"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "PROSE_FILES = (\"README.md\", \"skills/playbook/SKILL.md\", \"docs/glossary.md\", \"mattermost-plugin/manual-check.md\", \"CLAUDE.md\")",
+  "new": "PROSE_FILES = (\"README.md\", \"skills/playbook/SKILL.md\", \"docs/glossary.md\", \"CLAUDE.md\")",
+  "why": "the manual check is not scanned"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "        if old_flag(rel, line):\n            out.append((rel, no, OLD_FLAG, line.strip()[:100]))\n        if line.lstrip()",
+  "new": "        if line.lstrip()",
+  "why": "--case in prose is not looked for"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return any(_TITLE_LINE.match(l) for l in (text or \"\").splitlines()) or plan_blocks.has_block(text or \"\")",
+  "new": "    return any(_TITLE_LINE.match(l) for l in (text or \"\").splitlines())",
+  "why": "a plan block with no title is no playbook"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return any(_TITLE_LINE.match(l) for l in (text or \"\").splitlines()) or plan_blocks.has_block(text or \"\")",
+  "new": "    return plan_blocks.has_block(text or \"\")",
+  "why": "a title with no plan block is no playbook"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return any(_TITLE_LINE.match(l) for l in (text or \"\").splitlines()) or plan_blocks.has_block(text or \"\")",
+  "new": "    return True",
+  "why": "any document is a playbook"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    if counts(CONCEPT_NAME) and counts(OLD_CONCEPT_NAME):\n        return \"\", True",
+  "new": "    if counts(CONCEPT_NAME) or counts(OLD_CONCEPT_NAME):\n        return \"\", True",
+  "why": "a folder with one concept is a clash"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    if counts(CONCEPT_NAME) and counts(OLD_CONCEPT_NAME):\n        return \"\", True",
+  "new": "    if False:\n        return \"\", True",
+  "why": "a folder with two playbooks is no clash"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    if counts(CONCEPT_NAME) and counts(OLD_CONCEPT_NAME):\n        return \"\", True",
+  "new": "    if CONCEPT_NAME in entries and OLD_CONCEPT_NAME in entries:\n        return \"\", True",
+  "why": "two files of both names are a clash even when one is an ordinary document"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        return n in entries and (entries[n] is None or is_playbook_text(entries[n]))",
+  "new": "        return n in entries and is_playbook_text(entries[n] or \"\")",
+  "why": "a symlink does not count as a playbook"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        return n in entries and (entries[n] is None or is_playbook_text(entries[n]))",
+  "new": "        return n in entries",
+  "why": "an ordinary playbook.md counts as a concept"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return (OLD_CONCEPT_NAME if OLD_CONCEPT_NAME in entries else \"\"), False",
+  "new": "    return (OLD_CONCEPT_NAME if counts(OLD_CONCEPT_NAME) else \"\"), False",
+  "why": "a plan.md that is no playbook is no concept"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        if n not in present or not (os.path.islink(p) or os.path.isfile(p)):",
+  "new": "        if n not in present or not os.path.lexists(p):",
+  "why": "a directory called playbook.md is an entry"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    if pick_concept(folder_entries(folder))[1]:",
+  "new": "    if False:",
+  "why": "name_clash says nothing"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    return folder_files(_concept_dir(src), (os.path.basename(src[\"concept\"]), \"result.md\"), CONCEPT_SKIP_DIRS,",
+  "new": "    return folder_files(_concept_dir(src), CONCEPT_NAMES + (\"result.md\",), CONCEPT_SKIP_DIRS,",
+  "why": "an ordinary playbook.md beside a plan.md concept is left out of the agreement"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    return registered_name(path) or concept_name(path)",
+  "new": "    return concept_name(path)",
+  "why": "a registered name is derived again from the path"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    if rec and rec.get(\"name\"):",
+  "new": "    if False:",
+  "why": "the record of a standing agreement does not keep its name"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "        if data and not data.get(\"case\") and data.get(\"concept\") and os.path.realpath(data[\"concept\"]) == want:",
+  "new": "        if data and data.get(\"concept\") and os.path.realpath(data[\"concept\"]) != want:",
+  "why": "a registration of another concept gives its name"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "                    if clashes is not None:",
+  "new": "                    if False:",
+  "why": "concepts hides a folder with both names"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "        if not clashes:\n            print(\"aipb playbook: no concept",
+  "new": "        if True:\n            print(\"aipb playbook: no concept",
+  "why": "concepts says no concept found beside a clash"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if len(got) > 1:",
+  "new": "    if False:",
+  "why": "--run and --case together are accepted"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            if i + 1 >= len(rest) or rest[i + 1].startswith(\"--\"):",
+  "new": "            if i + 1 >= len(rest):",
+  "why": "a flag is taken as the run folder"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            if i + 1 >= len(rest) or rest[i + 1].startswith(\"--\"):",
+  "new": "            if rest[i + 1].startswith(\"--\"):",
+  "why": "--run with no folder is a traceback"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    except _Usage as e:\n        return _fail(str(e), 2)",
+  "new": "    except _Usage as e:\n        return _fail(str(e), 1)",
+  "why": "a usage error exits 1"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if _clash(concept):\n            return _fail(\"not created — \" + _clash(concept))",
+  "new": "",
+  "why": "new makes a registration of a folder with both names"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        if csrc.get(\"concept\") and _clash(csrc[\"concept\"]):",
+  "new": "        if False:",
+  "why": "new makes a run of a folder with both names"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    name = plan_autorun.name_of(concept)",
+  "new": "    name = plan_autorun.concept_name(concept)",
+  "why": "a shared concept registered under another name is not found"
+ }
+]

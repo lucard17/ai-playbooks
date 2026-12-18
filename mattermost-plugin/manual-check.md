@@ -11,10 +11,10 @@ Do it on a server where agents are not trusted with admin rights, or accept the 
    `GET /plugins/ai-playbooks/api/v1/health` says `"bot":"ok"`, or `"bot":"missing"` with `bot_error`.
    If the server's database is not PostgreSQL, it refuses to start and the log says so.
 3. Check that `ai-playbooks` is a line of the `api-plugins` file in ai-most's configuration folder.
-4. In a repository, with a playbook made by `aipb playbook new <name> --case <dir>` (or a plain one), run `aipb playbook share <name>` as a session whose ai-most role has a bot.
+4. In a repository, with a playbook made by `aipb playbook new <name> --run <dir>` (or a plain one), run `aipb playbook share <name>` as a session whose ai-most role has a bot.
    Expect: "shared as version 1 (new)" and the page address `/plug/ai-playbooks/<name>`.
 5. Open `<server>/plug/ai-playbooks/<name>` while logged in.
-   Expect: the name, then the README already open and shown once, the steps, the plan text, the other files (open each one), the version list.
+   Expect: the name, then the README already open and shown once, the steps, the playbook text, the other files (open each one), the version list.
    Then open another playbook that has one version after looking at a later version of the first: it shows its own version, not "not found".
 6. Share again with no change: expect "no change since the last share" and still one version.
    Edit a script and share again: expect version 2, and under Changes the line difference of that script.
@@ -37,7 +37,7 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 1. Set the plugin setting "ai-most edge account" to the edge's login.
    Expect: with it empty, every agreement is refused with "does not know ai-most's edge account".
 2. `aipb playbook share <name>`, then `aipb playbook ask <name>` as the role that shared it.
-   Expect: a card of the edge in the plan's thread, its command block is one line, `agree playbook <name> version <n> digest <sha256>`, and the page's Agreement section shows the same line.
+   Expect: a card of the edge in the playbook's thread, its command block is one line, `agree playbook <name> version <n> digest <sha256>`, and the page's Agreement section shows the same line.
 3. Press ✅ on the card as a person on the playbook's `Approvers:` line, once on a laptop and once in the phone app (two playbooks).
    Expect: "agreed by <login> … on the server" from `ask`, and the page says "Agreed to version <n> by <login>"; the page has no button that decides.
 4. Press ✅ as a person who is not on the list: expect "is not among the approvers" and the page still says "Not agreed".
@@ -46,7 +46,7 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 7. Send the same record id again through `aimost api POST …/versions/<n>/agreement`: expect a refusal "gave an agreement already".
 8. Write down what you saw that differs from the layout of the records in `server/agree.go` (the layout was read from ai-most's code, not from a running edge).
 9. Set the plugin setting "People whose press may agree" (`Confirmers`) to the logins of the people who may agree on this server, and share a playbook whose `Approvers:` line names one more person.
-   Expect: a press by the person who is only on the plan's line is refused with "is not among the confirmers"; a press by a person on both lists agrees.
+   Expect: a press by the person who is only on the playbook's line is refused with "is not among the confirmers"; a press by a person on both lists agrees.
    Put a login that does not exist into the setting: expect every agreement refused with that login named, until it is corrected.
    Clear the setting: expect the `Approvers:` line alone to decide again.
 10. The page and `GET .../agreement` name the confirmers when the setting is set.
@@ -76,10 +76,10 @@ What follows needs a real server, a real ai-most edge and a plugin bot that the 
 The layout of the card request (a post with `<prefix>_card_request` in the bot's direct message with the edge account, then `/agent card <id>`, and the answer `card <post id>`) and of a press record was read from ai-most's code (`src/aimost/cardreq.py`, `edgecards.py`), not from a running edge: write down what differs.
 1. Set the plugin settings `EdgeAccount`, `RunChannel` (`<team>/<channel>`; the plugin's bot `ai-playbooks` is made at activation and must be a member of that channel), and `Confirmers`.
    Also `PropsPrefix`: it must equal the server's `AIMOST_PROPS_PREFIX` (default `aimost`); with another prefix on the edge (e.g. `chat`) the plugin reads "carries no press record" from every press.
-   Share a concept with an `autorun:` block (`by:` one role, a `values:` bound, `limit:`) and a plan that says `Lock: prod`.
-2. `aipb playbook autorun-ask <name>` as the role that shared it: expect a card of the edge in the plan's thread whose command block is `standing playbook <name> on digest <sha>`; press ✅ as an approver.
+   Share a concept with an `autorun:` block (`by:` one role, a `values:` bound, `limit:`) and a playbook that says `Lock: prod`.
+2. `aipb playbook autorun-ask <name>` as the role that shared it: expect a card of the edge in the playbook's thread whose command block is `standing playbook <name> on digest <sha>`; press ✅ as an approver.
    Expect: "given by <login> — on the server", and `GET …/playbooks/<name>/standing` says `active`.
-3. As the role (bot) listed in `by:`: `aipb playbook new --case <dir>` with values inside the bounds.
+3. As the role (bot) listed in `by:`: `aipb playbook new --run <dir>` with values inside the bounds.
    Expect: exit 0 and "waiting for go; the first actor is told at go"; a thread in the run channel, and in it a card of the edge drawn for the plugin's bot (its first line `… 🗂 for @ai-playbooks`, then `🛡 **Confirm: start run <id> of <name>, version <n>**`), addressed to the approvers.
    A value outside the bounds, a bot of another role, and a person who is not an approver: each refused with its reason, no run, no card.
 4. A bot's press (a second account that is a bot, through the API), a press of a person who is not an approver, and a press of an approver who is not on `Confirmers`: expect the run still `requested`, "That press was not taken: …" under the card, and a fresh card.
@@ -87,11 +87,12 @@ The layout of the card request (a post with `<prefix>_card_request` in the bot's
 5. Edit the card's post as an admin (or any account) and press: expect the press refused (the edge refuses an edited card; the plugin refuses a record whose hash is not the text it was pressed on).
 6. Two approvers press ✅ within a second: expect one run started (the first press is the go; the second a no-op), one "started on the go of @…" post that mentions the first actor, and the page of the run reading `running`.
 7. Press ❌ first: expect `declined`, one post in the thread that says who declined and mentions the requester; a ✅ after it starts nothing.
-8. Ask for a second run of a plan with `Lock: prod` while the first runs: expect `queued` (the page says "position 1 of 1 for prod") whether its plan says `Go: none` or its card was pressed; finish the first run (every step done): expect the second to start by itself and mention its first actor.
+8. Ask for a second run of a playbook with `Lock: prod` while the first runs: expect `queued` (the page says "position 1 of 1 for prod") whether its playbook says `Go: none` or its card was pressed; finish the first run (every step done): expect the second to start by itself and mention its first actor.
 9. Share a new version of the concept (any edit) while a run waits for its go and press ✅ on the old card: expect "is stale", the old card closed, no run started; a fresh card only after the standing agreement is given again.
 10. Open the page of a playbook: expect one new button, Start (and a values box when the concept has an `autorun:` block); press it as an approver: expect "waiting for go" and a link to the run; as a person who is not an approver: the plugin's refusal shown.
     The page has no button that decides.
-11. The plugin keeps no count of its own posts: nothing it says is held back (D41 of `docs/decisions.md`). Whether the pause of ai-most (six posts of agents in a row) is ever reached by it is checked in Slice 3, item 8.
+11. The plugin keeps no count of its own posts: nothing it says is held back (D41 of `docs/decisions.md`).
+    Whether the pause of ai-most (six posts of agents in a row) is ever reached by it is checked in Slice 3, item 8.
 
 ## Slice 3 — the clocks (only a live server shows these)
 
@@ -99,31 +100,34 @@ The Go tests move a clock of their own and tick by hand against a fake chat serv
 What follows needs a real server, a real ai-most and a real timer.
 Set the settings `RemindEvery` to `2m`, `GoWithin` to `20m`, `ReadyWait` to `1m` and `TickSeconds` to `10` for the check, and put the plugin's settings back after it.
 
-The cards' life: set `GoWithin` to `10m`, ask for a run and expect the go card to say it ends in about ten minutes and the run to lapse then; add `Go within: 1h` to the plan and expect an hour; set `CardTTLHours` to `1`, merge a change to a playbook in git and expect its agreement card to end in an hour, `169` or `0` two hours; put the settings back.
-1. Ask for a run of a plan with `Go: approvers` and press nothing.
+The cards' life: set `GoWithin` to `10m`, ask for a run and expect the go card to say it ends in about ten minutes and the run to lapse then; add `Go within: 1h` to the playbook and expect an hour; set `CardTTLHours` to `1`, merge a change to a playbook in git and expect its agreement card to end in an hour, `169` or `0` two hours; put the settings back.
+1. Ask for a run of a playbook with `Go: approvers` and press nothing.
    Expect: a reminder to the approvers in the thread after two minutes, another after four more, a third after eight more (at 2, 6 and 14 minutes), no fourth; after twenty minutes the run is `lapsed`, the card is closed and a post in the thread mentions the requester.
    Press ✅ on a second run's card after one reminder: expect no further reminder and no lapse.
 2. Disable the plugin for five minutes while a go card waits, enable it: expect one reminder in the first ticks, not one for each missed period.
 3. Open the plugin's page at the front: expect no banner.
    Stop the tick (set `TickSeconds` to a day and restart the plugin, or disable it for four minutes with the page open on another account) and reload: expect "The plugin's clocks stalled" above the runs.
-4. A plan whose step says `not-before:` a few minutes ahead (a dated time, `2026-…`): press the go; expect the step's actor mentioned once at that time and not before, and `aipb playbook start` of the same step by a local session refused before it.
-   Then a plan whose `not-after:` has passed when its go is pressed: expect the run `stood` ("the window of step … passed"), a card of the edge with the question, and ✅ run now: the actor is mentioned and the step starts.
+4. A playbook whose step says `not-before:` a few minutes ahead (a dated time, `2026-…`): press the go; expect the step's actor mentioned once at that time and not before, and `aipb playbook start` of the same step by a local session refused before it.
+   Then a playbook whose `not-after:` has passed when its go is pressed: expect the run `stood` ("the window of step … passed"), a card of the edge with the question, and ✅ run now: the actor is mentioned and the step starts.
 5. Let a ready step wait: expect the actor mentioned again after a minute, two minutes, four, and after eight more the run `stood` with a card; any `start` by the actor returns it to `running` and the card is closed.
    Give a started step `within:  1m` and let it run on: expect the curator told once, the holder mentioned three times, then `stood`.
-6. Set `QuietFrom`, `QuietTo` and `QuietZone` around the present time: a reminder to the approvers falls inside the quiet hours and waits for their end, the actor of a ready step is still mentioned, and a request that comes inside them has its go card ordered at their end (`Night: go` in the plan: at once).
+6. Set `QuietFrom`, `QuietTo` and `QuietZone` around the present time: a reminder to the approvers falls inside the quiet hours and waits for their end, the actor of a ready step is still mentioned, and a request that comes inside them has its go card ordered at their end (`Night: go` in the playbook: at once).
 7. Let many posts of agents end a run's thread (a few reminders and mentions with no reply of a person) and wait for the next one: expect it as a new post in the thread that mentions the actor (or, for a person, her account), and no direct message to anyone.
-8. **Does ai-most pause a thread of reminders?** Read from its code, not tried: its count of "six posts of agents in a row" is of the owner's own role bots, so the plugin's bot should not extend it, and the edge's loop arbiter needs bot-to-bot addressing that a reminder to a silent actor does not make. Try it: set `ReadyWait` to `1m`, ask for a run whose first actor never answers, and let it run until the run stands (seven mentions, about an hour) with no person posting; expect every reminder to be posted and the thread not paused. Write what you see into D41 of `docs/decisions.md`.
+8. **Does ai-most pause a thread of reminders?** Read from its code, not tried: its count of "six posts of agents in a row" is of the owner's own role bots, so the plugin's bot should not extend it, and the edge's loop arbiter needs bot-to-bot addressing that a reminder to a silent actor does not make.
+   Try it: set `ReadyWait` to `1m`, ask for a run whose first actor never answers, and let it run until the run stands (seven mentions, about an hour) with no person posting; expect every reminder to be posted and the thread not paused.
+   Write what you see into D41 of `docs/decisions.md`.
 9. Run the example `docs/examples/backend-rollout` with the roles it names (`rollout-bot`, `rollout-curator`) and the approvers of your server on a day at a time a few minutes ahead; write down what differs from `clock_example_test.go`.
 
 ## Slice 5 — playbooks from git (only a live server and a live repository show these)
 
 The Go tests read two fake platforms and the recorded answers of the real ones (`testdata/github`, `testdata/gitlab`); what follows needs a real repository, its webhook and a real ai-most.
-Make a repository with `ops/rollout/backend/plan.md` (a plan with `Approvers:` naming you), set `SourceKind`, `SourceRepo`, `SourceToken` (a read token of that repository only), `SourceHookSecret`, `SourceRoot` to `ops`, and `RunChannel`; add the webhook (a push event, content type JSON, the same secret) for `<server>/plugins/ai-playbooks/api/v1/hooks/git`.
+Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Approvers:` naming you), set `SourceKind`, `SourceRepo`, `SourceToken` (a read token of that repository only), `SourceHookSecret`, `SourceRoot` to `ops`, and `RunChannel`; add the webhook (a push event, content type JSON, the same secret) for `<server>/plugins/ai-playbooks/api/v1/hooks/git`.
 1. Press "Redeliver" of the webhook's ping or first push in the platform: expect `ping` answered 200, and the first push 202 and, within seconds, the playbook `backend` at version 1 on the page, in the group `rollout`, and the plugin's bot's card for version 1 in the channel of the runs, addressed to you.
    Press ✅: the page says agreed.
    Redeliver the same push: expect no new version and no new card.
-2. Merge a change to `plan.md`: version 2, the agreement of version 1 ended, a new card, the old card closed.
-   A run that was under way stays on version 1.
+2. Merge a change to `playbook.md`: version 2, the agreement of version 1 ended, a new card, the old card closed.
+   A run that was under way stays on version 1. Rename the file to `plan.md` (the old name) and push: expect the same playbook, no new agreement of its own (the bytes are the same).
+   Add `plan.md` next to `playbook.md` in that folder and push: expect the page's source section to say "holds both playbook.md and plan.md — keep one", once, and no new version; remove the extra file.
 3. Put a wrong secret into the platform's webhook settings and push: expect the platform to show 401 for the delivery and nothing on the page.
    Put it back.
 4. Force-push the branch back one commit: expect the page to say "history rewound" and no version to change; as a system administrator call `POST /plugins/ai-playbooks/api/v1/sources/import` (with your session) and expect the status to return to ok.
@@ -134,7 +138,9 @@ Make a repository with `ops/rollout/backend/plan.md` (a plan with `Approvers:` n
 
 ## Slice 6 — what the hardening changed (only a live server and a live ai-most show these)
 
-1. (D33) Share a concept with `when:` lines and run two cases with different values: expect each run to show only the steps whose condition held and a skipped step gone whole; share a plan text that still carries a `when:` line (not expanded from a concept and values): expect the plugin to refuse it.
-2. (D34, D39) Make a bot of a role and a person with the same name as another role's step: in the ready post, the ping and a clock post expect the actor as `@<bot login>`, a name that is neither as plain text with "(no bot)", and no stray mention. With both `<owner>-deployer` and `deployer` bots, expect `@deployer` here and in `aipb playbook show`.
-3. (D36, D39) The rehearsal of the incident: a role asks for a run (`aipb playbook run <playbook>` or `new --case`), a person presses go; the actor of step 2, another session, reads the "ready now" post, which carries `aipb playbook start <run-id> <step>`, and runs exactly that: expect the mark taken, no "not agreed". Then run `done <run-id> <step> --proof …` as the role whose bot is `<owner>-<role>` while the step names the role: expect it taken; as another role: expect "belongs to X; you are R (bot L): not the actor".
+1. (D33) Share a concept with `when:` lines and ask for two runs with different values: expect each run to show only the steps whose condition held and a skipped step gone whole; share a playbook text that still carries a `when:` line (not expanded from a concept and values): expect the plugin to refuse it.
+2. (D34, D39) Make a bot of a role and a person with the same name as another role's step: in the ready post, the ping and a clock post expect the actor as `@<bot login>`, a name that is neither as plain text with "(no bot)", and no stray mention.
+   With both `<owner>-deployer` and `deployer` bots, expect `@deployer` here and in `aipb playbook show`.
+3. (D36, D39) The rehearsal of the incident: a role asks for a run (`aipb playbook run <playbook>` or `new --run`), a person presses go; the actor of step 2, another session, reads the "ready now" post, which carries `aipb playbook start <run-id> <step>`, and runs exactly that: expect the mark taken, no "not agreed".
+   Then run `done <run-id> <step> --proof …` as the role whose bot is `<owner>-<role>` while the step names the role: expect it taken; as another role: expect "belongs to X; you are R (bot L): not the actor".
 4. (D36) Let the run stand (a window passed) and mark a step by the id: expect the run back to running.

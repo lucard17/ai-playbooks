@@ -71,7 +71,7 @@ def _resolve_ref(ref: str, root: str) -> str:
     if not root:
         from . import config
         raise RootUnset("the registration names %s relative to the playbook root, and the setting playbook.root is not set — "
-                        "set it, in the user's config file only (%s), to the absolute folder of the plans and cases (`~` and "
+                        "set it, in the user's config file only (%s), to the absolute folder of the playbooks and runs (`~` and "
                         "`{data}` expand; `{project}` and a relative path are not accepted)" % (ref, os.path.join(config.config_home(), "config.json")))
     return os.path.normpath(os.path.join(root, ref))
 
@@ -259,10 +259,11 @@ INCLUDE = "include:"  # a digest key of an included file: "include:<path from th
 
 
 FILE = "file:"  # a digest key of a file of the case folder: "file:<POSIX path in the folder>"
-CONCEPT_FILE = "concept-file:"  # ... of the folder of a concept named plan.md: "concept-file:<POSIX path in that folder>"
+CONCEPT_FILE = "concept-file:"  # ... of the folder of a concept named playbook.md (or plan.md): "concept-file:<POSIX path in that folder>"
 BYTE_KEYS = (FILE, CONCEPT_FILE)  # hashed as bytes, with the executable bit; the folder's own path stays out of the digest
-CONCEPT_NAME = "plan.md"  # only a concept with this name owns its folder
-CONCEPT_BASE_FILES = (CONCEPT_NAME, "result.md")  # the concept itself (its own key) and what is written after the work
+CONCEPT_NAME = "playbook.md"  # only a concept with this name (or the old one) owns its folder
+OLD_CONCEPT_NAME = "plan.md"  # the name before 0.2: still accepted, the same rule
+CONCEPT_NAMES = (CONCEPT_NAME, OLD_CONCEPT_NAME)
 CONCEPT_SKIP_DIRS = ("runs",)  # the cases: each is agreed by its own digest
 IGNORED_DIRS = ("__pycache__", ".git")
 IGNORED_SUFFIXES = (".pyc", ".pyo", ".log", ".swp", "~")
@@ -348,20 +349,86 @@ def _taken(src: dict) -> set:
             if v and (k in KEYS or k.startswith((INCLUDE, FILE)))}
 
 
+def is_concept_name(path: str) -> bool:
+    """True for a concept file that owns its folder: `playbook.md`, or `plan.md` as the old name."""
+    return os.path.basename(path or "") in CONCEPT_NAMES
+
+
+_TITLE_LINE = re.compile(r"^#\s+Plan:\s*(.+?)\s*$", re.ASCII)
+
+
+def is_playbook_text(text: str) -> bool:
+    """Is this text a playbook concept: it has a `# Plan: <title>` line or a plan block. An ordinary document named `playbook.md`
+    has neither and is not one (the plugin's `isPlaybookText` says the same; tests/vectors/concept-names.json)."""
+    from . import plan_blocks
+    return any(_TITLE_LINE.match(l) for l in (text or "").splitlines()) or plan_blocks.has_block(text or "")
+
+
+def pick_concept(entries: Dict[str, Optional[str]]) -> Tuple[str, bool]:
+    """(the concept file name, a clash) of a folder. `entries` maps a concept name that the folder holds (exactly as written) to its text,
+    None for a symlink or a file that cannot be read — such an entry counts as a playbook. Both names being playbooks is a clash
+    (no concept); else a `playbook.md` that is a playbook wins; else `plan.md` (the old name takes any file, as before); else none."""
+    def counts(n: str) -> bool:
+        return n in entries and (entries[n] is None or is_playbook_text(entries[n]))
+    if counts(CONCEPT_NAME) and counts(OLD_CONCEPT_NAME):
+        return "", True
+    if counts(CONCEPT_NAME):
+        return CONCEPT_NAME, False
+    return (OLD_CONCEPT_NAME if OLD_CONCEPT_NAME in entries else ""), False
+
+
+def folder_entries(folder: str) -> Dict[str, Optional[str]]:
+    """The concept names a folder holds, compared exactly as written (a case-insensitive file system does not make `Playbook.md` one):
+    name -> its text, None for a symlink or a file that cannot be read. A directory of that name is no entry."""
+    try:
+        present = set(os.listdir(folder))
+    except OSError:
+        return {}
+    out: Dict[str, Optional[str]] = {}
+    for n in CONCEPT_NAMES:
+        p = os.path.join(folder, n)
+        if n not in present or not (os.path.islink(p) or os.path.isfile(p)):
+            continue
+        text = None
+        if not os.path.islink(p):
+            try:
+                with open(p, encoding="utf-8", newline="") as f:
+                    text = f.read()
+            except (OSError, UnicodeDecodeError):
+                text = None
+        out[n] = text
+    return out
+
+
+def concept_in(folder: str) -> str:
+    """The concept file of a folder (see `pick_concept`), "" when it has none or when both names are a clash."""
+    name, _ = pick_concept(folder_entries(folder))
+    return os.path.join(folder, name) if name else ""
+
+
+def name_clash(folder: str) -> str:
+    """A refusal when both `playbook.md` and `plan.md` of the folder are playbooks (which one is it?); "" otherwise — an ordinary
+    document that happens to be called `playbook.md` is no clash."""
+    if pick_concept(folder_entries(folder))[1]:
+        return ("%s holds both %s and %s — keep one: %s is the name, %s the old one"
+                % (folder, CONCEPT_NAME, OLD_CONCEPT_NAME, CONCEPT_NAME, OLD_CONCEPT_NAME))
+    return ""
+
+
 def _concept_dir(src: dict) -> Optional[str]:
     concept = (src or {}).get("concept") or ""
-    return os.path.dirname(concept) if os.path.basename(concept) == CONCEPT_NAME else None
+    return os.path.dirname(concept) if is_concept_name(concept) else None
 
 
 def _concept_entries(src: dict, errors: Optional[list] = None) -> List[str]:
-    return folder_files(_concept_dir(src), CONCEPT_BASE_FILES, CONCEPT_SKIP_DIRS,
+    return folder_files(_concept_dir(src), (os.path.basename(src["concept"]), "result.md"), CONCEPT_SKIP_DIRS,
                         concept=src["concept"],
                         exclude=_taken(src), errors=errors)
 
 
 def with_concept_folder(src: dict) -> dict:
-    """`src` plus a key per file beside a concept named plan.md: "concept-file:<path>" = the absolute path. Only a
-    concept in its own folder (<dir>/plan.md) owns <dir>; `runs/` (the cases), the top-level `.work/` and a file that is already in the agreement are
+    """`src` plus a key per file beside a concept named playbook.md (or plan.md): "concept-file:<path>" = the absolute path.
+    Only a concept in its own folder (<dir>/playbook.md) owns <dir>; `runs/` (the runs), the top-level `.work/` and a file that is already in the agreement are
     left out. A case-like folder elsewhere is an ordinary folder."""
     here = _concept_dir(src)
     if here:
@@ -371,19 +438,21 @@ def with_concept_folder(src: dict) -> dict:
 
 
 def warnings(src: Optional[dict]) -> List[str]:
-    """What `check` says without refusing: a concept that is not `plan.md` owns no folder."""
+    """What `check` says without refusing: a concept that is not `playbook.md` owns no folder."""
     concept = (src or {}).get("concept") or ""
-    if concept and os.path.basename(concept) != CONCEPT_NAME:
+    if concept and not is_concept_name(concept):
         return ["WARNING: the concept has no folder of its own — the files next to it are not part of the agreement "
-                "(name it plan.md in its own folder to agree them)"]
+                "(name it playbook.md in its own folder to agree them)"]
     return []
 
 
 def folder_problems(src: dict, prefix: str = FILE) -> List[str]:
     """What keeps a folder from being agreed: a symlink, an unreadable file, more than 200 files or 5 MB — of the case
     folder (`file:`) or of the concept's folder (`concept-file:`)."""
-    what = "the case folder" if prefix == FILE else "the concept folder"
+    what = "the run folder" if prefix == FILE else "the concept folder"
     out, total, n = [], 0, 0
+    if prefix == CONCEPT_FILE and _concept_dir(src) and name_clash(_concept_dir(src)):
+        out.append(name_clash(_concept_dir(src)))
     for k in keys(src):
         if not k.startswith(prefix):
             continue
@@ -485,7 +554,7 @@ def assemble(concept: str, values: str, includes: Dict[str, str], name: str) -> 
     (tests/vectors/assemble.json) keep the two implementations equal."""
     text, problems = assemble_splice(concept, includes)
     vals, verr = parse_values(values)
-    verr += ["values: %s is built in (the name of the case) — do not set it" % k for k in BUILTIN if k in vals]
+    verr += ["values: %s is built in (the name of the run) — do not set it" % k for k in BUILTIN if k in vals]
     text, eproblems = expand(text, dict(vals, PLAN=name), builtin={"PLAN"})
     return text, verr + problems + eproblems
 
@@ -497,7 +566,7 @@ def case_source(case_dir: str, autorun: bool = False) -> Tuple[Optional[dict], s
     d = os.path.abspath(case_dir)
     values = os.path.join(d, "values.env")
     if not os.path.isdir(d):
-        return None, "no case folder %s" % case_dir
+        return None, "no run folder %s" % case_dir
     concept = concept_of(values) if os.path.isfile(values) else None
     src = {"case": d, "concept": concept or "", "values": values, "readme": os.path.join(d, "README.md")}
     if autorun and not os.path.isfile(src["readme"]):
@@ -752,7 +821,7 @@ def build(src: dict, name: str = "", preloaded: Optional[Dict[str, str]] = None)
     read (the autorun path: the bytes that were checked are the bytes that are expanded)."""
     texts = {}
     if src.get("case") and not src.get("concept"):
-        return None, ["case %s: no concept — values.env needs a '# concept: <path>' line (or values.env is missing)"
+        return None, ["run %s: no concept — values.env needs a '# concept: <path>' line (or values.env is missing)"
                       % src["case"]], []
     for k in keys(src):
         if k.startswith(BYTE_KEYS):  # bytes, not text: `check` reads the problems from folder_problems
@@ -769,7 +838,7 @@ def build(src: dict, name: str = "", preloaded: Optional[Dict[str, str]] = None)
             return None, ["%s %s is missing" % (k, src[k])], []
     texts["concept"], iproblems = splice(texts["concept"], src["concept"], reader(src, preloaded))
     values, verr = parse_values(texts["values"])
-    verr += ["values: %s is built in (the name of the case) — do not set it" % k for k in BUILTIN if k in values]
+    verr += ["values: %s is built in (the name of the run) — do not set it" % k for k in BUILTIN if k in values]
     builtin = {"PLAN": name} if name else {}
     text, problems = expand(texts["concept"], dict(values, **builtin), builtin=set(builtin))
     return text, [], verr + iproblems + folder_problems(src) + folder_problems(src, CONCEPT_FILE) + problems
@@ -802,7 +871,7 @@ def changed_keys(src: dict, agreed: dict) -> List[Tuple[str, str]]:
             out.append((k, "moved"))
         elif was[k].get("sha") != now[k]:
             out.append((k, "changed" if now[k] else "is missing"))
-    out += [(k, "is no longer part of the plan") for k in was if k not in now]
+    out += [(k, "is no longer part of the playbook") for k in was if k not in now]
     return out
 
 
@@ -818,5 +887,5 @@ def changed(src: dict, agreed: dict) -> List[str]:
             out.append("%s moved: %s → %s" % (k, was[k].get("path"), src[k]))
         elif was[k].get("sha") != now[k]:
             out.append("%s %s changed" % (k, src[k]) if now[k] else "%s %s is missing" % (k, src[k]))
-    out += ["%s %s is no longer part of the plan" % (k, was[k].get("path")) for k in was if k not in now]
+    out += ["%s %s is no longer part of the playbook" % (k, was[k].get("path")) for k in was if k not in now]
     return out

@@ -329,7 +329,7 @@ func whenLeftover(plan *Plan) string {
 			if l, ok := s["line"].(int); ok {
 				line = fmt.Sprintf("line %d: ", l)
 			}
-			return fmt.Sprintf("%sstep %s: when: %v — a when: condition is evaluated only from the values of a case; it is refused in a plan that still carries it", line, StepNum(s), w)
+			return fmt.Sprintf("%sstep %s: when: %v — a when: condition is evaluated only from the values of a run; it is refused in a playbook that still carries it", line, StepNum(s), w)
 		}
 	}
 	return ""

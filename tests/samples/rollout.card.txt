@@ -49,7 +49,7 @@
  "steps": [
   "The steps, who does each, and the values are in the post above — read it before you press."
  ],
- "keeps": "anything not in the plan still asks, any edit of the plan withdraws the agreement",
+ "keeps": "anything not in the playbook still asks, any edit of the playbook withdraws the agreement",
  "rollback": "stop it at any step with: aipb playbook stop rollout <step>",
  "ttl": 7200
 }

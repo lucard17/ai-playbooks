@@ -89,7 +89,7 @@ func (p *Plugin) fireRow(row Clock, now int64) {
 	}
 	env, err := p.clockEnvOf(run)
 	if err != nil {
-		p.logf("run %s: its clocks wait, the plan cannot be read: %v", run.ID, err)
+		p.logf("run %s: its clocks wait, the playbook cannot be read: %v", run.ID, err)
 		return
 	}
 	env.now = now
@@ -401,7 +401,7 @@ func standSpec(run Run, step, cause, line, link string) map[string]any {
 	keeps := "Nothing moves before the press; the run keeps its lock while it stands."
 	if cause == CauseWindow {
 		steps = []string{"Press ✅ to run the step now, outside its window; ❌ to stop the run.",
-			"For a new window ask for a new run (a window never moves under a running plan) and stop this one.", "The plugin checks your press on the server."}
+			"For a new window ask for a new run (a window never moves under a running playbook) and stop this one.", "The plugin checks your press on the server."}
 		why = fmt.Sprintf("Run %s of %s stands: the window of step %s passed. Run it now, set a new window (a new run) or stop it.", run.ID, run.Playbook, step)
 	}
 	return map[string]any{"do": standDo(run.ID, step, cause), "why": whyWithLink(why, link), "steps": steps, "keeps": keeps,

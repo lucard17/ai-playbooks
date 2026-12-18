@@ -165,7 +165,7 @@ class StepCard(Base):
         os.environ["AIPB_AIMOST"] = path
         rc, _, err = self.ask()
         self.assertEqual(rc, 1, err)
-        self.assertIn("the plan changed while the person was asked — nothing is marked", err)
+        self.assertIn("the playbook changed while the person was asked — nothing is marked", err)
         self.assertEqual(self.oks(), [])
         self.assertEqual(cards(), {})
 

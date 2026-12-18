@@ -185,7 +185,7 @@ class Approvers(World):
         if not os.path.exists(readme):
             self.skipTest("README.md is not in the mutation copy")
         text = open(readme, encoding="utf-8").read()
-        self.assertIn("needed only when a plan names `Approvers:`", text)
+        self.assertIn("needed only when a playbook names `Approvers:`", text)
 
     def test_the_terminal_owner_who_is_an_approver_agrees(self):
         self.config({"playbook": {"owner": "bob"}}, user=True)
@@ -502,10 +502,10 @@ class ChangedPlan(World):
         self.assertIn("agreed delivery", self.prompt("/playbook agree delivery"))
         self.edit()
         card = self.card()
-        self.assertIn("plan changed: 1 file (plan.md), +1 -1", card)
+        self.assertIn("playbook changed: 1 file (plan.md), +1 -1", card)
 
     def test_an_unchanged_plan_card_has_no_such_line(self):
-        self.assertNotIn("plan changed", self.card())
+        self.assertNotIn("playbook changed", self.card())
 
     def test_an_agreed_current_plan_has_no_changes(self):
         self.prompt("/playbook agree delivery")
@@ -516,14 +516,14 @@ class ChangedPlan(World):
         self.agree()  # an agreement written before the copies were kept
         self.edit()
         card = self.card()
-        self.assertIn("plan changed: 1 file (plan.md)", card)
+        self.assertIn("playbook changed: 1 file (plan.md)", card)
         self.assertNotIn(", +", card)
 
     def test_done_steps_keep_their_marks(self):
         self.prompt("/playbook agree delivery")
         self.as_("builder"); pb("start", "delivery", "1"); pb("done", "delivery", "1", "--proof", "ok")
         self.edit()
-        self.assertEqual(self.card().count("plan changed"), 1)
+        self.assertEqual(self.card().count("playbook changed"), 1)
         st = cli.load("delivery")[3]
         self.assertTrue(st["current"])
         self.assertEqual(st["marks"][1], "done")
@@ -535,13 +535,13 @@ class ChangedPlan(World):
         self.watch()
         self.watch()
         sent = self.sent()
-        self.assertEqual(sent.count("plan changed"), 1)
+        self.assertEqual(sent.count("— changed:"), 1)
         self.assertIn("post --thread %s" % ROOT, sent)
         self.assertIn("plan.md: 2 changed lines", sent)
         ps.write("delivery", self.text.replace("roll out to the personal server", "roll out to the third server"))
         self.thread()
         self.watch()
-        self.assertEqual(self.sent().count("plan changed"), 2)
+        self.assertEqual(self.sent().count("— changed:"), 2)
 
     def test_the_diff_is_a_post_of_its_own_before_the_card_not_in_the_card(self):
         self.prompt("/playbook agree delivery")
@@ -607,7 +607,7 @@ class ChangedPlan(World):
             json.dump(data, f)
         self.edit()
         card = self.card()
-        self.assertIn("plan changed: 1 file (plan.md)", card)
+        self.assertIn("playbook changed: 1 file (plan.md)", card)
         self.assertNotIn(", +", card)
         self.assertNotIn("tampered", self.sent())
 
@@ -618,11 +618,11 @@ class ChangedPlan(World):
         self.watch()
         ps.write("delivery", self.text)  # back to the agreed text: nothing is changed
         self.watch()
-        self.assertEqual(self.sent().count("plan changed"), 1)
+        self.assertEqual(self.sent().count("— changed:"), 1)
         self.edit()  # the same edit as before is a change again
         self.watch()
         self.watch()
-        self.assertEqual(self.sent().count("plan changed"), 2)
+        self.assertEqual(self.sent().count("— changed:"), 2)
 
     def test_a_note_that_was_not_delivered_is_tried_again_and_then_said_once(self):
         self.prompt("/playbook agree delivery")
@@ -633,7 +633,7 @@ class ChangedPlan(World):
         self.aimost(0)
         self.watch()
         self.watch()
-        self.assertEqual(self.sent().count("plan changed"), 2)  # the refused try and the one that went through
+        self.assertEqual(self.sent().count("— changed:"), 2)  # the refused try and the one that went through
         self.assertTrue(os.path.exists(ps.path("delivery", "announced.json")))
 
     def test_watch_is_silent_while_a_card_of_that_digest_is_open(self):
@@ -643,7 +643,7 @@ class ChangedPlan(World):
         plan_cards.open_card("delivery", "agree", ps.digest("delivery", ps.read("delivery")[0]), T0 + 86400, ["alice"])
         self.at(T0)
         self.watch()
-        self.assertEqual(self.sent().count("plan changed"), 0)
+        self.assertEqual(self.sent().count("— changed:"), 0)
 
     def test_a_stale_copy_is_not_the_agreed_text(self):
         self.prompt("/playbook agree delivery")
@@ -651,14 +651,14 @@ class ChangedPlan(World):
         self.agree()  # agreed again without a copy: the kept copy is of the first agreement
         self.edit("roll out to the second server", "roll out to the fourth server")
         card = self.card()
-        self.assertIn("plan changed: 1 file (plan.md)", card)
+        self.assertIn("playbook changed: 1 file (plan.md)", card)
         self.assertNotIn(", +", card)
 
     def test_watch_is_silent_for_an_agreed_current_plan(self):
         self.prompt("/playbook agree delivery")
         self.aimost(0)
         self.watch()
-        self.assertEqual(self.sent().count("plan changed"), 0)
+        self.assertEqual(self.sent().count("— changed:"), 0)
 
 
 class ChangedCase(World):
@@ -684,7 +684,7 @@ class ChangedCase(World):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         self.assertEqual(pb("ask", "app-to-b")[0], 0)
         card = self.sent().split("confirm --spec -", 1)[1]
-        self.assertIn("plan changed: 1 file (readme), +1 -1", card)
+        self.assertIn("playbook changed: 1 file (readme), +1 -1", card)
 
     def test_a_case_file_that_is_not_the_agreed_one_gives_the_file_name_only(self):
         self.assertIn("agreed app-to-b", self.prompt("/playbook agree app-to-b"))
@@ -697,7 +697,7 @@ class ChangedCase(World):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         pb("ask", "app-to-b")
         card = self.sent().split("confirm --spec -", 1)[1]
-        self.assertIn("plan changed: 1 file (readme)", card)
+        self.assertIn("playbook changed: 1 file (readme)", card)
         self.assertNotIn(", +", card)
         self.assertNotIn("18:45", self.sent())
 
@@ -719,7 +719,7 @@ class ChangedCase(World):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         pb("ask", "app-to-b")
         card = self.sent().split("confirm --spec -", 1)[1]
-        self.assertIn("plan changed: 1 file (readme)", card)
+        self.assertIn("playbook changed: 1 file (readme)", card)
         self.assertNotIn(", +", card)
 
 

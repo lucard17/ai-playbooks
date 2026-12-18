@@ -2,7 +2,7 @@
 
 ## Why
 
-A [case](../../../docs/glossary.md#case) is rolled out again and again from one [concept](../../../docs/glossary.md#concept), and the values of each come from the world: a script gathers them and prints JSON.
+A [run folder](../../../docs/glossary.md#run-folder) is rolled out again and again from one [concept](../../../docs/glossary.md#concept), and the values of each come from the world: a script gathers them and prints JSON.
 Today someone writes `values.env` by hand — the `# concept:` line, the quoting, the README — and a slip (a value with spaces, a wrong concept path, a name nobody uses) is found only by `check`, after the folder exists.
 
 ## What changes

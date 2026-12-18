@@ -872,7 +872,7 @@ class Third(World):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         pb("ask", NAME)
         card = self.sent().split("confirm --spec -", 1)[1]
-        self.assertIn("any edit of the plan withdraws the agreement", card)
+        self.assertIn("any edit of the playbook withdraws the agreement", card)
         self.assertNotIn("only the agreement", card)
 
     def test_a_card_of_both_parts_after_an_agreement_is_not_a_partial_one(self):

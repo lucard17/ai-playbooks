@@ -39,7 +39,7 @@ A plan may also be written as **blocks** (pseudocode with conditions, loops and 
 
 ### Requirement: The surface is the playbook command
 The feature SHALL be named **playbook** end to end: the person's command is `/playbook agree …` (applied by the `UserPromptSubmit` hook from the person's own prompt, also as `/ai-playbooks:playbook agree …`), the agent CLI is `aipb playbook <sub>` with subcommands `new | case | run | render | check | show | verify | ls | start | done | fail | take | stop | decide | ask | autorun-ask | watch | thread | concepts | set-value | relocate | share | adopt`, the skill is `playbook`, the store root is `{data}/playbooks/<name>/`, the config keys are `playbook.*`.
-Inside a case the file names are the format's own: `plan.md`, `values.env`, `README.md`, `journal.jsonl`, the ```` ```plan ```` fence and its grammar tokens.
+The file names are the format's own: the concept `playbook.md` (or `plan.md`), `values.env` and `README.md` of a run folder, the store's `journal.jsonl`, the ```` ```plan ```` fence and its grammar tokens.
 The skill also carries the working mode: while it is in force an agent runs its playbook steps without asking for confirmations between steps, and stops and asks (a button through the bridge, else its person's session) at anything the playbook does not say; `/playbook free` ends the mode for this conversation, returning to ordinary confirmations.
 The mode is a property of the conversation the skill was invoked into — the tool stores no mode state.
 
@@ -438,7 +438,7 @@ A post that does not reach the thread SHALL stop the card from being sent, both 
 A plan too long for one post SHALL go in several posts split at step boundaries and SHALL NEVER be cut: no word of the plan may be left out.
 A value the tool treats as a secret by its name SHALL be replaced by `(secret)` in the raw text of the plan before it is escaped, fenced or cut.
 A text that markdown would read as formatting SHALL be escaped; an `@` SHALL get a zero-width space; a field of several lines SHALL go in a fenced block as written; one that holds a fence line SHALL go as a quote with every mark escaped.
-The post and the card SHALL end with a link to `plan.md` at the last commit that changed it — `https://<host>/<owner>/<repo>/blob/<sha>/<path>` (GitLab: `/-/blob/`), labelled `plan.md at commit <sha>:` — only when the bytes of the file just read are the blob of that commit and every file beside the plan is tracked and unchanged in this repository; otherwise there is no link.
+The post and the card SHALL end with a link to the concept file (`playbook.md`, or `plan.md`) at the last commit that changed it — `https://<host>/<owner>/<repo>/blob/<sha>/<path>` (GitLab: `/-/blob/`), labelled `<file name> at commit <sha>:` — only when the bytes of the file just read are the blob of that commit and every file beside the plan is tracked and unchanged in this repository; otherwise there is no link.
 The form of the link SHALL come from the host name (`gitlab` in it) unless `playbook.web_url_style` says; credentials, query, fragment and ssh port SHALL never reach it.
 Git SHALL run read-only with a timeout, without the repository's own programs, without `GIT_*` variables and system config; any failure is "no link".
 `plan_md.link_lines` SHALL be the one place that lists the lines under a post and a card.
@@ -465,7 +465,7 @@ Test: `tests/test_plan_md.py` (Hostile, Mentions, Escape)
 
 #### Scenario: the link at a commit
 - **WHEN** `plan.md` is committed with no change and the files beside it are tracked and unchanged
-- **THEN** the post and the card end with `plan.md at commit <sha>: https://<host>/<owner>/<repo>/blob/<sha>/<path>`
+- **THEN** the post and the card end with `<file name> at commit <sha>: https://<host>/<owner>/<repo>/blob/<sha>/<path>`
 Test: `tests/test_plan_md.py` (Link, Post, SharedCard)
 
 #### Scenario: no link
@@ -572,7 +572,7 @@ NEW
 A registration (`source.json`) SHALL store a path that lies under the setting `playbook.root` relative to it and any other path absolute, and SHALL resolve a relative path through the setting at every read; one change of the setting then moves every playbook whose files are under it, and a registration with absolute paths SHALL keep working unchanged.
 The setting SHALL be read from the user's config file only, as an absolute path (`~` and `{data}` expand; `{project}`, a relative value and a value of a project file are not a root), so that every session and the timer pass resolve a registration alike.
 A relative path with no usable root SHALL be refused with a message naming `playbook.root`, never read as "no playbook".
-`aipb playbook relocate <name> (--case <dir> | --concept <file> --values <file>) [--dry-run]` SHALL re-point the registration of a playbook that is read from files, and change nothing else but a carry-over record in the journal (none when the digest is the agreed one): the marks, the agreement's person and way, and the shared flag stay, and `source.json` is written atomically.
+`aipb playbook relocate <name> (--run <dir> | --concept <file> --values <file>) [--dry-run]` SHALL re-point the registration of a playbook that is read from files, and change nothing else but a carry-over record in the journal (none when the digest is the agreed one): the marks, the agreement's person and way, and the shared flag stay, and `source.json` is written atomically.
 It SHALL accept the new files only when what the person agreed is unchanged: the files give the agreed digest (only `source.json` changes, the journal is untouched), or the digest differs ONLY by the repository-relative path labels of the files in it and by the `# concept:` line of `values.env` — every other byte of every agreed file, the expanded plan text included, being the agreed one.
 In that second case it SHALL append, for the last record of each agreed part, a copy of that approve record at the new digest (same person, way and approvers) carrying `carried` — the old digest, the new digest, the old and new path of each moved file, whether the concept line changed, and who carried it — so the agreement stands on the new digest and the marks follow; and for a shared playbook, whose agreement is the server's, it SHALL append no such record and SHALL say that nothing was carried, that the server still holds the old version, and that `share` must run again and a person must agree the new version.
 A playbook with no agreement yet needs the same expanded plan text when its old files can still be read; when they are gone the new files are taken, with a plain line saying the text could not be compared and nothing is agreed.
@@ -582,7 +582,7 @@ A playbook that is only a `plan.md` SHALL be refused as not file-sourced; `--dry
 A path given again under the root converts an absolute registration to the relative form by the same rules.
 
 #### Scenario: the folder moves with the same files
-- **WHEN** the files of agreed playbook `move-a` stand at another place with the same bytes and `relocate move-a --case <new dir>` is run
+- **WHEN** the files of agreed playbook `move-a` stand at another place with the same bytes and `relocate move-a --run <new dir>` is run
 - **THEN** `show move-a` reads them there, the agreement stands, and the journal is byte for byte as it was
 
 #### Scenario: the plans moved inside one repository
@@ -598,7 +598,7 @@ A path given again under the root converts an absolute registration to the relat
 - **THEN** `relocate` refuses with "nothing changed" and names `values`, and `source.json` is as it was
 
 #### Scenario: one setting moves the folder
-- **WHEN** `playbook.root` is the folder that holds a case, `new --case` stores the case relative, the folder is moved, and the setting is changed to the new place
+- **WHEN** `playbook.root` is the folder that holds a case, `new --run` stores the case relative, the folder is moved, and the setting is changed to the new place
 - **THEN** the playbook reads the case at the new place with no change to its registration; with the setting empty `check` says `playbook.root` is not set
 Test: `tests/test_plan_relocate.py`
 
@@ -625,7 +625,7 @@ Test: `tests/test_plan_when.py` (Condition, CaseFlow)
 
 #### Scenario: every step skipped
 - **WHEN** the values make every step's condition false
-- **THEN** `new --case`, `check` and `render` refuse with "every step is skipped by the values"
+- **THEN** `new --run`, `check` and `render` refuse with "every step is skipped by the values"
 Test: `tests/test_plan_when.py` (FilteredText, CaseFlow)
 
 #### Scenario: autorun bounds and the skeleton
@@ -633,8 +633,8 @@ Test: `tests/test_plan_when.py` (FilteredText, CaseFlow)
 - **THEN** the run is refused; a `when:` step may disappear whole and the skeleton allows it
 Test: `tests/test_plan_when.py` (AutorunWhen), `tests/test_vectors.py` (Assemble, PlanParse)
 
-### Requirement: A case folder is agreed with its README
-`aipb playbook new [<name>] --case <dir>` and `aipb playbook render --case <dir>` SHALL read a case folder: `<dir>/values.env` (with the `# concept: <path>` line naming its concept) and `<dir>/README.md` (why, the person's decisions, the window, links).
+### Requirement: A run folder is agreed with its README
+`aipb playbook new [<name>] --run <dir>` and `aipb playbook render --run <dir>` SHALL read a run folder: `<dir>/values.env` (with the `# concept: <path>` line naming its concept) and `<dir>/README.md` (why, the person's decisions, the window, links).
 The plan's name defaults to the folder's name without a `YYYYMMDD-HHMM_` prefix.
 The agreement is the digest of the three files in the order concept, values, readme, with their paths, plus the include entries after them (a pair without a README and without includes digests as before); an edit of the README withdraws the agreement and `show` names it; `result.md`, written after the work, is not part of it.
 `show` and `render` print the README above the expanded plan and the paths of all agreed files with their sha256 below.
@@ -740,10 +740,10 @@ The command a post gives to start a step SHALL be `aipb playbook start <run-id> 
 Test: `mattermost-plugin/server/actors_owner_test.go`, `actors_test.go`, `trigger_role_test.go`
 
 ### Requirement: A run the plugin made is marked by its id
-An actor SHALL mark the steps of a run the plugin made (a request of `aipb playbook new --case`) with `aipb playbook start|done|fail|take|stop|decide <run-id> <step>`, where the run id is exactly `run-` and twelve hex digits (the plugin's own ids; a local playbook of that exact shape cannot be made, and a name such as `run-2026` or `run-cafe` is a local playbook), without any local playbook; `aipb playbook show <run-id>` SHALL read the run (steps, marks, who, phase, link) and write nothing.
+An actor SHALL mark the steps of a run the plugin made (a request of `aipb playbook new --run`) with `aipb playbook start|done|fail|take|stop|decide <run-id> <step>`, where the run id is exactly `run-` and twelve hex digits (the plugin's own ids; a local playbook of that exact shape cannot be made, and a name such as `run-2026` or `run-cafe` is a local playbook), without any local playbook; `aipb playbook show <run-id>` SHALL read the run (steps, marks, who, phase, link) and write nothing.
 The client SHALL read the run from the plugin, refuse locally a run that is neither running nor stood (a run that stood takes any mark and goes back to its state, as on the plugin), a step that is not the caller's (the caller is the role it runs under, its session name and the login of its bot, `<owner>-<role>`; the refusal names the step's actor, the caller and its bot) and a mark the step's state does not take, ask for a proof (`done`, `decide`), a reason (`fail`, `take`, `stop`) or the answer (`decide`), send the mark to the plugin's marks route, and print the plugin's refusal verbatim or the next step and who holds it.
 Nothing local SHALL decide agreement for such a run and nothing SHALL be written to this machine.
-A local playbook's commands are unchanged, and `new --case` of a requested run SHALL print the command to mark with.
+A local playbook's commands are unchanged, and `new --run` of a requested run SHALL print the command to mark with.
 
 #### Scenario: an actor starts the current step of a requested run
 - **WHEN** the run is running and the caller is the `who` of step 1, which waits
@@ -775,7 +775,7 @@ A local playbook's commands are unchanged, and `new --case` of a requested run S
 Test: `tests/test_plan_run_marks.py`
 
 ### Requirement: A run of a shared playbook is asked for with values given on the line
-`aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] [--json]` asks the plugin for a run of a shared playbook with no case folder in a repository.
+`aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] [--json]` asks the plugin for a run of a shared playbook with no run folder in a repository.
 The values come from the JSON object and the arguments, an argument wins; they are checked here as `case` checks them, and a value of a secret name is refused.
 The plugin decides who may ask, the bounds and the limit; its refusal is printed as it said it.
 Nothing is written here.
@@ -796,3 +796,59 @@ Nothing is written here.
 - **WHEN** the plugin answers with an error
 - **THEN** the command prints its words and exits 1
 Test: `tests/test_plan_run_request.py`
+
+### Requirement: A person reads only "playbook" and "run"
+Every text a person reads — a card, a chat post, a message and the help of the CLI, the pages and the settings of the plugin, the README — SHALL name the agreed template "playbook" and one execution of it "run", and no other word: not "plan", not "case", not the Russian «плейбук», «план», «случай», «дело».
+In a Russian sentence the word stays the Latin "playbook".
+What stays is the file format and the spellings kept for old callers: the file names `playbook.md` and `plan.md`, the ```` ```plan ```` fence and the `# Plan:` heading, the `case` subcommand, `--case`, and the `work-plans` folder.
+The guard is `tools/terms_guard.py`, run by `tests/test_terms.py`: it scans the phrases of `lang.py`, the strings of the CLI and its help, the strings of the plugin's Go and page code, `plugin.json` files, the README, the skill and the glossary, and fails with file and line.
+
+#### Scenario: a visible string says plan
+- **WHEN** a string of the scanned sources says "plan", "case" or one of the Russian words
+- **THEN** `tests/test_terms.py` fails with the file, the line and the word
+
+#### Scenario: the format and the old spelling
+- **WHEN** a string names `plan.md`, the `plan` fence, `--case` or the `case` subcommand
+- **THEN** the guard lets it stand
+Test: `tests/test_terms.py`; `tools/mutations-playbook-terms.json`
+
+### Requirement: A run folder is named with `--run`, and `--case` still works
+Every place that takes a run folder (`new`, `render`, `relocate`) SHALL accept `--run <dir>`, and `--case <dir>` as its old spelling; the help and the messages say `--run`, and the `case` subcommand's help says "run folder".
+The JSON the tool prints does not change.
+
+#### Scenario: either flag
+- **WHEN** `new --run <dir>` and `new --case <dir>` are run on the same folder
+- **THEN** both make the same playbook, and no message names `--case`
+Test: `tests/test_plan_concept_names.py` (RunFlag)
+
+### Requirement: The concept file is playbook.md, and plan.md is still accepted
+A concept in its own folder SHALL be named `playbook.md` or, as the old name, `plan.md`; both own their folder the same way (the files beside it are agreed, `runs/` and `result.md` are not), in `aipb` and in the plugin's import from git.
+Only a file that is a playbook counts as a concept: it has a `# Plan: <title>` line or a `plan` block (a symlink or a file that cannot be read counts too).
+A `playbook.md` that is none is an ordinary document: the import, `concepts` and `check` leave it out without a word, it is no clash, and beside a concept it is agreed as any other file of the folder.
+A folder in which both `playbook.md` and `plan.md` are playbooks SHALL be refused with "holds both playbook.md and plan.md — keep one": by `check`, `new` and `share` of the tool, by `concepts` (which lists the folder with that line instead of leaving it out) and by the import of the plugin; neither file is taken.
+Names SHALL be compared exactly as written, so a file system that ignores case makes no clash of `Playbook.md`; the tool and the plugin SHALL decide alike (`tests/vectors/concept-names.json`).
+A registered playbook SHALL keep the name it was registered with (`source.json`, or the record of its standing agreement); the name of a concept SHALL NOT be derived again from its path while a registration of that concept exists.
+The same bytes under either name in a fresh folder SHALL agree to the same text digest.
+A commit that renames the file is a new version, as for any file: the person agrees again, or `relocate` carries a local registration.
+The link under a post and a card is labelled with the real file name.
+
+#### Scenario: either name
+- **WHEN** a folder holds a concept named `playbook.md`, or one named `plan.md`, with a script beside it
+- **THEN** the script is agreed as `concept-file:<path>` under either name, and the concept is found by `concepts`
+
+#### Scenario: both names
+- **WHEN** a folder holds two playbooks, `playbook.md` and `plan.md`
+- **THEN** it is refused with the message, once, and nothing of it is taken
+
+#### Scenario: an ordinary document
+- **WHEN** a folder with a concept `plan.md` holds a `playbook.md` that has no playbook title and no plan block
+- **THEN** there is no clash and no message, `plan.md` is the concept, and `playbook.md` is a file beside it
+
+#### Scenario: a rename
+- **WHEN** a commit only renames `plan.md` to `playbook.md`
+- **THEN** it is version 2, the agreement of version 1 stays the record of version 1, and the person agrees again
+
+#### Scenario: a registration made before
+- **WHEN** a playbook was registered with the concept `x/playbook.md` under another name and shared
+- **THEN** that name is still the playbook's name
+Test: `tests/test_plan_concept_names.py` (ConceptNames, Vectors, OrdinaryPlaybookMd, RegisteredNames, TheClashMessage); `mattermost-plugin/server/gitimport_test.go`; `tools/mutations-playbook-terms.json`, `tools/go-mutations-plugin.json`

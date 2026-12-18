@@ -1,5 +1,5 @@
 """Marks of a run the plugin made and this machine has no playbook of (`aipb playbook start|done|fail|decide|take|stop <run-id> <step>`,
-`show <run-id>`): a request of `new --case` makes the run on the plugin (plan_request), so there is no local journal to mark.
+`show <run-id>`): a request of `new --run` makes the run on the plugin (plan_request), so there is no local journal to mark.
 
 The plugin is the only authority. Here the run is read (GET /api/v1/runs/<id>), what a local command checks is checked on that
 reading (the run is running, the step is the caller's, its mark takes this act — `plan_guard.state_refusal`, the table the plugin

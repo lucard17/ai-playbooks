@@ -182,7 +182,7 @@ def agreed_plan(name: str, st: dict) -> Optional[dict]:
 
 
 UNKNOWN_STANDING = ("the standing approvers cannot be told: the agreement has no recorded approvers, no agreed copy and no "
-                    "known person who agreed it — restore the agreed files, or start the case again (aipb playbook new)")
+                    "known person who agreed it — restore the agreed files, or start the run again (aipb playbook new)")
 
 
 def prior_approvers(name: str, st: dict, plan: dict = None) -> Optional[List[str]]:
@@ -270,7 +270,7 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
         if plan_share.is_shared(name):
             return P._fail("%s is shared: the values of a version are the server's; change them in a new version" % name)
         if not src or not src.get("values") or not src.get("concept"):
-            return P._fail("%s has no values: it is a plan.md, not a concept with the values of a case — edit the plan" % name)
+            return P._fail("%s has no values: it is a plan.md, not a concept with the values of a run — edit the playbook" % name)
         if plan_source.is_autorun(plan_store.path(name)):
             return P._fail("%s was created by autorun: its values are bounded by the standing agreement of its concept — "
                            "start a new run instead" % name)
@@ -282,8 +282,8 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             return P._fail("values %s cannot be read: %s" % (src["values"], e.strerror or e))
         missing = [k for k in assigned if k not in old_values]
         if missing:
-            return P._fail("%s: the case has no such value — a new value is a change of the concept (a merge request); "
-                           "set-value changes the values a case has" % ", ".join(missing))
+            return P._fail("%s: the run has no such value — a new value is a change of the concept (a merge request); "
+                           "set-value changes the values a run has" % ", ".join(missing))
         new_text, why = _write_values(src["values"], assigned)
         if new_text is None:
             return P._fail(why)
@@ -298,7 +298,7 @@ def set_value(cfg: dict, name: str, items: List[str]) -> int:
             return P._fail("not set — " + "; ".join(bad_when))
         new_plan, errors = plan_format.parse(body)
         if new_plan is None:
-            return P._fail("not set — the plan with this value does not parse: " + "; ".join(errors))
+            return P._fail("not set — the playbook with this value does not parse: " + "; ".join(errors))
         outside = [a for a in new_plan.get("approvers") or [] if a.lower() not in {p.lower() for p in P.people(cfg)}]
         if outside:
             return P._fail("not set — Approvers: %s is not in playbook.people — only a listed person can be an approver"

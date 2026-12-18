@@ -309,7 +309,7 @@ func AssembleMax(concept, values string, includes map[string]string, name string
 	return text, ok1 && ok2 && ok3, false
 }
 
-var errTooLong = fmt.Errorf("the plan text the files make is too long")
+var errTooLong = fmt.Errorf("the playbook text the files make is too long")
 
 // textOfVersion is the plan text the files of a share make, or why they make none. The files are the plugin's own copies (the
 // share's bytes, hashed here); the plan is the one file `plan`, or the concept with the values and the includes.
@@ -321,15 +321,15 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 	}
 	if plan, has := files["plan"]; has {
 		if _, c := files["concept"]; c {
-			return "", fmt.Errorf("a share has a plan or a concept, not both")
+			return "", fmt.Errorf("a share has a playbook or a concept, not both")
 		}
 		if _, v := files["values"]; v {
-			return "", fmt.Errorf("a share has a plan or a concept, not both")
+			return "", fmt.Errorf("a share has a playbook or a concept, not both")
 		}
 		text := string(plan)
 		p, errs := ParsePlan(text)
 		if p == nil {
-			return "", fmt.Errorf("the server cannot parse the plan: %s", strings.Join(errs, "; "))
+			return "", fmt.Errorf("the server cannot parse the playbook: %s", strings.Join(errs, "; "))
 		}
 		if bad := whenLeftover(p); bad != "" {
 			return "", fmt.Errorf("%s", bad)
@@ -339,7 +339,7 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 	concept, c := files["concept"]
 	values, v := files["values"]
 	if !c || !v {
-		return "", fmt.Errorf("a share holds the plan as the file `plan`, or as the files `concept` and `values`")
+		return "", fmt.Errorf("a share holds the playbook as the file `plan`, or as the files `concept` and `values`")
 	}
 	includes := map[string]string{}
 	var keys []string
@@ -357,11 +357,11 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 		return "", errTooLong
 	}
 	if !ok {
-		return "", fmt.Errorf("the files do not make a plan the tool would take (a value, an include or a name that does not fit)")
+		return "", fmt.Errorf("the files do not make a playbook the tool would take (a value, an include or a name that does not fit)")
 	}
 	p, errs := ParsePlan(text)
 	if p == nil {
-		return "", fmt.Errorf("the server cannot parse the plan: %s", strings.Join(errs, "; "))
+		return "", fmt.Errorf("the server cannot parse the playbook: %s", strings.Join(errs, "; "))
 	}
 	if bad := whenLeftover(p); bad != "" {
 		return "", fmt.Errorf("%s", bad)

@@ -15,14 +15,31 @@ whatever finishes first, and the exit code is the same as with one job. The copi
 unittest process is gone (also on Ctrl-C) — never from under a live process. Memory is the caller's to cap (systemd-run)."""
 import argparse, json, os, shutil, signal, subprocess, sys, tempfile, threading
 
-COPY_DIRS = ("src", "tests", "tools", ".claude-plugin")   # test_version reads the release files from the repo root — the copy must carry them
+COPY_DIRS = ("src", "tests", "tools", ".claude-plugin", "bin", "hooks", "skills")   # test_version reads the release files from the repo root — the copy must carry them
+# The texts `tests/test_terms.py` reads in the real repository (tools/terms_guard.py): the copy carries them, so the real scan runs in a mutation run too.
+COPY_FILES = ("README.md", "CLAUDE.md", "docs/glossary.md", "mattermost-plugin/plugin.json", "mattermost-plugin/manual-check.md",
+              "mattermost-plugin/webapp/main.js")
+COPY_GLOBS = (("mattermost-plugin/server", ".go"),)   # the Go sources, no build output, no node modules
 
 
 def make_copy(repo):
     root = tempfile.mkdtemp(prefix="aipb-mutate-")
     for d in COPY_DIRS:
-        shutil.copytree(os.path.join(repo, d), os.path.join(root, d), ignore=shutil.ignore_patterns("__pycache__"))
+        if os.path.isdir(os.path.join(repo, d)) or d in ("src", "tests", "tools", ".claude-plugin"):  # the extra directories only where the repository has them
+            shutil.copytree(os.path.join(repo, d), os.path.join(root, d), ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(os.path.join(repo, "pyproject.toml"), os.path.join(root, "pyproject.toml"))
+    for rel in COPY_FILES:
+        if not os.path.isfile(os.path.join(repo, rel)):
+            continue
+        os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+        shutil.copy2(os.path.join(repo, rel), os.path.join(root, rel))
+    for d, suffix in COPY_GLOBS:
+        if not os.path.isdir(os.path.join(repo, d)):
+            continue
+        os.makedirs(os.path.join(root, d), exist_ok=True)
+        for n in os.listdir(os.path.join(repo, d)):
+            if n.endswith(suffix) and os.path.isfile(os.path.join(repo, d, n)):
+                shutil.copy2(os.path.join(repo, d, n), os.path.join(root, d, n))
     return root
 
 

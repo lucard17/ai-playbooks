@@ -127,8 +127,8 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
     leftover = [s for s in plan["steps"] if "when" in s]
     if leftover:
         s = leftover[0]
-        return None, ("%s: step %s still carries when: %s — a when: condition is evaluated only from the values of a case; "
-                      "share the case with its values or remove when:" % (name, s["num"], s.get("when") or ""))
+        return None, ("%s: step %s still carries when: %s — a when: condition is evaluated only from the values of a run; "
+                      "share the run with its values or remove when:" % (name, s["num"], s.get("when") or ""))
     return {"text": text, "structure": json.dumps(plan, ensure_ascii=False, sort_keys=True, default=str), "files": files}, ""
 
 
@@ -215,8 +215,8 @@ def overlay(cfg: dict, name: str, recs: List[dict]) -> Tuple[List[dict], dict]:
     return recs, extra
 
 
-CARD_STEPS = ["Read the plan on its page: the README, every step with who does it, and every script in full.",
-              "Press ✅ if the plan and its files are what you agree to; press ❌ if not.",
+CARD_STEPS = ["Read the playbook on its page: the README, every step with who does it, and every script in full.",
+              "Press ✅ if the playbook and its files are what you agree to; press ❌ if not.",
               "The plugin checks your press on the server and records the agreement to this version, nothing else."]
 
 
@@ -227,13 +227,13 @@ def spec(name: str, state: dict, plan_: dict, page: str, cfg: Optional[dict] = N
     because the plugin reads the title and the person needs the link."""
     where = page or "the plugin's page"
     do = "agree to playbook %s, version %s" % (name, state.get("latest"))
-    body = " ".join(["Read the plan first: %s." % where, plan_md.masker(name)(plan_.get("goal") or plan_.get("title") or "")])
+    body = " ".join(["Read the playbook first: %s." % where, plan_md.masker(name)(plan_.get("goal") or plan_.get("title") or "")])
     links = plan_md.link_lines(cfg or {}, path, plan_md.beside(name)) if path else []
     why = plan_md.card_why(cfg, body, links)  # the link lines end it
     if where not in plan_cards.say(why, 300):
         why = body  # the page link is the one that must stay: a file link that crowds it out is left to the post
     card = plan_cards.fit({"do": do, "why": why, "steps": CARD_STEPS,
-                           "keeps": "anything the plan does not name still asks; a change of the plan or of any of its files ends the agreement",
+                           "keeps": "anything the playbook does not name still asks; a change of the playbook or of any of its files ends the agreement",
                            "rollback": "a later version of the playbook ends this agreement; the steps stop at any time with the stop verb of aipb",
                            "commands": [state["line"]]})
     if card["do"] != do:
@@ -270,7 +270,7 @@ def ask(cfg: dict, name: str) -> int:
         return 0
     thread = plan_handover.ensure_thread(cfg, name)
     if not thread:
-        return _fail("no thread for the card: the bridge did not make the plan's thread")
+        return _fail("no thread for the card: the bridge did not make the playbook's thread")
     path = plan_md.plan_file(name)
     card, why = spec(name, state, plan_, plan_links.of_playbook(cfg, name), cfg, path)
     if card is None:

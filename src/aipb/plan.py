@@ -1,27 +1,27 @@
-"""Playbooks — agreed plans (playbook spec): one agreement by the person, then the steps run without questions.
+"""Playbooks — agreed playbooks (playbook spec): one agreement by the person, then the steps run without questions.
 
   aipb playbook new <name> [--from <file>]        a new playbook (a template, or the file's content)
-  aipb playbook new <name> --concept <f> --values <f>   a playbook of a concept and the values of one case — read in place
-  aipb playbook new [<name>] --case <dir>         a case folder: values.env (+ its concept) and README.md, read in place;
+  aipb playbook new <name> --concept <f> --values <f>   a playbook of a concept and the values of one run — read in place
+  aipb playbook new [<name>] --run <dir>          a run folder: values.env (+ its concept) and README.md, read in place;
                                              a concept with an `autorun:` block: a bot of its `by:` role inside the bounds
                                              gets the run agreed by the standing agreement [--json] — exit 0 agreed, 3 a
                                              draft (the reason), 1 refused
   aipb playbook autorun-ask <name> [off]           a shared concept: the person's card that gives (or withdraws) its standing agreement on the server
-  aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [NAME=value …]   write a case folder
-                                             (values.env with its concept line, README.md) — no state, no chat; then `new --case`
-  aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] [--json]   ask the plugin for a run of a shared playbook, no case folder
+  aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [NAME=value …]   write a run folder
+                                             (values.env with its concept line, README.md) — no state, no chat; then `new --run`
+  aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] [--json]   ask the plugin for a run of a shared playbook, no run folder
   aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
   aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
-  aipb playbook render (--case <dir> | [--concept <f>] --values <f>) [--name <n>] [--format md]   no local state (CI)
+  aipb playbook render (--run <dir> | [--concept <f>] --values <f>) [--name <n>] [--format md]   no local state (CI)
   aipb playbook decide <name> <if> yes|no --proof "<…>"   answer a condition (its actor; a person's: /playbook agree …)
   aipb playbook check <name>                      what keeps the playbook from being agreed (code 1) — or nothing (code 0)
-  aipb playbook set-value <name> NAME=value …     change a value of the case in place (no merge request); the concept's
+  aipb playbook set-value <name> NAME=value …     change a value of the run in place (no merge request); the concept's
                                              agreement stands, the approver that stood agrees the values
-  aipb playbook relocate <name> (--case <dir> | --concept <f> --values <f>) [--dry-run]   the files moved: re-point the
+  aipb playbook relocate <name> (--run <dir> | --concept <f> --values <f>) [--dry-run]   the files moved: re-point the
                                              registration (only to files that are what the agreement holds; a journal line, the carry-over record, is appended when the digest changes)
   aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
-  aipb playbook share <name>                      publish the plan and its files to the Mattermost plugin (through `aimost api`)
+  aipb playbook share <name>                      publish the playbook and its files to the Mattermost plugin (through `aimost api`)
                                              and mark the playbook shared; the page link is printed
   aipb playbook show <name> [--full] | ls [--all]          the table with the marks and the agreement / all playbooks (--all: the archived ones too)
   aipb playbook archive <name> [off]               a shared playbook: the person's card that archives it (hidden from the Playbooks tab, no new
@@ -38,16 +38,16 @@
   aipb playbook watch                             one pass: steps running longer than their Within → the curator
   aipb playbook adopt <name>                      a shared playbook's local run becomes the plugin's when the plugin's fold of its lines
                                              equals the local one (else: the first step that differs); its marks then go through the plugin
-  aipb playbook start|done|fail|take|stop|decide <run-id> <step> …   mark a run the plugin made (`new --case` of a shared concept; id `run-…`):
+  aipb playbook start|done|fail|take|stop|decide <run-id> <step> …   mark a run the plugin made (`new --run` of a shared concept; id `run-…`):
                                              no local playbook is needed, the plugin judges the mark; `aipb playbook show <run-id>` reads it
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
-  aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the plan's thread
+  aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the playbook's thread
 
-The person agrees on the chat card (`aipb playbook ask <name>`, in the case's thread) and gives the "ok" of a person's step the same way
+The person agrees on the chat card (`aipb playbook ask <name>`, in the run's thread) and gives the "ok" of a person's step the same way
 (`aipb playbook ask <name> <n>`). Only when the chat is unavailable: `/playbook agree <name>` and `/playbook agree <name> <n>`
 typed in the terminal (applied by the plugin's prompt hook from the person's own prompt). No command here writes
-an agreement — the one exception is `new --case` inside a standing agreement (`/playbook autorun <concept> [off]`, the
-person's own verb, never a command). Inside a case the file names (`plan.md`, the ```plan fence) are the format's own and
+an agreement — the one exception is `new --run` inside a standing agreement (`/playbook autorun <concept> [off]`, the
+person's own verb, never a command). Inside a run folder the file names (`playbook.md`, `plan.md`, the ```plan fence) are the format's own and
 do not change.
 Exit codes: 0 done; 1 refused (the reason); 2 usage; 3 (`new`) created as a draft.
 """
@@ -63,7 +63,7 @@ from . import bridge, config, plan_format, plan_guard, plan_links, plan_run_mark
 from .lang import say as tr
 
 TEMPLATE = """# Plan: <title>
-Goal: <one sentence: what is true when the plan is done>
+Goal: <one sentence: what is true when the playbook is done>
 
 ## Proposal
 **Why.** <why the work is done>
@@ -470,7 +470,7 @@ def _matched(cfg: dict, s: dict) -> str:
 def _actor_check(cfg: dict, s: dict) -> Optional[str]:
     names = plan_format.performers(s["who"])
     if s["who"] in people(cfg) or (len(names) == 1 and names[0] in people(cfg)):
-        return "step %s is %s's (a person's step — the person gives the ok: aipb playbook ask <plan> %s, or /playbook agree <plan> %s if the chat is unavailable)" % (
+        return "step %s is %s's (a person's step — the person gives the ok: aipb playbook ask <playbook> %s, or /playbook agree <playbook> %s if the chat is unavailable)" % (
             s["num"], s["who"], s["num"], s["num"])
     name, role, _ = caller()
     if not name:
@@ -733,7 +733,7 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
             return _fail(str(e))
         _record(name, "rolled-back" if rolled_back else "fail", s, sha, why=why.strip())
     if rolled_back:
-        print("aipb playbook: step %s rolled back — the plan stops here, the person is told." % s["num"])
+        print("aipb playbook: step %s rolled back — the playbook stops here, the person is told." % s["num"])
     else:
         kind, limit = s["if_not"]["kind"], s["if_not"]["n"]
         st2 = load(name)[3]
@@ -742,7 +742,7 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
             print("aipb playbook: step %s failed (round %d of %d) — fix it and start it again." % (
                 s["num"], st2["rounds"][s["num"]], limit))
         elif kind == "run":
-            print("aipb playbook: step %s failed — recovery %s is handed to its actor; the plan stops after it." % (
+            print("aipb playbook: step %s failed — recovery %s is handed to its actor; the playbook stops after it." % (
                 s["num"], s["if_not"]["run"]))
         elif mark == "rollback":
             print("aipb playbook: step %s failed — roll it back now, then: aipb playbook fail %s %s --why \"…\" --rolled-back"
@@ -794,7 +794,7 @@ def stop(cfg: dict, name: str, n: str, why: str) -> int:
         except ValueError as e:
             return _fail(str(e))
         _record(name, "stop", s, sha, why=why.strip())
-    print("aipb playbook: plan %s stopped at step %s — the person is told." % (name, s["num"]))
+    print("aipb playbook: %s stopped at step %s — the person is told." % (name, s["num"]))
     _after_mark(cfg, name)
     return 0
 
@@ -866,7 +866,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             if not concept:
                 return _fail("no concept: give --concept <file> or a '# concept: <path>' line in %s" % values, 2)
         if not (concept and values):
-            return _fail("usage: aipb playbook render (--case <dir> | [--concept <file>] --values <file>) [--name <case>] "
+            return _fail("usage: aipb playbook render (--run <dir> | [--concept <file>] --values <file>) [--name <run>] "
                          "[--format md]", 2)
         src = plan_source.with_includes({"concept": os.path.abspath(concept), "values": os.path.abspath(values)})
         name = name or re.sub(r"\.[^.]*$", "", os.path.basename(values))
@@ -900,7 +900,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
                 print("- " + p)
             print()
         if readme:
-            print("<details open><summary>The case (README.md — agreed too)</summary>\n\n~~~~markdown")
+            print("<details open><summary>The run (README.md — agreed too)</summary>\n\n~~~~markdown")
             print(readme.rstrip("\n"))
             print("~~~~\n\n</details>\n")
         print("| | file | sha256 |\n|---|---|---|")
@@ -913,7 +913,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
                 print("| %s%s | %s | %s |" % ("⤷ " if kind == "recovery" else "", sid, who,
                                               " ".join(ens.split()).replace("|", "\\|")))
         if text is not None:
-            print("\n<details><summary>The expanded plan (what the person agrees to)</summary>\n\n~~~~markdown")
+            print("\n<details><summary>The expanded playbook (what the person agrees to)</summary>\n\n~~~~markdown")
             print(text.rstrip("\n"))
             print("~~~~\n\n</details>")
     else:
@@ -935,7 +935,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
 
 
 def _new_autorun(name: str, case: str, as_json: bool) -> int:
-    """`new --case` of a concept with an `autorun:` block: exit 0 agreed by the standing agreement, 3 a draft, 1 refused."""
+    """`new --run` of a concept with an `autorun:` block: exit 0 agreed by the standing agreement, 3 a draft, 1 refused."""
     import json
     from . import plan_autorun
     res = plan_autorun.create(config.load(), name, case)
@@ -956,15 +956,23 @@ def _new_autorun(name: str, case: str, as_json: bool) -> int:
 _RUN_SHAPED = "playbook name %r is the shape of a run id of the plugin (run- and twelve hex digits): its commands would go to the plugin — choose another name"
 
 
+def _clash(concept: str) -> str:
+    """The refusal of a concept whose folder holds both concept names (a playbook that is not one is no clash), else ""."""
+    from . import plan_source
+    return plan_source.name_clash(os.path.dirname(os.path.abspath(concept))) if plan_source.is_concept_name(concept) else ""
+
+
 def new(name: str, src: str, concept: str = "", values: str = "", case: str = "", as_json: bool = False) -> int:
     if case:
         from . import plan_autorun, plan_source
         csrc, err = plan_source.case_source(case)
         if not csrc:
             return _fail(err, 2)
+        if csrc.get("concept") and _clash(csrc["concept"]):
+            return _fail("not created — " + _clash(csrc["concept"]))
         name = name or plan_source.case_name(case)
         if not plan_store.valid(name):
-            return _fail("bad playbook name %r — [a-z0-9][a-z0-9-]*; give a name: aipb playbook new <name> --case <dir>" % name, 2)
+            return _fail("bad playbook name %r — [a-z0-9][a-z0-9-]*; give a name: aipb playbook new <name> --run <dir>" % name, 2)
         if plan_run_marks.is_run(name):
             return _fail(_RUN_SHAPED % name, 2)
         if plan_store.read(name)[0] is not None or plan_store.source(name):
@@ -984,7 +992,7 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
             if "every step is skipped by the values" in (hard + bproblems):
                 return _fail("not created — every step is skipped by the values")
         plan_source.write_source(plan_store.path(name), {"case": csrc["case"]}, "")
-        print("aipb playbook: %s = case %s (values.env, README.md and the concept it names — read in place) — then: "
+        print("aipb playbook: %s = run %s (values.env, README.md and the concept it names — read in place) — then: "
               "aipb playbook check %s; aipb playbook show %s" % (name, csrc["case"], name, name))
         return 0
     if not plan_store.valid(name):
@@ -1002,6 +1010,8 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         for f in (concept, values):
             if not os.path.isfile(f):
                 return _fail("no file %s" % f, 2)
+        if _clash(concept):
+            return _fail("not created — " + _clash(concept))
         from . import plan_source
         plan_source.write_source(plan_store.path(name), concept, values)
         print("aipb playbook: %s = %s + %s (read in place, not copied) — then: aipb playbook check %s; aipb playbook show %s"
@@ -1049,12 +1059,34 @@ def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
     return "", rest
 
 
+class _Usage(Exception):
+    """A command line that cannot be read: said once, exit 2."""
+
+
+def _opt_run(rest: List[str]) -> Tuple[str, List[str]]:
+    """The run folder: `--run <dir>`; `--case <dir>` is its old spelling, still accepted (not shown in the help). Both together, or
+    the flag without a folder (the next word is another flag), is a usage error."""
+    got = []
+    for flag in ("--run", "--case"):
+        if flag in rest:
+            i = rest.index(flag)
+            if i + 1 >= len(rest) or rest[i + 1].startswith("--"):
+                raise _Usage("--run needs a run folder: --run <dir>")
+            got.append(rest[i + 1])
+            rest = rest[:i] + rest[i + 2:]
+    if len(got) > 1:
+        raise _Usage("give the run folder once: --run <dir>")
+    return (got[0] if got else ""), rest
+
+
 def main(argv: list) -> int:
     cfg = config.load()
     from . import plan_runs
     plan_runs.remember(cfg)  # the mirror of an append reads the configuration this command has already read
     try:
         return _main(argv, cfg)
+    except _Usage as e:
+        return _fail(str(e), 2)
     finally:
         plan_runs.remember(None)
 
@@ -1073,7 +1105,7 @@ def _main(argv: list, cfg: dict) -> int:
         src, rest = _opt(rest, "--from")
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")
-        case, rest = _opt(rest, "--case")
+        case, rest = _opt_run(rest)
         as_json = "--json" in rest
         rest = [a for a in rest if a != "--json"]
         if len(rest) == 1 or (case and not rest):
@@ -1104,7 +1136,7 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "relocate":
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")
-        case, rest = _opt(rest, "--case")
+        case, rest = _opt_run(rest)
         dry = "--dry-run" in rest
         rest = [a for a in rest if a != "--dry-run"]
         if len(rest) == 1:
@@ -1144,7 +1176,7 @@ def _main(argv: list, cfg: dict) -> int:
         values, rest = _opt(rest, "--values")
         nm, rest = _opt(rest, "--name")
         fmt, rest = _opt(rest, "--format")
-        case, rest = _opt(rest, "--case")
+        case, rest = _opt_run(rest)
         if not rest and fmt in ("", "text", "md"):
             return render(concept, values, nm, fmt or "text", case)
     if cmd == "decide":
@@ -1251,7 +1283,7 @@ def agreer(cfg: dict, plan: dict, by: str, via: str) -> Tuple[str, str]:
     if via == "chat":
         return "", ("this ai-most does not say who pressed; update ai-most (the approvers are %s, and the press of one of "
                     "them cannot be told from another's) — nothing is agreed" % ", ".join(cand))
-    return "", ("the terminal's login is not known, and the plan names its approvers (%s): %s — "
+    return "", ("the terminal's login is not known, and the playbook names its approvers (%s): %s — "
                 "nothing is agreed" % (", ".join(cand), config.owner_hint()))
 
 
@@ -1336,7 +1368,7 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
     _after_mark(cfg, name)
     part = {"values": " The agreement of the concept stands; an edit of the values withdraws this one.",
             "concept": " The agreement of the values stands; an edit of the concept withdraws this one."}.get(
-        scope, " An edit of the plan withdraws the part of the agreement it touches." if src else " Any edit of the plan "
+        scope, " An edit of the playbook withdraws the part of the agreement it touches." if src else " Any edit of the playbook "
         "withdraws this agreement.")
     return True, ("agreed %s @%s by %s. From now on its steps run without questions — including the merges and "
                   "rollouts they name; anything not in it still asks.%s" % (name, sha[:8], by, part)) + "".join("\nHeads-up: " + w for w in heads_up(cfg, name))
@@ -1706,7 +1738,7 @@ def ask(cfg: dict, name: str) -> int:
             bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.pressed_err", name, by or tr(cfg, "ask.someone"), err)), thread=root)
         return _fail(err)
     if plan_store.digest(name, plan_store.read(name)[0] or "") != sha:  # the agreement's own digest (a case: its files)
-        return _fail("the plan changed while the person was asked — not agreed; ask again")
+        return _fail("the playbook changed while the person was asked — not agreed; ask again")
     ok, msg = approve(cfg, name, "chat", os.environ.get("CLAUDE_CODE_SESSION_ID", ""), who)
     print("aipb playbook: " + msg)
     return 0 if ok else 1
@@ -1798,7 +1830,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
     except ValueError:
         now_sha, now_st = "", {"current": False}
     if now_st["current"] and now_sha != sha:  # re-agreed on other content while this card waited: it was not asked for that
-        return _fail("the plan changed while the person was asked — nothing is marked; the new content asks again")
+        return _fail("the playbook changed while the person was asked — nothing is marked; the new content asks again")
     if press == "no" and not cond:
         ok, msg = person_cannot(cfg, name, str(s["num"]), "chat", by, record)
         return _fail("step %s declined by %s (Cannot) — %s%s" % (s["num"], by, "" if ok else "nothing is marked: ", msg))

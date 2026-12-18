@@ -10,11 +10,11 @@ else: run 0400-undo
 --- card ---
 {
  "do": "step `0200-roll` of playbook rollout",
- "why": "the plan is agreed (@4d8792ca), this step is marked Confirm — it needs your go now",
+ "why": "the playbook is agreed (@4d8792ca), this step is marked Confirm — it needs your go now",
  "steps": [
   "Roll release 1.2.3 to both hosts of the stage"
  ],
- "keeps": "the other steps of the plan",
+ "keeps": "the other steps of the playbook",
  "rollback": "recovery `0400-undo` takes over",
  "ttl": 1800
 }

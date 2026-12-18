@@ -328,7 +328,7 @@ func (p *Plugin) runCtxOf(run Run) (*runCtx, error) {
 	} else if vi.plan != nil {
 		rc.plan, rc.text = vi.plan, v.Text
 	} else {
-		return nil, errors.New("the plan of the version cannot be read")
+		return nil, errors.New("the playbook of the version cannot be read")
 	}
 	return rc, nil
 }
@@ -854,7 +854,7 @@ func (p *Plugin) repinAndOpen(runID string) {
 
 func planProblemsOf(plan *Plan) string {
 	if plan == nil {
-		return "the plan cannot be read"
+		return "the playbook cannot be read"
 	}
 	return planProblems(plan)
 }
@@ -887,7 +887,7 @@ func (p *Plugin) openGo(runID string) {
 			return Transition{Events: []RunEvent{ev}, Clocks: []Clock{{Kind: ClockGoCard, DueAt: end}}}, nil
 		})
 		if err == nil && held {
-			p.say(run, fmt.Sprintf("Run %s waits for the morning: its go card is held until the end of the quiet hours, %s (nobody is woken at night; a plan that allows it says `Night: go`).",
+			p.say(run, fmt.Sprintf("Run %s waits for the morning: its go card is held until the end of the quiet hours, %s (nobody is woken at night; a playbook that allows it says `Night: go`).",
 				run.ID, time.Unix(end, 0).UTC().Format("15:04 MST on 2 Jan")))
 		}
 		return

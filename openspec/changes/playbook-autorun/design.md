@@ -2,7 +2,7 @@
 
 ## Context
 
-The [agreement](../../../docs/glossary.md#agreement) today is per run: a [case](../../../docs/glossary.md#case) is a concept, values, a README and files, the `approve` record holds the digest, and the fold counts marks only under the current agreement.
+The [agreement](../../../docs/glossary.md#agreement) today is per run: a [run folder](../../../docs/glossary.md#run-folder) is a concept, values, a README and files, the `approve` record holds the digest, and the fold counts marks only under the current agreement.
 A [concept](../../../docs/glossary.md#concept) has no agreement of its own.
 Persons are `playbook.people`; actors are sessions and roles; who made a mark is `by`.
 A session's name is its ai-most role (`aimost inbox name`), else the title of its transcript; its role is the `--agent` of the claude process above it — a title is never a role.

@@ -1142,6 +1142,182 @@ func TestImportLimitsAreTheSharesAndALargeOrSymlinkedPlaybookIsLeftOut(t *testin
 	}
 }
 
+func TestImportAFolderWithPlaybookMdIsAPlaybookAndSoIsTheOldPlanMd(t *testing.T) {
+	g := newGitEnv(t)
+	tr := ftree{}.put("ops/rollout/new-name/playbook.md", planOf("roll the new name")).put("ops/rollout/old-name/plan.md", planOf("roll the old name"))
+	g.mustPush(g.commit(sh(1), tr, ""))
+	if names := g.gitNames(); strings.Join(names, ",") != "new-name,old-name" {
+		t.Fatalf("both names make a playbook: %v %v", names, g.state().Problems)
+	}
+	for name, file := range map[string]string{"new-name": "playbook.md", "old-name": "plan.md"} {
+		vs := g.versions(name)
+		if len(vs) != 1 || len(vs[0].Files) != 1 || vs[0].Files[0].Key != planKey || vs[0].Files[0].Path != file {
+			t.Fatalf("%s: its one file is the plan, read from %s: %+v", name, file, vs)
+		}
+	}
+	// the text digest has no file name in it: the same bytes under either name in a fresh folder agree to the same text digest
+	g2 := newGitEnv(t)
+	g2.mustPush(g2.commit(sh(1), ftree{}.put("ops/rollout/new-name/plan.md", planOf("roll the new name")), ""))
+	if a, b := g.versions("new-name")[0].TextSHA, g2.versions("new-name")[0].TextSHA; a != b {
+		t.Fatalf("the name of the file is not in the text: %s %s", a, b)
+	}
+}
+
+// A commit that renames the concept file is a new version, with the same text: the files of a version carry their paths. The agreement
+// of version 1 stays the record of version 1; the person agrees version 2 again.
+func TestImportACommitThatRenamesTheConceptFileIsANewVersionAndTheOldAgreementStandsForTheOldOne(t *testing.T) {
+	g := newGitEnv(t)
+	g.mustPush(g.commit(sh(1), oneBackend("roll"), ""))
+	g.agree(1)
+	if !g.agreedNow() {
+		t.Fatal("version 1 is agreed")
+	}
+	renamed := ftree{}.put("ops/rollout/backend/playbook.md", planOf("roll"))
+	g.mustPush(g.commit(sh(2), renamed, sh(1)))
+	vs := g.versions("backend")
+	if len(vs) != 2 {
+		t.Fatalf("the same bytes under another name are a new version: %d versions, %v", len(vs), g.state().Problems)
+	}
+	if vs[0].Text != vs[1].Text || vs[0].TextSHA != vs[1].TextSHA {
+		t.Fatal("the text is the same")
+	}
+	ags, err := g.p.store.Agreements("backend")
+	if err != nil || len(ags) != 1 || ags[0].Version != 1 || ags[0].EndedAt == 0 || !strings.Contains(ags[0].EndedWhy, "version 2 was imported") {
+		t.Fatalf("the agreement stays the record of version 1 and ends with it: %+v %v", ags, err)
+	}
+	if g.agreedNow() {
+		t.Fatal("version 2 is not agreed until a person agrees it again")
+	}
+}
+
+func TestImportAnOrdinaryPlaybookMdIsAnOrdinaryDocumentAndMakesNoNoise(t *testing.T) {
+	g := newGitEnv(t)
+	prose := "Notes for the people who run the rollout.\n"
+	tr := oneBackend("roll").put("ops/notes/playbook.md", prose).put("ops/docs/backend/playbook.md", prose).put("ops/rollout/backend/playbook.md", prose)
+	g.mustPush(g.commit(sh(1), tr, ""))
+	if names := g.gitNames(); strings.Join(names, ",") != "backend" {
+		t.Fatalf("the plan.md is the one playbook, the documents are none: %v", names)
+	}
+	if p := g.state().Problems; len(p) != 0 {
+		t.Fatalf("an ordinary document says nothing: %v", p)
+	}
+	if vs := g.versions("backend"); len(vs) != 1 || vs[0].Files[0].Path != "plan.md" {
+		t.Fatalf("%+v", vs)
+	}
+}
+
+func TestImportAConceptWithAnOrdinaryPlaybookMdBesideItAgreesThatFileAsAFileBesideIt(t *testing.T) {
+	g := newGitEnv(t)
+	g.mustPush(g.commit(sh(1), baseTree().put("ops/backend/playbook.md", "Notes.\n"), ""))
+	vs := g.versions("backend-rollout")
+	if len(vs) != 1 {
+		t.Fatalf("%v", g.state().Problems)
+	}
+	for _, f := range vs[0].Files {
+		if f.Key == "concept-file:playbook.md" {
+			return
+		}
+	}
+	t.Fatalf("the document is one of the files beside the concept, as before: %+v", vs[0].Files)
+}
+
+// tests/vectors/concept-names.json: which file of a folder is the concept and when the names clash — the Python tool runs the same cases.
+func TestConceptNamesVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/concept-names.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Cases []struct {
+			Name     string
+			Files    map[string]string
+			Symlinks []string
+			Dirs     []string
+			Concept  string
+			Clash    bool
+		}
+	}
+	if err := json.Unmarshal(raw, &v); err != nil || len(v.Cases) < 12 {
+		t.Fatalf("vectors: %v (%d)", err, len(v.Cases))
+	}
+	for _, c := range v.Cases {
+		tr := &tree{files: map[string]TreeEntry{}}
+		for n := range c.Files {
+			tr.files["d/"+n] = TreeEntry{Path: "d/" + n}
+		}
+		for _, n := range c.Symlinks {
+			tr.files["d/"+n] = TreeEntry{Path: "d/" + n, Symlink: true}
+		}
+		for _, n := range c.Dirs {
+			tr.files["d/"+n+"/inside"] = TreeEntry{Path: "d/" + n + "/inside"}
+		}
+		file, why, err := tr.conceptIn("d", func(p string) ([]byte, string, error) { return []byte(c.Files[strings.TrimPrefix(p, "d/")]), "", nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if file != c.Concept || (why != "") != c.Clash {
+			t.Errorf("%s: got %q %q, want %q clash=%v", c.Name, file, why, c.Concept, c.Clash)
+		}
+	}
+}
+
+func TestImportAFolderThatHoldsBothConceptNamesIsRefusedWithAClearMessage(t *testing.T) {
+	g := newGitEnv(t)
+	tr := ftree{}.put("ops/rollout/both/playbook.md", planOf("roll")).put("ops/rollout/both/plan.md", planOf("roll")).put("ops/rollout/fine/playbook.md", planOf("roll fine"))
+	g.mustPush(g.commit(sh(1), tr, ""))
+	if names := g.gitNames(); strings.Join(names, ",") != "fine" {
+		t.Fatalf("neither file of the clash is taken: %v", names)
+	}
+	if p := strings.Join(g.state().Problems, "\n"); !strings.Contains(p, "ops/rollout/both: holds both playbook.md and plan.md — keep one") || strings.Count(p, "holds both") != 1 {
+		t.Fatalf("one message: %s", p)
+	}
+}
+
+func TestImportAConceptNamedEitherWayOwnsItsFolderAndAClashThereRefusesTheRun(t *testing.T) {
+	for _, name := range []string{"playbook.md", "plan.md"} {
+		g := newGitEnv(t)
+		tr := baseTree()
+		g.mustPush(g.commit(sh(1), renameConcept(tr, "ops/backend/plan.md", "ops/backend/"+name), ""))
+		vs := g.versions("backend-rollout")
+		if len(vs) != 1 {
+			t.Fatalf("%s: %v", name, g.state().Problems)
+		}
+		found := false
+		for _, f := range vs[0].Files {
+			if f.Key == "concept-file:lib/helper.sh" {
+				found = true
+			}
+			if f.Key == "concept-file:"+name {
+				t.Fatalf("%s: the concept is not one of the files beside it", name)
+			}
+		}
+		if !found {
+			t.Fatalf("%s: the files beside a concept of either name are agreed too", name)
+		}
+	}
+	g := newGitEnv(t)
+	tr := renameConcept(baseTree(), "ops/backend/plan.md", "ops/backend/playbook.md").put("ops/backend/plan.md", planOf("a second concept"))
+	g.mustPush(g.commit(sh(1), tr, ""))
+	if len(g.versions("backend-rollout")) != 0 || !strings.Contains(strings.Join(g.state().Problems, "\n"), "holds both playbook.md and plan.md") {
+		t.Fatalf("%v", g.state().Problems)
+	}
+}
+
+// renameConcept moves the concept file and points the values at the new name.
+func renameConcept(t ftree, from, to string) ftree {
+	out := ftree{}
+	for k, v := range t {
+		if k == from {
+			k = to
+		}
+		if strings.HasSuffix(k, "/values.env") {
+			v.data = []byte(strings.Replace(string(v.data), "# concept: "+from, "# concept: "+to, 1))
+		}
+		out[k] = v
+	}
+	return out
+}
+
 func TestImportTwoFoldersOfTheSameNameAreNeitherTaken(t *testing.T) {
 	g := newGitEnv(t)
 	tr := oneBackend("roll").put("ops/other/backend/plan.md", planOf("roll elsewhere")).put("ops/rollout/Bad Name/plan.md", planOf("bad"))

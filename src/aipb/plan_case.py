@@ -1,4 +1,4 @@
-"""A case folder written from a concept and values (playbook spec: "A case folder is written from a concept and values").
+"""A run folder written from a concept and values (playbook spec: "A case folder is written from a concept and values").
 
   aipb playbook case <dir> --concept <file> [--values-json <file>|-] [--force] [NAME=value …]
 
@@ -6,7 +6,7 @@ The values come from a JSON object of strings (a script that gathers them from t
 arguments override. The folder gets `values.env` — a `# concept: <path>` line and every value in double quotes, which
 `plan_source.parse_values` reads back byte for byte — and a short `README.md` when there is none. What the format cannot
 carry (a line break) is refused, not mangled. Nothing is written to the playbook state and no chat is needed: it neither
-agrees nor starts anything (`aipb playbook new --case <dir>` does the next step).
+agrees nor starts anything (`aipb playbook new --run <dir>` does the next step).
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ def value_problems(values: dict) -> List[str]:
                 v.encode("utf-8")
             except UnicodeEncodeError:
                 out.append("value %s is not text that can be written as UTF-8" % n)
-    out += ["%s is built in (the name of the case) — do not set it" % n for n in plan_source.BUILTIN if n in values]
+    out += ["%s is built in (the name of the run) — do not set it" % n for n in plan_source.BUILTIN if n in values]
     return out
 
 
@@ -106,7 +106,7 @@ def concept_problems(concept: str, values: Dict[str, str]) -> List[str]:
 
 
 def readme_text(concept_line: str, name: str) -> str:
-    return ("# %s\n\nA case of the concept `%s`; `values.env` was written by `aipb playbook case` on %s.\n"
+    return ("# %s\n\nA run folder of the concept `%s`; `values.env` was written by `aipb playbook case` on %s.\n"
             % (name, concept_line, datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")))
 
 
@@ -160,5 +160,5 @@ def main(args: List[str], concept: str, values_json: str, force: bool) -> int:
     if not os.path.exists(readme):
         with open(readme, "w", encoding="utf-8") as f:
             f.write(readme_text(line, plan_source.case_name(case)))
-    print("aipb playbook: case written: %s (values.env, README.md) — then: aipb playbook new --case %s" % (case, case))
+    print("aipb playbook: run folder written: %s (values.env, README.md) — then: aipb playbook new --run %s" % (case, case))
     return 0

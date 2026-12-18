@@ -466,19 +466,19 @@ class AgreementCard(tpr.Shared):
 
     def test_the_card_ends_its_page_with_the_link_and_the_command_block_is_the_same(self):
         with_site, line = self.card(SITE + "/")
-        self.assertIn("Read the plan first: " + SITE + "/plug/ai-playbooks/app-to-b.", with_site["why"])
+        self.assertIn("Read the playbook first: " + SITE + "/plug/ai-playbooks/app-to-b.", with_site["why"])
         self.assertEqual(with_site["commands"], [line])
         self.assertEqual(rules.check(with_site), [])
 
     def test_without_a_site_the_card_names_no_page_address(self):
         card, line = self.card("")
-        self.assertIn("Read the plan first: the plugin's page.", card["why"])
+        self.assertIn("Read the playbook first: the plugin's page.", card["why"])
         self.assertNotIn("/plug/", card["why"])
         self.assertEqual(card["commands"], [line])
 
     def test_a_site_so_long_that_the_link_cannot_fit_gives_a_card_without_the_link(self):
         card, line = self.card("https://" + "x" * 500)
-        self.assertIn("Read the plan first: the plugin's page.", card["why"])
+        self.assertIn("Read the playbook first: the plugin's page.", card["why"])
         self.assertEqual(card["commands"], [line])
         self.assertLessEqual(len(card["why"]), 300)
 
