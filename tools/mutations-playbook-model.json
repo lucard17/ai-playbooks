@@ -181,7 +181,7 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "    return [\"step %s: the id must be nnnn-name (four digits, a dash, a lowercase name: 0100-compose) — rename the steps \"\n            \"and agree the plan again\" % x\n            for x in dict.fromkeys(base_id(s[\"num\"]) for s in plan[\"steps\"]) if not NUMBERED.match(x)]",
+  "old": "    return [\"step %s: the id must be nnnn-name (four digits, a dash, a lowercase name: 0100-compose) — rename the steps \"\n            \"and agree the playbook again\" % x\n            for x in dict.fromkeys(base_id(s[\"num\"]) for s in plan[\"steps\"]) if not NUMBERED.match(x)]",
   "new": "    return []",
   "why": "a plain step id passes check"
  },

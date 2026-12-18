@@ -169,7 +169,7 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "        elif re.match(r\"^#\\s+Plan:\", line):",
+  "old": "        elif re.match(r\"^#\\s+(?:Playbook|Plan):\", line):",
   "new": "        elif False:",
   "why": "positions: a value in the title is reported as a generic line"
  },
@@ -295,7 +295,7 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "    if path and os.path.basename(path) != plan_source.CONCEPT_NAME:",
+  "old": "    if path and not plan_source.is_concept_name(path):",
   "new": "    if False:",
   "why": "flat concept: an autorun block in a concept that is not plan.md is accepted"
  },
