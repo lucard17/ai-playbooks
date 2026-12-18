@@ -60,11 +60,11 @@ func TestWindowInstantsOfAStepAreTheOnesTheStateJudges(t *testing.T) {
 }
 
 func TestNightHeader(t *testing.T) {
-	p, errs := ParsePlan("# Plan: t\nGoal: g\nNight: go\nNight: never\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
+	p, errs := ParsePlan("# Playbook: t\nGoal: g\nNight: go\nNight: never\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
 	if p == nil || len(errs) != 0 || p.Night != "go" || !p.NightGo() || len(p.HeaderProblems()) != 0 {
 		t.Fatalf("night: %+v %v", p, errs)
 	}
-	plain, _ := ParsePlan("# Plan: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
+	plain, _ := ParsePlan("# Playbook: t\nGoal: g\n| # | Step | Who | After | Done when | If not |\n|--|--|--|--|--|--|\n| 1 | a | alice | | 1 | stop |\n")
 	if plain.NightGo() {
 		t.Fatal("a plan with no Night: header allows no night go")
 	}

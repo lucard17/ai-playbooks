@@ -36,7 +36,7 @@ jobs:
           - {list: tools/mutations-playbook-relocate.json, pattern: test_plan_relocate.py}
           - {list: tools/mutations-playbook-run-request.json, pattern: test_plan_run_request.py}
           - {list: tools/mutations-playbook-lifecycle.json, pattern: "test_plan_lifecycle.py,test_plan_request.py"}
-          - {list: tools/mutations-playbook-terms.json, pattern: "test_terms.py,test_plan_concept_names.py,test_plan_request.py"}
+          - {list: tools/mutations-playbook-terms.json, pattern: "test_terms.py,test_plan_concept_names.py,test_plan_request.py,test_plan_title.py,test_vectors.py"}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:

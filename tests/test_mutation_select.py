@@ -43,7 +43,7 @@ class Selector(unittest.TestCase):
                                "mutations-playbook-relocate.json": "test_plan_relocate.py",
                                "mutations-playbook-shared.json": "test_plan_share.py,test_plan_shared_agree.py,test_digest_v2.py",
                                "mutations-playbook-source.json": "test_plan_blocks_run.py,test_vectors.py,test_digest_v2.py",
-                               "mutations-playbook-terms.json": "test_terms.py,test_plan_concept_names.py,test_plan_request.py",
+                               "mutations-playbook-terms.json": "test_terms.py,test_plan_concept_names.py,test_plan_request.py,test_plan_title.py,test_vectors.py",
                                "mutations-playbook-values.json": "test_plan_values.py,test_plan_shared_agree.py",
                                "mutations-playbook-when.json": "test_plan_when.py"})
 

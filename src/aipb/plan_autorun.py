@@ -1,7 +1,7 @@
 """A concept the person agreed to once runs on its own, inside bounds (playbook spec: "A concept may carry bounds for
 running on its own"; change playbook-autorun, decision D24).
 
-  autorun:                           a block of the concept's own text, outside the table / the ```plan fence
+  autorun:                           a block of the concept's own text, outside the table / the ```playbook fence
     by:     <role>, <role>           bot roles (the `--agent` of the process — not a session title) that may start a run
     values: HOST in (host-a, host-b); SERVICE matches /[a-z]+/; REASON any       every value the concept uses
     limit:  3 per 1d                 at most N runs started by autorun per sliding window (m, h, d)
@@ -46,7 +46,7 @@ PLACEHOLDER = plan_source.PLACEHOLDER
 # the block ----------------------------------------------------------------------------------------------------------
 
 def _outside(text: str):
-    """(line number, line) of the lines outside a ```plan fence."""
+    """(line number, line) of the lines outside a ```playbook fence."""
     fenced = False
     for no, line in enumerate(text.splitlines(), 1):
         if not fenced and plan_blocks.FENCE.match(line):
@@ -196,7 +196,7 @@ def position_problems(text: str) -> List[str]:
                 if i != 4 and PLACEHOLDER.search(c):
                     out.append("line %d: ${%s} in the %s cell — a value may stand only in the Done when cell (autorun)"
                                % (no, PLACEHOLDER.search(c).group(1), head[i] if i < len(head) else "#%d" % (i + 1)))
-        elif re.match(r"^#\s+Plan:", line):
+        elif re.match(r"^#\s+(?:Playbook|Plan):", line):
             out.append("line %d: ${%s} in the title — a value may stand only in do, ensure and require (autorun)"
                        % (no, names[0]))
         else:

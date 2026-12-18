@@ -241,7 +241,7 @@ class ConfirmBy(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-GO_PLAN = """# Plan: gated
+GO_PLAN = """# Playbook: gated
 Goal: a step that waits for the person's go.
 Curator: builder
 
@@ -252,7 +252,7 @@ Curator: builder
 **Risks.** None.
 **Rollback.** None.
 
-```plan
+```playbook
 step 0100-first confirm
   who:     builder
   say:     does the work

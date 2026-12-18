@@ -97,8 +97,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "return h(PageFor, {key: name || \"none\", name});",
-  "new": "return h(PageFor, {name});",
+  "old": "return h(PageFor, {key: v.name || \"none\", name: v.name});",
+  "new": "return h(PageFor, {name: v.name});",
   "why": "the page state carries over to another playbook"
  },
  {
@@ -265,8 +265,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "const markOf = (m) => MARKS[str(m)] || \"?\";",
-  "new": "const markOf = (m) => MARKS[str(m)];",
+  "old": "return MARK_STATES[str(s.mark)] || (str(s.mark) === \"wait\" && str(d.current_step) === id ? \"waiting\" : \"pending\");",
+  "new": "return MARK_STATES[str(s.mark)] || (str(s.mark) === \"wait\" && str(d.current_step) === id ? \"waiting\" : \"\");",
   "why": "an unknown mark shows nothing"
  },
  {
@@ -319,14 +319,14 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "o.withPlaybook ? h(\"button\", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook) : null,",
-  "new": "h(\"button\", {style: S.link, onClick: () => o.openPlaybook(x.playbook)}, x.playbook),",
-  "why": "a playbook's own page repeats its name on every run"
+  "old": "nav(\"run/\" + encodeURIComponent(x.id), `#${x.short}: ${x.playbook}`, S.runLink, () => o.open(x.id)),",
+  "new": "nav(\"run/\" + encodeURIComponent(x.id), `#${x.short}`, S.runLink, () => o.open(x.id)),",
+  "why": "a run row does not say its playbook"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "Time(h, x.sinceTs, o.now, r.current_by ? \"since \" : \"waiting \") : null,",
-  "new": "Time(h, x.sinceTs, o.now, \"waiting \") : null,",
+  "old": "const todo = !x.finished && x.actor && x.todo && !r.current_by ? `${x.actor.text} — ${x.todo}` : \"\";",
+  "new": "const todo = !x.finished && x.actor && x.todo ? `${x.actor.text} — ${x.todo}` : \"\";",
   "why": "a running step is said to be waited for"
  },
  {
@@ -355,8 +355,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "const runId = runIdOf(location.pathname);\n        if (runId) return",
-  "new": "const runId = \"\";\n        if (runId) return",
+  "old": "if (v.view === \"run\") return h(RunPage, {key: \"run:\" + v.id, id: v.id});",
+  "new": "if (false) return h(RunPage, {key: \"run:\" + v.id, id: v.id});",
   "why": "a run address opens no run page"
  },
  {
@@ -367,26 +367,26 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "s.round ? `fix rounds ${str(s.round)}` : \"\"",
+  "old": "j.round ? `fix rounds ${j.round}` : \"\"",
   "new": "\"\"",
   "why": "the fix rounds of a step are not shown"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "s.by ? \"marked by \" + str(s.by) : \"\",",
-  "new": "\"\",",
+  "old": "j.by ? \"marked by \" + j.by : \"\"",
+  "new": "\"\"",
   "why": "who marked a step is not shown"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "Number(s.at) > 0 ? Time(h, s.at, now) : null,",
-  "new": "null,",
+  "old": "j.at > 0 ? Time(h, j.at, now) : null",
+  "new": "null",
   "why": "when a step was marked is not shown"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "s.why ? h(\"div\", {}, str(s.why)) : null",
-  "new": "null",
+  "old": "j.why ? h(\"div\", {key: \"why\",",
+  "new": "false ? h(\"div\", {key: \"why\",",
   "why": "the proof of a step is not shown"
  },
  {
@@ -397,8 +397,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "e.text ? h(\"div\", {}, e.text) : null)) : Note(h, \"No event yet.\"),",
-  "new": "null)) : Note(h, \"No event yet.\"),",
+  "old": "e.text ? h(\"div\", {}, e.text) : null)) : Note(h, view.tl === \"all\" ? \"No event yet.\" : \"No event matches this filter.\")),",
+  "new": "null)) : Note(h, view.tl === \"all\" ? \"No event yet.\" : \"No event matches this filter.\")),",
   "why": "the proof of an event is not shown"
  },
  {
@@ -475,8 +475,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "requested: \"requested\", queued: \"queued\", declined: \"declined\", lapsed: \"lapsed\", stood: \"stood\"};",
-  "new": "requested: \"requested\"};",
+  "old": "requested: \"requested\", queued: \"queued\", declined: \"declined\", lapsed: \"lapsed\", stood: \"stood\", cancelled: \"cancelled\"};",
+  "new": "requested: \"requested\", declined: \"declined\", lapsed: \"lapsed\", stood: \"stood\", cancelled: \"cancelled\"};",
   "why": "a queued run reads as unknown"
  },
  {
@@ -505,8 +505,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "lapsed: \"lapsed\", stood: \"stood\"};",
-  "new": "lapsed: \"lapsed\"};",
+  "old": "lapsed: \"lapsed\", stood: \"stood\", cancelled: \"cancelled\"};",
+  "new": "lapsed: \"lapsed\", cancelled: \"cancelled\"};",
   "why": "a run that stands reads as unknown"
  },
  {
@@ -517,8 +517,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "x.stood ? h(\"div\", {style: S.warn}, x.stood) : null,",
-  "new": "null,",
+  "old": "x.stood ? h(\"span\", {key: \"sd\", style: Object.assign({}, S.pill, S.warn)}, x.stood) : null];",
+  "new": "null];",
   "why": "the list does not say that a run stands"
  },
  {
@@ -565,20 +565,20 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "h(\"button\", {style: S.chip, disabled: !!st.busy, onClick: () => o.onPing",
-  "new": "h(\"button\", {style: S.chip, disabled: false, onClick: () => o.onPing",
+  "old": "h(\"button\", {style: S.chipStart, disabled: !!st.busy, onClick: () => o.onPing",
+  "new": "h(\"button\", {style: S.chipStart, disabled: false, onClick: () => o.onPing",
   "why": "Ping can be pressed while it asks"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "st.result === \"requester\" ?",
-  "new": "false ?",
+  "old": "st.result ? h(\"div\", {}, \"Pinged: the mention is in the thread of the run.\") : null,",
+  "new": "false ? h(\"div\", {}, \"Pinged: the mention is in the thread of the run.\") : null,",
   "why": "a ping that went to the requester says it is in the thread"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "const what = r.expects === \"step\" ?",
-  "new": "const what = true ?",
+  "old": "return r.expects === \"step\" ? `take step ${lab.id}${lab.text ? \": \" + lab.text : \"\"}` : WAIT_WORDS[str(r.expects)] || \"something is expected of you\";",
+  "new": "return true ? `take step ${lab.id}${lab.text ? \": \" + lab.text : \"\"}` : WAIT_WORDS[str(r.expects)] || \"something is expected of you\";",
   "why": "every wait is said as a step"
  },
  {
@@ -595,8 +595,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "RunCard(h, r, {now: o.now, open: o.open,",
-  "new": "RunCard(h, r, {now: undefined, open: o.open,",
+  "old": "RunsView(h, g.runs, o)",
+  "new": "RunsView(h, g.runs, Object.assign({}, o, {now: undefined}))",
   "why": "the runs of a group show no age"
  },
  {
@@ -607,8 +607,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "timeline(d.timeline).length ? timeline(d.timeline).map",
-  "new": "timeline(d.events).length ? timeline(d.events).map",
+  "old": "const all = timeline(d.timeline), tl = filterTimeline(all, view.tl, on);",
+  "new": "const all = timeline(d.events), tl = filterTimeline(all, view.tl, on);",
   "why": "the page reads the raw events, not the timeline"
  },
  {
@@ -745,20 +745,20 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "dflt = {status: \"all\", page: \"1\", sort: \"name\", all: \"0\"}",
+  "old": "dflt = {status: \"all\", page: \"1\", sort: \"name\", all: \"0\", archived: \"0\", tl: \"all\", events: \"0\"}",
   "new": "dflt = {}",
   "why": "a default value stays in the address"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "if (!(\"page\" in ch) && [\"status\", \"playbook\"].some((k) => k in ch)) ch.page = 1;",
+  "old": "if (!(\"page\" in ch) && [\"status\", \"playbook\", \"by\", \"awaited\", \"since\", \"until\", \"rsort\", \"order\"].some((k) => k in ch)) ch.page = 1;",
   "new": "",
   "why": "a new filter keeps the old page"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "status: STATUSES.includes(q.status) ? q.status : \"all\"",
-  "new": "status: str(q.status) || \"all\"",
+  "old": "status: STATUSES.includes(status) ? status : \"all\"",
+  "new": "status: str(status) || \"all\"",
   "why": "any status is taken from the address"
  },
  {
@@ -775,7 +775,7 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "if (st.status === \"waiting\") return \"/runs?waits=me\";",
+  "old": "if (st.status === \"mine\") return \"/runs?waits=me\";",
   "new": "",
   "why": "waiting for me asks the paged list"
  },
@@ -823,14 +823,14 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "const fin = list.filter((r) => isFinished(stateWord(r.state))), act",
-  "new": "const fin = [], act",
+  "old": "RunsView(h, g.runs, o)",
+  "new": "h(\"details\", {key: \"fin\", style: S.fold}, h(\"summary\", {style: S.summary}, \"Finished\"), RunsView(h, g.runs.filter((r) => isFinished(stateWord(r.state))), o)), RunsView(h, g.runs.filter((r) => !isFinished(stateWord(r.state))), o)",
   "why": "finished runs are not folded away"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "open: o.openFinished ? true : undefined",
-  "new": "open: true",
+  "old": "RunsView(h, g.runs, o)",
+  "new": "h(\"details\", {key: \"fin\", style: S.fold, open: true}, h(\"summary\", {style: S.summary}, \"Finished\"), RunsView(h, g.runs.filter((r) => isFinished(stateWord(r.state))), o)), RunsView(h, g.runs.filter((r) => !isFinished(stateWord(r.state))), o)",
   "why": "finished runs are always open"
  },
  {
@@ -901,8 +901,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "[\"status\", \"playbook\"].some((k) => k in ch)) ch.page = 1;",
-  "new": "[\"status\", \"playbook\", \"q\", \"sort\", \"cat\"].some((k) => k in ch)) ch.page = 1;",
+  "old": "[\"status\", \"playbook\", \"by\", \"awaited\", \"since\", \"until\", \"rsort\", \"order\"].some((k) => k in ch)) ch.page = 1;",
+  "new": "[\"status\", \"playbook\", \"by\", \"awaited\", \"since\", \"until\", \"rsort\", \"order\", \"q\", \"sort\", \"cat\"].some((k) => k in ch)) ch.page = 1;",
   "why": "a search resets the page of the runs"
  },
  {

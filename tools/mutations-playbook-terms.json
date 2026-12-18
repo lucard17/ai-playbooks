@@ -376,5 +376,95 @@
   "old": "    name = plan_autorun.name_of(concept)",
   "new": "    name = plan_autorun.concept_name(concept)",
   "why": "a shared concept registered under another name is not found"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "(Playbook|Plan):\\s*(.+?)",
+  "new": "(Plan):\\s*(.+?)",
+  "why": "the new title line is not read"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "(Playbook|Plan):\\s*(.+?)",
+  "new": "(Playbook):\\s*(.+?)",
+  "why": "the old title line is not read"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "must be '# Playbook: <title>'\")",
+  "new": "must be '# Plan: <title>'\")",
+  "why": "the refusal names the old title form"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "(Playbook|Plan):\\s*(.+?)",
+  "new": "(Plan):\\s*(.+?)",
+  "why": "a file with the new title line is no playbook text"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "(Playbook|Plan):\\s*(.+?)",
+  "new": "(Playbook):\\s*(.+?)",
+  "why": "a file with the old title line is no playbook text"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "```(playbook|plan)\\s*$",
+  "new": "```(plan)\\s*$",
+  "why": "the playbook block is not read"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "```(playbook|plan)\\s*$",
+  "new": "```(playbook)\\s*$",
+  "why": "the old plan block is not read"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "(?:Playbook|Plan):\",",
+  "new": "(?:Plan):\",",
+  "why": "a value in the new title is not refused"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "(?:Playbook|Plan):\",",
+  "new": "(?:Playbook):\",",
+  "why": "a value in the old title is not refused"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "had_block = plan_blocks.has_block(concept)",
+  "new": "had_block = \"```playbook\" in concept",
+  "why": "a playbook block is not read for its when: lines"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "TEMPLATE = \"\"\"# Playbook: <title>",
+  "new": "TEMPLATE = \"\"\"# Plan: <title>",
+  "why": "the template starts with the old title"
+ },
+ {
+  "file": "tools/terms_guard.py",
+  "old": "r\"\\bold (?:```plan|`# Plan:`|",
+  "new": "r\"```plan|# Plan:|\\bold (?:",
+  "why": "the old forms are allowed everywhere"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "return [OLD_TITLE] if m.group(1) == \"Plan\" else []",
+  "new": "return []",
+  "why": "the old title line is not warned about"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "return [OLD_TITLE] if m.group(1) == \"Plan\" else []",
+  "new": "return [OLD_TITLE]",
+  "why": "the new title line is warned about"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "                out += title_warnings(f.read())",
+  "new": "                out += []",
+  "why": "check does not warn about the old title line of the concept file"
  }
 ]

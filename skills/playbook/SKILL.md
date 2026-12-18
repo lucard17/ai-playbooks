@@ -46,7 +46,7 @@ agrees once that a concept — with its scripts — may start runs without them,
 
 ## Blocks, conditions, loops, recovery (the second format)
 For work that does not fit a table row write the playbook as blocks: a `## Proposal` (**Why.** **What changes.** **What
-does not change.** **Risks.** **Rollback.**) and a fenced ```` ```plan ```` block (the fence kept its name):
+does not change.** **Risks.** **Rollback.**) and a fenced ```` ```playbook ```` block:
 ```
 step <id> [confirm]
   who:     <actor>

@@ -39,7 +39,7 @@ func TestAssembleVectors(t *testing.T) {
 	}
 }
 
-const plainPlan = "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | 1 | stop |\n"
+const plainPlan = "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | 1 | stop |\n"
 
 func (e *env) share(name, user, text string, files ...map[string]any) *httptest.ResponseRecorder {
 	return e.do("POST", "/api/v1/playbooks/"+name+"/versions", user, map[string]any{"text": text, "structure": "{}", "files": files})
@@ -47,7 +47,7 @@ func (e *env) share(name, user, text string, files ...map[string]any) *httptest.
 
 func TestPublishTakesOnlyTheTextTheFilesMake(t *testing.T) {
 	e := newEnv(t)
-	concept := "# Plan: ${W}\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | ${WHAT} | alice | | 1 | stop |\n"
+	concept := "# Playbook: ${W}\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | ${WHAT} | alice | | 1 | stop |\n"
 	files := []map[string]any{file("concept", "plans/c.md", concept), file("values", "runs/v.env", "W=t\nWHAT=harmless\n")}
 	good := strings.NewReplacer("${W}", "t", "${WHAT}", "harmless").Replace(concept)
 	if w := e.share("pb", "u1", good, files...); w.Code != http.StatusCreated {

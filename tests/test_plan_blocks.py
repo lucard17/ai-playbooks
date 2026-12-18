@@ -5,7 +5,7 @@ import unittest
 
 from aipb import plan_blocks, plan_format
 
-BLOCKS = """# Plan: move the app from host-a to host-b
+BLOCKS = """# Playbook: move the app from host-a to host-b
 Goal: the app runs on host-b; nothing points to 203.0.113.1
 Curator: ops-curator
 
@@ -16,7 +16,7 @@ Curator: ops-curator
 **Risks.** About a minute of downtime.
 **Rollback.** Before `0400-switch` nothing changed; it has its own rollback.
 
-```plan
+```playbook
 step 0100-preflight
   who:     ops
   say:     does the work
@@ -242,14 +242,14 @@ class Say(unittest.TestCase):
         self.assertIn("holds the mark '@'", out[0])
 
     def test_table_plans_have_no_say_and_need_none(self):
-        table = ("# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n"
+        table = ("# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n"
                  "| 1 | drain host-a | alice | | 0 requests in 5m | stop |\n")
         p, errors = plan_format.parse(table)
         self.assertEqual(errors, [])
         self.assertEqual(plan_format.check(p, {"alice"}, {"alice"}, ["requests"]), [])
 
     def test_the_cell_of_a_table_plan_is_judged_as_the_line_of_a_card_is(self):
-        table = ("# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n"
+        table = ("# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n"
                  "| 1 | `curl -s http://h/x` && rm -rf /tmp/x | alice | | 0 requests in 5m | stop |\n"
                  "| 2 | %s | alice | 1 | 0 requests in 5m | stop |\n" % ("w " * 120))
         p, errors = plan_format.parse(table)

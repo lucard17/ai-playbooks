@@ -20,7 +20,7 @@ ROOT = "t" * 26
 LONG = ("on host-a: pass the data over with the command `rsync -a --delete /srv/app/ host-b:/srv/app/` and then check the "
         "result by hand; the second line explains what to look at, and it is long enough to pass the old limit of the field "
         "of a card by a wide margin so that the old code would cut it with an ellipsis")
-PLAN = """# Plan: numbered cards
+PLAN = """# Playbook: numbered cards
 Ids: numbered
 Goal: a card test.
 Curator: builder
@@ -32,7 +32,7 @@ Curator: builder
 **Risks.** None.
 **Rollback.** None.
 
-```plan
+```playbook
 step 0100-preflight
   who:     builder
   say:     Check the host
@@ -623,7 +623,7 @@ class Lint(LintBase):
         self.assertEqual(self.bodies(), [])
 
     def test_ask_does_not_send_an_agreement_card_that_fails_the_check_and_posts_nothing(self):
-        text = sample("rollout").replace("# Plan: roll a release to the hosts one by one", "# Plan: roll with --limit stage")
+        text = sample("rollout").replace("# Playbook: roll a release to the hosts one by one", "# Playbook: roll with --limit stage")
         self.assertNotEqual(text, sample("rollout"))
         ps.write("rollout", text)
         ps.append("rollout", {"ev": "thread", "root": ROOT, "sha": ps.digest("rollout", text)})

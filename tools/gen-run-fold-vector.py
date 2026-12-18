@@ -21,10 +21,10 @@ PLANS = {x["name"]: x["text"] for x in json.load(open(os.path.join(VEC, "plan-pa
 TABLE, BLOCKS, BRANCH = PLANS["table"], PLANS["blocks"], PLANS["blocks-if-else-branches"]
 A1, A2 = "a1" * 32, "a2" * 32
 LOOP = PLANS["blocks-loop-confirm"]
-NESTED = """# Plan: t
+NESTED = """# Playbook: t
 Goal: g
 
-```plan
+```playbook
 if outer: `a` exits 0
   who: ops
   then
@@ -53,7 +53,7 @@ step last
   else stop
 ```
 """
-FIX2 = """# Plan: t
+FIX2 = """# Playbook: t
 Goal: g
 
 | # | Step | Who | After | Done when | If not |

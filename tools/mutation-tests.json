@@ -21,5 +21,5 @@
   "mutations-playbook-relocate.json": "test_plan_relocate.py",
   "mutations-playbook-run-request.json": "test_plan_run_request.py",
   "mutations-playbook-lifecycle.json": "test_plan_lifecycle.py,test_plan_request.py",
-  "mutations-playbook-terms.json": "test_terms.py,test_plan_concept_names.py,test_plan_request.py"
+  "mutations-playbook-terms.json": "test_terms.py,test_plan_concept_names.py,test_plan_request.py,test_plan_title.py,test_vectors.py"
 }

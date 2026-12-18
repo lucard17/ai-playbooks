@@ -427,7 +427,7 @@ func TestPublishBotsOfOnePersonShareNames(t *testing.T) {
 	}
 }
 
-const tablePlan = "# Plan: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n"
+const tablePlan = "# Playbook: t\nGoal: g\nApprovers: alice\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | 1 | stop |\n"
 
 func TestVersionShowsTheStepsTheServerParsed(t *testing.T) {
 	e := newEnv(t)

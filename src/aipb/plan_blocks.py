@@ -1,4 +1,4 @@
-"""Block plans (plan spec: "A plan may be written as blocks") — a fenced ```plan block of steps, conditions, loops and
+"""Block plans (plan spec: "A plan may be written as blocks") — a fenced ```playbook block of steps, conditions, loops and
 recovery steps, parsed into the same step dicts as the table (plan_format), with string ids for `num`.
 
   step <id> [confirm]            who: · say: · after: · within: · require · do · ensure · else
@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Tuple
 
 from . import ascii_re as re
 
-FENCE = re.compile(r"^```plan\s*$")
+FENCE = re.compile(r"^```(playbook|plan)\s*$")  # `plan` is the old name of the block
 ID = r"(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*"   # what is read: `0100-compose`, and a plain `compose` of an older plan (check refuses it)
 NUMBERED = re.compile(r"^[0-9]{4}(?:\.[0-9]{4})*-[a-z][a-z0-9-]*$")  # `0300-roll`, or nested: `0300.0100-compose`
 STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
@@ -31,12 +31,17 @@ PROPOSAL = ("Why", "What changes", "What does not change", "Risks", "Rollback")
 LOOPVAR = re.compile(r"\$\{([a-z][a-z0-9_]*)\}")
 
 
+def fence_names(text: str) -> set:
+    """The names (`playbook`, `plan`) of the block fences of the text: more than one name is a text that is not read."""
+    return {m.group(1) for m in (FENCE.match(l) for l in (text or "").splitlines()) if m}
+
+
 def has_block(text: str) -> bool:
     return any(FENCE.match(l) for l in (text or "").splitlines())
 
 
 def _block(text: str) -> Tuple[List[Tuple[int, int, str]], List[str]]:
-    """Lines of the ```plan block: (line number, indent, text without a trailing `  # comment` on statement heads)."""
+    """Lines of the ```playbook block: (line number, indent, text without a trailing `  # comment` on statement heads)."""
     out, inside, errors = [], False, []
     for no, raw in enumerate(text.splitlines(), 1):
         if not inside:
@@ -49,7 +54,7 @@ def _block(text: str) -> Tuple[List[Tuple[int, int, str]], List[str]]:
         if "\t" in raw[:len(raw) - len(re.lstrip(raw))]:
             errors.append("line %d: a tab in the indent — use spaces" % no)
         out.append((no, len(raw) - len(raw.lstrip(" ")), re.strip(raw)))
-    errors.append("the ```plan block is not closed")
+    errors.append("the ```playbook block is not closed")
     return out, errors
 
 
@@ -243,7 +248,7 @@ def _resolve_after(out: dict) -> None:
 
 
 def parse_steps(text: str) -> Tuple[Optional[dict], List[str]]:
-    """{"steps": [...], "noreturn": [...]} from the ```plan block, or (None, errors)."""
+    """{"steps": [...], "noreturn": [...]} from the ```playbook block, or (None, errors)."""
     lines, errors = _block(text)
     p = _P(lines)
     nodes = p.body(lines[0][1] if lines else 0)
@@ -261,7 +266,7 @@ def parse_steps(text: str) -> Tuple[Optional[dict], List[str]]:
         errors.append("%s: the id repeats" % x)
     errors += out["errors"]
     if not out["steps"]:
-        errors.append("the ```plan block has no steps")
+        errors.append("the ```playbook block has no steps")
     if errors:
         return None, errors
     return {"steps": out["steps"], "noreturn": noreturn}, []

@@ -22,7 +22,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -55,7 +55,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -80,7 +80,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -122,7 +122,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -164,7 +164,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -189,7 +189,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "events": [
@@ -214,7 +214,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "events": [
@@ -249,7 +249,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "events": [
@@ -284,7 +284,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "events": [
@@ -343,7 +343,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -368,7 +368,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -401,7 +401,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -451,7 +451,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -484,7 +484,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -509,7 +509,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -542,7 +542,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -575,7 +575,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -643,7 +643,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -711,7 +711,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -770,7 +770,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -795,7 +795,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "cli": "",
@@ -872,7 +872,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -905,7 +905,7 @@
    "why": "red"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -938,7 +938,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -963,7 +963,7 @@
    "why": "red"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1030,7 +1030,7 @@
    "why": "cannot"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -1108,7 +1108,7 @@
    "why": "undone"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1176,7 +1176,7 @@
    "why": "undone"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1201,7 +1201,7 @@
    "why": "no"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1243,7 +1243,7 @@
    "why": "no"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1311,7 +1311,7 @@
    "why": "no"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1336,7 +1336,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1404,7 +1404,7 @@
    "why": "gone"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1472,7 +1472,7 @@
    "why": "gone"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1505,7 +1505,7 @@
    "why": "gone"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1564,7 +1564,7 @@
    "why": "gone"
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1632,7 +1632,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1657,7 +1657,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "events": [
@@ -1682,7 +1682,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "events": [
@@ -1707,7 +1707,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "events": [
@@ -1732,7 +1732,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: alice\n  then\n    step y\n      who: builder\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: builder\n      ensure 2\n      else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: alice\n  then\n    step y\n      who: builder\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: builder\n      ensure 2\n      else stop\n```\n"
  },
  {
   "events": [
@@ -1767,7 +1767,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n```plan\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nif ok: `t` exits 0\n  who: ops\n  then\n    step y\n      who: ops\n      ensure 1\n      else stop\n  otherwise\n    step n\n      who: ops\n      ensure 2\n      else run rec\nrecovery rec\n  who: ops\n  ensure 3\n  else stop\n```\n"
  },
  {
   "events": [
@@ -1792,7 +1792,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  },
  {
   "events": [
@@ -1817,7 +1817,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -1867,7 +1867,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -1900,7 +1900,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -1941,7 +1941,7 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
  },
  {
   "events": [
@@ -1991,6 +1991,31 @@
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "start-a-waiting-step-old-form",
+  "reason": "",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "1",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
  }
 ]

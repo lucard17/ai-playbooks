@@ -175,8 +175,8 @@ def expand(concept: str, values: Dict[str, str], builtin=frozenset()) -> Tuple[s
     evaluated here from the values: a false step is removed from the text and a kept step carries no `when:` line. Any
     `when:` field found after substitution that was not read before (a placeholder in the step header, a value in a `when:`
     line) is refused, never evaluated."""
-    from . import plan_when
-    had_block = "```plan" in concept
+    from . import plan_blocks, plan_when
+    had_block = plan_blocks.has_block(concept)
     before_when = {c["index"]: c["text"] for c in plan_when.conditions(concept)} if had_block else {}
     when_lines = set(before_when)
     if when_lines:
@@ -354,11 +354,23 @@ def is_concept_name(path: str) -> bool:
     return os.path.basename(path or "") in CONCEPT_NAMES
 
 
-_TITLE_LINE = re.compile(r"^#\s+Plan:\s*(.+?)\s*$", re.ASCII)
+_TITLE_LINE = re.compile(r"^#\s+(Playbook|Plan):\s*(.+?)\s*$", re.ASCII)
+
+
+OLD_TITLE = ("WARNING: the title line is the old `# Plan:` — rename it to `# Playbook:` (a new version: the agreed digest changes)")
+
+
+def title_warnings(text: str) -> List[str]:
+    """The old title line `# Plan: <title>` is still read (D45) and `check` says so; the title that stands is the first one."""
+    for l in (text or "").splitlines():
+        m = _TITLE_LINE.match(l)
+        if m:
+            return [OLD_TITLE] if m.group(1) == "Plan" else []
+    return []
 
 
 def is_playbook_text(text: str) -> bool:
-    """Is this text a playbook concept: it has a `# Plan: <title>` line or a plan block. An ordinary document named `playbook.md`
+    """Is this text a playbook concept: it has a `# Playbook: <title>` line (or the old `# Plan:`) or a block. An ordinary document named `playbook.md`
     has neither and is not one (the plugin's `isPlaybookText` says the same; tests/vectors/concept-names.json)."""
     from . import plan_blocks
     return any(_TITLE_LINE.match(l) for l in (text or "").splitlines()) or plan_blocks.has_block(text or "")
@@ -438,12 +450,19 @@ def with_concept_folder(src: dict) -> dict:
 
 
 def warnings(src: Optional[dict]) -> List[str]:
-    """What `check` says without refusing: a concept that is not `playbook.md` owns no folder."""
+    """What `check` says without refusing: a concept that is not `playbook.md` owns no folder; a concept with the old title line."""
     concept = (src or {}).get("concept") or ""
+    out: List[str] = []
     if concept and not is_concept_name(concept):
-        return ["WARNING: the concept has no folder of its own — the files next to it are not part of the agreement "
-                "(name it playbook.md in its own folder to agree them)"]
-    return []
+        out.append("WARNING: the concept has no folder of its own — the files next to it are not part of the agreement "
+                   "(name it playbook.md in its own folder to agree them)")
+    if concept:
+        try:
+            with open(concept, encoding="utf-8") as f:
+                out += title_warnings(f.read())
+        except (OSError, UnicodeDecodeError):
+            pass
+    return out
 
 
 def folder_problems(src: dict, prefix: str = FILE) -> List[str]:

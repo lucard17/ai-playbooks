@@ -14,7 +14,7 @@ from aipb import plan as cli
 from aipb import plan_format as pf
 from aipb import plan_store as ps
 
-EXAMPLE = """# Plan: builder inside ai-most
+EXAMPLE = """# Playbook: builder inside ai-most
 Goal: the builder page opens in the personal chat, the CLI writes to the shared service.
 
 Notes are free text.
@@ -55,7 +55,7 @@ class Parse(unittest.TestCase):
         self.assertEqual(plan["steps"][3]["what"], "look at a | b")
 
     def test_missing_parts(self):
-        self.assertTrue(any("title" in p for p in problems(EXAMPLE.replace("# Plan: builder inside ai-most\n", ""))))
+        self.assertTrue(any("title" in p for p in problems(EXAMPLE.replace("# Playbook: builder inside ai-most\n", ""))))
         self.assertTrue(any("Goal" in p for p in problems(EXAMPLE.replace("Goal:", "Aim:"))))
         no_table = EXAMPLE.split("| # |")[0]
         self.assertTrue(any("table" in p for p in problems(no_table)))
@@ -70,7 +70,7 @@ class Check(unittest.TestCase):
         return "| %s | step %s | %s | %s | %s | %s |\n" % (n, n, who, after, done, if_not)
 
     def plan(self, *rows):
-        return "# Plan: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n" + "".join(rows)
+        return "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n" + "".join(rows)
 
     def test_duplicate_number(self):
         self.assertTrue(any("step 1" in p and "repeat" in p for p in problems(self.plan(self.row(1), self.row(1)))))
@@ -100,7 +100,7 @@ class Check(unittest.TestCase):
             self.assertEqual(problems(self.plan(self.row(1, done=ok))), [], ok)
 
     def test_optional_columns_and_header(self):
-        head = "# Plan: t\nGoal: g\nCurator: %s\nActors: %s\n\n| # | Step | Who | After | Done when | If not | %s |\n|---|---|---|---|---|---|---|\n"
+        head = "# Playbook: t\nGoal: g\nCurator: %s\nActors: %s\n\n| # | Step | Who | After | Done when | If not | %s |\n|---|---|---|---|---|---|---|\n"
         bad = problems(head % ("devops", "devops=loud", "Within") + "| 1 | x | devops | | CI green | stop | soon |\n")
         self.assertTrue(any("Within 'soon'" in p for p in bad), bad)
         self.assertTrue(any("devops=loud" in p for p in bad), bad)
@@ -533,10 +533,10 @@ class Person(PlanWorld):
         self.assertEqual(self.oks(), [])
 
 
-PERSON_IF = """# Plan: keep or drop
+PERSON_IF = """# Playbook: keep or drop
 Goal: the old directory is carried to the new host or removed.
 
-```plan
+```playbook
 step 0100-pre
   who:     builder
   say:     does the work

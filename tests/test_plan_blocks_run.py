@@ -327,7 +327,7 @@ class Case(PlanWorld):
         self.assertEqual(rc, 0, err)
         self.assertEqual(pb("check", "app-to-b")[0], 0)
         out = pb("show", "app-to-b")[1]
-        self.assertLess(out.index("Decided by alice on 30.11 14:24"), out.index("```plan"))
+        self.assertLess(out.index("Decided by alice on 30.11 14:24"), out.index("```playbook"))
         self.assertIn("readme   %s  sha256 " % os.path.join(self.case, "README.md"), out)
 
     def test_ask_works_for_a_case_folder(self):
@@ -921,7 +921,7 @@ FRAGMENT = """step 0150-preflight-access
   else     stop
 """
 
-CONCEPT_INC = """# Plan: move the app
+CONCEPT_INC = """# Playbook: move the app
 Goal: the app runs on ${NEW}
 Curator: ai-most
 
@@ -932,7 +932,7 @@ Curator: ai-most
 **Risks.** d
 **Rollback.** e
 
-```plan
+```playbook
 step 0100-preflight
   who:     builder
   say:     does the work

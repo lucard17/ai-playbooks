@@ -97,7 +97,7 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "    out += [\"%s %s is no longer part of the plan\" % (k, was[k].get(\"path\")) for k in was if k not in now]",
+  "old": "    out += [\"%s %s is no longer part of the playbook\" % (k, was[k].get(\"path\")) for k in was if k not in now]",
   "new": "    out += []",
   "why": "a removed file is not noticed"
  },
@@ -115,8 +115,8 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "    if concept and os.path.basename(concept) != CONCEPT_NAME:\n        return [\"WARNING",
-  "new": "    if False:\n        return [\"WARNING",
+  "old": "    if concept and not is_concept_name(concept):\n        out.append(\"WARNING",
+  "new": "    if False:\n        out.append(\"WARNING",
   "why": "no warning for a concept without a folder of its own"
  },
  {
@@ -151,7 +151,7 @@
  },
  {
   "file": "src/aipb/plan_source.py",
-  "old": "os.path.dirname(concept) if os.path.basename(concept) == CONCEPT_NAME else None",
+  "old": "os.path.dirname(concept) if is_concept_name(concept) else None",
   "new": "os.path.dirname(concept) if concept else None",
   "why": "a concept not named plan.md gets entries from its neighbours"
  },

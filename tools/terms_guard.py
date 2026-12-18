@@ -23,7 +23,7 @@ FORBIDDEN_RU = re.compile(r"плейбук|\bплан|\bслуча|\bдел[оа
 # of the language. `--case` is NOT here: it is looked for apart (OLD_FLAG), because it may stand in the argument parser and in the help
 # line that calls it the old spelling, and nowhere else.
 ALLOWED = re.compile(
-    r"```plan|'''plan|# Plan:|\bplan\.md\b|\bwork-plans\b|`plan` (?:fence|block|key)\b|\bplan fence\b|\bfile `plan`|\baipb playbook case\b|\bplaybook\|case\b"
+    r"\bold (?:```plan|`# Plan:`|`plan` (?:fence|block))|\bplan\.md\b|\bwork-plans\b|`plan` key\b|\bfile `plan`|\baipb playbook case\b|\bplaybook\|case\b"
     r"|\bCASE WHEN\b|\b(?:upper|lower) case\b|\bin any case\b|\bin case\b|\bnew\|case\|",
     re.I)
 OLD_FLAG = "--case"
