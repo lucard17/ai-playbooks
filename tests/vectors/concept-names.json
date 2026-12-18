@@ -1,5 +1,5 @@
 {
- "about": "Which file of a folder is the concept (playbook.md or the old plan.md) and when both names are a clash: the Python tool and the plugin decide alike. A name is compared exactly as written (case-sensitive, even on a case-insensitive file system). A file counts as a playbook when it has a `# Plan: <title>` line or a plan block; a symlink or an unreadable file counts as one too. A directory is no entry.",
+ "about": "Which file of a folder is the concept (playbook.md or the old plan.md) and when both names are a clash: the Python tool and the plugin decide alike. A name is compared exactly as written (case-sensitive, even on a case-insensitive file system). A file counts as a playbook when it has a `# Plan: <title>` line or a `plan` block; a symlink or an unreadable file counts as one too. A directory is no entry.",
  "cases": [
   {
    "name": "only playbook.md that is a playbook",

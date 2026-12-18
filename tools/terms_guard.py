@@ -6,6 +6,9 @@ descriptions of `plugin.json`, the prose of the README. What is not a text for a
 `plan` fence, the `# Plan:` heading), the old spelling `--case` and the `case` subcommand, the `work-plans` folder, one-word
 strings (a key, a field, a `switch` label) and comments. The list of what stays is `ALLOWED` — one place, named.
 
+`--case` (the old spelling of `--run`) may stand in two places only: as the flag literal of the argument parser (`PARSER`), and in a help
+line that says "old spelling"; it is looked for in every string and every line, one-word strings and code spans included.
+
 `scan(root)` returns [(path, line, word, text)]; `tests/test_terms.py` fails with it, file:line first.
 """
 import ast
@@ -16,19 +19,26 @@ import re
 FORBIDDEN_EN = re.compile(r"\b(?:plans?|cases?)\b", re.I)
 FORBIDDEN_RU = re.compile(r"плейбук|\bплан|\bслуча|\bдел[оаеуы]\b", re.I)
 
-# The places where the old words are the thing itself, not a text for a person.
+# The places where the old words are the thing itself, not a text for a person: the exact uses of the file format and of the words
+# of the language. `--case` is NOT here: it is looked for apart (OLD_FLAG), because it may stand in the argument parser and in the help
+# line that calls it the old spelling, and nowhere else.
 ALLOWED = re.compile(
-    r"```plan|'''plan|# Plan:|\bplan\.md\b|\bplan\.people\b|\bwork-plans\b|--case\b|\bplaybook case\b|\bplan fence\b|\bPlan:"
-    r"|`plan`|\bCASE WHEN\b|\b(?:upper|lower) case\b|\bin any case\b|\bin case\b|\bnew\|case\|",
+    r"```plan|'''plan|# Plan:|\bplan\.md\b|\bwork-plans\b|`plan` (?:fence|block|key)\b|\bplan fence\b|\bfile `plan`|\baipb playbook case\b|\bplaybook\|case\b"
+    r"|\bCASE WHEN\b|\b(?:upper|lower) case\b|\bin any case\b|\bin case\b|\bnew\|case\|",
     re.I)
+OLD_FLAG = "--case"
 
 PY_FILES = "src/aipb"
+PARSER = "src/aipb/plan.py"
 GO_DIR = "mattermost-plugin/server"
 JS_FILES = ("mattermost-plugin/webapp/main.js",)
-JSON_FILES = ("mattermost-plugin/plugin.json", ".claude-plugin/plugin.json")
-JSON_KEYS = ("description", "help_text", "display_name", "header", "footer", "placeholder")
-PROSE_FILES = ("README.md", "skills/playbook/SKILL.md", "docs/glossary.md")
+JSON_FILES = ("mattermost-plugin/plugin.json", ".claude-plugin/plugin.json", "hooks/hooks.json")
+JSON_KEYS = ("description", "help_text", "display_name", "header", "footer", "placeholder", "statusMessage")
+PROSE_FILES = ("README.md", "skills/playbook/SKILL.md", "docs/glossary.md", "mattermost-plugin/manual-check.md", "CLAUDE.md")
+SHELL_FILES = ("bin/aipb", "bin/aipb-hook")
+PY_SCRIPTS = ("bin/reformat-prose",)
 HELP_DOCSTRINGS = ("src/aipb/plan.py", "src/aipb/cli.py")  # their module docstring is the help `aipb` prints
+ALL_FILES = JS_FILES + JSON_FILES + PROSE_FILES + SHELL_FILES + PY_SCRIPTS
 
 
 def _read(path, source):
@@ -40,15 +50,26 @@ def _read(path, source):
 
 def forbidden(text):
     """The forbidden words in a text, the allowed uses taken out first; [] when the text is clean."""
-    text = ALLOWED.sub(" ", text)
+    text = ALLOWED.sub(" ", text.replace(OLD_FLAG, " "))
     return [m.group(0) for m in FORBIDDEN_EN.finditer(text)] + [m.group(0) for m in FORBIDDEN_RU.finditer(text)]
 
 
-def _hit(out, path, line, text):
-    if not text or not re.search(r"\s", text.strip()):  # one word: a key, a field, a label — not a sentence
+def old_flag(rel, text):
+    """True when `text` names `--case` where it may not: only the parser's own literal and a line that says "old spelling" may."""
+    if OLD_FLAG not in text:
+        return False
+    return not ((rel == PARSER and text.strip() == OLD_FLAG) or "old spelling" in text)
+
+
+def _hit(out, rel, line, text):
+    if not text:
+        return
+    if old_flag(rel, text):
+        out.append((rel, line, OLD_FLAG, text.strip()[:100]))
+    if not re.search(r"\s", text):  # one word, no space around it: a key, a field, a label — not a sentence or a piece of one
         return
     for w in forbidden(text):
-        out.append((path, line, w, text.strip()[:100]))
+        out.append((rel, line, w, text.strip()[:100]))
 
 
 def scan_python(path, rel, source=None):
@@ -63,15 +84,31 @@ def scan_python(path, rel, source=None):
                 if not (isinstance(node, ast.Module) and rel in HELP_DOCSTRINGS):
                     skip.add(id(body[0].value))
     out = []
+    joined = set()
+    for node in ast.walk(tree):  # "a" + "b plan": the pieces of one sentence are read together
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            parts = []
+
+            def flat(n):
+                if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+                    return flat(n.left) and flat(n.right)
+                if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                    parts.append(n)
+                    return True
+                return False
+            if id(node) not in joined and flat(node) and len(parts) > 1:
+                _hit(out, rel, parts[0].lineno, "".join(c.value for c in parts))
+                joined.update(id(c) for c in parts)
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip and id(node) not in joined:
             _hit(out, rel, node.lineno, node.value)
     return out
 
 
 def _strings(text, quotes, line_comment="//"):
-    """(line, string) of every string literal of Go or JS source, comments left out. `quotes` — the quote characters."""
-    out = []
+    """(line, string) of every string literal of Go or JS source, comments left out. `quotes` — the quote characters. Literals that
+    only a `+` (and white space, line breaks included) separates are one string: a sentence cut over lines is read whole."""
+    out = []  # (line, string, start, end)
     i, n, line = 0, len(text), 1
     while i < n:
         c = text[i]
@@ -100,7 +137,7 @@ def _strings(text, quotes, line_comment="//"):
                 buf.append(text[j])
                 j += 1
             if j < n and text[j] == c:
-                out.append((start, "".join(buf)))
+                out.append((start, "".join(buf), i, j + 1))
                 i = j + 1
             else:
                 i += 1
@@ -111,7 +148,13 @@ def _strings(text, quotes, line_comment="//"):
             i = j + 1
         else:
             i += 1
-    return out
+    merged = []
+    for line_, s, a, b in out:
+        if merged and re.fullmatch(r"\s*\+\s*", text[merged[-1][3]:a]):
+            merged[-1] = (merged[-1][0], merged[-1][1] + s, merged[-1][2], b)
+        else:
+            merged.append((line_, s, a, b))
+    return [(line_, s) for line_, s, _, _ in merged]
 
 
 def scan_go(path, rel, source=None):
@@ -142,6 +185,8 @@ def scan_json(path, rel, source=None):
             for x in v:
                 walk(x, key)
         elif isinstance(v, str) and key in JSON_KEYS:
+            if old_flag(rel, v):
+                out.append((rel, 0, OLD_FLAG, v[:100]))
             for w in forbidden(v):
                 out.append((rel, 0, w, v[:100]))
     walk(data)
@@ -149,10 +194,12 @@ def scan_json(path, rel, source=None):
 
 
 def scan_prose(path, rel, source=None):
-    """The prose of a markdown file: outside the fenced blocks and the code spans."""
+    """The prose of a markdown file: the words outside the fenced blocks and the code spans; `--case` everywhere."""
     text = _read(path, source)
     out, fenced = [], False
     for no, line in enumerate(text.split("\n"), 1):
+        if old_flag(rel, line):
+            out.append((rel, no, OLD_FLAG, line.strip()[:100]))
         if line.lstrip().startswith("```"):
             fenced = not fenced
             continue
@@ -160,6 +207,17 @@ def scan_prose(path, rel, source=None):
             continue
         for w in forbidden(re.sub(r"`[^`]*`", " ", line)):
             out.append((rel, no, w, line.strip()[:100]))
+    return out
+
+
+def scan_shell(path, rel, source=None):
+    """A shell script: what it says outside the comment lines."""
+    text = _read(path, source)
+    out = []
+    for no, line in enumerate(text.split("\n"), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        _hit(out, rel, no, line)
     return out
 
 
@@ -179,4 +237,8 @@ def scan(root):
         out += scan_json(os.path.join(root, rel), rel)
     for rel in PROSE_FILES:
         out += scan_prose(os.path.join(root, rel), rel)
+    for rel in SHELL_FILES:
+        out += scan_shell(os.path.join(root, rel), rel)
+    for rel in PY_SCRIPTS:
+        out += scan_python(os.path.join(root, rel), rel)
     return out
