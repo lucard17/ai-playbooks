@@ -152,7 +152,7 @@ class Guard(unittest.TestCase):
         js = "const s = 'the ' +\n  'case here';\n"
         self.assertEqual([(h[1], h[2]) for h in g.scan_js("x", "a.js", js)], [(1, "case")])
         self.assertEqual([h[2] for h in g.scan_python("x", "a.py", 'x = "the " + name + " plan"\n')], ["plan"])
-        self.assertEqual([h[2] for h in g.scan_python("x", "a.py", 'x = "a " + "plan here"\n')], ["plan"])
+        self.assertEqual([h[2] for h in g.scan_python("x", "a.py", 'x = "a " + "plan"\n')], ["plan"])
         self.assertEqual([h[2] for h in g.scan_python("x", "a.py", 'x = f"the {n} plan"\n')], ["plan"])
         self.assertEqual(g.scan_go("x", "a.go", 'package x\n\nvar a, b = "plan", "case"\n'), [])  # two words, two strings: labels, not a sentence
 

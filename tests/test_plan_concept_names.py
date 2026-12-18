@@ -247,6 +247,8 @@ class RegisteredNames(PlanWorld):
         self.assertEqual(plan_autorun.name_of(concept), "playbook")
         shutil.rmtree(ps.path("playbook"))
         self.assertEqual(plan_autorun.name_of(concept), "x")
+        plan_autorun.write_standing(concept, {"path": concept, "name": "kept", "active": True})  # the record of a standing agreement keeps its name too
+        self.assertEqual(plan_autorun.name_of(concept), "kept")
 
 
 class RunFlagUsage(PlanWorld):
@@ -260,6 +262,7 @@ class RunFlagUsage(PlanWorld):
         for argv in (("new", "foo", "--run"), ("new", "foo", "--case"), ("new", "--run", "--json"), ("relocate", "foo", "--run")):
             rc, out, err = pb(*argv)
             self.assertEqual(rc, 2, (argv, out, err))
+            self.assertIn("needs a run folder", err, argv)
         self.assertFalse(os.path.exists(ps.path("foo")))
 
 
