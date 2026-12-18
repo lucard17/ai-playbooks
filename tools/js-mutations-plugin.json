@@ -1264,5 +1264,71 @@
   "old": "\". This page has no button that cancels.\"",
   "new": "\".\"",
   "why": "the page does not say that it has no button that cancels"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(Object.prototype.hasOwnProperty.call(STEP_STATES, w) ? w : \"pending\")",
+  "new": "w",
+  "why": "an unknown step state is drawn as it came"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return {step: (stepIds || []).includes(q.step) ? q.step : \"\", tl: TL_MODES.includes(q.tl) ? q.tl : \"all\", events: q.events === \"1\"};",
+  "new": "return {step: q.step, tl: TL_MODES.includes(q.tl) ? q.tl : \"all\", events: q.events === \"1\"};",
+  "why": "a step the run does not have is taken from the address"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "group: q.group === \"playbook\" ? \"playbook\" : \"\"}",
+  "new": "group: q.group ? q.group : \"\"}",
+  "why": "any group is taken"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "st.group === \"playbook\" && !o.fixedPlaybook ? GroupedRunsView",
+  "new": "st.group !== \"playbook\" ? GroupedRunsView",
+  "why": "the list is grouped by default"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (ids.includes(str(current))) return str(current);",
+  "new": "",
+  "why": "the step in hand is not the default step in view"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const bad = (jobs || []).find((j) => j.id && (j.state === \"failed\" || j.state === \"stopped\"));",
+  "new": "const bad = null;",
+  "why": "the first failed step is not the default"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return bad ? bad.id : ids.length ? ids[ids.length - 1] : \"\";",
+  "new": "return bad ? bad.id : ids.length ? ids[0] : \"\";",
+  "why": "the default step is the first, not the last"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!strip || !strip.length) return h(\"span\", {style: S.muted}, \"—\");",
+  "new": "if (!strip) return null;",
+  "why": "a run with no strip draws nothing"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "\"aria-label\": word,",
+  "new": "\"aria-label\": \"\",",
+  "why": "a segment of the strip has no words for a reader"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const finished = isFinished(stateWord(r.state)), to = finished ? Number(r.last_at) : Number(now);",
+  "new": "const finished = false, to = Number(now);",
+  "why": "a finished run's duration keeps growing"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "x.finished ? \"aipb-quiet\" : undefined",
+  "new": "undefined",
+  "why": "a finished row is not quieter"
  }
 ]

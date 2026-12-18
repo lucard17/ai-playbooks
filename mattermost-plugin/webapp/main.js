@@ -151,7 +151,42 @@
         tabs: {display: "flex", gap: 4, borderBottom: "1px solid var(--line)", margin: "0 0 12px"},
         tab: {color: "var(--accent)", padding: "6px 14px", textDecoration: "none", borderBottom: "3px solid transparent"},
         tabOn: {color: "var(--text)", padding: "6px 14px", textDecoration: "none", fontWeight: 700, borderBottom: "3px solid var(--accent)"},
+        count: {display: "inline-block", marginLeft: 6, padding: "0 7px", borderRadius: 10, fontSize: 12, lineHeight: "18px", background: "var(--line)", color: "var(--text)", fontWeight: 600},
+        filterBar: {display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", border: "1px solid var(--line)", background: "var(--bg)", borderRadius: 6, padding: "6px 8px", margin: "8px 0"},
+        token: {display: "inline-flex", alignItems: "center", gap: 4, border: "1px solid var(--line)", background: "var(--panel)", borderRadius: 4, padding: "0 4px 0 8px", fontSize: 13, lineHeight: "22px"},
+        tokenX: {border: 0, background: "none", color: "var(--text)", cursor: "pointer", font: "inherit", fontSize: 14, padding: "0 4px", lineHeight: "20px"},
+        filterInput: {flex: "1 1 220px", minWidth: 160, border: 0, outline: "none", background: "transparent", color: "var(--text)", font: "inherit", fontSize: 13, padding: "4px 6px"},
+        pill: {display: "inline-block", border: "1px solid var(--line)", background: "var(--panel)", borderRadius: 4, padding: "0 6px", fontFamily: "monospace", fontSize: 12, lineHeight: "20px", color: "var(--text)", whiteSpace: "nowrap"},
+        runLink: {color: "var(--accent)", fontSize: 15, fontWeight: 600, textDecoration: "none"},
+        logBox: {margin: 0, padding: 8, background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 4, overflow: "auto", maxHeight: 720, whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "monospace", fontSize: 12, lineHeight: "18px"},
+        logLine: {fontFamily: "monospace", fontSize: 12, lineHeight: "18px", whiteSpace: "pre-wrap", wordBreak: "break-word"},
+        chipStart: {border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)", borderRadius: 14, padding: "2px 12px", cursor: "pointer", font: "inherit", fontSize: 12, alignSelf: "flex-start"},
+        jobLink: {color: "var(--text)", textDecoration: "none"},
+        panel: {border: "1px solid var(--line)", background: "var(--bg)", borderRadius: 6, padding: "10px 14px", margin: "10px 0"},
     };
+
+    // The one small stylesheet of the pages: what an inline style cannot say (keyboard focus, hover, a table that turns into lines on a narrow screen, the
+    // arrow between the jobs of a run). It is a constant of this file, never made of server text; it keeps to the page's own colour variables.
+    const CSS = [
+        ".aipb a:focus-visible,.aipb button:focus-visible,.aipb summary:focus-visible,.aipb pre:focus-visible,.aipb input:focus-visible,.aipb select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}",
+        ".aipb a:hover{text-decoration:underline}",
+        ".aipb-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}",
+        ".aipb-runs{width:100%;border-collapse:collapse}",
+        ".aipb-runs th{text-align:left;font-weight:700;font-size:14px;padding:14px 12px;border-bottom:1px solid var(--line)}",
+        ".aipb-runs td{padding:14px 12px;vertical-align:top;border-top:1px solid var(--line)}",
+        ".aipb-runs tbody:first-of-type td{border-top:0}",
+        ".aipb-runs tbody:hover td{background:var(--panel)}",
+        ".aipb-runs .aipb-quiet{color:var(--muted)}",
+        ".aipb-runs .aipb-quiet .aipb-seg{opacity:.8}",
+        ".aipb-pipe{display:flex;flex-wrap:wrap;gap:14px 34px;list-style:none;margin:8px 0;padding:0}",
+        ".aipb-pipe>li{position:relative;display:flex}",
+        ".aipb-pipe>li:not(:last-child)::after{content:\"\\2192\";position:absolute;right:-26px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:18px}",
+        ".aipb-job{display:flex;flex-direction:column;gap:2px;width:210px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-left-width:5px;border-radius:6px;background:var(--panel);color:var(--text);text-decoration:none}",
+        ".aipb-job:hover{border-color:var(--accent);text-decoration:none}",
+        ".aipb-job[aria-current=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--bg)}",
+        ".aipb-job.aipb-skipped{opacity:.6}",
+        "@media (max-width:760px){.aipb-runs thead{display:none}.aipb-runs,.aipb-runs tbody{display:block}.aipb-runs tr{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;padding:10px 4px;border-top:1px solid var(--line)}.aipb-runs tbody:first-of-type tr{border-top:0}.aipb-runs td{display:block;padding:0;border:0}.aipb-runs td.aipb-main{flex:1 1 100%;order:-1}.aipb-pipe{gap:10px 30px}.aipb-job{width:100%;max-width:none}.aipb-pipe>li{flex:1 1 200px}.aipb-pipe>li:not(:last-child)::after{content:\"\\2193\";right:auto;left:50%;top:auto;bottom:-16px;transform:translateX(-50%)}}",
+    ].join("\n");
 
     function Note(h, text, warn) { return h("div", {style: Object.assign({padding: 12}, warn ? S.warn : S.muted)}, text); }
 
@@ -284,8 +319,8 @@
 
     // A link of the page: a real anchor (so it opens in a new tab and shows its address), which a plain click turns into a move inside the page.
     const plainClick = (e) => !!e && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.button === undefined || e.button === 0);
-    function Link(h, href, label, go, style, current) {
-        return h("a", {href: str(href), style: style || S.link, "aria-current": current || undefined, onClick: (e) => { if (plainClick(e)) { e.preventDefault(); go(); } }}, label);
+    function Link(h, href, label, go, style, current, className) {
+        return h("a", {href: str(href), style: style || S.link, className: className || undefined, "aria-current": current || undefined, onClick: (e) => { if (plainClick(e)) { e.preventDefault(); go(); } }}, label);
     }
     // A move to another page of the plugin: a real link when the page can make addresses (`o.href`, `o.nav`), else a button that calls `fallback`.
     function NavLink(h, o, rel, label, style, fallback) {
@@ -351,7 +386,7 @@
     const TL_MODES = ["all", "step", "marks", "plugin"];
     function runViewState(search, stepIds) {
         const q = queryOf(search);
-        return {step: (stepIds || []).includes(q.step) ? q.step : "", tl: TL_MODES.includes(q.tl) ? q.tl : "all"};
+        return {step: (stepIds || []).includes(q.step) ? q.step : "", tl: TL_MODES.includes(q.tl) ? q.tl : "all", events: q.events === "1"};
     }
     function filterTimeline(list, tl, step) {
         const rows = Array.isArray(list) ? list : [];
@@ -416,7 +451,40 @@
             actor: actorOf(r), todo: doOf(r), badge: badgeOf(r),
             since: Number(r.waiting_since) > 0 ? when(r.waiting_since) : "", sinceTs: Number(r.waiting_since) || 0,
             age: now === undefined ? "" : ago(r.started_at, now), startedTs: Number(r.started_at) || 0,
-            stood: r.state === "stood" && Number(r.stood_at) > 0 ? "stands since " + when(r.stood_at) : ""};
+            stood: r.state === "stood" && Number(r.stood_at) > 0 ? "stands since " + when(r.stood_at) : "",
+            strip: stripOf(r), lastTs: Number(r.last_at) > 0 ? Number(r.last_at) : Number(r.started_at) || 0, duration: runDuration(r, now)};
+    }
+
+    // The states of a step as the list's strip and the run page's jobs say them: a glyph and a tone; the word is always written too, so colour is never the only signal.
+    const STEP_STATES = {done: {glyph: "✓", tone: "ok"}, running: {glyph: "▶", tone: "info"}, waiting: {glyph: "…", tone: "wait"}, pending: {glyph: "", tone: "neutral"},
+        failed: {glyph: "✕", tone: "bad"}, stopped: {glyph: "■", tone: "bad"}, skipped: {glyph: "–", tone: "neutral"}, off: {glyph: "", tone: "neutral"}};
+    const stepStateWord = (w) => (Object.prototype.hasOwnProperty.call(STEP_STATES, w) ? w : "pending");
+    // The strip a run row carries (the server's `strip`: one {id, state} for each step): only well-formed segments, with a state this page knows.
+    function stripOf(r) {
+        const list = r && Array.isArray(r.strip) ? r.strip : [];
+        return list.filter((x) => x && typeof x === "object" && str(x.id) !== "").map((x) => ({id: str(x.id), state: stepStateWord(str(x.state))}));
+    }
+    // A step of the run page as a state word: the strip of the server when it has the step, else the step's own mark (a step that waits is "waiting" only when it is the one in hand).
+    const MARK_STATES = {done: "done", run: "running", rollback: "running", stop: "stopped", skip: "skipped", off: "off"};
+    function stepStateOf(d, s) {
+        const id = stepLabel(s.num, s.what).id, seg = stripOf(d).find((x) => x.id === id);
+        if (seg) return seg.state;
+        return MARK_STATES[str(s.mark)] || (str(s.mark) === "wait" && str(d.current_step) === id ? "waiting" : "pending");
+    }
+
+    // How long a run lasted (a run that ended: from its start to its last line) or has lasted (one that goes on: from its start to now), in seconds; -1 when it is not known.
+    function runDuration(r, now) {
+        const from = Number(r.started_at);
+        if (!(from > 0)) return -1;
+        const finished = isFinished(stateWord(r.state)), to = finished ? Number(r.last_at) : Number(now);
+        return finished && !(to > from) ? 0 : to >= from ? Math.floor(to - from) : -1;
+    }
+    // Seconds as a clock, "00:12:05"; "" for what is not a time. Hours go past 24 when they must.
+    function clock(sec) {
+        const n = Number(sec);
+        if (!(n >= 0) || !isFinite(n)) return "";
+        const t = Math.floor(n), two = (x) => String(x).padStart(2, "0");
+        return `${two(Math.floor(t / 3600))}:${two(Math.floor(t / 60) % 60)}:${two(t % 60)}`;
     }
 
     // The address as state: the query of the front page and of a playbook's page, read into values the page can trust, and written back.
@@ -442,7 +510,8 @@
         return {status: STATUSES.includes(status) ? status : "all", playbook: NAME.test(str(q.playbook)) ? q.playbook : "", page: page >= 1 ? Math.min(page, MAX_PAGE) : 1,
             q: str(q.q).slice(0, 80), sort: SORTS.includes(q.sort) ? q.sort : "name", cat: str(q.cat).slice(0, 80), all: q.all === "1", archived: q.archived === "1",
             by: WHO.test(str(q.by)) ? q.by : "", awaited: WHO.test(str(q.awaited)) ? q.awaited : "", since: day(q.since), until: day(q.until),
-            rsort: RUN_SORTS.includes(q.rsort) ? q.rsort : "", order: q.order === "asc" || q.order === "desc" ? q.order : ""};
+            rsort: RUN_SORTS.includes(q.rsort) ? q.rsort : "", order: q.order === "asc" || q.order === "desc" ? q.order : "",
+            group: q.group === "playbook" ? "playbook" : ""};
     }
     // A period whose end is before its start: the server would refuse it, so it is not asked.
     const rangeBad = (st) => !!(st.since && st.until && dayTime(st.since) > dayTime(st.until));
@@ -451,9 +520,9 @@
     const runsFiltered = (st, fixed) => !!(st.status !== "all" || (st.playbook && st.playbook !== fixed) || st.by || st.awaited || st.since || st.until || st.rsort || st.order);
     // The query of `search` with `changes` put over it: a value that is empty or is the default is left out, so a plain address stays plain, and a change of
     // a filter goes back to the first page. Keys the page does not know are kept. "" or "?a=b&…".
-    const QUERY_ORDER = ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order", "page", "q", "sort", "cat", "all", "archived", "v", "from", "step", "tl"];
+    const QUERY_ORDER = ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order", "group", "page", "q", "sort", "cat", "all", "archived", "v", "from", "step", "tl", "events"];
     function queryString(search, changes) {
-        const q = queryOf(search), dflt = {status: "all", page: "1", sort: "name", all: "0", archived: "0", tl: "all"}, ch = Object.assign({}, changes);
+        const q = queryOf(search), dflt = {status: "all", page: "1", sort: "name", all: "0", archived: "0", tl: "all", events: "0"}, ch = Object.assign({}, changes);
         if (!("page" in ch) && ["status", "playbook", "by", "awaited", "since", "until", "rsort", "order"].some((k) => k in ch)) ch.page = 1;   // the runs' page; a search or a sort of the playbooks leaves it where it is
         for (const k of Object.keys(ch)) { const v = str(ch[k]); if (v === "" || v === dflt[k]) delete q[k]; else q[k] = v; }
         const keys = QUERY_ORDER.filter((k) => k in q).concat(Object.keys(q).filter((k) => !QUERY_ORDER.includes(k)).sort());
@@ -566,28 +635,55 @@
         return h("code", {style: S.id, title: o && o.copy ? "copy the id: " + id : id, onClick: o && o.copy ? () => o.copy(id) : undefined}, str(id));
     }
 
-    // One run as a card: its title (the playbook and the run's label) with the badge, one line of the step, one line of who must do what and since when.
-    function RunCard(h, r, o) {
-        const x = runRow(r, o.now);
-        const actor = x.actor && !x.finished ? h("span", {}, h("strong", {}, x.actor.kind === "person" ? "person: " : x.actor.kind === "session" ? "session: " : "role: "), x.actor.text) : null;
-        return h("div", {key: x.id, style: S.card},
-            h("div", {style: S.cardHead},
-                o.withPlaybook ? NavLink(h, o, encodeURIComponent(x.playbook), x.playbook, S.link, () => o.openPlaybook(x.playbook)) : null, o.withPlaybook ? " · " : null,
-                NavLink(h, o, "run/" + encodeURIComponent(x.id), `run ${x.short}`, Object.assign({}, S.link, S.title), () => o.open(x.id)), " ", Badge(h, x.badge),
-                h("span", {style: S.right}, RunId(h, x.id, o))),
-            x.stepId && !x.finished ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
-            x.queue ? h("div", {style: S.muted}, x.queue) : null,
-            x.stood ? h("div", {style: S.warn}, x.stood) : null,
-            h("div", {style: S.muted}, joinDot([
-                actor ? h("span", {}, actor, x.todo && !r.current_by ? " — " + x.todo : "") : null,
-                x.sinceTs && !x.finished ? Time(h, x.sinceTs, o.now, r.current_by ? "since " : "waiting ") : null,
-                x.startedTs ? Time(h, x.startedTs, o.now, "started ") : null,
-                "version " + x.version])));
+    // One segment of a run's strip: a small mark for one step, coloured and shaped by its state (a ring or a square, a glyph inside), and said in words for a reader that does not see it.
+    function Segment(h, id, state) {
+        const k = STEP_STATES[stepStateWord(state)], c = TONES[k.tone], word = `step ${id}: ${stepStateWord(state)}`;
+        const shape = {done: {borderRadius: 9, border: "1px solid " + c, background: `color-mix(in srgb, ${c} 35%, var(--bg))`}, running: {borderRadius: 9, border: "2px solid " + c, background: `color-mix(in srgb, ${c} 20%, var(--bg))`},
+            waiting: {borderRadius: 9, border: "2px dashed " + c, background: "var(--bg)"}, pending: {borderRadius: 9, border: "1px solid var(--line)", background: "var(--bg)"},
+            failed: {borderRadius: 3, border: "2px solid " + c, background: `color-mix(in srgb, ${c} 30%, var(--bg))`}, stopped: {borderRadius: 3, border: "2px solid " + c, background: `color-mix(in srgb, ${c} 30%, var(--bg))`},
+            skipped: {borderRadius: 9, border: "1px dashed var(--muted)", background: "var(--bg)"}, off: {borderRadius: 9, border: "1px dotted var(--line)", background: "var(--bg)"}}[stepStateWord(state)];
+        return h("span", Object.assign({key: id, className: "aipb-seg", role: "img", title: word, "aria-label": word,
+            style: Object.assign({display: "inline-flex", alignItems: "center", justifyContent: "center", width: 18, height: 18, boxSizing: "border-box", fontSize: 10, lineHeight: 1, fontWeight: 700, color: "var(--text)"}, shape)}), h("span", {"aria-hidden": "true"}, k.glyph));
+    }
+    // The strip of a run: one segment for each step, in the plan's order; nothing when the server sent none.
+    function StepStrip(h, strip) {
+        if (!strip || !strip.length) return h("span", {style: S.muted}, "—");
+        return h("span", {role: "group", "aria-label": "steps of the run", style: {display: "inline-flex", flexWrap: "wrap", gap: 4, alignItems: "center"}}, strip.map((x) => Segment(h, x.id, x.state)));
     }
 
+    // One run as a row of the runs table, like GitLab's list of jobs: its status with the time it took and how long ago it last moved; its title with small chips
+    // (the step in hand, the version, who has it); who started it and at which step it is; the strip of its steps; and a cell kept free for what a person may do with a run.
+    // A run that is over is quieter, not hidden. Nothing here decides.
+    function RunRowView(h, r, o) {
+        const x = runRow(r, o.now), account = o.account || str;
+        const nav = (rel, label, style, fallback) => NavLink(h, o, rel, label, style, fallback);
+        const chips = [x.stepId && !x.finished ? h("span", {key: "st", style: S.pill, title: x.stepText ? "step " + x.stepId + ": " + x.stepText : "step " + x.stepId}, x.stepId) : null,
+            h("span", {key: "v", style: S.pill}, "v" + x.version),
+            x.who && !x.finished ? h("span", {key: "w", style: S.pill}, x.who) : null,
+            x.queue ? h("span", {key: "q", style: S.pill}, x.queue) : null,
+            x.stood ? h("span", {key: "sd", style: Object.assign({}, S.pill, S.warn)}, x.stood) : null];
+        const todo = !x.finished && x.actor && x.todo && !r.current_by ? `${x.actor.text} — ${x.todo}` : "";
+        const time = (glyph, what, text, title) => h("div", {key: what, style: {display: "flex", gap: 6, alignItems: "baseline", fontSize: 13}, title}, h("span", {"aria-hidden": "true", title: what}, glyph), h("span", {}, text));
+        return h("tbody", {key: x.id, className: x.finished ? "aipb-quiet" : undefined},
+            h("tr", {},
+                h("td", {style: {whiteSpace: "nowrap"}}, Badge(h, x.badge),
+                    x.duration >= 0 ? time("◷", "duration", clock(x.duration), "duration " + clock(x.duration)) : null,
+                    x.lastTs ? time("▦", "last activity", agoWords(x.lastTs, o.now) || when(x.lastTs), "last activity " + when(x.lastTs)) : null),
+                h("td", {className: "aipb-main"},
+                    nav("run/" + encodeURIComponent(x.id), `#${x.short}: ${x.playbook}`, S.runLink, () => o.open(x.id)),
+                    h("div", {style: {display: "flex", flexWrap: "wrap", gap: 6, margin: "4px 0 0"}}, chips),
+                    todo ? h("div", {style: S.muted}, todo, x.sinceTs ? [" · ", Time(h, x.sinceTs, o.now, "waiting ")] : null) : null),
+                h("td", {}, h("div", {}, account(r.started_by) || "—"), x.stepId && !x.finished ? h("div", {style: S.muted}, "Step: " + x.stepId) : null),
+                h("td", {}, StepStrip(h, x.strip)),
+                h("td", {style: {textAlign: "right"}}, h("span", {className: "aipb-vh"}, "no action"))));
+    }
+
+    // The table of runs: the heads of its columns and one row for each run.
     function RunsView(h, runs, o) {
         if (!Array.isArray(runs) || !runs.length) return Note(h, o && o.empty ? o.empty : "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`.");
-        return h("div", {}, runs.map((r) => RunCard(h, r, o)));
+        const heads = ["Status", "Run", "Started by", "Steps"];
+        return h("table", {className: "aipb-runs", "aria-label": "runs"}, h("thead", {}, h("tr", {}, heads.map((t) => h("th", {key: t, scope: "col"}, t)), h("th", {key: "act", scope: "col"}, h("span", {className: "aipb-vh"}, "Actions")))),
+            runs.map((r) => RunRowView(h, r, o)));
     }
 
     // The runs in groups, one for each playbook (its name a link), in the order the runs came.
@@ -602,17 +698,13 @@
         return groups;
     }
 
-    // The runs of a page: the active ones first, grouped by playbook; the finished ones folded away under their own line.
-    function AllRunsView(h, runs, o) {
+    // The same rows under a heading for each playbook: only when the address asks for it (?group=playbook). Nothing is folded away.
+    function GroupedRunsView(h, runs, o) {
         const list = Array.isArray(runs) ? runs.filter((r) => r && typeof r === "object") : [];
         if (!list.length) return RunsView(h, [], o);
-        const fin = list.filter((r) => isFinished(stateWord(r.state))), act = list.filter((r) => !isFinished(stateWord(r.state)));
-        const groups = (rows) => runGroups(rows).map((g) => h("div", {key: g.name},
-            o.fixedPlaybook ? null : h("div", {style: S.group}, NavLink(h, o, encodeURIComponent(g.name), g.name, S.link, () => o.openPlaybook(g.name)), h("span", {style: S.muted}, ` · ${g.runs.length} on this page`)),
-            g.runs.map((r) => RunCard(h, r, {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, withPlaybook: false, href: o.href, nav: o.nav}))));
-        return h("div", {}, groups(act),
-            fin.length ? h("details", {key: "fin", style: S.fold, open: o.openFinished ? true : undefined},
-                h("summary", {style: S.summary}, `Finished (${fin.length})`), groups(fin)) : null);
+        return h("div", {}, runGroups(list).map((g) => h("div", {key: g.name},
+            h("div", {style: S.group}, NavLink(h, o, encodeURIComponent(g.name), g.name, S.link, () => o.openPlaybook(g.name)), h("span", {style: S.muted}, ` · ${g.runs.length} on this page`)),
+            RunsView(h, g.runs, o))));
     }
 
     // What waits for the viewer: for each run what is expected and since when. A link to the playbook and one to the run; nothing here decides.
@@ -643,37 +735,84 @@
         return h("nav", {"aria-label": "sections", style: S.tabs}, [["playbooks", "", "Playbooks"], ["runs", "runs", "Runs"]].map((t) => h("span", {key: t[0]}, tab(t))));
     }
 
-    // The runs under a heading: the filters (state, playbook, who started, who is awaited, period), the sort, the page of runs, the pager. `st` is the
+    // The frame of every page: the stylesheet, the one bar of tabs (nothing below repeats it) and the page's own parts.
+    function PageFrame(h, theme, active, children, o) {
+        return h("div", {className: "aipb", style: Object.assign({}, S.page, theme.vars)}, h("style", {key: "css"}, CSS),
+            TabBar(h, active, {href: o.href, nav: o.nav, exact: o.exact !== false}), o.extra || null, children);
+    }
+
+    // The tabs of the runs, as GitLab's list of jobs has them: a link each (the address keeps it), the chosen one marked by aria-current, bold type and a line under it, with the
+    // count of runs it holds when the page knows it (`o.counts`, by tab key). `o.tabHref(changes)` is the address of a tab; `o.go` moves to it.
+    const RUN_TABS = [["all", "All"], ["active", "Active"], ["waits", "Waiting"], ["mine", "Waiting for me"], ["finished", "Finished"]];
+    function RunTabs(h, current, o) {
+        const counts = o.counts || {};
+        return h("nav", {"aria-label": "which runs", style: S.tabs}, RUN_TABS.map(([key, text]) => h("span", {key}, Link(h, o.tabHref ? o.tabHref({status: key}) : "?" + key, [text, Number.isFinite(counts[key]) ? h("span", {style: S.count}, String(counts[key])) : null],
+            () => o.go({status: key}), key === current ? S.tabOn : S.tab, key === current ? "page" : ""))));
+    }
+
+    // The filters in force as tokens ("playbook = delivery" with a ✕ that removes it): what the address carries, each one removable on its own.
+    function filterTokens(st, fixed) {
+        const out = [];
+        if (st.playbook && !fixed) out.push({key: "playbook", label: "playbook", value: st.playbook});
+        if (st.by) out.push({key: "by", label: "started by", value: st.by});
+        if (st.awaited && st.status !== "mine") out.push({key: "awaited", label: "awaited", value: st.awaited});
+        if (st.since) out.push({key: "since", label: "from", value: st.since});
+        if (st.until) out.push({key: "until", label: "to", value: st.until});
+        return out;
+    }
+    // What a person types in the filter bar ("by=alice", "playbook=delivery", "from=2026-12-01") as a change of the address, or the words that say what is wrong.
+    const FILTER_KEYS = {playbook: "playbook", by: "by", "started by": "by", started_by: "by", awaited: "awaited", from: "since", since: "since", to: "until", until: "until"};
+    function parseFilter(text, fixed) {
+        const m = /^\s*([A-Za-z_ ]+?)\s*[=:]\s*(.*?)\s*$/.exec(str(text));
+        const hint = "Write a filter as name=value: playbook, by, awaited, from or to (for example by=alice or from=2026-12-01).";
+        if (!m) return {error: str(text).trim() ? hint : ""};
+        const key = Object.prototype.hasOwnProperty.call(FILTER_KEYS, m[1].toLowerCase()) ? FILTER_KEYS[m[1].toLowerCase()] : "", v = m[2];
+        if (!key) return {error: '"' + m[1].slice(0, 20) + '" is not a filter. ' + hint};
+        if (!v) return {error: m[1].slice(0, 20) + " needs a value."};
+        if (key === "playbook" && fixed) return {error: "This page is of one playbook; the Runs tab filters by playbook."};
+        if (key === "playbook" && !NAME.test(v)) return {error: "A playbook name is small letters, digits and dashes."};
+        if ((key === "by" || key === "awaited") && !WHO.test(v)) return {error: "A login, a role or a session name is letters, digits and . _ @ -."};
+        if ((key === "since" || key === "until") && !dayTime(v)) return {error: "A day is written YYYY-MM-DD."};
+        return {changes: {[key]: v}};
+    }
+
+    // The one bar under the tabs: the tokens of the filters in force, a field to add one, the search button and a clear-all. The address keeps them all.
+    function FilterBar(h, st, o) {
+        const tokens = filterTokens(st, o.fixedPlaybook);
+        const apply = (text) => {
+            const r = parseFilter(text, o.fixedPlaybook);
+            if (o.setFilterError) o.setFilterError(r.error || "");
+            if (r.changes) o.go(r.changes);
+        };
+        const names = o.fixedPlaybook ? "by=login  awaited=who  from=2026-12-01  to=2026-12-31" : "playbook=name  by=login  awaited=who  from=2026-12-01  to=2026-12-31";
+        return h("div", {key: "fb"},
+            h("form", {role: "search", "aria-label": "filter the runs", style: S.filterBar, onSubmit: (e) => { e.preventDefault(); apply(e.target && e.target.elements && e.target.elements.filter ? e.target.elements.filter.value : ""); }},
+                tokens.map((t) => h("span", {key: t.key, style: S.token}, t.label + " = " + t.value,
+                    h("button", {type: "button", style: S.tokenX, "aria-label": "remove the filter " + t.label + " = " + t.value, title: "remove", onClick: () => o.go({[t.key]: ""})}, "✕"))),
+                h("input", {name: "filter", type: "text", key: "f:" + tokens.map((t) => t.key + t.value).join(","), style: S.filterInput, "aria-label": "add a filter", placeholder: "Filter: " + names}),
+                tokens.length ? h("button", {type: "button", style: S.tokenX, "aria-label": "clear all the filters", title: "clear all", onClick: () => o.go({playbook: o.fixedPlaybook ? undefined : "", by: "", awaited: "", since: "", until: ""})}, "✕") : null,
+                h("button", {type: "submit", style: S.chip, "aria-label": "apply the filter"}, "Filter")),
+            o.filterError ? Note(h, str(o.filterError), true) : null);
+    }
+
+    // The runs under a heading: the tabs (which runs, with their counts), the one filter bar, the order and the grouping, the table, the pager. `st` is the
     // address as state, `data` what the server answered ({rows, total}); `o.go(changes)` puts a change in the address.
     function RunsPanel(h, st, data, o) {
         const pg = pageOf(data.total, st.page, PAGE_SIZE);
-        const pick = (k) => (v) => o.go({[k]: v});
-        const options = [["all", "All"], ["active", "Active"], ["waits", "Waiting"], ["mine", "Waiting for me"], ["finished", "Finished"]];
-        const text = (k, label, hint) => h("label", {key: k, style: S.muted}, ` ${label} `, h("input", {type: "text", key: k + ":" + st[k], defaultValue: st[k], placeholder: hint, "aria-label": label, style: Object.assign({}, S.input, {width: 120}),
-            onBlur: (e) => { if (e.target.value !== st[k]) o.go({[k]: e.target.value.trim()}); }, onKeyDown: (e) => { if (e.key === "Enter") e.target.blur(); }}));
-        // a date keeps what is typed; it is applied when it is a whole real day (or emptied), as one history entry the first time and in place after, and again on leave or Enter
-        const day = (k, label) => h("label", {key: k, style: S.muted}, ` ${label} `, h("input", {type: "date", key: k + (st[k] ? ":set" : ":empty"), defaultValue: st[k], "aria-label": label, style: S.input,
-            onChange: (e) => { const v = e.target.value; if ((v === "" || dayTime(v)) && v !== st[k]) o.go({[k]: v}, !!st[k]); },
-            onBlur: (e) => { const v = e.target.value; if ((v === "" || dayTime(v)) && v !== st[k]) o.go({[k]: v}); },
-            onKeyDown: (e) => { if (e.key === "Enter") e.target.blur(); }}));
         const filtered = runsFiltered(st, o.fixedPlaybook), bad = rangeBad(st);
-        const flat = !!st.rsort || !!st.order;   // a chosen order is shown as it is: no groups
-        const own = {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, href: o.href, nav: o.nav};
+        const own = {now: o.now, open: o.open, openPlaybook: o.openPlaybook, copy: o.copy, href: o.href, nav: o.nav, account: o.account};
         return h("div", {},
             o.heading ? h("h3", {style: {margin: "24px 0 8px"}}, o.heading, h("span", {style: S.muted}, ` · ${data.total}`)) : null,
-            h("div", {style: S.bar}, Chips(h, "Which runs", options, st.status, pick("status")),
-                o.fixedPlaybook ? null : h("label", {style: S.muted}, " playbook ", h("select", {style: S.input, value: st.playbook, "aria-label": "playbook", onChange: (e) => o.go({playbook: e.target.value})},
-                    h("option", {key: "", value: ""}, "all"), (o.playbooks || []).map((n) => h("option", {key: n, value: n}, n))))),
+            RunTabs(h, st.status, o),
+            FilterBar(h, st, o),
             h("div", {style: S.bar},
-                text("by", "started by", "login"), st.status === "mine" ? null : text("awaited", "awaited", "role, login or session"), day("since", "from"), day("until", "to"),
                 h("label", {style: S.muted}, " sort ", h("select", {style: S.input, value: st.rsort, "aria-label": "sort the runs", onChange: (e) => o.go({rsort: e.target.value})},
-                    h("option", {key: "", value: ""}, "default"), RUN_SORTS.map((k) => h("option", {key: k, value: k}, {start: "start", activity: "last activity", status: "status", duration: "duration", playbook: "playbook"}[k])))),
+                    h("option", {key: "", value: ""}, "start (newest first)"), RUN_SORTS.filter((k) => k !== "start").map((k) => h("option", {key: k, value: k}, {activity: "last activity", status: "status", duration: "duration", playbook: "playbook"}[k])))),
                 h("label", {style: S.muted}, " order ", h("select", {style: S.input, value: st.order, "aria-label": "order of the runs", onChange: (e) => o.go({order: e.target.value})},
                     h("option", {key: "", value: ""}, "default"), h("option", {key: "asc", value: "asc"}, "ascending"), h("option", {key: "desc", value: "desc"}, "descending"))),
-                filtered ? h("button", {style: S.link, onClick: () => o.go({status: "", playbook: o.fixedPlaybook ? undefined : "", by: "", awaited: "", since: "", until: "", rsort: "", order: ""})}, "Clear the filters") : null),
+                o.fixedPlaybook ? null : Chips(h, "Group", [["", "Group: none"], ["playbook", "Group: by playbook"]], st.group, (v) => o.go({group: v}))),
             bad ? Note(h, "The “from” day is after the “to” day, so no run can match. Change one of them or clear the filters.", true) : o.error ? Note(h, str(o.error), true)
-            : data.rows.length ? (flat ? RunsView(h, data.rows, Object.assign({}, own, {withPlaybook: !o.fixedPlaybook}))
-                    : AllRunsView(h, data.rows, Object.assign({}, own, {fixedPlaybook: o.fixedPlaybook, openFinished: st.status === "finished"})))
+            : data.rows.length ? (st.group === "playbook" && !o.fixedPlaybook ? GroupedRunsView(h, data.rows, own) : RunsView(h, data.rows, own))
                 : Note(h, st.status === "mine" ? "Nothing waits for you here." : filtered ? "No run matches this filter." : o.fixedPlaybook ? "No run of this playbook yet." : "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`."),
             pg.pages > 1 || pg.page > 1 ? h("div", {style: S.bar},
                 h("button", {style: S.chip, disabled: pg.page <= 1, onClick: () => o.go({page: pg.page - 1})}, "← Previous"),
@@ -685,17 +824,17 @@
     function PingView(h, d, o) {
         const st = o.ping || {};
         return h("div", {key: "ping", style: S.card},
-            h("button", {style: S.chip, disabled: !!st.busy, onClick: () => o.onPing(str(d.current_step))}, st.busy ? "pinging…" : "Ping"),
+            h("button", {style: S.chipStart, disabled: !!st.busy, onClick: () => o.onPing(str(d.current_step))}, st.busy ? "pinging…" : "Ping"),
             h("span", {style: S.muted}, " Ping posts one mention of who waits for the step in the thread of the run. Ping only asks; it decides nothing."),
             st.result ? h("div", {}, "Pinged: the mention is in the thread of the run.") : null,
             st.error ? Note(h, str(st.error), true) : null);
     }
 
-    // The way around the plugin from a run's page (no control that decides): the tabs, the playbook and this run in a line.
+    // The way around the plugin from a run's page: the tabs above already give the catalog and the runs, so this line is only what they do not: the playbook, then this run.
     function RunCrumbs(h, x, o) {
         const href = o.href || ((r) => "/" + r), nav = o.nav || (() => {});
         const link = (rel, label) => Link(h, href(rel), label, () => nav(rel));
-        return h("nav", {key: "nav", "aria-label": "breadcrumb", style: S.bar}, joinDot([link("", "Playbooks"), link("runs", "Runs"), x.playbook ? link(encodeURIComponent(x.playbook), x.playbook) : null, `run ${x.short}`]));
+        return h("nav", {key: "nav", "aria-label": "breadcrumb", style: S.bar}, joinDot([x.playbook ? link(encodeURIComponent(x.playbook), x.playbook) : null, `run ${x.short}`]).map((p) => (p === " · " ? " › " : p)));
     }
 
     // Where the run's own cards are in the chat: its thread, its go card and, while it stands, its stand card (links, not presses: a decision is pressed on the card).
@@ -740,21 +879,81 @@
             link ? h("div", {}, h("a", {href: link.href, style: S.link, target: "_blank", rel: "noopener noreferrer"}, link.label + " in chat")) : null);
     }
 
-    // The page of one run: its way around, its steps with the mark, who, when and the proof, then the timeline.
+    // The steps of a run as jobs: each with its state (the strip's word), who has it, who marked it and when, its proof or reason, and how long it took or has been going
+    // (from the line that started it to the line that ended it, taken from the timeline). `now` gives the time of a step that still runs; -1 when a time is not known.
+    const STEP_ENDS = ["done", "fail", "stop", "rolled-back", "decide"];
+    function stepJobs(d, now) {
+        const steps = d && Array.isArray(d.steps) ? d.steps.filter((x) => x && typeof x === "object") : [];
+        const tl = timeline(d && d.timeline).slice().reverse();   // oldest first
+        return steps.map((x) => {
+            const lab = stepLabel(x.num, x.what), state = stepStateOf(d, x);
+            let start = 0, end = 0;
+            for (const e of tl) if (lab.id && e.step === lab.id) { if (e.ev === "start" && !start) start = e.at; if (STEP_ENDS.includes(e.ev)) end = e.at; }
+            const ended = ["done", "failed", "stopped"].includes(state);
+            const duration = start > 0 && ended && end >= start ? end - start : start > 0 && state === "running" && Number(now) >= start ? Math.floor(Number(now) - start) : -1;
+            return {id: lab.id, text: lab.text, who: str(x.who), state, mark: str(x.mark), by: str(x.by), at: Number(x.at) || 0, why: str(x.why), round: x.round ? str(x.round) : "", start, end, duration};
+        });
+    }
+    // The step in view: the one the address names, else the step in hand, else the first that failed, else the last.
+    function selectedStep(jobs, current, requested) {
+        const ids = (Array.isArray(jobs) ? jobs : []).map((j) => j.id).filter(Boolean);
+        if (ids.includes(str(requested))) return str(requested);
+        if (ids.includes(str(current))) return str(current);
+        const bad = (jobs || []).find((j) => j.id && (j.state === "failed" || j.state === "stopped"));
+        return bad ? bad.id : ids.length ? ids[ids.length - 1] : "";
+    }
+
+    // The pipeline of a run, like the stages of a GitLab pipeline: one box for each step, left to right, an arrow between them (the steps are a chain in the plan's order; no
+    // edge is made up). A box is a real link that puts the step in the address; the chosen one is marked by aria-current. The word of the state is always written.
+    function Pipeline(h, jobs, on, o) {
+        if (!jobs.length) return Note(h, "The steps of this version could not be read, so there are none to show.");
+        return h("ol", {key: "pipe", className: "aipb-pipe", "aria-label": "steps of the run"}, jobs.map((j, i) => {
+            const k = STEP_STATES[j.state], selected = !!j.id && j.id === on;
+            const body = [h("span", {key: "s", style: {fontWeight: 700}}, h("span", {"aria-hidden": "true"}, k.glyph || "○"), " ", j.state),
+                h("span", {key: "i", style: S.stepId}, j.id || "step"),
+                j.text ? h("span", {key: "t", style: {fontSize: 13, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", wordBreak: "break-word"}}, j.text) : null,
+                h("span", {key: "m", style: S.muted}, joinDot([j.by || j.who, j.duration > 0 ? clock(j.duration) : ""]))];
+            const cls = "aipb-job" + (j.state === "skipped" ? " aipb-skipped" : ""), tone = Object.assign({}, S.jobLink, {borderLeftColor: TONES[k.tone]});
+            return h("li", {key: "j" + i}, j.id ? Link(h, o.href(o.at(j.id)), body, () => o.nav(o.at(j.id)), tone, selected ? "true" : "", cls) : h("div", {className: cls, style: tone}, body));
+        }));
+    }
+
+    // The log of the step in view, like the page of a GitLab job: who, by whom, when and how long; the proof (or the reason) as it was written, in monospace with its lines kept and a scroll
+    // after about 40 lines; and the lines of the journal that name this step, the newest last.
+    function JobLog(h, j, entries, o) {
+        if (!j) return null;
+        const k = STEP_STATES[j.state], now = o.now, account = o.account || str;
+        const lines = (Array.isArray(entries) ? entries : []).slice().reverse();   // newest last
+        return h("section", {key: "job", id: "job-log", "aria-label": "log of step " + (j.id || ""), style: S.panel},
+            h("h2", {style: Object.assign({}, S.h2, {margin: "0 0 4px"})}, h("span", {"aria-hidden": "true"}, k.glyph || "○"), " ", j.state, " · ", h("span", {style: S.stepId}, j.id || "step"), j.text ? " — " + j.text : ""),
+            h("div", {style: S.muted}, joinDot([`who: ${j.who}`, j.by ? "marked by " + j.by : "", j.at > 0 ? Time(h, j.at, now) : null, j.duration > 0 ? "took " + clock(j.duration) : "", o.since && j.id === o.since.step ? Time(h, o.since.ts, now, o.since.held ? "since " : "waiting ") : null, j.round ? `fix rounds ${j.round}` : ""])),
+            j.why ? h("div", {key: "why", style: {margin: "8px 0 0"}},
+                h("div", {style: S.bar}, h("strong", {}, proofLabel(j.mark)), o.copy ? h("button", {style: S.chip, onClick: () => o.copy(j.why), title: "copy the " + proofLabel(j.mark), "aria-label": "copy the " + proofLabel(j.mark)}, "Copy") : null),
+                h("pre", {style: S.logBox, tabIndex: 0, "aria-label": proofLabel(j.mark) + " of step " + (j.id || "")}, j.why))
+                : h("div", {key: "nowhy", style: S.muted}, j.state === "done" ? "No proof was written for this step." : "No proof or reason yet."),
+            h("h3", {key: "jh", style: {fontSize: 14, margin: "12px 0 4px"}}, "Journal of this step"),
+            lines.length ? h("div", {key: "jl", role: "log", "aria-label": "journal of step " + (j.id || ""), style: {borderTop: "1px solid var(--line)", paddingTop: 4}}, lines.map((e) => h("div", {key: "l" + e.seq, style: S.logLine},
+                h("span", {style: S.muted, title: e.when}, e.when + "  "), h("strong", {}, e.label), e.as ? h("span", {style: S.muted}, `  as ${e.as}`) : null, e.sent ? h("span", {style: S.muted}, `  sent by ${account(e.sent)}`) : null, e.text ? "  — " + e.text : "")))
+                : Note(h, "No line of the journal names this step yet."));
+    }
+
+    // The page of one run, like a GitLab pipeline page: its header, the pipeline of its steps as boxes, the log of the step in view, then all the events folded.
     function RunPageView(h, d, o) {
         const x = runRow(d, o.now), steps = Array.isArray(d.steps) ? d.steps : [];
         const now = o.now, href = o.href || ((r) => "/" + r), nav = o.nav || (() => {});
         const stepIds = steps.map((s) => stepLabel(s.num, s.what).id).filter(Boolean);
         const view = runViewState(o.search, stepIds);
-        const at = (changes) => "run/" + encodeURIComponent(x.id) + queryString(o.search, changes);
+        const at = (id) => "run/" + encodeURIComponent(x.id) + queryString(o.search, {step: id});
+        const evAt = (changes) => "run/" + encodeURIComponent(x.id) + queryString(o.search, changes);
         const copyBtn = (text, what) => (o.copy && text ? h("button", {style: S.chip, onClick: () => o.copy(text), title: "copy the " + what, "aria-label": "copy the " + what}, "Copy") : null);
         const near = (rel, label) => (rel ? Link(h, href("run/" + encodeURIComponent(rel)), label, () => nav("run/" + encodeURIComponent(rel))) : null);
-        const tl = filterTimeline(timeline(d.timeline), view.tl, view.step);
+        const jobs = stepJobs(d, now), on = selectedStep(jobs, d.current_step, view.step), job = jobs.find((j) => j.id && j.id === on) || null;
+        const all = timeline(d.timeline), tl = filterTimeline(all, view.tl, view.step);
         return h("div", {}, [
             RunCrumbs(h, x, o),
             h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, `${x.playbook} · run ${x.short} `, Badge(h, x.badge)),
             h("div", {key: "m", style: S.muted}, joinDot([RunId(h, x.id, o), `started by ${o.account(d.started_by)}`,
-                Time(h, d.started_at, now, "started "), Time(h, d.last_at, now, "last line taken ")])),
+                Time(h, d.started_at, now, "started "), x.duration >= 0 ? (x.finished ? "took " : "going for ") + clock(x.duration) : "", Time(h, d.last_at, now, "last activity ")])),
             h("div", {key: "vd", style: S.bar}, h("span", {style: S.muted}, `version ${x.version}`),
                 d.digest ? h("span", {style: S.muted, title: str(d.digest)}, "digest ", h("code", {}, shortHash(d.digest))) : null, copyBtn(d.digest, "digest"),
                 Link(h, href(encodeURIComponent(x.playbook)), "the playbook", () => nav(encodeURIComponent(x.playbook)))),
@@ -765,33 +964,28 @@
                 o.refreshedAt ? h("span", {style: S.muted, title: when(o.refreshedAt)}, "updated " + (now === undefined ? when(o.refreshedAt) : agoWords(o.refreshedAt, now, true) || "just now")) : null),
             AskedView(h, o.asked, d, o),
             EndingView(h, endingOf(d), d, o),
-            !x.finished && (x.actor || x.step) ? h("div", {key: "s", style: S.callout},
-                x.stepId ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
-                x.actor ? h("div", {style: S.muted}, joinDot([h("span", {}, h("strong", {}, x.actor.kind === "person" ? "person: " : x.actor.kind === "session" ? "session: " : "role: "), x.actor.text,
-                    x.todo && !d.current_by ? " — " + x.todo : ""), x.sinceTs ? Time(h, x.sinceTs, now, d.current_by ? "since " : "waiting ") : null])) : null) : null,
             d.status === "draft" || d.status === "changed" ? h("div", {key: "w", style: S.warn},
                 d.status === "draft" ? "The server holds no agreement of this version of the playbook, so no mark below counts."
                     : "The playbook changed after it was agreed: the marks below are of the agreed content.") : null,
             x.queue ? h("div", {key: "q", style: S.muted}, x.queue) : null,
             x.stood ? h("div", {key: "st", style: S.warn}, x.stood + ": a card in the thread of the run asks the approvers what to do (run the step now, wait once more or stop the run).") : null,
+            h("h2", {key: "sh", style: S.h2}, "Pipeline"),
+            Pipeline(h, jobs, on, {at, nav, href}),
+            JobLog(h, job, all.filter((e) => on && e.step === on), Object.assign({}, o, {since: x.sinceTs && !x.finished && x.stepId ? {step: x.stepId, ts: x.sinceTs, held: !!d.current_by} : null})),
+            d.may_ping === true && typeof o.onPing === "function" ? PingView(h, d, o) : null,
+            h("details", {key: "ev", id: "events", style: S.fold, open: view.events ? true : undefined, onToggle: typeof o.onToggleEvents === "function" ? (e) => { if (e.target && e.target.open !== view.events) o.onToggleEvents(!!e.target.open); } : undefined},
+                h("summary", {style: S.summary}, `All events (${all.length}), newest first`),
+                h("div", {key: "tf", style: S.bar}, Chips(h, "Timeline", [["all", "All"], ["step", "This step", !view.step], ["marks", "Marks only"], ["plugin", "Plugin events"]], view.tl, (v) => nav(evAt({tl: v, events: 1})))),
+                tl.length ? tl.map((e) => h("div", {key: "e" + e.seq, style: S.card},
+                    h("div", {}, joinDot([h("span", {style: S.muted, title: e.when}, e.at && now !== undefined ? (agoWords(e.at, now) || e.when) : e.when), h("strong", {}, e.label),
+                        e.as ? h("span", {style: S.muted}, `as ${e.as}`) : null, e.plugin ? h("span", {style: S.muted}, "plugin") : null,
+                        e.sent ? h("span", {style: S.muted}, `sent by ${o.account(e.sent)}`) : null])),
+                    e.text ? h("div", {}, e.text) : null)) : Note(h, view.tl === "all" ? "No event yet." : "No event matches this filter.")),
+            ValuesTable(h, d, o),
             h("div", {key: "k", style: S.muted}, d.authority === "plugin"
                 ? "This run is kept by the plugin: its journal is here, and its go is pressed on the card in its thread. This page has no button that decides."
                 : "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
             cancelHint(d) ? h("div", {key: "cx", style: S.muted}, "To cancel this run, a session orders a card that a person presses: ", h("code", {}, cancelHint(d)), ". This page has no button that cancels.") : null,
-            d.may_ping === true && typeof o.onPing === "function" ? PingView(h, d, o) : null,
-            ValuesTable(h, d, o),
-            h("h2", {key: "sh", style: S.h2}, "Steps"),
-            steps.length ? steps.map((s, i) => { const lab = stepLabel(s.num, s.what), on = !!lab.id && lab.id === view.step; return h("div", {key: "s" + i, id: lab.id ? "step-" + lab.id : undefined, "aria-current": on ? "true" : undefined, style: on ? S.cardOn : S.card},
-                h("div", {}, h("span", {"aria-hidden": "true"}, markOf(s.mark)), " ", markWord(s.mark), " ", lab.id ? Link(h, href(at({step: lab.id})), "Step " + lab.id, () => nav(at({step: lab.id})), S.stepLink) : h("span", {style: S.stepId}, "Step"), lab.text ? " — " + lab.text : ""),
-                h("div", {style: S.muted}, joinDot([`who: ${str(s.who)}`, s.by ? "marked by " + str(s.by) : "", Number(s.at) > 0 ? Time(h, s.at, now) : null, s.round ? `fix rounds ${str(s.round)}` : ""])),
-                s.why ? h("div", {style: on ? S.proofOn : null}, h("span", {style: S.muted}, proofLabel(s.mark) + ": "), str(s.why)) : null); }) : Note(h, "The steps of this version could not be read, so there are none to show."),
-            h("h2", {key: "th", style: S.h2}, "Timeline, newest first"),
-            h("div", {key: "tf", style: S.bar}, Chips(h, "Timeline", [["all", "All"], ["step", "This step", !view.step], ["marks", "Marks only"], ["plugin", "Plugin events"]], view.tl, (v) => nav(at({tl: v})))),
-            tl.length ? tl.map((e) => h("div", {key: "e" + e.seq, style: S.card},
-                h("div", {}, joinDot([h("span", {style: S.muted, title: e.when}, e.at && now !== undefined ? (agoWords(e.at, now) || e.when) : e.when), h("strong", {}, e.label),
-                    e.as ? h("span", {style: S.muted}, `as ${e.as}`) : null, e.plugin ? h("span", {style: S.muted}, "plugin") : null,
-                    e.sent ? h("span", {style: S.muted}, `sent by ${o.account(e.sent)}`) : null])),
-                e.text ? h("div", {}, e.text) : null)) : Note(h, view.tl === "all" ? "No event yet." : "No event matches this filter."),
             d.prev_run || d.next_run ? h("div", {key: "pn", style: S.bar, "aria-label": "runs of this playbook"}, joinDot([near(d.prev_run, "← the run before this one"), near(d.next_run, "the run after this one →")])) : null,
         ]);
     }
@@ -933,7 +1127,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, markWord, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunCard, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, AllRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, markWord, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, markOf, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1038,21 +1232,28 @@
     const nowSec = () => Math.floor(Date.now() / 1000);
 
     // Every view of the plugin has the same bar of tabs on top; `active` is the tab it belongs to.
-    const frame = (theme, active, children, extra, exact) => h("div", {style: Object.assign({}, S.page, theme.vars)}, TabBar(h, active, {href: hrefOf, nav: go, exact: exact !== false}), extra || null, children);
+    const frame = (theme, active, children, extra, exact) => PageFrame(h, theme, active, children, {href: hrefOf, nav: go, exact, extra});
 
     // The runs under a heading: all of them (the Runs tab) or those of one playbook; the filter and the page are in the address.
     function RunsSection({base, fixedPlaybook, playbooks, heading}) {
         const st = scopeState(listState(location.search), fixedPlaybook);
         const path = rangeBad(st) ? "" : runsPath(base, st, PAGE_SIZE);   // a period that ends before it begins is not asked
         const res = useGet(path, st.status === "mine" ? undefined : "page"), clocks = useGet("/clocks");
+        const [filterError, setFilterError] = React.useState("");
+        // the count of each tab: one small ask for each (a page of one run, its total), the playbook's own when the page is a playbook's
+        const count = (status) => useGet(runsPath(base, {status, page: 1, playbook: fixedPlaybook || ""}, 1), status === "mine" ? undefined : "page");
+        const cAll = count("all"), cActive = count("active"), cWaits = count("waits"), cMine = count("mine"), cFinished = count("finished");
+        const n = (r, mine) => (r.data ? (mine ? (Array.isArray(r.data) ? r.data.filter((x) => x && (!fixedPlaybook || x.playbook === fixedPlaybook)).length : undefined) : r.data.total) : undefined);
+        const counts = {all: n(cAll), active: n(cActive), waits: n(cWaits), mine: n(cMine, true), finished: n(cFinished)};
         const now = nowSec();
         let data = null;
         if (res.data) data = st.status === "mine" ? waitsPage(res.data, st, PAGE_SIZE) : res.data;
         const clamp = data && st.status !== "mine" ? needsClamp(data.total, st.page, PAGE_SIZE) : 0;   // a page past the last: the address goes to the last page
         React.useEffect(() => { if (clamp) navigate({page: clamp}, true); }, [clamp]);
-        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, playbooks, go: navigate, heading, href: hrefOf, nav: go, error: res.error};
+        const tabHref = (changes) => root() + location.pathname.slice(root().length) + queryString(location.search, changes);
+        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, playbooks, go: navigate, heading, href: hrefOf, nav: go, error: res.error, account, counts, tabHref, filterError, setFilterError};
         return h("div", {}, ClocksView(h, clocks.data),
-            path && (res.loading || clamp) ? Note(h, "loading…") : RunsPanel(h, st, data || {rows: [], total: 0}, o),   // a refused ask keeps the filters on screen, with the words
+            path && (res.loading || clamp) ? [RunTabs(h, st.status, o), Note(h, "loading…")] : RunsPanel(h, st, data || {rows: [], total: 0}, o),   // a refused ask keeps the filters on screen, with the words
             ClocksLine(h, clocks.data, now));
     }
 
@@ -1082,8 +1283,6 @@
             return () => clearInterval(t);
         }, [finished, lost]);
         React.useEffect(() => { const t = st.data ? runTitle(st.data) : ""; if (!t) return undefined; const old = document.title; document.title = t; return () => { document.title = old; }; }, [st.data && runTitle(st.data)]);
-        const stepOn = st.data ? runViewState(location.search, (st.data.steps || []).map((s) => stepLabel(s.num, s.what).id)).step : "";
-        React.useEffect(() => { const el = stepOn && document.getElementById("step-" + stepOn); if (el && el.scrollIntoView) el.scrollIntoView({block: "center"}); }, [stepOn, !!st.data]);
         React.useEffect(() => {
             if (finished || lost) return undefined;
             const tick = () => { if (shouldPoll(st.data && st.data.state, !document.hidden)) setAgain((n) => n + 1); };
@@ -1100,7 +1299,7 @@
         const box = (children) => frame(theme, "runs", children, ClocksView(h, clocks.data), false);
         if (st.loading) return box(Note(h, "loading…"));
         if (st.error) return box([RunCrumbs(h, {playbook: "", short: shortId(id)}, {href: hrefOf, nav: go}), Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true)]);
-        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText, href: hrefOf, nav: go, root: root(), refreshedAt, refreshFailed: fresh.error && last.current ? fresh.error : "", search: location.search, asked: askedOf(lastWaits.current, id), onRefresh: refresh}), ClocksLine(h, clocks.data, nowSec())]);
+        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText, href: hrefOf, nav: go, root: root(), refreshedAt, refreshFailed: fresh.error && last.current ? fresh.error : "", search: location.search, onToggleEvents: (open) => navigate({events: open ? 1 : ""}, true), asked: askedOf(lastWaits.current, id), onRefresh: refresh}), ClocksLine(h, clocks.data, nowSec())]);
     }
 
     // Start: the one new button of the page. It posts a request; the answer says the run waits for its go (or for an agreement).

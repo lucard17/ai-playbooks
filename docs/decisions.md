@@ -368,3 +368,10 @@ The card vector `tests/vectors/card-text.json` was made again by `tools/gen-card
 Not decided here: the `work-plans` default of `playbook.concept_dirs` (a config value), the key `plan` of a shared file and the JSON field `plan` of the plugin's API (data, read by the page).
 Tests: `tests/test_terms.py`, `tests/test_plan_concept_names.py`, `mattermost-plugin/server/gitimport_test.go`; the mutation lists `tools/mutations-playbook-terms.json`, `tools/go-mutations-plugin.json`.
 
+## D44. The Runs list is flat and looks like GitLab's pipelines; a run's page is a pipeline with a job log — 2026-12-18
+The list had grouped runs by playbook and folded the finished ones away; the maintainer had not asked for that. Decided (18.12): the list is one flat table, newest first, one row for each run (status with duration and age, title with chips, who started it, a strip of the steps, a cell kept for actions); grouping exists only for `?group=playbook`.
+A run's page follows GitLab's pipeline page: the steps as a chain of boxes (no edge is made up; the plan gives none), the chosen step as a job log, all events folded.
+The server gives each run row a `strip` of ids and states, computed from the events on each answer, not read from the kept fold.
+Decision 7 stands: no button agrees, starts, stops, cancels or confirms; the cell kept for actions is empty, and a later slice may put a request to cancel there.
+Tests: `mattermost-plugin/webapp-test/main.test.js`, `mattermost-plugin/server/runs_strip_test.go`.
+
