@@ -206,6 +206,20 @@ ALTER TABLE aipb_playbook ADD COLUMN IF NOT EXISTS archive_changed_at BIGINT NOT
 ALTER TABLE aipb_act ADD COLUMN IF NOT EXISTS card TEXT NOT NULL DEFAULT '';
 ALTER TABLE aipb_act ADD COLUMN IF NOT EXISTS actor TEXT NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS aipb_act_card ON aipb_act (kind, card) WHERE card <> '';`},
+	// the page orders a card (Decision 46): a cancel of a run, an archive or a return of a playbook is asked for from the page, drawn by the plugin's bot,
+	// and carried out only by the press on the card; the row says which card is for what, so that one target has one open card per kind.
+	{Version: 13, SQL: `
+CREATE TABLE IF NOT EXISTS aipb_order (
+	card       TEXT   PRIMARY KEY,
+	kind       TEXT   NOT NULL,
+	target     TEXT   NOT NULL,
+	why        TEXT   NOT NULL DEFAULT '',
+	by         TEXT   NOT NULL,
+	at         BIGINT NOT NULL,
+	expires_at BIGINT NOT NULL,
+	done_at    BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS aipb_order_target ON aipb_order (kind, target) WHERE done_at = 0;`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

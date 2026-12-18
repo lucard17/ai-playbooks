@@ -24,7 +24,7 @@ func openPG(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	for _, tb := range []string{"aipb_import", "aipb_source_state", "aipb_clock", "aipb_tick", "aipb_run_event", "aipb_run", "aipb_agreement", "aipb_standing", "aipb_act", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
+	for _, tb := range []string{"aipb_import", "aipb_source_state", "aipb_clock", "aipb_tick", "aipb_run_event", "aipb_run", "aipb_agreement", "aipb_standing", "aipb_act", "aipb_order", "aipb_version_file", "aipb_version", "aipb_playbook", "aipb_blob", "aipb_migration"} {
 		if _, err := db.Exec("DROP TABLE IF EXISTS " + tb + " CASCADE"); err != nil {
 			t.Fatal(err)
 		}
@@ -595,4 +595,43 @@ func TestSQLStoreRunPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	runPageContract(t, NewSQLStore(db))
+}
+
+func TestSQLStoreOrders(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	orderContract(t, NewSQLStore(db))
+}
+
+func TestSQLStoreTwoRequestsAtOnceKeepOneOpenOrder(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSQLStore(db)
+	var wg sync.WaitGroup
+	results := make([]error, 8)
+	for i := range results {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			results[i] = s.AddOrder(Order{Card: "card" + strconv.Itoa(i), Kind: OrderCancel, Target: "run-1", By: "carol", At: 100, ExpiresAt: 200})
+		}(i)
+	}
+	wg.Wait()
+	won := 0
+	for _, err := range results {
+		switch {
+		case err == nil:
+			won++
+		case errors.Is(err, ErrOrderOpen):
+		default:
+			t.Fatal(err)
+		}
+	}
+	if won != 1 {
+		t.Fatalf("one request wins: %d", won)
+	}
 }

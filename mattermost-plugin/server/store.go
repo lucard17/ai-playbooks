@@ -221,6 +221,8 @@ type Store interface {
 	ClockNotice(id int64, notice string) error
 	// The playbooks of a git source (design.md, Decision 27); gitstore.go.
 	GitStore
+	// The cards ordered for a person's request from the page (Decision 46); orders.go.
+	OrderStore
 
 	// UnclockedRuns lists the runs of the plugin that should have a clock and have none that has not fired: a run waiting for its go with a
 	// card, a run that runs or stands. The tick looks at them again (runs older than the clocks, or one whose rows could not be made).
@@ -266,6 +268,7 @@ type MemoryStore struct {
 	archive    map[string]archiveMark
 	actRecords map[string]bool
 	actCards   map[string]bool
+	orders     []Order
 }
 
 // NewMemoryStore returns an empty MemoryStore.

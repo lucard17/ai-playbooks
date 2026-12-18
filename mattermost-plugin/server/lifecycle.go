@@ -74,6 +74,9 @@ func (p *Plugin) fromGit(owner string) bool {
 
 // maySend says a bot may carry the act on a name: the bots of the owner, and for a name from git any bot (the press of an approver is the proof).
 func (p *Plugin) maySend(uid, owner string) bool {
+	if p.ownBot(uid) { // the plugin vouches for the card it ordered for a person it checked (orders.go); the press is checked as for any card
+		return true
+	}
 	return p.botOwner(uid) != "" && (p.fromGit(owner) || p.mayPublish(uid, owner))
 }
 
@@ -112,7 +115,7 @@ func (p *Plugin) archive(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "archiving names `on` or `off` and the id of the edge's press record")
 		return
 	}
-	if p.API == nil || p.botOwner(uid) == "" {
+	if p.API == nil || (p.botOwner(uid) == "" && !p.ownBot(uid)) {
 		fail(w, http.StatusForbidden, "archiving comes only from a bot, through aimost api; the page has no button that decides")
 		return
 	}
@@ -183,8 +186,9 @@ type archiveView struct {
 	ArchivedAt int64  `json:"archived_at,omitempty"`
 	ArchivedBy string `json:"archived_by,omitempty"`
 	Digest     string `json:"digest"`
-	Line       string `json:"line"`  // the command block of the card that changes the state
-	Owner      string `json:"owner"` // the person the name belongs to, who may press the card too (the tool tells her with the approvers)
+	Line       string `json:"line"`               // the command block of the card that changes the state
+	Owner      string `json:"owner"`              // the person the name belongs to, who may press the card too (the tool tells her with the approvers)
+	AskCard    string `json:"ask_card,omitempty"` // the card a person asked the plugin for to change the state, while it can be pressed (Decision 46)
 }
 
 func (p *Plugin) archiveState(w http.ResponseWriter, r *http.Request) {
@@ -211,7 +215,7 @@ func (p *Plugin) archiveState(w http.ResponseWriter, r *http.Request) {
 		next = "off"
 	}
 	out := archiveView{Playbook: name, Archived: meta.ArchivedAt != 0, ArchivedAt: meta.ArchivedAt, ArchivedBy: meta.ArchivedBy, Digest: digest,
-		Line: archiveLine(name, next, digest), Owner: p.ownerLogin(owner)}
+		Line: archiveLine(name, next, digest), Owner: p.ownerLogin(owner), AskCard: p.openCard(map[string]string{"on": OrderArchive, "off": OrderRestore}[next], name)}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -259,7 +263,7 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, fmt.Sprintf("the reason is a line of 1 to %d characters", maxCancelWhy))
 		return
 	}
-	if p.API == nil || p.botOwner(uid) == "" {
+	if p.API == nil || (p.botOwner(uid) == "" && !p.ownBot(uid)) {
 		fail(w, http.StatusForbidden, "cancelling comes only from a bot, through aimost api; the page has no button that decides")
 		return
 	}

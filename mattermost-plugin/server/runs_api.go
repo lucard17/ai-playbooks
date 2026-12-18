@@ -511,6 +511,7 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide)
 	d.MayPing = p.viewerMayPing(userID(r), run, d)
+	d.CancelCard = p.openCard(OrderCancel, run.ID)
 	if prev, next, err := p.store.RunNeighbours(run.Playbook, run.ID, run.StartedAt); err == nil {
 		d.PrevRun, d.NextRun = prev, next
 	}
