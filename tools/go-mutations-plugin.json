@@ -5093,8 +5093,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "StripStep{ID: n, State: stripState(f.Marks[n], d.Current == n, f.Marked[n].Ev)}",
-  "new": "StripStep{ID: n, State: stripState(f.Marks[n], false, f.Marked[n].Ev)}",
+  "old": "st := stripState(f.Marks[n], d.Current == n, f.Marked[n].Ev)",
+  "new": "st := stripState(f.Marks[n], false, f.Marked[n].Ev)",
   "why": "no step is waiting in the strip"
  },
  {

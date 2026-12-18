@@ -973,7 +973,7 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "h(\"button\", {style: S.chip, disabled: !!st.busy, onClick: () => o.onPing(",
+  "old": "h(\"button\", {style: S.chipStart, disabled: !!st.busy, onClick: () => o.onPing(",
   "new": "h(\"button\", {disabled: !!st.busy, onClick: () => o.onPing(",
   "why": "the Ping button has no style of the theme"
  },
@@ -1117,21 +1117,21 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "if ((v === \"\" || dayTime(v)) && v !== st[k]) o.go({[k]: v}, !!st[k]); },",
-  "new": "if (v !== st[k]) o.go({[k]: v}, !!st[k]); },",
-  "why": "a partial date is applied while typing"
+  "old": "if ((key === \"since\" || key === \"until\") && !dayTime(v))",
+  "new": "if ((key === \"since\" || key === \"until\") && false)",
+  "why": "a partial or impossible date is accepted by the filter bar"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "o.go({[k]: v}, !!st[k]); },",
-  "new": "o.go({[k]: v}); },",
-  "why": "every change of a date is a history entry"
+  "old": "if (r.changes) o.go(r.changes);",
+  "new": "o.go(r.changes || {});",
+  "why": "a filter that is refused is still sent to the address"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "[\"step\", \"This step\", !view.step]",
+  "old": "[\"step\", \"This step\", !on]",
   "new": "[\"step\", \"This step\"]",
-  "why": "the step chip is on with no step chosen"
+  "why": "the step chip is on with no step in view"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
@@ -1303,8 +1303,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "return bad ? bad.id : ids.length ? ids[ids.length - 1] : \"\";",
-  "new": "return bad ? bad.id : ids.length ? ids[0] : \"\";",
+  "old": "ids[begun ? ids.length - 1 : 0]",
+  "new": "ids[0]",
   "why": "the default step is the first, not the last"
  },
  {
