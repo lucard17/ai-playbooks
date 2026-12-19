@@ -259,7 +259,8 @@ class RunMarks(PlanWorld):
         rc, out, err = pb("start", RUN, "1")
         self.assertEqual((rc, err), (0, ""))
         self.assertIn("first check (require): host-b is up", out)
-        self.assertIn('aipb playbook wait %s 1 --why "require: …"' % RUN, out)
+        self.assertIn('the tool does not check it; if it does not hold: aipb playbook wait %s 1 --why "require: …"' % RUN, out)
+        self.assertNotIn("— not met:", out)
         self.assertIn("the step stays waiting; repeat aipb playbook start %s 1 when the condition holds" % RUN, out)
 
     def test_wait_sends_the_mark_and_prints_the_condition(self):

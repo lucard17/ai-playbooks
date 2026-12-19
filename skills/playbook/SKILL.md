@@ -53,7 +53,7 @@ step <id> [confirm]
   say:     <one line for the person: what the step does>
   after:   <ids>
   within:  30m
-  require  <check before acting — not met yet: aipb playbook wait <playbook> <id> --why "require: …", then start again when it holds>
+  require  <check before acting — if not met yet: aipb playbook wait <playbook> <id> --why "require: …", then start again when it holds>
   do       <hosts, files, commands>
   ensure   <checkable result: a number, a `command`, a link, a state>
   else     fix <N> (rounds of fixing THIS step) | rollback (<how>) | stop | run <recovery id>

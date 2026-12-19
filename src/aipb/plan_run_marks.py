@@ -95,7 +95,7 @@ def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str,
 
 def require_hint(target: str, step: str, require: str) -> str:
     """The line a start prints for its first check: the condition, and the wait an actor marks while it does not hold."""
-    return ("aipb playbook: first check (require): %s \u2014 not met: aipb playbook wait %s %s --why \"require: \u2026\" "
+    return ("aipb playbook: first check (require): %s \u2014 the tool does not check it; if it does not hold: aipb playbook wait %s %s --why \"require: \u2026\" "
             "(the step stays waiting; repeat aipb playbook start %s %s when the condition holds)." %
             (require.replace("\n", "; "), target, step, target, step))
 
