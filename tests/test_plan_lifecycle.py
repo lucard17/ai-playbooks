@@ -15,6 +15,7 @@ AGREEMENT = "GET %s/playbooks/app-to-b/agreement" % BASE
 RUN = "run-0123456789ab"
 RUN_GET = "GET %s/runs/%s" % (BASE, RUN)
 CANCEL_POST = "POST %s/runs/%s/cancel" % (BASE, RUN)
+WITHDRAW_POST = "POST %s/runs/%s/withdraw" % (BASE, RUN)
 LISTING = "GET %s/playbooks?archived=1" % BASE
 DIGEST = "d" * 64
 
@@ -153,17 +154,19 @@ class Archive(Shared):
 
 class Cancel(Shared):
     def run_view(self, **over):
-        v = {"id": RUN, "playbook": "app-to-b", "state": "requested", "authority": "plugin", "thread": "threadpostid0000000000000001",
+        v = {"id": RUN, "playbook": "app-to-b", "state": "running", "authority": "plugin", "thread": "threadpostid0000000000000001",
              "requested_by": "dana", "trigger": "button"}
         v.update(over)
         return v
 
-    def go(self, view, post=None, **over):
+    def go(self, view, post=None, withdraw=None, **over):
         state, _, _ = self.server()
         r = {RUN_GET: {"stdout": json.dumps(view)}, HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": "https://chat.example.test"})},
              AGREEMENT: {"stdout": json.dumps(state)}}
         if post is not None:
             r[CANCEL_POST] = post
+        if withdraw is not None:
+            r[WITHDRAW_POST] = withdraw
         self.aimost(api={"routes": r}, **over)
 
     def spec(self):
@@ -245,3 +248,41 @@ class Cancel(Shared):
         rc, out, err = pb("cancel", RUN, "--why", "x")
         self.assertEqual((rc, self.asked()), (1, []))
         self.assertIn("has no thread", err)
+
+    def test_a_requested_run_is_withdrawn_by_the_bot_that_asked_with_no_card(self):
+        self.go(self.run_view(state="requested", requested_by="alice-builder", trigger="autorun"),
+                withdraw={"stdout": json.dumps({"run": RUN, "state": "cancelled", "by": "alice-builder", "why": "the head moved"})})
+        rc, out, err = pb("cancel", RUN, "--why", "the head moved")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.asked(), [])
+        self.assertIn("run %s is cancelled — on the server" % RUN, out)
+        (post,) = self.posts()
+        self.assertEqual(post["args"][1:3], ["POST", "%s/runs/%s/withdraw" % (BASE, RUN)])
+        self.assertEqual(json.loads(post["body"]), {"why": "the head moved"})
+        self.assertNotIn("record", json.loads(post["body"]))
+
+    def test_a_refused_withdraw_falls_back_to_the_persons_card(self):
+        refusal = {"rc": 1, "stdout": json.dumps({"error": "withdrawing a request comes only from the bot that asked for this run (@dana)"})}
+        self.go(self.run_view(state="requested"),
+                {"stdout": json.dumps({"run": RUN, "state": "cancelled", "by": "alice"})},
+                withdraw=refusal, confirm_stdout=self.pressed())
+        rc, out, err = pb("cancel", RUN, "--why", "a rehearsal")
+        self.assertEqual(rc, 0, err)
+        (confirm,) = self.asked()
+        self.assertIn("--thread threadpostid0000000000000001", confirm)
+        self.assertIn("--to alice,dana", confirm)
+        spec = self.spec()
+        self.assertEqual(spec["do"], "cancel run " + RUN)
+        self.assertEqual(spec["commands"], ["cancel run %s why %s" % (RUN, plan_lifecycle.why_hash("a rehearsal"))])
+        posts = self.posts()
+        self.assertEqual(posts[0]["args"][1:3], ["POST", "%s/runs/%s/withdraw" % (BASE, RUN)])
+        (post,) = [p for p in posts if p["args"][2] == "%s/runs/%s/cancel" % (BASE, RUN)]
+        self.assertEqual(json.loads(post["body"]), {"record": RECORD, "why": "a rehearsal"})
+        self.assertIn("is cancelled", out)
+
+    def test_the_reason_and_the_id_are_refused_before_any_http_call(self):
+        self.go(self.run_view(state="requested"))
+        for argv in ([RUN], [RUN, "--why", ""], [RUN, "--why", "x" * 201], [RUN, "--why", "a\nb"], ["Not an id", "--why", "x"], [RUN, "--why"]):
+            rc, out, err = pb("cancel", *argv)
+            self.assertEqual(rc, 1, argv)
+        self.assertEqual(self.api_calls(), [])

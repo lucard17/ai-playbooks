@@ -360,3 +360,99 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 	p.promote(got.Lock) // the lock it held, or waited for, is free for the run behind it
 	writeJSON(w, http.StatusOK, map[string]any{"run": got.ID, "state": PhaseCancelled, "by": login, "why": req.Why})
 }
+
+type withdrawRequest struct {
+	Why string `json:"why"`
+}
+
+var (
+	errWithdrawOver  = errors.New("the run is over already")
+	errWithdrawBegun = errors.New("the run has begun")
+)
+
+// runWithdraw takes back a run that still waits for its go, from the bot that asked for it, with no card of a person (Decision 52): its go
+// card is closed, its clocks are gone and the run is in the final state `cancelled`, with who and why. A run that has begun or ended, a
+// mirror run and a run a person started (Start) are left to a person's card (`runCancel`).
+func (p *Plugin) runWithdraw(w http.ResponseWriter, r *http.Request) {
+	uid, id := userID(r), r.PathValue("run")
+	if !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	var req withdrawRequest
+	if !strictBody(w, r, &req) {
+		fail(w, http.StatusBadRequest, "withdrawing a request names only the reason, one line")
+		return
+	}
+	why, ok := cleanWhy(req.Why)
+	if !ok {
+		fail(w, http.StatusBadRequest, fmt.Sprintf("the reason is a line of 1 to %d characters", maxCancelWhy))
+		return
+	}
+	if p.API == nil || p.botOwner(uid) == "" {
+		fail(w, http.StatusForbidden, "withdrawing a request comes only from a bot, through aimost api; the page has no button that decides")
+		return
+	}
+	run, err := p.store.Run(id)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	if run.Authority != AuthorityPlugin {
+		fail(w, http.StatusConflict, "this run is kept by the tool on the machine that made it: stop it there (aipb playbook stop); the plugin only mirrors it")
+		return
+	}
+	if runOver(run.Phase) {
+		fail(w, http.StatusConflict, "this run is over already ("+run.Phase+"): nothing is left to cancel")
+		return
+	}
+	if run.Phase != PhaseRequested {
+		fail(w, http.StatusConflict, fmt.Sprintf("this run has begun (%s): only a run that waits for its go is withdrawn by the bot that asked; a person cancels it on a card (aipb playbook cancel %s --why \"…\")", run.Phase, run.ID))
+		return
+	}
+	u, appErr := p.API.GetUser(uid)
+	if appErr != nil || u == nil || run.RequestedBy == "" || !strings.EqualFold(u.Username, run.RequestedBy) {
+		asked := ""
+		if run.RequestedBy != "" {
+			asked = " (@" + run.RequestedBy + ")"
+		}
+		fail(w, http.StatusForbidden, "withdrawing a request comes only from the bot that asked for this run"+asked)
+		return
+	}
+	login := u.Username
+	now := p.now().Unix()
+	var goCard, standCard string
+	got, _, err := p.store.Transit(run.ID, run.Lock, now, func(ctx TransitCtx) (Transition, error) {
+		if runOver(ctx.Run.Phase) {
+			return Transition{}, errWithdrawOver
+		}
+		if ctx.Run.Phase != PhaseRequested {
+			return Transition{}, errWithdrawBegun
+		}
+		next := ctx.Run
+		goCard, standCard = next.GoCard, next.StandCard
+		next.Phase, next.GoCard, next.StandCard = PhaseCancelled, "", ""
+		ev := stamp("cancelled", login, "", why, "", uid)
+		return Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil
+	})
+	switch {
+	case errors.Is(err, errWithdrawOver):
+		fail(w, http.StatusConflict, "this run is over already: nothing is left to cancel")
+		return
+	case errors.Is(err, errWithdrawBegun):
+		fail(w, http.StatusConflict, "this run has begun: it is no longer waiting for its go")
+		return
+	case err != nil:
+		storeErr(w, err)
+		return
+	}
+	if goCard != "" {
+		_ = p.orderer().Close(goCard)
+	}
+	if standCard != "" {
+		_ = p.orderer().Close(standCard)
+	}
+	p.tell(got, got.StartedBy, fmt.Sprintf("Run %s was cancelled by @%s before its go: %s", got.ID, login, why))
+	p.promote(got.Lock) // a requested run holds no lock, so this is harmless; the lock is not touched
+	writeJSON(w, http.StatusOK, map[string]any{"run": got.ID, "state": PhaseCancelled, "by": login, "why": why})
+}

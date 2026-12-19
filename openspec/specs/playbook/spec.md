@@ -1148,3 +1148,23 @@ Test: `tests/test_plan_autorun.py` (Runs.test_no_limit_lets_every_run_and_draft_
 - **WHEN** the `autorun:` block says `go: none` and `limit: none` (or a bad `go:`), and the person is shown its standing agreement card or `/playbook autorun` answer
 - **THEN** the block parses alike in the tool and the plugin (or is refused), the card names the limit and says that runs start without a go card, and the answer says "no limit" and "runs start without a go card"
 Test: `tests/test_vectors.py` (AutorunBounds), `tests/test_plan_autorun.py` (Block, Standing), `tests/test_plan_request.py` (AskStanding), `mattermost-plugin/server/autorun_test.go` (TestAutorunBlockVectors, TestAutorunValueVectors), `mattermost-plugin/server/trigger_test.go` (TestStandingViewNamesGoNoneAndTheLimit); `tools/mutations-playbook-autorun.json`, `tools/go-mutations-plugin.json`
+
+### Requirement: A run that waits for its go is withdrawn by the bot that asked for it
+A run of the plugin that waits for its go (`requested`) SHALL be withdrawn by the bot that asked for it, with no card of a person, through `POST /api/v1/runs/{run}/withdraw` with the body `{"why": "…"}` (that field only, nothing after the object; one line of 1 to 200 characters).
+The account SHALL be a bot whose login equals `requested_by` of the run, case ignored; another bot (of the same owner too) and a person SHALL be refused with 403, and a run a person started with Start (its `requested_by` is the person's login) goes only on the person's card.
+The withdraw SHALL refuse a mirror run, a run that is over, a run whose phase is not `requested` (queued, running, stood) and a bad reason or body.
+On the withdraw the run SHALL be in the final state `cancelled`, with a `cancelled` journal line naming the bot's login and the reason and no press record, its go card (and stand card, if any) closed, all its clocks removed (a go card held for the quiet hours is not ordered later), the thread saying "Run <id> was cancelled by @<bot> before its go: <why>", and its lock untouched; a late go press starts nothing and a mark is refused.
+`aipb playbook cancel <run-id> --why "<…>"` on a run in `requested` SHALL first ask the withdraw route, print that the run is cancelled on the server and order no card on 200, and order the person's card as before on a refusal.
+
+#### Scenario: the bot that asked withdraws a requested run
+- **WHEN** the bot that asked for a run in `requested` (an autorun request) posts its reason to `POST /api/v1/runs/{run}/withdraw`
+- **THEN** the answer is 200 with `state` `cancelled`, `by` the bot's login and the reason; the run is `cancelled`, its go card is closed, its clocks are gone, the thread says so, and a late go press or a mark changes nothing
+
+#### Scenario: who may withdraw
+- **WHEN** another bot (of the same owner too), a person, or the owner's bot on a run a person started with Start tries to withdraw a run that waits for its go
+- **THEN** the answer is 403 and the run stays `requested`
+
+#### Scenario: a run that has begun or is over
+- **WHEN** the withdraw names a queued, running or stood run, a run that is over, or a mirror run, or the reason or body is bad
+- **THEN** the answer is 409 or 400 and the run is unchanged
+Test: `mattermost-plugin/server/lifecycle_test.go` (TestWithdraw*), `tests/test_plan_lifecycle.py` (Cancel); `tools/go-mutations-plugin.json`, `tools/mutations-playbook-lifecycle.json`

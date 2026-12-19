@@ -43,6 +43,10 @@ Test: `mattermost-plugin/server/lifecycle_test.go` (TestArchiveAnArchivedPlayboo
 The plugin SHALL put a run of the plugin that has not ended in the final state `cancelled` only on the proof of a press record of the edge, sent by a bot of the playbook's owner or of the role that asked for the run (for a playbook from git any bot), on an unedited card titled `cancel run <id>` whose one command line names the run and the reason (as 16 hex digits of its hash), pressed by a person on the playbook's `Approvers:` line, the person the name belongs to, or the person who asked for the run (a person's Start), and on the server's `Confirmers` when they are set.
 A run that is over, a run the tool keeps on a machine, a reason that is not one line of 1 to 200 characters, and a record that was used are refused.
 
+Second path (Decision 52): a run of the plugin that waits for its go (`requested`) SHALL be withdrawn by the bot that asked for it, with no card of a person, through `POST /api/v1/runs/{run}/withdraw` with the body `{"why": "…"}` (that field only, nothing after the object; one line of 1 to 200 characters, as for a cancel).
+The account SHALL be a bot and its login SHALL equal `requested_by` of the run, case ignored; another bot (of the same owner too) and a person are refused with 403, and a run a person started with Start (its `requested_by` is the person's login) goes only on the person's card.
+The withdraw SHALL refuse a mirror run, a run that is over, a run whose phase is not `requested` (queued, running, stood) with 409, and a bad reason or body with 400. On the withdraw the run SHALL be in the final state `cancelled`, its journal SHALL have a `cancelled` line carrying the bot's login as `by` and the reason as `why` and no press record (an empty `record`, `via` "plugin"), its go card (and stand card, if any) SHALL be closed, all its clocks SHALL be removed (a go card held for the quiet hours is never ordered later and no reminder follows), the thread SHALL say "Run <id> was cancelled by @<bot> before its go: <why>", and its lock SHALL not be touched.
+
 #### Scenario: an approver cancels a run that waits for its go
 - **WHEN** an approver's press names the run and the reason sent with it
 - **THEN** the run is `cancelled`, its journal says who and why, its go card is closed, its clocks are gone, and the thread says so
@@ -50,7 +54,19 @@ A run that is over, a run the tool keeps on a machine, a reason that is not one 
 #### Scenario: a press that does not count
 - **WHEN** the presser is outside the approvers and is not the one who asked, the card names another reason or another run, the card is titled for another run, or the run is over
 - **THEN** the run is unchanged and the refusal says why
-Test: `mattermost-plugin/server/lifecycle_test.go` (TestCancel*)
+
+#### Scenario: the bot that asked withdraws a requested run
+- **WHEN** the bot whose login is `requested_by` of a run in `requested` posts its reason to `POST /api/v1/runs/{run}/withdraw`
+- **THEN** the run is `cancelled`, the `cancelled` line names the bot and the reason with no press record, its go card is closed, its clocks are gone, the thread says so, and a late press of the old go card starts nothing and a mark is refused
+
+#### Scenario: who may withdraw
+- **WHEN** another bot (of the same owner too), a person, or the owner's bot on a run a person started with Start tries to withdraw a run that waits for its go
+- **THEN** the answer is 403 and the run stays `requested`
+
+#### Scenario: a run that has begun
+- **WHEN** the withdraw names a queued, running or stood run, a run that is over, or a mirror run, or the reason or body is bad
+- **THEN** the answer is 409 (or 400 for the reason or body) and the run is unchanged
+Test: `mattermost-plugin/server/lifecycle_test.go` (TestCancel*, TestWithdraw*)
 
 ### Requirement: A cancelled run is final
 A cancelled run SHALL take no mark and no go, SHALL count as finished in the list and the filters, SHALL free the lock it held or waited for so that the run behind it starts (a handover that fails is logged and tried again on the next tick), and SHALL cause no reminder after the press; its page SHALL say who cancelled it and why, and the post in its thread SHALL mention the actor of the step in hand by the login of the actor's bot.
@@ -79,6 +95,7 @@ Test: `mattermost-plugin/webapp-test/main.test.js` (the archived filter, the arc
 
 ### Requirement: The tool orders the cards and never decides
 `aipb playbook archive <name> [off]` and `aipb playbook cancel <run-id> --why "<…>"` SHALL order the card in the playbook's thread (the run's thread for a cancel), addressed to the approvers (and the owner, or the person who asked), and hand the pressed record to the plugin; they SHALL write nothing locally, ask no card when the state is the one asked for or the run is over, and print the plugin's refusal as it said it.
+`aipb playbook cancel <run-id> --why "<…>"` on a run that waits for its go SHALL first ask `POST /api/v1/runs/{run}/withdraw` with the reason; on 200 it SHALL print that the run is cancelled on the server and order no card, and on a refusal it SHALL order the person's card as before.
 `aipb playbook ls` SHALL leave out an archived shared playbook unless `--all` and say how many it left out; `aipb playbook concepts` SHALL mark an archived concept.
 
 #### Scenario: the card names the act

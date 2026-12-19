@@ -26,7 +26,8 @@
   aipb playbook show <name> [--full] | ls [--all]          the table with the marks and the agreement / all playbooks (--all: the archived ones too)
   aipb playbook archive <name> [off]               a shared playbook: the person's card that archives it (hidden from the Playbooks tab, no new
                                              runs, history kept) or, with `off`, brings it back
-  aipb playbook cancel <run-id> --why "<…>"        a run of the plugin that has not ended: the card of a person that cancels it as a whole
+  aipb playbook cancel <run-id> --why "<…>"        a run of the plugin that has not ended: a run that waits for its go is withdrawn by the bot that asked
+                                             for it (no card); any other is cancelled on a person's card
   aipb playbook start <name> <n>                  start step n — only inside the agreed playbook, only its actor, only
                                              after the steps it waits for
   aipb playbook done <name> <n> --proof "<…>"     the step is done — a proof is required (a link, a number, an output)

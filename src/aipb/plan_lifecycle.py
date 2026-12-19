@@ -1,9 +1,12 @@
 """The end of a playbook and of a run (playbook-plugin spec: "A playbook is archived on a card" and "A run is cancelled on a card";
-design.md, Decision 42). Both are decisions, so both are a person's press on an edge card, as the standing agreement is: a session orders
-the card in the thread, hands the pressed record to the plugin, and the plugin checks the press and writes the row. Nothing is written here.
+design.md, Decisions 42 and 52). Both are decisions, so both are a person's press on an edge card, as the standing agreement is: a session
+orders the card in the thread, hands the pressed record to the plugin, and the plugin checks the press and writes the row. Nothing is
+written here. A run of the plugin that waits for its go (`requested`) is withdrawn by the bot that asked for it, with no card, through
+`POST /api/v1/runs/{run}/withdraw`; any other run is cancelled on a person's card.
 
   aipb playbook archive <name> [off]            a shared playbook: hidden from the Playbooks tab, no new runs; its history stays
   aipb playbook cancel <run-id> --why "<…>"     a run of the plugin that has not ended: put in the final state `cancelled`
+                                             a run that waits for its go is withdrawn by the bot that asked (no card); any other on a card
 
 A name is removed completely only by the operator of the plugin: ask the operator.
 """
@@ -21,6 +24,7 @@ from . import bridge, plan_cards, plan_handover, plan_links, plan_share
 ARCHIVE = "/api/v1/playbooks/%s/archive"
 RUN = "/api/v1/runs/%s"
 CANCEL = "/api/v1/runs/%s/cancel"
+WITHDRAW = "/api/v1/runs/%s/withdraw"
 LISTING = "/api/v1/playbooks"
 WHY_MAX = 200  # characters of the reason: the card says it and the plugin keeps it
 RUN_ID = re.compile(r"[a-z0-9][a-z0-9-]{7,63}\Z")
@@ -128,8 +132,9 @@ def ask_archive(cfg: dict, name: str, state: str = "on") -> int:
 
 
 def ask_cancel(cfg: dict, run: str, why: str) -> int:
-    """`aipb playbook cancel <run-id> --why "<…>"`: the card in the run's thread, the pressed record to the plugin, which puts the run in the
-    final state `cancelled`."""
+    """`aipb playbook cancel <run-id> --why "<…>"`: a run that waits for its go is withdrawn by the bot that asked, with no card; any
+    other run goes on a person's card in the run's thread, and the pressed record to the plugin, which puts the run in the final state
+    `cancelled`."""
     why = (why or "").strip()
     if not RUN_ID.match(run or ""):
         return _fail('usage: aipb playbook cancel <run-id> --why "<the reason>"')
@@ -143,6 +148,11 @@ def ask_cancel(cfg: dict, run: str, why: str) -> int:
         return _fail("run %s is kept by the tool on the machine that made it: stop it there (aipb playbook stop %s <step> --why …)" % (run, run))
     if view.get("state") in OVER:
         return _fail("run %s is over already (%s): nothing is left to cancel" % (run, view.get("state")))
+    if view.get("state") == "requested":
+        res = bridge.api(cfg, "POST", WITHDRAW % run, json.dumps({"why": why}), timeout=30)
+        if res.ok:
+            print("aipb playbook: run %s is cancelled — on the server" % run)
+            return 0
     thread = view.get("thread")
     if not isinstance(thread, str) or not thread:
         return _fail("run %s has no thread for the card" % run)
