@@ -38,7 +38,8 @@ type mandateAnswer struct {
 func (p *Plugin) mandate(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	role := strings.TrimSpace(q.Get("role"))
-	cmd := normalizeCommand(q.Get("command"))
+	raw := q.Get("command")
+	cmd := normalizeCommand(raw)
 	if role == "" {
 		fail(w, http.StatusBadRequest, "role is required")
 		return
@@ -62,7 +63,7 @@ func (p *Plugin) mandate(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
-		ans, err := p.mandateFor(rr, run, role, cmd)
+		ans, err := p.mandateFor(rr, run, role, raw, cmd)
 		if err != nil {
 			storeErr(w, err)
 			return
@@ -70,7 +71,7 @@ func (p *Plugin) mandate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, ans)
 		return
 	}
-	ans, err := p.mandateFind(rr, role, cmd)
+	ans, err := p.mandateFind(rr, role, raw, cmd)
 	if err != nil {
 		storeErr(w, err)
 		return
@@ -79,7 +80,7 @@ func (p *Plugin) mandate(w http.ResponseWriter, r *http.Request) {
 }
 
 // mandateFind picks the single running run whose step in hand waits for role, and evaluates it.
-func (p *Plugin) mandateFind(rr *runReader, role, cmd string) (mandateAnswer, error) {
+func (p *Plugin) mandateFind(rr *runReader, role, raw, cmd string) (mandateAnswer, error) {
 	all, err := p.store.Runs("", 0)
 	if err != nil {
 		return mandateAnswer{}, err
@@ -113,7 +114,7 @@ func (p *Plugin) mandateFind(rr *runReader, role, cmd string) (mandateAnswer, er
 	case 0:
 		return mandateAnswer{Why: "no running run waits for role " + role}, nil
 	case 1:
-		return p.mandateFor(rr, matched[0], role, cmd)
+		return p.mandateFor(rr, matched[0], role, raw, cmd)
 	}
 	sort.Slice(matched, func(i, j int) bool { return matched[i].ID < matched[j].ID })
 	shown := matched
@@ -132,7 +133,7 @@ func (p *Plugin) mandateFind(rr *runReader, role, cmd string) (mandateAnswer, er
 }
 
 // mandateFor judges a run against the role and the normalized command; an error is a failure of the store only.
-func (p *Plugin) mandateFor(rr *runReader, run Run, role, cmd string) (mandateAnswer, error) {
+func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mandateAnswer, error) {
 	if run.Authority != AuthorityPlugin {
 		return mandateAnswer{Why: "the run is not the plugin's", Run: run.ID}, nil
 	}
@@ -150,15 +151,16 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, cmd string) (mandateAn
 	no := func(why, step string) (mandateAnswer, error) {
 		return mandateAnswer{Why: why, Run: run.ID, Step: step}, nil
 	}
-	if run.Phase != PhaseRunning {
+	cur := stepByNum(steps, d.Current)
+	recovery := cur != nil && asString(cur["kind"]) == "recovery"
+	inHand := run.Phase == PhaseRunning && d.State == "running"
+	recoveryRun := recovery && isIn(run.Phase, PhaseRunning, "stopped") && isIn(d.State, "running", "stopped", "failed")
+	if !inHand && !recoveryRun {
 		word := run.Phase
-		if word == "" {
+		if word == "" || run.Phase == PhaseRunning {
 			word = d.State
 		}
 		return no("the run is not running: "+word, d.Current)
-	}
-	if d.State != "running" {
-		return no("the run is not running: "+d.State, d.Current)
 	}
 	if run.GoBy == "" || run.GoAt <= 0 {
 		return no("the run has no go", d.Current)
@@ -189,10 +191,10 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, cmd string) (mandateAn
 		return no("step "+d.Current+" is "+d.CurrentWho+"'s, not "+role+"'s", d.Current)
 	}
 	do := ""
-	if cur := stepByNum(steps, d.Current); cur != nil {
+	if cur != nil {
 		do = normalizeCommand(asString(cur["do"]))
 	}
-	if ok, what := mandateCovers(cmd, run.ID, d.Current, do); ok {
+	if ok, what := mandateCovers(raw, cmd, run.ID, d.Current, do); ok {
 		why := fmt.Sprintf("the go of run %s (step %s, @%s) covers the command: %s", run.ID, d.Current, run.GoBy, what)
 		return mandateAnswer{OK: true, Why: why, Run: run.ID, Step: d.Current}, nil
 	}
@@ -209,17 +211,17 @@ func stepByNum(steps []Step, num string) Step {
 }
 
 // mandateCovers says whether the command is of the step: a mark of the run for the step, or a command the step's `do` names.
-func mandateCovers(cmd, runID, step, do string) (bool, string) {
+func mandateCovers(raw, cmd, runID, step, do string) (bool, string) {
+	if hasShellControl(raw) {
+		return false, ""
+	}
 	if m := mandateMarkRe.FindStringSubmatch(cmd); m != nil {
-		if m[2] == runID && m[3] == step && !hasShellControl(m[4]) {
+		if m[2] == runID && m[3] == step {
 			return true, "step's mark"
 		}
 		return false, ""
 	}
-	if hasShellControl(cmd) {
-		return false, ""
-	}
-	if mandateDoCovers(cmd, do) {
+	if mandateDoCovers(raw, cmd, do) {
 		return true, "step's command"
 	}
 	return false, ""
@@ -230,8 +232,9 @@ func normalizeCommand(s string) string {
 	return strings.TrimSpace(mandateWhitespace.ReplaceAllString(s, " "))
 }
 
-func hasShellControl(s string) bool {
-	return strings.ContainsAny(s, ";|`") || strings.Contains(s, "&&") || strings.Contains(s, "$(")
+// hasShellControl refuses a raw command that holds a shell control before any whitespace is collapsed.
+func hasShellControl(raw string) bool {
+	return strings.ContainsAny(raw, ";|&`><\n\r") || strings.Contains(raw, "$(")
 }
 
 func unquoteToken(s string) string {
@@ -277,8 +280,8 @@ func mandateTokensIn(do string, list []string) bool {
 }
 
 // mandateDoCovers says whether the command is the command of the step as its rendered `do` names it.
-func mandateDoCovers(cmd, do string) bool {
-	if do == "" {
+func mandateDoCovers(raw, cmd, do string) bool {
+	if do == "" || hasShellControl(raw) {
 		return false
 	}
 	tokens := strings.Fields(cmd)
@@ -288,8 +291,8 @@ func mandateDoCovers(cmd, do string) bool {
 	prog := strings.ToLower(path.Base(unquoteToken(tokens[0])))
 	var files, pins []string
 	limit := ""
-	for i, raw := range tokens {
-		t := unquoteToken(raw)
+	for i, tok := range tokens {
+		t := unquoteToken(tok)
 		if t == "--limit" && i+1 < len(tokens) {
 			limit = unquoteToken(tokens[i+1])
 		}
@@ -319,14 +322,5 @@ func mandateDoCovers(cmd, do string) bool {
 		}
 		return true
 	}
-	if !wordIn(do, prog) {
-		return false
-	}
-	if !mandateTokensIn(do, files) {
-		return false
-	}
-	if limit != "" && !wordIn(do, limit) {
-		return false
-	}
-	return true
+	return wordIn(do, cmd)
 }

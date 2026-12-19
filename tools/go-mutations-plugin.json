@@ -5417,15 +5417,27 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if hasShellControl(cmd) {",
+  "old": "if hasShellControl(raw) {",
   "new": "if false {",
-  "why": "a command with a shell separator is matched against the step's do"
+  "why": "a raw command with a shell control is matched against the step's do"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
   "old": "if !wordIn(do, t) {",
   "new": "if false {",
   "why": "a token the step's do does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "return wordIn(do, cmd)",
+  "new": "return wordIn(do, prog)",
+  "why": "a non-ansible command only has to name its program"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "recoveryRun := recovery && isIn(run.Phase, PhaseRunning, \"stopped\") && isIn(d.State, \"running\", \"stopped\", \"failed\")",
+  "new": "recoveryRun := false",
+  "why": "a recovery step of a failed run is not covered by the mandate"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",

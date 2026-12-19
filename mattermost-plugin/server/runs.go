@@ -586,6 +586,15 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 			}
 		}
 	}
+	// a recovery step a failure sent the run to is in hand though the failed step stopped the run
+	if cur == nil && d.State != PhaseCancelled && !notStarted(r.Phase) {
+		for _, s := range steps {
+			if asString(s["kind"]) == "recovery" && f.Marks[StepNum(s)] == "wait" && ready(s) {
+				cur = s
+				break
+			}
+		}
+	}
 	if cur != nil {
 		n := StepNum(cur)
 		d.Current = n

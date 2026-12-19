@@ -31,7 +31,7 @@ step 0100-deploy
   say:     Deploy the release
   do       ansible-playbook deploy-sl-main.yml -e app_repo_version=${PIN}
   ensure   the deploy exits 0
-  else     stop
+  else     run 0900-rollback
 
 step 0200-roll
   who:     deployer
@@ -204,6 +204,12 @@ func TestMandateRefusals(t *testing.T) {
 			cmd: mandateDeployCmd + " ; echo hi", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 		{name: "a mark with a shell separator in its proof", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
 			cmd: `aipb playbook done {RUN} 0100-deploy --proof "a; b"`, why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "a mark with a background ampersand", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: "aipb playbook start {RUN} 0100-deploy & echo pwned", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "a mark with a newline", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: "aipb playbook start {RUN} 0100-deploy\nrm -rf /", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "a mark with a redirection", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: "aipb playbook start {RUN} 0100-deploy > /tmp/x", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 		{name: "another file", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
 			cmd: "ansible-playbook deploy-other.yml", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 		{name: "another program", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
@@ -270,7 +276,7 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 	}{
 		{"the step's command", dep, mandateDeployCmd, "0100-deploy", "step's command"},
 		{"the path base of the program", dep, "/usr/bin/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
-		{"whitespace is collapsed", dep, "  ansible-playbook\t deploy-sl-main.yml\n-e  app_repo_version=3ec003bbc ", "0100-deploy", "step's command"},
+		{"whitespace is collapsed", dep, "  ansible-playbook\t\t deploy-sl-main.yml   -e  app_repo_version=3ec003bbc ", "0100-deploy", "step's command"},
 		{"a mark start", dep, "aipb playbook start {RUN} 0100-deploy", "0100-deploy", "step's mark"},
 		{"a mark done", dep, `aipb playbook done {RUN} 0100-deploy --proof "rolled"`, "0100-deploy", "step's mark"},
 		{"a mark wait", dep, `aipb playbook wait {RUN} 0100-deploy --why "require: host-b is not up"`, "0100-deploy", "step's mark"},
@@ -356,5 +362,43 @@ func TestMandateRefusesAMirrorRun(t *testing.T) {
 	w, got := m.get("deployer", mandateDeployCmd, id)
 	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != "the run is not the plugin's" || got["run"] != id || got["step"] != "" {
 		t.Fatalf("a mirror run: %d %v", w.Code, got)
+	}
+}
+
+func TestMandateCoversARecoveryStepOfAFailedRun(t *testing.T) {
+	m := newMandateEnv(t)
+	id := "run-0000000000e1"
+	m.newRun(id, "stopped", "alice", mandateNow,
+		RunEvent{Ev: "start", Step: "0100-deploy", By: "deployer"},
+		RunEvent{Ev: "fail", Step: "0100-deploy", By: "deployer", Why: "the deploy failed"})
+	cmd := "ansible-playbook deploy-sl-main.yml --tags rollback"
+	w, got := m.get("deployer", cmd, id)
+	want := "the go of run " + id + " (step 0900-rollback, @alice) covers the command: step's command"
+	if w.Code != http.StatusOK || got["ok"] != true || got["why"] != want || got["run"] != id || got["step"] != "0900-rollback" {
+		t.Fatalf("a recovery step: %d %v, want %q", w.Code, got, want)
+	}
+	// a stopped run with no recovery step in hand stays refused
+	stopped := "run-0000000000e2"
+	m.newRun(stopped, "stopped", "alice", mandateNow,
+		RunEvent{Ev: "start", Step: "0100-deploy", By: "deployer"},
+		RunEvent{Ev: "stop", Step: "0100-deploy", By: "deployer", Why: "not now"})
+	w, got = m.get("deployer", cmd, stopped)
+	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != "the run is not running: stopped" || got["run"] != stopped || got["step"] != "" {
+		t.Fatalf("a stopped run without recovery: %d %v", w.Code, got)
+	}
+}
+
+func TestMandateNonAnsibleNeedsTheWholeCommand(t *testing.T) {
+	m := newMandateEnv(t)
+	id := "run-0000000000b2"
+	m.newRun(id, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"), doneEv("0200-roll"))
+	w, got := m.get("deployer", "ssh host-a docker restart other", id)
+	want := "the command is not of step 0300-web of run " + id
+	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != want || got["run"] != id || got["step"] != "0300-web" {
+		t.Fatalf("another non-ansible command: %d %v, want %q", w.Code, got, want)
+	}
+	w, got = m.get("deployer", "ssh host-a docker restart web", id)
+	if w.Code != http.StatusOK || got["ok"] != true || got["run"] != id || got["step"] != "0300-web" {
+		t.Fatalf("the step's own non-ansible command: %d %v", w.Code, got)
 	}
 }
