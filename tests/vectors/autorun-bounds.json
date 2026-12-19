@@ -31,7 +31,8 @@
      2,
      86400,
      "2 per 1d"
-    ]
+    ],
+    "go": ""
    },
    "errors": []
   },
@@ -70,7 +71,8 @@
      3,
      43200,
      "3 per 12h"
-    ]
+    ],
+    "go": ""
    },
    "errors": []
   },
@@ -95,7 +97,8 @@
      1,
      300,
      "1 per 5m"
-    ]
+    ],
+    "go": ""
    },
    "errors": []
   },
@@ -116,7 +119,8 @@
      1,
      300,
      "1 per 5m"
-    ]
+    ],
+    "go": ""
    },
    "errors": []
   },
@@ -172,7 +176,8 @@
      1,
      86400,
      "1 per 1d"
-    ]
+    ],
+    "go": ""
    },
    "errors": []
   },
@@ -213,7 +218,7 @@
    "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by: devops\n  limit: 1 per 1d\n  extra: 1\n\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
    "block": null,
    "errors": [
-    "autorun: line 7 is not by:, values: or limit: — extra: 1"
+    "autorun: line 7 is not by:, values:, limit: or go: — extra: 1"
    ]
   },
   {
@@ -307,7 +312,7 @@
    "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by: devops\n   values: X any\n  limit: 1 per 1d\n\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
    "block": null,
    "errors": [
-    "autorun: line 6 is not by:, values: or limit: —  values: X any"
+    "autorun: line 6 is not by:, values:, limit: or go: —  values: X any"
    ]
   },
   {
@@ -341,9 +346,125 @@
      2,
      86400,
      "2 per 1d"
-    ]
+    ],
+    "go": ""
    },
    "errors": []
+  },
+  {
+   "name": "go none and limit none",
+   "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by:     devops\n  values: X in (a, b)\n  limit:  none\n  go:     none\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": {
+    "by": [
+     "devops"
+    ],
+    "values": {
+     "X": [
+      "in",
+      [
+       "a",
+       "b"
+      ]
+     ]
+    },
+    "limit": [
+     0,
+     0,
+     "none"
+    ],
+    "go": "none"
+   },
+   "errors": []
+  },
+  {
+   "name": "limit none without go",
+   "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by:     devops\n  values: X in (a, b)\n  limit:  none\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": {
+    "by": [
+     "devops"
+    ],
+    "values": {
+     "X": [
+      "in",
+      [
+       "a",
+       "b"
+      ]
+     ]
+    },
+    "limit": [
+     0,
+     0,
+     "none"
+    ],
+    "go": ""
+   },
+   "errors": []
+  },
+  {
+   "name": "go none with a limit",
+   "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by:     devops\n  values: X in (a, b)\n  limit:  2 per 1d\n  go:     none\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": {
+    "by": [
+     "devops"
+    ],
+    "values": {
+     "X": [
+      "in",
+      [
+       "a",
+       "b"
+      ]
+     ]
+    },
+    "limit": [
+     2,
+     86400,
+     "2 per 1d"
+    ],
+    "go": "none"
+   },
+   "errors": []
+  },
+  {
+   "name": "go approvers is refused",
+   "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by:     devops\n  limit:  2 per 1d\n  go:     approvers\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun go: must be none — leave the line out for the go card"
+   ]
+  },
+  {
+   "name": "go empty is refused",
+   "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by:     devops\n  limit:  2 per 1d\n  go:\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun go: must be none — leave the line out for the go card"
+   ]
+  },
+  {
+   "name": "limit none per a day is refused",
+   "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by:     devops\n  limit:  none per 1d\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun limit: is required, as '<N> per <period>' — 3 per 1d, 5 per 1h (m, h, d); got 'none per 1d'"
+   ]
+  },
+  {
+   "name": "go given twice",
+   "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by:     devops\n  limit:  2 per 1d\n  go:     none\n  go:     none\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun: go: given twice"
+   ]
+  },
+  {
+   "name": "limit given twice",
+   "text": "# Playbook: x\nGoal: y\n\nautorun:\n  by:     devops\n  limit:  2 per 1d\n  limit:  none\n## Proposal\n**Why.** w\n```playbook\nstep 0100-a\n  who: ops\n  ensure `x`\n  else stop\n```\n",
+   "block": null,
+   "errors": [
+    "autorun: limit: given twice"
+   ]
   }
  ],
  "values": [

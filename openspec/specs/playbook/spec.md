@@ -1121,3 +1121,30 @@ The ai-most plugin `contrib/aimost/playbooks.py` SHALL register a grant for the 
 - **WHEN** the mandate route answers an error status, an unreadable body or `ok` false, or the call raises
 - **THEN** the ai-most plugin abstains and raises nothing
 Test: `mattermost-plugin/server/mandate_test.go` (TestMandateCoversTheStepsCommandAndMark, TestMandateRefusals, TestMandateRefusesCommandsOutsideTheStepsDo, TestMandateCoversARecoveryStepOfAFailedRun, TestMandateNonAnsibleNeedsTheWholeCommand, TestMandateFindsTheSingleRunningRunOfTheRole, TestMandateNeedsRoleCommandAndARunID, TestMandateRefusesAMirrorRun); `tests/test_aimost_plugin_playbooks.py`; `tools/go-mutations-plugin.json`, `tools/mutations-playbook-aimost.json`
+
+### Requirement: A standing agreement may start runs without a go card and without a limit
+A concept's `autorun:` block MAY add `go: none` and `limit: none` beside `by:`, `values:` and `limit:`.
+The block is part of the concept and its digest, so both lines are part of what the person agrees in the [standing agreement](../../../docs/glossary.md#standing-agreement); the tool and the plugin read the same four line kinds (`by:`, `values:`, `limit:`, `go:`) into the same block.
+`go:` SHALL accept only `none` ("autorun go: must be none — leave the line out for the go card"), and `limit:` SHALL be required as either `N per <m|h|d>` or `none` (no limit); a line that is not one of the four, a duplicate `go:` or `limit:`, and any other value are refused by `check` and by the plugin.
+The header `Go: none` of a playbook SHALL stay unchanged.
+For a run a listed role requests under a current standing agreement, a `go: none` line of the block SHALL start the run at once from `requested` to `running`, or to `queued` while its lock is held, as a plan with `Go: none`: no go card is ordered, no confirmer is needed, quiet hours do not hold it, and the answer names `autorun go: none`.
+The line SHALL concern only runs a role asks: a person's Start on the same playbook still orders the go card of the header.
+Without a current standing agreement a role's request SHALL still be refused with 409. A `limit: none` SHALL remove the limit of runs started by autorun: every request of a listed role is created and the local tool agrees every run; drafts SHALL NOT be limited either, and every draft SHALL be announced.
+The card of the standing agreement of a shared concept and the answer of `/playbook autorun` SHALL name the limit and, with `go: none`, that runs start without a go card; the view of the standing agreement SHALL carry `go` and `limit`.
+A run without a go card SHALL NOT get the mandate of a go (a later decision may change that), and `Confirm: yes` and an `else` attempt limit stay as they are.
+Locally a run asks no go card already: `go: none` changes the plugin's run and the texts of the tool, not a local run.
+
+#### Scenario: a role starts a run without a go card
+- **WHEN** a concept whose `autorun:` block says `go: none` has a current standing agreement and a listed role requests a run, then a person presses Start on the same playbook
+- **THEN** the role's run is running at once (or queued behind its lock) with no go card ordered and no confirmer needed, and the person's run waits for its go card; without the standing agreement the role's request is refused with 409
+Test: `mattermost-plugin/server/trigger_test.go` (TestAutorunGoNoneStartsAtOnceAndAsksNoOne, TestAutorunGoNoneWithALockQueuesTheSecond, TestAutorunGoNoneAsksNobodySoNoConfirmerIsNeeded, TestAutorunGoNoneDoesNotCoverAPersonsStart, TestAutorunGoNoneStillNeedsAStandingAgreement)
+
+#### Scenario: no limit of runs or drafts
+- **WHEN** a concept with `limit: none` has many runs requested by a listed role and many drafts, locally and on the plugin
+- **THEN** every run is created or agreed and every draft stays a draft and is announced; a limit of `1 per 1d` still refuses the second run
+Test: `tests/test_plan_autorun.py` (Runs.test_no_limit_lets_every_run_and_draft_through); `mattermost-plugin/server/trigger_test.go` (TestRequestNoLimitLetsEveryAutorunRunThrough, TestRequestALimitOfOneStillRefusesTheSecond)
+
+#### Scenario: the block and the card name the bounds
+- **WHEN** the `autorun:` block says `go: none` and `limit: none` (or a bad `go:`), and the person is shown its standing agreement card or `/playbook autorun` answer
+- **THEN** the block parses alike in the tool and the plugin (or is refused), the card names the limit and says that runs start without a go card, and the answer says "no limit" and "runs start without a go card"
+Test: `tests/test_vectors.py` (AutorunBounds), `tests/test_plan_autorun.py` (Block, Standing), `tests/test_plan_request.py` (AskStanding), `mattermost-plugin/server/autorun_test.go` (TestAutorunBlockVectors, TestAutorunValueVectors), `mattermost-plugin/server/trigger_test.go` (TestStandingViewNamesGoNoneAndTheLimit); `tools/mutations-playbook-autorun.json`, `tools/go-mutations-plugin.json`

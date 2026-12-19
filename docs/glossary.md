@@ -63,4 +63,5 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 
 ### standing agreement
 The person's one agreement to a concept as "may run without me", inside the bounds its `autorun:` block names; a run created by a listed bot within them is agreed by it, and any edit of the concept or of the files beside it withdraws it.
+The block may say `go: none` (runs a listed role starts begin at once without a go card; a person's Start still gets one) and `limit: none` (no limit on runs or drafts).
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).

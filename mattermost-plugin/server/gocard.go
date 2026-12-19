@@ -859,8 +859,8 @@ func planProblemsOf(plan *Plan) string {
 	return planProblems(plan)
 }
 
-// openGo is what a run does once its version has a current agreement: a plan with `Go: none` goes to running (or the queue) at once, any
-// other asks the approvers on a card.
+// openGo is what a run does once its version has a current agreement: a plan with `Go: none` (or an autorun run of a concept whose
+// `autorun:` block says `go: none`) goes to running (or the queue) at once, any other asks the approvers on a card.
 func (p *Plugin) openGo(runID string) {
 	run, err := p.store.Run(runID)
 	if err != nil || run.Phase != PhaseRequested || run.GoCard != "" {
@@ -871,7 +871,7 @@ func (p *Plugin) openGo(runID string) {
 		p.logf("run %s: %v", runID, err)
 		return
 	}
-	if rc.plan.GoOf() == "none" {
+	if effectiveGo(run.Trigger, rc.plan, rc.vi) == "none" {
 		p.begin(runID, beginHow{by: run.RequestedBy})
 		return
 	}

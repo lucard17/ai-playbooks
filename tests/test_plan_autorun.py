@@ -171,6 +171,32 @@ class Block(PlanWorld):
             block, errors = plan_autorun.parse_block(bad)
             self.assertTrue(any(what in e for e in errors), (bad, errors))
 
+    def test_go_none_and_limit_none_parse(self):
+        block, errors = plan_autorun.parse_block(BLOCK_ONLY.replace("  limit:  2 per 1d\n", "  limit:  none\n  go:     none\n"))
+        self.assertEqual(errors, [])
+        self.assertEqual(block["go"], "none")
+        self.assertEqual(block["limit"], (0, 0, "none"))
+        block, errors = plan_autorun.parse_block(BLOCK_ONLY.replace("2 per 1d", "none"))
+        self.assertEqual(errors, [])
+        self.assertEqual(block["go"], "")
+        self.assertEqual(block["limit"], (0, 0, "none"))
+        block, errors = plan_autorun.parse_block(BLOCK_ONLY + "  go:     none\n")
+        self.assertEqual(errors, [])
+        self.assertEqual(block["go"], "none")
+        self.assertEqual(block["limit"][:2], (2, 86400))
+        block, errors = plan_autorun.parse_block(BLOCK_ONLY)
+        self.assertEqual(block["go"], "")
+
+    def test_a_bad_go_or_none_limit_is_refused(self):
+        for bad, what in ((BLOCK_ONLY + "  go:     approvers\n", "autorun go: must be none — leave the line out for the go card"),
+                          (BLOCK_ONLY + "  go:\n", "autorun go: must be none — leave the line out for the go card"),
+                          (BLOCK_ONLY + "  go:     none\n  go:     none\n", "autorun: go: given twice"),
+                          (BLOCK_ONLY + "  limit:  none\n", "autorun: limit: given twice"),
+                          (BLOCK_ONLY.replace("2 per 1d", "none per 1d"), "limit")):
+            block, errors = plan_autorun.parse_block(bad)
+            self.assertIsNone(block, (bad, errors))
+            self.assertTrue(any(what in e for e in errors), (bad, errors))
+
 
 class Check(Autorun):
     """task 1.1: `check` of the concept — every value bounded, the block valid, `by:` known and not a person."""
@@ -187,6 +213,13 @@ class Check(Autorun):
         self.assertTrue(any("limit" in p for p in out), out)
         out = self.problems(CONCEPT.replace("  limit:  2 per 1d\n", ""))
         self.assertTrue(any("limit" in p for p in out), out)
+
+    def test_go_none_and_limit_none_pass_check(self):
+        self.assertEqual(self.problems(CONCEPT.replace("  limit:  2 per 1d\n", "  limit:  none\n  go:     none\n")), [])
+
+    def test_a_bad_go_is_refused_by_check(self):
+        out = self.problems(CONCEPT.replace("  limit:  2 per 1d\n", "  limit:  2 per 1d\n  go:     approvers\n"))
+        self.assertTrue(any("must be none" in p for p in out), out)
 
     def test_an_unknown_by_is_refused(self):
         out = self.problems(CONCEPT.replace("by:     devops", "by:     ghost"))
@@ -302,6 +335,19 @@ class Standing(Autorun):
         # `/playbook agree concept …` is a step's ok in the old grammar, never the standing agreement
         out = self.person("/playbook agree " + NAME)
         self.assertNotIn("autorun agreed", out or "")
+
+    def test_the_agreement_line_names_no_limit_and_no_go_card(self):
+        self.set_concept(CONCEPT.replace("  limit:  2 per 1d\n", "  limit:  none\n  go:     none\n"))
+        out = self.person()
+        self.assertIn("autorun agreed", out)
+        self.assertIn("no limit", out)
+        self.assertIn("runs start without a go card", out)
+        self.assertNotIn("limit none", out)
+
+    def test_the_agreement_line_of_an_ordinary_concept_names_the_limit(self):
+        out = self.person()
+        self.assertIn("limit 2 per 1d", out)
+        self.assertNotIn("without a go card", out)
 
     def test_a_concept_that_fails_check_is_not_agreed(self):
         self.set_concept(CONCEPT.replace("; REASON any", ""))
@@ -520,6 +566,20 @@ class Runs(Autorun):
         self.assertIn("limit 2 per 1d reached", err)
         os.environ["AIPB_NOW"] = str(time.time() + 2 * 86400)  # the window slides
         self.assertEqual(self.new(self.case(label="d"))[0], 0)
+
+    def test_no_limit_lets_every_run_and_draft_through(self):
+        self.set_concept(CONCEPT.replace("  limit:  2 per 1d\n", "  limit:  none\n  go:     none\n"))
+        self.agree_concept()
+        self.as_(BOT)
+        for i in range(5):
+            case = self.case(label="r%d" % i)
+            rc, out, err = pb("new", "--run", case)
+            self.assertEqual(rc, 0, err)
+        for i in range(4):
+            self.drafted(self.case(self.BAD, label="d%d" % i))
+        self.assertEqual(len(self.notices()), 4, self.sent())  # every draft is announced without a limit
+        self.assertIn("Every draft of this concept is announced", self.notices()[0])
+        self.assertNotIn("not announced for 0s", self.notices()[0])
 
     def test_a_deleted_run_folder_does_not_reset_the_count(self):
         self.write(self.concept, self.read(self.concept).replace("2 per 1d", "1 per 1d"))

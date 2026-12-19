@@ -119,6 +119,8 @@ def report(cfg: dict, playbook: str, answer: Optional[dict], why: str, as_json: 
 STANDING_STEPS = ["Read the concept on its page: its text, its includes, the files beside it and the bounds of its autorun block.",
                   "Press ✅ if a run inside those bounds may start on the go of an approver; press ❌ if not.",
                   "The plugin checks your press on the server and keeps the agreement until the concept, an include or a file changes."]
+STANDING_STEPS_NO_GO = STANDING_STEPS[:1] + [
+    "Press ✅ if a run inside those bounds may start without a go card (go: none); press ❌ if not."] + STANDING_STEPS[2:]
 
 
 def standing_line(name: str, state: str, digest: str) -> str:
@@ -155,10 +157,19 @@ def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
     to = plan_share.approvers(agreement)
     page = plan_links.of_playbook(cfg, name)
     by = ", ".join(view.get("by") or [])
+    no_go = view.get("go") == "none"
+    limit = view.get("limit") or ""
+    why = ["Read the concept first: %s." % (page or "the plugin's page"), "Roles that may ask for a run: %s." % by]
+    if limit:
+        why.append("Limit: %s." % limit)
+    if no_go:
+        why.append("no go card: the runs the standing agreement allows start on their own.")
+    keeps = ("a run of an autorun role starts without a go card (go: none), and a person's step still waits for the person" if no_go
+             else "a run still waits for the go of an approver, and a person's step still waits for the person")
     do = standing_do(name, state)
-    card = plan_cards.fit({"do": do, "why": " ".join(["Read the concept first: %s." % (page or "the plugin's page"), "Roles that may ask for a run: %s." % by]),
-                           "steps": STANDING_STEPS,
-                           "keeps": "a run still waits for the go of an approver, and a person's step still waits for the person",
+    card = plan_cards.fit({"do": do, "why": " ".join(why),
+                           "steps": STANDING_STEPS_NO_GO if no_go else STANDING_STEPS,
+                           "keeps": keeps,
                            "rollback": "press the card that withdraws it (aipb playbook autorun-ask %s off); an edit of the concept withdraws it by itself" % name,
                            "commands": [standing_line(name, state, view["digest"])]})
     if card["do"] != do or (page and page not in card["why"]):
