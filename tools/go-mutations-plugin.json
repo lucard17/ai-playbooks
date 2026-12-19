@@ -1754,13 +1754,13 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "if plan.GoOf() == \"approvers\" && current {",
+  "old": "if effGo == \"approvers\" && current {",
   "new": "if false {",
   "why": "a go card nobody may press is ordered"
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "\tcase plan.GoOf() == \"none\":",
+  "old": "\tcase effGo == \"none\":",
   "new": "\tcase false:",
   "why": "a plan with Go none asks for a card"
  },
@@ -5450,5 +5450,29 @@
   "old": "if run.Authority != AuthorityPlugin {",
   "new": "if false {",
   "why": "a mirror run is covered by the mandate"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "\t\tif v == \"none\" {",
+  "new": "\t\tif v == \"none\" && false {",
+  "why": "go: none of the autorun block is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/autorun.go",
+  "old": "\t\tb.Limit, b.LimitSecs, b.LimitLabel = 0, 0, \"none\"",
+  "new": "\t\tb.Limit, b.LimitSecs, b.LimitLabel = 1, 3600, \"1 per 1h\"",
+  "why": "limit: none is read as one run an hour"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tif trigger == \"autorun\" && vi != nil && vi.block != nil && vi.block.Go == \"none\" {",
+  "new": "\tif false {",
+  "why": "go: none of the autorun block is ignored and a go card is asked"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "out := map[string]any{\"state\": PhaseRequested, \"go\": effGo, \"lock\": plan.Lock}",
+  "new": "out := map[string]any{\"state\": PhaseRequested, \"go\": plan.GoOf(), \"lock\": plan.Lock}",
+  "why": "the answer names the plan's header go, not the autorun block's"
  }
 ]

@@ -168,7 +168,7 @@ class AutorunBounds(unittest.TestCase):
                 self.assertIsNone(block, b["name"])
                 continue
             self.assertEqual({"by": block["by"], "values": {k: list(x) for k, x in block["values"].items()},
-                              "limit": list(block["limit"])}, b["block"], b["name"])
+                              "limit": list(block["limit"]), "go": block["go"]}, b["block"], b["name"])
         self.assertGreaterEqual(len(v["values"]), 20)
         for x in v["values"]:
             bound = (x["bound"][0], x["bound"][1])

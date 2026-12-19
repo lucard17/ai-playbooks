@@ -258,7 +258,8 @@ def autorun_draft_notice(cfg: dict, name: str, concept: str, caller: str, reason
     """One line per period for the drafts of a concept (not one per draft), with no value in it (a draft's values may be out of
     bounds, and `reason` names them): into the draft's thread, and a draft that has none gets a new one, as a run that started
     does. "" — nothing was sent (no bridge): the caller does not count the period's notice as given."""
-    text = plan_links.add(_one_line(tr(cfg, "n.draft", concept, name, caller, period)), plan_links.about(cfg, name))
+    line = tr(cfg, "n.draft", concept, name, caller, period) if period > 0 else tr(cfg, "n.draft_each", concept, name, caller)
+    text = plan_links.add(_one_line(line), plan_links.about(cfg, name))
     root = thread_of(name)
     if not root and plan.chat_bridge(cfg):
         _text, p, sha, _st = plan.load(name)

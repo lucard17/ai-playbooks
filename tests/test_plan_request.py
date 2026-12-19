@@ -201,8 +201,13 @@ DIGEST = "c" * 64
 
 
 class AskStanding(Shared):
-    def view(self, status="none", has_block=True):
-        return {"playbook": "app-to-b", "has_block": has_block, "digest": DIGEST, "status": status, "by": ["devops", "builder"]}
+    def view(self, status="none", has_block=True, go="", limit="3 per 1d"):
+        out = {"playbook": "app-to-b", "has_block": has_block, "digest": DIGEST, "status": status, "by": ["devops", "builder"]}
+        if go:
+            out["go"] = go
+        if limit:
+            out["limit"] = limit
+        return out
 
     def routes_for(self, view, post=None, **over):
         state, _, _ = self.server()
@@ -236,6 +241,28 @@ class AskStanding(Shared):
         pb("autorun-ask", "app-to-b")
         spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
         self.assertEqual(ai_most_confirm_rules.check(spec), [])
+
+    def test_the_card_names_the_limit_and_the_go_of_an_approver(self):
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active", "digest": DIGEST})}
+        self.aimost(**self.routes_for(self.view(), ok, confirm_stdout=self.pressed()))
+        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
+        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+        self.assertIn("Limit: 3 per 1d.", spec["why"])
+        self.assertNotIn("no go card", spec["why"])
+        self.assertEqual(spec["keeps"], "a run still waits for the go of an approver, and a person's step still waits for the person")
+        self.assertIn("go of an approver", spec["steps"][1])
+
+    def test_the_card_names_no_go_card_and_no_limit(self):
+        import ai_most_confirm_rules
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active", "digest": DIGEST})}
+        self.aimost(**self.routes_for(self.view(go="none", limit="none"), ok, confirm_stdout=self.pressed()))
+        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
+        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+        self.assertEqual(ai_most_confirm_rules.check(spec), [])
+        self.assertIn("Limit: none.", spec["why"])
+        self.assertIn("no go card: the runs the standing agreement allows start on their own", spec["why"])
+        self.assertEqual(spec["keeps"], "a run of an autorun role starts without a go card (go: none), and a person's step still waits for the person")
+        self.assertNotIn("go of an approver", " ".join(spec["steps"]))
 
     def test_off_asks_for_the_withdrawal_and_a_given_agreement_is_not_asked_again(self):
         ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "withdrawn", "withdrawn": 1})}

@@ -123,6 +123,15 @@ func valuesLine(values map[string]string) string {
 	return strings.Join(out, ", ")
 }
 
+// effectiveGo is the go a run asks for: the plan's `Go:` header, or `none` for a run a role asks under the standing agreement when
+// the concept's `autorun:` block says `go: none`. A person's Start still gets the go card of the header.
+func effectiveGo(trigger string, plan *Plan, vi *verInfo) string {
+	if trigger == "autorun" && vi != nil && vi.block != nil && vi.block.Go == "none" {
+		return "none"
+	}
+	return plan.GoOf()
+}
+
 func (p *Plugin) requestRun(w http.ResponseWriter, r *http.Request) {
 	uid, name := userID(r), r.PathValue("name")
 	if p.API == nil || !p.knownAccount(uid) {
@@ -208,7 +217,8 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if !current && trigger == "autorun" && vi.hasBlock {
 		return Run{}, nil, refusal409("no current standing agreement for %s: the person gives it on a card (`aipb playbook autorun-ask %s` orders it; its command block is %s)", name, name, standingLine(name, "on", vi.conceptDigest))
 	}
-	if plan.GoOf() == "approvers" && current {
+	effGo := effectiveGo(trigger, plan, vi)
+	if effGo == "approvers" && current {
 		if to, bad := p.goAddressees(latest, owner); bad != nil || len(to) == 0 {
 			return Run{}, nil, refusal409("nobody may press the go card of %s: its approvers are not among the confirmers of this server", name)
 		}
@@ -250,17 +260,21 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 		return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")
 	}
 	p.promote(run.Lock) // a lock that was freed with nobody to tell is looked at whenever another run asks
-	out := map[string]any{"state": PhaseRequested, "go": plan.GoOf(), "lock": plan.Lock}
+	out := map[string]any{"state": PhaseRequested, "go": effGo, "lock": plan.Lock}
 	switch {
 	case !current:
 		p.waitsForAgreement(run)
 		out["waiting"], out["waits_for"] = "agreement", vi.waitsFor(name)
 		out["message"] = "waiting for agreement; the approvers are told which part to agree first"
-	case plan.GoOf() == "none":
+	case effGo == "none":
 		p.openGo(run.ID)
 		got, _ := p.store.Run(run.ID)
 		out["state"], out["waiting"] = got.Phase, ""
-		out["message"] = "no go is asked for (Go: none): " + got.Phase
+		if trigger == "autorun" && vi.block != nil && vi.block.Go == "none" {
+			out["message"] = "no go is asked for (autorun go: none): " + got.Phase
+		} else {
+			out["message"] = "no go is asked for (Go: none): " + got.Phase
+		}
 	default:
 		p.openGo(run.ID)
 		got, _ := p.store.Run(run.ID)

@@ -18,6 +18,7 @@ type boundsVectors struct {
 			By     []string         `json:"by"`
 			Values map[string][]any `json:"values"`
 			Limit  []any            `json:"limit"`
+			Go     string           `json:"go"`
 		} `json:"block"`
 		Errors []string `json:"errors"`
 	} `json:"blocks"`
@@ -82,6 +83,9 @@ func TestAutorunBlockVectors(t *testing.T) {
 		}
 		if float64(b.Limit) != c.Block.Limit[0] || float64(b.LimitSecs) != c.Block.Limit[1] || b.LimitLabel != c.Block.Limit[2] {
 			t.Errorf("%s: limit %d %d %q want %v", c.Name, b.Limit, b.LimitSecs, b.LimitLabel, c.Block.Limit)
+		}
+		if b.Go != c.Block.Go {
+			t.Errorf("%s: go %q want %q", c.Name, b.Go, c.Block.Go)
 		}
 	}
 }

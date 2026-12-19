@@ -127,6 +127,8 @@ type standingView struct {
 	Status   string    `json:"status"` // active | withdrawn | none
 	Standing *Standing `json:"standing,omitempty"`
 	By       []string  `json:"by,omitempty"`
+	Go       string    `json:"go,omitempty"`
+	Limit    string    `json:"limit,omitempty"`
 }
 
 func (p *Plugin) standingState(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +145,7 @@ func (p *Plugin) standingState(w http.ResponseWriter, r *http.Request) {
 	}
 	out := standingView{Playbook: name, HasBlock: vi.hasBlock, Digest: vi.conceptDigest, Line: standingLine(name, "on", vi.conceptDigest), Status: "none"}
 	if vi.block != nil {
-		out.By = vi.block.By
+		out.By, out.Go, out.Limit = vi.block.By, vi.block.Go, vi.block.LimitLabel
 	}
 	st, _ := p.store.Standings(name)
 	if x := standingCurrent(st, vi.conceptDigest); x != nil {

@@ -284,6 +284,20 @@ func goodConcept(e *trigEnv, headers string) {
 	}
 }
 
+// shareRoll shares the rollout concept with the given autorun limit, an optional `go:` line of the block (empty — none) and the
+// plan headers, then gives the standing agreement as alice.
+func shareRoll(e *trigEnv, limit, goLine, headers string) {
+	e.t.Helper()
+	concept := strings.Replace(fmt.Sprintf(rollConcept, headers, ""), "limit:  3 per 1d", "limit:  "+limit, 1)
+	if goLine != "" {
+		concept = strings.Replace(concept, "  limit:  "+limit+"\n", "  limit:  "+limit+"\n  go:     "+goLine+"\n", 1)
+	}
+	e.shareConceptText(concept, "HOST=host-a\nTAG=v1\n")
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		e.t.Fatalf("standing: %d %s", w.Code, w.Body.String())
+	}
+}
+
 // ── Decision 18: a request, and a role's autorun ──────────────────────────────────────────────────────────────────────────
 
 func TestRequestARoleRequestsARollout(t *testing.T) {
@@ -1000,6 +1014,122 @@ func TestGoNoneStartsAtOnceAndAsksNoOne(t *testing.T) {
 	}
 	if got := e.evs(m["run"].(string)); strings.Join(got, ",") != "run-requested,run-started" || !e.said("@alice-builder") {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestAutorunGoNoneStartsAtOnceAndAsksNoOne(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "none", "none", "")
+	w := e.request("bot-alice", okValues)
+	m := decode(t, w)
+	if w.Code != http.StatusCreated || m["state"] != "running" || m["go"] != "none" || m["waiting"] != "" ||
+		!strings.Contains(m["message"].(string), "(autorun go: none)") || len(e.cards.order) != 0 {
+		t.Fatalf("%d %v cards %d", w.Code, m, len(e.cards.order))
+	}
+	id := m["run"].(string)
+	if r := e.run(id); r.Phase != PhaseRunning || r.GoCard != "" || r.Trigger != "autorun" {
+		t.Fatalf("the run: %+v", r)
+	}
+	if got := e.evs(id); strings.Join(got, ",") != "run-requested,run-started" || !e.said("@alice-builder") {
+		t.Fatalf("events %v", got)
+	}
+}
+
+func TestAutorunGoNoneWithALockQueuesTheSecond(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "none", "none", "Lock: prod")
+	a := e.requested("bot-alice", okValues)
+	b := e.requested("bot-alice", okValues)
+	if e.run(a).Phase != PhaseRunning || e.run(b).Phase != PhaseQueued {
+		t.Fatalf("%s %s", e.run(a).Phase, e.run(b).Phase)
+	}
+	if got := e.evs(b); strings.Join(got, ",") != "run-requested,run-queued" {
+		t.Fatalf("%v", got)
+	}
+	if len(e.cards.order) != 0 {
+		t.Fatalf("cards %d", len(e.cards.order))
+	}
+}
+
+func TestAutorunGoNoneAsksNobodySoNoConfirmerIsNeeded(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "none", "none", "")
+	e.srv.settings["Confirmers"] = "mallory"
+	if w := e.request("bot-alice", okValues); w.Code != http.StatusCreated || decode(t, w)["state"] != "running" {
+		t.Fatalf("the role's run needs no press, so no confirmer: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.request("alice", okValues); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "nobody may press") {
+		t.Fatalf("a person's Start still needs a go card: %d %s", w.Code, w.Body.String())
+	}
+	if len(e.cards.order) != 0 {
+		t.Fatalf("cards %d", len(e.cards.order))
+	}
+}
+
+func TestAutorunGoNoneDoesNotCoverAPersonsStart(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "3 per 1d", "none", "")
+	w := e.request("alice", okValues)
+	m := decode(t, w)
+	if w.Code != http.StatusCreated || m["state"] != "requested" || m["waiting"] != "go" || m["go"] != "approvers" || len(e.cards.order) != 1 {
+		t.Fatalf("%d %v cards %d", w.Code, m, len(e.cards.order))
+	}
+	if r := e.run(m["run"].(string)); r.Trigger != "button" || r.Phase != PhaseRequested || r.GoCard == "" {
+		t.Fatalf("the person's run waits for a go card: %+v", r)
+	}
+}
+
+func TestAutorunGoNoneStillNeedsAStandingAgreement(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(rollConcept, "limit:  3 per 1d", "limit:  none\n  go:     none", 1)
+	e.shareConceptText(fmt.Sprintf(concept, "", ""), "HOST=host-a\nTAG=v1\n")
+	w := e.request("bot-alice", okValues)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no current standing agreement") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if runs, _ := e.p.store.Runs("roll", 0); len(runs) != 0 || len(e.cards.order) != 0 {
+		t.Fatalf("runs %d cards %d", len(runs), len(e.cards.order))
+	}
+}
+
+func TestRequestNoLimitLetsEveryAutorunRunThrough(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "none", "", "")
+	seen := map[string]bool{}
+	for i := 0; i < 7; i++ {
+		id := e.requested("bot-alice", okValues)
+		if seen[id] {
+			t.Fatalf("the same run twice: %s", id)
+		}
+		seen[id] = true
+	}
+	if len(e.cards.order) != 7 {
+		t.Fatalf("every run asks for its go card: %d cards", len(e.cards.order))
+	}
+}
+
+func TestRequestALimitOfOneStillRefusesTheSecond(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "1 per 1d", "", "")
+	e.requested("bot-alice", okValues)
+	w := e.request("bot-alice", okValues)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "limit 1 per 1d reached") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestStandingViewNamesGoNoneAndTheLimit(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "none", "none", "")
+	v := decode(t, e.do("GET", "/api/v1/playbooks/roll/standing", "bob", nil))
+	if v["go"] != "none" || v["limit"] != "none" {
+		t.Fatalf("view: %v", v)
+	}
+	e2 := newTrigEnv(t)
+	e2.shareConcept("", "")
+	v2 := decode(t, e2.do("GET", "/api/v1/playbooks/roll/standing", "bob", nil))
+	if v2["limit"] != "3 per 1d" || v2["go"] != nil {
+		t.Fatalf("ordinary view: %v", v2)
 	}
 }
 

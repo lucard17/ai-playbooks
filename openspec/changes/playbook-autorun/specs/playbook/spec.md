@@ -20,8 +20,8 @@ Test: `tests/test_plan.py`, `tests/test_plan_autorun.py`
 ## ADDED Requirements
 
 ### Requirement: A concept may carry bounds for running on its own
-A concept MAY carry an `autorun:` block of three lines: `by:` (the bot roles that may start a run), `values:` (a bound for every value the concept uses: `NAME in (a, b)`, `NAME matches /regex/` with a full match, or `NAME any`) and `limit:` (`N per <m|h|d>`, required).
-`check` SHALL refuse the block when a value the concept uses is not bounded, when `by:` names a person or an actor ai-most does not know, when `limit:` is missing or malformed, when the block comes from an include, and when the concept is not `<dir>/plan.md` in its own folder (the files beside any other concept are not part of its digest).
+A concept MAY carry an `autorun:` block of four lines: `by:` (the bot roles that may start a run), `values:` (a bound for every value the concept uses: `NAME in (a, b)`, `NAME matches /regex/` with a full match, or `NAME any`), `limit:` (required: `N per <m|h|d>`, or `none` for no limit) and `go:` (`none` only: a run a listed role starts under the standing agreement begins without a go card; any other value is refused with "autorun go: must be none — leave the line out for the go card").
+`check` SHALL refuse the block when a value the concept uses is not bounded, when `by:` names a person or an actor ai-most does not know, when `limit:` is missing or malformed (neither `N per <m|h|d>` nor `none`, nor a duplicate), when `go:` holds anything but `none` (or is given twice), when a line of the block is not `by:`, `values:`, `limit:` or `go:`, when the block comes from an include, and when the concept is not `<dir>/plan.md` in its own folder (the files beside any other concept are not part of its digest).
 In a concept with the block a placeholder SHALL stand only in `do`, `ensure` and `require` (in a table, only in the Done-when cell); one in `who`, `after`, `within`, `for`, `if`, `else`, `confirm`, the title or the block makes `check` refuse.
 A bounded value SHALL be of the alphabet `[A-Za-z0-9._:/@,=+-]`; a space is allowed only in a value bounded by an explicit `in (…)` list.
 `check` SHALL warn when such a concept has a step that stops for a person.
@@ -30,6 +30,16 @@ A bounded value SHALL be of the alphabet `[A-Za-z0-9._:/@,=+-]`; a space is allo
 - **WHEN** a concept with `autorun:` uses `${REASON}` and its `values:` line does not name `REASON`
 - **THEN** `check` refuses it: "value ${REASON} is not bounded"
 Test: `tests/test_plan_autorun.py`
+
+#### Scenario: go: none and limit: none
+- **WHEN** a concept's `autorun:` block says `go: none` and `limit: none` beside `by:` and `values:`
+- **THEN** the tool and the plugin read a block with `go` `none` and the limit `none`, and a block with `limit: none` alone or `go: none` with `N per` is read too
+Test: `tests/test_plan_autorun.py` (`test_go_none_and_limit_none_parse`, `test_go_none_and_limit_none_pass_check`); `tests/test_vectors.py` (`AutorunBounds`); `mattermost-plugin/server/autorun_test.go` (`TestAutorunBlockVectors`)
+
+#### Scenario: a bad go or a bad none limit
+- **WHEN** the block says `go: approvers`, `go:` with no value, `limit: none per 1d`, or gives `go:` or `limit:` twice
+- **THEN** the tool and the plugin refuse the block with the reason, and it is not read
+Test: `tests/test_plan_autorun.py` (`test_a_bad_go_or_none_limit_is_refused`, `test_a_bad_go_is_refused_by_check`); `tests/test_vectors.py` (`AutorunBounds`); `mattermost-plugin/server/autorun_test.go` (`TestAutorunBlockVectors`)
 
 ### Requirement: Only the person gives the standing agreement
 The person SHALL give the standing agreement of a concept with their own prompt `/playbook autorun <concept> [off]` (or `/ai-playbooks:playbook autorun …`), applied by the prompt hook; no command and no message of a session writes it.
@@ -82,11 +92,11 @@ Test: `tests/test_plan_autorun.py` (`test_a_resumed_session_is_refused_when_one_
 Test: `tests/test_plan_autorun.py` (`test_a_claude_nested_in_a_resumed_claude_with_no_name_is_refused`)
 
 ### Requirement: A run within the bounds is agreed by the standing agreement
-A run created by `aipb playbook new --case <dir>` SHALL be agreed with `via: autorun` and SHALL start without the person when all of these hold: the caller is a named session whose role (the `--agent` of its claude process, never a title) is in `by:`; the standing agreement is current for the concept, its includes and its `concept-file:` hashes; the run's folder holds only `values.env`, read once, without control characters or line separators, duplicates or parse errors; every value is inside its bound; the parsed run has the same skeleton (step ids, kinds, who, after, within, confirm, else, number of steps, curator) as the concept parsed with its placeholders in place; the limit window of the concept is not full.
+A run created by `aipb playbook new --case <dir>` SHALL be agreed with `via: autorun` and SHALL start without the person when all of these hold: the caller is a named session whose role (the `--agent` of its claude process, never a title) is in `by:`; the standing agreement is current for the concept, its includes and its `concept-file:` hashes; the run's folder holds only `values.env`, read once, without control characters or line separators, duplicates or parse errors; every value is inside its bound; the parsed run has the same skeleton (step ids, kinds, who, after, within, confirm, else, number of steps, curator) as the concept parsed with its placeholders in place; the limit window of the concept is not full (with `limit: none` it never is full).
 Otherwise the run SHALL stay a draft with the reason printed; exit codes of `new`: 0 agreed, 3 draft, 1 refused; `--json` prints the outcome.
 A caller whose role is not in `by:` SHALL get the ordinary `new --case` and never count toward the draft limit.
 The count, the decision, the run's `approve` and the append to the concept's journal SHALL be one step under a per-concept lock, so two triggers cannot both pass a limit of one, and deleting a run folder SHALL reset nothing.
-Drafts made by autorun are limited by the same number and announced once per period.
+Drafts made by autorun are limited by the same number and announced once per period; with `limit: none` drafts SHALL NOT be limited and every draft SHALL be announced.
 The checked bytes and the recorded bytes SHALL be the same read.
 A person's step or a Confirm go inside such a run SHALL still wait for the person.
 
@@ -99,11 +109,22 @@ A person's step or a Confirm go inside such a run SHALL still wait for the perso
 - **THEN** the run is a draft, `new` exits 3 with "out of bounds: SERVICE=db is not in (api, worker)"
 Test: `tests/test_plan_autorun.py`
 
+#### Scenario: no limit lets every run and draft through
+- **WHEN** a concept agreed with `limit: none` has five runs and four drafts created by a listed role
+- **THEN** every run is agreed by autorun, every draft stays a draft, and each draft is announced
+Test: `tests/test_plan_autorun.py` (`test_no_limit_lets_every_run_and_draft_through`), `tests/test_plan_request.py` (`AskStanding`)
+
 ### Requirement: The person is told which runs started on their own
 `show` and `ls` SHALL mark a run agreed by autorun and name the bot and the person of the standing agreement; the [handover](../../../../../docs/glossary.md#handover) SHALL tell the person of every start in one line after the fact.
 `aipb playbook concepts` SHALL list the concepts that carry the block with their standing agreement (none, agreed, withdrawn, off), and `aipb playbook show concept <name>` SHALL print what the person agrees to: the concept expanded with its includes, the bound of each placeholder, the files beside it and the digest.
+The card of the standing agreement of a shared concept (`aipb playbook autorun-ask`) SHALL name the limit and, when the block says `go: none`, SHALL say that the runs the standing agreement allows start on their own without a go card, and that a person's step still waits for the person.
 
 #### Scenario: show of an autorun run
 - **WHEN** a run was agreed by autorun
 - **THEN** `show` prints "agreed by autorun (standing agreement of <person> @<digest8>), started by <bot>"
 Test: `tests/test_plan_autorun.py`
+
+#### Scenario: the card names the limit and go: none
+- **WHEN** `aipb playbook autorun-ask <name>` builds the card of a concept whose block says `go: none` and `limit: none`
+- **THEN** its description names the limit and says no go card is asked for the runs the standing agreement allows, and its "keeps" says a run of an autorun role starts without a go card
+Test: `tests/test_plan_request.py` (`AskStanding.test_the_card_names_no_go_card_and_no_limit`, `AskStanding.test_the_card_names_the_limit_and_the_go_of_an_approver`)

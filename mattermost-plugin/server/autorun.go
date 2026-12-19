@@ -20,20 +20,22 @@ type Bound struct {
 	re    *regexp.Regexp
 }
 
-// Autorun is a parsed block: who may start a run, the bound of each value, the limit of runs per period.
+// Autorun is a parsed block: who may start a run, the bound of each value, the limit of runs per period, and `go: none` (runs a
+// role starts under the standing agreement begin without a go card).
 type Autorun struct {
 	By         []string
 	Values     map[string]*Bound
 	Limit      int
 	LimitSecs  int
 	LimitLabel string
+	Go         string
 }
 
 const maxRegex = 200
 
 var (
 	reAutorunHead = regexp.MustCompile(`^autorun:[ \t\n\v\f\r]*$`)
-	reAutorunLine = regexp.MustCompile(`^[ \t\n\v\f\r]+(by|values|limit):[ \t\n\v\f\r]*(.*?)[ \t\n\v\f\r]*$`)
+	reAutorunLine = regexp.MustCompile(`^[ \t\n\v\f\r]+(by|values|limit|go):[ \t\n\v\f\r]*(.*?)[ \t\n\v\f\r]*$`)
 	reRole        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	reLimit       = regexp.MustCompile(`^([0-9]+)[ \t\n\v\f\r]+per[ \t\n\v\f\r]+([0-9]+)[ \t\n\v\f\r]*([mhd])$`)
 	reSafe        = regexp.MustCompile(`^[A-Za-z0-9._:/@,=+ -]*$`)
@@ -98,7 +100,7 @@ func ParseAutorun(text string) (*Autorun, []string) {
 		m := reAutorunLine.FindStringSubmatch(lines[i])
 		switch {
 		case m == nil:
-			errs = append(errs, fmt.Sprintf("autorun: line %d is not by:, values: or limit: — %s", nos[i], asciiTrim(lines[i])))
+			errs = append(errs, fmt.Sprintf("autorun: line %d is not by:, values:, limit: or go: — %s", nos[i], asciiTrim(lines[i])))
 		default:
 			if _, dup := got[m[1]]; dup {
 				errs = append(errs, "autorun: "+m[1]+": given twice")
@@ -121,17 +123,28 @@ func ParseAutorun(text string) (*Autorun, []string) {
 		}
 	}
 	errs = append(errs, parseBounds(got["values"], b.Values)...)
-	m := reLimit.FindStringSubmatch(got["limit"])
-	n, per := 0, 0
-	if m != nil {
-		n, _ = strconv.Atoi(m[1])
-		per, _ = strconv.Atoi(m[2])
-	}
-	if m == nil || n < 1 || per < 1 {
-		errs = append(errs, "autorun limit: is required, as '<N> per <period>' — 3 per 1d, 5 per 1h (m, h, d); got "+pyRepr(got["limit"]))
+	if got["limit"] == "none" {
+		b.Limit, b.LimitSecs, b.LimitLabel = 0, 0, "none"
 	} else {
-		unit := map[string]int{"m": 60, "h": 3600, "d": 86400}[m[3]]
-		b.Limit, b.LimitSecs, b.LimitLabel = n, per*unit, m[1]+" per "+m[2]+m[3]
+		m := reLimit.FindStringSubmatch(got["limit"])
+		n, per := 0, 0
+		if m != nil {
+			n, _ = strconv.Atoi(m[1])
+			per, _ = strconv.Atoi(m[2])
+		}
+		if m == nil || n < 1 || per < 1 {
+			errs = append(errs, "autorun limit: is required, as '<N> per <period>' — 3 per 1d, 5 per 1h (m, h, d); got "+pyRepr(got["limit"]))
+		} else {
+			unit := map[string]int{"m": 60, "h": 3600, "d": 86400}[m[3]]
+			b.Limit, b.LimitSecs, b.LimitLabel = n, per*unit, m[1]+" per "+m[2]+m[3]
+		}
+	}
+	if v, ok := got["go"]; ok {
+		if v == "none" {
+			b.Go = "none"
+		} else {
+			errs = append(errs, "autorun go: must be none — leave the line out for the go card")
+		}
 	}
 	if len(errs) > 0 {
 		return nil, errs

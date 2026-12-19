@@ -4,7 +4,8 @@ running on its own"; change playbook-autorun, decision D24).
   autorun:                           a block of the concept's own text, outside the table / the ```playbook fence
     by:     <role>, <role>           bot roles (the `--agent` of the process — not a session title) that may start a run
     values: HOST in (host-a, host-b); SERVICE matches /[a-z]+/; REASON any       every value the concept uses
-    limit:  3 per 1d                 at most N runs started by autorun per sliding window (m, h, d)
+    limit:  3 per 1d                 at most N runs started by autorun per sliding window (m, h, d); `none` — no limit
+    go:     none                     runs a role starts under the standing agreement begin without a go card
 
   {data}/concepts/<sha of realpath>.json            the standing agreement: the LATEST agreed digest, who, when, files
   {data}/concepts/<sha>.lock                        one writer per concept: count, check, record are one step
@@ -33,7 +34,7 @@ SAFE_NOSPACE = re.compile(r"[A-Za-z0-9._:/@,=+-]*")  # `any` and `matches`: a sp
 ITEM = re.compile(r"[A-Za-z0-9._:/@=+ -]+")  # an item of `in (…)`: the same, without the comma that separates items
 # the block is read as the plugin's Go code reads it: white space and digits are ASCII only (a `limit: ٣ per 1d` is no limit)
 HEAD = re.compile(r"^autorun:\s*$", re.ASCII)
-LINE = re.compile(r"^\s+(by|values|limit):\s*(.*?)\s*$", re.ASCII)
+LINE = re.compile(r"^\s+(by|values|limit|go):\s*(.*?)\s*$", re.ASCII)
 ROLE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 ENTRY = re.compile(r"\s*([A-Z][A-Z0-9_]*)\s+(?:in\s*\(([^)]*)\)|matches\s+/(.*?)/(?=\s*(?:;|$))|(any))\s*(?:;|$)", re.ASCII)
 LIMIT = re.compile(r"^(\d+)\s+per\s+(\d+)\s*([mhd])$", re.ASCII)
@@ -65,7 +66,7 @@ def has_block(text: str) -> bool:
 
 def parse_block(text: str) -> Tuple[Optional[dict], List[str]]:
     """(block, errors): {"by": [role], "values": {NAME: ("in", [items]) | ("matches", regex) | ("any", None)},
-    "limit": (n, seconds, "n per period")}. (None, []) — the text has no `autorun:` block."""
+    "limit": (n, seconds, "n per period") | (0, 0, "none"), "go": "none" | ""}. (None, []) — the text has no `autorun:` block."""
     lines = list(_outside(text or ""))
     heads = [i for i, (_, l) in enumerate(lines) if HEAD.match(l)]
     if not heads:
@@ -79,13 +80,13 @@ def parse_block(text: str) -> Tuple[Optional[dict], List[str]]:
         no, l = lines[i]
         m = LINE.match(l)
         if not m:
-            errors.append("autorun: line %d is not by:, values: or limit: — %s" % (no, ascii_re.strip(l)))
+            errors.append("autorun: line %d is not by:, values:, limit: or go: — %s" % (no, ascii_re.strip(l)))
         elif m.group(1) in got:
             errors.append("autorun: %s: given twice" % m.group(1))
         else:
             got[m.group(1)] = m.group(2)
         i += 1
-    block = {"by": [], "values": {}, "limit": (0, 0, "")}
+    block = {"by": [], "values": {}, "limit": (0, 0, ""), "go": ""}
     if not got.get("by"):
         errors.append("autorun: by: is required — the roles that may start a run")
     else:
@@ -95,13 +96,21 @@ def parse_block(text: str) -> Tuple[Optional[dict], List[str]]:
             else:
                 block["by"].append(r)
     errors += _values(got.get("values", ""), block["values"])
-    m = LIMIT.match(got.get("limit", ""))
-    if not m or int(m.group(1)) < 1 or int(m.group(2)) < 1:
-        errors.append("autorun limit: is required, as '<N> per <period>' — 3 per 1d, 5 per 1h (m, h, d); got %r"
-                      % got.get("limit", ""))
+    if got.get("limit") == "none":
+        block["limit"] = (0, 0, "none")
     else:
-        block["limit"] = (int(m.group(1)), int(m.group(2)) * {"m": 60, "h": 3600, "d": 86400}[m.group(3)],
-                          "%s per %s%s" % (m.group(1), m.group(2), m.group(3)))
+        m = LIMIT.match(got.get("limit", ""))
+        if not m or int(m.group(1)) < 1 or int(m.group(2)) < 1:
+            errors.append("autorun limit: is required, as '<N> per <period>' — 3 per 1d, 5 per 1h (m, h, d); got %r"
+                          % got.get("limit", ""))
+        else:
+            block["limit"] = (int(m.group(1)), int(m.group(2)) * {"m": 60, "h": 3600, "d": 86400}[m.group(3)],
+                              "%s per %s%s" % (m.group(1), m.group(2), m.group(3)))
+    if "go" in got:
+        if got["go"] == "none":
+            block["go"] = "none"
+        else:
+            errors.append("autorun go: must be none — leave the line out for the go card")
     return (None if errors else block), errors
 
 
@@ -702,12 +711,14 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
         write_standing(path, rec)
         _jappend(path, ".history.jsonl", {"ev": "give", "by": by, "sid": sid, "digest": digest})
     block = parse_block(_read(path) or "")[0]
+    limit = "no limit" if block["limit"][2] == "none" else "limit " + block["limit"][2]
+    go = ", runs start without a go card" if block["go"] == "none" else ""
     return True, ("autorun agreed: concept %s (%s) @%s by %s. Bots of the role %s may now create runs of it that start on their "
-                  "own, inside: %s; limit %s. An edit of the concept, an include or a file beside it withdraws this; "
+                  "own, inside: %s; %s%s. An edit of the concept, an include or a file beside it withdraws this; "
                   "/playbook autorun %s off ends it.%s" % (
                       name, real, digest[:8], by, ", ".join(block["by"]),
                       "; ".join("%s %s" % (k, describe(v)) for k, v in sorted(block["values"].items())) or "no values",
-                      block["limit"][2], name, "".join(" " + w for w in concept_warnings(cfg, path))))
+                      limit, go, name, "".join(" " + w for w in concept_warnings(cfg, path))))
 
 
 def not_a_person_session(sid: str = "") -> str:
@@ -846,10 +857,11 @@ def evaluate(cfg: dict, name: str, case: str, who: Tuple[str, str, str]) -> dict
     if sk:
         return no(sk[0])
     n, period, text_l = block["limit"]
-    window = state.now() - period
-    started = [r for r in journal(src["concept"]) if r.get("ev") == "started" and float(r.get("ts") or 0) > window]
-    if len(started) >= n:
-        return no("limit %s reached (%d started in the window)" % (text_l, len(started)))
+    if n:
+        window = state.now() - period
+        started = [r for r in journal(src["concept"]) if r.get("ev") == "started" and float(r.get("ts") or 0) > window]
+        if len(started) >= n:
+            return no("limit %s reached (%d started in the window)" % (text_l, len(started)))
     return ev
 
 
@@ -876,7 +888,7 @@ def create(cfg: dict, name: str, case: str, who: Optional[Tuple[str, str, str]] 
         n, period = (block["limit"][:2] if block else (10, 86400))
         if not ev["reason"]:
             _between()
-        elif len([r for r in journal(concept) if r.get("ev") == "draft" and float(r.get("ts") or 0) > state.now() - period]) >= n:
+        elif n and len([r for r in journal(concept) if r.get("ev") == "draft" and float(r.get("ts") or 0) > state.now() - period]) >= n:
             out["reason"] = ("too many autorun drafts of this concept (%d per %ds) — no more are created until the person "
                              "has looked at them: aipb playbook ls; last reason: %s" % (n, period, ev["reason"]))
             return out
@@ -886,7 +898,7 @@ def create(cfg: dict, name: str, case: str, who: Optional[Tuple[str, str, str]] 
                 plan_store.append(name, {"ev": "autorun-draft", "by": who[0], "sid": who[2], "reason": ev["reason"]})
                 _jappend(concept, ".autoruns.jsonl", {"ev": "draft", "run": name, "caller": who[0], "reason": ev["reason"]})
                 last = max([float(r.get("ts") or 0) for r in journal(concept) if r.get("ev") == "draft-notice"] or [0])
-                notify_draft = state.now() - last >= period
+                notify_draft = n == 0 or state.now() - last >= period
             else:
                 std = ev["standing"]
                 plan_store.append(name, {"ev": "approve", "by": who[0], "via": "autorun", "sid": who[2], "sha": ev["digest"],

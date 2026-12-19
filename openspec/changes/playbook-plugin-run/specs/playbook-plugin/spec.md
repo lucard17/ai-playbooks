@@ -114,6 +114,7 @@ A request that is itself invalid (values outside the bounds, a window that is em
 A valid request for a version that has no current agreement SHALL create the run, order no go card, and tell the approvers and the requester which part to agree; such a run SHALL NOT lapse while it waits.
 Only an approver who is a person, the bot of a role listed in the concept's `by:` (the bot's login is the role name and the bot belongs to the person who owns the playbook), or (slice 7) the plugin for an event may request, and every other account SHALL be refused with 403 and a reason.
 For a concept with an `autorun:` block the values SHALL lie inside its bounds; a plan without the block SHALL take no values from a request.
+For a concept whose `autorun:` block says `limit: none` the plugin SHALL count no request limit: every request by a listed role SHALL be created; a block with `N per <m|h|d>` SHALL keep the existing limit of autorun requests.
 The Start button SHALL only make a request.
 For a concept with an `autorun:` block a request by a role SHALL need a current standing agreement: a row kept by the plugin whose digest equals that of the concept, its includes and its files in the version in force and which is not withdrawn; an import that changes any of them SHALL withdraw it at once.
 The plugin SHALL read no agreement from any person's machine.
@@ -143,6 +144,11 @@ Test: mattermost-plugin/server/trigger_test.go TestRequestOutsideTheBoundsOrNotL
 - **THEN** the values are refused and the run, if any, is the agreed case as it is
 Test: mattermost-plugin/server/trigger_test.go TestRequestStartForAPlanWithNoAutorunBlockTakesNoValues; mattermost-plugin/webapp-test/main.test.js the Start box asks and decides nothing
 
+#### Scenario: no limit of requests
+- **WHEN** the concept says `limit: none` and a listed role requests seven runs, or it says `limit: 1 per 1d` and requests a second
+- **THEN** all seven are created in the first case, and the second is refused in the second
+Test: mattermost-plugin/server/trigger_test.go TestRequestNoLimitLetsEveryAutorunRunThrough, TestRequestALimitOfOneStillRefusesTheSecond
+
 ### Requirement: The press of an approver on the go card starts the run
 For a plan with `Go: approvers` the plugin's bot SHALL order a go card in the run's thread, addressed to the accounts on both `Approvers:` and `Confirmers`, whose text and command block name the playbook, the version, the digest and the values.
 The first valid `yes` of an account on `Approvers:` and on `Confirmers`, under the checks of the agreement, SHALL start the run, and a valid `no` that came first SHALL decline it.
@@ -151,7 +157,12 @@ When the agreed version changed before the press the plugin SHALL NOT start the 
 A press the plugin refuses SHALL be answered on the card and a fresh card ordered, at most three times per run.
 A pressed go, a decline and a lapse SHALL cancel the reminder and lapse clocks of the run.
 A plan with `Go: none` SHALL go from `requested` to `running` at once.
-A request still `requested` after `GoWithin` SHALL become `lapsed`; a `queued` run SHALL NOT lapse.
+A run a listed role requests under a current standing agreement for a concept whose `autorun:` block says `go: none` SHALL go from `requested` to `running` at once, or to `queued` while its lock is held, as a plan with `Go: none`: no go card is ordered, the quiet hours do not hold it, and the answer names `autorun go: none`; the line SHALL NOT change a person's Start on the same playbook, which still orders the go card of the header, and without a current standing agreement the role's request is still refused with 409. A request still `requested` after `GoWithin` SHALL become `lapsed`; a `queued` run SHALL NOT lapse.
+
+#### Scenario: the autorun block says go: none
+- **WHEN** a listed role requests a run of a concept whose `autorun:` block says `go: none` and the standing agreement is current, or a person presses Start on the same playbook
+- **THEN** the role's run is running at once (or queued behind its lock), no go card is ordered and no confirmer is needed; the person's Start still orders a go card; without the standing agreement the role's request is 409
+Test: mattermost-plugin/server/trigger_test.go TestAutorunGoNoneStartsAtOnceAndAsksNoOne, TestAutorunGoNoneWithALockQueuesTheSecond, TestAutorunGoNoneAsksNobodySoNoConfirmerIsNeeded, TestAutorunGoNoneDoesNotCoverAPersonsStart, TestAutorunGoNoneStillNeedsAStandingAgreement, TestStandingViewNamesGoNoneAndTheLimit
 
 #### Scenario: either approver
 - **WHEN** the co-owner presses ✅ and the owner presses ✅ a second later

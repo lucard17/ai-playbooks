@@ -193,14 +193,14 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "    if len(started) >= n:",
-  "new": "    if False:",
+  "old": "        if len(started) >= n:",
+  "new": "        if False:",
   "why": "limit: never reached"
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "    window = state.now() - period\n",
-  "new": "    window = 0\n",
+  "old": "        window = state.now() - period\n",
+  "new": "        window = 0\n",
   "why": "limit: the window never slides"
  },
  {
@@ -223,7 +223,7 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "                notify_draft = state.now() - last >= period",
+  "old": "                notify_draft = n == 0 or state.now() - last >= period",
   "new": "                notify_draft = True",
   "why": "drafts: one summary line per period becomes one per draft"
  },
@@ -472,5 +472,29 @@
   "old": "        return \"aimost\" if root else \"\"\n    return to_person(cfg, text, {\"sid\": (std or {}).get(\"sid\")}, root, label=\"%s|draft\" % concept)",
   "new": "        return \"aimost\"\n    return to_person(cfg, text, {\"sid\": (std or {}).get(\"sid\")}, root, label=\"%s|draft\" % concept)",
   "why": "a thread that could not be opened counts as a notice sent"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    if \"go\" in got:\n",
+  "new": "    if False:\n",
+  "why": "go: the line of the block is not read (neither its none nor its error)"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    if got.get(\"limit\") == \"none\":\n",
+  "new": "    if False:\n",
+  "why": "limit: none is not read as no limit"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    if n:\n        window = state.now() - period\n",
+  "new": "    if True:\n        window = state.now() - period\n",
+  "why": "limit: none is counted as a limit of zero"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "        elif n and len([r for r in journal(concept)",
+  "new": "        elif len([r for r in journal(concept)",
+  "why": "limit: none limits drafts by zero"
  }
 ]

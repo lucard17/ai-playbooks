@@ -138,7 +138,8 @@ A playbook shared to the Mattermost plugin (`aipb playbook share`) is agreed dif
 The server's admin may also set the plugin setting `Confirmers` (logins, comma-separated): then a press agrees only if the person is on that list **and** on the playbook's `Approvers:` line (when the playbook has no `Approvers:` line, the owner of the name), so a bot that writes an `Approvers:` line cannot widen the circle; empty means no limit of the server's own.
 A login the server does not know refuses every agreement until it is corrected.
 That proof does not hold against a press made through the Mattermost API with a person's token, nor against a session that holds Mattermost server admin; on a personal install where the chat and the agents run under one OS user it is a conscious risk, and it is real on a separate chat server or with sandboxed agents.
-A repair that should start by itself (an alert, a failed check) needs no button per run: the person gives a [standing agreement](docs/glossary.md#standing-agreement) to the concept once (`/playbook autorun <concept>`, their own prompt), the concept's `autorun:` block bounds who may start a run, which values it may take and how many runs per period, and a run created by a listed bot inside the bounds is agreed by it.
+A repair that should start by itself (an alert, a failed check) needs no button per run: the person gives a [standing agreement](docs/glossary.md#standing-agreement) to the concept once (`/playbook autorun <concept>`, their own prompt), the concept's `autorun:` block bounds who may start a run, which values it may take, how many runs per period and whether a run needs a go card, and a run created by a listed bot inside the bounds is agreed by it.
+The block's lines are `by:`, `values:`, `limit:` (required: `N per <m|h|d>` or `none` — no limit on runs or drafts, each draft is announced) and `go: none` (a run a listed role starts under the standing agreement begins at once without a go card; a person's Start on the same playbook still gets its go card; the header `Go: none` is unchanged).
 Anything outside the bounds stays a draft for the person; an edit of the concept or of the files beside it withdraws the agreement.
 ### The card in chat
 
@@ -164,9 +165,10 @@ A role with no run folder asks with values on the line: `aipb playbook run <play
 `--thread` is required: the id of the post the thread starts at, or the chat's link to that post.
 The [run](docs/glossary.md#run) is the plugin's and has no local record: its steps are marked by its id — `aipb playbook start <run-id> <step>`, `done <run-id> <step> --proof …` (also `fail`, `take`, `stop`, `wait`, `decide`) — and `aipb playbook show <run-id>` reads it; the plugin judges every mark and its refusal is printed as it said it.
 The actor is the role it runs under or the login of its bot.
-The plugin checks who asks, the bounds of the block and its `limit:`, makes the run, and its own bot orders a card of ai-most's edge in the run's thread, addressed to the approvers who are also on the server's `Confirmers`.
+The plugin checks who asks, the bounds of the block, its `limit:` (or `limit: none`) and `go: none`, makes the run, and its own bot orders a card of ai-most's edge in the run's thread, addressed to the approvers who are also on the server's `Confirmers`.
 The first ✅ of one of them starts the run and mentions its first actor; a ❌ that came first declines it; a card for a version that is no longer the one in force is closed as stale.
 A playbook may say `Go: none` (no card) and `Lock: <name>` (one run at a time per lock: the others queue in the order of their presses, `Go: none` too, and start when the lock is free and their agreement is still current).
+A concept's `autorun:` block may say `go: none` too: a run a listed role asks under the standing agreement begins without a go card, as `Go: none` (queued behind its lock too, and not held by quiet hours); a person's Start on the same playbook still gets a go card.
 A playbook may also say how long its cards can be pressed: `Go within: <duration>` (the go card of a run), `Agree within: <duration>` (the agreement card of a version), and a step's own `within:` is the life of that step's person card.
 A duration is `30m`, `2h` or `1d`, from `1m` to `7d` (the most ai-most gives a card); `check` refuses any other.
 The tool and the plugin send the life with the card as its `ttl`, so the card is not closed after ai-most's own 15 minutes, and the wait of the call is never longer than the life.
@@ -183,6 +185,7 @@ The plugin setting `RunChannel` is no longer used for new runs: it is still the 
 Old runs keep the thread and the channel they have.
 
 A concept with an `autorun:` block needs a **standing agreement kept by the plugin** before a role may ask for a run of it; the plugin never reads one from a person's machine, and does not copy the ones given under the local verb.
+The card that asks for it (`aipb playbook autorun-ask <name>`) names the roles, the limit and, when the block says `go: none`, that the runs the standing agreement allows start without a go card.
 Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the playbook's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
 A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
 

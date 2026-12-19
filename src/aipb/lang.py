@@ -206,6 +206,11 @@ T = {
               "this concept are not announced for %ds.",
         "ru": "черновик автозапуска по концепту %s: %s, создал %s, ждёт вас — почему, покажет aipb playbook ls. О новых "
               "черновиках этого концепта не сообщаем %d с."},
+    "n.draft_each": {
+        "en": "autorun draft of concept %s: %s, created by %s, waits for you — aipb playbook ls shows why. Every draft of "
+              "this concept is announced.",
+        "ru": "черновик автозапуска по концепту %s: %s, создал %s, ждёт вас — почему, покажет aipb playbook ls. О каждом "
+              "черновике этого концепта сообщаем."},
     "n.changed": {
         "en": "playbook %s — changed: %s (agreed %s). Agree again: aipb playbook ask %s (a card with buttons) or "
               "/playbook agree %s; steps done and untouched keep their marks.",
