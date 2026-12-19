@@ -1168,3 +1168,30 @@ On the withdraw the run SHALL be in the final state `cancelled`, with a `cancell
 - **WHEN** the withdraw names a queued, running or stood run, a run that is over, or a mirror run, or the reason or body is bad
 - **THEN** the answer is 409 or 400 and the run is unchanged
 Test: `mattermost-plugin/server/lifecycle_test.go` (TestWithdraw*), `tests/test_plan_lifecycle.py` (Cancel); `tools/go-mutations-plugin.json`, `tools/mutations-playbook-lifecycle.json`
+
+### Requirement: The actor of a step may pause its reminders for a while
+The actor of a step SHALL be able to pause the reminders of that step (the nudges of a ready step or of an overdue holder and the stand that ends the chain) for a while, so that a clean turn of its session is not taken over by a turn a reminder's mention starts, through `POST /api/v1/runs/{run}/pause` with the body `{"step": "…", "why": "…", "for": "30m"}` (those fields only, nothing after the object; `why` one line of 1 to 200 characters; `for` a number and `m` or `h`, from 1m to 4h).
+Only the bot that is the actor of the step SHALL pause it (`actorOf`, as for a mark): a person, another bot and a step of a person SHALL be refused with 403, a mirror run and a run whose phase is not `running` with 409, an unknown step with 404, and a bad step, reason, duration or body with 400; no line SHALL be written on a refusal.
+On the pause the plugin SHALL write a `nudges-paused` line with `by` the actor, the step, `why` the reason and `value` the time until which the reminders are paused (the SHA of the run), leaving the run's state, its clocks and its lock untouched; the timeline SHALL show it as "reminders paused" with who and why.
+In the chain of a ready step and of an overdue holder a pause SHALL hold the row until that time — neither a nudge nor the stand — without resetting the count of nudges, and after it the chain SHALL go on from the same row; a pause SHALL hold the stand at the end of the chain too; a mark of the step newer than the pause SHALL supersede it, and a later pause SHALL replace an earlier one.
+`aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>` SHALL check the run id, step, reason and duration before any HTTP call, send the route, print that the reminders of the step are paused on the server on 200 and print the refusal on any other answer; a local playbook SHALL be refused with no reminders to pause.
+
+#### Scenario: the actor holds the nudges and the stand
+- **WHEN** the actor's bot pauses step 0100-pre of a running run for 30m and clock ticks come before the end of the pause
+- **THEN** the answer is 200 with the run, step, `paused_until`, `for`, `by` and `why`; no nudge and no stand is posted or written while the pause lasts; the `nudges-paused` line carries the step, the actor, the reason and the end of the pause; the timeline says "reminders paused"
+Test: `mattermost-plugin/server/pause_test.go` (TestPauseTheActorHoldsTheNudgesAndTheStandForAWhile, TestPauseTheHolderChainAndTheStampOfTheStep)
+
+#### Scenario: after the pause the chain goes on
+- **WHEN** the pause ends with no mark of the step
+- **THEN** the chain of a ready step or of an overdue holder goes on from the same count of nudges and reaches its stand
+Test: `mattermost-plugin/server/pause_test.go` (TestPauseTheActorHoldsTheNudgesAndTheStandForAWhile, TestPauseTheHolderChainAndTheStampOfTheStep)
+
+#### Scenario: who may pause and what is refused
+- **WHEN** a person, another bot, a bot naming a step of a person or of another actor, a mirror run, a run that is not running, an unknown step or a bad step, reason, duration or body asks for a pause
+- **THEN** the answer is 403, 409, 404 or 400 with the reason named, and no line is written
+Test: `mattermost-plugin/server/pause_test.go` (TestPauseWhoMayAndWhatIsRefused); `tests/test_plan_run_marks.py` (Pause)
+
+#### Scenario: a mark supersedes a pause
+- **WHEN** a mark of the step is newer than the pause, or one pause follows another
+- **THEN** the old pause no longer holds the chain and the later pause is the one that counts
+Test: `mattermost-plugin/server/pause_test.go` (TestPauseAMarkOfTheStepSupersedesIt, TestPausedUntilReadsTheLatestPauseAfterTheLastMark); `tests/test_plan_run_marks.py` (Pause); `tools/go-mutations-plugin.json`, `tools/mutations-playbook-run-marks.json`

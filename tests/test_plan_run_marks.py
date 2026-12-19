@@ -300,3 +300,69 @@ class RunMarks(PlanWorld):
         self.assertEqual((rc, err), (0, ""))
         self.assertIn("wait", out)
         self.assertIn("require: not yet", out)
+
+
+class Pause(PlanWorld):
+    """`aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>`: the actor's bot holds the reminders of a step for a while,
+    through `POST /api/v1/runs/{run}/pause`; the checks come before any HTTP call."""
+
+    def setUp(self):
+        super().setUp()
+        self.calls = []
+        self.answer = ("ok", {"run": RUN, "step": "1", "paused_until": 1700000000, "for": "30m", "by": "builder", "why": "a clean turn"})
+
+        def api(cfg, method, route, body=None, timeout=20, grace=10):
+            self.calls.append((method, route, json.loads(body) if body else None, timeout))
+            return bridge.ApiResult(self.answer[0], json.dumps(self.answer[1]))
+
+        for p in (mock.patch.object(bridge, "api", api),):
+            p.start()
+            self.addCleanup(p.stop)
+        self.as_("builder")
+
+    def test_pause_sends_the_step_the_reason_and_the_duration(self):
+        rc, out, err = pb("pause", RUN, "1", "--why", "a clean turn", "--for", "30m")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.calls, [("POST", "/api/v1/runs/%s/pause" % RUN, {"step": "1", "why": "a clean turn", "for": "30m"}, 30)])
+        self.assertIn("reminders of step 1 of run %s are paused for 30m — on the server" % RUN, out)
+
+    def test_the_servers_refusal_is_printed_as_not_paused(self):
+        self.answer = ("client", {"error": "step 1 is alice-builder's: the account that is its actor marks it"})
+        rc, out, err = pb("pause", RUN, "1", "--why", "a clean turn", "--for", "30m")
+        self.assertEqual(rc, 1)
+        self.assertIn("not paused — the server refused: step 1 is alice-builder's", err)
+        self.assertNotIn("are paused", out)
+
+    def test_pause_of_a_local_playbook_is_refused_with_no_http(self):
+        for argv in (("pause", "delivery", "1", "--why", "x", "--for", "30m"), ("pause", "delivery")):
+            rc, _, err = pb(*argv)
+            self.assertEqual(rc, 2, argv)
+            self.assertIn("pause is for a run the plugin keeps: a local playbook has no reminders", err)
+        self.assertEqual(self.calls, [])
+
+    def test_bad_for_why_and_arguments_are_refused_with_no_http(self):
+        for bad in ("0m", "59s", "5h", "1d", "abc", "241m", "", " 30m"):
+            rc, _, err = pb("pause", RUN, "1", "--why", "x", "--for", bad)
+            self.assertEqual(rc, 2, bad)
+            self.assertIn('usage: aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h> (from 1m to 4h)', err)
+        for why in ("", "   ", "x" * 201, "a\nb", "a\tb"):
+            rc, _, err = pb("pause", RUN, "1", "--why", why, "--for", "30m")
+            self.assertEqual(rc, 2, why)
+            self.assertIn("--why is one line of 1 to 200 characters", err)
+        for argv in (("pause", RUN, "1"), ("pause", RUN), ("pause",), ("pause", RUN, "1", "--why", "x", "--for", "30m", "--more")):
+            rc, _, err = pb(*argv)
+            self.assertEqual(rc, 2, argv)
+            self.assertTrue(err, argv)
+        self.assertEqual(self.calls, [])
+
+    def test_help_and_usage_name_the_command(self):
+        rc, out, _ = pb("pause", "--help")
+        self.assertEqual(rc, 0)
+        self.assertIn("aipb playbook pause <run-id> <step>", out)
+        rc, out, _ = pb()
+        self.assertEqual(rc, 2)
+        self.assertIn("aipb playbook pause <run-id> <step>", out)
+        rc, _, err = pb("pause")
+        self.assertEqual(rc, 2)
+        self.assertIn('usage: aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>', err)
+        self.assertEqual(self.calls, [])

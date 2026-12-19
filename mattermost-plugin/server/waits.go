@@ -371,7 +371,8 @@ var eventLabels = map[string]string{
 	"go-refused": "go refused: the press was not valid", "go-stale": "go card stale: a newer version is in force",
 	"run-queued": "run queued for its lock", "run-unqueued": "run left the queue", "run-started": "run started", "run-pinned": "run pinned to a newer version",
 	"window-open": "window open", "step-nudged": "reminder sent: nobody started the step", "holder-nudged": "reminder sent: the holder has not answered",
-	"overdue": "step overdue", "stood": "run stood", "unstood": "run returned to running", "stand-card": "card ordered: what to do with the run that stood",
+	"nudges-paused": "reminders paused",
+	"overdue":       "step overdue", "stood": "run stood", "unstood": "run returned to running", "stand-card": "card ordered: what to do with the run that stood",
 	"stand-pressed": "stand card pressed", "cancelled": "run cancelled", "stand-wait": "wait once more", "window-override": "run now, outside the window",
 }
 

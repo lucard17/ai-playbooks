@@ -28,6 +28,8 @@
                                              runs, history kept) or, with `off`, brings it back
   aipb playbook cancel <run-id> --why "<…>"        a run of the plugin that has not ended: a run that waits for its go is withdrawn by the bot that asked
                                              for it (no card); any other is cancelled on a person's card
+  aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>   hold the reminders (nudges and stand) of a step of a running run
+                                             for 1m to 4h; only the actor of the step, through its bot; a mark of the step lifts the pause
   aipb playbook start <name> <n>                  start step n — only inside the agreed playbook, only its actor, only
                                              after the steps it waits for
   aipb playbook done <name> <n> --proof "<…>"     the step is done — a proof is required (a link, a number, an output)
@@ -1118,7 +1120,7 @@ def main(argv: list) -> int:
 
 def _main(argv: list, cfg: dict) -> int:
     cmd, rest = (argv[0], list(argv[1:])) if argv else ("", [])
-    if cmd in ("adopt", "thread") and rest and rest[0] in ("-h", "--help"):
+    if cmd in ("adopt", "thread", "pause") and rest and rest[0] in ("-h", "--help"):
         print(__doc__)
         return 0
     if cmd in ("adopt", "thread") and rest and not plan_store.valid(rest[0]):  # a name that is no playbook's makes no folder, no traceback
@@ -1178,6 +1180,12 @@ def _main(argv: list, cfg: dict) -> int:
         return plan_autorun.listing(cfg)
     if cmd in ("start", "done", "fail", "decide", "take", "stop", "wait", "show") and rest and plan_run_marks.is_run(rest[0]):
         return _run_mark(cfg, cmd, rest)  # a run the plugin made: no local playbook, the plugin decides
+    if cmd == "pause":
+        why, rest = _opt(rest, "--why")
+        for_, rest = _opt(rest, "--for")
+        if len(rest) == 2 or (len(rest) == 1 and not plan_run_marks.is_run(rest[0])):
+            return plan_run_marks.pause(cfg, rest[0], rest[1] if len(rest) > 1 else "", why, for_)
+        return _fail(plan_run_marks.PAUSE_USAGE, 2)
     if cmd == "show" and len(rest) == 2 and rest[0] == "concept":
         from . import plan_autorun
         return plan_autorun.show_concept(cfg, rest[1])

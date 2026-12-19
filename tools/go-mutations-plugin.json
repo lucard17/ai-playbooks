@@ -5504,5 +5504,41 @@
   "old": "\t\tev := stamp(\"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
   "new": "\t\tev := stamp(\"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
   "why": "the clocks of a withdrawn run stay"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\tif until := pausedUntil(ctx.Events, row.Step); until > e.now {",
+  "new": "\tif until := pausedUntil(ctx.Events, row.Step); false && until > e.now {",
+  "why": "a paused step is still nudged and stood during the pause"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t\treturn ClockFiring{Hold: until}, nil",
+  "new": "\t\treturn ClockFiring{Hold: e.now + 1}, nil",
+  "why": "a paused row is held for a second, not until the end of the pause"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t\tif isIn(ev.Ev, markEvs...) {",
+  "new": "\t\tif false {",
+  "why": "a mark of the step does not supersede an older pause"
+ },
+ {
+  "file": "mattermost-plugin/server/pause.go",
+  "old": "\tif run.Phase != PhaseRunning {",
+  "new": "\tif false {",
+  "why": "a pause is taken on a run that is not running"
+ },
+ {
+  "file": "mattermost-plugin/server/pause.go",
+  "old": "\tactor, whyRef := p.actorOf(uid, owner, step, \"pause\")\n\tif whyRef != nil {\n\t\twhyRef.write(w)\n\t\treturn\n\t}",
+  "new": "\tactor, whyRef := p.actorOf(uid, owner, step, \"pause\")\n\tif false {\n\t\twhyRef.write(w)\n\t\treturn\n\t}",
+  "why": "a bot that is not the step's actor pauses its reminders"
+ },
+ {
+  "file": "mattermost-plugin/server/pause.go",
+  "old": "\tif secs < minPauseSecs || secs > maxPauseSecs {",
+  "new": "\tif secs < minPauseSecs {",
+  "why": "a pause longer than 4h is taken"
  }
 ]

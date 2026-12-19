@@ -19,6 +19,11 @@ from . import bridge, plan_format, plan_guard, plan_links, plan_runs
 
 RUN_ID = re.compile(r"run-[0-9a-f]{12}")  # the plugin's ids: `run-` and six random bytes in hex (server/request.go newRunID)
 ROUTE = "/api/v1/runs/%s"
+PAUSE = "/api/v1/runs/%s/pause"
+PAUSE_FOR = re.compile(r"([0-9]+)([mh])")
+PAUSE_MIN, PAUSE_MAX = 60, 14400  # 1m to 4h
+PAUSE_USAGE = 'usage: aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h> (from 1m to 4h)'
+WHY_MAX = 200  # characters of the reason: one line, as every other reason of a run
 READY = ("run", "rollback")
 
 
@@ -139,6 +144,37 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:
         print("link: " + link)
+    return 0
+
+
+def pause_seconds(for_: str) -> int:
+    """The seconds of a pause's `--for`, or 0 when it is not a number and m or h from 1m to 4h."""
+    m = PAUSE_FOR.fullmatch(for_ or "")
+    if not m:
+        return 0
+    n = int(m.group(1))
+    secs = n * (60 if m.group(2) == "m" else 3600)
+    return secs if PAUSE_MIN <= secs <= PAUSE_MAX else 0
+
+
+def pause(cfg: dict, run: str, step: str, why: str, for_: str) -> int:
+    """Hold the reminders (the nudges of a ready step or of an overdue holder and the stand that ends the chain) of one step of a
+    running run of the plugin for 1m to 4h, through the pause route; only the actor of the step, through its bot, and a mark of the
+    step lifts the pause. A local playbook has no reminders: refused before any HTTP call."""
+    if not is_run(run):
+        return _fail("pause is for a run the plugin keeps: a local playbook has no reminders", 2)
+    step = (step or "").strip()
+    why = (why or "").strip()
+    if not step:
+        return _fail(PAUSE_USAGE, 2)
+    if not why or len(why) > WHY_MAX or any(ord(c) < 32 or ord(c) == 127 for c in why):
+        return _fail("--why is one line of 1 to %d characters" % WHY_MAX, 2)
+    if not pause_seconds(for_):
+        return _fail(PAUSE_USAGE, 2)
+    res = bridge.api(cfg, "POST", PAUSE % run, json.dumps({"step": step, "why": why, "for": for_}), timeout=30)
+    if not res.ok:
+        return _fail("not paused — %s" % res.reason())
+    print("aipb playbook: reminders of step %s of run %s are paused for %s — on the server" % (step, run, for_))
     return 0
 
 

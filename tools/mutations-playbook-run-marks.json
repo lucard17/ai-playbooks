@@ -190,5 +190,29 @@
   "old": "    if cmd in (\"fail\", \"take\", \"stop\", \"wait\") and not why.strip():",
   "new": "    if cmd in (\"fail\", \"take\", \"stop\") and not why.strip():",
   "why": "a plugin run wait needs no reason"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if not pause_seconds(for_):\n        return _fail(PAUSE_USAGE, 2)",
+  "new": "    if False:\n        return _fail(PAUSE_USAGE, 2)",
+  "why": "a bad --for is sent to the server"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "PAUSE = \"/api/v1/runs/%s/pause\"",
+  "new": "PAUSE = \"/api/v1/runs/%s/marks\"",
+  "why": "the pause goes to the marks route"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if not res.ok:\n        return _fail(\"not paused — %s\" % res.reason())",
+  "new": "    if False:\n        return _fail(\"not paused — %s\" % res.reason())",
+  "why": "a refusal of the server is printed as a pause that was taken"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if not is_run(run):\n        return _fail(\"pause is for a run the plugin keeps: a local playbook has no reminders\", 2)",
+  "new": "    if False:\n        return _fail(\"pause is for a run the plugin keeps: a local playbook has no reminders\", 2)",
+  "why": "a local playbook is sent to the plugin to pause its reminders"
  }
 ]
