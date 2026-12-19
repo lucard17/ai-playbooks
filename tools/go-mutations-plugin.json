@@ -5400,7 +5400,7 @@
  {
   "file": "mattermost-plugin/server/mandate.go",
   "old": "if !approver {",
-  "new": "if false {",
+  "new": "if false && !approver {",
   "why": "a go given by someone who is not an approver of the playbook covers the command"
  },
  {
@@ -5430,19 +5430,19 @@
  {
   "file": "mattermost-plugin/server/mandate.go",
   "old": "if !wordIn(do, t) {",
-  "new": "if false {",
+  "new": "if false && !wordIn(do, t) {",
   "why": "a token the step's do does not name passes"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
   "old": "return wordIn(do, cmd)",
-  "new": "return wordIn(do, prog)",
+  "new": "return wordIn(do, tokens[0])",
   "why": "a non-ansible command only has to name its program"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
   "old": "recoveryRun := recovery && isIn(run.Phase, PhaseRunning, \"stopped\") && isIn(d.State, \"running\", \"stopped\", \"failed\")",
-  "new": "recoveryRun := false",
+  "new": "recoveryRun := recovery && false",
   "why": "a recovery step of a failed run is not covered by the mandate"
  },
  {
