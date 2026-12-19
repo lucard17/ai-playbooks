@@ -5454,7 +5454,7 @@
  {
   "file": "mattermost-plugin/server/autorun.go",
   "old": "\t\tif v == \"none\" {",
-  "new": "\t\tif false {",
+  "new": "\t\tif v == \"none\" && false {",
   "why": "go: none of the autorun block is not read"
  },
  {
