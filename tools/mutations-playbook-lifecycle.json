@@ -178,5 +178,23 @@
   "old": "    if agreement is None:\n        return _fail(bad)",
   "new": "    if agreement is None:\n        agreement = {}",
   "why": "a server that cannot name the approvers gets an archive card"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if view.get(\"state\") == \"requested\":\n        res = bridge.api(cfg, \"POST\", WITHDRAW % run, json.dumps({\"why\": why}), timeout=30)\n",
+  "new": "    if False:\n        res = bridge.api(cfg, \"POST\", WITHDRAW % run, json.dumps({\"why\": why}), timeout=30)\n",
+  "why": "a run that waits for its go goes on a person's card instead of being withdrawn"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    if view.get(\"state\") == \"requested\":\n        res = bridge.api(cfg, \"POST\", WITHDRAW % run, json.dumps({\"why\": why}), timeout=30)\n",
+  "new": "    if view.get(\"state\") == \"requested\":\n        res = bridge.api(cfg, \"GET\", RUN % run, timeout=30)\n",
+  "why": "a requested run is reported cancelled with no withdraw sent"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "        res = bridge.api(cfg, \"POST\", WITHDRAW % run, json.dumps({\"why\": why}), timeout=30)\n        if res.ok:\n            print(\"aipb playbook: run %s is cancelled — on the server\" % run)\n            return 0",
+  "new": "        res = bridge.api(cfg, \"POST\", WITHDRAW % run, json.dumps({\"why\": why}), timeout=30)\n        if not res.ok:\n            return _fail(\"not withdrawn — %s\" % res.reason())\n        print(\"aipb playbook: run %s is cancelled — on the server\" % run)\n        return 0",
+  "why": "a refused withdraw fails instead of falling back to a person's card"
  }
 ]

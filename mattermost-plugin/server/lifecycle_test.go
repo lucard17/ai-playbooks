@@ -302,6 +302,12 @@ func (e *trigEnv) cancel(id, user, answer, cardWhy, why, sender string) *httptes
 	return e.do("POST", "/api/v1/runs/"+id+"/cancel", sender, map[string]any{"record": rec, "why": why})
 }
 
+// withdraw sends the reason to the withdraw route as `sender` (Decision 52).
+func (e *trigEnv) withdraw(id, sender, why string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	return e.do("POST", "/api/v1/runs/"+id+"/withdraw", sender, map[string]any{"why": why})
+}
+
 func TestCancelAnApproversPressEndsARunThatWaitsForItsGo(t *testing.T) {
 	e := newTrigEnv(t)
 	goodConcept(e, "")
@@ -530,6 +536,237 @@ func TestCancelNoReminderFollowsACancelledRun(t *testing.T) {
 		if strings.Contains(p.Message, "go reminder") || strings.Contains(p.Message, "stands") {
 			t.Fatalf("a clock spoke after the cancel: %s", p.Message)
 		}
+	}
+}
+
+// ── withdrawing a run that waits for its go (Decision 52) ────────────────────────────────────────────────────────
+
+// The bot that asked for a run in `requested` withdraws it with no card of a person: its go card is closed, its clocks are gone, the
+// run is cancelled with the bot's login and the reason, and a late go press or a mark changes nothing.
+func TestWithdrawTheBotThatAskedEndsARequestedRunWithoutACard(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	goCard := e.run(id).GoCard
+	if goCard == "" {
+		t.Fatal("the test needs a go card")
+	}
+	if _, _, err := e.p.store.Transit(id, "", 100, func(ctx TransitCtx) (Transition, error) {
+		return Transition{Clocks: []Clock{{Run: id, Kind: ClockGoRemind, DueAt: 1}, {Run: id, Kind: ClockGoLapse, DueAt: 2}}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w := e.withdraw(id, "bot-alice", "the head moved")
+	m := decode(t, w)
+	if w.Code != http.StatusOK || m["state"] != "cancelled" || m["by"] != "alice-builder" || m["why"] != "the head moved" {
+		t.Fatalf("withdraw: %d %s", w.Code, w.Body.String())
+	}
+	r := e.run(id)
+	if r.Phase != PhaseCancelled || r.GoCard != "" {
+		t.Fatalf("the run: %+v", r)
+	}
+	if got := strings.Join(e.evs(id), ","); got != "run-requested,go-ordered,cancelled" {
+		t.Fatalf("events: %s", got)
+	}
+	evs, _ := e.p.store.RunEvents(id)
+	last := evs[len(evs)-1]
+	if last.By != "alice-builder" || last.Why != "the head moved" || last.Record != "" || last.Origin != OriginPlugin || last.Via != "plugin" || last.SentBy != "bot-alice" {
+		t.Fatalf("the line says who and why, with no press record: %+v", last)
+	}
+	if cl, _ := e.p.store.Clocks(id); len(cl) != 0 {
+		t.Fatalf("the clocks are gone: %v", cl)
+	}
+	if !strings.Contains(strings.Join(e.cards.closed, ","), goCard) {
+		t.Fatalf("the go card is closed: %v (was %s)", e.cards.closed, goCard)
+	}
+	if !e.said("Run " + id + " was cancelled by @alice-builder before its go: the head moved") {
+		t.Fatal("the thread says who and why")
+	}
+	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	if v["state"] != "cancelled" {
+		t.Fatalf("the page: %v", v["state"])
+	}
+	tl := v["timeline"].([]any)
+	if last := tl[len(tl)-1].(map[string]any); last["ev"] != "cancelled" || last["by"] != "alice-builder" || last["text"] != "the head moved" || last["label"] != "run cancelled" {
+		t.Fatalf("timeline: %v", last)
+	}
+	e.pressGo(id, "alice", "yes")
+	if e.run(id).Phase != PhaseCancelled {
+		t.Fatalf("a withdrawn run does not start: %s", e.run(id).Phase)
+	}
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2"}); w.Code != http.StatusConflict {
+		t.Fatalf("no mark of a withdrawn run: %d %s", w.Code, w.Body.String())
+	}
+	for status, want := range map[string]int{"finished": 1, "active": 0} {
+		w := e.do("GET", "/api/v1/runs?status="+status, "bob", nil)
+		if w.Header().Get("X-Total-Count") != itoa(want) {
+			t.Fatalf("%s: %s %s", status, w.Header().Get("X-Total-Count"), w.Body.String())
+		}
+	}
+}
+
+func TestWithdrawNeedsTheBotThatAsked(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	for name, sender := range map[string]string{"a bot of another owner": "bot-bob", "another bot of the same owner": "bot-alice2"} {
+		w := e.withdraw(id, sender, "the head moved")
+		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "comes only from the bot that asked for this run (@alice-builder)") {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	if w := e.withdraw(id, "bob", "the head moved"); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "comes only from a bot") {
+		t.Fatalf("a person: %d %s", w.Code, w.Body.String())
+	}
+	// a run a person started with Start names that person: its owner's bot does not withdraw it, and the person herself is no bot
+	pid := e.requested("alice", okValues)
+	r := e.run(pid)
+	if r.Trigger != "button" || r.RequestedBy != "alice" {
+		t.Fatalf("the person's run: %+v", r)
+	}
+	if w := e.withdraw(pid, "alice", "the head moved"); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "comes only from a bot") {
+		t.Fatalf("the person herself: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.withdraw(pid, "bot-alice", "the head moved"); !strings.Contains(w.Body.String(), "comes only from the bot that asked for this run (@alice)") {
+		t.Fatalf("the owner's bot on the person's run: %d %s", w.Code, w.Body.String())
+	}
+	if e.run(id).Phase != PhaseRequested || e.run(pid).Phase != PhaseRequested {
+		t.Fatalf("nothing was withdrawn: %s %s", e.run(id).Phase, e.run(pid).Phase)
+	}
+}
+
+func TestWithdrawARunThatHasBegunOrIsOverIsRefused(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	e.pressGo(id, "alice", "yes")
+	if e.run(id).Phase != PhaseRunning {
+		t.Fatalf("the run is running: %s", e.run(id).Phase)
+	}
+	if w := e.withdraw(id, "bot-alice", "r"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "this run has begun (running)") ||
+		!strings.Contains(w.Body.String(), "only a run that waits for its go is withdrawn by the bot that asked") {
+		t.Fatalf("running: %d %s", w.Code, w.Body.String())
+	}
+	// a queued run of a plan that goes at once
+	e2 := newTrigEnv(t)
+	goodConcept(e2, "Go: none\nLock: prod")
+	a := e2.requested("bot-alice", okValues)
+	b := e2.requested("bot-alice", okValues)
+	if e2.run(a).Phase != PhaseRunning || e2.run(b).Phase != PhaseQueued {
+		t.Fatalf("a %s b %s", e2.run(a).Phase, e2.run(b).Phase)
+	}
+	if w := e2.withdraw(b, "bot-alice", "r"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "this run has begun (queued)") {
+		t.Fatalf("queued: %d %s", w.Code, w.Body.String())
+	}
+	// a run that is over
+	e3 := newTrigEnv(t)
+	goodConcept(e3, "")
+	oid := e3.requested("bot-alice", okValues)
+	for _, phase := range []string{"finished", "stopped", PhaseDeclined, PhaseLapsed, PhaseCancelled} {
+		if _, _, err := e3.p.store.Transit(oid, "", 100, func(ctx TransitCtx) (Transition, error) {
+			next := ctx.Run
+			next.Phase = phase
+			return Transition{Next: &next}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if w := e3.withdraw(oid, "bot-alice", "r"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "this run is over already ("+phase+")") {
+			t.Fatalf("%s: %d %s", phase, w.Code, w.Body.String())
+		}
+		if e3.run(oid).Phase != phase {
+			t.Fatalf("the phase is unchanged: %s", e3.run(oid).Phase)
+		}
+	}
+	// a run the tool keeps on its machine is the tool's to stop
+	if _, err := e3.p.store.AddRunEvents("roll", "mirror-run-1", 1, "bot-alice", 100, []RunEvent{{Seq: 0, Ev: "start", Step: "0100-roll", TS: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if w := e3.withdraw("mirror-run-1", "bot-alice", "r"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "kept by the tool") {
+		t.Fatalf("mirror: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestWithdrawABadReasonNameOrBodyIsRefused(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	id := e.requested("bot-alice", okValues)
+	tries := map[string]struct {
+		path string
+		body any
+		msg  string
+	}{
+		"no reason":                       {"/api/v1/runs/" + id + "/withdraw", map[string]any{"why": ""}, "a line of 1 to 200"},
+		"a reason that is too long":       {"/api/v1/runs/" + id + "/withdraw", map[string]any{"why": strings.Repeat("x", 201)}, "a line of 1 to 200"},
+		"a reason with a line break":      {"/api/v1/runs/" + id + "/withdraw", map[string]any{"why": "a\nb"}, "a line of 1 to 200"},
+		"a field the route does not know": {"/api/v1/runs/" + id + "/withdraw", map[string]any{"why": "r", "record": "r1"}, "only the reason"},
+		"no body":                         {"/api/v1/runs/" + id + "/withdraw", nil, "only the reason"},
+		"a bad run id":                    {"/api/v1/runs/BAD/withdraw", map[string]any{"why": "r"}, "bad run id"},
+	}
+	for name, c := range tries {
+		if w := e.do("POST", c.path, "bot-alice", c.body); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), c.msg) {
+			t.Errorf("%s: %d %s, want 400 with %q", name, w.Code, w.Body.String(), c.msg)
+		}
+	}
+	if e.run(id).Phase != PhaseRequested {
+		t.Fatalf("nothing was withdrawn: %s", e.run(id).Phase)
+	}
+}
+
+func TestWithdrawInQuietHoursOrdersNoGoCardLater(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["QuietFrom"], c.srv.settings["QuietTo"], c.srv.settings["QuietZone"] = "22:00", "08:00", "Europe/Moscow"
+	goodConcept(c.trigEnv, "")
+	c.at("2026-12-20T23:00:00Z") // 02:00 on the 21st in Moscow
+	id := c.requested("bot-alice", okValues)
+	r := c.run(id)
+	if r.GoCard != "" || len(c.cards.order) != 0 || !strings.Contains(c.rows(id), ClockGoCard) {
+		t.Fatalf("no card at night, one clock for the morning: %q %s", r.GoCard, c.rows(id))
+	}
+	before := len(c.srv.sent)
+	if w := c.withdraw(id, "bot-alice", "the head moved"); w.Code != http.StatusOK {
+		t.Fatalf("withdraw: %d %s", w.Code, w.Body.String())
+	}
+	if r := c.run(id); r.Phase != PhaseCancelled || c.rows(id) != "" {
+		t.Fatalf("the run and its clocks: %+v %q", r, c.rows(id))
+	}
+	c.at("2026-12-21T05:00:00Z")
+	c.tick()
+	if len(c.cards.order) != 0 {
+		t.Fatalf("no go card is ordered after the withdraw: %v", c.cards.order)
+	}
+	for _, p := range c.srv.sent[before:] {
+		if strings.Contains(p.Message, "go card") || strings.Contains(p.Message, "go reminder") || strings.Contains(p.Message, "waits for the morning") {
+			t.Fatalf("a clock spoke after the withdraw: %s", p.Message)
+		}
+	}
+	if c.run(id).Phase != PhaseCancelled {
+		t.Fatalf("the run stays cancelled: %s", c.run(id).Phase)
+	}
+}
+
+func TestWithdrawDoesNotMoveTheLock(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Lock: deploy")
+	id := e.requested("bot-alice", okValues)
+	if r := e.run(id); r.Lock != "deploy" {
+		t.Fatalf("the run names its lock: %q", r.Lock)
+	}
+	if held, _ := e.p.store.LockRuns("deploy"); len(held) != 0 {
+		t.Fatalf("a run that waits for its go holds or queues for no lock: %v", held)
+	}
+	if w := e.withdraw(id, "bot-alice", "the head moved"); w.Code != http.StatusOK {
+		t.Fatalf("withdraw: %d %s", w.Code, w.Body.String())
+	}
+	if r := e.run(id); r.Phase != PhaseCancelled || r.Lock != "deploy" {
+		t.Fatalf("the lock of the run is not touched: %+v", r)
+	}
+	if held, _ := e.p.store.LockRuns("deploy"); len(held) != 0 {
+		t.Fatalf("a withdrawn run holds no lock: %v", held)
+	}
+	b := e.requested("bot-alice", okValues)
+	e.pressGo(b, "alice", "yes")
+	if e.run(b).Phase != PhaseRunning {
+		t.Fatalf("another run of the lock starts as usual: %s", e.run(b).Phase)
 	}
 }
 
