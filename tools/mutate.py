@@ -15,7 +15,7 @@ whatever finishes first, and the exit code is the same as with one job. The copi
 unittest process is gone (also on Ctrl-C) — never from under a live process. Memory is the caller's to cap (systemd-run)."""
 import argparse, json, os, shutil, signal, subprocess, sys, tempfile, threading
 
-COPY_DIRS = ("src", "tests", "tools", ".claude-plugin", "bin", "hooks", "skills")   # test_version reads the release files from the repo root — the copy must carry them
+COPY_DIRS = ("src", "tests", "tools", ".claude-plugin", "bin", "hooks", "skills", "contrib")   # test_version reads the release files from the repo root — the copy must carry them
 # The texts `tests/test_terms.py` reads in the real repository (tools/terms_guard.py): the copy carries them, so the real scan runs in a mutation run too.
 COPY_FILES = ("README.md", "CLAUDE.md", "docs/glossary.md", "mattermost-plugin/plugin.json", "mattermost-plugin/manual-check.md",
               "mattermost-plugin/webapp/main.js")

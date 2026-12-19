@@ -74,6 +74,7 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/v1/clocks", p.clocks)
 	m.HandleFunc("GET /api/v1/runs", p.allRuns)
 	m.HandleFunc("GET /api/v1/runs/{run}", p.oneRun)
+	m.HandleFunc("GET /api/v1/mandate", p.mandate)
 	m.HandleFunc("GET /api/v1/categories", p.categories)
 	m.HandleFunc("GET /api/v1/source", p.sourceStatus)
 	m.HandleFunc("POST /api/v1/sources/import", p.sourceImport)

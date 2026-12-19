@@ -1,0 +1,332 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"path"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+// D50: the go of a run is a mandate for the commands of its steps. `GET /api/v1/mandate` answers whether the go of a run
+// covers a role and a command — for ai-most's confirm guard, which asks it before it demands a card of the person. The read
+// changes nothing: no event is written and the store is not changed.
+
+// mandateGoFresh is how long a go stands as a mandate, in seconds (two hours).
+const mandateGoFresh = 2 * 3600
+
+var (
+	mandateMarkRe     = regexp.MustCompile(`^aipb\s+playbook\s+(start|done|fail|wait|stop|decide)\s+(run-[0-9a-f]{12})\s+(\S+)(\s+.*)?$`)
+	mandateFileToken  = regexp.MustCompile(`^[A-Za-z0-9_./-]+\.(?:ya?ml|sh|py)$`)
+	mandateFileInDo   = regexp.MustCompile(`[A-Za-z0-9_./-]+\.(?:ya?ml|sh|py)`)
+	mandatePinToken   = regexp.MustCompile(`^app_repo_version=\S+$`)
+	mandateWhitespace = regexp.MustCompile(`\s+`)
+)
+
+// mandateAnswer is what the route answers: ok and why, and the run and the step in hand when one was found.
+type mandateAnswer struct {
+	OK   bool   `json:"ok"`
+	Why  string `json:"why"`
+	Run  string `json:"run"`
+	Step string `json:"step"`
+}
+
+// mandate answers `GET /api/v1/mandate?role=<role>&command=<command>[&run=<id>]`.
+func (p *Plugin) mandate(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	role := strings.TrimSpace(q.Get("role"))
+	raw := q.Get("command")
+	cmd := normalizeCommand(raw)
+	if role == "" {
+		fail(w, http.StatusBadRequest, "role is required")
+		return
+	}
+	if cmd == "" {
+		fail(w, http.StatusBadRequest, "command is required")
+		return
+	}
+	id := q.Get("run")
+	if id != "" && !validRunID(id) {
+		fail(w, http.StatusBadRequest, "bad run id")
+		return
+	}
+	rr := p.newRunReader()
+	if id != "" {
+		run, err := p.store.Run(id)
+		if errors.Is(err, ErrNotFound) {
+			writeJSON(w, http.StatusOK, mandateAnswer{Why: "run " + id + " not found"})
+			return
+		} else if err != nil {
+			storeErr(w, err)
+			return
+		}
+		ans, err := p.mandateFor(rr, run, role, raw, cmd)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, ans)
+		return
+	}
+	ans, err := p.mandateFind(rr, role, raw, cmd)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ans)
+}
+
+// mandateFind picks the single running run whose step in hand waits for role, and evaluates it.
+func (p *Plugin) mandateFind(rr *runReader, role, raw, cmd string) (mandateAnswer, error) {
+	all, err := p.store.Runs("", 0)
+	if err != nil {
+		return mandateAnswer{}, err
+	}
+	var cand []Run
+	var ids []string
+	for _, r := range all {
+		if r.Phase == PhaseRunning {
+			cand = append(cand, r)
+			ids = append(ids, r.ID)
+		}
+	}
+	evs, err := p.store.EventsOfRuns(ids)
+	if err != nil {
+		return mandateAnswer{}, err
+	}
+	var matched []Run
+	for _, run := range cand {
+		steps, digest, err := p.runPlan(run)
+		if errors.Is(err, errUnreadablePlan) {
+			continue
+		} else if err != nil {
+			return mandateAnswer{}, err
+		}
+		d := derive(run, steps, evs[run.ID], digest, rr.agreedFor(run))
+		if d.Current != "" && named(d.CurrentWho, role) {
+			matched = append(matched, run)
+		}
+	}
+	switch len(matched) {
+	case 0:
+		return mandateAnswer{Why: "no running run waits for role " + role}, nil
+	case 1:
+		return p.mandateFor(rr, matched[0], role, raw, cmd)
+	}
+	sort.Slice(matched, func(i, j int) bool { return matched[i].ID < matched[j].ID })
+	shown := matched
+	if len(shown) > 5 {
+		shown = shown[:5]
+	}
+	names := make([]string, len(shown))
+	for i, r := range shown {
+		names[i] = r.ID
+	}
+	why := "several running runs wait for " + role + ": " + strings.Join(names, ", ")
+	if len(matched) > len(shown) {
+		why += " and " + strconv.Itoa(len(matched)-len(shown)) + " more"
+	}
+	return mandateAnswer{Why: why}, nil
+}
+
+// mandateFor judges a run against the role and the normalized command; an error is a failure of the store only.
+func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mandateAnswer, error) {
+	if run.Authority != AuthorityPlugin {
+		return mandateAnswer{Why: "the run is not the plugin's", Run: run.ID}, nil
+	}
+	steps, digest, err := p.runPlan(run)
+	if errors.Is(err, errUnreadablePlan) {
+		return mandateAnswer{Why: "the playbook of the run cannot be read", Run: run.ID}, nil
+	} else if err != nil {
+		return mandateAnswer{}, err
+	}
+	evs, err := p.store.RunEvents(run.ID)
+	if err != nil {
+		return mandateAnswer{}, err
+	}
+	d := derive(run, steps, evs, digest, rr.agreedFor(run))
+	no := func(why, step string) (mandateAnswer, error) {
+		return mandateAnswer{Why: why, Run: run.ID, Step: step}, nil
+	}
+	cur := stepByNum(steps, d.Current)
+	recovery := cur != nil && asString(cur["kind"]) == "recovery"
+	inHand := run.Phase == PhaseRunning && d.State == "running"
+	recoveryRun := recovery && isIn(run.Phase, PhaseRunning, "stopped") && isIn(d.State, "running", "stopped", "failed")
+	if !inHand && !recoveryRun {
+		word := run.Phase
+		if word == "" || run.Phase == PhaseRunning {
+			word = d.State
+		}
+		return no("the run is not running: "+word, d.Current)
+	}
+	if run.GoBy == "" || run.GoAt <= 0 {
+		return no("the run has no go", d.Current)
+	}
+	v, err := p.store.Version(run.Playbook, run.Version)
+	if errors.Is(err, ErrNotFound) {
+		return no("the playbook version of the run is not found", d.Current)
+	} else if err != nil {
+		return mandateAnswer{}, err
+	}
+	approver := false
+	for _, a := range ParseApprovers(v.Text) {
+		if strings.EqualFold(a, run.GoBy) {
+			approver = true
+			break
+		}
+	}
+	if !approver {
+		return no("the go was given by @"+run.GoBy+", not an approver of the playbook", d.Current)
+	}
+	if p.now().Unix()-run.GoAt > mandateGoFresh {
+		return no("the go of the run is older than 2 hours", d.Current)
+	}
+	if d.Current == "" {
+		return no("the run has no step in hand", "")
+	}
+	if !named(d.CurrentWho, role) {
+		return no("step "+d.Current+" is "+d.CurrentWho+"'s, not "+role+"'s", d.Current)
+	}
+	do := ""
+	if cur != nil {
+		do = normalizeCommand(asString(cur["do"]))
+	}
+	if ok, what := mandateCovers(raw, cmd, run.ID, d.Current, do); ok {
+		why := fmt.Sprintf("the go of run %s (step %s, @%s) covers the command: %s", run.ID, d.Current, run.GoBy, what)
+		return mandateAnswer{OK: true, Why: why, Run: run.ID, Step: d.Current}, nil
+	}
+	return no("the command is not of step "+d.Current+" of run "+run.ID, d.Current)
+}
+
+func stepByNum(steps []Step, num string) Step {
+	for _, s := range steps {
+		if StepNum(s) == num {
+			return s
+		}
+	}
+	return nil
+}
+
+// mandateCovers says whether the command is of the step: a mark of the run for the step, or a command the step's `do` names.
+func mandateCovers(raw, cmd, runID, step, do string) (bool, string) {
+	if m := mandateMarkRe.FindStringSubmatch(cmd); m != nil {
+		if m[2] == runID && m[3] == step && !hasShellControl(raw) {
+			return true, "step's mark"
+		}
+		return false, ""
+	}
+	if mandateDoCovers(raw, cmd, do) {
+		return true, "step's command"
+	}
+	return false, ""
+}
+
+// normalizeCommand collapses every run of whitespace to one space and trims; the case is kept.
+func normalizeCommand(s string) string {
+	return strings.TrimSpace(mandateWhitespace.ReplaceAllString(s, " "))
+}
+
+// hasShellControl refuses a mark whose raw text holds a shell control before any whitespace is collapsed; a step's own
+// command may be wrapped in ssh with shell controls (a redirect to a log, `echo rc=$?`), and only its tokens are compared.
+func hasShellControl(raw string) bool {
+	return strings.ContainsAny(raw, ";|&`><\n\r") || strings.Contains(raw, "$(")
+}
+
+// mandateTokens splits the raw command on whitespace and shell punctuation: a quoted `do` of a step is one command, and
+// its tokens (a file, a `--limit` value, a pin) are read whole.
+func mandateTokens(raw string) []string {
+	return strings.FieldsFunc(raw, func(r rune) bool {
+		switch r {
+		case ';', '|', '&', '<', '>', '(', ')', '`', '\'', '"':
+			return true
+		}
+		return unicode.IsSpace(r)
+	})
+}
+
+func isWordByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '.' || b == '_' || b == '/' || b == '-'
+}
+
+// wordIn says whether tok occurs in text as a word: the byte before and after it is not [A-Za-z0-9._/-].
+func wordIn(text, tok string) bool {
+	if tok == "" {
+		return false
+	}
+	for off := 0; off <= len(text); {
+		i := strings.Index(text[off:], tok)
+		if i < 0 {
+			return false
+		}
+		i += off
+		j := i + len(tok)
+		before := i == 0 || !isWordByte(text[i-1])
+		after := j == len(text) || !isWordByte(text[j])
+		if before && after {
+			return true
+		}
+		off = i + 1
+	}
+	return false
+}
+
+func mandateTokensIn(do string, list []string) bool {
+	for _, t := range list {
+		if !wordIn(do, t) {
+			return false
+		}
+	}
+	return true
+}
+
+// mandateDoCovers says whether the command is the command of the step as its rendered `do` names it.
+func mandateDoCovers(raw, cmd, do string) bool {
+	if do == "" {
+		return false
+	}
+	tokens := mandateTokens(raw)
+	if len(tokens) == 0 {
+		return false
+	}
+	ansible := false
+	for _, tok := range tokens {
+		if p := strings.ToLower(path.Base(tok)); p == "ansible-playbook" || p == "ansible" {
+			ansible = true
+			break
+		}
+	}
+	if !ansible {
+		return wordIn(do, cmd)
+	}
+	var files, pins []string
+	limit := ""
+	for i, tok := range tokens {
+		if tok == "--limit" && i+1 < len(tokens) {
+			limit = tokens[i+1]
+		}
+		if mandateFileToken.MatchString(tok) {
+			files = append(files, tok)
+		}
+		if mandatePinToken.MatchString(tok) {
+			pins = append(pins, tok)
+		}
+	}
+	if mandateFileInDo.MatchString(do) {
+		if len(files) == 0 {
+			return false
+		}
+		if !mandateTokensIn(do, files) {
+			return false
+		}
+	} else if !wordIn(do, "ansible-playbook") {
+		return false
+	}
+	if limit != "" && wordIn(do, "--limit") && !wordIn(do, limit) {
+		return false
+	}
+	return mandateTokensIn(do, pins)
+}

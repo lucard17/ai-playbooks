@@ -1076,3 +1076,48 @@ Every page of the plugin (the front page, the Runs tab with its filters, a playb
 - **WHEN** the browser refuses the clipboard
 - **THEN** a read-only field with the address is shown, selected when focused
 Test: `mattermost-plugin/webapp-test/main.test.js` (copyAddress; the Share button says Copied in a live region; the frame puts the Share button once next to the tabs); `tools/js-mutations-plugin.json`
+
+### Requirement: The go of a run is a mandate for the commands of its steps
+The go of a running run of the plugin SHALL be a mandate for the commands of the run's steps: `GET /plugins/ai-playbooks/api/v1/mandate` (route `GET /api/v1/mandate`) answers whether the go of a run covers a role and a shell command, and the read SHALL write no event and change no store state.
+The query takes `role` (required, the role name the grant runs under), `command` (required, the shell command text) and `run` (optional, a run id); a missing `role` or `command` or a bad `run` id is refused with 400, and every other answer is 200 with `ok`, `why`, `run` and `step` (the run and the step in hand when one was found, else empty).
+With `run` the route judges that run; without it the route judges the single running run of the plugin whose step in hand lists `role` — none answers "no running run waits for role <role>", several answer "several running runs wait for <role>: <ids>" (sorted, at most five named).
+A run that is not the plugin's (a mirror) SHALL be refused with "the run is not the plugin's", and a run whose phase is not running or whose derived state is not running (requested, queued, lapsed, stood, cancelled, finished, stopped, failed, done) SHALL be refused with "the run is not running: <phase or state>", except a run whose step in hand is a recovery step (`kind == "recovery"`) and whose phase is stopped or running (state stopped, failed or running): that run SHALL be judged by the other checks too, and a stopped run without a recovery step in hand stays refused.
+The go SHALL be the server's record of an approver's press (`GoBy` and `GoAt` are set only by the go card press after the edge's attestation, never from the request): a run without them is refused with "the run has no go", a `GoBy` not on the `Approvers:` line of the run's version (compared lowercased) with "the go was given by @<go_by>, not an approver of the playbook", and a go older than two hours with "the go of the run is older than 2 hours".
+The step in hand SHALL be derived from the run's rendered plan (its values substituted): a recovery step that a failure sent the run to is in hand though the failed step stopped the run; with no step in hand the answer is "the run has no step in hand", and a step that does not list `role` is refused with "step <id> is <who>'s, not <role>'s".
+A mark of the plugin run SHALL be refused when its raw command holds a shell control before any whitespace is collapsed: `;`, `|`, `&`, a backtick, `>`, `<`, `$(`, a newline or a carriage return; the `do` match SHALL NOT refuse shell controls, because a real step's command may be wrapped in ssh with them (`ssh host-a 'cd … && ansible-playbook … > log 2>&1; echo rc=$?; …'`).
+The command (whitespace runs collapsed to one space, trimmed, case kept) SHALL be of that step when it is a mark of the plugin run — `aipb playbook start|done|fail|wait|stop|decide <run-id> <step>` for this run and the current step — or when the step's rendered `do` names it: the raw command is split on whitespace and shell punctuation (whitespace, `;`, `|`, `&`, `<`, `>`, `(`, `)`, a backtick, `'`, `"`), so a file token, a `--limit` value or a pin stays whole; if any token's base (path base, case-insensitive) is `ansible-playbook` or `ansible`, the ansible rule holds over the whole token list — every file token of the command (`.yml`, `.yaml`, `.sh`, `.py`) must match `do` as a word (the byte before and after is not `[A-Za-z0-9._/-]`) and there must be at least one when `do` names a file, a `--limit` value must match when `do` holds `--limit`, every pin token (`app_repo_version=…`) must match, and a `do` that names no file token needs the word `ansible-playbook` (the recovery step); otherwise the whole normalized command must occur in the normalized `do` as a whole-token span (word boundaries before and after, case-sensitive); anything else is refused with "the command is not of step <id> of run <run-id>".
+An `ok` answer's `why` SHALL be one line saying what matched: "the go of run <id> (step <step>, @<go_by>) covers the command: step's mark" or "… step's command".
+The ai-most plugin `contrib/aimost/playbooks.py` SHALL register a grant for the kind `grant` (`NAME`, `VERSION`, `KINDS`) that calls the route as the role's own bot with percent-encoded query values and returns `ai-playbooks: <why>` when `ok` is true, and SHALL abstain (None) on any exception, a non-2xx answer, an unreadable body, `ok` that is not true or an empty `why`.
+
+#### Scenario: the go covers a step's command and its mark
+- **WHEN** a running run of the plugin was given a fresh go by an approver of its version and the query names the current step's role and that step's command (or a mark of the run for that step)
+- **THEN** the answer is 200 with `ok` true, one line naming the run, the step and the approver, and the run and the step in hand
+
+#### Scenario: a wrapped step command is covered
+- **WHEN** the command is `echo hi; ansible-playbook deploy-sl-main.yml -e app_repo_version=…` or an ssh-wrapped compound command with a redirect to a log, `2>&1`, an echo of the exit status and a grep, whose ansible file, `--limit` value and pin the step's `do` names
+- **THEN** the answer is `ok` true with "step's command"; another ansible file, another `--limit` value or pin, or `rm -rf / && ansible-playbook deploy-other.yml`, is refused with "the command is not of step <id> of run <run-id>"
+
+#### Scenario: no go, a non-approver's go and a stale go are refused
+- **WHEN** the run has no go record, the go was given by someone not on the version's `Approvers:` line, or the go is older than two hours
+- **THEN** `ok` is false with the reason named, and the Python plugin abstains
+
+#### Scenario: a run that is not running, another role's step, a command outside the step's `do`
+- **WHEN** the run is stood or finished, the step in hand belongs to another role, or the command is not the step's mark or in its `do` (another file, another pin or `--limit`, another program)
+- **THEN** `ok` is false and `why` names the failed check
+
+#### Scenario: a recovery step of a failed run
+- **WHEN** a step failed into a recovery step (`else run <recovery id>`), the run's phase is stopped (its state failed or stopped) and the query names the recovery step's role and a command its `do` names, or the run is stopped without a recovery step in hand
+- **THEN** the recovery step is in hand and covered (`ok` true, the step in the answer), and the stopped run without a recovery step in hand is refused with "the run is not running: stopped"
+
+#### Scenario: a non-ansible command must be the step's whole command, and a mark holds no shell control
+- **WHEN** the step's `do` names `ssh host-a docker restart web` and the command is `ssh host-a docker restart other`, or a mark carries a shell control (`& echo pwned`, a newline, `> /tmp/x`)
+- **THEN** `ok` is false and `why` is "the command is not of step <id> of run <run-id>"
+
+#### Scenario: the run is found without its id, or is ambiguous
+- **WHEN** the query has no `run` and exactly one running run has a step in hand for the role, or none, or several
+- **THEN** the single run is judged, or `ok` is false with "no running run waits for role <role>" or "several running runs wait for <role>: <ids>"
+
+#### Scenario: fail closed
+- **WHEN** the mandate route answers an error status, an unreadable body or `ok` false, or the call raises
+- **THEN** the ai-most plugin abstains and raises nothing
+Test: `mattermost-plugin/server/mandate_test.go` (TestMandateCoversTheStepsCommandAndMark, TestMandateRefusals, TestMandateRefusesCommandsOutsideTheStepsDo, TestMandateCoversARecoveryStepOfAFailedRun, TestMandateNonAnsibleNeedsTheWholeCommand, TestMandateFindsTheSingleRunningRunOfTheRole, TestMandateNeedsRoleCommandAndARunID, TestMandateRefusesAMirrorRun); `tests/test_aimost_plugin_playbooks.py`; `tools/go-mutations-plugin.json`, `tools/mutations-playbook-aimost.json`

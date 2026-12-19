@@ -71,7 +71,7 @@ class Selector(unittest.TestCase):
         for f in ("tools/mutate.py", "tools/mutation_select.py", "tools/mutation-tests.json",
                   "tests/helpers.py", ".github/workflows/test.yml"):
             got = sel([f, "src/aipb/plan_source.py"])
-            self.assertEqual(got, ["mutations-ci.json"], f)  # the fewest mutations — pinned by name on purpose
+            self.assertEqual(got, ["mutations-playbook-aimost.json"], f)  # the fewest mutations — pinned by name on purpose
 
     def test_an_unlisted_source_is_reported_not_failed(self):
         got, warns = ms.select(["src/aipb/brand_new.py"], lists(), patterns())
