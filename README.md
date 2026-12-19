@@ -23,6 +23,8 @@ Every run of a shared playbook is also mirrored to the plugin as it goes (the li
 In the plugin's web pages the Playbooks tab holds what waits for you and the catalog, the Runs tab is a flat table of runs like GitLab's list of pipelines (status, title, who started it, a strip of the steps, duration and age; tabs with counts, one filter bar, `?group=playbook` to group), and a run's page is a pipeline of its steps with the log of the chosen one, links its chat thread and cards and refreshes while the run goes on; every choice is in the address, and no page has a button that agrees, goes or stops.
 A run the plugin owns decides its marks there instead: `aipb playbook adopt <name>` (and the next write of a shared playbook, quietly) makes the plugin fold the lines it holds and compare them with the local fold; when they agree the run is the plugin's, `aipb` writes its marks through the plugin and the local journal is only a cache, a step does not start while the plugin does not answer, and a `done`, `fail` or `stop` written meanwhile waits in a local outbox and is sent late, once, as the account that wrote it (the timer delivers it too).
 The card that asks a person for an act of such a run names the run and the step, and the press record travels with the mark.
+The go of a run is a mandate for the commands of its steps: `GET /plugins/ai-playbooks/api/v1/mandate?role=<role>&command=<command>` (route `GET /api/v1/mandate`) answers whether the go of a running run covers a role and a shell command — the approver's press on the go card no more than two hours ago, the step in hand for that role, and a command of that step (a mark of the run for the step, or a command the step's `do` names) — and the read changes nothing.
+The ai-most plugin `contrib/aimost/playbooks.py` turns that answer into a grant for ai-most's confirm guard (`KINDS = ("grant",)`): link the file into `~/.config/aimost/plugins/playbooks.py` and list `playbooks` in `PLUGINS` of the role's connection; ai-most's plugin loader must accept the `grant` kind and ask the grants from the guard.
 For a run the plugin owns the clocks are the plugin's too ("The plugin's clocks" below) and the timer of `aipb` does nothing for it; for a run that is still the local journal's the timer of `aipb` stays the working path, and the fallback for a person without the plugin (`openspec/changes/playbook-mattermost`, Decision 13).
 
 ## Requires ai-most
@@ -45,7 +47,7 @@ What is asked of ai-most:
 | the caller's name | `aimost inbox name <session id>` |
 | does this actor exist, can it be woken when closed | `aimost inbox known <role>… --json` — one array, an object per role in argument order: `role`, `inbox`, `in_registry`, `relaunch`, `adapter`, `has_resume_session`, `wakes_closed` (parsing also accepts an object keyed by role or one object per line) |
 | is this login a bot of the chat (to show an actor as `@<login>`) | `aimost who <login>` — asked as the role the tool posts as; only an exact row `@<login> … [bot]` counts, and a chat that did not answer leaves the plain name |
-| the plugin's routes (share, runs, marks, health) | `aimost api <method> /plugins/ai-playbooks/…` |
+| the plugin's routes (share, runs, marks, mandate, health) | `aimost api <method> /plugins/ai-playbooks/…` |
 | a post with no mention of its own | `aimost post --plain` |
 | is a session alive (optional, not in ai-most yet) | `aimost inbox alive <name>` — exit 0 alive, 1 not |
 

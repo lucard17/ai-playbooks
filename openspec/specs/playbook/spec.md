@@ -1076,3 +1076,35 @@ Every page of the plugin (the front page, the Runs tab with its filters, a playb
 - **WHEN** the browser refuses the clipboard
 - **THEN** a read-only field with the address is shown, selected when focused
 Test: `mattermost-plugin/webapp-test/main.test.js` (copyAddress; the Share button says Copied in a live region; the frame puts the Share button once next to the tabs); `tools/js-mutations-plugin.json`
+
+### Requirement: The go of a run is a mandate for the commands of its steps
+The go of a running run of the plugin SHALL be a mandate for the commands of the run's steps: `GET /plugins/ai-playbooks/api/v1/mandate` (route `GET /api/v1/mandate`) answers whether the go of a run covers a role and a shell command, and the read SHALL write no event and change no store state.
+The query takes `role` (required, the role name the grant runs under), `command` (required, the shell command text) and `run` (optional, a run id); a missing `role` or `command` or a bad `run` id is refused with 400, and every other answer is 200 with `ok`, `why`, `run` and `step` (the run and the step in hand when one was found, else empty).
+With `run` the route judges that run; without it the route judges the single running run of the plugin whose step in hand lists `role` — none answers "no running run waits for role <role>", several answer "several running runs wait for <role>: <ids>" (sorted, at most five named).
+A run that is not the plugin's (a mirror) SHALL be refused with "the run is not the plugin's", and a run whose phase is not running or whose derived state is not running (requested, queued, lapsed, stood, cancelled, finished, stopped, failed, done) SHALL be refused with "the run is not running: <phase or state>".
+The go SHALL be the server's record of an approver's press (`GoBy` and `GoAt` are set only by the go card press after the edge's attestation, never from the request): a run without them is refused with "the run has no go", a `GoBy` not on the `Approvers:` line of the run's version (compared lowercased) with "the go was given by @<go_by>, not an approver of the playbook", and a go older than two hours with "the go of the run is older than 2 hours".
+The step in hand SHALL be derived from the run's rendered plan (its values substituted): with no step in hand the answer is "the run has no step in hand", and a step that does not list `role` is refused with "step <id> is <who>'s, not <role>'s".
+The command (whitespace runs collapsed to one space, trimmed, case kept) SHALL be of that step when it is a mark of the plugin run — `aipb playbook start|done|fail|wait|stop|decide <run-id> <step>` for this run and the current step whose trailing text holds no shell control (`;`, `&&`, `||`, `|`, backtick, `$(`) — or when the step's rendered `do` names it: a command holding a shell control is not matched, each token matches `do` as a word (the byte before and after it is not `[A-Za-z0-9._/-]`), for `ansible-playbook` and `ansible` when `do` holds a file token every file token of the command (`.yml`, `.yaml`, `.sh`, `.py`, surrounding quotes stripped) must match and the command must have one while a `do` with no file token needs the word `ansible-playbook`, a `--limit` value must match when `do` holds `--limit`, every pin token (`app_repo_version=…`) must match, and for any other program the program (lowercased path base) and every file token and `--limit` value of the command must match; anything else is refused with "the command is not of step <id> of run <run-id>".
+An `ok` answer's `why` SHALL be one line saying what matched: "the go of run <id> (step <step>, @<go_by>) covers the command: step's mark" or "… step's command".
+The ai-most plugin `contrib/aimost/playbooks.py` SHALL register a grant for the kind `grant` (`NAME`, `VERSION`, `KINDS`) that calls the route as the role's own bot with percent-encoded query values and returns `ai-playbooks: <why>` when `ok` is true, and SHALL abstain (None) on any exception, a non-2xx answer, an unreadable body, `ok` that is not true or an empty `why`.
+
+#### Scenario: the go covers a step's command and its mark
+- **WHEN** a running run of the plugin was given a fresh go by an approver of its version and the query names the current step's role and that step's command (or a mark of the run for that step)
+- **THEN** the answer is 200 with `ok` true, one line naming the run, the step and the approver, and the run and the step in hand
+
+#### Scenario: no go, a non-approver's go and a stale go are refused
+- **WHEN** the run has no go record, the go was given by someone not on the version's `Approvers:` line, or the go is older than two hours
+- **THEN** `ok` is false with the reason named, and the Python plugin abstains
+
+#### Scenario: a run that is not running, another role's step, a command outside the step's `do`
+- **WHEN** the run is stood or finished, the step in hand belongs to another role, or the command is not the step's mark or in its `do` (another file, another pin or `--limit`, a shell separator, another program)
+- **THEN** `ok` is false and `why` names the failed check
+
+#### Scenario: the run is found without its id, or is ambiguous
+- **WHEN** the query has no `run` and exactly one running run has a step in hand for the role, or none, or several
+- **THEN** the single run is judged, or `ok` is false with "no running run waits for role <role>" or "several running runs wait for <role>: <ids>"
+
+#### Scenario: fail closed
+- **WHEN** the mandate route answers an error status, an unreadable body or `ok` false, or the call raises
+- **THEN** the ai-most plugin abstains and raises nothing
+Test: `mattermost-plugin/server/mandate_test.go` (TestMandateCoversTheStepsCommandAndMark, TestMandateRefusals, TestMandateRefusesCommandsOutsideTheStepsDo, TestMandateFindsTheSingleRunningRunOfTheRole, TestMandateNeedsRoleCommandAndARunID, TestMandateRefusesAMirrorRun); `tests/test_aimost_plugin_playbooks.py`; `tools/go-mutations-plugin.json`, `tools/mutations-playbook-aimost.json`

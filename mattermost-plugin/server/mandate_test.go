@@ -1,0 +1,360 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+// D50: the go of a run is a mandate for the commands of its steps. `GET /api/v1/mandate` says whether the go of a running
+// plugin run covers a role and a command; the read changes nothing.
+
+const mandatePlan = `# Playbook: roll a release
+Goal: the release runs on the host
+Approvers: alice
+
+## Proposal
+**Why.** The release runs in the agreed window.
+**What changes.** The release is deployed and checked.
+**What does not change.** Nothing else.
+**Risks.** A failed deploy is rolled back.
+**Rollback.** The recovery step rolls back.
+
+` + "```playbook" + `
+step 0100-deploy
+  who:     deployer
+  say:     Deploy the release
+  do       ansible-playbook deploy-sl-main.yml -e app_repo_version=${PIN}
+  ensure   the deploy exits 0
+  else     stop
+
+step 0200-roll
+  who:     deployer
+  after:   0100-deploy
+  say:     Roll the instances
+  do       one run of ` + "`deploy-sl-instances-v2.yml -i inventories/sl-n.ini --limit predprod`" + ` and the pin ` + "`-e app_repo_version=${PIN}`" + `
+  ensure   the roll exits 0
+  else     run 0900-rollback
+
+step 0300-web
+  who:     deployer
+  after:   0200-roll
+  say:     Restart the web service
+  do       ssh host-a docker restart web
+  ensure   the service answers
+  else     stop
+
+step 0400-mark
+  who:     deployer
+  after:   0300-web
+  say:     Record the release
+  do       report the release
+  ensure   the report lands
+  else     stop
+
+step 0500-check
+  who:     builder
+  after:   0400-mark
+  say:     Check the release
+  do       ssh host-b check
+  ensure   the check exits 0
+  else     stop
+
+recovery 0900-rollback
+  who:     deployer
+  say:     Roll the release back
+  do       roll back with the same ansible-playbook and the same tags
+  ensure   the rollback exits 0
+  else     stop
+` + "```" + `
+`
+
+const mandateNow = 1700000000
+
+type mandateEnv struct {
+	*agreeEnv
+	now time.Time
+}
+
+func newMandateEnv(t *testing.T) *mandateEnv {
+	a := newAgreeEnv(t)
+	values := map[string]string{"PIN": "3ec003bbc"}
+	text, ok := Assemble(mandatePlan, valuesEnv(values), nil, a.name)
+	if !ok {
+		t.Fatal("the concept does not assemble")
+	}
+	w := a.do("POST", "/api/v1/playbooks/"+a.name+"/versions", "bot-alice", map[string]any{
+		"text": text, "structure": "{}",
+		"files": []map[string]any{file("concept", "plans/roll/plan.md", mandatePlan), file("values", "runs/v.env", valuesEnv(values))},
+	})
+	if w.Code != http.StatusCreated && w.Code != http.StatusOK {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	vs, _ := a.p.store.Versions(a.name)
+	v := vs[len(vs)-1]
+	a.n = v.N
+	a.digest, _ = a.p.VersionDigest(v)
+	a.line = agreementLine(a.name, v.N, a.digest)
+	rec := a.press(a.card(cardOpts{}), pressOpts{})
+	if w := a.agree("bot-alice", rec.Id, a.n); w.Code != http.StatusCreated {
+		t.Fatalf("agree: %d %s", w.Code, w.Body.String())
+	}
+	m := &mandateEnv{agreeEnv: a, now: time.Unix(mandateNow, 0)}
+	a.p.clock = func() time.Time { return m.now }
+	return m
+}
+
+func doneEv(step string) RunEvent {
+	return RunEvent{Ev: "done", Step: step, By: "deployer", Proof: "ok"}
+}
+
+// newRun makes a run of the mandate playbook with the values of the concept and the events given (after the request line).
+func (m *mandateEnv) newRun(id, phase, goBy string, goAt int64, evs ...RunEvent) {
+	m.t.Helper()
+	r := Run{ID: id, Playbook: m.name, Version: m.n, StartedAt: m.now.Unix(), StartedBy: "bot-alice",
+		Phase: phase, GoBy: goBy, GoAt: goAt, Values: map[string]string{"PIN": "3ec003bbc"},
+		Digest: m.digest, Trigger: "button", RequestedBy: "alice", Thread: "thread1", Channel: "chan1"}
+	first := RunEvent{T: "t", TS: float64(m.now.Unix()), Ev: "run-requested", By: "bot-alice", Origin: OriginPlugin}
+	if err := m.p.store.CreateRequest(r, first, RequestLimit{}); err != nil {
+		m.t.Fatal(err)
+	}
+	for i := range evs {
+		e := evs[i]
+		if e.SHA == "" {
+			e.SHA = m.digest
+		}
+		if e.TS == 0 {
+			e.TS = float64(m.now.Unix())
+		}
+		if e.T == "" {
+			e.T = "t"
+		}
+		if e.Origin == "" {
+			e.Origin = OriginPlugin
+		}
+		if e.SID == "" {
+			e.SID = fmt.Sprintf("sid-%d", i)
+		}
+		if e.By == "" {
+			e.By = "deployer"
+		}
+		if _, err := m.p.store.AppendMark(id, m.now.Unix(), func(run Run, list []RunEvent, ags []Agreement) (MarkDecision, error) {
+			return MarkDecision{Event: e}, nil
+		}); err != nil {
+			m.t.Fatal(err)
+		}
+	}
+}
+
+func (m *mandateEnv) get(role, command, run string) (*httptest.ResponseRecorder, map[string]any) {
+	q := url.Values{}
+	q.Set("role", role)
+	q.Set("command", command)
+	if run != "" {
+		q.Set("run", run)
+	}
+	w := m.do("GET", "/api/v1/mandate?"+q.Encode(), "bot-alice", nil)
+	return w, decode(m.t, w)
+}
+
+const mandateDeployCmd = "ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"
+
+func TestMandateRefusals(t *testing.T) {
+	m := newMandateEnv(t)
+	cases := []struct {
+		name   string
+		phase  string
+		goBy   string
+		goAt   int64
+		events []RunEvent
+		role   string
+		cmd    string
+		why    string
+		step   string
+	}{
+		{name: "no go by", phase: PhaseRunning, goBy: "", goAt: mandateNow, role: "deployer", cmd: mandateDeployCmd,
+			why: "the run has no go", step: "0100-deploy"},
+		{name: "no go time", phase: PhaseRunning, goBy: "alice", goAt: 0, role: "deployer", cmd: mandateDeployCmd,
+			why: "the run has no go", step: "0100-deploy"},
+		{name: "go by a non-approver", phase: PhaseRunning, goBy: "carol", goAt: mandateNow, role: "deployer", cmd: mandateDeployCmd,
+			why: "the go was given by @carol, not an approver of the playbook", step: "0100-deploy"},
+		{name: "stale go", phase: PhaseRunning, goBy: "alice", goAt: mandateNow - mandateGoFresh - 1, role: "deployer", cmd: mandateDeployCmd,
+			why: "the go of the run is older than 2 hours", step: "0100-deploy"},
+		{name: "wrong phase: requested", phase: PhaseRequested, goBy: "alice", goAt: mandateNow, role: "deployer", cmd: mandateDeployCmd,
+			why: "the run is not running: requested", step: ""},
+		{name: "wrong phase: stood", phase: PhaseStood, goBy: "alice", goAt: mandateNow, role: "deployer", cmd: mandateDeployCmd,
+			why: "the run is not running: stood", step: "0100-deploy"},
+		{name: "wrong phase: finished", phase: "finished", goBy: "alice", goAt: mandateNow, role: "deployer", cmd: mandateDeployCmd,
+			why: "the run is not running: finished", step: "0100-deploy"},
+		{name: "finished state", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer", cmd: mandateDeployCmd,
+			events: []RunEvent{doneEv("0100-deploy"), doneEv("0200-roll"), doneEv("0300-web"), doneEv("0400-mark"), doneEv("0500-check")},
+			why:    "the run is not running: done", step: ""},
+		{name: "wrong role", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "builder", cmd: mandateDeployCmd,
+			why: "step 0100-deploy is deployer's, not builder's", step: "0100-deploy"},
+		{name: "another step's mark", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: "aipb playbook start {RUN} 0200-roll", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "a mark of another run", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: "aipb playbook start run-999999999999 0100-deploy", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "a command with a shell separator", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: mandateDeployCmd + " ; echo hi", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "a mark with a shell separator in its proof", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: `aipb playbook done {RUN} 0100-deploy --proof "a; b"`, why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "another file", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: "ansible-playbook deploy-other.yml", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "another program", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: "ssh host-a docker restart web", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "another pin", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: "ansible-playbook deploy-sl-main.yml -e app_repo_version=deadbeef", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+	}
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			id := fmt.Sprintf("run-%012x", i+1)
+			m.newRun(id, c.phase, c.goBy, c.goAt, c.events...)
+			cmd := strings.ReplaceAll(c.cmd, "{RUN}", id)
+			w, got := m.get(c.role, cmd, id)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", w.Code, w.Body.String())
+			}
+			why := strings.ReplaceAll(c.why, "{RUN}", id)
+			if got["ok"] != false || got["why"] != why || got["run"] != id || got["step"] != c.step {
+				t.Fatalf("got %v, want ok=false why=%q run=%q step=%q", got, why, id, c.step)
+			}
+		})
+	}
+}
+
+func TestMandateRefusesCommandsOutsideTheStepsDo(t *testing.T) {
+	m := newMandateEnv(t)
+	id := "run-0000000000b1"
+	m.newRun(id, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"))
+	want := "the command is not of step 0200-roll of run " + id
+	cases := []struct {
+		name, cmd string
+	}{
+		{"another file", "ansible-playbook deploy-other.yml"},
+		{"no file token", "ansible-playbook --limit predprod -e app_repo_version=3ec003bbc"},
+		{"another limit", "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini --limit prod -e app_repo_version=3ec003bbc"},
+		{"another pin", "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini --limit predprod -e app_repo_version=deadbeef"},
+		{"another program", "ssh host-a docker restart web"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w, got := m.get("deployer", c.cmd, id)
+			if w.Code != http.StatusOK || got["ok"] != false || got["why"] != want || got["run"] != id || got["step"] != "0200-roll" {
+				t.Fatalf("got %d %v, want ok=false why=%q", w.Code, got, want)
+			}
+		})
+	}
+}
+
+func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
+	m := newMandateEnv(t)
+	dep := "run-0000000000a1"
+	m.newRun(dep, PhaseRunning, "alice", mandateNow)
+	roll := "run-0000000000a2"
+	m.newRun(roll, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"))
+	web := "run-0000000000a3"
+	m.newRun(web, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"), doneEv("0200-roll"))
+	back := "run-0000000000a4"
+	m.newRun(back, PhaseRunning, "alice", mandateNow, RunEvent{Ev: "start", Step: "0900-rollback", By: "deployer"})
+	edge := "run-0000000000a5"
+	m.newRun(edge, PhaseRunning, "alice", mandateNow-mandateGoFresh)
+
+	allow := []struct {
+		name, run, cmd, step, what string
+	}{
+		{"the step's command", dep, mandateDeployCmd, "0100-deploy", "step's command"},
+		{"the path base of the program", dep, "/usr/bin/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
+		{"whitespace is collapsed", dep, "  ansible-playbook\t deploy-sl-main.yml\n-e  app_repo_version=3ec003bbc ", "0100-deploy", "step's command"},
+		{"a mark start", dep, "aipb playbook start {RUN} 0100-deploy", "0100-deploy", "step's mark"},
+		{"a mark done", dep, `aipb playbook done {RUN} 0100-deploy --proof "rolled"`, "0100-deploy", "step's mark"},
+		{"a mark wait", dep, `aipb playbook wait {RUN} 0100-deploy --why "require: host-b is not up"`, "0100-deploy", "step's mark"},
+		{"a go exactly two hours old", edge, mandateDeployCmd, "0100-deploy", "step's command"},
+		{"the roll step with a limit and a pin", roll, "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini --limit predprod -e app_repo_version=3ec003bbc", "0200-roll", "step's command"},
+		{"another program the do names", web, "ssh host-a docker restart web", "0300-web", "step's command"},
+		{"the recovery step", back, "ansible-playbook deploy-sl-main.yml --tags rollback", "0900-rollback", "step's command"},
+	}
+	for _, c := range allow {
+		t.Run(c.name, func(t *testing.T) {
+			cmd := strings.ReplaceAll(c.cmd, "{RUN}", c.run)
+			w, got := m.get("deployer", cmd, c.run)
+			want := fmt.Sprintf("the go of run %s (step %s, @alice) covers the command: %s", c.run, c.step, c.what)
+			if w.Code != http.StatusOK || got["ok"] != true || got["why"] != want || got["run"] != c.run || got["step"] != c.step {
+				t.Fatalf("got %d %v, want ok=true why=%q", w.Code, got, want)
+			}
+		})
+	}
+	// the read changes nothing: the events of the run are the same after the queries
+	if evs, err := m.p.store.RunEvents(dep); err != nil || len(evs) != 1 {
+		t.Fatalf("the mandate wrote to the run: %d %v", len(evs), err)
+	}
+}
+
+func TestMandateFindsTheSingleRunningRunOfTheRole(t *testing.T) {
+	m := newMandateEnv(t)
+	dep := "run-0000000000c1"
+	m.newRun(dep, PhaseRunning, "alice", mandateNow)
+	check := "run-0000000000c2"
+	m.newRun(check, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"), doneEv("0200-roll"), doneEv("0300-web"), doneEv("0400-mark"))
+
+	w, got := m.get("deployer", mandateDeployCmd, "")
+	if w.Code != http.StatusOK || got["ok"] != true || got["run"] != dep || got["step"] != "0100-deploy" {
+		t.Fatalf("the single run of deployer: %d %v", w.Code, got)
+	}
+	w, got = m.get("builder", "ssh host-b check", "")
+	if w.Code != http.StatusOK || got["ok"] != true || got["run"] != check || got["step"] != "0500-check" {
+		t.Fatalf("the single run of builder: %d %v", w.Code, got)
+	}
+	w, got = m.get("ops", "ssh host-b check", "")
+	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != "no running run waits for role ops" || got["run"] != "" || got["step"] != "" {
+		t.Fatalf("no run of ops: %d %v", w.Code, got)
+	}
+	// a second running run that waits for deployer: both are named, sorted by id
+	dep2 := "run-0000000000c3"
+	m.newRun(dep2, PhaseRunning, "alice", mandateNow)
+	ids := []string{dep, dep2}
+	sort.Strings(ids)
+	want := "several running runs wait for deployer: " + strings.Join(ids, ", ")
+	w, got = m.get("deployer", mandateDeployCmd, "")
+	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != want || got["run"] != "" || got["step"] != "" {
+		t.Fatalf("two runs of deployer: %d %v, want why=%q", w.Code, got, want)
+	}
+}
+
+func TestMandateNeedsRoleCommandAndARunID(t *testing.T) {
+	m := newMandateEnv(t)
+	for _, c := range []struct{ query, want string }{
+		{"command=x", "role is required"},
+		{"role=deployer", "command is required"},
+		{"role=deployer&command=x&run=bad", "bad run id"},
+	} {
+		w := m.do("GET", "/api/v1/mandate?"+c.query, "bot-alice", nil)
+		got := decode(t, w)
+		if w.Code != http.StatusBadRequest || got["error"] != c.want {
+			t.Fatalf("%s: got %d %v, want 400 %q", c.query, w.Code, got, c.want)
+		}
+	}
+	w, got := m.get("deployer", "x", "run-ffffffffffff")
+	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != "run run-ffffffffffff not found" || got["run"] != "" || got["step"] != "" {
+		t.Fatalf("an unknown run: %d %v", w.Code, got)
+	}
+}
+
+func TestMandateRefusesAMirrorRun(t *testing.T) {
+	m := newMandateEnv(t)
+	id := "run-0000000000d1"
+	if _, err := m.p.store.AddRunEvents(m.name, id, m.n, "bot-alice", mandateNow, []RunEvent{
+		{T: "t", TS: mandateNow, Ev: "notified", Origin: OriginMirror},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w, got := m.get("deployer", mandateDeployCmd, id)
+	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != "the run is not the plugin's" || got["run"] != id || got["step"] != "" {
+		t.Fatalf("a mirror run: %d %v", w.Code, got)
+	}
+}

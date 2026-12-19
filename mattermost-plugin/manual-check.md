@@ -174,3 +174,9 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 2. Run `aipb playbook wait <run-id> <step> --why "require: not yet"`: expect the step in the run page and in `aipb playbook show <run-id>` in mark wait with that reason, the timeline line "waiting for its condition", the run still running, and no new go card.
    Start it again with `aipb playbook start <run-id> <step>`: expect the step running and the old reason gone.
 3. Take a started step back to wait while its window is open, then let the window close: expect the within clock gone and the run stood on the card when the window closes; while the run waits, another run on the same lock stays queued until it ends.
+
+## A run's go is a mandate for its steps (D50)
+
+1. With a plugin run of a playbook whose `Approvers:` names you, press the go card, then call `GET /plugins/ai-playbooks/api/v1/mandate?role=<the step's actor>&command=<the step's command>`: expect 200 with `ok` true, the run and the step in hand, and a one-line `why` naming the run, the step and the approver.
+   Call it again with a command outside the step's `do`, or after two hours, and the answer is `ok` false with the reason; the run's page and timeline do not change.
+2. With ai-most's `grant` kind in place and `playbooks` enabled on the connection, run a command of the current step as the role's session: expect ai-most's confirm guard to take the mandate instead of asking for a second card, and expect a command of a step of another role to ask for a card as before.

@@ -5396,5 +5396,41 @@
   "old": "\t\"wait\": \"waiting for its condition\"}",
   "new": "\t\"wait\": \"waited\"}",
   "why": "the timeline names a wait by a word that does not say what it is"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if !approver {",
+  "new": "if false {",
+  "why": "a go given by someone who is not an approver of the playbook covers the command"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if p.now().Unix()-run.GoAt > mandateGoFresh {",
+  "new": "if false {",
+  "why": "a go older than two hours still covers the command"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if !named(d.CurrentWho, role) {",
+  "new": "if false {",
+  "why": "a step of another role is covered by the mandate"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if hasShellControl(cmd) {",
+  "new": "if false {",
+  "why": "a command with a shell separator is matched against the step's do"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if !wordIn(do, t) {",
+  "new": "if false {",
+  "why": "a token the step's do does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if run.Authority != AuthorityPlugin {",
+  "new": "if false {",
+  "why": "a mirror run is covered by the mandate"
  }
 ]

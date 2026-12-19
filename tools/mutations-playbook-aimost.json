@@ -1,0 +1,38 @@
+[
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "if not isinstance(data, dict) or data.get(\"ok\") is not True:\n            return None",
+  "new": "if False:\n            return None",
+  "why": "an answer that is not ok covers the command"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "except Exception:\n        return None",
+  "new": "except ZeroDivisionError:\n        return None",
+  "why": "an exception of the call escapes the grant"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "urllib.parse.quote(command or \"\", safe=\"\")",
+  "new": "(command or \"\")",
+  "why": "the command is not encoded in the query"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "if not 200 <= status < 300:\n            return None",
+  "new": "if False:\n            return None",
+  "why": "an error status of the route is read as an answer"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "if not isinstance(why, str) or not why.strip():\n            return None",
+  "new": "if False:\n            return None",
+  "why": "an ok answer without a why gives a grant"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "return \"ai-playbooks: \" + why",
+  "new": "return \"ai-playbooks: \"",
+  "why": "the reason of the plugin is left out of the grant's line"
+ }
+]
