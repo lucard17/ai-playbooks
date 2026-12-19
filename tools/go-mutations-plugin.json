@@ -5417,9 +5417,15 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if hasShellControl(raw) {",
-  "new": "if false {",
-  "why": "a raw command with a shell control is matched against the step's do"
+  "old": "if m[2] == runID && m[3] == step && !hasShellControl(raw) {",
+  "new": "if m[2] == runID && m[3] == step {",
+  "why": "a mark with a shell control is covered"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "ansible = true",
+  "new": "ansible = false",
+  "why": "an ansible command is read as any other program"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",

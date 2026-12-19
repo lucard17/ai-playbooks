@@ -65,6 +65,14 @@ step 0500-check
   ensure   the check exits 0
   else     stop
 
+step 0600-backups
+  who:     deployer
+  after:   0500-check
+  say:     Check the backups
+  do       ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752
+  ensure   the backup check exits 0
+  else     stop
+
 recovery 0900-rollback
   who:     deployer
   say:     Roll the release back
@@ -192,7 +200,7 @@ func TestMandateRefusals(t *testing.T) {
 		{name: "wrong phase: finished", phase: "finished", goBy: "alice", goAt: mandateNow, role: "deployer", cmd: mandateDeployCmd,
 			why: "the run is not running: finished", step: "0100-deploy"},
 		{name: "finished state", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer", cmd: mandateDeployCmd,
-			events: []RunEvent{doneEv("0100-deploy"), doneEv("0200-roll"), doneEv("0300-web"), doneEv("0400-mark"), doneEv("0500-check")},
+			events: []RunEvent{doneEv("0100-deploy"), doneEv("0200-roll"), doneEv("0300-web"), doneEv("0400-mark"), doneEv("0500-check"), doneEv("0600-backups")},
 			why:    "the run is not running: done", step: ""},
 		{name: "wrong role", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "builder", cmd: mandateDeployCmd,
 			why: "step 0100-deploy is deployer's, not builder's", step: "0100-deploy"},
@@ -200,8 +208,8 @@ func TestMandateRefusals(t *testing.T) {
 			cmd: "aipb playbook start {RUN} 0200-roll", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 		{name: "a mark of another run", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
 			cmd: "aipb playbook start run-999999999999 0100-deploy", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
-		{name: "a command with a shell separator", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
-			cmd: mandateDeployCmd + " ; echo hi", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+		{name: "a compound command with another file", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
+			cmd: "rm -rf / && ansible-playbook deploy-other.yml", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 		{name: "a mark with a shell separator in its proof", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
 			cmd: `aipb playbook done {RUN} 0100-deploy --proof "a; b"`, why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 		{name: "a mark with a background ampersand", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
@@ -270,6 +278,11 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 	m.newRun(back, PhaseRunning, "alice", mandateNow, RunEvent{Ev: "start", Step: "0900-rollback", By: "deployer"})
 	edge := "run-0000000000a5"
 	m.newRun(edge, PhaseRunning, "alice", mandateNow-mandateGoFresh)
+	bk := "run-0000000000a6"
+	m.newRun(bk, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"), doneEv("0200-roll"), doneEv("0300-web"), doneEv("0400-mark"), doneEv("0500-check"))
+	wrappedBackups := `ssh host-a 'cd /srv/ansible/src && ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752 > /var/log/d-1219-1156-backups.log 2>&1; echo rc=$?; grep -A6 backups'`
+	wrappedMain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -t app-repo -t cli -e app_repo_version=3ec003bbc > /var/log/d-1219-1345-main.log 2>&1; echo rc=$?; grep -A6 main'`
+	compound := "echo hi; ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"
 
 	allow := []struct {
 		name, run, cmd, step, what string
@@ -277,11 +290,14 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 		{"the step's command", dep, mandateDeployCmd, "0100-deploy", "step's command"},
 		{"the path base of the program", dep, "/usr/bin/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
 		{"whitespace is collapsed", dep, "  ansible-playbook\t\t deploy-sl-main.yml   -e  app_repo_version=3ec003bbc ", "0100-deploy", "step's command"},
+		{"a wrapped command with a log and rc", dep, wrappedMain, "0100-deploy", "step's command"},
+		{"a compound command", dep, compound, "0100-deploy", "step's command"},
 		{"a mark start", dep, "aipb playbook start {RUN} 0100-deploy", "0100-deploy", "step's mark"},
 		{"a mark done", dep, `aipb playbook done {RUN} 0100-deploy --proof "rolled"`, "0100-deploy", "step's mark"},
 		{"a mark wait", dep, `aipb playbook wait {RUN} 0100-deploy --why "require: host-b is not up"`, "0100-deploy", "step's mark"},
 		{"a go exactly two hours old", edge, mandateDeployCmd, "0100-deploy", "step's command"},
 		{"the roll step with a limit and a pin", roll, "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini --limit predprod -e app_repo_version=3ec003bbc", "0200-roll", "step's command"},
+		{"a wrapped backups command", bk, wrappedBackups, "0600-backups", "step's command"},
 		{"another program the do names", web, "ssh host-a docker restart web", "0300-web", "step's command"},
 		{"the recovery step", back, "ansible-playbook deploy-sl-main.yml --tags rollback", "0900-rollback", "step's command"},
 	}

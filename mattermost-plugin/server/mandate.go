@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // D50: the go of a run is a mandate for the commands of its steps. `GET /api/v1/mandate` answers whether the go of a run
@@ -212,11 +213,8 @@ func stepByNum(steps []Step, num string) Step {
 
 // mandateCovers says whether the command is of the step: a mark of the run for the step, or a command the step's `do` names.
 func mandateCovers(raw, cmd, runID, step, do string) (bool, string) {
-	if hasShellControl(raw) {
-		return false, ""
-	}
 	if m := mandateMarkRe.FindStringSubmatch(cmd); m != nil {
-		if m[2] == runID && m[3] == step {
+		if m[2] == runID && m[3] == step && !hasShellControl(raw) {
 			return true, "step's mark"
 		}
 		return false, ""
@@ -232,16 +230,22 @@ func normalizeCommand(s string) string {
 	return strings.TrimSpace(mandateWhitespace.ReplaceAllString(s, " "))
 }
 
-// hasShellControl refuses a raw command that holds a shell control before any whitespace is collapsed.
+// hasShellControl refuses a mark whose raw text holds a shell control before any whitespace is collapsed; a step's own
+// command may be wrapped in ssh with shell controls (a redirect to a log, `echo rc=$?`), and only its tokens are compared.
 func hasShellControl(raw string) bool {
 	return strings.ContainsAny(raw, ";|&`><\n\r") || strings.Contains(raw, "$(")
 }
 
-func unquoteToken(s string) string {
-	if len(s) >= 2 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {
-		return s[1 : len(s)-1]
-	}
-	return s
+// mandateTokens splits the raw command on whitespace and shell punctuation: a quoted `do` of a step is one command, and
+// its tokens (a file, a `--limit` value, a pin) are read whole.
+func mandateTokens(raw string) []string {
+	return strings.FieldsFunc(raw, func(r rune) bool {
+		switch r {
+		case ';', '|', '&', '<', '>', '(', ')', '`', '\'', '"':
+			return true
+		}
+		return unicode.IsSpace(r)
+	})
 }
 
 func isWordByte(b byte) bool {
@@ -281,46 +285,48 @@ func mandateTokensIn(do string, list []string) bool {
 
 // mandateDoCovers says whether the command is the command of the step as its rendered `do` names it.
 func mandateDoCovers(raw, cmd, do string) bool {
-	if do == "" || hasShellControl(raw) {
+	if do == "" {
 		return false
 	}
-	tokens := strings.Fields(cmd)
+	tokens := mandateTokens(raw)
 	if len(tokens) == 0 {
 		return false
 	}
-	prog := strings.ToLower(path.Base(unquoteToken(tokens[0])))
+	ansible := false
+	for _, tok := range tokens {
+		if p := strings.ToLower(path.Base(tok)); p == "ansible-playbook" || p == "ansible" {
+			ansible = true
+			break
+		}
+	}
+	if !ansible {
+		return wordIn(do, cmd)
+	}
 	var files, pins []string
 	limit := ""
 	for i, tok := range tokens {
-		t := unquoteToken(tok)
-		if t == "--limit" && i+1 < len(tokens) {
-			limit = unquoteToken(tokens[i+1])
+		if tok == "--limit" && i+1 < len(tokens) {
+			limit = tokens[i+1]
 		}
-		if mandateFileToken.MatchString(t) {
-			files = append(files, t)
+		if mandateFileToken.MatchString(tok) {
+			files = append(files, tok)
 		}
-		if mandatePinToken.MatchString(t) {
-			pins = append(pins, t)
+		if mandatePinToken.MatchString(tok) {
+			pins = append(pins, tok)
 		}
 	}
-	if prog == "ansible-playbook" || prog == "ansible" {
-		if mandateFileInDo.MatchString(do) {
-			if len(files) == 0 {
-				return false
-			}
-			if !mandateTokensIn(do, files) {
-				return false
-			}
-		} else if !wordIn(do, "ansible-playbook") {
+	if mandateFileInDo.MatchString(do) {
+		if len(files) == 0 {
 			return false
 		}
-		if limit != "" && wordIn(do, "--limit") && !wordIn(do, limit) {
+		if !mandateTokensIn(do, files) {
 			return false
 		}
-		if !mandateTokensIn(do, pins) {
-			return false
-		}
-		return true
+	} else if !wordIn(do, "ansible-playbook") {
+		return false
 	}
-	return wordIn(do, cmd)
+	if limit != "" && wordIn(do, "--limit") && !wordIn(do, limit) {
+		return false
+	}
+	return mandateTokensIn(do, pins)
 }
