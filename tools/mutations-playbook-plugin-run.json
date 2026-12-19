@@ -640,5 +640,35 @@
   "old": "        thread, rest = _opt(rest, \"--thread\")\n        case, rest = _opt_run(rest)",
   "new": "        thread = \"\"\n        case, rest = _opt_run(rest)",
   "why": "the --thread option of new is not read"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "    if ev == \"wait\":\n        if s.get(\"kind\") == \"if\" or not (s.get(\"require\") or \"\").strip():\n            return \"state\"\n        return allowed(\"wait\", \"run\") or holder()",
+  "new": "    if ev == \"wait\":\n        if False:\n            return \"state\"\n        return allowed(\"wait\", \"run\") or holder()",
+  "why": "a condition or a step without require text takes a wait"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "        return allowed(\"wait\", \"run\") or holder()",
+  "new": "        return allowed(\"wait\", \"run\")",
+  "why": "another performer of a started listed step may mark it wait"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "    if ev == \"wait\":\n        return reason(why) or state_refusal(st, s, ev, as_, person) or waits()",
+  "new": "    if ev == \"wait\":\n        return reason(why) or state_refusal(st, s, ev, as_, person)",
+  "why": "a wait starts before its after predecessors are done"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "    if ev == \"wait\":\n        return reason(why) or state_refusal(st, s, ev, as_, person) or waits()",
+  "new": "    if ev == \"wait\":\n        return state_refusal(st, s, ev, as_, person) or waits()",
+  "why": "a wait needs no reason"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"wait\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
+  "new": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
+  "why": "a wait mark is not a mark of a step"
  }
 ]

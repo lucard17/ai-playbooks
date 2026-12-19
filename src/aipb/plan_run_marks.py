@@ -1,4 +1,4 @@
-"""Marks of a run the plugin made and this machine has no playbook of (`aipb playbook start|done|fail|decide|take|stop <run-id> <step>`,
+"""Marks of a run the plugin made and this machine has no playbook of (`aipb playbook start|done|fail|decide|take|stop|wait <run-id> <step>`,
 `show <run-id>`): a request of `new --run` makes the run on the plugin (plan_request), so there is no local journal to mark.
 
 The plugin is the only authority. Here the run is read (GET /api/v1/runs/<id>), what a local command checks is checked on that
@@ -80,12 +80,24 @@ def _check(cfg: dict, d: dict, step: str, ev: str) -> Tuple[Optional[dict], str,
     if ev != "decide":
         mark = s.get("mark") or "wait"
         st = {"marks": {s["num"]: mark}, "holder": {s["num"]: {"as": s.get("by")}} if s.get("by") and mark in READY else {}}
-        why = plan_guard.state_refusal(st, {"num": s["num"], "who": s.get("who") or "", "kind": "step"}, ev, me)
+        why = plan_guard.state_refusal(st, {"num": s["num"], "who": s.get("who") or "", "kind": "step",
+                                            "require": s.get("require") or ""}, ev, me)
         if why == "taken":
+            if ev == "wait":
+                return None, "", "step %s is held by %s: only its holder may mark it wait" % (s["num"], s.get("by"))
             return None, "", "step %s is held by %s: take it first" % (s["num"], s.get("by"))
         if why:
+            if ev == "wait" and not (s.get("require") or "").strip():
+                return None, "", "step %s has no require: nothing to wait for" % s["num"]
             return None, "", "step %s is %s: it takes no %s now" % (s["num"], mark, ev)
     return s, me, ""
+
+
+def require_hint(target: str, step: str, require: str) -> str:
+    """The line a start prints for its first check: the condition, and the wait an actor marks while it does not hold."""
+    return ("aipb playbook: first check (require): %s \u2014 not met: aipb playbook wait %s %s --why \"require: \u2026\" "
+            "(the step stays waiting; repeat aipb playbook start %s %s when the condition holds)." %
+            (require.replace("\n", "; "), target, step, target, step))
 
 
 def _next(d: dict, fold: dict) -> str:
@@ -115,10 +127,15 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
     if not isinstance(answer, dict) or not isinstance(answer.get("fold"), dict):
         return _fail("the plugin's answer is not understood: %.200s" % res.out.strip())
     say = {"start": "started", "done": "done", "fail": "failed", "rolled-back": "rolled back", "stop": "stopped the run at", "take": "taken over",
-           "decide": "answered %s" % value}.get(ev, ev)
+           "decide": "answered %s" % value, "wait": "waits for its condition"}.get(ev, ev)
     print("aipb playbook: step %s %s%s. %s" % (s["num"], say, " (already marked)" if answer.get("dup") else "", _next(d, answer["fold"])))
     if ev == "start":
+        if s.get("require"):
+            print(require_hint(run, s["num"], s["require"]))
         print("done when it is done: aipb playbook done %s %s --proof \"…\"" % (run, s["num"]))
+    elif ev == "wait":
+        print("waits for: %s — repeat aipb playbook start %s %s when it holds." % (
+            (s.get("require") or "").replace("\n", "; "), run, s["num"]))
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:
         print("link: " + link)

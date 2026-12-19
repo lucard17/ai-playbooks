@@ -844,7 +844,7 @@ func TestAuthorityAPersonsAnswerToAConditionIsThePressItself(t *testing.T) {
 
 func TestLateOnlyAReportCanBeLate(t *testing.T) {
 	a := newAuthEnv(t)
-	for _, ev := range []string{"start", "take", "go", "decide"} {
+	for _, ev := range []string{"start", "take", "go", "decide", "wait"} {
 		w := a.mark("bot-alice", map[string]any{"ev": ev, "step": "1", "sid": "s1", "why": "x", "late": true})
 		if w.Code != 400 || !strings.Contains(w.Body.String(), "needs the plugin now") {
 			t.Fatalf("%s: %d %s", ev, w.Code, w.Body.String())

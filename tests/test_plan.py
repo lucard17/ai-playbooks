@@ -190,6 +190,26 @@ class Store(Isolated):
         self.ev("done", 1, sha="0" * 64, proof="x")
         self.assertEqual(self.state()["marks"][1], "wait")
 
+    def test_wait_sets_its_mark_reason_and_clears_the_start(self):
+        self.ev("approve")
+        self.ev("start", 1)
+        self.assertIn(1, self.state()["holder"])
+        self.ev("wait", 1, why="require: host-b is up")
+        st = self.state()
+        self.assertEqual((st["marks"][1], st["why"][1], st["started"][1]), ("wait", "require: host-b is up", 0.0))
+        self.assertNotIn(1, st["holder"])
+        self.ev("start", 1)
+        st = self.state()
+        self.assertEqual((st["marks"][1], st["why"][1]), ("run", ""))
+
+    def test_a_start_after_a_fix_round_clears_the_failure_reason(self):
+        self.ev("approve")
+        self.ev("start", 1)
+        self.ev("fail", 1, why="red")
+        self.assertEqual(self.state()["marks"][1], "wait")
+        self.ev("start", 1)
+        self.assertEqual((self.state()["marks"][1], self.state()["why"][1]), ("run", ""))
+
     def test_names_are_not_paths(self):
         self.assertFalse(ps.valid("../x"))
         self.assertFalse(ps.valid("Big"))
@@ -359,6 +379,202 @@ class Cli(PlanWorld):
         for argv in (["approve", "delivery"], ["agree", "delivery"]):
             self.assertEqual(pb(*argv)[0], 2)
         self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "approve"], [])
+
+
+WAIT_PLAN = """# Playbook: wait for the condition
+Goal: the work runs when its condition holds
+
+## Proposal
+**Why.** The condition is not met at once.
+**What changes.** The work is done.
+**What does not change.** Nothing else.
+**Risks.** None.
+**Rollback.** Nothing changed yet.
+
+```playbook
+step 0100-first
+  who:     builder
+  say:     First step
+  require  host-b is up
+  do       first
+  ensure   `true` exits 0
+  else     stop
+
+step 0200-second
+  who:     builder, ai-most
+  say:     Second step
+  after:   0100-first
+  require  the first step is done
+  do       second
+  ensure   `true` exits 0
+  else     stop
+
+step 0300-plain
+  who:     builder
+  say:     Plain step
+  after:   0200-second
+  do       plain
+  ensure   `true` exits 0
+  else     stop
+
+if 0400-ok: `true` exits 0
+  who:     builder
+  say:     Does the condition hold
+  after:   0300-plain
+  then
+    step 0500-then
+      who:     builder
+      say:     Then branch
+      do       then
+      ensure   `true` exits 0
+      else     stop
+  otherwise
+    step 0500-else
+      who:     builder
+      say:     Otherwise branch
+      do       otherwise
+      ensure   `true` exits 0
+      else     stop
+```
+"""
+
+CONFIRM_REQUIRE = """# Playbook: confirm with a condition
+Goal: the switch happens when its condition holds
+
+## Proposal
+**Why.** The person picks the moment.
+**What changes.** The switch is made.
+**What does not change.** Nothing else.
+**Risks.** None.
+**Rollback.** Nothing changed yet.
+
+```playbook
+step 0100-switch confirm
+  who:     builder
+  say:     Switch
+  require  the window is open
+  do       switch
+  ensure   `true` exits 0
+  else     stop
+```
+"""
+
+
+class Wait(PlanWorld):
+    def setUp(self):
+        super().setUp()
+        ps.write("delivery", WAIT_PLAN)
+
+    def state(self):
+        return cli.load("delivery")[3]
+
+    def go(self, step):
+        return cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree delivery %s" % step, "cwd": self.project})
+
+    def test_start_wait_start_done(self):
+        self.agree()
+        self.as_("builder")
+        rc, out, err = pb("start", "delivery", "0100-first")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("first check (require): host-b is up", out)
+        self.assertIn('not met: aipb playbook wait delivery 0100-first --why "require: …"', out)
+        self.assertIn("the step stays waiting; repeat aipb playbook start delivery 0100-first when the condition holds", out)
+        self.assertNotIn("aipb playbook stop delivery", out)
+        rc, out, err = pb("wait", "delivery", "0100-first", "--why", "require: host-b is up — not yet")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("host-b is up", out)
+        self.assertIn("repeat aipb playbook start delivery 0100-first when it holds", out)
+        st = self.state()
+        self.assertEqual((st["marks"]["0100-first"], st["why"]["0100-first"], st["started"]["0100-first"]), ("wait", "require: host-b is up — not yet", 0.0))
+        self.assertNotIn("0100-first", st["holder"])
+        self.assertEqual(st["status"], "agreed")
+        _, out, _ = pb("show", "delivery")
+        self.assertIn("require: host-b is up — not yet", out)
+        rc, out, err = pb("start", "delivery", "0100-first")  # no new agreement: the same run goes on
+        self.assertEqual((rc, err), (0, ""))
+        st = self.state()
+        self.assertEqual((st["marks"]["0100-first"], st["why"]["0100-first"], st["status"]), ("run", "", "running"))
+        self.assertEqual(pb("done", "delivery", "0100-first", "--proof", "host-b answers")[0], 0)
+        self.assertEqual(self.state()["marks"]["0100-first"], "done")
+
+    def test_wait_may_be_marked_again_from_wait(self):
+        self.agree()
+        self.as_("builder")
+        self.assertEqual(pb("wait", "delivery", "0100-first", "--why", "require: first try")[0], 0)
+        self.assertEqual(pb("wait", "delivery", "0100-first", "--why", "require: still not met")[0], 0)
+        st = self.state()
+        self.assertEqual((st["marks"]["0100-first"], st["why"]["0100-first"]), ("wait", "require: still not met"))
+
+    def test_wait_needs_a_reason(self):
+        self.agree()
+        self.as_("builder")
+        rc, _, err = pb("wait", "delivery", "0100-first")
+        self.assertEqual(rc, 2)
+        self.assertIn("say why", err)
+        self.assertEqual(self.state()["marks"]["0100-first"], "wait")
+        self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "wait"], [])
+
+    def test_wait_refusals(self):
+        self.agree()
+        self.as_("builder")
+        rc, _, err = pb("wait", "delivery", "0300-plain", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("nothing to wait for", err)
+        rc, _, err = pb("wait", "delivery", "0400-ok", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("is a condition", err)
+        rc, _, err = pb("wait", "delivery", "0200-second", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("waits for step 0100-first", err)
+        self.as_("ai-most")
+        rc, _, err = pb("wait", "delivery", "0100-first", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("step 0100-first is builder's", err)
+        self.as_("builder")
+        pb("start", "delivery", "0100-first")
+        pb("done", "delivery", "0100-first", "--proof", "p")
+        rc, _, err = pb("wait", "delivery", "0100-first", "--why", "x")
+        self.assertEqual(rc, 1)
+        self.assertIn("is done", err)
+
+    def test_wait_of_a_started_listed_step_is_only_its_holders(self):
+        self.agree()
+        self.as_("builder")
+        pb("start", "delivery", "0100-first")
+        pb("done", "delivery", "0100-first", "--proof", "p")
+        self.assertEqual(pb("start", "delivery", "0200-second")[0], 0)
+        self.as_("ai-most")
+        rc, _, err = pb("wait", "delivery", "0200-second", "--why", "not yet")
+        self.assertEqual(rc, 1)
+        self.assertIn("now builder's", err)
+        self.as_("builder")
+        self.assertEqual(pb("wait", "delivery", "0200-second", "--why", "not yet")[0], 0)
+        self.assertNotIn("0200-second", self.state()["holder"])
+        self.as_("ai-most")  # the holder is cleared: another performer of the listed step may start it
+        self.assertEqual(pb("start", "delivery", "0200-second")[0], 0)
+
+    def test_stop_ends_a_wait(self):
+        self.agree()
+        self.as_("builder")
+        self.assertEqual(pb("wait", "delivery", "0100-first", "--why", "require: host-b is up")[0], 0)
+        self.assertEqual(pb("stop", "delivery", "0100-first", "--why", "the window is gone")[0], 0)
+        st = self.state()
+        self.assertEqual((st["marks"]["0100-first"], st["status"]), ("stop", "stopped"))
+
+    def test_a_wait_of_a_confirm_step_asks_the_go_again(self):
+        ps.write("delivery", CONFIRM_REQUIRE)
+        self.agree()
+        self.assertIn("go for step 0100-switch", self.go("0100-switch"))
+        self.as_("builder")
+        rc, out, err = pb("start", "delivery", "0100-switch")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(pb("wait", "delivery", "0100-switch", "--why", "require: the window is open")[0], 0)
+        rc, _, err = pb("start", "delivery", "0100-switch")
+        self.assertEqual(rc, 1)
+        self.assertIn("needs the person's go", err)
+        self.assertIn("go for step 0100-switch", self.go("0100-switch"))
+        self.assertEqual(pb("start", "delivery", "0100-switch")[0], 0)
+        self.assertEqual(self.state()["marks"]["0100-switch"], "run")
 
 
 class Person(PlanWorld):

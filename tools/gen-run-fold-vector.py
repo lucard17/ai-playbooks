@@ -17,7 +17,7 @@ from aipb import plan_format, plan_store  # noqa: E402
 from test_vectors import fold_of  # noqa: E402
 
 VEC = os.path.join(HERE, "..", "tests", "vectors")
-PLANS = {x["name"]: x["text"] for x in json.load(open(os.path.join(VEC, "plan-parse.json"), encoding="utf-8"))}
+PLANS = {x["name"]: x["text"] for x in json.load(open(os.path.join(VEC, "plan-parse.json"), encoding="utf-8")) if "text" in x}
 TABLE, BLOCKS, BRANCH = PLANS["table"], PLANS["blocks"], PLANS["blocks-if-else-branches"]
 A1, A2 = "a1" * 32, "a2" * 32
 LOOP = PLANS["blocks-loop-confirm"]
@@ -141,6 +141,20 @@ CASES = [
     case("a-late-done-counts-like-a-done", TABLE, seq([ev("start", 1), ev("done", 1, proof="built", late=True, client_at=1700000000.5, origin="plugin")])),
     case("adopt-and-late-refused-lines-mark-nothing", TABLE, seq([ev("start", 1, origin="plugin"), ev("adopt", "", origin="plugin"),
                                                                    ev("late-refused", 1, value="done", why="taken", late=True, origin="plugin")])),
+    case("wait-takes-a-start-back-and-clears-the-holder", TABLE, seq([
+        ev("start", 1), ev("wait", 1, why="host-b is up")])),
+    case("start-after-wait-clears-the-wait-reason", TABLE, seq([
+        ev("start", 1), ev("wait", 1, why="host-b is up"), ev("start", 1)])),
+    case("wait-from-wait-sets-the-new-reason", TABLE, seq([
+        ev("wait", 1, why="first"), ev("wait", 1, why="second")])),
+    case("listed-performers-wait-of-the-holder-clears-holder", TABLE, seq([
+        ev("start", 1), ev("done", 1, proof="a"), ev("start", 2), ev("done", 2, proof="b"),
+        ev("start", 3, by="x", **{"as": "ops"}), ev("wait", 3, by="x", why="not yet", **{"as": "ops"}),
+        ev("start", 3, by="y", **{"as": "builder"})])),
+    case("listed-performers-wait-by-another-is-passed-by", TABLE, seq([
+        ev("start", 1), ev("done", 1, proof="a"), ev("start", 2), ev("done", 2, proof="b"),
+        ev("start", 3, by="x", **{"as": "ops"}), ev("wait", 3, by="y", why="no", **{"as": "builder"})])),
+    case("wait-then-stop", TABLE, seq([ev("wait", 1, why="not yet"), ev("stop", 1, why="gone")])),
     case("take-during-rollback-moves-the-holder", TABLE, seq([ev("start", 1), ev("done", 1, proof="a"), ev("start", 2), ev("done", 2, proof="b"),
                                                               ev("start", 3, by="x", **{"as": "ops"}), ev("fail", 3, by="x", why="bad", **{"as": "ops"}),
                                                               ev("take", 3, by="y", **{"as": "builder"}), ev("rolled-back", 3, by="x", why="x says", **{"as": "ops"}),

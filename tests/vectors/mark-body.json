@@ -181,5 +181,27 @@
   },
   "name": "a record longer than a short field",
   "ok": false
+ },
+ {
+  "body": {
+   "ev": "wait",
+   "sid": "s1",
+   "step": "1",
+   "why": "host-b is up"
+  },
+  "name": "a wait with a reason",
+  "ok": true
+ },
+ {
+  "body": {
+   "client_at": 1700000000.5,
+   "ev": "wait",
+   "late": true,
+   "sid": "s1",
+   "step": "1",
+   "why": "host-b is up"
+  },
+  "name": "a late wait",
+  "ok": false
  }
 ]

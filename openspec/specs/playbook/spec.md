@@ -191,6 +191,51 @@ A ⛔ step stops the plan: no step after it starts, and the person is told (see 
 - **THEN** it is ⛔ "3 rounds, limit 2: <why>" and the person is asked what next
 NEW
 
+### Requirement: A require that does not hold yet leaves the step waiting
+A step whose `require` does not hold yet SHALL NOT be stopped: its actor marks `wait` — `aipb playbook wait <name> <n> --why "<the condition that does not hold yet>"` for a local playbook, `aipb playbook wait <run-id> <n> --why "…"` for a run the plugin made — and the step stands in its unstarted mark wait with that reason; the run, its agreement and its Confirm go stay, and no new card is ordered.
+The mark SHALL be allowed from the step's mark wait (an actor may note the wait before any start) and from run (the start is taken back), only with a non-empty `--why` (refused `missing`, as for `stop` and `fail`), only for a step that has `require` text, not for a condition, not before its `after` predecessors are done (`waits`), not for a recovery or skipped step, and for a step with several performers only by its holder while it runs (`taken`); a person never marks wait.
+A `start` after `wait` SHALL start the step as usual and clear the wait reason; a Confirm step whose start was taken back to wait asks the person's go again at the next start (one go, one start).
+The wait ends by an explicit `stop` of the actor, by `fail` after a start, or by the run's own clocks: the close of the step's window stands the run for a person's decision, as today, while a run that waits keeps its lock and its place in the queue.
+The tool SHALL print the step's `require` as its first check at every `start`, for a local playbook and for a run the plugin made, with the wait instruction («not met: aipb playbook wait … --why "require: …" (the step stays waiting; repeat aipb playbook start … when the condition holds)») instead of the stop instruction; `wait` prints what the step waits for and that start is repeated when it holds; `show` prints the reason.
+In the plugin the marks route SHALL apply the same transition table (the same reason words `state`, `waits`, `missing`, `taken`), the fold SHALL set the wait mark with its reason and clear the holder and the start time, the step SHALL carry `require`, the `by`/`at` of its wait and its `waiting_since`, the strip SHALL stay waiting, and the timeline SHALL read "waiting for its condition" with the reason as its text.
+
+Test: `tests/test_plan.py`, `tests/test_plan_run_marks.py`, `tests/test_plan_runs.py`, `tests/test_plan_guard_cli.py`, `tests/test_vectors.py`; `mattermost-plugin/server/wait_test.go`, `authority_test.go`, `runs_test.go`; `tools/mutations-playbook-plugin-run.json`, `tools/mutations-playbook-run-marks.json`, `tools/mutations-playbook-cli.json`, `tools/mutations-playbook-model.json`, `tools/go-mutations-plugin.json`
+
+#### Scenario: a step whose require does not hold yet
+- **WHEN** an actor starts a step that has `require`, finds it not met, marks `wait` with the condition, and later starts it again when the condition holds
+- **THEN** the first start prints "first check (require): … — not met: aipb playbook wait …" (local and plugin run), the step is wait with that reason in the journal and in `show`, no new agreement is needed, the second start runs the step with the old reason cleared, and `done` finishes it
+Test: `tests/test_plan.py` (Wait), `tests/test_plan_run_marks.py` (RunMarks.test_start_prints_the_first_check_of_a_step_that_has_a_require, test_wait_sends_the_mark_and_prints_the_condition), `mattermost-plugin/server/wait_test.go` (TestWaitAMarkLeavesTheStepWaitingAndStartResumes)
+
+#### Scenario: what wait refuses
+- **WHEN** `wait` has no `--why`, or the step has no `require`, is a condition, waits for an undone predecessor, is done already, or (a listed step that runs) is marked by another performer
+- **THEN** the command and the plugin refuse with the reason words `missing`, `state`, `waits` and `taken` as the transition table gives them, and nothing is marked
+Test: `tests/test_vectors.py` (MarkGuard), `tests/test_plan_guard_cli.py`, `tests/test_plan.py` (Wait.test_wait_refusals, Wait.test_wait_of_a_started_listed_step_is_only_its_holders), `mattermost-plugin/server/wait_test.go` (TestWaitRefusalsAndTheListedHolder, TestMarkGuardVectors)
+
+#### Scenario: a person never marks wait
+- **WHEN** a person, or a bot on behalf of a person's step, sends `wait`
+- **THEN** the plugin refuses it as not a person's act and the person's step is marked only by her ok or Cannot
+Test: `mattermost-plugin/server/wait_test.go` (TestWaitRefusalsAndTheListedHolder), `tests/test_plan.py` (Wait.test_wait_refusals)
+
+#### Scenario: a Confirm step taken back to wait asks the go again
+- **WHEN** the person gave the go, the actor started a Confirm step, marked it `wait`, and later starts it again
+- **THEN** the next start needs a new go of the person
+Test: `tests/test_plan.py` (Wait.test_a_wait_of_a_confirm_step_asks_the_go_again)
+
+#### Scenario: the plugin page shows the wait and its reason
+- **WHEN** a run the plugin made has a step marked `wait` with a reason
+- **THEN** the step carries its `require`, the `by`/`at` of the wait, its `waiting_since`, the strip stays waiting, and the timeline reads "waiting for its condition" with the reason as its text
+Test: `mattermost-plugin/server/wait_test.go` (TestWaitAMarkLeavesTheStepWaitingAndStartResumes, TestTimelineNamesTheWait), `tests/test_plan_run_marks.py` (test_show_prints_the_wait_reason)
+
+#### Scenario: clocks and the lock while a step waits
+- **WHEN** a started step is taken back to `wait` and the step's window closes, or another run waits for the run's lock
+- **THEN** the `within` and holder-wait clocks drop, the ready-wait and window-close clocks stay, the close of the window stands the run, and the waiting run keeps its lock while the queued run stays queued until it ends
+Test: `mattermost-plugin/server/wait_test.go` (TestWaitAfterStartDropsItsClocksAndWindowEndStandsTheRun, TestWaitKeepsTheRunsLockAndTheQueue)
+
+#### Scenario: the fold of wait
+- **WHEN** the events of a step are start, wait with a reason, start again, done (and a listed step's wait by another performer)
+- **THEN** the wait sets the mark and its reason and clears the holder and the start time, the next start clears the reason, and a non-holder's wait of a running listed step is passed by
+Test: `tests/test_vectors.py` (RunFold), `tests/test_plan.py` (Store.test_wait_sets_its_mark_reason_and_clears_the_start), `mattermost-plugin/server/wait_test.go` (TestWaitFoldClearsTheHolderAndTheReason, TestRunFoldVectors)
+
 ### Requirement: The tool hands the work over
 When a step becomes ✅, the tool SHALL wake every actor whose step now has all its `After` done, with "playbook <name>, step <n> «<step>» is yours — `aipb playbook start <name> <n>`": into the actor's ai-most inbox, which wakes it (a step of several performers goes to the live ones, else the first listed).
 A person's step and every ⛔ go to the person: the playbook's thread, else the inbox of the session where the plan was agreed.
@@ -323,7 +368,7 @@ Test: `tests/test_card_life.py`; `tests/vectors/plan-parse.json` (`*-card-life-*
 NEW
 
 ### Requirement: A plan may be written as blocks
-A plan file with a fenced ```` ```playbook ```` block SHALL be read as a **block plan** (design: "Grammar"); a step id is `nnnn-name` or nested `nnnn.nnnn-name` (`0100-compose`, `0300.0100-compose`, see "A step id is nnnn-name…") and the old bare ids are still read: `step <id> [confirm]` blocks with `who:`, `after:`, `within:` and the sections `require`, `do`, `ensure` (required), `else` (required: `fix <N>` — at most N rounds of fixing this same step | `rollback (<how>)` | `stop` | `run <recovery id>`), applied when `ensure` is not met; a failed `require` stops the step (nothing was done); `if <id>: <condition>` with `then` and an optional `otherwise` body; `for <var> in <list>:`; `recovery <id>`; `noreturn <step id>`.
+A plan file with a fenced ```` ```playbook ```` block SHALL be read as a **block plan** (design: "Grammar"); a step id is `nnnn-name` or nested `nnnn.nnnn-name` (`0100-compose`, `0300.0100-compose`, see "A step id is nnnn-name…") and the old bare ids are still read: `step <id> [confirm]` blocks with `who:`, `after:`, `within:` and the sections `require`, `do`, `ensure` (required), `else` (required: `fix <N>` — at most N rounds of fixing this same step | `rollback (<how>)` | `stop` | `run <recovery id>`), applied when `ensure` is not met; a `require` that does not hold yet leaves the step waiting (`wait`), not stopped — nothing was done, the run stays alive and its actor repeats `start` when the condition holds; `if <id>: <condition>` with `then` and an optional `otherwise` body; `for <var> in <list>:`; `recovery <id>`; `noreturn <step id>`.
 A file without such a block is a table plan, read exactly as before.
 A block plan SHALL have a `## Proposal` with Why, What changes, What does not change, Risks and Rollback, each with text; it is part of the agreed content.
 

@@ -313,7 +313,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 			who, _ := s["who"].(string)
 			listed := performerCount(who) > 1
 			h, held := f.Holder[n]
-			if listed && isIn(ev, "done", "fail", "stop", "rolled-back") && held && isIn(f.Marks[n], "run", "rollback") && r.As != h.As {
+			if listed && isIn(ev, "done", "fail", "stop", "rolled-back", "wait") && held && isIn(f.Marks[n], "run", "rollback") && r.As != h.As {
 				continue // a step with several performers: only its holder marks it
 			}
 			if ev == "start" && f.Marks[n] == "run" {
@@ -332,7 +332,13 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 			}
 			switch ev {
 			case "start":
+				if f.Marks[n] == "wait" {
+					f.Why[n] = ""
+				}
 				f.Marks[n], f.Started[n], f.Holder[n] = "run", r.TS, Holder{By: r.By, As: r.As}
+			case "wait":
+				f.Marks[n], f.Why[n], f.Started[n] = "wait", r.Why, 0
+				delete(f.Holder, n)
 			case "done":
 				f.Marks[n], f.Why[n] = "done", r.Proof
 			case "stop":
@@ -371,7 +377,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 					f.Marks[n] = "stop"
 				}
 			}
-			if isIn(ev, "start", "done", "stop", "rolled-back", "decide", "fail") {
+			if isIn(ev, "start", "done", "stop", "rolled-back", "decide", "fail", "wait") {
 				f.Marked[n] = Mark{By: r.By, TS: r.TS, Ev: ev}
 			}
 		}
@@ -425,14 +431,15 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 
 // StepState is one step of a run as the page shows it.
 type StepState struct {
-	Num   string  `json:"num"`
-	What  string  `json:"what"`
-	Who   string  `json:"who"`
-	Mark  string  `json:"mark"`
-	By    string  `json:"by,omitempty"`    // who marked it last (or holds it)
-	At    float64 `json:"at,omitempty"`    // when, by the tool's clock
-	Why   string  `json:"why,omitempty"`   // the proof or the reason
-	Round int     `json:"round,omitempty"` // failed fix rounds
+	Num     string  `json:"num"`
+	What    string  `json:"what"`
+	Who     string  `json:"who"`
+	Mark    string  `json:"mark"`
+	By      string  `json:"by,omitempty"`      // who marked it last (or holds it)
+	At      float64 `json:"at,omitempty"`      // when, by the tool's clock
+	Why     string  `json:"why,omitempty"`     // the proof or the reason
+	Round   int     `json:"round,omitempty"`   // failed fix rounds
+	Require string  `json:"require,omitempty"` // the step's require text, as the playbook writes it
 }
 
 // RunView is a run with what is derived from its events: the state (running, done, stopped, failed), the step in hand and who
@@ -524,8 +531,8 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 		n := StepNum(s)
 		what, _ := s["what"].(string)
 		who, _ := s["who"].(string)
-		st := StepState{Num: n, What: what, Who: who, Mark: f.Marks[n], Why: f.Why[n], Round: f.Rounds[n]}
-		if m, ok := f.Marked[n]; ok && f.Marks[n] != "wait" && f.Marks[n] != "off" {
+		st := StepState{Num: n, What: what, Who: who, Mark: f.Marks[n], Why: f.Why[n], Round: f.Rounds[n], Require: asString(s["require"])}
+		if m, ok := f.Marked[n]; ok && f.Marks[n] != "off" && (f.Marks[n] != "wait" || m.Ev == "wait") {
 			st.By, st.At = m.By, m.TS
 		}
 		if h, ok := f.Holder[n]; ok && f.Marks[n] == "run" && h.By != "" {
@@ -587,13 +594,16 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 		if isIn(f.Marks[n], "run", "rollback") {
 			d.CurrentBy = f.Holder[n].By
 			d.WaitingSince = f.Started[n]
-		} else { // it waits since its predecessors were done, or since the run began
+		} else { // it waits since its last wait mark, else its predecessors were done, or since the run began
 			since := float64(r.StartedAt)
 			after, _ := cur["after"].([]any)
 			for _, a := range after {
 				if m, ok := f.Marked[anyStr(a)]; ok && m.TS > since && isIn(m.Ev, "done", "decide") {
 					since = m.TS
 				}
+			}
+			if m, ok := f.Marked[n]; ok && m.Ev == "wait" {
+				since = m.TS
 			}
 			d.WaitingSince = since
 		}

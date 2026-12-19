@@ -53,7 +53,7 @@ step <id> [confirm]
   say:     <one line for the person: what the step does>
   after:   <ids>
   within:  30m
-  require  <check before acting — not met: aipb playbook stop <playbook> <id> --why "require: …">
+  require  <check before acting — not met yet: aipb playbook wait <playbook> <id> --why "require: …", then start again when it holds>
   do       <hosts, files, commands>
   ensure   <checkable result: a number, a `command`, a link, a state>
   else     fix <N> (rounds of fixing THIS step) | rollback (<how>) | stop | run <recovery id>
@@ -134,7 +134,8 @@ Exit 1 — refused.
 A person's step or a Confirm go inside such a run still waits for the person.
 
 ## Doing a step (the actor)
-- When the tool says "playbook <name>, step N is yours": `aipb playbook start <name> <N>`. A run the plugin made has no name here: its post says "Run <run-id> … ready now", and every mark takes that id — `aipb playbook start <run-id> <N>`, `done <run-id> <N> --proof …`, `fail <run-id> <N> --why …` (the run id is `run-` and twelve hex digits). It refuses outside the
+- When the tool says "playbook <name>, step N is yours": `aipb playbook start <name> <N>`. A run the plugin made has no name here: its post says "Run <run-id> … ready now", and every mark takes that id — `aipb playbook start <run-id> <N>`, `done <run-id> <N> --proof …`, `fail <run-id> <N> --why …`, `wait <run-id> <N> --why "require: …"` (the run id is `run-` and twelve hex digits).
+- A step whose `require` does not hold yet: do not stop it — `aipb playbook wait <name> <N> --why "require: …"` (or `<run-id>`); the step waits, the run stays alive, and you repeat `start` when the condition holds. It refuses outside the
   agreed playbook, before the steps it waits for, outside the step's window (`not-before:` and `not-after:`) or if the step is not
   yours — then do nothing and say so. A run the plugin owns mentions you when the step is ready, again if you do not start it, and
   the playbook stands (a person decides on a card) when nobody does.

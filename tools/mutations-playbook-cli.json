@@ -226,5 +226,41 @@
   "old": "rest and not plan_store.valid(rest[0]):",
   "new": "rest and False:",
   "why": "`adopt` and `thread` of a name that is no playbook's make a folder or a traceback"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "def wait(cfg: dict, name: str, n: str, why: str) -> int:\n    \"\"\"The step's require does not hold yet: back to wait with the reason; start is repeated when it holds.\"\"\"\n    if not why.strip():",
+  "new": "def wait(cfg: dict, name: str, n: str, why: str) -> int:\n    \"\"\"The step's require does not hold yet: back to wait with the reason; start is repeated when it holds.\"\"\"\n    if False:",
+  "why": "a local wait needs no reason"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        missing = _waits_for(st, s)\n        if missing:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        _record(name, \"wait\", s, sha, why=why.strip())",
+  "new": "        missing = _waits_for(st, s)\n        if False:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        _record(name, \"wait\", s, sha, why=why.strip())",
+  "why": "a local wait starts before its after predecessors are done"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if why and ev == \"wait\" and s.get(\"kind\") == \"if\":\n        raise ValueError(\"%s is a condition, not a step — it takes no wait (decide it: aipb playbook decide %s %s yes|no --proof \\\"…\\\")\"",
+  "new": "    if False:\n        raise ValueError(\"%s is a condition, not a step — it takes no wait (decide it: aipb playbook decide %s %s yes|no --proof \\\"…\\\")\"",
+  "why": "a local wait is allowed on a condition"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if why and ev == \"wait\" and not (s.get(\"require\") or \"\").strip():\n        raise ValueError(\"step %s has nothing to wait for: it has no require\" % s[\"num\"])",
+  "new": "    if False:\n        raise ValueError(\"step %s has nothing to wait for: it has no require\" % s[\"num\"])",
+  "why": "a local wait is allowed on a step without require"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if s.get(\"require\"):\n        print(plan_run_marks.require_hint(name, s[\"num\"], s[\"require\"]))",
+  "new": "    if False:\n        print(plan_run_marks.require_hint(name, s[\"num\"], s[\"require\"]))",
+  "why": "a local start does not print its first check"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        _record(name, \"wait\", s, sha, why=why.strip())",
+  "new": "        _record(name, \"start\", s, sha, why=why.strip())",
+  "why": "a local wait is written as a start"
  }
 ]

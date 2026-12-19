@@ -78,7 +78,7 @@ class Server(Plugin):
         """What the route refuses with 400 before it looks at the run (mattermost-plugin/server/authority.go badMarkRequest; the two are
         held equal by tests/vectors/mark-body.json)."""
         control = lambda v: any((ord(c) < 32 and c not in "\n\t") or ord(c) == 127 for c in v)
-        if data.get("ev") not in ("start", "done", "fail", "rolled-back", "stop", "take", "decide", "go"):
+        if data.get("ev") not in ("start", "done", "fail", "rolled-back", "stop", "wait", "take", "decide", "go"):
             return "the ev is not a mark"
         if not data.get("step") or not data.get("sid"):
             return "a mark names its step and its session (sid)"
