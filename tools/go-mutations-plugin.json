@@ -4281,8 +4281,8 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "\tif !validRunID(id) {",
-  "new": "\tif false {",
+  "old": "\tif !validRunID(id) {\n\t\tfail(w, http.StatusBadRequest, \"bad run id\")\n\t\treturn\n\t}\n\tvar req cancelRequest",
+  "new": "\tif false {\n\t\tfail(w, http.StatusBadRequest, \"bad run id\")\n\t\treturn\n\t}\n\tvar req cancelRequest",
   "why": "any run id is taken for a cancel"
  },
  {
@@ -4317,14 +4317,14 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "\tif run.Authority != AuthorityPlugin {",
-  "new": "\tif false {",
+  "old": "\tif run.Authority != AuthorityPlugin {\n\t\tfail(w, http.StatusConflict, \"this run is kept by the tool on the machine that made it: stop it there (aipb playbook stop); the plugin only mirrors it\")\n\t\treturn\n\t}\n\tif runOver(run.Phase) {\n\t\tfail(w, http.StatusConflict, \"this run is over already (\"+run.Phase+\"): nothing is left to cancel\")\n\t\treturn\n\t}\n\towner, err := p.store.Owner(run.Playbook)",
+  "new": "\tif false {\n\t\tfail(w, http.StatusConflict, \"this run is kept by the tool on the machine that made it: stop it there (aipb playbook stop); the plugin only mirrors it\")\n\t\treturn\n\t}\n\tif runOver(run.Phase) {\n\t\tfail(w, http.StatusConflict, \"this run is over already (\"+run.Phase+\"): nothing is left to cancel\")\n\t\treturn\n\t}\n\towner, err := p.store.Owner(run.Playbook)",
   "why": "a run the tool keeps is cancelled in the plugin"
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "\tif runOver(run.Phase) {\n\t\tfail(w, http.StatusConflict, \"this run is over already (\"",
-  "new": "\tif false {\n\t\tfail(w, http.StatusConflict, \"this run is over already (\"",
+  "old": "\tif runOver(run.Phase) {\n\t\tfail(w, http.StatusConflict, \"this run is over already (\"+run.Phase+\"): nothing is left to cancel\")\n\t\treturn\n\t}\n\towner, err := p.store.Owner(run.Playbook)",
+  "new": "\tif false {\n\t\tfail(w, http.StatusConflict, \"this run is over already (\"+run.Phase+\"): nothing is left to cancel\")\n\t\treturn\n\t}\n\towner, err := p.store.Owner(run.Playbook)",
   "why": "a run that is over is cancelled"
  },
  {
@@ -4407,8 +4407,8 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "Cancel: []ClockCancel{{Fired: true}}}, nil",
-  "new": "Cancel: nil}, nil",
+  "old": "\t\tev := stamp(\"cancelled\", login, \"\", req.Why, req.Record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
+  "new": "\t\tev := stamp(\"cancelled\", login, \"\", req.Why, req.Record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
   "why": "the clocks of a cancelled run stay"
  },
  {
