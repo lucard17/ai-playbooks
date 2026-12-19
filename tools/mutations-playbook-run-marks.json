@@ -169,6 +169,12 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
+  "old": "    return (\"aipb playbook: first check (require): %s \\u2014 the tool does not check it; if it does not hold: aipb playbook wait %s %s --why \\\"require: \\u2026\\\" \"",
+  "new": "    return (\"aipb playbook: first check (require): %s \\u2014 not met: aipb playbook wait %s %s --why \\\"require: \\u2026\\\" \"",
+  "why": "the first check line reads as the tool's verdict that the require is not met"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
   "old": "    elif ev == \"wait\":\n        print(\"waits for: %s — repeat aipb playbook start %s %s when it holds.\" % (\n            (s.get(\"require\") or \"\").replace(\"\\n\", \"; \"), run, s[\"num\"]))",
   "new": "    elif ev == \"wait\":\n        print(\"waits for: %s — repeat aipb playbook start %s %s when it holds.\" % (\n            \"\", run, s[\"num\"]))",
   "why": "a plugin run wait does not print what the step waits for"
