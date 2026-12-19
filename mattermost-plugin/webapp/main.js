@@ -1079,6 +1079,23 @@
 
     // ── Start (slice 2): the page only asks for a run; the plugin checks who asks and the bounds, and a go card decides ───────────────
     const VALUE_NAME = /^[A-Z][A-Z0-9_]*$/;
+    const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+    // The id of the post a run's thread starts at: a bare post id, or the link to the post in the chat (…/pl/<id>); "" when it is neither.
+    function threadIdOf(spec) {
+        const s = str(spec).trim();
+        if (!s) return "";
+        if (THREAD_ID.test(s)) return s;
+        let path = s.split("#")[0].split("?")[0];
+        if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) {
+            const rest = path.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+            const cut = rest.indexOf("/");
+            path = cut < 0 ? "" : rest.slice(cut);
+        }
+        const parts = path.split("/").filter(Boolean);
+        for (let i = parts.length - 2; i >= 0; i--) if (parts[i] === "pl" && THREAD_ID.test(parts[i + 1])) return parts[i + 1];
+        return "";
+    }
 
     // The values a person types, one NAME=value per line (a line that starts with # is a note); {values, error}. The plugin checks them
     // against the bounds of the concept again: this only reads the lines.
@@ -1096,6 +1113,15 @@
         return {values, error: ""};
     }
 
+    // The body of the Start request: the values and the id of the thread its starter named; no thread, no request.
+    function runRequestBody(valuesText, threadText) {
+        const parsed = parseValuesText(valuesText);
+        if (parsed.error) return {body: null, error: parsed.error};
+        const thread = threadIdOf(threadText);
+        if (!thread) return {body: null, error: "A run needs a thread: paste the id of the post the thread starts at, or the link to it."};
+        return {body: {values: parsed.values, thread}, error: ""};
+    }
+
     // POST of a route of the plugin with the person's session: the marker header, the CSRF token Mattermost asks for, and a JSON body; no token
     // of the person is held here. The answer is the JSON of the route, or an Error that says what the plugin said.
     function makePost(fetchFn, base, csrf) {
@@ -1104,12 +1130,14 @@
             .then((r) => r.json().catch(() => ({})).then((b) => { if (!r.ok) throw Object.assign(new Error(b.error || `HTTP ${r.status}`), {body: b}); return b; }));
     }
 
-    // The Start box of a playbook's page: one button that asks, and (for a concept with an `autorun:` block) the values it asks with. It
-    // decides nothing: the run it makes waits for its go, which an approver presses on a card in the run's thread.
+    // The Start box of a playbook's page: one button that asks, the thread its starter named, and (for a concept with an `autorun:` block)
+    // the values it asks with. It decides nothing: the run it makes waits for its go, which an approver presses on a card in the run's thread.
     function StartView(h, st, o) {
         return h("div", {style: S.box},
             h("strong", {}, "Start a run"),
             h("div", {style: S.muted}, "Start only asks. The plugin checks who you are and the bounds, makes the run and orders its go card in the run's thread; an approver presses the go there. Nothing starts from this page."),
+            h("div", {}, h("div", {style: S.muted}, "Thread: the id of the post the thread starts at, or the link to it (the starter opens the thread; the plugin's bot never opens one)"),
+                h("input", {type: "text", value: str(st.thread), placeholder: "post id or link", "aria-label": "thread of the run", style: S.input, onChange: (e) => o.onThread(e.target.value)})),
             st.hasBlock ? h("div", {}, h("div", {style: S.muted}, "Values, one NAME=value per line — checked again on the server against the bounds of the concept"),
                 h("textarea", {value: str(st.text), rows: 4, style: S.pre, onChange: (e) => o.onText(e.target.value)})) : null,
             h("button", {style: S.chip, disabled: !!st.busy, onClick: o.onStart}, st.busy ? "asking…" : "Start"),
@@ -1214,7 +1242,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1437,18 +1465,19 @@
     function StartBox({name}) {
         const info = useGet(`/playbooks/${encodeURIComponent(name)}/standing`);
         const [text, setText] = React.useState("");
+        const [thread, setThread] = React.useState("");
         const [busy, setBusy] = React.useState(false);
         const [result, setResult] = React.useState(null);
         const [error, setError] = React.useState("");
         const start = () => {
-            const parsed = parseValuesText(text);
+            const req = runRequestBody(text, thread);
             setResult(null);
-            if (parsed.error) { setError(parsed.error); return; }
+            if (req.error) { setError(req.error); return; }
             setBusy(true); setError("");
-            postApi(`/playbooks/${encodeURIComponent(name)}/runs`, {values: parsed.values})
+            postApi(`/playbooks/${encodeURIComponent(name)}/runs`, req.body)
                 .then((r) => { setResult(r); setBusy(false); }, (e) => { setError(e.message); setBusy(false); });
         };
-        return StartView(h, {hasBlock: !!(info.data && info.data.has_block), text, busy, result, error}, {onText: setText, onStart: start, open: openRun});
+        return StartView(h, {hasBlock: !!(info.data && info.data.has_block), text, thread, busy, result, error}, {onText: setText, onThread: setThread, onStart: start, open: openRun});
     }
 
     function PageFor({name}) {

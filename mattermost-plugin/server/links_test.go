@@ -118,8 +118,14 @@ func TestLinksTheRequestThreadStartsWithTheLinkAndTheWaitingPostLinksThePlaybook
 	e.sharePlain("", "")
 	e.agreeLatest()
 	id := e.requested("alice", nil)
-	if root := e.srv.posts[e.run(id).Thread]; !strings.HasSuffix(root.Message, RunLink(siteForLinks, id)) {
-		t.Fatalf("the first post of the thread: %q", root.Message)
+	var first string
+	for _, p := range e.srv.sent {
+		if p.RootId == e.run(id).Thread && strings.HasPrefix(p.Message, "▶ Run "+id) {
+			first = p.Message
+		}
+	}
+	if !strings.HasSuffix(first, RunLink(siteForLinks, id)) {
+		t.Fatalf("the first post the plugin makes in the thread: %q", first)
 	}
 	e.sharePlain("Go: approvers", "") // version 2: nobody has agreed it, the run waits for the agreement
 	id = e.requested("alice", nil)

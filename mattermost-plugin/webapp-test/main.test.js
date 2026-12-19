@@ -494,21 +494,26 @@ test("the post helper sends the session, the marker header, the CSRF token and a
 
 test("the Start box asks and decides nothing: one button, the values only for a concept with a block, the answer with the way to the run", () => {
     const calls = [];
-    const o = {onText: (t) => calls.push(["text", t]), onStart: () => calls.push(["start"]), open: (id) => calls.push(["open", id])};
-    const plain = lib.StartView(h, {hasBlock: false, text: "", busy: false}, o);
+    const o = {onText: (t) => calls.push(["text", t]), onThread: (t) => calls.push(["thread", t]), onStart: () => calls.push(["start"]), open: (id) => calls.push(["open", id])};
+    const plain = lib.StartView(h, {hasBlock: false, text: "", thread: "post-id", busy: false}, o);
     const buttons = [];
     walk(plain, (n) => { if (n && n.type === "button") buttons.push(n); });
     assert.strictEqual(buttons.length, 1);
     assert.deepStrictEqual(texts(buttons[0]), ["Start"]);
     buttons[0].props.onClick();
     assert.deepStrictEqual(calls, [["start"]]);
-    let area = false;
-    walk(plain, (n) => { if (n && n.type === "textarea") area = true; });
-    assert.strictEqual(area, false, "no values form for a plan with no autorun block: Start runs the agreed case as it is");
+    let area = false, field = null;
+    walk(plain, (n) => { if (n && n.type === "textarea") area = true; if (n && n.type === "input") field = n; });
+    assert.strictEqual(area, false, "no values form for a plan with no autorun block: Start runs the agreed run as it is");
+    assert.ok(field, "the thread field is there for every run");
+    assert.strictEqual(field.props.value, "post-id");
+    field.props.onChange({target: {value: "abcdefghijklmnopqrstuvwxyz"}});
+    assert.deepStrictEqual(calls[calls.length - 1], ["thread", "abcdefghijklmnopqrstuvwxyz"]);
     assert.ok(texts(plain).join("|").includes("Start only asks"));
     assert.ok(texts(plain).join("|").includes("Nothing starts from this page"));
+    assert.ok(texts(plain).join("|").includes("Thread"));
     // a concept with a block: the values go in a textarea, which the server checks against the bounds again
-    const withBlock = lib.StartView(h, {hasBlock: true, text: "HOST=host-a", busy: true, error: "out of bounds: HOST=host-c is not in (host-a, host-b)",
+    const withBlock = lib.StartView(h, {hasBlock: true, text: "HOST=host-a", thread: "", busy: true, error: "out of bounds: HOST=host-c is not in (host-a, host-b)",
         result: {run: "run-0123456789ab", message: "waiting for go; the first actor is told at go"}}, o);
     let ta = null, start = null, link = null;
     walk(withBlock, (n) => { if (n && n.type === "textarea") ta = n; if (n && n.type === "button" && n.props.onClick !== o.onStart) link = n; if (n && n.type === "button" && n.props.onClick === o.onStart) start = n; });
@@ -521,9 +526,39 @@ test("the Start box asks and decides nothing: one button, the values only for a 
     link.props.onClick();
     assert.deepStrictEqual(calls.slice(-2), [["text", "HOST=host-b"], ["open", "run-0123456789ab"]]);
     // the server's words go in as children, never as markup or a handler
-    const evil = lib.StartView(h, {hasBlock: true, text: PAYLOAD, error: PAYLOAD, result: {run: PAYLOAD, message: PAYLOAD}}, o);
-    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "onChange", "disabled", "value", "rows"].includes(n)), propNames(evil).join());
+    const evil = lib.StartView(h, {hasBlock: true, text: PAYLOAD, thread: PAYLOAD, error: PAYLOAD, result: {run: PAYLOAD, message: PAYLOAD}}, o);
+    assert.ok(propNames(evil).every((n) => ["style", "key", "onClick", "onChange", "disabled", "value", "rows", "type", "placeholder", "aria-label"].includes(n)), propNames(evil).join());
     assert.ok(texts(evil).some((t) => t.includes(PAYLOAD)));
+});
+
+test("threadIdOf takes a post id or the link to the post and nothing else", () => {
+    const id = "abcdefghijklmnopqrstuvwxyz";
+    assert.strictEqual(lib.threadIdOf(id), id);
+    assert.strictEqual(lib.threadIdOf("starter1"), "starter1");
+    assert.strictEqual(lib.threadIdOf("  " + id + "\n"), id);
+    assert.strictEqual(lib.threadIdOf("https://chat.example.test/deploy/pl/" + id), id);
+    assert.strictEqual(lib.threadIdOf("https://chat.example.test/deploy/pl/" + id + "?focus=true#note"), id);
+    assert.strictEqual(lib.threadIdOf("https://chat.example.test/_redirect/pl/" + id), id);
+    assert.strictEqual(lib.threadIdOf("/deploy/pl/" + id + "/"), id);
+    for (const bad of ["", "   ", "not a post id", "https://chat.example.test/deploy/channels/window", "https://chat.example.test/deploy/pl/",
+        "https://chat.example.test/deploy/pl/" + "a".repeat(65), "abc\x01def"]) {
+        assert.strictEqual(lib.threadIdOf(bad), "", String(bad));
+    }
+});
+
+test("the run form sends the values and the thread, and sends nothing without a thread", () => {
+    const id = "abcdefghijklmnopqrstuvwxyz";
+    assert.deepStrictEqual(lib.runRequestBody("HOST=host-a", id), {body: {values: {HOST: "host-a"}, thread: id}, error: ""});
+    assert.deepStrictEqual(lib.runRequestBody("HOST=host-a\nTAG=v2", "https://chat.example.test/deploy/pl/" + id + "?focus=true").body,
+        {values: {HOST: "host-a", TAG: "v2"}, thread: id});
+    for (const bad of ["", "   ", "https://chat.example.test/deploy/channels/window"]) {
+        const r = lib.runRequestBody("HOST=host-a", bad);
+        assert.strictEqual(r.body, null, String(bad));
+        assert.ok(r.error.includes("needs a thread"), r.error);
+    }
+    const badValues = lib.runRequestBody("host=a", id);
+    assert.strictEqual(badValues.body, null);
+    assert.ok(badValues.error.includes("is not NAME=value"));
 });
 
 test("a run that waits is drawn with its state, and a queued one with its place for the lock", () => {

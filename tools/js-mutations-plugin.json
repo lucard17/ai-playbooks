@@ -1534,5 +1534,47 @@
   "old": "redirectOld();",
   "new": "",
   "why": "an old /aipb address is not moved to the centre"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/;",
+  "new": "const THREAD_ID = /^.*$/;",
+  "why": "any text is taken as a thread"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (THREAD_ID.test(s)) return s;",
+  "new": "if (THREAD_ID.test(s)) return \"\";",
+  "why": "a post id is not taken as the thread"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "for (let i = parts.length - 2; i >= 0; i--) if (parts[i] === \"pl\" && THREAD_ID.test(parts[i + 1])) return parts[i + 1];",
+  "new": "for (let i = parts.length - 2; i >= 0; i--) if (parts[i] === \"pl\" && THREAD_ID.test(parts[i + 1])) return parts[i];",
+  "why": "the link gives its own segment instead of the post id"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "        if (!thread) return {body: null, error: \"A run needs a thread: paste the id of the post the thread starts at, or the link to it.\"};",
+  "new": "        if (false) return {body: null, error: \"A run needs a thread: paste the id of the post the thread starts at, or the link to it.\"};",
+  "why": "the form sends a run with no thread"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return {body: {values: parsed.values, thread}, error: \"\"};",
+  "new": "return {body: {values: parsed.values}, error: \"\"};",
+  "why": "the thread is not sent with the request"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "onChange: (e) => o.onThread(e.target.value)",
+  "new": "onChange: () => {}",
+  "why": "the thread field cannot be typed into"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "value: str(st.thread), placeholder: \"post id or link\"",
+  "new": "value: \"\", placeholder: \"post id or link\"",
+  "why": "the thread field does not show the thread"
  }
 ]

@@ -76,14 +76,15 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 The Go tests run these rules against a fake chat server and a fake edge.
 What follows needs a real server, a real ai-most edge and a plugin bot that the edge may take a card request from.
 The layout of the card request (a post with `<prefix>_card_request` in the bot's direct message with the edge account, then `/agent card <id>`, and the answer `card <post id>`) and of a press record was read from ai-most's code (`src/aimost/cardreq.py`, `edgecards.py`), not from a running edge: write down what differs.
-1. Set the plugin settings `EdgeAccount`, `RunChannel` (`<team>/<channel>`; the plugin's bot `ai-playbooks` is made at activation and must be a member of that channel), and `Confirmers`.
+1. Set the plugin settings `EdgeAccount`, `Confirmers`, and `RunChannel` (`<team>/<channel>`; the plugin's bot `ai-playbooks` is made at activation and must be a member of that channel). `RunChannel` is no longer needed for a new run: it stays the channel of the plugin's cards that belong to no run (a version's agreement card from git, and the post under which an archive or restore card is drawn).
    Also `PropsPrefix`: it must equal the server's `AIMOST_PROPS_PREFIX` (default `aimost`); with another prefix on the edge (e.g. `chat`) the plugin reads "carries no press record" from every press.
    Share a concept with an `autorun:` block (`by:` one role, a `values:` bound, `limit:`) and a playbook that says `Lock: prod`.
 2. `aipb playbook autorun-ask <name>` as the role that shared it: expect a card of the edge in the playbook's thread whose command block is `standing playbook <name> on digest <sha>`; press ✅ as an approver.
    Expect: "given by <login> — on the server", and `GET …/playbooks/<name>/standing` says `active`.
-3. As the role (bot) listed in `by:`: `aipb playbook new --run <dir>` with values inside the bounds.
-   Expect: exit 0 and "waiting for go; the first actor is told at go"; a thread in the run channel, and in it a card of the edge drawn for the plugin's bot (its first line `… 🗂 for @ai-playbooks`, then `🛡 **Confirm: start run <id> of <name>, version <n>**`), addressed to the approvers.
-   A value outside the bounds, a bot of another role, and a person who is not an approver: each refused with its reason, no run, no card.
+3. As the role (bot) listed in `by:`: open a thread in the chat where the plugin's bot is a member (for example the window thread in the deploy channel) and pass its root post id (or a link to the post) with `aipb playbook new --run <dir> --thread <id|link>` with values inside the bounds.
+   Expect: exit 0 and "waiting for go; the first actor is told at go"; the `▶ Run … asked for by …` line and a card of the edge drawn for the plugin's bot (its first line `… 🗂 for @ai-playbooks`, then `🛡 **Confirm: start run <id> of <name>, version <n>**`) are replies in that thread, addressed to the approvers; the plugin opens no thread of its own. Do the same with `aipb playbook run <name> NAME=value … --thread <id|link>` and with a link to the post: expect the thread id taken from the link.
+   No `--thread`, an unknown post, a post in a channel where the bot is not a member, a value outside the bounds, a bot of another role, and a person who is not an approver: each refused with its reason, no run, no card, no post.
+   Old runs keep the thread and the channel they already have; with `RunChannel` unset a new run with a valid thread still succeeds.
 4. A bot's press (a second account that is a bot, through the API), a press of a person who is not an approver, and a press of an approver who is not on `Confirmers`: expect the run still `requested`, "That press was not taken: …" under the card, and a fresh card.
    After the third fresh card: a post in the thread that mentions the requester instead of a fourth card.
 5. Edit the card's post as an admin (or any account) and press: expect the press refused (the edge refuses an edited card; the plugin refuses a record whose hash is not the text it was pressed on).
@@ -91,7 +92,7 @@ The layout of the card request (a post with `<prefix>_card_request` in the bot's
 7. Press ❌ first: expect `declined`, one post in the thread that says who declined and mentions the requester; a ✅ after it starts nothing.
 8. Ask for a second run of a playbook with `Lock: prod` while the first runs: expect `queued` (the page says "position 1 of 1 for prod") whether its playbook says `Go: none` or its card was pressed; finish the first run (every step done): expect the second to start by itself and mention its first actor.
 9. Share a new version of the concept (any edit) while a run waits for its go and press ✅ on the old card: expect "is stale", the old card closed, no run started; a fresh card only after the standing agreement is given again.
-10. Open the page of a playbook: expect one new button, Start (and a values box when the concept has an `autorun:` block); press it as an approver: expect "waiting for go" and a link to the run; as a person who is not an approver: the plugin's refusal shown.
+10. Open the page of a playbook: expect one new button, Start, a required Thread field (the id of the post the thread starts at, or the link to it) and a values box when the concept has an `autorun:` block; press Start with the Thread field empty: expect nothing sent and the reason shown; paste a post id or a link to the post and press it as an approver: expect "waiting for go", a link to the run, and the go card in the thread named by that post; as a person who is not an approver: the plugin's refusal shown.
     The page has no button that decides.
 11. The plugin keeps no count of its own posts: nothing it says is held back (D41 of `docs/decisions.md`).
     Whether the pause of ai-most (six posts of agents in a row) is ever reached by it is checked in Slice 3, item 8.
@@ -123,7 +124,7 @@ The cards' life: set `GoWithin` to `10m`, ask for a run and expect the go card t
 ## Slice 5 — playbooks from git (only a live server and a live repository show these)
 
 The Go tests read two fake platforms and the recorded answers of the real ones (`testdata/github`, `testdata/gitlab`); what follows needs a real repository, its webhook and a real ai-most.
-Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Approvers:` naming you), set `SourceKind`, `SourceRepo`, `SourceToken` (a read token of that repository only), `SourceHookSecret`, `SourceRoot` to `ops`, and `RunChannel`; add the webhook (a push event, content type JSON, the same secret) for `<server>/plugins/ai-playbooks/api/v1/hooks/git`.
+Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Approvers:` naming you), set `SourceKind`, `SourceRepo`, `SourceToken` (a read token of that repository only), `SourceHookSecret`, `SourceRoot` to `ops`, and `RunChannel` (for a version's agreement card, which belongs to no run); add the webhook (a push event, content type JSON, the same secret) for `<server>/plugins/ai-playbooks/api/v1/hooks/git`.
 1. Press "Redeliver" of the webhook's ping or first push in the platform: expect `ping` answered 200, and the first push 202 and, within seconds, the playbook `backend` at version 1 on the page, in the group `rollout`, and the plugin's bot's card for version 1 in the channel of the runs, addressed to you.
    Press ✅: the page says agreed.
    Redeliver the same push: expect no new version and no new card.

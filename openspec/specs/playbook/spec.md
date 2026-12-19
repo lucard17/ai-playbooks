@@ -775,14 +775,24 @@ A local playbook's commands are unchanged, and `new --run` of a requested run SH
 Test: `tests/test_plan_run_marks.py`
 
 ### Requirement: A run of a shared playbook is asked for with values given on the line
-`aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] [--json]` asks the plugin for a run of a shared playbook with no run folder in a repository.
+`aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] --thread <id|link> [--json]` asks the plugin for a run of a shared playbook with no run folder in a repository.
+`--thread` is required: the id of the post the thread starts at, or the chat's link to that post (its id is taken from the link); without it the command is a usage error before any request.
+`aipb playbook new --run <dir>` of a shared concept takes the same `--thread` and requires it; a run of a playbook that was not shared is local and needs no thread.
 The values come from the JSON object and the arguments, an argument wins; they are checked here as `case` checks them, and a value of a secret name is refused.
 The plugin decides who may ask, the bounds and the limit; its refusal is printed as it said it.
 Nothing is written here.
 
 #### Scenario: values from arguments and JSON
 - **WHEN** a value is given both in the JSON and as an argument
-- **THEN** the plugin is asked with the argument's value, and the run, its link and "mark with: aipb playbook start <run-id> <step>" are printed
+- **THEN** the plugin is asked with the argument's value and the thread, and the run, its link and "mark with: aipb playbook start <run-id> <step>" are printed
+
+#### Scenario: a link to the post
+- **WHEN** `--thread` is a link to the post in the chat, such as `<site>/<team>/pl/<post-id>`
+- **THEN** the plugin is asked with `<post-id>` as the thread
+
+#### Scenario: no thread
+- **WHEN** a shared playbook's run is asked for without `--thread`, or with text that is neither a post id nor a link to a post
+- **THEN** the command refuses with exit 2 and the plugin is not asked
 
 #### Scenario: a playbook that was not shared
 - **WHEN** the playbook was never shared from here
@@ -795,7 +805,40 @@ Nothing is written here.
 #### Scenario: the plugin refuses
 - **WHEN** the plugin answers with an error
 - **THEN** the command prints its words and exits 1
-Test: `tests/test_plan_run_request.py`
+Test: `tests/test_plan_run_request.py`, `tests/test_plan_request.py`; `tools/mutations-playbook-run-request.json`, `tools/mutations-playbook-plugin-run.json`
+
+### Requirement: A run belongs to the thread its starter names
+Every new run SHALL belong to a thread the run's starter names: the starter opens the thread and passes the id of its post (or a reply in it); the plugin and the bot SHALL never open a thread for a run by themselves, and without a thread no run is made.
+`POST /api/v1/playbooks/{name}/runs` SHALL take `thread` as a required field for every trigger (`button` and `autorun`), and refuse a missing, empty or malformed thread with 400, a post that is not in the chat with 404, and a reply post whose root is missing or in another channel with 409; a reply post names its root, which is stored as the run's thread.
+The plugin SHALL check that its own bot may post in the thread's channel (the bot is a member) and refuse otherwise with 409 and the reason; the run's channel SHALL be the channel of the post the starter named.
+The `▶ Run … asked for by …` line, the go card, the reminders, the notices to the next actor, a refusal and a stop SHALL be posted into that thread as replies (with the starter's thread as their root); no new root post SHALL be made.
+The plugin setting `RunChannel` SHALL NOT be needed for a new run; old runs SHALL keep the thread and the channel they have (no migration, no backfill, no reposting).
+On a playbook's page, the Start form SHALL have a required Thread field (a post id or the link to it); an empty or invalid field SHALL send nothing and say why.
+
+#### Scenario: no thread, an unknown post, a bad id
+- **WHEN** a request has no thread, a thread of control characters or other non-id text, or a post that is not in the chat
+- **THEN** it is refused (400, 400, 404) with the reason, and no run, card or post is made
+
+#### Scenario: a reply post names its root
+- **WHEN** the starter names a reply post in a thread
+- **THEN** the run stores the root post as its thread and the post's channel as its channel, and the `▶ Run` line and go card are replies in that root's thread
+
+#### Scenario: the channel comes from the post
+- **WHEN** a thread post is in a channel other than the old `RunChannel`, the bot is a member there, and `RunChannel` is not set
+- **THEN** the run is made, its channel is that channel, and its posts go there
+
+#### Scenario: the bot is not a member, or the root is in another channel
+- **WHEN** the bot is not a member of the thread's channel, the root of a reply post is in another channel, or the channel is not found
+- **THEN** the request is refused with 409 and the reason, and no run, card or post is made
+
+#### Scenario: the plugin opens no thread
+- **WHEN** a run is requested with a valid thread
+- **THEN** the only new post is the `▶ Run` line as a reply in that thread, and no root post is made by the plugin
+
+#### Scenario: the Start form needs a thread
+- **WHEN** a person presses Start with an empty or invalid Thread field
+- **THEN** nothing is sent and the page shows why; a post id or a link to the post sends that id as `thread`, and the server's refusal is shown
+Test: `mattermost-plugin/server/trigger_test.go` (TestRequestNeedsAThread, TestRequestTheThreadIsAPostOfTheChatWithNoBadCharacters, TestRequestAReplyPostNamesItsThreadRootAndTheRunLineIsAReplyThere, TestRequestTheThreadsChannelComesFromThePostNotRunChannel, TestRequestTheBotMustBeAMemberOfTheThreadsChannelAndTheRootInIt, TestRequestThePluginNeverOpensAThreadItself); `mattermost-plugin/webapp-test/main.test.js` (threadIdOf; the run form sends the values and the thread); `tests/test_plan_run_request.py`, `tests/test_plan_request.py`; `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`, `tools/mutations-playbook-run-request.json`, `tools/mutations-playbook-plugin-run.json`
 
 ### Requirement: A playbook starts with `# Playbook:` and holds its steps in a `playbook` block
 A playbook file SHALL start with `# Playbook: <title>` and hold its steps in a fenced ```` ```playbook ```` block; the template of `new`, the examples and every message and refusal text use only that form ("no title: the first heading must be '# Playbook: <title>'").

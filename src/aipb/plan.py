@@ -9,7 +9,7 @@
   aipb playbook autorun-ask <name> [off]           a shared concept: the person's card that gives (or withdraws) its standing agreement on the server
   aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [NAME=value …]   write a run folder
                                              (values.env with its concept line, README.md) — no state, no chat; then `new --run`
-  aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] [--json]   ask the plugin for a run of a shared playbook, no run folder
+  aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] --thread <id|link> [--json]   ask the plugin for a run of a shared playbook, no run folder
   aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
   aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
@@ -962,7 +962,7 @@ def _clash(concept: str) -> str:
     return plan_source.name_clash(os.path.dirname(os.path.abspath(concept))) if plan_source.is_concept_name(concept) else ""
 
 
-def new(name: str, src: str, concept: str = "", values: str = "", case: str = "", as_json: bool = False) -> int:
+def new(name: str, src: str, concept: str = "", values: str = "", case: str = "", as_json: bool = False, thread: str = "") -> int:
     if case:
         from . import plan_autorun, plan_source
         csrc, err = plan_source.case_source(case)
@@ -983,7 +983,7 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
             return _fail("playbook %r exists" % name)
         if csrc.get("concept") and plan_autorun.eligible(config.load(), csrc["concept"]):
             from . import plan_request
-            asked = plan_request.new_case(config.load(), case, as_json)  # a concept the plugin holds: the plugin makes the run
+            asked = plan_request.new_case(config.load(), case, as_json, thread)  # a concept the plugin holds: the plugin makes the run
             if asked is not None:
                 return asked
             return _new_autorun(name, case, as_json)
@@ -1105,11 +1105,12 @@ def _main(argv: list, cfg: dict) -> int:
         src, rest = _opt(rest, "--from")
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")
+        thread, rest = _opt(rest, "--thread")
         case, rest = _opt_run(rest)
         as_json = "--json" in rest
         rest = [a for a in rest if a != "--json"]
         if len(rest) == 1 or (case and not rest):
-            return new(rest[0] if rest else "", src, concept, values, case, as_json)
+            return new(rest[0] if rest else "", src, concept, values, case, as_json, thread)
     if cmd == "check" and len(rest) == 1:
         known = known_actors(cfg)
         out = problems(cfg, rest[0], known)
@@ -1168,9 +1169,10 @@ def _main(argv: list, cfg: dict) -> int:
         return plan_case.main([a for a in rest if a != "--force"], concept, vjson, force)
     if cmd == "run":
         vjson, rest = _opt(rest, "--values-json")
+        thread, rest = _opt(rest, "--thread")
         as_json = "--json" in rest
         from . import plan_run_request
-        return plan_run_request.main(cfg, [a for a in rest if a != "--json"], vjson, as_json)
+        return plan_run_request.main(cfg, [a for a in rest if a != "--json"], vjson, as_json, thread)
     if cmd == "render":
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")

@@ -427,8 +427,8 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "    answer, why = (None, \"values.env: \" + \"; \".join(errors)) if errors else ask(cfg, playbook, values)",
-  "new": "    answer, why = ask(cfg, playbook, values)",
+  "old": "    answer, why = (None, \"values.env: \" + \"; \".join(errors)) if errors else ask(cfg, playbook, values, tid)",
+  "new": "    answer, why = ask(cfg, playbook, values, tid)",
   "why": "values that cannot be read are sent"
  },
  {
@@ -622,5 +622,23 @@
   "old": "DURATION = re.compile(r\"([0-9]+)([mhd])\")",
   "new": "DURATION = re.compile(r\"([+-]?[0-9]+)([mhd])\")",
   "why": "a duration with a sign is read"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    tid, bad = clean_thread(thread)\n    if bad:\n        print(\"aipb playbook: \" + bad, file=sys.stderr)\n        return 2",
+  "new": "    tid, bad = clean_thread(thread)\n    if False:\n        print(\"aipb playbook: \" + bad, file=sys.stderr)\n        return 2",
+  "why": "a shared concept's request goes on without a thread"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "else ask(cfg, playbook, values, tid)",
+  "new": "else ask(cfg, playbook, values, \"\")",
+  "why": "the thread is lost on the way to the plugin"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "        thread, rest = _opt(rest, \"--thread\")\n        case, rest = _opt_run(rest)",
+  "new": "        thread = \"\"\n        case, rest = _opt_run(rest)",
+  "why": "the --thread option of new is not read"
  }
 ]

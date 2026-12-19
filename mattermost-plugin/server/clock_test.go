@@ -149,12 +149,12 @@ func (c *clkEnv) threadPosts(id, substr string) int {
 	return n
 }
 
-// told counts the posts of the run threads that mention the account and hold the text: what a person is told is said in the thread, never in a
-// direct message (D41 of docs/decisions.md).
+// told counts the notices of the run threads that mention the account and hold the text: what a person is told is said in the thread, never in a
+// direct message (D41 of docs/decisions.md). The ▶ Run line that says who asked is no notice: it names the requester.
 func (c *clkEnv) told(user, substr string) int {
 	n := 0
 	for _, p := range c.srv.sent {
-		if p.RootId != "" && strings.Contains(p.Message, "@"+user+" ") && strings.Contains(p.Message, substr) {
+		if p.RootId != "" && !strings.HasPrefix(p.Message, "▶ Run ") && strings.Contains(p.Message, "@"+user+" ") && strings.Contains(p.Message, substr) {
 			n++
 		}
 	}

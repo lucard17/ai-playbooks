@@ -92,14 +92,23 @@ step 0100-roll
 
 type trigEnv struct {
 	*agreeEnv
-	cards *fakeCards
-	by    string // the role `by:` lists in the concept ("": alice-builder, the login of a bot of the fixture)
+	cards   *fakeCards
+	by      string // the role `by:` lists in the concept ("": alice-builder, the login of a bot of the fixture)
+	threads int    // how many threads the helper `request` has opened
 }
+
+// The thread a test's starter opens: a post of the chat in channel chan-runs, where the plugin's bot may post.
+const (
+	starterThread  = "starter1"
+	starterChannel = "chan-runs"
+)
 
 func newTrigEnv(t *testing.T) *trigEnv {
 	a := newAgreeEnv(t)
 	a.srv.users["pbot"] = "ai-playbooks"
 	a.srv.settings["RunChannel"] = "ops/runs"
+	a.srv.posts[starterThread] = &model.Post{Id: starterThread, UserId: "alice", ChannelId: starterChannel, Message: "the window thread"}
+	a.srv.members[starterChannel] = map[string]bool{"pbot": true}
 	e := &trigEnv{agreeEnv: a, cards: &fakeCards{a: a, orders: map[string]CardOrder{}}}
 	a.p.cards = e.cards
 	a.name = "roll"
@@ -179,8 +188,21 @@ func (e *trigEnv) standingRecord(user, state, answer, digest, sender string) *ht
 	return e.do("POST", "/api/v1/playbooks/"+e.name+"/standing", sender, map[string]any{"record": rec.Id, "state": state})
 }
 
+// newThread opens a thread of the chat for one request: a post of a starter in starterChannel; each call names its own thread.
+func (e *trigEnv) newThread() string {
+	e.threads++
+	id := starterThread
+	if e.threads > 1 {
+		id = "starter" + itoa(e.threads)
+		if _, ok := e.srv.posts[id]; !ok {
+			e.srv.posts[id] = &model.Post{Id: id, UserId: "alice", ChannelId: starterChannel, Message: "the window thread"}
+		}
+	}
+	return id
+}
+
 func (e *trigEnv) request(user string, values map[string]string) *httptest.ResponseRecorder {
-	body := map[string]any{}
+	body := map[string]any{"thread": e.newThread()}
 	if values != nil {
 		body["values"] = values
 	}
@@ -274,7 +296,7 @@ func TestRequestARoleRequestsARollout(t *testing.T) {
 	}
 	run := e.run(m["run"].(string))
 	if run.Authority != AuthorityPlugin || run.Phase != PhaseRequested || run.Version != 1 || run.Trigger != "autorun" || run.RequestedBy != "alice-builder" ||
-		run.Values["TAG"] != "v2" || run.Lock != "prod" || run.Digest != e.digest || run.Thread == "" || run.GoCard == "" {
+		run.Values["TAG"] != "v2" || run.Lock != "prod" || run.Digest != e.digest || run.Thread != starterThread || run.Channel != starterChannel || run.GoCard == "" {
 		t.Fatalf("the run: %+v", run)
 	}
 	if got := e.evs(run.ID); strings.Join(got, ",") != "run-requested,go-ordered" {
@@ -317,7 +339,7 @@ func TestRequestAPersonStartsOnlyAsAnApprover(t *testing.T) {
 	if w := e.do("POST", "/api/v1/playbooks/roll/runs", "", map[string]any{}); w.Code != 401 {
 		t.Fatalf("no account: %d", w.Code)
 	}
-	if w := e.do("POST", "/api/v1/playbooks/nothere/runs", "alice", map[string]any{}); w.Code != 404 {
+	if w := e.do("POST", "/api/v1/playbooks/nothere/runs", "alice", map[string]any{"thread": starterThread}); w.Code != 404 {
 		t.Fatalf("no playbook: %d", w.Code)
 	}
 }
@@ -325,11 +347,11 @@ func TestRequestAPersonStartsOnlyAsAnApprover(t *testing.T) {
 func TestRequestTheLabelIsTheServersToDecide(t *testing.T) {
 	e := newTrigEnv(t)
 	goodConcept(e, "")
-	w := e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "trigger": "autorun"})
+	w := e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "trigger": "autorun", "thread": starterThread})
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("a person's request that calls itself autorun: %d %s", w.Code, w.Body.String())
 	}
-	if w := e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "trigger": "button"}); w.Code != http.StatusCreated {
+	if w := e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "trigger": "button", "thread": starterThread}); w.Code != http.StatusCreated {
 		t.Fatalf("the label that agrees: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -457,13 +479,172 @@ func TestRequestARegexTheServerCannotReadRefusesTheRequestNamingIt(t *testing.T)
 	}
 }
 
-func TestRequestNeedsAChannelForTheThread(t *testing.T) {
+// ── Decision 48: the thread a run belongs to is named by its starter ────────────────────────────────────────────────────────
+
+func TestRequestNeedsAThread(t *testing.T) {
 	e := newTrigEnv(t)
 	goodConcept(e, "")
-	delete(e.srv.settings, "RunChannel")
-	w := e.request("alice", okValues)
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "RunChannel") {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
+	before := len(e.srv.sent)
+	for _, user := range []string{"bot-alice", "alice"} {
+		for _, body := range []map[string]any{
+			{"values": okValues},
+			{"values": okValues, "thread": ""},
+			{"values": okValues, "thread": "   "},
+		} {
+			w := e.do("POST", "/api/v1/playbooks/roll/runs", user, body)
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "a run needs a thread") {
+				t.Errorf("%s %v: %d %s", user, body, w.Code, w.Body.String())
+			}
+		}
+	}
+	if runs, _ := e.p.store.Runs("roll", 0); len(runs) != 0 {
+		t.Fatalf("a request with no thread created %d runs", len(runs))
+	}
+	if len(e.cards.order) != 0 || len(e.srv.sent) != before {
+		t.Fatalf("a request with no thread drew %d cards and %d posts", len(e.cards.order), len(e.srv.sent)-before)
+	}
+}
+
+func TestRequestTheThreadIsAPostOfTheChatWithNoBadCharacters(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	before := len(e.srv.sent)
+	for name, thread := range map[string]string{
+		"another path":      "../post",
+		"a space":           "post 1",
+		"a control char":    "post\x01x",
+		"a line break":      "post1\ninjected",
+		"a delete char":     "post\x7f",
+		"markup":            "<script>",
+		"too long":          strings.Repeat("a", 65),
+		"a link, not an id": "https://chat.example.test/team/pl/abcdefghijklmnopqrstuvwxyz",
+	} {
+		w := e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "thread": thread})
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "not a post id") {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	w := e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "thread": "nosuchpost"})
+	if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "no post") {
+		t.Fatalf("a post that is not in the chat: %d %s", w.Code, w.Body.String())
+	}
+	if runs, _ := e.p.store.Runs("roll", 0); len(runs) != 0 || len(e.cards.order) != 0 || len(e.srv.sent) != before {
+		t.Fatalf("a refused thread created %d runs, %d cards, %d posts", len(runs), len(e.cards.order), len(e.srv.sent)-before)
+	}
+}
+
+func TestRequestAReplyPostNamesItsThreadRootAndTheRunLineIsAReplyThere(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	root := &model.Post{Id: "root1", UserId: "alice", ChannelId: starterChannel, Message: "the window"}
+	reply := &model.Post{Id: "reply1", UserId: "alice", RootId: "root1", ChannelId: starterChannel, Message: "a note in the window"}
+	e.srv.posts[root.Id], e.srv.posts[reply.Id] = root, reply
+	before := len(e.srv.sent)
+	w := e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "thread": "reply1"})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("request: %d %s", w.Code, w.Body.String())
+	}
+	id := decode(t, w)["run"].(string)
+	run := e.run(id)
+	if run.Thread != "root1" || run.Channel != starterChannel {
+		t.Fatalf("the run is stored in the root and the channel of the post it was asked into: %+v", run)
+	}
+	if len(e.srv.sent) != before+1 {
+		t.Fatalf("a request makes one post in the thread and no root post: %d -> %d", before, len(e.srv.sent))
+	}
+	line := e.srv.sent[len(e.srv.sent)-1]
+	if line.RootId != "root1" || line.ChannelId != starterChannel || !strings.Contains(line.Message, "▶ Run "+id+" of roll") {
+		t.Fatalf("the ▶ Run line is a reply in the starter's thread: %+v", line)
+	}
+	_, o := e.lastCard()
+	if o.Root != "root1" || o.Channel != starterChannel {
+		t.Fatalf("the go card is in the starter's thread: %+v", o)
+	}
+}
+
+func TestRequestTheThreadsChannelComesFromThePostNotRunChannel(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	delete(e.srv.settings, "RunChannel") // the setting is no longer needed for a run
+	e.srv.posts["deploy1"] = &model.Post{Id: "deploy1", UserId: "alice", ChannelId: "chan-deploy", Message: "the deploy window"}
+	e.srv.members["chan-deploy"] = map[string]bool{"pbot": true}
+	before := len(e.srv.sent)
+	w := e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "thread": "deploy1"})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("request without RunChannel: %d %s", w.Code, w.Body.String())
+	}
+	id := decode(t, w)["run"].(string)
+	run := e.run(id)
+	if run.Thread != "deploy1" || run.Channel != "chan-deploy" {
+		t.Fatalf("the run takes the thread and the channel of its starter's post: %+v", run)
+	}
+	line := e.srv.sent[len(e.srv.sent)-1]
+	if len(e.srv.sent) != before+1 || line.RootId != "deploy1" || line.ChannelId != "chan-deploy" {
+		t.Fatalf("the ▶ Run line is in the channel of the starter's post: %+v", line)
+	}
+	_, o := e.lastCard()
+	if o.Root != "deploy1" || o.Channel != "chan-deploy" {
+		t.Fatalf("the go card is in the channel of the starter's post: %+v", o)
+	}
+}
+
+func TestRequestTheBotMustBeAMemberOfTheThreadsChannelAndTheRootInIt(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	// a post of another channel (another team's channel) where the plugin's bot is not a member
+	e.srv.posts["elsewhere1"] = &model.Post{Id: "elsewhere1", UserId: "mallory", ChannelId: "chan-elsewhere", Message: "not for the bot"}
+	before := len(e.srv.sent)
+	w := e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "thread": "elsewhere1"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "not a member") {
+		t.Fatalf("another channel: %d %s", w.Code, w.Body.String())
+	}
+	// a reply post whose root is in another channel than the post itself
+	e.srv.posts["cross1"] = &model.Post{Id: "cross1", UserId: "mallory", RootId: rootIn(t, e, "root-other", "chan-elsewhere"), ChannelId: starterChannel, Message: "forged reply"}
+	w = e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "thread": "cross1"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "same channel") {
+		t.Fatalf("a root in another channel: %d %s", w.Code, w.Body.String())
+	}
+	// a post whose channel the chat server does not know
+	delete(e.srv.posts, "elsewhere1")
+	e.srv.posts["lost1"] = &model.Post{Id: "lost1", UserId: "mallory", ChannelId: "chan-lost", Message: "a channel gone"}
+	e.srv.missing["chan-lost"] = true
+	w = e.do("POST", "/api/v1/playbooks/roll/runs", "alice", map[string]any{"values": okValues, "thread": "lost1"})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "channel of the thread post") {
+		t.Fatalf("a channel that is not found: %d %s", w.Code, w.Body.String())
+	}
+	if runs, _ := e.p.store.Runs("roll", 0); len(runs) != 0 || len(e.cards.order) != 0 || len(e.srv.sent) != before {
+		t.Fatalf("a refused thread created %d runs, %d cards, %d posts", len(runs), len(e.cards.order), len(e.srv.sent)-before)
+	}
+}
+
+// rootIn puts a post in the chat and returns its id.
+func rootIn(t *testing.T, e *trigEnv, id, channel string) string {
+	t.Helper()
+	e.srv.posts[id] = &model.Post{Id: id, UserId: "alice", ChannelId: channel, Message: "root"}
+	return id
+}
+
+func TestRequestThePluginNeverOpensAThreadItself(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	before := len(e.srv.sent)
+	id := e.requested("alice", okValues)
+	run := e.run(id)
+	if run.Thread != starterThread || run.Channel != starterChannel {
+		t.Fatalf("the run is in the thread the starter named: %+v", run)
+	}
+	// every new post is a reply in that thread: there is no root post of the bot's
+	if got := len(e.srv.sent) - before; got != 1 {
+		t.Fatalf("the request made %d posts, want the one ▶ Run line", got)
+	}
+	line := e.srv.sent[len(e.srv.sent)-1]
+	if line.RootId != starterThread || line.ChannelId != starterChannel || !strings.HasPrefix(line.Message, "▶ Run "+id+" of roll") {
+		t.Fatalf("the ▶ Run line is a reply in the starter's thread: %+v", line)
+	}
+	for _, p := range e.srv.sent[before:] {
+		if p.RootId == "" {
+			t.Fatalf("the plugin opened a root post of its own: %+v", p)
+		}
 	}
 }
 
