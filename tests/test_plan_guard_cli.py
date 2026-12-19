@@ -1,5 +1,5 @@
 """The transition table of a mark as the tool's own commands apply it: every case of tests/vectors/mark-guard.json is run through
-`aipb playbook start | done | fail | take | stop | decide` (and a person's ok, Cannot, answer and go) on a journal built from the
+`aipb playbook start | done | fail | take | stop | wait | decide` (and a person's ok, Cannot, answer and go) on a journal built from the
 case's events, and the word the command's refusal says must be the word of the vector — the word the plugin's marks route gives.
 A case where the tool deliberately says otherwise names it in the vector's `cli` field."""
 
@@ -13,7 +13,7 @@ from test_vectors import ROOT, records
 
 NAME = "gv"
 STATE = ("is a recovery", "is skipped", "is a condition", "is wait (", "is run (", "is done (", "is stop (", "is rollback (", "is skip (",
-         "has one performer", "is given already", "already yours", "was decided", "no condition", "not a person's")
+         "has one performer", "is given already", "already yours", "was decided", "no condition", "not a person's", "nothing to wait for")
 
 
 def word(rc, msg):
@@ -71,7 +71,8 @@ class GuardThroughTheCli(PlanWorld):
                 self.session(r["as"] or plan_format.performers(step["who"])[0])
                 argv = {"start": ["start", NAME, n], "done": ["done", NAME, n, "--proof", r["proof"]],
                         "fail": ["fail", NAME, n, "--why", r["why"]], "rolled-back": ["fail", NAME, n, "--why", r["why"], "--rolled-back"],
-                        "stop": ["stop", NAME, n, "--why", r["why"]], "take": ["take", NAME, n, "--why", r["why"]],
+                        "stop": ["stop", NAME, n, "--why", r["why"]], "wait": ["wait", NAME, n, "--why", r["why"]],
+                        "take": ["take", NAME, n, "--why", r["why"]],
                         "decide": ["decide", NAME, n, r["value"], "--proof", r["proof"]]}[r["ev"]]
                 rc, out, err = pb(*argv)
                 got = word(rc, err)

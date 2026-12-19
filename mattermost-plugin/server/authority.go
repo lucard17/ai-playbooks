@@ -61,7 +61,7 @@ func (r *markRefusal) write(w http.ResponseWriter) {
 }
 
 // markEvs are the lines that move a step; a body names one of them, nothing else is a mark.
-var markEvs = []string{"start", "done", "fail", "rolled-back", "stop", "take", "decide", "go"}
+var markEvs = []string{"start", "done", "fail", "rolled-back", "stop", "wait", "take", "decide", "go"}
 
 // markLine is the command block of the edge card a person's act rests on: it names the run, the step and the act.
 func markLine(run, step, ev string) string {
@@ -572,6 +572,23 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 			return r
 		}
 		return holder()
+	case "wait":
+		if r := needs(c.req.Why, "why"); r != nil {
+			return r
+		}
+		if kind == "if" {
+			return bad("state", "%s is a condition, not a step: it is decided", num)
+		}
+		if strings.TrimSpace(asString(s["require"])) == "" {
+			return bad("state", "step %s has nothing to wait for: it has no require", num)
+		}
+		if r := allowed("wait", "run"); r != nil {
+			return r
+		}
+		if r := holder(); r != nil {
+			return r
+		}
+		return waits()
 	case "take":
 		if r := needs(c.req.Why, "why"); r != nil {
 			return r

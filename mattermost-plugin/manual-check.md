@@ -166,3 +166,11 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 5. On a playbook's page press "Request archive" (hover: the title says it hides the playbook and keeps its history): expect a card under a new post in the run channel; press ✅: the playbook leaves the list (the chip "Archived" lists it); press "Request restore" and ✅ on that card: it returns.
 6. As a person who is not an approver, press "Request cancel…": expect the refusal's reason on the page and no card.
 7. Press "Share" on the Runs tab with a filter and a page, on a playbook's page and on a run's page with `?step=`: expect "Copied" for two seconds and, pasted into a new tab, the same page. In a browser that refuses the clipboard: expect a field with the address, selected.
+
+## A require that does not hold yet (D49)
+
+1. Share a playbook with a block step that has `require`; on its page start a run and press the go.
+   As the step's actor run `aipb playbook start <run-id> <step>`: expect the "first check (require)" line with `aipb playbook wait … --why "require: …"`, not `stop`.
+2. Run `aipb playbook wait <run-id> <step> --why "require: not yet"`: expect the step in the run page and in `aipb playbook show <run-id>` in mark wait with that reason, the timeline line "waiting for its condition", the run still running, and no new go card.
+   Start it again with `aipb playbook start <run-id> <step>`: expect the step running and the old reason gone.
+3. Take a started step back to wait while its window is open, then let the window close: expect the within clock gone and the run stood on the card when the window closes; while the run waits, another run on the same lock stays queued until it ends.

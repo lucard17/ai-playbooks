@@ -361,7 +361,8 @@ var quietEvents = []string{"notified", "thread"}
 
 // markVerbs say what a mark did to a step.
 var markVerbs = map[string]string{"start": "started", "done": "done", "fail": "failed", "stop": "stopped", "rolled-back": "rolled back", "take": "taken over",
-	"decide": "decided", "go": "given the go", "skip": "skipped", "rollback": "rolled back", "run": "started"}
+	"decide": "decided", "go": "given the go", "skip": "skipped", "rollback": "rolled back", "run": "started",
+	"wait": "waiting for its condition"}
 
 // eventLabels say what an event of the plugin's own was; %s is the step, %b the login (see label).
 var eventLabels = map[string]string{

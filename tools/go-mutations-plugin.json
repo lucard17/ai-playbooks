@@ -1069,14 +1069,14 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\") {",
+  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\") {",
   "new": "if true {",
   "why": "a line the fold does not count says who marked a step"
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\") {",
-  "new": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\") {",
+  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\") {",
+  "new": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"wait\") {",
   "why": "who failed a step is not kept"
  },
  {
@@ -1087,9 +1087,9 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if m, ok := f.Marked[n]; ok && f.Marks[n] != \"wait\" && f.Marks[n] != \"off\" {",
-  "new": "if m, ok := f.Marked[n]; ok {",
-  "why": "a step that waits again keeps its earlier marker"
+  "old": "if m, ok := f.Marked[n]; ok && f.Marks[n] != \"off\" && (f.Marks[n] != \"wait\" || m.Ev == \"wait\") {",
+  "new": "if m, ok := f.Marked[n]; ok && f.Marks[n] != \"off\" && f.Marks[n] != \"wait\" {",
+  "why": "a step whose last mark is wait hides who and when"
  },
  {
   "file": "mattermost-plugin/server/store.go",
@@ -5342,5 +5342,59 @@
   "old": "RootId: threadRoot, Message: p.withRun(run, fmt.Sprintf(",
   "new": "RootId: \"\", Message: p.withRun(run, fmt.Sprintf(",
   "why": "the ▶ Run line opens a new root post instead of a reply in the thread"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tcase \"wait\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif kind == \"if\" {",
+  "new": "\tcase \"wait\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif false {",
+  "why": "a condition takes a wait"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif strings.TrimSpace(asString(s[\"require\"])) == \"\" {\n\t\t\treturn bad(\"state\", \"step %s has nothing to wait for: it has no require\", num)\n\t\t}",
+  "new": "\t\tif false {\n\t\t\treturn bad(\"state\", \"step %s has nothing to wait for: it has no require\", num)\n\t\t}",
+  "why": "a step without require takes a wait"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif r := allowed(\"wait\", \"run\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif r := holder(); r != nil {\n\t\t\treturn r\n\t\t}\n\t\treturn waits()",
+  "new": "\t\tif r := allowed(\"wait\", \"run\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\treturn waits()",
+  "why": "another performer of a started listed step may mark it wait"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif r := holder(); r != nil {\n\t\t\treturn r\n\t\t}\n\t\treturn waits()",
+  "new": "\t\tif r := holder(); r != nil {\n\t\t\treturn r\n\t\t}\n\t\treturn nil",
+  "why": "a wait starts before its after predecessors are done"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif req.Late && !isIn(req.Ev, \"done\", \"fail\", \"stop\", \"rolled-back\") { // only a report of a step that had started can be late",
+  "new": "\tif req.Late && !isIn(req.Ev, \"done\", \"fail\", \"stop\", \"rolled-back\", \"wait\") { // only a report of a step that had started can be late",
+  "why": "a wait may be reported late"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\tcase \"wait\":\n\t\t\t\tf.Marks[n], f.Why[n], f.Started[n] = \"wait\", r.Why, 0\n\t\t\t\tdelete(f.Holder, n)",
+  "new": "\t\t\tcase \"wait\":\n\t\t\t\tf.Marks[n], f.Why[n], f.Started[n] = \"wait\", r.Why, 0",
+  "why": "a wait keeps the holder of the step"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\t\tif f.Marks[n] == \"wait\" {\n\t\t\t\t\tf.Why[n] = \"\"\n\t\t\t\t}",
+  "new": "\t\t\t\tif false {\n\t\t\t\t\tf.Why[n] = \"\"\n\t\t\t\t}",
+  "why": "a start after wait keeps the old wait reason"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\tif m, ok := f.Marked[n]; ok && m.Ev == \"wait\" {\n\t\t\t\tsince = m.TS\n\t\t\t}",
+  "new": "\t\t\tif m, ok := f.Marked[n]; ok && m.Ev == \"wait\" && false {\n\t\t\t\tsince = m.TS\n\t\t\t}",
+  "why": "a waiting step is not waited for since its wait mark"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "\t\"wait\": \"waiting for its condition\"}",
+  "new": "\t\"wait\": \"waited\"}",
+  "why": "the timeline names a wait by a word that does not say what it is"
  }
 ]

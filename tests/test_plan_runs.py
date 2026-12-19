@@ -117,6 +117,14 @@ class Sending(Mirror):
         self.assertEqual(plan_runs.run_id(NAME), run)  # the id is kept beside the journal
         self.assertEqual(self.run_json()["acked"], 2)
 
+    def test_a_wait_mark_is_mirrored_like_any_mark(self):
+        self.share()
+        self.assertIn("wait", ps.MARK_EVS)
+        self.assertEqual(plan_runs.MARK_EVS, ps.MARK_EVS)
+        self.mark(ev="wait", why="require: host-b is up")
+        (event,) = self.plugin.sent_events()
+        self.assertEqual((event["ev"], event["step"], event["why"]), ("wait", "1", "require: host-b is up"))
+
     def test_one_run_id_per_journal(self):
         self.share()
         for _ in range(3):

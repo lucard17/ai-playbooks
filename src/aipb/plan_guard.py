@@ -57,6 +57,10 @@ def state_refusal(st: dict, s: dict, ev: str, as_: str = "", person: bool = Fals
         return allowed("rollback") or holder()
     if ev == "stop":
         return allowed("wait", "run", "rollback") or holder()
+    if ev == "wait":
+        if s.get("kind") == "if" or not (s.get("require") or "").strip():
+            return "state"
+        return allowed("wait", "run") or holder()
     if ev == "take":
         return allowed("run", "rollback")
     if ev == "decide":
@@ -92,6 +96,8 @@ def refusal(plan: dict, st: dict, recs: List[dict], s: dict, ev: str, as_: str =
         return reason(why) or state_refusal(st, s, ev, as_, person) or (waits() if person else "")
     if ev in ("rolled-back", "stop"):
         return reason(why) or state_refusal(st, s, ev, as_, person)
+    if ev == "wait":
+        return reason(why) or state_refusal(st, s, ev, as_, person) or waits()
     if ev == "take":
         if not (why or "").strip():
             return "missing"

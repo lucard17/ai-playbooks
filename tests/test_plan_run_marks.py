@@ -12,8 +12,9 @@ RUN = "run-bfda6e0ae4ca"
 OTHER = "run-0123456789ab"
 
 
-def detail(phase="running", marks=("wait", "wait"), who=("builder", "ai-most"), by=("", "")):
-    steps = [{"num": str(i + 1), "what": "step %d" % (i + 1), "who": who[i], "mark": marks[i], "by": by[i]} for i in range(len(marks))]
+def detail(phase="running", marks=("wait", "wait"), who=("builder", "ai-most"), by=("", ""), requires=(), whys=()):
+    steps = [{"num": str(i + 1), "what": "step %d" % (i + 1), "who": who[i], "mark": marks[i], "by": by[i],
+              "require": requires[i] if i < len(requires) else "", "why": whys[i] if i < len(whys) else ""} for i in range(len(marks))]
     cur = next((s for s in steps if s["mark"] in ("run", "rollback")), None) or next((s for s in steps if s["mark"] == "wait"), None)
     out = {"id": RUN, "playbook": "probe", "version": 1, "authority": "plugin", "phase": phase, "state": phase, "status": "running", "steps": steps}
     if cur and phase == "running":
@@ -252,3 +253,49 @@ class RunMarks(PlanWorld):
         rc, _, err = pb("start", RUN, "1")
         self.assertEqual(rc, 1)
         self.assertIn("not understood", err)
+
+    def test_start_prints_the_first_check_of_a_step_that_has_a_require(self):
+        self.server.detail = detail(marks=("wait", "wait"), requires=("host-b is up", ""))
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("first check (require): host-b is up", out)
+        self.assertIn('aipb playbook wait %s 1 --why "require: …"' % RUN, out)
+        self.assertIn("the step stays waiting; repeat aipb playbook start %s 1 when the condition holds" % RUN, out)
+
+    def test_wait_sends_the_mark_and_prints_the_condition(self):
+        self.server.detail = detail(marks=("run", "wait"), by=("builder", ""), requires=("host-b is up", ""))
+        rc, out, err = pb("wait", RUN, "1", "--why", "require: host-b is up — not yet")
+        self.assertEqual((rc, err), (0, ""))
+        (method, route, body), = self.server.marks()
+        self.assertEqual((method, body["ev"], body["step"], body["why"]), ("POST", "wait", "1", "require: host-b is up — not yet"))
+        self.assertIn("host-b is up", out)
+        self.assertIn("repeat aipb playbook start %s 1 when it holds" % RUN, out)
+
+    def test_wait_needs_a_reason_before_the_plugin_is_asked(self):
+        self.server.detail = detail(marks=("run", "wait"), requires=("host-b is up", ""))
+        rc, _, err = pb("wait", RUN, "1")
+        self.assertEqual(rc, 2)
+        self.assertIn("say why", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_wait_without_a_require_is_refused_locally(self):
+        self.server.detail = detail(marks=("wait", "wait"), requires=("", ""))
+        rc, _, err = pb("wait", RUN, "1", "--why", "not yet")
+        self.assertEqual(rc, 1)
+        self.assertIn("nothing to wait for", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_wait_of_a_step_held_by_another_is_refused_with_its_holder(self):
+        self.server.detail = detail(marks=("run",), who=("builder, devops",), by=("devops",), requires=("host-b is up",))
+        rc, _, err = pb("wait", RUN, "1", "--why", "not yet")
+        self.assertEqual(rc, 1)
+        self.assertIn("only its holder", err)
+        self.assertIn("devops", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_show_prints_the_wait_reason(self):
+        self.server.detail = detail(marks=("wait", "wait"), requires=("host-b is up", ""), whys=("require: not yet", ""))
+        rc, out, err = pb("show", RUN)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("wait", out)
+        self.assertIn("require: not yet", out)

@@ -2004,18 +2004,412 @@
     "ts": 900.0
    }
   ],
-  "name": "start-a-waiting-step-old-form",
+  "name": "wait-a-waiting-step-with-a-require",
   "reason": "",
   "request": {
    "as": "",
-   "ev": "start",
+   "ev": "wait",
    "person": false,
    "proof": "",
-   "step": "1",
+   "step": "0100-first",
+   "value": "",
+   "why": "host-b is not up yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "wait-from-wait-of-a-listed-step-is-any-performer",
+  "reason": "waits",
+  "request": {
+   "as": "builder",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0200-listed",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-first",
+    "ts": 1000.0
+   }
+  ],
+  "name": "wait-a-running-step-takes-the-start-back",
+  "reason": "",
+  "request": {
+   "as": "",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0100-first",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "wait-with-no-reason",
+  "reason": "missing",
+  "request": {
+   "as": "",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0100-first",
    "value": "",
    "why": ""
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-  "text": "# Plan: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "wait-with-a-blank-reason",
+  "reason": "missing",
+  "request": {
+   "as": "",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0100-first",
+   "value": "",
+   "why": "  "
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "wait-a-step-without-require",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0300-norequire",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "wait-a-condition",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0400-ok",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "wait-a-recovery-step",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0900-back",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "wait-a-step-before-its-predecessors",
+  "reason": "waits",
+  "request": {
+   "as": "builder",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0200-listed",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-first",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-first",
+    "ts": 1010.0
+   }
+  ],
+  "name": "wait-a-listed-step-from-wait-after-its-predecessor-is-done",
+  "reason": "",
+  "request": {
+   "as": "builder",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0200-listed",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-first",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-first",
+    "ts": 1010.0
+   },
+   {
+    "as": "ops",
+    "by": "x",
+    "ev": "start",
+    "seq": 2,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-listed",
+    "ts": 1020.0
+   }
+  ],
+  "name": "wait-a-started-listed-step-by-its-holder",
+  "reason": "",
+  "request": {
+   "as": "ops",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0200-listed",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-first",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-first",
+    "ts": 1010.0
+   },
+   {
+    "as": "ops",
+    "by": "x",
+    "ev": "start",
+    "seq": 2,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-listed",
+    "ts": 1020.0
+   }
+  ],
+  "name": "wait-a-started-listed-step-by-another-performer",
+  "reason": "taken",
+  "request": {
+   "as": "builder",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0200-listed",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-first",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-first",
+    "ts": 1010.0
+   }
+  ],
+  "name": "wait-a-done-step",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0100-first",
+   "value": "",
+   "why": "not yet"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-first\n  who: ops\n  require host-b is up\n  ensure 1\n  else stop\n\nstep 0200-listed\n  who: ops, builder\n  after: 0100-first\n  require the first step is done\n  ensure 2\n  else stop\n\nstep 0300-norequire\n  who: ops\n  after: 0200-listed\n  ensure 3\n  else stop\n\nif 0400-ok: `t` exits 0\n  who: ops\n  after: 0300-norequire\n  then\n    step 0500-y\n      who: ops\n      ensure 5\n      else stop\n  otherwise\n    step 0500-n\n      who: ops\n      ensure 6\n      else stop\n\nrecovery 0900-back\n  who: ops\n  ensure 4\n  else stop\n```\n"
  }
 ]

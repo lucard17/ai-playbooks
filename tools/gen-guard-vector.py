@@ -17,7 +17,7 @@ from aipb import plan_format, plan_guard, plan_store  # noqa: E402
 from test_vectors import records  # noqa: E402
 
 VEC = os.path.join(HERE, "..", "tests", "vectors")
-PLANS = {x["name"]: x["text"] for x in json.load(open(os.path.join(VEC, "plan-parse.json"), encoding="utf-8"))}
+PLANS = {x["name"]: x["text"] for x in json.load(open(os.path.join(VEC, "plan-parse.json"), encoding="utf-8")) if "text" in x}
 TABLE, BRANCH = PLANS["table"], PLANS["blocks-if-else-branches"]
 CONFIRM = """# Playbook: t
 Goal: g
@@ -46,6 +46,50 @@ if ok: `t` exits 0
       else stop
 ```
 """
+WAIT = """# Playbook: t
+Goal: g
+
+```playbook
+step 0100-first
+  who: ops
+  require host-b is up
+  ensure 1
+  else stop
+
+step 0200-listed
+  who: ops, builder
+  after: 0100-first
+  require the first step is done
+  ensure 2
+  else stop
+
+step 0300-norequire
+  who: ops
+  after: 0200-listed
+  ensure 3
+  else stop
+
+if 0400-ok: `t` exits 0
+  who: ops
+  after: 0300-norequire
+  then
+    step 0500-y
+      who: ops
+      ensure 5
+      else stop
+  otherwise
+    step 0500-n
+      who: ops
+      ensure 6
+      else stop
+
+recovery 0900-back
+  who: ops
+  ensure 4
+  else stop
+```
+"""
+
 SHA = "a1" * 32
 
 
@@ -125,6 +169,24 @@ CASES = [
     case("go-given-twice", CONFIRM, [e("go", 1)], req("go", 1, person=True), "state"),
     case("go-after-the-step-started", CONFIRM, [e("go", 1), e("start", 1)], req("go", 1, person=True), "state"),
     case("go-again-for-a-failed-round", CONFIRM, [e("go", 1), e("start", 1), e("fail", 1, why="x")], req("go", 1, person=True), ""),
+    case("wait-a-waiting-step-with-a-require", WAIT, [], req("wait", "0100-first", why="host-b is not up yet"), ""),
+    case("wait-from-wait-of-a-listed-step-is-any-performer", WAIT, [], req("wait", "0200-listed", why="not yet", **{"as": "builder"}), "waits"),
+    case("wait-a-running-step-takes-the-start-back", WAIT, [e("start", "0100-first")], req("wait", "0100-first", why="not yet"), ""),
+    case("wait-with-no-reason", WAIT, [], req("wait", "0100-first"), "missing"),
+    case("wait-with-a-blank-reason", WAIT, [], req("wait", "0100-first", why="  "), "missing"),
+    case("wait-a-step-without-require", WAIT, [], req("wait", "0300-norequire", why="not yet"), "state"),
+    case("wait-a-condition", WAIT, [], req("wait", "0400-ok", why="not yet"), "state"),
+    case("wait-a-recovery-step", WAIT, [], req("wait", "0900-back", why="not yet"), "state"),
+    case("wait-a-step-before-its-predecessors", WAIT, [], req("wait", "0200-listed", why="not yet", **{"as": "builder"}), "waits"),
+    case("wait-a-listed-step-from-wait-after-its-predecessor-is-done", WAIT,
+         [e("start", "0100-first"), e("done", "0100-first", proof="p")], req("wait", "0200-listed", why="not yet", **{"as": "builder"}), ""),
+    case("wait-a-started-listed-step-by-its-holder", WAIT,
+         [e("start", "0100-first"), e("done", "0100-first", proof="p"), e("start", "0200-listed", by="x", **{"as": "ops"})],
+         req("wait", "0200-listed", why="not yet", **{"as": "ops"}), ""),
+    case("wait-a-started-listed-step-by-another-performer", WAIT,
+         [e("start", "0100-first"), e("done", "0100-first", proof="p"), e("start", "0200-listed", by="x", **{"as": "ops"})],
+         req("wait", "0200-listed", why="not yet", **{"as": "builder"}), "taken"),
+    case("wait-a-done-step", WAIT, [e("start", "0100-first"), e("done", "0100-first", proof="p")], req("wait", "0100-first", why="not yet"), "state"),
 ]
 
 

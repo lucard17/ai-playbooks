@@ -81,6 +81,7 @@ aipb playbook new <name>            # a template to fill in (or --run <dir>, or 
 aipb playbook check <name>          # what keeps it from being agreed
 aipb playbook show <name>           # the playbook, the marks, the agreement
 aipb playbook start <name> <n>      # an actor starts its step — only inside the agreed playbook
+aipb playbook wait <name> <n> --why "<the condition that does not hold yet>"   # its require is not met yet: the step waits, start again when it holds
 aipb playbook done <name> <n> --proof "<link, number, output>"
 aipb playbook ask <name>            # ask the person for the agreement with a chat button
 aipb playbook set-value <name> NAME=value   # change a value of a run in place; the approver agrees the values
@@ -159,7 +160,7 @@ The link shows that file only: the includes, the values and the files beside it 
 For a playbook shared to the plugin a run is **asked for**, not made on a laptop: a person on its `Approvers:` line presses Start on its page, or the bot of a role the concept's `autorun:` block lists in `by:` runs `aipb playbook new --run <dir> --thread <id|link>` (it prints "waiting for go" and makes nothing local).
 A role with no run folder asks with values on the line: `aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] --thread <id|link> [--json]` — the arguments win over the JSON, a value of a secret name is refused, nothing is written here, and the plugin's refusal is printed as it said it.
 `--thread` is required: the id of the post the thread starts at, or the chat's link to that post.
-The [run](docs/glossary.md#run) is the plugin's and has no local record: its steps are marked by its id — `aipb playbook start <run-id> <step>`, `done <run-id> <step> --proof …` (also `fail`, `take`, `stop`, `decide`) — and `aipb playbook show <run-id>` reads it; the plugin judges every mark and its refusal is printed as it said it.
+The [run](docs/glossary.md#run) is the plugin's and has no local record: its steps are marked by its id — `aipb playbook start <run-id> <step>`, `done <run-id> <step> --proof …` (also `fail`, `take`, `stop`, `wait`, `decide`) — and `aipb playbook show <run-id>` reads it; the plugin judges every mark and its refusal is printed as it said it.
 The actor is the role it runs under or the login of its bot.
 The plugin checks who asks, the bounds of the block and its `limit:`, makes the run, and its own bot orders a card of ai-most's edge in the run's thread, addressed to the approvers who are also on the server's `Confirmers`.
 The first ✅ of one of them starts the run and mentions its first actor; a ❌ that came first declines it; a card for a version that is no longer the one in force is closed as stale.

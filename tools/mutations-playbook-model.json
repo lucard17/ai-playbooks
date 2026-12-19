@@ -454,5 +454,53 @@
   "old": "    if p.i < len(p.L):  #",
   "new": "    if False and p.i < len(p.L):  #",
   "why": "a line less indented than the first statement is dropped without an error"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            elif ev == \"wait\":\n                marks[n], why[n], started[n] = \"wait\", r.get(\"why\") or \"\", 0.0\n                holder.pop(n, None)",
+  "new": "            elif ev == \"wait\":\n                marks[n], why[n], started[n] = \"wait\", r.get(\"why\") or \"\", 0.0",
+  "why": "a wait keeps the holder of the step"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            elif ev == \"wait\":\n                marks[n], why[n], started[n] = \"wait\", r.get(\"why\") or \"\", 0.0\n                holder.pop(n, None)",
+  "new": "            elif ev == \"wait\":\n                marks[n], why[n], started[n] = \"run\", r.get(\"why\") or \"\", 0.0\n                holder.pop(n, None)",
+  "why": "a wait leaves the step running"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if ev == \"start\":\n                if marks[n] == \"wait\":\n                    why[n] = \"\"",
+  "new": "            if ev == \"start\":\n                if False:\n                    why[n] = \"\"",
+  "why": "a start after wait keeps the old wait reason"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\", \"wait\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
+  "new": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
+  "why": "another performer's wait on a started listed step is counted"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            elif ev == \"wait\":\n                marks[n], why[n], started[n] = \"wait\", r.get(\"why\") or \"\", 0.0\n                holder.pop(n, None)",
+  "new": "            elif ev == \"wait\":\n                marks[n], why[n], started[n] = \"wait\", r.get(\"why\") or \"\", 0.0",
+  "why": "a wait keeps the holder of the step"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            elif ev == \"wait\":\n                marks[n], why[n], started[n] = \"wait\", r.get(\"why\") or \"\", 0.0\n                holder.pop(n, None)",
+  "new": "            elif ev == \"wait\":\n                marks[n], why[n], started[n] = \"run\", r.get(\"why\") or \"\", 0.0\n                holder.pop(n, None)",
+  "why": "a wait leaves the step running"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if ev == \"start\":\n                if marks[n] == \"wait\":\n                    why[n] = \"\"",
+  "new": "            if ev == \"start\":\n                if False:\n                    why[n] = \"\"",
+  "why": "a start after wait keeps the old wait reason"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\", \"wait\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
+  "new": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
+  "why": "another performer's wait on a started listed step is counted"
  }
 ]
