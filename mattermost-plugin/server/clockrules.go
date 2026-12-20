@@ -206,6 +206,28 @@ func lastMarkAt(evs []RunEvent, num string) int {
 	return -1
 }
 
+// pausedUntil is when the reminders of the step are paused to (0 when they are not): the time of the latest nudges-paused line of the
+// step, unless a mark of the step came after it (a mark lifts the pause).
+func pausedUntil(events []RunEvent, step string) int64 {
+	for i := len(events) - 1; i >= 0; i-- {
+		ev := events[i]
+		if ev.Step != step {
+			continue
+		}
+		if ev.Ev == "nudges-paused" {
+			until, err := strconv.ParseInt(ev.Value, 10, 64)
+			if err != nil || until < 0 {
+				return 0
+			}
+			return until
+		}
+		if isIn(ev.Ev, markEvs...) {
+			return 0
+		}
+	}
+	return 0
+}
+
 // refDay is the day a time with no date is on: the day of the go (the day the run began, for a run that was never pressed).
 func refDay(run Run) int64 {
 	if run.GoAt > 0 {
@@ -530,6 +552,9 @@ func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 	}
 	if run.Phase != PhaseRunning { // a run that stands waits for its person: the chain waits with it
 		return ClockFiring{Hold: e.now + int64(e.set.ReadyWait/time.Second)}, nil
+	}
+	if until := pausedUntil(ctx.Events, row.Step); until > e.now { // a paused step: neither a nudge nor the stand before the pause ends
+		return ClockFiring{Hold: until}, nil
 	}
 	s := e.step(row.Step)
 	person := len(e.people[row.Step]) > 0 // a step of people: she is reminded in the thread by a mention, and not in the quiet hours

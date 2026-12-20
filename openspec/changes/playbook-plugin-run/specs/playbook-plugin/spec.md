@@ -324,6 +324,10 @@ A reminder to an actor or a holder SHALL name the step by its id and never repea
 A reminder to the people of a step SHALL be one post that mentions all of them, and a person who is the actor SHALL be mentioned by her resolved account, in the ready-now post too; a name that is no account SHALL never become a mention (`all`, `here` and `channel` least of all) and its markup SHALL be made harmless.
 The names SHALL be looked up when a notice is delivered, never inside the decision of a clock; a lookup that fails SHALL leave the notice unsaid until the next tick, never said without its mention.
 A reminder to a person SHALL never be sent for a final run; quiet hours SHALL hold the reminders of a chain to people, a stand that a clock brings about (unless a window of the run is open) and the go card of a request that arrives inside them, unless the plan allows a night go, and SHALL NOT hold the waking of an agent, the start of a window, a lapse, a refusal or a decline.
+The actor of a step SHALL be able to pause the reminders of that step for a while through `POST /api/v1/runs/{run}/pause` with the body `{"step": "…", "why": "…", "for": "30m"}` (those fields only, nothing after the object; `why` one line of 1 to 200 characters; `for` a number and `m` or `h`, from 1m to 4h).
+Only the bot that is the actor of the step SHALL pause it (`actorOf`, as for a mark): a person, another bot and a step of a person SHALL be refused with 403, a mirror run and a run whose phase is not `running` with 409, an unknown step with 404, and a bad step, reason, duration or body with 400. On the pause the plugin SHALL write a `nudges-paused` line with `by` the actor, the step, the reason and `value` the time until which the reminders are paused, leaving the run's state, its clocks and its lock untouched; the timeline SHALL show it as "reminders paused" with who and why.
+In the chain of a ready step and of an overdue holder a pause SHALL hold the row until that time — neither a nudge nor the stand — without resetting the count of nudges, and after it the chain SHALL go on from the same row; a pause SHALL hold the stand at the end of the chain too; a mark of the step newer than the pause SHALL supersede it, and a later pause SHALL replace an earlier one.
+`aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>` SHALL check the run id, step, reason and duration before any HTTP call, send the route, print that the reminders of the step are paused on the server on 200 and print the refusal on any other answer; a local playbook SHALL be refused with no reminders to pause.
 
 #### Scenario: a thread full of posts of agents
 - **WHEN** many posts of agents end the thread and a reminder is due
@@ -369,6 +373,26 @@ Test: mattermost-plugin/server/clock_test.go TestQuietANightGoIsAllowedByThePlan
 - **WHEN** a reminder to a person falls inside the quiet hours
 - **THEN** it is sent at their end, and an agent's wake-up in the same period is not held; a stand that a clock brings about is held too unless a window of the run is open
 Test: mattermost-plugin/server/clock_test.go TestQuietHoursHoldAReminderToPeopleUntilTheirEnd, TestQuietHoursDoNotHoldTheWakingOfAnAgent, TestQuietAPersonsReminderOfAReadyStepIsHeldAndTheAgentsIsNot; mattermost-plugin/server/plan_window_test.go TestQuietHours; mattermost-plugin/server/clock_test.go TestQuietAStandBroughtByAClockIsHeldForTheMorningUnlessAWindowIsOpen, TestQuietAPersonWhoHoldsAnOverdueStepIsToldInTheThreadAndNotAtNight
+
+#### Scenario: a pause holds the reminders
+- **WHEN** the actor's bot pauses step 0100-pre of a running run for 30m and ticks come before the end of the pause
+- **THEN** no nudge and no stand is posted or written; the `nudges-paused` line carries the step, the actor, the reason and the end of the pause, the timeline says "reminders paused", and the run keeps its state, clocks and lock
+Test: mattermost-plugin/server/pause_test.go TestPauseTheActorHoldsTheNudgesAndTheStandForAWhile, TestPauseTheHolderChainAndTheStampOfTheStep
+
+#### Scenario: after the pause the chain goes on
+- **WHEN** the pause ends with no mark of the step
+- **THEN** the chain of a ready step or of an overdue holder goes on from the same count of nudges and reaches its stand
+Test: mattermost-plugin/server/pause_test.go TestPauseTheActorHoldsTheNudgesAndTheStandForAWhile, TestPauseTheHolderChainAndTheStampOfTheStep
+
+#### Scenario: who may pause
+- **WHEN** a person, another bot, a bot naming a step of a person or of another actor, a mirror run, a run that is not running, an unknown step or a bad reason, duration or body asks for a pause
+- **THEN** the answer is 403, 409, 404 or 400 with the reason named and no line is written
+Test: mattermost-plugin/server/pause_test.go TestPauseWhoMayAndWhatIsRefused; tests/test_plan_run_marks.py Pause
+
+#### Scenario: a mark supersedes a pause
+- **WHEN** a mark of the step is newer than the pause, or one pause follows another
+- **THEN** the old pause no longer holds the chain and the later pause is the one that counts
+Test: mattermost-plugin/server/pause_test.go TestPauseAMarkOfTheStepSupersedesIt, TestPausedUntilReadsTheLatestPauseAfterTheLastMark; tests/test_plan_run_marks.py Pause
 
 ### Requirement: The plan stood is a mark, not an end
 A run SHALL be `stood` when a ready step has no performer that can take it after the waiting chain, or a started step has passed `within:` and its holder's waiting chain has ended without a mark, or the window of a step has passed (`not-after:`), and the curator and then the people who must decide SHALL be told in new posts and a card, whatever the thread holds.

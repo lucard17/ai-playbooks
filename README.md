@@ -218,6 +218,7 @@ A playbook is removed completely only by the operator of the plugin, in its data
 
 The plugin keeps the time of its runs; `aipb playbook watch` does nothing clock-like for a run of the plugin, and a closed laptop stops nothing.
 Every `TickSeconds` (30), on one node at a time, it fires what is due, once: the go card is reminded after `RemindEvery` (1 h, doubling, three times; at half of the card's life when that is shorter) and the run lapses after its go card's life (the playbook's `Go within:`, else `GoWithin`, 30 min) if nobody pressed; a step with a window is called at its `not-before:`; a ready step whose actor does not start it is mentioned again after `ReadyWait` (15 min, doubling up to half an hour, six times); a started step past its `within:` is told to the curator and its holder is asked after it; a queued run starts when its lock is free.
+The actor of a step may pause its reminders (the nudges of a ready or overdue step and the stand that ends the chain) for 1m to 4h with `aipb playbook pause <run-id> <step> --why "<…>" --for 30m`; a mark of the step lifts the pause.
 Every card the plugin orders carries its life as the `ttl` of its spec: a go card its playbook's `Go within:` else `GoWithin`; a stood run's card the step's own `within:` else the go card's life; the agreement card of a version from git its playbook's `Agree within:` else `CardTTLHours` (2; 1 to 168, a week is ai-most's limit; another value gives 2).
 After a pause of the plugin each overdue clock fires once, not once per missed period.
 When the waiting ends with nobody answering, or a window passes with its step not started, the run **stands**: a mark, not an end.
@@ -249,7 +250,7 @@ When the server has no site URL set, or one that is not a plain `http` or `https
 A run whose journal the plugin has not taken yet (it was down) is not linked: the text links the playbook.
 The tool learns the site from the plugin (its health route), once per run of a command.
 
-`aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`, `archive`, `cancel`).
+`aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`, `archive`, `cancel`, `pause`).
 Before the agreement the check, `show`, the chat button and the terminal answer each name, per actor, what ai-most says about waking it when it is closed.
 
 The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary in `docs/glossary.md`.
