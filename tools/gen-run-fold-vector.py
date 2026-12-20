@@ -110,6 +110,7 @@ CASES = [
         ev("start", 1, sha=A1, sfp="@1"), ev("done", 1, sha=A1, sfp="@1", proof="kept"),
         ev("start", 2, sha=A1, sfp="stale"), ev("done", 2, sha=A1, sfp="stale", proof="lost")]), approve=A2, current=A2),
     case("the-plan-changed-after-the-agreement", TABLE, seq([ev("start", 1)]), current=A2),
+    case("stopped-before-changed", TABLE, seq([ev("start", 1), ev("stop", 1, why="not now", by="carol")]), current=A2),
     case("a-step-the-plan-does-not-have-is-ignored", TABLE, seq([ev("start", 9), ev("done", 9, proof="x"), ev("notified", "2:1000", what="overdue")])),
     case("other-lines-do-not-mark", TABLE, seq([ev("thread", "", root="r"), ev("go", 1), ev("autorun-draft", ""), ev("notified", 1, what="x", how="y")])),
     case("blocks-decide-yes-opens-the-then-branch", BLOCKS, seq([ev("start", "preflight"), ev("done", "preflight", proof="ok"),

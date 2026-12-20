@@ -3,20 +3,36 @@ fail|decide|take|stop <run-id> <step>`, and the plugin alone decides — the cli
 sends the mark and prints the fold's answer."""
 
 import json
+import re
+import subprocess
 from unittest import mock
 
 from aipb import bridge, plan_run_marks
+from aipb import plan as plan_mod
 from test_plan import PlanWorld, pb
 
 RUN = "run-bfda6e0ae4ca"
 OTHER = "run-0123456789ab"
+DIGEST = "d1" * 32
 
 
-def detail(phase="running", marks=("wait", "wait"), who=("builder", "ai-most"), by=("", ""), requires=(), whys=()):
-    steps = [{"num": str(i + 1), "what": "step %d" % (i + 1), "who": who[i], "mark": marks[i], "by": by[i],
-              "require": requires[i] if i < len(requires) else "", "why": whys[i] if i < len(whys) else ""} for i in range(len(marks))]
+def detail(phase="running", marks=("wait", "wait"), who=("builder", "ai-most"), by=("", ""), requires=(), whys=(),
+           confirm=(), groups=(), says=(), dos=(), ensures=(), elses=(), thread="root1", digest=DIGEST, events=(),
+           playbook="probe", version=1):
+    steps = []
+    for i in range(len(marks)):
+        s = {"num": str(i + 1), "what": "step %d" % (i + 1), "who": who[i], "mark": marks[i], "by": by[i],
+             "require": requires[i] if i < len(requires) else "", "why": whys[i] if i < len(whys) else ""}
+        if i < len(confirm) and confirm[i]:
+            s.update({"confirm": "yes", "group": groups[i] if i < len(groups) else "",
+                      "say": says[i] if i < len(says) else "step %d" % (i + 1),
+                      "do": dos[i] if i < len(dos) else "do step %d" % (i + 1),
+                      "ensure": ensures[i] if i < len(ensures) else "step %d done" % (i + 1),
+                      "else": elses[i] if i < len(elses) else {"kind": "stop", "n": 0, "text": "", "run": ""}})
+        steps.append(s)
     cur = next((s for s in steps if s["mark"] in ("run", "rollback")), None) or next((s for s in steps if s["mark"] == "wait"), None)
-    out = {"id": RUN, "playbook": "probe", "version": 1, "authority": "plugin", "phase": phase, "state": phase, "status": "running", "steps": steps}
+    out = {"id": RUN, "playbook": playbook, "version": version, "authority": "plugin", "phase": phase, "state": phase,
+           "status": "running", "digest": digest, "thread": thread, "events": list(events), "steps": steps}
     if cur and phase == "running":
         out.update(current_step=cur["num"], current_who=cur["who"])
     return out
@@ -27,6 +43,8 @@ class Server:
         self.calls = []
         self.detail = detail()
         self.mark = None   # a fixed (kind, body) answer to a mark
+        self.approvers = ["alice"]
+        self.agreement_approvers = []
 
     def __call__(self, cfg, method, route, body=None, timeout=20, grace=10):
         self.calls.append((method, route, json.loads(body) if body else None))
@@ -40,6 +58,12 @@ class Server:
             marks[ev["step"]] = {"start": "run", "done": "done", "fail": "wait", "stop": "stop", "take": "run"}.get(ev["ev"], "wait")
             return bridge.ApiResult("ok", json.dumps({"run": RUN, "seq": 3, "event": {"ev": ev["ev"], "step": ev["step"]}, "dup": False,
                                                       "fold": {"marks": marks, "status": "running"}}))
+        m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/versions/(\d+)", route)
+        if method == "GET" and m:
+            return bridge.ApiResult("ok", json.dumps({"n": int(m.group(2)), "approvers": self.approvers, "playbook": m.group(1)}))
+        m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/agreement", route)
+        if method == "GET" and m:
+            return bridge.ApiResult("ok", json.dumps({"playbook": m.group(1), "approvers": self.agreement_approvers}))
         return bridge.ApiResult("client", json.dumps({"error": "not found"}))
 
     def marks(self):
@@ -366,3 +390,261 @@ class Pause(PlanWorld):
         self.assertEqual(rc, 2)
         self.assertIn('usage: aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>', err)
         self.assertEqual(self.calls, [])
+
+
+def proc(rc=0, record="", by="", stderr="", stdout=None):
+    if stdout is None:
+        data = {}
+        if record:
+            data["record"] = record
+        if by:
+            data["by"] = by
+        stdout = json.dumps(data)
+    return subprocess.CompletedProcess(["aimost", "confirm"], rc, stdout, stderr)
+
+
+class ConfirmGo(PlanWorld):
+    """`aipb playbook start <run-id> <step>` of a Confirm step asks the person's go as an edge card in the run's thread
+    (after the whole text of the step) and sends the go mark with its press record before the start mark."""
+
+    def setUp(self):
+        super().setUp()
+        self.server = Server()
+        self.post_calls = []
+        self.confirm_calls = []
+        self.log = []
+        self.bridge_on = True
+        self.post_rc = 0
+        for p in (mock.patch.object(bridge, "api", self.server),
+                  mock.patch.object(bridge, "sender", lambda cfg: "builder"),
+                  mock.patch.object(bridge, "site_url", lambda cfg: ""),
+                  mock.patch.object(bridge, "post", self.post),
+                  mock.patch.object(plan_mod, "chat_bridge", lambda cfg: "/usr/bin/aimost" if self.bridge_on else "")):
+            p.start()
+            self.addCleanup(p.stop)
+        self.as_("builder")
+
+    def post(self, cfg, text, thread="", new_thread=False, timeout=30, plain=False, channel=""):
+        self.post_calls.append({"text": text, "thread": thread, "plain": plain})
+        self.log.append(("post", text))
+        return subprocess.CompletedProcess(["aimost", "post"], self.post_rc, "", "")
+
+    def replies(self, *answers):
+        todo = list(answers)
+
+        def confirm(cfg, spec_json, to, thread, timeout=None, wait=3600):
+            self.confirm_calls.append({"spec": json.loads(spec_json), "to": to, "thread": thread, "timeout": timeout,
+                                       "wait": wait, "marks": len(self.server.marks()), "posts": len(self.post_calls)})
+            self.log.append(("confirm", to))
+            if not todo:
+                raise AssertionError("confirm_person called when no card was expected")
+            return todo.pop(0)
+        p = mock.patch.object(bridge, "confirm_person", confirm)
+        p.start()
+        self.addCleanup(p.stop)
+        return confirm
+
+    def one(self, **kw):
+        base = dict(confirm=(True,), who=("builder",), marks=("wait",), by=("",), thread="root1",
+                    says=("Roll the release",), dos=("roll host-a",), ensures=("`check` exits 0",),
+                    elses=({"kind": "fix", "n": 2, "text": "", "run": ""},))
+        base.update(kw)
+        return detail(**base)
+
+    def test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start(self):
+        self.server.detail = self.one()
+        self.replies((proc(record="rec1", by="alice"), "alice"))
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("aipb playbook: the go of step 1 given by @alice.", out)
+        self.assertIn("step 1 started", out)
+        self.assertEqual(len(self.post_calls), 1)
+        post = self.post_calls[0]
+        self.assertEqual((post["thread"], post["plain"]), ("root1", True))
+        self.assertIn("playbook probe — the steps in full, as written (1 of 1):", post["text"])
+        self.assertIn("1 — builder", post["text"])
+        self.assertIn("do: roll host-a", post["text"])
+        self.assertIn("else: fix 2", post["text"])
+        self.assertEqual([x[0] for x in self.log], ["post", "confirm"])
+        self.assertEqual(len(self.confirm_calls), 1)
+        call = self.confirm_calls[0]
+        self.assertEqual((call["to"], call["thread"]), ("alice", "root1"))
+        self.assertEqual(call["marks"], 0)  # no mark is sent before the press
+        spec = call["spec"]
+        self.assertTrue(spec["do"].endswith(" — run %s, step 1" % RUN), spec["do"])
+        self.assertEqual(spec["steps"], ["Roll the release"])
+        self.assertEqual(spec["commands"], ["mark run %s step 1 go" % RUN])
+        self.assertIn("ttl", spec)
+        marks = self.server.marks()
+        self.assertEqual([m[2]["ev"] for m in marks], ["go", "start"])
+        go = marks[0][2]
+        self.assertEqual((go["step"], go["sid"], go["record"]), ("1", "edge:rec1", "rec1"))
+        self.assertEqual(marks[1][2]["step"], "1")
+
+    def test_a_go_already_given_asks_no_card(self):
+        self.server.detail = self.one(events=[{"ev": "go", "step": "1", "sha": DIGEST}])
+        self.replies()
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.confirm_calls, [])
+        self.assertEqual(self.post_calls, [])
+        self.assertEqual([m[2]["ev"] for m in self.server.marks()], ["start"])
+
+    def test_a_go_given_to_another_step_of_the_group_asks_no_card(self):
+        self.server.detail = self.one(marks=("wait", "wait"), who=("builder", "ai-most"), by=("", ""),
+                                      confirm=(True, True), groups=("g", "g"), events=[{"ev": "go", "step": "2", "sha": DIGEST}])
+        self.replies()
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.confirm_calls, [])
+        self.assertEqual([m[2]["ev"] for m in self.server.marks()], ["start"])
+
+    def test_a_wrong_press_puts_a_new_card_and_marks_nothing_until_the_approver_presses(self):
+        self.server.detail = self.one()
+        self.replies((proc(record="recw", by="bob"), "bob"), (proc(record="rec1", by="alice"), "alice"))
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(len(self.confirm_calls), 2)
+        self.assertEqual([c["marks"] for c in self.confirm_calls], [0, 0])
+        self.assertEqual([c["to"] for c in self.confirm_calls], ["alice", "alice"])
+        self.assertEqual([p["plain"] for p in self.post_calls], [True, True])
+        self.assertEqual([x[0] for x in self.log], ["post", "confirm", "post", "confirm"])
+        wrong = self.post_calls[1]
+        self.assertEqual(wrong["thread"], "root1")
+        self.assertIn("playbook probe, step 1: the card was pressed by bob, but it is alice's", wrong["text"])
+        self.assertIn("a new card for alice follows", wrong["text"])
+        marks = self.server.marks()
+        self.assertEqual([m[2]["ev"] for m in marks], ["go", "start"])
+        self.assertEqual((marks[0][2]["sid"], marks[0][2]["record"]), ("edge:rec1", "rec1"))
+        self.assertIn("given by @alice", out)
+
+    def test_wrong_presses_run_out_and_mark_nothing(self):
+        self.server.detail = self.one()
+        bob = proc(record="recw", by="bob")
+        self.replies((bob, "bob"), (bob, "bob"), (bob, "bob"), (bob, "bob"))
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("step 1 needs the person's go: bob may not give it — the approvers: alice; nothing is marked", err)
+        self.assertEqual(len(self.confirm_calls), 4)
+        self.assertEqual(len(self.post_calls), 4)  # the full step, then a new card after each of the first three wrong presses
+        self.assertEqual(self.server.marks(), [])
+
+    def test_no_press_in_time_marks_nothing(self):
+        self.server.detail = self.one()
+        self.replies((proc(rc=2), None))
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("the go of step 1 was not given in time — nothing is marked; run aipb playbook start %s 1 to ask again" % RUN, err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_no_marks_nothing(self):
+        self.server.detail = self.one()
+        self.replies((proc(rc=1), None))
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("the person said no to the go of step 1 — nothing is marked", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_failed_ask_names_why(self):
+        self.server.detail = self.one()
+        self.replies((proc(rc=3, stdout="", stderr="ai-most: card could not be sent\nboom"), None))
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("ai-most could not ask the go of step 1: boom", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_run_with_no_thread_asks_no_card_and_marks_nothing(self):
+        self.server.detail = self.one(thread="")
+        self.replies()
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("cannot ask the go of step 1: run %s has no thread — the card is not sent, because the person must read what is agreed" % RUN, err)
+        self.assertEqual((self.post_calls, self.confirm_calls, self.server.marks()), ([], [], []))
+
+    def test_a_press_with_no_record_marks_nothing(self):
+        self.server.detail = self.one()
+        self.replies((proc(by="alice"), "alice"))
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("ai-most gave no press record for the go of step 1 — nothing is marked", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_a_failed_post_sends_no_card(self):
+        self.server.detail = self.one()
+        self.post_rc = 1
+        self.replies()
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("the step did not reach the thread: no card is sent, because the person must read what is agreed", err)
+        self.assertEqual((self.confirm_calls, self.server.marks()), ([], []))
+
+    def test_done_and_wait_of_a_confirm_step_ask_no_card(self):
+        self.server.detail = self.one(marks=("run",), by=("builder",))
+        self.replies()
+        rc, _, err = pb("done", RUN, "1", "--proof", "ok")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.confirm_calls, [])
+        self.assertEqual([m[2]["ev"] for m in self.server.marks()], ["done"])
+        self.server.calls.clear()
+        self.server.detail = self.one(marks=("wait",), requires=("host-b is up",))
+        rc, _, err = pb("wait", RUN, "1", "--why", "require: not yet")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.confirm_calls, [])
+        self.assertEqual([m[2]["ev"] for m in self.server.marks()], ["wait"])
+
+    def test_no_bridge_refuses_before_any_card(self):
+        self.server.detail = self.one()
+        self.bridge_on = False
+        self.replies()
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("step 1 needs the person's go at its start — the chat card cannot be asked here (no ai-most bridge)", err)
+        self.assertEqual((self.post_calls, self.confirm_calls, self.server.marks()), ([], [], []))
+
+    def test_no_approvers_refuses_before_any_card(self):
+        self.server.detail = self.one()
+        self.server.approvers = []
+        self.server.agreement_approvers = []
+        self.replies()
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("nobody may press the go card of probe: the playbook names no approvers", err)
+        self.assertEqual((self.post_calls, self.confirm_calls, self.server.marks()), ([], [], []))
+
+    def test_approvers_fall_back_to_the_agreement(self):
+        self.server.detail = self.one()
+        self.server.approvers = []
+        self.server.agreement_approvers = ["carol"]
+        self.replies((proc(record="rec1", by="carol"), "carol"))
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.confirm_calls[0]["to"], "carol")
+        self.assertIn("given by @carol", out)
+
+    def test_the_plugins_refusal_of_the_go_mark_stops_before_the_start(self):
+        self.server.detail = self.one()
+        self.server.mark = ("client", {"error": "the go was refused"})
+        self.replies((proc(record="rec1", by="alice"), "alice"))
+        rc, _, err = pb("start", RUN, "1")
+        self.assertEqual(rc, 1)
+        self.assertIn("the plugin refuses: the go was refused", err)
+        self.assertEqual([m[2]["ev"] for m in self.server.marks()], ["go"])
+
+    def test_go_given_mirrors_the_plugins_rule(self):
+        step = {"num": "1", "group": ""}
+        d = {"digest": "d", "steps": [step, {"num": "2", "group": ""}], "events": []}
+        self.assertFalse(plan_run_marks.go_given(d, step))
+        d["events"] = [{"ev": "go", "step": "1", "sha": "d"}]
+        self.assertTrue(plan_run_marks.go_given(d, step))
+        d["events"] = [{"ev": "go", "step": "1", "sha": "other"}]
+        self.assertFalse(plan_run_marks.go_given(d, step))
+        for ev in ("start", "take"):
+            d["events"] = [{"ev": "go", "step": "1", "sha": "d"}, {"ev": ev, "step": "1", "sha": "d"}]
+            self.assertFalse(plan_run_marks.go_given(d, step), ev)
+        member = {"num": "1", "group": "g"}
+        g = {"digest": "d", "steps": [member, {"num": "2", "group": "g"}], "events": [{"ev": "go", "step": "2", "sha": "d"}]}
+        self.assertTrue(plan_run_marks.go_given(g, member))
+        g["events"].append({"ev": "start", "step": "1", "sha": "d"})
+        self.assertTrue(plan_run_marks.go_given(g, member))  # a start of a member does not take the group's go back
+        g["events"].append({"ev": "take", "step": "2", "sha": "d"})
+        self.assertFalse(plan_run_marks.go_given(g, member))  # a take does

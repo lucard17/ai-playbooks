@@ -212,6 +212,29 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	for i := range d.Steps {
 		d.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)
 	}
+	byNum := make(map[string]*StepState, len(d.Steps))
+	for i := range d.Steps {
+		byNum[d.Steps[i].Num] = &d.Steps[i]
+	}
+	for _, s := range steps {
+		st, ok := byNum[StepNum(s)]
+		if !ok {
+			continue
+		}
+		if asString(s["confirm"]) == "yes" {
+			st.Confirm = "yes"
+			st.Say = hide(asString(s["say"]))
+			st.Do = hide(asString(s["do"]))
+			st.Ensure = hide(asString(s["done"]))
+			if m, ok := s["if_not"].(map[string]any); ok {
+				st.Else = map[string]any{"kind": hide(asString(m["kind"])), "n": m["n"], "text": hide(asString(m["text"])),
+					"run": hide(asString(m["run"]))}
+			}
+		}
+		if g := asString(s["group"]); g != "" {
+			st.Group = hide(g)
+		}
+	}
 	return d
 }
 

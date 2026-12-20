@@ -147,6 +147,14 @@ class Store(Isolated):
         st = self.state()
         self.assertEqual((st["status"], st["current"]), ("changed", False))
 
+    def test_stopped_before_changed(self):
+        self.ev("approve", via="terminal")
+        self.ev("start", 1)
+        self.ev("stop", 1, why="host gone")
+        ps.write("delivery", EXAMPLE + "| 5 | extra | devops | | CI green | stop |\n")
+        st = self.state()
+        self.assertEqual((st["status"], st["current"]), ("stopped", False))
+
     def test_marks_and_done(self):
         self.ev("approve")
         for n in (1, 2, 3, 4):
@@ -349,6 +357,20 @@ class Cli(PlanWorld):
         self.assertEqual(pb("stop", "delivery", "1", "--why", "the repo is archived")[0], 0)
         _, out, _ = pb("show", "delivery")
         self.assertIn("stopped at step 1 (builder): the repo is archived", out)
+
+    def test_stop_before_edit_stays_stopped(self):
+        self.agree()
+        self.as_("builder")
+        self.assertEqual(pb("stop", "delivery", "1", "--why", "the repo is archived")[0], 0)
+        ps.write("delivery", EXAMPLE.replace("fix 2 |", "fix 9 |", 1))
+        st = cli.load("delivery")[3]
+        self.assertEqual((st["status"], st["current"]), ("stopped", False))
+        _, out, _ = pb("show", "delivery")
+        self.assertIn("stopped at step 1 (builder): the repo is archived", out)
+        self.assertNotIn("status: changed", out)
+        _, out, _ = pb("ls")
+        self.assertIn("stopped", out)
+        self.assertNotIn("changed", out)
 
     def test_person_step_is_not_a_sessions(self):
         self.agree()

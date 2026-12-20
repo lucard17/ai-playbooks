@@ -296,11 +296,35 @@ NEW. Test: `tests/test_plan_blocks_run.py` (Run.test_an_edit_reagreed_resets_the
 A step with `Confirm` = `yes` SHALL start only after the person's go for this run: asked by `start` itself as a card in the plan's chat thread, addressed to the plan's approvers and counted only when one of them presses it (a press of anyone else is not the go and a fresh card goes up), or, as the fallback when the chat is unavailable, given in the terminal (`/playbook agree <name> <n>` on a session's step); without it `start` is refused with how to give it.
 One go — one run: after a `fail` round the next start needs a new go.
 A go belongs to the exact digest it was given for: after an edit and a fresh agreement a Confirm step needs a new go, even when its own text did not change.
+For a run the plugin keeps, whose local playbook does not exist, `aipb playbook start <run-id> <step>` of a Confirm step SHALL ask the go the same way: when no go of the step (or of its `for … confirm:` group) stands under the run's digest after its last start or take, `start` SHALL read the approvers of the version (else of the playbook's agreement), post the whole text of the step into the run's thread, order an edge card addressed to the approvers (its title ends ` — run <run>, step <step>`, its command is `mark run <run> <step> go`, its life set as `ttl`), wait for the press, and send the `go` mark with the press record and the session `edge:<record>` before the `start` mark; when the go is already given it SHALL send only `start`.
+A press of someone who is not an approver SHALL NOT be the go: the thread is told and a fresh card is ordered (up to three times), and nothing is marked until an approver presses.
+A timeout, a no, a missing thread, no bridge, no approvers or a press with no record SHALL be refused with exit 1 and nothing marked.
+The run detail (`GET /api/v1/runs/<id>`) SHALL carry of a Confirm step `confirm`, `group`, `say`, `do`, `ensure` and `else` (`kind`, `n`, `text`, `run`), the value of a secret covered by `(secret)`, and none of those fields on an ordinary step.
 
 #### Scenario: a rollout step
 - **WHEN** devops runs `aipb playbook start delivery 3` (Confirm yes) and the person has not given the go
 - **THEN** code 1 "step 3 needs the person's go at its start — the person: the chat button (aipb playbook ask delivery 3), or /playbook agree delivery 3 if the chat is unavailable", or with the bridge the button is posted and the step starts on ✅
 NEW
+
+#### Scenario: the go of a Confirm step by run id
+- **WHEN** `aipb playbook start <run-id> <step>` starts a Confirm step of a run the plugin keeps and its go is not given
+- **THEN** the whole text of the step goes into the run's thread, the go card goes to the approvers with the command `mark run <run-id> <step> go`, and on an approver's press the `go` mark with the record and the `edge:<record>` session is sent before `start`
+Test: tests/test_plan_run_marks.py ConfirmGo.test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start, ConfirmGo.test_approvers_fall_back_to_the_agreement; mattermost-plugin/server/runs_test.go TestRunDetailOfAConfirmStepCarriesItsFields
+
+#### Scenario: the go of a Confirm step is already given
+- **WHEN** the go of the step, or of another step of its `for … confirm:` group, stands under the run's digest after the last start or take
+- **THEN** no card is asked and only `start` is sent
+Test: tests/test_plan_run_marks.py ConfirmGo.test_a_go_already_given_asks_no_card, ConfirmGo.test_a_go_given_to_another_step_of_the_group_asks_no_card, ConfirmGo.test_go_given_mirrors_the_plugins_rule
+
+#### Scenario: a wrong press on the go card by run id
+- **WHEN** someone who is not one of the approvers presses the go card
+- **THEN** the thread is told, a fresh card is ordered (up to three), nothing is marked until an approver presses, and when the presses run out the start exits 1
+Test: tests/test_plan_run_marks.py ConfirmGo.test_a_wrong_press_puts_a_new_card_and_marks_nothing_until_the_approver_presses, ConfirmGo.test_wrong_presses_run_out_and_mark_nothing
+
+#### Scenario: no go is taken by run id
+- **WHEN** the go card is not pressed in time, answered no, the run has no thread, there is no bridge, no approver is named or the press has no record
+- **THEN** `start` exits 1 with the reason and no mark is sent
+Test: tests/test_plan_run_marks.py ConfirmGo.test_no_press_in_time_marks_nothing, ConfirmGo.test_a_no_marks_nothing, ConfirmGo.test_a_run_with_no_thread_asks_no_card_and_marks_nothing, ConfirmGo.test_no_bridge_refuses_before_any_card, ConfirmGo.test_no_approvers_refuses_before_any_card, ConfirmGo.test_a_press_with_no_record_marks_nothing, ConfirmGo.test_the_plugins_refusal_of_the_go_mark_stops_before_the_start
 
 ### Requirement: The plan has a thread, a curator and the actors' modes
 With the bridge, the agreement SHALL create the plan's chat thread once (its root is recorded in the journal) and make the curator and every session actor follow it; the person's notices go to that thread.

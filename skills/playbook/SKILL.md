@@ -155,7 +155,6 @@ notice — bring it to the person. A stop: find the cause (`aipb playbook show`,
 the person the options with AskUserQuestion — "edit it and agree again" (draft the edit yourself) or "leave it stopped".
 Keep one status post in its thread, edited in place. You cannot agree, start or mark steps — the tool refuses.
 
-A step marked `Confirm`: `aipb playbook start` asks the person for the go first; the person answers its chat button; without the bridge (chat unavailable)
-the person types `/playbook agree <playbook> <n>`.
+A step marked `Confirm`: `aipb playbook start` — by playbook name or by `<run-id>` — asks the person for the go first as a card in the playbook's (or run's) thread; the person answers its chat button; without the bridge (chat unavailable), for a local playbook the person types `/playbook agree <playbook> <n>`.
 
 An edit of the playbook file after the agreement withdraws it: every start is refused until the person agrees again.

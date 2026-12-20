@@ -77,9 +77,9 @@ A person's act has no session of hers, so the tool SHALL give it one of its own,
 Test: tests/test_plan_runs_authority.py PersonActs.test_the_ok_of_a_person_step_names_the_act_and_its_record_goes_with_the_mark, ConditionAnswer.test_a_persons_answer_to_a_condition_is_a_mark_with_the_record_and_a_sid_of_its_own, StubIsAsStrictAsTheRoute (the bodies of tests/vectors/mark-body.json), PersonActs.test_the_cannot_of_a_person_step_is_her_no_to_the_card_that_asks_for_the_done; mattermost-plugin/server/authority_test.go TestMarkActVectors, TestAuthorityABotNeverMarksAPersonsStepAndAPersonsActNeedsAnEdgeRecord
 
 #### Scenario: the go of a Confirm step
-- **WHEN** an approver presses yes on the go card of a `plugin` run
-- **THEN** the go carries the record and the step may start
-Test: tests/test_plan_runs_authority.py ConfirmGo.test_the_go_card_of_a_confirm_step_names_the_go_and_its_record_goes_with_the_mark; mattermost-plugin/server/authority_test.go TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover
+- **WHEN** an approver presses yes on the go card of a `plugin` run, or `aipb playbook start <run-id> <step>` starts a Confirm step by run id
+- **THEN** the go carries the record and the step may start; by run id, the run detail of the Confirm step carries `confirm`, `group`, `say`, `do`, `ensure` and `else` (with no secret in them), and `start` orders the card itself, then sends the `go` mark with the record and the session `edge:<record>` before `start`
+Test: tests/test_plan_runs_authority.py ConfirmGo.test_the_go_card_of_a_confirm_step_names_the_go_and_its_record_goes_with_the_mark; tests/test_plan_run_marks.py ConfirmGo.test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start, ConfirmGo.test_a_press_with_no_record_marks_nothing, ConfirmGo.test_the_plugins_refusal_of_the_go_mark_stops_before_the_start; mattermost-plugin/server/authority_test.go TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover; mattermost-plugin/server/runs_test.go TestRunDetailOfAConfirmStepCarriesItsFields
 
 #### Scenario: a card that does not name the act
 - **WHEN** the title of the card does not name the run and the step, or a person who may give the act pressed the other way first
@@ -666,6 +666,12 @@ Test: mattermost-plugin/webapp-test/main.test.js an old link with status=waiting
 The page of one run SHALL show a breadcrumb of links (Playbooks, Runs, the playbook), links to the run's thread and to its go card or stand card in the chat (a card is a chat post), the values the run was asked with as a table (the value of a secret is never shown), who asked, how and who pressed the go and when, the version and a shortened digest with a copy button, the step list with a mark in a glyph and a word, who, when and each step's proof or reason, the last deciding line of the timeline when the run has ended, lapsed or stands, what is asked of the viewer when the viewer's waits name this run, and the links to the run before and after it in its playbook.
 It SHALL refresh on a button and by itself every 20 seconds only while the run is not finished and the tab is shown, keeping the place on the page, and say when it last did.
 The step in view and the timeline filter SHALL be in the query and the step SHALL be one of the run's own.
+A run with a stopped step SHALL be read as `stopped` (state and status), not `changed` or `running`, even when its playbook has changed since its agreement or its standing agreement was withdrawn: a stop outranks the change.
+
+#### Scenario: a stopped run whose playbook changed
+- **WHEN** a step of a run is stopped and then its playbook changes after the agreement, or its standing agreement is withdrawn
+- **THEN** the page and the API read the run as `stopped` (state and status), not `changed` or `running`, and the list with `status=finished` includes it while `status=active` does not
+Test: mattermost-plugin/server/runs_test.go TestFoldRunStoppedBeforeChanged, TestRunFoldVectors; mattermost-plugin/server/trigger_test.go TestStandingARunStoppedBeforeItsAgreementIsWithdrawnStaysStopped; tests/test_vectors.py RunFold; tests/test_plan.py Store.test_stopped_before_changed, Cli.test_stop_before_edit_stays_stopped
 
 #### Scenario: the run's own cards
 - **WHEN** a run waits for its go, stands, or has a thread
