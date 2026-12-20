@@ -19,8 +19,8 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "        return _fail(\"the plugin refuses: \" + plan_runs._reason(res)) if res.kind == \"client\"",
-  "new": "        return _fail(\"the plugin refuses\") if res.kind == \"client\"",
+  "old": "    res = bridge.api(cfg, \"POST\", plan_runs.MARKS % run, json.dumps(plan_runs._mark_body(rec)), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)\n    if not res.ok:\n        return _fail(\"the plugin refuses: \" + plan_runs._reason(res)) if res.kind == \"client\" else _fail(\"the plugin did not answer (%s): nothing was marked\" % res.reason())",
+  "new": "    res = bridge.api(cfg, \"POST\", plan_runs.MARKS % run, json.dumps(plan_runs._mark_body(rec)), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)\n    if not res.ok:\n        return _fail(\"the plugin refuses\") if res.kind == \"client\" else _fail(\"the plugin did not answer (%s): nothing was marked\" % res.reason())",
   "why": "the plugin's reason is not passed through"
  },
  {
