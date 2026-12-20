@@ -666,6 +666,12 @@ Test: mattermost-plugin/webapp-test/main.test.js an old link with status=waiting
 The page of one run SHALL show a breadcrumb of links (Playbooks, Runs, the playbook), links to the run's thread and to its go card or stand card in the chat (a card is a chat post), the values the run was asked with as a table (the value of a secret is never shown), who asked, how and who pressed the go and when, the version and a shortened digest with a copy button, the step list with a mark in a glyph and a word, who, when and each step's proof or reason, the last deciding line of the timeline when the run has ended, lapsed or stands, what is asked of the viewer when the viewer's waits name this run, and the links to the run before and after it in its playbook.
 It SHALL refresh on a button and by itself every 20 seconds only while the run is not finished and the tab is shown, keeping the place on the page, and say when it last did.
 The step in view and the timeline filter SHALL be in the query and the step SHALL be one of the run's own.
+A run with a stopped step SHALL be read as `stopped` (state and status), not `changed` or `running`, even when its playbook has changed since its agreement or its standing agreement was withdrawn: a stop outranks the change.
+
+#### Scenario: a stopped run whose playbook changed
+- **WHEN** a step of a run is stopped and then its playbook changes after the agreement, or its standing agreement is withdrawn
+- **THEN** the page and the API read the run as `stopped` (state and status), not `changed` or `running`, and the list with `status=finished` includes it while `status=active` does not
+Test: mattermost-plugin/server/runs_test.go TestFoldRunStoppedBeforeChanged, TestRunFoldVectors; mattermost-plugin/server/trigger_test.go TestStandingARunStoppedBeforeItsAgreementIsWithdrawnStaysStopped; tests/test_vectors.py RunFold; tests/test_plan.py Store.test_stopped_before_changed, Cli.test_stop_before_edit_stays_stopped
 
 #### Scenario: the run's own cards
 - **WHEN** a run waits for its go, stands, or has a thread

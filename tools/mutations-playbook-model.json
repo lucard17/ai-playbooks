@@ -502,5 +502,11 @@
   "old": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\", \"wait\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
   "new": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
   "why": "another performer's wait on a started listed step is counted"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    elif any(m == \"stop\" for m in marks.values()):\n        status = \"stopped\"\n    elif not current:\n        status = \"changed\"",
+  "new": "    elif not current:\n        status = \"changed\"\n    elif any(m == \"stop\" for m in marks.values()):\n        status = \"stopped\"",
+  "why": "a stopped plan that changed shows changed instead of stopped"
  }
 ]

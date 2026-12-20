@@ -1764,6 +1764,27 @@ func TestStandingTheRunPageSaysChangedOnceTheStandingAgreementIsWithdrawn(t *tes
 	}
 }
 
+func TestStandingARunStoppedBeforeItsAgreementIsWithdrawnStaysStopped(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none")
+	id := e.requested("bot-alice", okValues)
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "stop", "step": "0100-roll", "sid": "s1", "why": "stop it"}); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if w := e.standingRecord("carol", "off", "yes", e.conceptDigest(), "bot-alice"); w.Code != http.StatusOK {
+		t.Fatal(w.Body.String())
+	}
+	if v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil)); v["status"] != "stopped" || v["state"] != "stopped" {
+		t.Fatalf("a run stopped before its agreement was withdrawn: status %v, state %v", v["status"], v["state"])
+	}
+	if w := e.do("GET", "/api/v1/runs?limit=50&status=finished", "bob", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), id) {
+		t.Fatalf("finished: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.do("GET", "/api/v1/runs?limit=50&status=active", "bob", nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), id) {
+		t.Fatalf("active: %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestRequestAValueMayNotStandInAHeader(t *testing.T) {
 	e := newTrigEnv(t)
 	concept := strings.Replace(rollConcept, "TAG matches /v[0-9]+/", "TAG matches /v[0-9]+/; PLACE any", 1)

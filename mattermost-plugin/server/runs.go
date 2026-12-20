@@ -414,10 +414,10 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 	switch {
 	case !f.Agreed:
 		f.Status = "draft"
-	case !f.Current:
-		f.Status = "changed"
 	case anyMark("stop"):
 		f.Status = "stopped"
+	case !f.Current:
+		f.Status = "changed"
 	case allDone:
 		f.Status = "done"
 	case anyMark("run", "done", "rollback", "skip"):

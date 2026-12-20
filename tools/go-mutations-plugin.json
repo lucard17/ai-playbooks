@@ -5582,5 +5582,11 @@
   "old": "case utf8.RuneCountInString(v) > maxStartOn:",
   "new": "case utf8.RuneCountInString(v) > maxStartOn && false:",
   "why": "start: an on: longer than 200 characters is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tcase anyMark(\"stop\"):\n\t\tf.Status = \"stopped\"\n\tcase !f.Current:\n\t\tf.Status = \"changed\"",
+  "new": "\tcase !f.Current:\n\t\tf.Status = \"changed\"\n\tcase anyMark(\"stop\"):\n\t\tf.Status = \"stopped\"",
+  "why": "a stopped run that changed shows changed instead of stopped"
  }
 ]

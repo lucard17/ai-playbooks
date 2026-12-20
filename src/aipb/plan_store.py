@@ -317,10 +317,10 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                 marks[s["num"]] = "skip"
     if not agreed:
         status = "draft"
-    elif not current:
-        status = "changed"
     elif any(m == "stop" for m in marks.values()):
         status = "stopped"
+    elif not current:
+        status = "changed"
     elif marks and all(m in DONE + ("off",) for m in marks.values()):
         status = "done"
     elif any(m in ("run", "done", "rollback", "skip") for m in marks.values()):

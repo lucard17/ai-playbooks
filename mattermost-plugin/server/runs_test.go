@@ -51,6 +51,22 @@ func TestRunFoldVectors(t *testing.T) {
 	}
 }
 
+func TestFoldRunStoppedBeforeChanged(t *testing.T) {
+	plan, errs := ParsePlan("# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | drain | builder | | 0 requests | stop |\n")
+	if plan == nil {
+		t.Fatalf("%v", errs)
+	}
+	recs := []RunEvent{
+		{Ev: "approve", By: "alice", SHA: "a1", TS: 900},
+		{Seq: 0, Ev: "start", Step: "1", By: "alice", SHA: "a1", TS: 1000},
+		{Seq: 1, Ev: "stop", Step: "1", By: "carol", SHA: "a1", TS: 1010, Why: "not now"},
+	}
+	f := FoldRun(plan.Steps, recs, "a2")
+	if f.Status != "stopped" || f.Current {
+		t.Fatalf("a stopped run whose playbook changed: status %s, current %v", f.Status, f.Current)
+	}
+}
+
 func evs(from, n int) []RunEvent {
 	out := []RunEvent{}
 	for i := from; i < from+n; i++ {
