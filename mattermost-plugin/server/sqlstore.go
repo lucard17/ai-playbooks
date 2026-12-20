@@ -405,13 +405,13 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 }
 
 const runColumns = "r.id, r.playbook, r.version, r.started_at, r.started_by, r.last_at, (SELECT COUNT(*) FROM aipb_run_event e WHERE e.run = r.id), r.authority, r.state, " +
-	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel, r.stood_at, r.stood_total, r.stand_card, r.on_cond"
+	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel, r.stood_at, r.stood_total, r.stand_card, r.on_cond, r.reagreed"
 
 func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
 	var r Run
 	var values string
 	err := sc.Scan(&r.ID, &r.Playbook, &r.Version, &r.StartedAt, &r.StartedBy, &r.LastAt, &r.Events, &r.Authority, &r.Phase,
-		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel, &r.StoodAt, &r.StoodTotal, &r.StandCard, &r.On)
+		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel, &r.StoodAt, &r.StoodTotal, &r.StandCard, &r.On, &r.Reagreed)
 	if err == nil && values != "" {
 		err = json.Unmarshal([]byte(values), &r.Values)
 	}
@@ -860,13 +860,14 @@ func transitIn(tx *sql.Tx, id, lock string, at int64, decide func(TransitCtx) (T
 	if derr == nil && tr.Next != nil {
 		n := tr.Next
 		if _, err := tx.Exec("UPDATE aipb_run SET state = $2, version = $3, digest = $4, lock_name = $5, go_card = $6, go_by = $7, go_at = $8, queued_at = $9, thread = $10, channel = $11, authority = $12, "+
-			"stood_at = $13, stood_total = $14, stand_card = $15 WHERE id = $1",
-			id, n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority, n.StoodAt, n.StoodTotal, n.StandCard); err != nil {
+			"stood_at = $13, stood_total = $14, stand_card = $15, reagreed = $16 WHERE id = $1",
+			id, n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority, n.StoodAt, n.StoodTotal, n.StandCard, n.Reagreed); err != nil {
 			return Run{}, nil, nil, err
 		}
 		out.Phase, out.Version, out.Digest, out.Lock, out.GoCard, out.GoBy, out.GoAt, out.QueuedAt, out.Thread, out.Channel, out.Authority =
 			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
 		out.StoodAt, out.StoodTotal, out.StandCard = n.StoodAt, n.StoodTotal, n.StandCard
+		out.Reagreed = n.Reagreed
 	}
 	if derr == nil {
 		if err := applyClocks(tx, id, tr); err != nil {

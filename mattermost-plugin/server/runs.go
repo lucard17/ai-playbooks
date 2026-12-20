@@ -75,13 +75,15 @@ type Run struct {
 	On          int               `json:"on,omitempty"`
 	RequestedBy string            `json:"requested_by,omitempty"`
 	Digest      string            `json:"digest,omitempty"`
-	Lock        string            `json:"lock,omitempty"`
-	GoCard      string            `json:"go_card,omitempty"`
-	GoBy        string            `json:"go_by,omitempty"`
-	GoAt        int64             `json:"go_at,omitempty"`
-	QueuedAt    int64             `json:"queued_at,omitempty"`
-	Thread      string            `json:"thread,omitempty"`
-	Channel     string            `json:"channel,omitempty"`
+	// Reagreed is the digest of the newer version the run was re-agreed to (D57); "" when it was never re-agreed.
+	Reagreed string `json:"reagreed,omitempty"`
+	Lock     string `json:"lock,omitempty"`
+	GoCard   string `json:"go_card,omitempty"`
+	GoBy     string `json:"go_by,omitempty"`
+	GoAt     int64  `json:"go_at,omitempty"`
+	QueuedAt int64  `json:"queued_at,omitempty"`
+	Thread   string `json:"thread,omitempty"`
+	Channel  string `json:"channel,omitempty"`
 	// StoodAt is when the run began to stand (0: it does not), StoodTotal the seconds it has stood in all (design.md, Decision 25), and
 	// StandCard the card that asks the people who decide what to do (Decision 24: run now, a new window or stop).
 	StoodAt    int64  `json:"stood_at,omitempty"`
@@ -509,6 +511,8 @@ type RunDetail struct {
 	MayPing  bool            `json:"may_ping"`
 	// CancelCard is the card a person asked the plugin for to cancel the run, while it can still be pressed (Decision 46); "" when there is none.
 	CancelCard string `json:"cancel_card,omitempty"`
+	// ReagreeCard is the open card that asks to re-agree the run to a newer version of its playbook (D57); "" when there is none.
+	ReagreeCard string `json:"reagree_card,omitempty"`
 	// PrevRun and NextRun are the runs of the same playbook that began just before and just after this one ("" when there is none).
 	PrevRun string `json:"prev_run,omitempty"`
 	NextRun string `json:"next_run,omitempty"`

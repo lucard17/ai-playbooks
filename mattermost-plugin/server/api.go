@@ -191,6 +191,13 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 	if created {
 		code = http.StatusCreated
 		p.withdrawStanding(name, n)
+		if runs, err := p.store.Runs(name, 0); err != nil {
+			p.logf("%s: the runs were not looked at after version %d: %v", name, n, err)
+		} else {
+			for _, r := range runs {
+				p.offerReagree(r)
+			}
+		}
 	}
 	writeJSON(w, code, map[string]any{"playbook": name, "version": n, "created": created, "page": page(name)})
 }

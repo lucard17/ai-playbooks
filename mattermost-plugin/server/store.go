@@ -234,6 +234,8 @@ type Store interface {
 	GitStore
 	// The cards ordered for a person's request from the page (Decision 46); orders.go.
 	OrderStore
+	// The cards that ask to re-agree a run to a newer version (Decision 57); reagree.go.
+	ReagreeStore
 
 	// UnclockedRuns lists the runs of the plugin that should have a clock and have none that has not fired: a run waiting for its go with a
 	// card, a run that runs or stands. The tick looks at them again (runs older than the clocks, or one whose rows could not be made).
@@ -280,6 +282,7 @@ type MemoryStore struct {
 	actRecords map[string]bool
 	actCards   map[string]bool
 	orders     []Order
+	reagrees   []Reagree
 }
 
 // NewMemoryStore returns an empty MemoryStore.
@@ -781,6 +784,7 @@ func (m *MemoryStore) Transit(id, lock string, at int64, decide func(TransitCtx)
 		run.Phase, run.Version, run.Digest, run.Lock, run.GoCard, run.GoBy, run.GoAt, run.QueuedAt, run.Thread, run.Channel, run.Authority =
 			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
 		run.StoodAt, run.StoodTotal, run.StandCard = n.StoodAt, n.StoodTotal, n.StandCard
+		run.Reagreed = n.Reagreed
 	}
 	if err == nil {
 		m.applyClocks(id, tr)
@@ -979,6 +983,7 @@ func (m *MemoryStore) FireClock(id, now int64, decide func(ClockCtx) (ClockFirin
 		run.Phase, run.Version, run.Digest, run.Lock, run.GoCard, run.GoBy, run.GoAt, run.QueuedAt, run.Thread, run.Channel, run.Authority =
 			n.Phase, n.Version, n.Digest, n.Lock, n.GoCard, n.GoBy, n.GoAt, n.QueuedAt, n.Thread, n.Channel, n.Authority
 		run.StoodAt, run.StoodTotal, run.StandCard = n.StoodAt, n.StoodTotal, n.StandCard
+		run.Reagreed = n.Reagreed
 	}
 	m.applyClocks(row.Run, f.Transition)
 	for i := range m.clocks { // the row itself: it fired, and what it must say waits with it

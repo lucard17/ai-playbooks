@@ -316,6 +316,7 @@ This is the maintainer's; the design does not assume an answer.
 2. **A run under way when its version's agreement ends.** `Runs under way SHALL keep their version` and "a run under way finishes on version n" (Decision 27's scenario) cannot both hold with the rule of slice 1: a new version (from `share` or from git) ends the agreement of version n, and every mark of a run on version n is then refused with "the agreement of version n ended".
    The slice keeps the run on its version and leaves the rule; the choice is whether a run that began on version n may finish on it after n+1 is imported, and then which agreement it rests on.
    Recommendation: a run keeps resting on the agreement of the version it began on, which stays valid for it (ended for new runs only), and the person who wants it stopped uses the cancel of the question above.
+   Decided by the maintainer 20.12 (D57).
 
 ## Risks
 

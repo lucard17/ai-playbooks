@@ -264,6 +264,13 @@ func (p *Plugin) importLocked(cfg sourceConfig, src Source, sha string, st Sourc
 	}
 	for _, c := range res.Created {
 		p.withdrawStanding(c.Name, c.N)
+		if runs, err := p.store.Runs(c.Name, 0); err != nil {
+			p.logf("%s: the runs were not looked at after version %d: %v", c.Name, c.N, err)
+		} else {
+			for _, r := range runs {
+				p.offerReagree(r)
+			}
+		}
 	}
 	p.saveState(cfg, p.orderMissing(cfg, ci.State))
 	return true, false

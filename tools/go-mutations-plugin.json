@@ -5279,8 +5279,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if p.agreePress(card, record) || p.orderPress(card, record) {",
-  "new": "if p.agreePress(card, record) {",
+  "old": "if p.agreePress(card, record) || p.reagreePress(card, record) || p.orderPress(card, record) {",
+  "new": "if p.agreePress(card, record) || p.reagreePress(card, record) {",
   "why": "a press on a card the page asked for is not read"
  },
  {
@@ -5594,5 +5594,41 @@
   "old": "\t\t\tst.Do = hide(asString(s[\"do\"]))",
   "new": "\t\t\tst.Do = asString(s[\"do\"])",
   "why": "the step text of a Confirm step shows a secret in the run's answer"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tif !ok || Fingerprint(ns) != Fingerprint(s) {",
+  "new": "\t\tif !ok || (false && Fingerprint(ns) != Fingerprint(s)) {",
+  "why": "a changed step does not stop the re-agreement card"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif d.Current != \"\" {",
+  "new": "\tif false && d.Current != \"\" {",
+  "why": "the step in hand is not compared in the re-agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tif run.Reagreed == \"\" || run.Reagreed != c.digest {",
+  "new": "\tif true {",
+  "why": "a re-agreed run still needs the agreement of its version"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif bad == nil {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}",
+  "new": "\tif bad == nil && false {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}",
+  "why": "a press of someone who is not an approver moves the run"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\tif run.Authority == AuthorityPlugin && run.Reagreed != \"\" && run.Reagreed == rp.digest {",
+  "new": "\tif false && run.Reagreed != \"\" && run.Reagreed == rp.digest {",
+  "why": "a re-agreed run reads as changed"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif hasOld && old.Version == latest {",
+  "new": "\tif hasOld {",
+  "why": "a card of an older version is kept when a newer version arrives"
  }
 ]
