@@ -52,7 +52,17 @@ def state_refusal(st: dict, s: dict, ev: str, as_: str = "", person: bool = Fals
     if ev == "start":
         return ("state" if s.get("kind") == "if" else "") or allowed("wait")
     if ev in ("done", "fail"):
-        return (allowed("wait") if person else (allowed("run") or holder()))
+        if person:
+            return allowed("wait")
+        if mark == "wait":
+            if s.get("kind") == "if" or s.get("confirm") == "yes":
+                return "state"
+            return ""
+        return allowed("run") or holder()
+    if ev == "skip":
+        if person or s.get("kind") == "if":
+            return "state"
+        return allowed("wait", "run", "rollback") or holder()
     if ev == "rolled-back":
         return allowed("rollback") or holder()
     if ev == "stop":
@@ -91,12 +101,14 @@ def refusal(plan: dict, st: dict, recs: List[dict], s: dict, ev: str, as_: str =
     if ev == "start":
         return state_refusal(st, s, ev, as_, person) or waits() or ("go" if confirm and not go_given(plan, recs, digest, s) else "")
     if ev == "done":
-        return needs(proof) or state_refusal(st, s, ev, as_, person) or (waits() if person else "")
+        return needs(proof) or state_refusal(st, s, ev, as_, person) or (waits() if person or mark == "wait" else "")
     if ev == "fail":
-        return reason(why) or state_refusal(st, s, ev, as_, person) or (waits() if person else "")
+        return reason(why) or state_refusal(st, s, ev, as_, person) or (waits() if person or mark == "wait" else "")
     if ev in ("rolled-back", "stop"):
         return reason(why) or state_refusal(st, s, ev, as_, person)
     if ev == "wait":
+        return reason(why) or state_refusal(st, s, ev, as_, person) or waits()
+    if ev == "skip":
         return reason(why) or state_refusal(st, s, ev, as_, person) or waits()
     if ev == "take":
         if not (why or "").strip():

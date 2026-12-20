@@ -301,19 +301,16 @@ func TestAuthorityAStepMustBeReadyAndHeldByTheActor(t *testing.T) {
 		}
 		return m
 	}
-	a.must(a.mark("bot-alice", b("done", "1", "proof", "x")), 409, "is wait")
 	a.must(a.mark("bot-alice", b("start", "2")), 409, "waits for step 1")
 	a.must(a.mark("bot-alice", b("start", "9")), 404, "no step 9")
 	a.must(a.mark("bot-alice", b("jump", "1")), 400, "ev")
-	a.must(a.mark("bot-alice", b("start", "1")), 200, "")
-	a.must(a.mark("bot-alice", b("start", "1", "sid", "s9")), 409, "is run")
-	a.must(a.mark("bot-alice", b("done", "1")), 400, "proof")
-	a.must(a.mark("bot-alice", b("fail", "1")), 400, "why")
-	a.must(a.mark("bot-alice", b("done", "1", "proof", "built")), 200, "")
-	// the fix round: a failed step goes back to wait and may start again by the same session
+	a.must(a.mark("bot-alice", b("done", "1", "proof", "x")), 200, "") // the first mark of a short step
 	a.must(a.mark("bot-alice", b("start", "2", "sid", "s2")), 200, "")
+	a.must(a.mark("bot-alice", b("start", "2", "sid", "s9")), 409, "is started by alice-builder")
+	a.must(a.mark("bot-alice", b("done", "2")), 400, "proof")
+	a.must(a.mark("bot-alice", b("fail", "2")), 400, "why")
 	a.must(a.mark("bot-alice", b("fail", "2", "sid", "s2", "why", "red")), 200, "")
-	if len(a.events()) != 4 {
+	if len(a.events()) != 3 {
 		t.Fatalf("%d events", len(a.events()))
 	}
 }

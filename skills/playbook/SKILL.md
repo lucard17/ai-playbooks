@@ -144,7 +144,8 @@ A person's step or a Confirm go inside such a run still waits for the person.
 - Inside the step do exactly what it says **without asking the person**. Do not ask "shall I go on?" between steps.
 - Anything the step does not say: **do not do it** — `aipb playbook stop <name> <N> --why "…"` and ask the person with
   AskUserQuestion.
-- Done: `aipb playbook done <name> <N> --proof "<link, number, output>"` — the tool tells the next actor itself.
+- Done: `aipb playbook done <name> <N> --proof "<link, number, output>"` — the tool tells the next actor itself. A short ordinary step needs no `start`: `done --proof` (or `fail --why`) may be its first mark from `wait`, with the checks of a start; a Confirm step and a step with `within:` start with `start`.
+- If the work is not needed (the value says yes, but the host is already on the pin): `aipb playbook skip <name|run-id> <N> --why "…"` — the step is skipped, the next goes on and its `else` is not run. A condition, a person's step and a recovery cannot be skipped; a Confirm step is skipped without a go.
 - Failed: `aipb playbook fail <name> <N> --why "…"` — it follows the step's `If not` (fix and start again, roll back
   and then `--rolled-back`, or stop).
 

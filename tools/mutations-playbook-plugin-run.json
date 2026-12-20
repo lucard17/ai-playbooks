@@ -670,5 +670,35 @@
   "old": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"wait\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
   "new": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
   "why": "a wait mark is not a mark of a step"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "    if ev == \"skip\":\n        return reason(why) or state_refusal(st, s, ev, as_, person) or waits()",
+  "new": "    if ev == \"skip\":\n        return state_refusal(st, s, ev, as_, person) or waits()",
+  "why": "a step is skipped without a reason"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "            if s.get(\"kind\") == \"if\" or s.get(\"confirm\") == \"yes\":",
+  "new": "            if s.get(\"kind\") == \"if\" or False:",
+  "why": "a Confirm step is done without its go"
+ },
+ {
+  "file": "src/aipb/plan_guard.py",
+  "old": "        return needs(proof) or state_refusal(st, s, ev, as_, person) or (waits() if person or mark == \"wait\" else \"\")",
+  "new": "        return needs(proof) or state_refusal(st, s, ev, as_, person) or (waits() if person else \"\")",
+  "why": "a short step is done before the step it waits for"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            elif ev == \"skip\":\n                marks[n], why[n] = \"skip\", r.get(\"why\") or \"\"",
+  "new": "            elif ev == \"skip\":\n                marks[n], why[n] = \"wait\", r.get(\"why\") or \"\"",
+  "why": "a skipped step stays waiting"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if where != \"open\":\n        return \"step %s cannot be marked %s its window (not-before %s, not-after %s)\" % (",
+  "new": "    if False and where != \"open\":\n        return \"step %s cannot be marked %s its window (not-before %s, not-after %s)\" % (",
+  "why": "a short step is done outside its window"
  }
 ]

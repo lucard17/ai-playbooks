@@ -1,5 +1,5 @@
 """The transition table of a mark as the tool's own commands apply it: every case of tests/vectors/mark-guard.json is run through
-`aipb playbook start | done | fail | take | stop | wait | decide` (and a person's ok, Cannot, answer and go) on a journal built from the
+`aipb playbook start | done | fail | take | stop | wait | skip | decide` (and a person's ok, Cannot, answer and go) on a journal built from the
 case's events, and the word the command's refusal says must be the word of the vector — the word the plugin's marks route gives.
 A case where the tool deliberately says otherwise names it in the vector's `cli` field."""
 
@@ -12,8 +12,9 @@ from test_plan import PlanWorld, pb
 from test_vectors import ROOT, records
 
 NAME = "gv"
-STATE = ("is a recovery", "is skipped", "is a condition", "is wait (", "is run (", "is done (", "is stop (", "is rollback (", "is skip (",
-         "has one performer", "is given already", "already yours", "was decided", "no condition", "not a person's", "nothing to wait for")
+STATE = ("is a recovery", "is skipped", "is a condition", "is a Confirm step", "a person's step", "is wait (", "is run (", "is done (",
+         "is stop (", "is rollback (", "is skip (", "has one performer", "is given already", "already yours", "was decided", "no condition",
+         "not a person's", "nothing to wait for")
 
 
 def word(rc, msg):
@@ -60,18 +61,24 @@ class GuardThroughTheCli(PlanWorld):
             n = str(step["num"])
             cfg = {"playbook": {"people": ["alice"]}}
             if r["person"]:
-                if r["ev"] == "done" or r["ev"] == "go":
+                if r["ev"] == "skip":  # a person's step takes no skip: the command refuses it as the table does
+                    self.session("alice")
+                    rc, out, err = pb("skip", NAME, n, "--why", r["why"])
+                    got = word(rc, err)
+                elif r["ev"] == "done" or r["ev"] == "go":
                     ok, msg = cli.person_ok(cfg, NAME, n, "chat", "alice")
                 elif r["ev"] == "fail":
                     ok, msg = cli.person_cannot(cfg, NAME, n, "chat", "alice")
                 else:
                     ok, msg = cli.decide(cfg, NAME, n, r["value"], "", "chat", "alice")
-                got = word(ok, msg)
+                if r["ev"] != "skip":
+                    got = word(ok, msg)
             else:
                 self.session(r["as"] or plan_format.performers(step["who"])[0])
                 argv = {"start": ["start", NAME, n], "done": ["done", NAME, n, "--proof", r["proof"]],
                         "fail": ["fail", NAME, n, "--why", r["why"]], "rolled-back": ["fail", NAME, n, "--why", r["why"], "--rolled-back"],
                         "stop": ["stop", NAME, n, "--why", r["why"]], "wait": ["wait", NAME, n, "--why", r["why"]],
+                        "skip": ["skip", NAME, n, "--why", r["why"]],
                         "take": ["take", NAME, n, "--why", r["why"]],
                         "decide": ["decide", NAME, n, r["value"], "--proof", r["proof"]]}[r["ev"]]
                 rc, out, err = pb(*argv)

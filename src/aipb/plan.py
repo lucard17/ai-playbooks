@@ -40,12 +40,13 @@
   aipb playbook take <name> <n> --why "<…>"       take a started step of several performers over from its holder
   aipb playbook stop <name> <n> --why "<…>"       stop the playbook at this step and ask the person
   aipb playbook wait <name> <n> --why "<…>"       the step's require does not hold yet: it waits; repeat start when it does
+  aipb playbook skip <name> <n> --why "<…>"       the step is not needed: it is skipped, the next step goes on
   aipb playbook ask <name> [n]                    ask the person in the chat (the ai-most bridge): the agreement; with
                                              n — the ok of a person's step, or the yes/no of a person's condition
   aipb playbook watch                             one pass: steps running longer than their Within → the curator
   aipb playbook adopt <name>                      a shared playbook's local run becomes the plugin's when the plugin's fold of its lines
                                              equals the local one (else: the first step that differs); its marks then go through the plugin
-  aipb playbook start|done|fail|take|stop|wait|decide <run-id> <step> …   mark a run the plugin made (`new --run` of a shared concept; id `run-…`):
+  aipb playbook start|done|fail|take|stop|wait|skip|decide <run-id> <step> …   mark a run the plugin made (`new --run` of a shared concept; id `run-…`):
                                              no local playbook is needed, the plugin judges the mark; `aipb playbook show <run-id>` reads it
   aipb playbook thread <name>                     the playbook's chat thread (created at the agreement when the bridge is)
   aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the playbook's thread
@@ -506,13 +507,15 @@ def _guard(cfg: dict, name: str, n: str, ev: str):
         if ev == "start":
             raise ValueError("step %s is started by %s" % (s["num"], h.get("as")))
         raise ValueError("step %s is now %s's" % (s["num"], h.get("as")))
-    if why and ev == "start" and s.get("kind") == "if" and mark == "wait":
+    if why and (ev == "start" or ev == "skip" or (ev in ("done", "fail") and mark == "wait")) and s.get("kind") == "if":
         raise ValueError("%s is a condition, not a step — decide it: aipb playbook decide %s %s yes|no --proof \"…\""
                          % (s["num"], name, s["num"]))
+    if why and ev in ("done", "fail") and mark == "wait" and s.get("confirm") == "yes":
+        raise ValueError("step %s is a Confirm step: it starts first — the person's go is asked at its start" % s["num"])
     if why and mark == "off":
         raise ValueError("%s is a recovery — it runs only when a step fails into it (else run %s)" % (s["num"], s["num"]))
     if why and mark == "skip":
-        raise ValueError("step %s is skipped — its branch was not taken" % s["num"])
+        raise ValueError("step %s is skipped" % s["num"])
     if why and ev == "wait" and s.get("kind") == "if":
         raise ValueError("%s is a condition, not a step — it takes no wait (decide it: aipb playbook decide %s %s yes|no --proof \"…\")"
                          % (s["num"], name, s["num"]))
@@ -718,6 +721,18 @@ def _set_mode(cfg: dict, plan: dict, s: dict) -> None:
         bridge.set_mode(cfg, me, mode)
 
 
+def _first_mark_error(st: dict, s: dict, name: str, sha: str) -> Optional[str]:
+    """What a done or fail as the first mark of a step from wait must satisfy as a start does: its predecessors and its window."""
+    missing = _waits_for(st, s)
+    if missing:
+        return "step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing))
+    where = plan_format.window_state(s.get("not_before") or "", s.get("not_after") or "", state.now(), _begun(name, sha))
+    if where != "open":
+        return "step %s cannot be marked %s its window (not-before %s, not-after %s)" % (
+            s["num"], "before" if where == "before" else "after", s.get("not_before") or "-", s.get("not_after") or "-")
+    return None
+
+
 @_refusals()
 def done(cfg: dict, name: str, n: str, proof: str) -> int:
     if not proof.strip():
@@ -727,6 +742,10 @@ def done(cfg: dict, name: str, n: str, proof: str) -> int:
             plan, sha, st, s = _guard(cfg, name, n, "done")
         except ValueError as e:
             return _fail(str(e))
+        if st["marks"][s["num"]] == "wait":
+            err = _first_mark_error(st, s, name, sha)
+            if err:
+                return _fail(err)
         _record(name, "done", s, sha, proof=proof.strip())
     print("aipb playbook: step %s done." % s["num"])
     _after_mark(cfg, name)
@@ -742,6 +761,10 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
             plan, sha, st, s = _guard(cfg, name, n, "rolled-back" if rolled_back else "fail")
         except ValueError as e:
             return _fail(str(e))
+        if st["marks"][s["num"]] == "wait":
+            err = _first_mark_error(st, s, name, sha)
+            if err:
+                return _fail(err)
         _record(name, "rolled-back" if rolled_back else "fail", s, sha, why=why.strip())
     if rolled_back:
         print("aipb playbook: step %s rolled back — the playbook stops here, the person is told." % s["num"])
@@ -826,6 +849,25 @@ def wait(cfg: dict, name: str, n: str, why: str) -> int:
         _record(name, "wait", s, sha, why=why.strip())
     print("aipb playbook: step %s waits for its condition: %s — repeat aipb playbook start %s %s when it holds." % (
         s["num"], (s.get("require") or "").replace("\n", "; "), name, s["num"]))
+    return 0
+
+
+@_refusals()
+def skip(cfg: dict, name: str, n: str, why: str) -> int:
+    """The step is not needed: it is skipped with the reason, the next step goes on, and the else is not touched."""
+    if not why.strip():
+        return _fail('say why: --why "…"', 2)
+    with plan_store.locked(name):
+        try:
+            plan, sha, st, s = _guard(cfg, name, n, "skip")
+        except ValueError as e:
+            return _fail(str(e))
+        missing = _waits_for(st, s)
+        if missing:
+            return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
+        _record(name, "skip", s, sha, why=why.strip())
+    print("aipb playbook: step %s skipped: %s" % (s["num"], why.strip()))
+    _after_mark(cfg, name)
     return 0
 
 
@@ -1074,12 +1116,12 @@ def _run_mark(cfg: dict, cmd: str, rest: List[str]) -> int:
     why, rest = _opt(rest, "--why")
     rolled = "--rolled-back" in rest
     rest = [a for a in rest if a != "--rolled-back"]
-    need = {"start": 2, "done": 2, "fail": 2, "take": 2, "stop": 2, "wait": 2, "decide": 3}[cmd]
+    need = {"start": 2, "done": 2, "fail": 2, "take": 2, "stop": 2, "wait": 2, "skip": 2, "decide": 3}[cmd]
     if len(rest) != need:
         return _fail("usage: aipb playbook %s <run-id> <step>%s" % (cmd, " yes|no" if cmd == "decide" else ""), 2)
     if cmd in ("done", "decide") and not proof.strip():  # proof required for a plugin run too (the plugin asks it of a decide as well)
         return _fail('a proof is required: --proof "<%s>"' % ("the output the answer rests on" if cmd == "decide" else "a link, a number, an output"), 2)
-    if cmd in ("fail", "take", "stop", "wait") and not why.strip():
+    if cmd in ("fail", "take", "stop", "wait", "skip") and not why.strip():
         return _fail('say why: --why "…"', 2)
     if cmd == "decide" and rest[2] not in ("yes", "no"):
         return _fail("the answer is yes or no", 2)
@@ -1206,7 +1248,7 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "concepts" and not rest:
         from . import plan_autorun
         return plan_autorun.listing(cfg)
-    if cmd in ("start", "done", "fail", "decide", "take", "stop", "wait", "show") and rest and plan_run_marks.is_run(rest[0]):
+    if cmd in ("start", "done", "fail", "decide", "take", "stop", "wait", "skip", "show") and rest and plan_run_marks.is_run(rest[0]):
         return _run_mark(cfg, cmd, rest)  # a run the plugin made: no local playbook, the plugin decides
     if cmd == "pause":
         why, rest = _opt(rest, "--why")
@@ -1272,6 +1314,10 @@ def _main(argv: list, cfg: dict) -> int:
         why, rest = _opt(rest, "--why")
         if len(rest) == 2:
             return wait(cfg, rest[0], rest[1], why)
+    if cmd == "skip":
+        why, rest = _opt(rest, "--why")
+        if len(rest) == 2:
+            return skip(cfg, rest[0], rest[1], why)
     if cmd == "ask" and len(rest) in (1, 2):
         return ask(cfg, rest[0]) if len(rest) == 1 else ask_step(cfg, rest[0], rest[1])
     if cmd == "autorun-ask" and (len(rest) == 1 or (len(rest) == 2 and rest[1] == "off")):

@@ -38,7 +38,7 @@ A plan may also be written as **blocks** (pseudocode with conditions, loops and 
 ## Requirements
 
 ### Requirement: The surface is the playbook command
-The feature SHALL be named **playbook** end to end: the person's command is `/playbook agree …` (applied by the `UserPromptSubmit` hook from the person's own prompt, also as `/ai-playbooks:playbook agree …`), the agent CLI is `aipb playbook <sub>` with subcommands `new | case | run | render | check | show | verify | ls | start | done | fail | take | stop | decide | ask | autorun-ask | watch | thread | concepts | set-value | relocate | share | adopt`, the skill is `playbook`, the store root is `{data}/playbooks/<name>/`, the config keys are `playbook.*`.
+The feature SHALL be named **playbook** end to end: the person's command is `/playbook agree …` (applied by the `UserPromptSubmit` hook from the person's own prompt, also as `/ai-playbooks:playbook agree …`), the agent CLI is `aipb playbook <sub>` with subcommands `new | case | run | render | check | show | verify | ls | start | done | fail | take | stop | wait | skip | decide | ask | autorun-ask | watch | thread | concepts | set-value | relocate | share | adopt`, the skill is `playbook`, the store root is `{data}/playbooks/<name>/`, the config keys are `playbook.*`.
 The file names are the format's own: the concept `playbook.md` (or `plan.md`), `values.env` and `README.md` of a run folder, the store's `journal.jsonl`, the ```` ```playbook ```` fence and its grammar tokens.
 The skill also carries the working mode: while it is in force an agent runs its playbook steps without asking for confirmations between steps, and stops and asks (a button through the bridge, else its person's session) at anything the playbook does not say; `/playbook free` ends the mode for this conversation, returning to ordinary confirmations.
 The mode is a property of the conversation the skill was invoked into — the tool stores no mode state.
@@ -181,10 +181,16 @@ Started, the step is ▶ in the journal with the plan's sha256. Inside a started
 NEW
 
 ### Requirement: Done needs a proof, failure follows the plan
-`aipb playbook done <name> <step> --proof "<link, number, output>"` SHALL mark ✅ only with a non-empty proof, only for a ▶ step of the caller.
-`aipb playbook fail <name> <step> --why "…"` follows the step's `If not`: `fix N` — back to ⏳ while rounds are left, then ⛔; `rollback` — ⛔ with "rolled back: <why>" once the actor confirms the rollback is done (`--rolled-back`); `stop` — ⛔.
+`aipb playbook done <name> <step> --proof "<link, number, output>"` SHALL mark ✅ only with a non-empty proof, only for a ▶ step of the caller, or as the first mark of an ordinary step that is ⏳ (`wait`) — not a condition and not a Confirm step — with the checks of a start (its `after` predecessors done or skipped, its `not-before`/`not-after` window) and without writing a `start` line.
+`aipb playbook fail <name> <step> --why "…"` may likewise be the first mark of an ordinary step from ⏳ (the same checks) and from a ▶ step, and follows the step's `If not`: `fix N` — back to ⏳ while rounds are left, then ⛔; `rollback` — ⛔ with "rolled back: <why>" once the actor confirms the rollback is done (`--rolled-back`); `stop` — ⛔.
+A Confirm step and a condition SHALL take no `done` or `fail` as their first mark: a Confirm step starts first (its go is asked at its start), a condition is decided (`decide`); a person's step and a step that already runs are as before (the window is not checked for a step that runs).
 `aipb playbook stop <name> <step> --why` marks ⛔ at once.
 A ⛔ step stops the plan: no step after it starts, and the person is told (see handover).
+
+#### Scenario: a short step is done without a start
+- **WHEN** an ordinary step waits, its predecessors are done or skipped and its window is open, and its actor runs `aipb playbook done <name> <step> --proof "…"` (or `fail --why "…"`)
+- **THEN** the mark is written with no `start` line and the next step is ready; before its predecessors it is refused `waits`, outside its window `window`, and a Confirm step or a condition is refused `state`
+Test: `tests/test_plan_skip.py` (Skip.test_done_and_fail_as_the_first_mark_of_a_short_step, Skip.test_fail_as_the_first_mark_follows_the_else_run, Skip.test_first_mark_respects_waits_and_window, Skip.test_first_mark_of_a_confirm_step_is_refused_and_skip_needs_no_go, Skip.test_first_mark_of_a_condition_is_refused), `tests/test_plan.py` (Cli.test_done_needs_proof_and_a_running_step), `tests/test_plan_guard_cli.py`, `tests/test_vectors.py` (MarkGuard); `mattermost-plugin/server/firstmark_test.go` (TestDoneAsTheFirstMarkOfAShortStep, TestFailAsTheFirstMarkOfAShortStep, TestFirstMarkRespectsWaitsAndWindow, TestFirstMarkOfAConfirmStepIsRefused, TestFirstMarkOfAConditionIsRefused)
 
 #### Scenario: fix rounds run out
 - **WHEN** a `fix 2` step fails a third time
@@ -235,6 +241,33 @@ Test: `mattermost-plugin/server/wait_test.go` (TestWaitAfterStartDropsItsClocksA
 - **WHEN** the events of a step are start, wait with a reason, start again, done (and a listed step's wait by another performer)
 - **THEN** the wait sets the mark and its reason and clears the holder and the start time, the next start clears the reason, and a non-holder's wait of a running listed step is passed by
 Test: `tests/test_vectors.py` (RunFold), `tests/test_plan.py` (Store.test_wait_sets_its_mark_reason_and_clears_the_start), `mattermost-plugin/server/wait_test.go` (TestWaitFoldClearsTheHolderAndTheReason, TestRunFoldVectors)
+
+### Requirement: A step its actor does not need is skipped
+An actor whose step is not needed SHALL be able to skip it with a reason: `aipb playbook skip <name> <n> --why "<…>"` for a local playbook, `aipb playbook skip <run-id> <step> --why "<…>"` for a run the plugin made.
+The reason is required (`missing`); only the step's actor may skip it, from `wait`, `run` or `rollback`, never a condition, a person's step, a recovery, or a step that is done, stopped or already skipped (`state`); only after the steps it waits for are done or skipped (`waits`), and for a step with several performers only its holder while it runs (`taken`).
+Neither the step's `not-before`/`not-after` window nor the person's go of a Confirm step applies to a skip: a Confirm step is skipped without a go.
+The skip SHALL write the journal line `skip` with the reason in `why`; the step counts as done for `after` and for the end of the run (the run is done when every step is done, skipped or off), its `else` and any recovery it names are not touched, its clocks are dropped, the next ready step becomes the step in hand, `show` prints the reason and the run detail and timeline read "step <n> skipped by <login>" with the reason.
+The local tool and the plugin's marks route SHALL apply the same transition table (the same words `state`, `waits`, `taken`, `missing`), keep `skip` in the fold (mark and reason set, holder cleared), and the run detail's strip reads `skipped`.
+
+#### Scenario: a step the actor does not need
+- **WHEN** an actor skips a waiting or running step with `--why` (or its bot sends `skip` to a plugin run)
+- **THEN** the step is skipped with its reason, the next ready step is current, and the run's `else` is not run
+Test: `tests/test_plan_skip.py` (Skip.test_skip_a_waiting_step_and_the_next_goes_on, Skip.test_skip_from_run_takes_it_back, Skip.test_skip_does_not_trigger_the_recovery_and_finishes_the_run), `tests/test_plan.py` (Store.test_skip_sets_its_mark_reason_and_clears_the_holder), `tests/test_plan_run_marks.py` (Skip.test_skip_sends_the_mark_and_prints_the_next_step), `mattermost-plugin/server/skip_test.go` (TestSkipAMarkSkipsTheStepAndTheNextGoesOn, TestSkipDoesNotTriggerTheElseRecovery, TestSkipFoldSetsTheMarkAndItsReason)
+
+#### Scenario: a step that waits for its predecessors
+- **WHEN** a step is skipped before a step of its `after` is done or skipped
+- **THEN** it is refused with the reason word `waits` and nothing is marked
+Test: `tests/test_vectors.py` (MarkGuard), `tests/test_plan_guard_cli.py`, `tests/test_plan_skip.py` (Skip.test_skip_refusals), `mattermost-plugin/server/skip_test.go` (TestSkipRefusals)
+
+#### Scenario: a Confirm step is skipped without a go
+- **WHEN** a Confirm step is skipped from wait
+- **THEN** it is skipped with no go asked or marked, while `done` or `fail` as its first mark is refused with the reason word `state` naming the Confirm step
+Test: `tests/test_vectors.py` (MarkGuard), `tests/test_plan_skip.py` (Skip.test_first_mark_of_a_confirm_step_is_refused_and_skip_needs_no_go), `mattermost-plugin/server/skip_test.go` (TestSkipAConfirmStepNeedsNoGo)
+
+#### Scenario: what skip refuses
+- **WHEN** `skip` has no `--why`, or names a condition, a recovery, a done step, a person's step, or another performer's listed step
+- **THEN** it is refused with the reason words `missing`, `state` or `taken` as the transition table gives them, and nothing is marked
+Test: `tests/test_vectors.py` (MarkGuard), `tests/test_plan_guard_cli.py`, `tests/test_plan_skip.py` (Skip.test_skip_refusals), `mattermost-plugin/server/skip_test.go` (TestSkipRefusals)
 
 ### Requirement: The tool hands the work over
 When a step becomes ✅, the tool SHALL wake every actor whose step now has all its `After` done, with "playbook <name>, step <n> «<step>» is yours — `aipb playbook start <name> <n>`": into the actor's ai-most inbox, which wakes it (a step of several performers goes to the live ones, else the first listed).
