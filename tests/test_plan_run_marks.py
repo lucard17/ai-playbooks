@@ -608,7 +608,7 @@ class ConfirmGo(PlanWorld):
         self.replies()
         rc, _, err = pb("start", RUN, "1")
         self.assertEqual(rc, 1)
-        self.assertIn("nobody may press the go card of 1: the playbook names no approvers", err)
+        self.assertIn("nobody may press the go card of probe: the playbook names no approvers", err)
         self.assertEqual((self.post_calls, self.confirm_calls, self.server.marks()), ([], [], []))
 
     def test_approvers_fall_back_to_the_agreement(self):

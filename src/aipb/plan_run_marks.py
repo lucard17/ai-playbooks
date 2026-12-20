@@ -168,7 +168,7 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
     version = d.get("version")
     cand = _approvers(cfg, playbook, version)
     if not cand:
-        return None, "nobody may press the go card of %s: the playbook names no approvers" % s["num"]
+        return None, "nobody may press the go card of %s: the playbook names no approvers" % playbook
     if_not = s.get("else") if isinstance(s.get("else"), dict) else {"kind": "stop", "n": 0, "text": "", "run": ""}
     st = {"num": s["num"], "what": s.get("what", ""), "who": s.get("who", ""), "say": s.get("say", ""), "kind": "step",
           "require": s.get("require", ""), "do": s.get("do", ""), "done": s.get("ensure", ""), "if_not": if_not,
