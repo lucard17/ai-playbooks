@@ -5540,5 +5540,47 @@
   "old": "\tif secs < minPauseSecs || secs > maxPauseSecs {",
   "new": "\tif secs < minPauseSecs {",
   "why": "a pause longer than 4h is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if *req.Since < vi.start.ForSecs {",
+  "new": "if false && *req.Since < vi.start.ForSecs {",
+  "why": "start: since shorter than for is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if *req.Seen > vi.start.WithinSecs {",
+  "new": "if false && *req.Seen > vi.start.WithinSecs {",
+  "why": "start: a stale observation (seen older than within) is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\tif vi.start != nil && trigger == \"autorun\" {\n\t\tlimit.Repeat = vi.start.RepeatSecs\n\t}",
+  "new": "\tif false {\n\t\tlimit.Repeat = vi.start.RepeatSecs\n\t}",
+  "why": "start: repeat is not passed to the store"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if *req.On < 1 || *req.On > len(vi.start.On) {",
+  "new": "if false && (*req.On < 1 || *req.On > len(vi.start.On)) {",
+  "why": "start: an on outside the concept's conditions is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "\t\tif req.On == nil {\n\t\t\treturn Run{}, nil, refuse(http.StatusBadRequest, \"this playbook starts on its own only on a start: condition — name it with --on <n> (1..%d)\", len(vi.start.On))\n\t\t}",
+  "new": "\t\tif req.On == nil {\n\t\t\tone := 1\n\t\t\treq.On = &one\n\t\t}\n\t\tif false {\n\t\t\treturn Run{}, nil, refuse(http.StatusBadRequest, \"this playbook starts on its own only on a start: condition — name it with --on <n> (1..%d)\", len(vi.start.On))\n\t\t}",
+  "why": "start: a request that names no condition is taken as condition 1"
+ },
+ {
+  "file": "mattermost-plugin/server/start.go",
+  "old": "\tfor _, key := range []string{\"for\", \"within\", \"repeat\"} {\n\t\tif got[key] == \"\" {\n\t\t\terrs = append(errs, required[key])\n\t\t}\n\t}",
+  "new": "\tfor _, key := range []string{\"for\", \"within\", \"repeat\"} {\n\t\tif got[key] == \"\" && key != \"for\" {\n\t\t\terrs = append(errs, required[key])\n\t\t}\n\t}",
+  "why": "start: a block without for: is read"
+ },
+ {
+  "file": "mattermost-plugin/server/start.go",
+  "old": "case utf8.RuneCountInString(v) > maxStartOn:",
+  "new": "case utf8.RuneCountInString(v) > maxStartOn && false:",
+  "why": "start: an on: longer than 200 characters is taken"
  }
 ]

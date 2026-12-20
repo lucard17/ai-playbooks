@@ -1,16 +1,18 @@
-"""`aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] --thread <id|link> [--json]`: ask the plugin for a run of a
-shared playbook with the values given here, no case folder in a repository, into the thread its starter named. The plugin decides
-(who may ask, the bounds, the limit, the agreement) and its refusal is printed as it said it; nothing is written to this machine.
+"""`aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] --thread <id|link> [--on <n> --since <dur> --seen <dur>] [--json]`:
+ask the plugin for a run of a shared playbook with the values given here, no case folder in a repository, into the thread its starter
+named. A playbook with a `start:` block names its start condition: `--on` its number, `--since` how long it has held, `--seen` how long
+ago it was seen. The plugin decides (who may ask, the bounds, the limit, the agreement, the start conditions) and its refusal is printed
+as it said it; nothing is written to this machine.
 """
 
 from __future__ import annotations
 
 import sys
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from . import plan_autorun, plan_case, plan_request, plan_share, plan_store
 
-USAGE = "usage: aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] --thread <id|link> [--json]"
+USAGE = "usage: aipb playbook run <playbook> [NAME=value …] [--values-json <file>|-] --thread <id|link> [--on <n> --since <dur> --seen <dur>] [--json]"
 
 
 def _fail(msg: str, code: int = 1) -> int:
@@ -18,12 +20,15 @@ def _fail(msg: str, code: int = 1) -> int:
     return code
 
 
-def main(cfg: dict, args: List[str], values_json: str, as_json: bool, thread: str = "") -> int:
+def main(cfg: dict, args: List[str], values_json: str, as_json: bool, thread: str = "", start: Optional[dict] = None) -> int:
     pos = [a for a in args if not plan_case.ARG.match(a)]
     if len(pos) != 1:
         return _fail(USAGE, 2)
     name = pos[0]
     tid, bad = plan_request.clean_thread(thread)
+    if bad:
+        return _fail(bad, 2)
+    parsed, bad = plan_request.start_flags(start or {})
     if bad:
         return _fail(bad, 2)
     values: Dict[str, object] = {}
@@ -54,5 +59,5 @@ def main(cfg: dict, args: List[str], values_json: str, as_json: bool, thread: st
         for p in problems:
             _fail(p)
         return 1
-    answer, why = plan_request.ask(cfg, name, values, tid)  # type: ignore[arg-type]
+    answer, why = plan_request.ask(cfg, name, values, tid, start=parsed)  # type: ignore[arg-type]
     return plan_request.report(cfg, name, answer, why, as_json)

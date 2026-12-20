@@ -32,6 +32,46 @@ class RunRequest(Request):
         self.assertEqual((method, route, body), ("POST", "/api/v1/playbooks/%s/runs" % NAME,
                                                {"values": {"HOST": "host-a", "SERVICE": "api"}, "thread": THREAD}))
 
+    def test_the_start_condition_flags_travel_in_the_body(self):
+        self.share()
+        rc, out, err = run("HOST=host-a", "SERVICE=api", "--on", "2", "--since", "6m", "--seen", "1m")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.body()[2], {"values": {"HOST": "host-a", "SERVICE": "api"}, "thread": THREAD,
+                                          "on": 2, "since": 360, "seen": 60})
+        for flag in ("on", "since", "seen"):
+            before = len(self.server.calls)
+            rc, out, err = run("HOST=host-a", "SERVICE=api", "--" + flag, "1" if flag == "on" else "1m")
+            self.assertEqual((rc, err), (0, ""), flag)
+            calls = [c for c in self.server.calls[before:] if c[1] != "/api/v1/health"]
+            self.assertEqual(len(calls), 1, flag)
+            want = {"on": 1, "since": 60, "seen": 60}[flag]
+            self.assertEqual(calls[0][2], {"values": {"HOST": "host-a", "SERVICE": "api"}, "thread": THREAD, flag: want}, flag)
+
+    def test_bad_start_flags_are_usage_errors_before_any_call(self):
+        self.share()
+        for argv, want in ((("--on", "0"), "--on is the number of a start: condition: 1, 2, …"),
+                           (("--on", "abc"), "--on is the number of a start: condition: 1, 2, …"),
+                           (("--on", "-1"), "--on is the number of a start: condition: 1, 2, …"),
+                           (("--since", "10"), "--since is a duration like 6m or 2h"),
+                           (("--since", "1.5h"), "--since is a duration like 6m or 2h"),
+                           (("--since", "-5m"), "--since is a duration like 6m or 2h"),
+                           (("--seen", "abc"), "--seen is a duration like 6m or 2h")):
+            rc, out, err = run("HOST=host-a", *argv)
+            self.assertEqual(rc, 2, (argv, out, err))
+            self.assertIn(want, err)
+        for argv, want in ((("--on",), "--on is the number of a start: condition"),
+                           (("--since",), "--since is a duration like 6m or 2h"),
+                           (("--seen",), "--seen is a duration like 6m or 2h")):
+            rc, out, err = run("HOST=host-a", *argv)
+            self.assertEqual(rc, 2, (argv, out, err))
+            self.assertIn(want, err)
+        self.assertEqual(self.server.calls, [])
+
+    def test_the_start_flags_are_in_the_usage(self):
+        rc, out, err = pb("run")
+        self.assertEqual(rc, 2)
+        self.assertIn("[--on <n> --since <dur> --seen <dur>]", err)
+
     def test_an_argument_wins_over_the_json(self):
         self.share()
         path = os.path.join(self.tmp, "v.json")

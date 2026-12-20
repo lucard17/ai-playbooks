@@ -79,8 +79,8 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "json.dumps({\"values\": values, \"thread\": thread})",
-  "new": "json.dumps({})",
+  "old": "body = {\"values\": values, \"thread\": thread}",
+  "new": "body = {\"thread\": thread}",
   "why": "the values are not sent"
  },
  {
@@ -103,8 +103,8 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "json.dumps({\"values\": values, \"thread\": thread})",
-  "new": "json.dumps({\"values\": values})",
+  "old": "body = {\"values\": values, \"thread\": thread}",
+  "new": "body = {\"values\": values}",
   "why": "the thread is not sent with the request"
  },
  {
@@ -130,5 +130,17 @@
   "old": "        vjson, rest = _opt(rest, \"--values-json\")\n        thread, rest = _opt(rest, \"--thread\")",
   "new": "        vjson, rest = _opt(rest, \"--values-json\")\n        thread = \"\"",
   "why": "the --thread option of run is not read"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if start:\n        body.update(start)",
+  "new": "    if False:\n        body.update(start)",
+  "why": "start: the start condition fields are not sent in the request body"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "            if not re.fullmatch(r\"[0-9]+\", v or \"\"):\n                return None, \"--on is the number of a start: condition: 1, 2, …\"\n            n = int(v)\n            if n < 1:",
+  "new": "            try:\n                n = int(v)\n            except ValueError:\n                n = 1\n            if n < 1:",
+  "why": "start: a bad --on is not refused"
  }
 ]

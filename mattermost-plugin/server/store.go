@@ -90,14 +90,25 @@ var ErrStandingGiven = errors.New("the standing agreement is given already")
 // RequestLimit is the limit of autorun runs per period (design.md, Decision 20), judged where the run is made so that parallel requests
 // cannot pass it together.
 type RequestLimit struct {
-	Max   int
-	Since int64
+	Max    int
+	Since  int64
+	Repeat int64 // seconds: no new autorun run of the playbook after one started on its own (0 — no repeat)
 }
 
 // LimitError is what CreateRequest returns when the limit is reached: N runs are in the window.
 type LimitError struct{ N int }
 
 func (e LimitError) Error() string { return "the limit of runs per period is reached" }
+
+// RepeatError is what CreateRequest returns when a run the playbook started on its own is inside the repeat window: its id and start.
+type RepeatError struct {
+	Run string
+	At  int64
+}
+
+func (e RepeatError) Error() string {
+	return "the playbook started a run on its own inside the repeat window"
+}
 
 // TransitCtx is everything one decision of a run's state reads, as it stands in the step that writes: the run, its events, the
 // agreements and standing agreements of its playbook and, for a run that names a lock, the other runs on that lock — those that hold
@@ -687,6 +698,21 @@ func (m *MemoryStore) CreateRequest(r Run, first RunEvent, limit RequestLimit) e
 	}
 	if limit.Max > 0 && r.Trigger == "autorun" && asked >= limit.Max {
 		return LimitError{asked}
+	}
+	if r.Trigger == "autorun" && limit.Repeat > 0 {
+		window := r.StartedAt - limit.Repeat
+		var last *Run
+		for _, x := range m.runs {
+			if x.Playbook != r.Playbook || x.Trigger != "autorun" || x.StartedAt <= window {
+				continue
+			}
+			if last == nil || x.StartedAt > last.StartedAt {
+				last = x
+			}
+		}
+		if last != nil {
+			return RepeatError{Run: last.ID, At: last.StartedAt}
+		}
 	}
 	r.Authority, r.LastAt = AuthorityPlugin, r.StartedAt
 	first.Seq = 0

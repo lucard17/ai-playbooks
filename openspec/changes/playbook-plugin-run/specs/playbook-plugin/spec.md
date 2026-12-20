@@ -118,6 +118,8 @@ For a concept whose `autorun:` block says `limit: none` the plugin SHALL count n
 The Start button SHALL only make a request.
 For a concept with an `autorun:` block a request by a role SHALL need a current standing agreement: a row kept by the plugin whose digest equals that of the concept, its includes and its files in the version in force and which is not withdrawn; an import that changes any of them SHALL withdraw it at once.
 The plugin SHALL read no agreement from any person's machine.
+For a concept with a `start:` block a role's request SHALL name its condition: `on` the number of the `on:` line (1..N), `since` how long the condition has held and `seen` how long ago it was seen, in seconds; a person's Start SHALL name no condition (400), a request for a concept without the block SHALL name no condition (400), and a concept with a `start:` block but no `autorun:` block (or an unreadable `start:` block) SHALL be refused with 409. A request missing `on`, `since` or `seen`, naming an `on` outside the conditions, or with a negative time SHALL be refused with 400; a `since` shorter than `for` or a `seen` longer than `within` SHALL be refused with 409. After a run the playbook started on its own, another start on its own inside `repeat` SHALL be refused with 409 naming the run that started, whichever condition is named, and no run SHALL be created; the repeat SHALL be counted in the same step as the insert under the playbook's lock.
+The run SHALL keep its condition (`on`), and its `run-requested` line SHALL carry the condition and both times; the standing agreement view SHALL carry `on`, `for`, `within` and `repeat`.
 
 #### Scenario: a role requests a rollout
 - **WHEN** the bot of a listed role requests a run with values inside the bounds
@@ -137,7 +139,27 @@ Test: mattermost-plugin/server/trigger_test.go TestRequestNoAgreementForTheNewVe
 #### Scenario: outside the bounds or not listed
 - **WHEN** a value is outside the bounds, or the requester is a bot of a role that is not listed
 - **THEN** the plugin refuses it and creates nothing
-Test: mattermost-plugin/server/trigger_test.go TestRequestOutsideTheBoundsOrNotListed, TestRequestAPersonStartsOnlyAsAnApprover, TestRequestTheLimitOfAutorunHolds, TestRequestAnEmptyWindowIsRefusedOnceTheValuesAreIn; mattermost-plugin/server/autorun_test.go TestAutorunBlockVectors, TestAutorunValueVectors; tests/test_vectors.py AutorunBounds
+Test: mattermost-plugin/server/trigger_test.go TestRequestOutsideTheBoundsOrNotListed, TestRequestAPersonStartsOnlyAsAnApprover, TestRequestTheLimitOfAutorunHolds, TestRequestAnEmptyWindowIsRefusedOnceTheValuesAreIn; mattermost-plugin/server/autorun_test.go TestAutorunBlockVectors, TestAutorunValueVectors; tests/test_vectors.py AutorunBounds; mattermost-plugin/server/start_test.go TestStartBlockVectors, TestStartNeedsAnAutorunBlock, TestStartTheConceptStartBlockUnreadableIsRefused409; tests/test_vectors.py StartConditions
+
+#### Scenario: a start condition is named
+- **WHEN** a listed role requests a run of a concept with a `start:` block and names condition 1, how long it has held and how long ago it was seen
+- **THEN** the run is `requested`, its condition is kept, its request line names the condition and both times, and the standing view names the conditions and durations
+Test: mattermost-plugin/server/start_test.go TestStartAValidRequestNamesTheConditionAndIsRecorded, TestStandingViewNamesTheStartConditions
+
+#### Scenario: a condition too young or too stale
+- **WHEN** the condition has held shorter than `for`, or was seen longer ago than `within`, or the request names no condition or an `on` outside the conditions
+- **THEN** the plugin refuses it with 409 or 400 naming the reason and creates nothing
+Test: mattermost-plugin/server/start_test.go TestStartTooYoungOrTooStaleIsRefused409, TestStartAMissingConditionIsRefused400
+
+#### Scenario: repeat holds another start on its own
+- **WHEN** the playbook already started a run on its own and a listed role requests another inside `repeat`, whichever condition it names, and then requests after the window
+- **THEN** the request inside the window is refused with 409 and no run is created, and after the window the run is created
+Test: mattermost-plugin/server/start_test.go TestStartRepeatHoldsEveryOtherStartOnItsOwn
+
+#### Scenario: a person's Start names no condition
+- **WHEN** a person's Start names a start condition, or a request names one for a concept without a `start:` block
+- **THEN** the plugin refuses it with 400 and creates nothing
+Test: mattermost-plugin/server/start_test.go TestStartAPersonsStartNamesNoCondition, TestStartAConceptWithNoStartBlockTakesNoCondition
 
 #### Scenario: Start for a plan with no autorun block
 - **WHEN** an approver presses Start on a plan that has no `autorun:` block and sends values

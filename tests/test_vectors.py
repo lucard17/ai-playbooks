@@ -176,5 +176,25 @@ class AutorunBounds(unittest.TestCase):
             self.assertEqual(plan_autorun.secret(x["name"]), x["secret"], x)
 
 
+class StartConditions(unittest.TestCase):
+    """tests/vectors/start-conditions.json: the `start:` block a concept holds and the verdict on its lines — the plugin's Go
+    code reads the same cases (mattermost-plugin/server/start_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_start
+        with open(os.path.join(ROOT, "tests", "vectors", "start-conditions.json"), encoding="utf-8") as f:
+            v = json.load(f)
+        self.assertGreaterEqual(len(v["blocks"]), 14)
+        self.assertTrue(any(b["block"] is None and b["errors"] for b in v["blocks"]) and any(b["block"] for b in v["blocks"]))
+        for b in v["blocks"]:
+            block, errors = plan_start.parse_block(b["text"])
+            self.assertEqual(errors, b["errors"], b["name"])
+            if b["block"] is None:
+                self.assertIsNone(block, b["name"])
+                continue
+            self.assertEqual({"on": block["on"], "for": list(block["for"]), "within": list(block["within"]),
+                              "repeat": list(block["repeat"])}, b["block"], b["name"])
+
+
 if __name__ == "__main__":
     unittest.main()

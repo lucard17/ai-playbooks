@@ -1112,5 +1112,90 @@ class Unchanged(PlanWorld):
         self.assertFalse(os.path.exists(os.path.join(os.environ["AIPB_DATA_DIR"], "concepts")))
 
 
+class StartConditions(Autorun):
+    """Decision 54: a concept with a `start:` block names the conditions a run may start on its own; only the plugin checks them."""
+
+    START = ("start:\n  on:     check `db-health` exits non-zero\n  on:     an alert in the database thread\n"
+             "  for:    5m\n  within: 10m\n  repeat: 2h\n")
+
+    def with_start(self, text=None):
+        return (text or CONCEPT).replace("  limit:  2 per 1d\n", "  limit:  2 per 1d\n\n" + self.START)
+
+    def test_the_block_parses(self):
+        from aipb import plan_start
+        text = "# Playbook: x\nGoal: y\n\n" + self.START
+        block, errors = plan_start.parse_block(text)
+        self.assertEqual(errors, [])
+        self.assertEqual(block, {"on": ["check `db-health` exits non-zero", "an alert in the database thread"],
+                                 "for": (300, "5m"), "within": (600, "10m"), "repeat": (7200, "2h")})
+        self.assertTrue(plan_start.has_block(text))
+        self.assertEqual(plan_start.parse_block("# Playbook: x\nGoal: y\n"), (None, []))
+
+    def test_a_bad_block_is_refused(self):
+        from aipb import plan_start
+        for bad, what in (
+                (self.START.replace("  on:     check `db-health` exits non-zero\n  on:     an alert in the database thread\n", ""), "start: on: is required"),
+                (self.START.replace("  for:    5m\n", ""), "start: for: is required"),
+                (self.START.replace("  within: 10m\n", ""), "start: within: is required"),
+                (self.START.replace("  repeat: 2h\n", ""), "start: repeat: is required"),
+                (self.START.replace("  for:    5m", "  for:    0m"), "start: for: must be a duration from 1m to 7d"),
+                (self.START.replace("  within: 10m", "  within: 8d"), "start: within: must be a duration from 1m to 7d"),
+                (self.START.replace("  repeat: 2h", "  repeat: 10s"), "start: repeat: must be a duration from 1m to 7d"),
+                (self.START.replace("  repeat: 2h", "  repeat: 1.5h"), "must be a duration"),
+                (self.START + "  for:    6m\n", "start: for: given twice"),
+                (self.START + "  colour: red\n", "is not on:, for:, within: or repeat:"),
+                (self.START.replace("  on:     an alert in the database thread\n", "  on:\n"), "on: is empty"),
+                (self.START.replace("  on:     an alert in the database thread\n", "  on:     " + "a" * 201 + "\n"), "longer than 200 characters"),
+                (self.START.replace("  on:     an alert in the database thread\n", "  on:     alert \x01\n"), "has a control character")):
+            block, errors = plan_start.parse_block(bad)
+            self.assertIsNone(block, (bad, errors))
+            if what:
+                self.assertTrue(any(what in e for e in errors), (bad, errors))
+
+    def test_start_needs_an_autorun_block(self):
+        no_autorun = CONCEPT.replace("autorun:\n  by:     devops\n  values: HOST in (host-a, host-b); SERVICE in (api, worker); "
+                                     "REASON any\n  limit:  2 per 1d\n", "")
+        concept = no_autorun.replace("## Proposal", "start:\n  on:     check `x` exits non-zero\n  for:    5m\n  within: 10m\n  repeat: 2h\n\n## Proposal")
+        self.set_concept(concept)
+        self.aimost(known={"builder": {"inbox": True, "wakes_closed": True}, "ai-most": {"inbox": True, "wakes_closed": True}})
+        case = self.case()
+        self.write(os.path.join(case, "README.md"), "why\n")
+        rc, out, err = self.new(case, who=None)
+        self.assertEqual(rc, 0, err)
+        name = plan_source.case_name(case)
+        rc, out, err = pb("check", name)
+        self.assertEqual(rc, 1)
+        self.assertIn("start: needs an autorun: block — a run starts on its own only under a standing agreement", err)
+
+    def test_a_start_block_in_an_include_is_refused(self):
+        frag = os.path.join(self.dir, "frag.md")
+        self.write(frag, "start:\n  on:     check `x` exits non-zero\n  for:    5m\n  within: 10m\n  repeat: 2h\n")
+        concept = CONCEPT.replace("## Proposal", "# include: work-plans/restart-service/frag.md\n\n## Proposal")
+        out = self.problems(concept)
+        self.assertTrue(any("start: an include carries the start: block — it belongs in the concept file itself" in p for p in out), out)
+
+    def test_a_valid_start_block_passes_check_and_a_bad_one_does_not(self):
+        self.assertEqual(self.problems(self.with_start()), [])
+        out = self.problems(self.with_start().replace("  for:    5m", "  for:    10s"))
+        self.assertTrue(any("start: for: must be a duration from 1m to 7d" in p for p in out), out)
+
+    def test_a_value_in_the_start_block_is_refused(self):
+        out = self.problems(self.with_start().replace("check `db-health` exits non-zero", "check ${HOST}"))
+        self.assertTrue(any("${HOST} outside do / ensure / require" in p for p in out), out)
+
+    def test_the_local_autorun_refuses_a_concept_with_start(self):
+        self.set_concept(self.with_start())
+        case = self.case()
+        ev = plan_autorun.evaluate(self.cfg, "direct", case, (BOT, "devops", BOT_SID))
+        self.assertEqual(ev["reason"], "the concept has a start: block: the plugin checks its start conditions — share the playbook "
+                         "(aipb playbook share) and let the role ask on the server")
+
+    def test_the_person_verb_refuses_a_concept_with_start(self):
+        self.set_concept(self.with_start())
+        out = self.person()
+        self.assertIn("not agreed — the concept has a start: block: the plugin checks its start conditions under a standing agreement; "
+                      "share it (aipb playbook share restart-service) and give it on the card: aipb playbook autorun-ask restart-service", out)
+
+
 if __name__ == "__main__":
     unittest.main()

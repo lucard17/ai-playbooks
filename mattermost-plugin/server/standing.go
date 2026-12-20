@@ -79,6 +79,14 @@ func (p *Plugin) standing(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
+	if vi.hasStart && !vi.hasBlock {
+		fail(w, http.StatusConflict, "start: needs an autorun: block — a run starts on its own only under a standing agreement")
+		return
+	}
+	if vi.hasStart && vi.start == nil {
+		fail(w, http.StatusConflict, "the concept's start: block cannot be read here: "+strings.Join(vi.startErrs, "; "))
+		return
+	}
 	if !vi.hasBlock || vi.block == nil {
 		fail(w, http.StatusConflict, "the latest version of "+name+" has no readable autorun block: there is nothing to give a standing agreement to")
 		return
@@ -129,6 +137,10 @@ type standingView struct {
 	By       []string  `json:"by,omitempty"`
 	Go       string    `json:"go,omitempty"`
 	Limit    string    `json:"limit,omitempty"`
+	On       []string  `json:"on,omitempty"`
+	For      string    `json:"for,omitempty"`
+	Within   string    `json:"within,omitempty"`
+	Repeat   string    `json:"repeat,omitempty"`
 }
 
 func (p *Plugin) standingState(w http.ResponseWriter, r *http.Request) {
@@ -146,6 +158,9 @@ func (p *Plugin) standingState(w http.ResponseWriter, r *http.Request) {
 	out := standingView{Playbook: name, HasBlock: vi.hasBlock, Digest: vi.conceptDigest, Line: standingLine(name, "on", vi.conceptDigest), Status: "none"}
 	if vi.block != nil {
 		out.By, out.Go, out.Limit = vi.block.By, vi.block.Go, vi.block.LimitLabel
+	}
+	if vi.start != nil {
+		out.On, out.For, out.Within, out.Repeat = vi.start.On, vi.start.ForLabel, vi.start.WithinLabel, vi.start.RepeatLabel
 	}
 	st, _ := p.store.Standings(name)
 	if x := standingCurrent(st, vi.conceptDigest); x != nil {

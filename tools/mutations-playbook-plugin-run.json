@@ -427,8 +427,8 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "    answer, why = (None, \"values.env: \" + \"; \".join(errors)) if errors else ask(cfg, playbook, values, tid)",
-  "new": "    answer, why = ask(cfg, playbook, values, tid)",
+  "old": "    answer, why = (None, \"values.env: \" + \"; \".join(errors)) if errors else ask(cfg, playbook, values, tid, start=parsed)",
+  "new": "    answer, why = ask(cfg, playbook, values, tid, start=parsed)",
   "why": "values that cannot be read are sent"
  },
  {
@@ -631,14 +631,14 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "else ask(cfg, playbook, values, tid)",
-  "new": "else ask(cfg, playbook, values, \"\")",
+  "old": "else ask(cfg, playbook, values, tid, start=parsed)",
+  "new": "else ask(cfg, playbook, values, \"\", start=parsed)",
   "why": "the thread is lost on the way to the plugin"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        thread, rest = _opt(rest, \"--thread\")\n        case, rest = _opt_run(rest)",
-  "new": "        thread = \"\"\n        case, rest = _opt_run(rest)",
+  "old": "        thread, rest = _opt(rest, \"--thread\")\n        start_args, rest = _start_flags(rest)\n        case, rest = _opt_run(rest)",
+  "new": "        thread = \"\"\n        start_args, rest = _start_flags(rest)\n        case, rest = _opt_run(rest)",
   "why": "the --thread option of new is not read"
  },
  {

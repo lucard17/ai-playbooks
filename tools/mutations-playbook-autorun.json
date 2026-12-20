@@ -496,5 +496,23 @@
   "old": "        elif n and len([r for r in journal(concept)",
   "new": "        elif len([r for r in journal(concept)",
   "why": "limit: none limits drafts by zero"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    if (plan_start.has_block(raw) or serrors) and not has_block(raw):\n        out.append(\"start: needs an autorun: block — a run starts on its own only under a standing agreement\")",
+  "new": "    if False:\n        out.append(\"start: needs an autorun: block — a run starts on its own only under a standing agreement\")",
+  "why": "start: a start: block without autorun: is not refused"
+ },
+ {
+  "file": "src/aipb/plan_start.py",
+  "old": "        if secs is None or secs < MIN_SECS or secs > MAX_SECS:",
+  "new": "        if False:",
+  "why": "start: the duration of for/within/repeat is not checked"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    if plan_start.has_block(raw):\n        return no(\"the concept has a start: block: the plugin checks its start conditions — share the playbook (aipb playbook share) \"\n                  \"and let the role ask on the server\")",
+  "new": "    if False:\n        return no(\"the concept has a start: block: the plugin checks its start conditions — share the playbook (aipb playbook share) \"\n                  \"and let the role ask on the server\")",
+  "why": "start: the local autorun does not refuse a concept with a start: block"
  }
 ]
