@@ -5588,5 +5588,11 @@
   "old": "\tcase anyMark(\"stop\"):\n\t\tf.Status = \"stopped\"\n\tcase !f.Current:\n\t\tf.Status = \"changed\"",
   "new": "\tcase !f.Current:\n\t\tf.Status = \"changed\"\n\tcase anyMark(\"stop\"):\n\t\tf.Status = \"stopped\"",
   "why": "a stopped run that changed shows changed instead of stopped"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\t\tst.Do = hide(asString(s[\"do\"]))",
+  "new": "\t\t\tst.Do = asString(s[\"do\"])",
+  "why": "the step text of a Confirm step shows a secret in the run's answer"
  }
 ]

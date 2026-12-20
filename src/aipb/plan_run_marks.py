@@ -15,7 +15,7 @@ import sys
 import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_format, plan_guard, plan_links, plan_runs
+from . import bridge, plan_format, plan_guard, plan_links, plan_runs, state
 
 RUN_ID = re.compile(r"run-[0-9a-f]{12}")  # the plugin's ids: `run-` and six random bytes in hex (server/request.go newRunID)
 ROUTE = "/api/v1/runs/%s"
@@ -115,6 +115,114 @@ def _next(d: dict, fold: dict) -> str:
     return "the run is %s" % (status or "over")
 
 
+def go_given(d: dict, s: dict) -> bool:
+    """The person's go for the step (or its loop group) given after its last start or take — one go, one start (the
+    plugin's goGiven; the plugin judges the mark again)."""
+    group = s.get("group") or ""
+    members = {str(s["num"])}
+    if group:
+        members |= {str(x.get("num")) for x in d.get("steps") or [] if (x.get("group") or "") == group}
+    digest = d.get("digest") or ""
+    given = False
+    for e in d.get("events") or []:
+        if not isinstance(e, dict) or str(e.get("step")) not in members or e.get("sha") != digest:
+            continue
+        if e.get("ev") == "go":
+            given = True
+        elif e.get("ev") == "take" or (not group and e.get("ev") == "start"):
+            given = False
+    return given
+
+
+def _approvers(cfg: dict, playbook: str, version: object) -> List[str]:
+    """Who may press the go card: the playbook's `Approvers:` line from the version, else the plugin's answer for the
+    playbook's agreement (the plugin's own fallback to the owner)."""
+    def got(route: str) -> List[str]:
+        if not route:
+            return []
+        res = bridge.api(cfg, "GET", route)
+        if not res.ok:
+            return []
+        data = res.json()
+        names = data.get("approvers") if isinstance(data, dict) else None
+        return [x for x in names if isinstance(x, str) and x] if isinstance(names, list) else []
+    cand = got("/api/v1/playbooks/%s/versions/%s" % (playbook, version)) if playbook and version else []
+    if not cand and playbook:
+        cand = got("/api/v1/playbooks/%s/agreement" % playbook)
+    return cand
+
+
+def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
+    """Ask the person for the go of a Confirm step of a run the plugin keeps: the whole text of the step in the run's
+    thread, then an edge card addressed to the approvers; ({"record", "by"}, "") when given, (None, why) otherwise."""
+    import json
+    from . import plan, plan_cards, plan_md
+    from .lang import say as tr
+    if not plan.chat_bridge(cfg):
+        return None, "step %s needs the person's go at its start — the chat card cannot be asked here (no ai-most bridge)" % s["num"]
+    root = d.get("thread") or ""
+    if not root:
+        return None, ("cannot ask the go of step %s: run %s has no thread — the card is not sent, because the person "
+                      "must read what is agreed" % (s["num"], run))
+    playbook = d.get("playbook") or ""
+    version = d.get("version")
+    cand = _approvers(cfg, playbook, version)
+    if not cand:
+        return None, "nobody may press the go card of %s: the playbook names no approvers" % s["num"]
+    if_not = s.get("else") if isinstance(s.get("else"), dict) else {"kind": "stop", "n": 0, "text": "", "run": ""}
+    st = {"num": s["num"], "what": s.get("what", ""), "who": s.get("who", ""), "say": s.get("say", ""), "kind": "step",
+          "require": s.get("require", ""), "do": s.get("do", ""), "done": s.get("ensure", ""), "if_not": if_not,
+          "confirm": "yes", "group": s.get("group", "")}
+    spec = {"do": tr(cfg, "go.do", plan_cards.name(st), playbook, plan_cards.lead(st)),
+            "why": tr(cfg, "go.why", (d.get("digest") or "")[:8]),
+            "steps": [plan_cards.say_of(st)],
+            "keeps": tr(cfg, "go.keeps"),
+            "rollback": {"fix": lambda: tr(cfg, "go.rb_fix", if_not.get("n") or 0),
+                         "rollback": lambda: tr(cfg, "go.rb_rollback"), "stop": lambda: tr(cfg, "go.rb_stop"),
+                         "run": lambda: tr(cfg, "go.rb_run", plan_cards.name({"num": if_not.get("run")}))}.get(
+                             if_not.get("kind"), lambda: tr(cfg, "go.rb_default"))()}
+    spec = plan_cards.fit(spec, cfg)
+    spec = plan_links.card_why(spec, plan_links.run_link(plan_links.site(cfg), run))
+    suffix = plan_runs.act_suffix(run, s["num"])
+    spec["do"] = spec["do"][:160 - len(suffix)].rstrip() + suffix
+    spec["commands"] = [plan_runs.mark_line(run, s["num"], "go")]
+    text = plan_cards.full(st).replace("@", "@" + plan_md.ZWSP)
+    post = bridge.post(cfg, tr(cfg, "card.full", playbook, 1, 1, plan_cards.fenced(text)), thread=root, plain=True)
+    if post is None or post.returncode != 0:
+        return None, "the step did not reach the thread: no card is sent, because the person must read what is agreed"
+    t = plan.ask_timeout(cfg)
+    deadline, wrong = state.now() + t, 0
+    while True:
+        left = t if not wrong else max(1.0, deadline - state.now())
+        p, by = bridge.confirm_person(cfg, json.dumps(plan_cards.with_ttl(spec, left), ensure_ascii=False), ",".join(cand),
+                                      root, timeout=left, wait=left + 60)
+        if p is None or p.returncode != 0:
+            if p is not None and p.returncode == 2:
+                return None, ("the go of step %s was not given in time — nothing is marked; run aipb playbook start %s %s "
+                              "to ask again" % (s["num"], run, s["num"]))
+            if p is not None and p.returncode == 1:
+                return None, "the person said no to the go of step %s — nothing is marked" % s["num"]
+            if p is None:
+                why = "the bridge did not answer"
+            else:
+                tail = [x for x in ((p.stderr or "").strip().splitlines() + (p.stdout or "").strip().splitlines()) if x]
+                why = tail[-1] if tail else "the bridge refused (code %d)" % p.returncode
+            return None, "ai-most could not ask the go of step %s: %s" % (s["num"], why)
+        record = bridge.confirm_record(p)
+        if not record:
+            return None, "ai-most gave no press record for the go of step %s — nothing is marked" % s["num"]
+        presser = bridge.confirm_by(p)
+        if presser and presser.lower() not in {c.lower() for c in cand}:
+            if wrong < plan.WRONG_PRESSES and deadline - state.now() > 5:
+                wrong += 1
+                bridge.post(cfg, tr(cfg, "ask.wrong_press_post", playbook, s["num"], presser, ", ".join(cand),
+                                    ", ".join(cand)), thread=root, plain=True)
+                continue
+            return None, ("step %s needs the person's go: %s may not give it — the approvers: %s; nothing is marked"
+                          % (s["num"], presser, ", ".join(cand)))
+        return {"record": record, "by": presser}, ""
+
+
 def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = "", value: str = "") -> int:
     """One mark of a plugin run by the caller; exit 0 when the plugin took it, 1 when it (or the check before it) refused."""
     d, err = fetch(cfg, run)
@@ -123,6 +231,18 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
     s, me, err = _check(cfg, d, step, ev)
     if s is None:
         return _fail(err)
+    if ev == "start" and s.get("confirm") == "yes" and not go_given(d, s):
+        go, err = ask_go(cfg, run, d, s)
+        if go is None:
+            return _fail(err)
+        rec_go = {"ev": "go", "step": s["num"], "sid": "edge:%s" % go["record"], "ts": time.time(), "record": go["record"],
+                  "value": "", "proof": "", "why": ""}
+        res = bridge.api(cfg, "POST", plan_runs.MARKS % run, json.dumps(plan_runs._mark_body(rec_go)), timeout=plan_runs.TIMEOUT * 5,
+                         grace=plan_runs.GRACE)
+        if not res.ok:
+            return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail(
+                "the plugin did not answer (%s): nothing was marked" % res.reason())
+        print("aipb playbook: the go of step %s given by @%s." % (s["num"], go["by"] or "?"))
     rec = {"ev": ev, "step": s["num"], "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "ts": time.time(), "value": value,
            "proof": proof.strip(), "why": why.strip()}
     res = bridge.api(cfg, "POST", plan_runs.MARKS % run, json.dumps(plan_runs._mark_body(rec)), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)

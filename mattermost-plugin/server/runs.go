@@ -432,15 +432,21 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 
 // StepState is one step of a run as the page shows it.
 type StepState struct {
-	Num     string  `json:"num"`
-	What    string  `json:"what"`
-	Who     string  `json:"who"`
-	Mark    string  `json:"mark"`
-	By      string  `json:"by,omitempty"`      // who marked it last (or holds it)
-	At      float64 `json:"at,omitempty"`      // when, by the tool's clock
-	Why     string  `json:"why,omitempty"`     // the proof or the reason
-	Round   int     `json:"round,omitempty"`   // failed fix rounds
-	Require string  `json:"require,omitempty"` // the step's require text, as the playbook writes it
+	Num     string         `json:"num"`
+	What    string         `json:"what"`
+	Who     string         `json:"who"`
+	Mark    string         `json:"mark"`
+	By      string         `json:"by,omitempty"`      // who marked it last (or holds it)
+	At      float64        `json:"at,omitempty"`      // when, by the tool's clock
+	Why     string         `json:"why,omitempty"`     // the proof or the reason
+	Round   int            `json:"round,omitempty"`   // failed fix rounds
+	Require string         `json:"require,omitempty"` // the step's require text, as the playbook writes it
+	Confirm string         `json:"confirm,omitempty"` // "yes" for a Confirm step
+	Group   string         `json:"group,omitempty"`   // the loop group of a Confirm step (`for ... confirm:`)
+	Say     string         `json:"say,omitempty"`     // the step's say text (a Confirm step only)
+	Do      string         `json:"do,omitempty"`      // the step's do text (a Confirm step only)
+	Ensure  string         `json:"ensure,omitempty"`  // the step's ensure text (a Confirm step only)
+	Else    map[string]any `json:"else,omitempty"`    // the step's else as the parser gives it (a Confirm step only): kind, n, text, run
 }
 
 // RunView is a run with what is derived from its events: the state (running, done, stopped, failed), the step in hand and who

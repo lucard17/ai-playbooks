@@ -77,9 +77,9 @@ A person's act has no session of hers, so the tool SHALL give it one of its own,
 Test: tests/test_plan_runs_authority.py PersonActs.test_the_ok_of_a_person_step_names_the_act_and_its_record_goes_with_the_mark, ConditionAnswer.test_a_persons_answer_to_a_condition_is_a_mark_with_the_record_and_a_sid_of_its_own, StubIsAsStrictAsTheRoute (the bodies of tests/vectors/mark-body.json), PersonActs.test_the_cannot_of_a_person_step_is_her_no_to_the_card_that_asks_for_the_done; mattermost-plugin/server/authority_test.go TestMarkActVectors, TestAuthorityABotNeverMarksAPersonsStepAndAPersonsActNeedsAnEdgeRecord
 
 #### Scenario: the go of a Confirm step
-- **WHEN** an approver presses yes on the go card of a `plugin` run
-- **THEN** the go carries the record and the step may start
-Test: tests/test_plan_runs_authority.py ConfirmGo.test_the_go_card_of_a_confirm_step_names_the_go_and_its_record_goes_with_the_mark; mattermost-plugin/server/authority_test.go TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover
+- **WHEN** an approver presses yes on the go card of a `plugin` run, or `aipb playbook start <run-id> <step>` starts a Confirm step by run id
+- **THEN** the go carries the record and the step may start; by run id, the run detail of the Confirm step carries `confirm`, `group`, `say`, `do`, `ensure` and `else` (with no secret in them), and `start` orders the card itself, then sends the `go` mark with the record and the session `edge:<record>` before `start`
+Test: tests/test_plan_runs_authority.py ConfirmGo.test_the_go_card_of_a_confirm_step_names_the_go_and_its_record_goes_with_the_mark; tests/test_plan_run_marks.py ConfirmGo.test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start, ConfirmGo.test_a_press_with_no_record_marks_nothing, ConfirmGo.test_the_plugins_refusal_of_the_go_mark_stops_before_the_start; mattermost-plugin/server/authority_test.go TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover; mattermost-plugin/server/runs_test.go TestRunDetailOfAConfirmStepCarriesItsFields
 
 #### Scenario: a card that does not name the act
 - **WHEN** the title of the card does not name the run and the step, or a person who may give the act pressed the other way first

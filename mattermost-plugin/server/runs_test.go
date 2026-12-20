@@ -67,6 +67,57 @@ func TestFoldRunStoppedBeforeChanged(t *testing.T) {
 	}
 }
 
+const confirmDetailPlan = "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-roll confirm\n  who:     alice\n  say:     Roll the release\n  do       roll s3cr3t on host-a\n  ensure   `check s3cr3t` exits 0\n  else     fix 2\n\nstep 0200-switch confirm\n  who:     alice\n  say:     Switch the traffic\n  do       switch with s3cr3t\n  ensure   traffic moved\n  else     run 0900-back\n\nfor env in a, b confirm:\n  step 0300-gw\n    who:     alice\n    say:     Switch ${env}\n    do       switch ${env} with s3cr3t\n    ensure   `ok ${env}`\n    else     rollback (undo s3cr3t)\n\nstep 0400-plain\n  who:     alice\n  say:     Plain step\n  do       plain\n  ensure   plain done\n  else     stop\n\nrecovery 0900-back\n  who:     alice\n  say:     Move back\n  do       back\n  ensure   back\n  else     stop\n```\n"
+
+func TestRunDetailOfAConfirmStepCarriesItsFields(t *testing.T) {
+	e := newEnv(t)
+	if w := e.share("confirm", "alice", confirmDetailPlan, file("plan", "plan.md", confirmDetailPlan)); w.Code != http.StatusCreated {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	id := "run-confirm-01"
+	if w := e.send("confirm", id, "alice", 1, ev(0, "notified", "")); w.Code != http.StatusOK {
+		t.Fatalf("run: %d %s", w.Code, w.Body.String())
+	}
+	e.p.store.(*MemoryStore).runs[id].Values = map[string]string{"API_TOKEN": "s3cr3t"}
+	w := e.do("GET", "/api/v1/runs/"+id, "bob", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if strings.Contains(w.Body.String(), "s3cr3t") {
+		t.Fatalf("the value of a secret is on the page: %s", w.Body.String())
+	}
+	steps := map[string]map[string]any{}
+	for _, x := range decode(t, w)["steps"].([]any) {
+		row := x.(map[string]any)
+		steps[row["num"].(string)] = row
+	}
+	roll := steps["0100-roll"]
+	if roll["confirm"] != "yes" || roll["say"] != "Roll the release" || roll["do"] != "roll (secret) on host-a" ||
+		roll["ensure"] != "`check (secret)` exits 0" {
+		t.Fatalf("a Confirm step: %v", roll)
+	}
+	if els, _ := roll["else"].(map[string]any); els["kind"] != "fix" || els["n"] != 2.0 || els["text"] != "" || els["run"] != "" {
+		t.Fatalf("else of a fix step: %v", roll["else"])
+	}
+	if els, _ := steps["0200-switch"]["else"].(map[string]any); els["kind"] != "run" || els["run"] != "0900-back" || els["n"] != 0.0 {
+		t.Fatalf("else of a run step: %v", steps["0200-switch"]["else"])
+	}
+	gw1, gw2 := steps["0300-gw[a]"], steps["0300-gw[b]"]
+	if gw1["group"] == nil || gw1["group"] == "" || gw1["group"] != gw2["group"] || gw1["confirm"] != "yes" ||
+		gw1["do"] != "switch a with (secret)" || gw2["say"] != "Switch b" {
+		t.Fatalf("loop Confirm steps: %v / %v", gw1, gw2)
+	}
+	if els, _ := gw1["else"].(map[string]any); els["kind"] != "rollback" || els["text"] != "undo (secret)" {
+		t.Fatalf("else of a rollback step: %v", gw1["else"])
+	}
+	plain := steps["0400-plain"]
+	for _, k := range []string{"confirm", "group", "say", "do", "ensure", "else"} {
+		if _, has := plain[k]; has {
+			t.Fatalf("an ordinary step carries %s: %v", k, plain)
+		}
+	}
+}
+
 func evs(from, n int) []RunEvent {
 	out := []RunEvent{}
 	for i := from; i < from+n; i++ {

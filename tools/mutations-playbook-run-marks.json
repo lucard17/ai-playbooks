@@ -214,5 +214,29 @@
   "old": "    if not is_run(run):\n        return _fail(\"pause is for a run the plugin keeps: a local playbook has no reminders\", 2)",
   "new": "    if False:\n        return _fail(\"pause is for a run the plugin keeps: a local playbook has no reminders\", 2)",
   "why": "a local playbook is sent to the plugin to pause its reminders"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if ev == \"start\" and s.get(\"confirm\") == \"yes\" and not go_given(d, s):",
+  "new": "    if False:",
+  "why": "the go card of a Confirm step is never asked by run id"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "        if presser and presser.lower() not in {c.lower() for c in cand}:",
+  "new": "        if True:",
+  "why": "a press of someone who may not give the go is taken for the go"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "        rec_go = {\"ev\": \"go\", \"step\": s[\"num\"], \"sid\": \"edge:%s\" % go[\"record\"], \"ts\": time.time(), \"record\": go[\"record\"],\n                  \"value\": \"\", \"proof\": \"\", \"why\": \"\"}",
+  "new": "        rec_go = {\"ev\": \"go\", \"step\": s[\"num\"], \"sid\": \"edge:%s\" % go[\"record\"], \"ts\": time.time(),\n                  \"value\": \"\", \"proof\": \"\", \"why\": \"\"}",
+  "why": "the go mark goes without the press record"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if group:\n        members |= {str(x.get(\"num\")) for x in d.get(\"steps\") or [] if (x.get(\"group\") or \"\") == group}",
+  "new": "    if False:\n        members |= {str(x.get(\"num\")) for x in d.get(\"steps\") or [] if (x.get(\"group\") or \"\") == group}",
+  "why": "a group's go is forgotten"
  }
 ]
