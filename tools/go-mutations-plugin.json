@@ -5279,8 +5279,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if p.agreePress(card, record) || p.orderPress(card, record) {",
-  "new": "if p.agreePress(card, record) {",
+  "old": "if p.agreePress(card, record) || p.reagreePress(card, record) || p.orderPress(card, record) {",
+  "new": "if p.agreePress(card, record) || p.reagreePress(card, record) {",
   "why": "a press on a card the page asked for is not read"
  },
  {
