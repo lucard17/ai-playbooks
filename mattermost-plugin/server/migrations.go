@@ -220,6 +220,9 @@ CREATE TABLE IF NOT EXISTS aipb_order (
 	done_at    BIGINT NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS aipb_order_target ON aipb_order (kind, target) WHERE done_at = 0;`},
+	// start conditions (Decision 54): the number of the start: condition a run was asked on (0: no condition named).
+	{Version: 14, SQL: `
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS on_cond INTEGER NOT NULL DEFAULT 0;`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

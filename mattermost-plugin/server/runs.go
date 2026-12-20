@@ -72,6 +72,7 @@ type Run struct {
 	// and the thread of the chat where its cards and mentions go.
 	Values      map[string]string `json:"values,omitempty"`
 	Trigger     string            `json:"trigger,omitempty"`
+	On          int               `json:"on,omitempty"`
 	RequestedBy string            `json:"requested_by,omitempty"`
 	Digest      string            `json:"digest,omitempty"`
 	Lock        string            `json:"lock,omitempty"`

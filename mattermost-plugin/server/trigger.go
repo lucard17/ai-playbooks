@@ -26,6 +26,9 @@ type verInfo struct {
 	block         *Autorun // nil when the concept has no readable block
 	blockErrs     []string // why a block that is there cannot be read
 	hasBlock      bool
+	start         *Start // nil when the concept has no readable start: block
+	startErrs     []string
+	hasStart      bool
 	plan          *Plan
 }
 
@@ -60,6 +63,9 @@ func (p *Plugin) verInfo(v Version) (*verInfo, error) {
 		vi.conceptDigest = DigestOf(kept, vi.concept)
 		if vi.hasBlock = HasAutorun(vi.concept); vi.hasBlock {
 			vi.block, vi.blockErrs = ParseAutorun(vi.concept)
+		}
+		if vi.hasStart = HasStart(vi.concept); vi.hasStart {
+			vi.start, vi.startErrs = ParseStart(vi.concept)
 		}
 	}
 	vi.plan, _ = ParsePlan(v.Text)

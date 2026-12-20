@@ -275,11 +275,38 @@ func limitContract(t *testing.T, s Store) {
 	}
 }
 
+func repeatContract(t *testing.T, s Store) {
+	t.Helper()
+	ev := RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}
+	first := requestRow("run-rep-1", "", 1000)
+	first.Playbook = "pbrepeat"
+	if err := s.CreateRequest(first, ev, RequestLimit{Repeat: 3600}); err != nil {
+		t.Fatal(err)
+	}
+	second := requestRow("run-rep-2", "", 2000)
+	second.Playbook = "pbrepeat"
+	var rep RepeatError
+	if err := s.CreateRequest(second, ev, RequestLimit{Repeat: 3600}); !errors.As(err, &rep) || rep.Run != "run-rep-1" || rep.At != 1000 {
+		t.Fatalf("another start on its own inside repeat: %v %+v", err, rep)
+	}
+	person := requestRow("run-rep-3", "", 2000)
+	person.Playbook, person.Trigger = "pbrepeat", "button"
+	if err := s.CreateRequest(person, ev, RequestLimit{Repeat: 3600}); err != nil {
+		t.Fatalf("a person's Start is not held by repeat: %v", err)
+	}
+	late := requestRow("run-rep-4", "", 4600)
+	late.Playbook = "pbrepeat"
+	if err := s.CreateRequest(late, ev, RequestLimit{Repeat: 3600}); err != nil {
+		t.Fatalf("after the repeat window: %v", err)
+	}
+}
+
 func TestMemoryStoreTheRequestsAndTheStanding(t *testing.T) {
 	triggerContract(t, NewMemoryStore())
 	standingContract(t, NewMemoryStore())
 	lockRaceContract(t, NewMemoryStore())
 	limitContract(t, NewMemoryStore())
+	repeatContract(t, NewMemoryStore())
 }
 
 func TestSQLStoreTheRequestsAndTheStanding(t *testing.T) {
@@ -291,6 +318,7 @@ func TestSQLStoreTheRequestsAndTheStanding(t *testing.T) {
 	standingContract(t, NewSQLStore(db))
 	lockRaceContract(t, NewSQLStore(db))
 	limitContract(t, NewSQLStore(db))
+	repeatContract(t, NewSQLStore(db))
 }
 
 // A run and a line stored before migration 7 read as they were: no request, no lock, no standing agreement.
@@ -314,7 +342,7 @@ func TestSQLStoreEveryOlderRunReadsAsNotRequested(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := NewSQLStore(db).Run("run-old-1")
-	if err != nil || r.Authority != AuthorityMirror || r.Trigger != "" || r.Lock != "" || r.GoCard != "" || r.Values != nil || r.Thread != "" || r.QueuedAt != 0 {
+	if err != nil || r.Authority != AuthorityMirror || r.Trigger != "" || r.Lock != "" || r.GoCard != "" || r.Values != nil || r.Thread != "" || r.QueuedAt != 0 || r.On != 0 {
 		t.Fatalf("%+v %v", r, err)
 	}
 }

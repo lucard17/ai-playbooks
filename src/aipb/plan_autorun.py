@@ -27,7 +27,7 @@ import time
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
-from . import ascii_re, plan_blocks, plan_format, plan_source, plan_store, procs, state
+from . import ascii_re, plan_blocks, plan_format, plan_source, plan_start, plan_store, procs, state
 
 SAFE = re.compile(r"[A-Za-z0-9._:/@,=+ -]*")  # the alphabet of a value of an explicit `in (…)` list: no shell, markup or separator
 SAFE_NOSPACE = re.compile(r"[A-Za-z0-9._:/@,=+-]*")  # `any` and `matches`: a space would split an argument (`x --force`)
@@ -242,14 +242,27 @@ def id_problems(spliced: str) -> List[str]:
     return plan_blocks.id_problems(plan) + (plan.get("bare") or [])
 
 
+def _start_problems(raw: str, spliced: str) -> List[str]:
+    """The problems of a concept's `start:` block: its own errors, a block without `autorun:`, a block in an include."""
+    _sblock, serrors = plan_start.parse_block(raw)
+    out: List[str] = list(serrors)
+    if (plan_start.has_block(raw) or serrors) and not has_block(raw):
+        out.append("start: needs an autorun: block — a run starts on its own only under a standing agreement")
+    if plan_start.has_block(spliced) and spliced != raw and not plan_start.has_block(raw):
+        out.append("start: an include carries the start: block — it belongs in the concept file itself")
+    return out
+
+
 def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "") -> List[str]:
-    """What keeps a concept with `autorun:` from being agreed to run on its own. [] for a concept without the block."""
+    """What keeps a concept with `autorun:` (or a `start:` block) from being agreed to run on its own. [] for a concept
+    without either block."""
     from . import plan as plan_cli
     block, errors = parse_block(raw)
     if block is None and not errors:
+        out = []
         if has_block(spliced):
-            return ["autorun: an include carries the autorun: block — it belongs in the concept file itself"]
-        return []
+            out.append("autorun: an include carries the autorun: block — it belongs in the concept file itself")
+        return out + _start_problems(raw, spliced)
     out = list(errors)
     if path and not plan_source.is_concept_name(path):
         out.append("autorun: the concept must be <dir>/playbook.md (or the old plan.md) in its own folder — the files beside any other concept are not "
@@ -273,6 +286,7 @@ def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "") -> List[
         out += plan_when.concept_problems(spliced, block["values"])
     out += position_problems(spliced)
     out += id_problems(spliced)
+    out += _start_problems(raw, spliced)
     return out
 
 
@@ -319,13 +333,13 @@ def concept_warnings(cfg: dict, path: str) -> List[str]:
 
 
 def run_problems(cfg: dict, src: Optional[dict]) -> List[str]:
-    """`check` of a run: the concept's autorun problems (the run's own files are checked as for any run)."""
+    """`check` of a run: the concept's autorun and start problems (the run's own files are checked as for any run)."""
     concept = (src or {}).get("concept") or ""
     raw = _read(concept) if concept else None
     if raw is None:
         return []
     spliced, _ = plan_source.splice(raw, concept)
-    return concept_problems(cfg, raw, spliced, concept) if has_block(spliced) else []
+    return concept_problems(cfg, raw, spliced, concept) if has_block(spliced) or plan_start.has_block(spliced) else []
 
 
 def skeleton(plan: dict) -> list:
@@ -697,6 +711,9 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
     if not path:
         return False, err
     name = name_of(path) or name
+    if plan_start.has_block(_read(path) or ""):
+        return False, ("not agreed — the concept has a start: block: the plugin checks its start conditions under a standing "
+                       "agreement; share it (aipb playbook share %s) and give it on the card: aipb playbook autorun-ask %s" % (name, name))
     real = os.path.realpath(path)
     with concept_lock(path):
         problems = concept_check(cfg, path)
@@ -794,6 +811,9 @@ def evaluate(cfg: dict, name: str, case: str, who: Tuple[str, str, str]) -> dict
             if texts[k] is None:
                 return no("%s %s is missing or not UTF-8" % (k, src[k]))
     raw = texts["concept"]
+    if plan_start.has_block(raw):
+        return no("the concept has a start: block: the plugin checks its start conditions — share the playbook (aipb playbook share) "
+                  "and let the role ask on the server")
     block, errors = parse_block(raw)
     ev["block"] = block
     if block is None:

@@ -1195,3 +1195,39 @@ Test: `mattermost-plugin/server/pause_test.go` (TestPauseWhoMayAndWhatIsRefused)
 - **WHEN** a mark of the step is newer than the pause, or one pause follows another
 - **THEN** the old pause no longer holds the chain and the later pause is the one that counts
 Test: `mattermost-plugin/server/pause_test.go` (TestPauseAMarkOfTheStepSupersedesIt, TestPausedUntilReadsTheLatestPauseAfterTheLastMark); `tests/test_plan_run_marks.py` (Pause); `tools/go-mutations-plugin.json`, `tools/mutations-playbook-run-marks.json`
+
+### Requirement: A playbook that starts itself names the conditions of its start
+A concept SHALL carry the conditions of a start that happens on its own in a `start:` block of its own text, outside the table and the `playbook` fence, in the concept file itself (not in an include); the block SHALL be part of the concept and its digest.
+The block SHALL have one or more `on:` lines — each one line of prose of 1 to 200 characters with no control character — and exactly one each of `for:` (how long the condition must hold before a run starts), `within:` (how old an observation of the condition may be) and `repeat:` (how long the playbook starts no run on its own after one); each duration SHALL be `N<m|h|d>` from 1m to 7d.
+The tool and the plugin SHALL read the block into the same result or the same errors (`start: more than one start: block`, an unknown line, a line given twice, an empty or too long or control-character `on:`, a missing line, a bad duration), and SHALL refuse a `start:` block without an `autorun:` block in the same concept and a `start:` block in an include; a `${…}` in the block SHALL stay refused by the position rule.
+A concept with a `start:` block SHALL NOT be agreed by the local verb `/playbook autorun` (it points to sharing and the standing agreement card), and a local autorun SHALL refuse it (only the plugin checks the conditions under a standing agreement).
+A role's request for a run of a concept with a `start:` block SHALL name its condition: `on` (1..the number of conditions), `since` in seconds how long the condition has held and `seen` in seconds how long ago it was seen.
+The plugin SHALL refuse a request by a person's Start that names a condition, a condition named for a concept without the block, a missing or out-of-range `on`, a missing `since` or `seen` or a negative time (400), and a `since` shorter than `for` or a `seen` longer than `within` (409).
+After one run the playbook started on its own, the plugin SHALL refuse another start on its own inside `repeat` with 409, whichever condition is named, and create no run; the repeat SHALL be judged in the same step as the insert under the playbook's lock.
+The run SHALL keep its condition (`on`), its `run-requested` line SHALL carry `start condition <n>: <the on: line> (held <since>, seen <seen> ago)` as the timeline's text, and the standing agreement view and card SHALL name the conditions and durations (`on`, `for`, `within`, `repeat`).
+`aipb playbook run` and `aipb playbook new --run` SHALL take `--on <n> --since <dur> --seen <dur>`, check them before any HTTP call, refuse them on a local run, and print the plugin's refusal as it said it.
+
+#### Scenario: a start condition is named
+- **WHEN** a listed role asks for a run of a concept with a `start:` block, naming condition 1 with `--since` at least `for` and `--seen` at most `within`
+- **THEN** the run is created with its condition kept, its request line names the condition and the two times, and the standing agreement view names the conditions and durations
+Test: `mattermost-plugin/server/start_test.go` (TestStartAValidRequestNamesTheConditionAndIsRecorded, TestStandingViewNamesTheStartConditions); `tests/test_vectors.py` (StartConditions); `tests/test_plan_run_request.py` (test_the_start_condition_flags_travel_in_the_body)
+
+#### Scenario: a condition too young or too stale, or a bad request
+- **WHEN** a role's request names no condition, an `on` outside the range, a missing or negative `since` or `seen`; or the condition has held shorter than `for` or was seen longer ago than `within`
+- **THEN** the plugin refuses it with 400 or 409 naming the reason and creates no run
+Test: `mattermost-plugin/server/start_test.go` (TestStartAMissingConditionIsRefused400, TestStartTooYoungOrTooStaleIsRefused409); `tests/test_plan_run_request.py` (test_bad_start_flags_are_usage_errors_before_any_call); `tests/test_plan_request.py` (test_bad_start_flags_are_usage_errors_before_any_call)
+
+#### Scenario: repeat holds every other start on its own
+- **WHEN** a run of the playbook started on its own and a listed role asks for another on any condition inside `repeat`, and then asks after the window
+- **THEN** the request inside the window is refused with 409 naming the run and the repeat, no run is created, a person's Start still passes, and after the window the request is created
+Test: `mattermost-plugin/server/start_test.go` (TestStartRepeatHoldsEveryOtherStartOnItsOwn)
+
+#### Scenario: a person's Start names no condition, and a concept without autorun
+- **WHEN** a person's Start names a start condition, a role names one for a concept without a `start:` block, or a concept has a `start:` block but no `autorun:` block (or an unreadable one)
+- **THEN** the request is refused (400 or 409) with the reason named, and no run is created; the standing agreement of the last is refused too
+Test: `mattermost-plugin/server/start_test.go` (TestStartAPersonsStartNamesNoCondition, TestStartAConceptWithNoStartBlockTakesNoCondition, TestStartNeedsAnAutorunBlock, TestStartTheConceptStartBlockUnreadableIsRefused409)
+
+#### Scenario: the tool refuses a local start and a start block in a bad place
+- **WHEN** a concept has a `start:` block without an `autorun:` block, has one in an include, or a value in the block; or a local autorun or the person's verb is asked for a concept with a `start:` block, or a local run is given the start flags
+- **THEN** check, the local autorun, the person's verb and the CLI refuse with the reasons named and create nothing
+Test: `tests/test_plan_autorun.py` (StartConditions); `tests/test_plan_request.py` (test_start_flags_on_a_local_run_are_refused); `tools/mutations-playbook-autorun.json`, `tools/mutations-playbook-run-request.json`, `tools/go-mutations-plugin.json`

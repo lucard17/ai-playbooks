@@ -2,14 +2,17 @@
 
   aipb playbook new <name> [--from <file>]        a new playbook (a template, or the file's content)
   aipb playbook new <name> --concept <f> --values <f>   a playbook of a concept and the values of one run — read in place
-  aipb playbook new [<name>] --run <dir>          a run folder: values.env (+ its concept) and README.md, read in place;
+  aipb playbook new [<name>] --run <dir> [--on <n> --since <dur> --seen <dur>] [--json]
+                                             a run folder: values.env (+ its concept) and README.md, read in place;
                                              a concept with an `autorun:` block: a bot of its `by:` role inside the bounds
-                                             gets the run agreed by the standing agreement [--json] — exit 0 agreed, 3 a
-                                             draft (the reason), 1 refused
+                                             gets the run agreed by the standing agreement — exit 0 agreed, 3 a
+                                             draft (the reason), 1 refused; a concept with a `start:` block names its
+                                             start condition: --on its number, --since how long it has held, --seen how
+                                             long ago it was seen
   aipb playbook autorun-ask <name> [off]           a shared concept: the person's card that gives (or withdraws) its standing agreement on the server
   aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [NAME=value …]   write a run folder
                                              (values.env with its concept line, README.md) — no state, no chat; then `new --run`
-  aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] --thread <id|link> [--json]   ask the plugin for a run of a shared playbook, no run folder
+  aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] --thread <id|link> [--on <n> --since <dur> --seen <dur>] [--json]   ask the plugin for a run of a shared playbook, no run folder
   aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
   aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
@@ -989,7 +992,9 @@ def _clash(concept: str) -> str:
     return plan_source.name_clash(os.path.dirname(os.path.abspath(concept))) if plan_source.is_concept_name(concept) else ""
 
 
-def new(name: str, src: str, concept: str = "", values: str = "", case: str = "", as_json: bool = False, thread: str = "") -> int:
+def new(name: str, src: str, concept: str = "", values: str = "", case: str = "", as_json: bool = False, thread: str = "",
+        start: Optional[dict] = None) -> int:
+    from . import plan_request
     if case:
         from . import plan_autorun, plan_source
         csrc, err = plan_source.case_source(case)
@@ -1009,11 +1014,14 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
                 return 1
             return _fail("playbook %r exists" % name)
         if csrc.get("concept") and plan_autorun.eligible(config.load(), csrc["concept"]):
-            from . import plan_request
-            asked = plan_request.new_case(config.load(), case, as_json, thread)  # a concept the plugin holds: the plugin makes the run
+            asked = plan_request.new_case(config.load(), case, as_json, thread, start)  # a concept the plugin holds: the plugin makes the run
             if asked is not None:
                 return asked
+            if start:
+                return _fail(plan_request.START_NEEDS_PLUGIN, 2)
             return _new_autorun(name, case, as_json)
+        if start:
+            return _fail(plan_request.START_NEEDS_PLUGIN, 2)
         if csrc.get("concept"):
             body, hard, bproblems = plan_source.build(csrc, name)
             if "every step is skipped by the values" in (hard + bproblems):
@@ -1028,6 +1036,8 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         return _fail(_RUN_SHAPED % name, 2)
     if plan_store.read(name)[0] is not None or plan_store.source(name):
         return _fail("playbook %r exists" % name)
+    if start:
+        return _fail(plan_request.START_NEEDS_PLUGIN, 2)
     if values and not concept:
         from . import plan_source
         concept = plan_source.concept_of(values) or ""
@@ -1086,6 +1096,23 @@ def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
     return "", rest
 
 
+def _start_flags(rest: List[str]) -> Tuple[dict, List[str]]:
+    """--on <n>, --since <dur>, --seen <dur> of a run the plugin starts on its own: {name: value} for those given (a flag
+    without a value is kept with "" so the check refuses it)."""
+    got: dict = {}
+    for name in ("on", "since", "seen"):
+        flag = "--" + name
+        if flag in rest:
+            i = rest.index(flag)
+            if i + 1 < len(rest) and not rest[i + 1].startswith("--"):
+                got[name] = rest[i + 1]
+                rest = rest[:i] + rest[i + 2:]
+            else:
+                got[name] = ""
+                rest = rest[:i] + rest[i + 1:]
+    return got, rest
+
+
 class _Usage(Exception):
     """A command line that cannot be read: said once, exit 2."""
 
@@ -1133,11 +1160,12 @@ def _main(argv: list, cfg: dict) -> int:
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")
         thread, rest = _opt(rest, "--thread")
+        start_args, rest = _start_flags(rest)
         case, rest = _opt_run(rest)
         as_json = "--json" in rest
         rest = [a for a in rest if a != "--json"]
         if len(rest) == 1 or (case and not rest):
-            return new(rest[0] if rest else "", src, concept, values, case, as_json, thread)
+            return new(rest[0] if rest else "", src, concept, values, case, as_json, thread, start_args)
     if cmd == "check" and len(rest) == 1:
         known = known_actors(cfg)
         out = problems(cfg, rest[0], known)
@@ -1203,9 +1231,10 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "run":
         vjson, rest = _opt(rest, "--values-json")
         thread, rest = _opt(rest, "--thread")
+        start_args, rest = _start_flags(rest)
         as_json = "--json" in rest
         from . import plan_run_request
-        return plan_run_request.main(cfg, [a for a in rest if a != "--json"], vjson, as_json, thread)
+        return plan_run_request.main(cfg, [a for a in rest if a != "--json"], vjson, as_json, thread, start_args)
     if cmd == "render":
         concept, rest = _opt(rest, "--concept")
         values, rest = _opt(rest, "--values")

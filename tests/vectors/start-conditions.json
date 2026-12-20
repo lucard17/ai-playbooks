@@ -1,0 +1,211 @@
+{
+ "blocks": [
+  {
+   "name": "a valid block with two conditions",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     check `ai-tools/bin/db-health` exits non-zero\n  on:     an alert in the database thread\n  for:    5m\n  within: 10m\n  repeat: 2h\n",
+   "block": {
+    "on": [
+     "check `ai-tools/bin/db-health` exits non-zero",
+     "an alert in the database thread"
+    ],
+    "for": [
+     300,
+     "5m"
+    ],
+    "within": [
+     600,
+     "10m"
+    ],
+    "repeat": [
+     7200,
+     "2h"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "name": "the shortest and the longest durations",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on: x\n  for: 1m\n  within: 1d\n  repeat: 7d\n",
+   "block": {
+    "on": [
+     "x"
+    ],
+    "for": [
+     60,
+     "1m"
+    ],
+    "within": [
+     86400,
+     "1d"
+    ],
+    "repeat": [
+     604800,
+     "7d"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "name": "a block with a single condition",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     check x exits 0\n  for:    5m\n  within: 10m\n  repeat: 2h\n",
+   "block": {
+    "on": [
+     "check x exits 0"
+    ],
+    "for": [
+     300,
+     "5m"
+    ],
+    "within": [
+     600,
+     "10m"
+    ],
+    "repeat": [
+     7200,
+     "2h"
+    ]
+   },
+   "errors": []
+  },
+  {
+   "name": "missing on",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  for:    5m\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: on: is required — the conditions a run may start on (one line each: a check or an event)"
+   ]
+  },
+  {
+   "name": "missing for",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: for: is required — how long a condition must hold before a run starts (like 5m)"
+   ]
+  },
+  {
+   "name": "missing within",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for:    5m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: within: is required — how old an observation of a condition may be when a run is asked (like 10m)"
+   ]
+  },
+  {
+   "name": "missing repeat",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for:    5m\n  within: 10m\n",
+   "block": null,
+   "errors": [
+    "start: repeat: is required — how long the playbook starts no run on its own after one (like 2h)"
+   ]
+  },
+  {
+   "name": "empty for is required",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for:\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: for: is required — how long a condition must hold before a run starts (like 5m)"
+   ]
+  },
+  {
+   "name": "bad duration for 0m",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for: 0m\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: for: must be a duration from 1m to 7d, like 5m or 2h; got '0m'"
+   ]
+  },
+  {
+   "name": "bad duration within 8d",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for:    5m\n  within: 8d\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: within: must be a duration from 1m to 7d, like 5m or 2h; got '8d'"
+   ]
+  },
+  {
+   "name": "bad duration repeat 10s",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for:    5m\n  within: 10m\n  repeat: 10s\n",
+   "block": null,
+   "errors": [
+    "start: repeat: must be a duration from 1m to 7d, like 5m or 2h; got '10s'"
+   ]
+  },
+  {
+   "name": "bad duration for 1.5h",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for: 1.5h\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: for: must be a duration from 1m to 7d, like 5m or 2h; got '1.5h'"
+   ]
+  },
+  {
+   "name": "bad duration within abc",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for:    5m\n  within: abc\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: within: must be a duration from 1m to 7d, like 5m or 2h; got 'abc'"
+   ]
+  },
+  {
+   "name": "for given twice",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for:    5m\n  for:    6m\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: for: given twice"
+   ]
+  },
+  {
+   "name": "an unknown line",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  colour: red\n  for:    5m\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: line 6 is not on:, for:, within: or repeat: — colour: red"
+   ]
+  },
+  {
+   "name": "an empty on",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:\n  for:    5m\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: line 5: on: is empty — one line: a check or an event"
+   ]
+  },
+  {
+   "name": "an on longer than 200 characters",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  for:    5m\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: line 5: on: is longer than 200 characters"
+   ]
+  },
+  {
+   "name": "an on with a control character",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     check \u0001 here\n  for:    5m\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: line 5: on: has a control character"
+   ]
+  },
+  {
+   "name": "two start blocks",
+   "text": "# Playbook: x\nGoal: y\n\nstart:\n  on:     x\n  for:    5m\n  within: 10m\n  repeat: 2h\n\nstart:\n  on:     y\n  for:    5m\n  within: 10m\n  repeat: 2h\n",
+   "block": null,
+   "errors": [
+    "start: more than one start: block"
+   ]
+  },
+  {
+   "name": "no block",
+   "text": "# Playbook: x\nGoal: y\n",
+   "block": null,
+   "errors": []
+  },
+  {
+   "name": "a block inside the fence is not read",
+   "text": "# Playbook: x\nGoal: y\n\n```playbook\nstart:\n  on:     x\n  for:    5m\n  within: 10m\n  repeat: 2h\n```\n",
+   "block": null,
+   "errors": []
+  }
+ ]
+}

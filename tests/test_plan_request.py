@@ -64,6 +64,36 @@ class Request(Autorun):
         self.assertIn("needs a thread", err)
         self.assertEqual(self.server.calls, [])
 
+    def test_the_start_condition_flags_travel_in_the_body_of_new(self):
+        self.share()
+        rc, out, err = self.new(self.case(), "--on", "2", "--since", "6m", "--seen", "1m")
+        self.assertEqual((rc, err), (0, ""))
+        (method, route, body), = [c for c in self.server.calls if c[1] != "/api/v1/health"]
+        self.assertEqual((method, route), ("POST", "/api/v1/playbooks/%s/runs" % NAME))
+        self.assertEqual((body["on"], body["since"], body["seen"]), (2, 360, 60))
+        self.assertEqual(body["values"], {"HOST": "host-a", "SERVICE": "api", "REASON": "health-check-red"})
+
+    def test_bad_start_flags_are_usage_errors_before_any_call(self):
+        self.share()
+        for argv, want in ((("--on", "0"), "--on is the number of a start: condition: 1, 2, …"),
+                           (("--on",), "--on is the number of a start: condition: 1, 2, …"),
+                           (("--since", "1.5h"), "--since is a duration like 6m or 2h"),
+                           (("--seen", "abc"), "--seen is a duration like 6m or 2h")):
+            rc, out, err = self.new(self.case(), *argv)
+            self.assertEqual(rc, 2, (argv, out, err))
+            self.assertIn(want, err)
+        self.assertEqual(self.server.calls, [])
+
+    def test_start_flags_on_a_local_run_are_refused(self):
+        rc, out, err = self.new(self.case(), "--on", "1", "--since", "6m", "--seen", "1m")
+        self.assertEqual(rc, 2, (out, err))
+        self.assertIn("--on, --since and --seen are for a run the plugin starts on its own: share the playbook (aipb playbook share)", err)
+        self.assertEqual(self.server.calls, [])
+        self.assertEqual(plan_request.plan_autorun.journal(self.concept), [])
+        rc, out, err = pb("new", "fresh", "--on", "1")
+        self.assertEqual(rc, 2, (out, err))
+        self.assertIn("--on, --since and --seen are for a run the plugin starts on its own", err)
+
     def test_a_bad_thread_is_a_usage_error_and_the_plugin_is_not_asked(self):
         self.share()
         for bad in ("not a post id", "https://chat.example.test/deploy/channels/window"):
@@ -251,6 +281,17 @@ class AskStanding(Shared):
         self.assertNotIn("no go card", spec["why"])
         self.assertEqual(spec["keeps"], "a run still waits for the go of an approver, and a person's step still waits for the person")
         self.assertIn("go of an approver", spec["steps"][1])
+
+    def test_the_card_names_the_start_conditions(self):
+        import ai_most_confirm_rules
+        view = dict(self.view(), on=["a check exits non-zero", "an alert in the thread"], **{"for": "5m", "within": "10m", "repeat": "2h"})
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active", "digest": DIGEST})}
+        self.aimost(**self.routes_for(view, ok, confirm_stdout=self.pressed()))
+        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
+        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+        self.assertEqual(ai_most_confirm_rules.check(spec), [])
+        self.assertIn("Starts on its own only when: a check exits non-zero, an alert in the thread — held for 5m, seen within 10m, "
+                      "and no other start on its own for 2h.", spec["why"])
 
     def test_the_card_names_no_go_card_and_no_limit(self):
         import ai_most_confirm_rules

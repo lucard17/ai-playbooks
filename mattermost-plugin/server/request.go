@@ -24,6 +24,9 @@ type runRequest struct {
 	Values  map[string]string `json:"values"`
 	Trigger string            `json:"trigger"` // a label: `button` or `autorun`; the plugin decides which it is and refuses a label that disagrees
 	Thread  string            `json:"thread"`  // the id of the post the thread of the run starts at (or a reply in it); the starter names it
+	On      *int              `json:"on"`      // the number of the start: condition the run is asked on (1..); nil — none given
+	Since   *int64            `json:"since"`   // seconds the condition has held; nil — none given
+	Seen    *int64            `json:"seen"`    // seconds ago the condition was seen; nil — none given
 }
 
 // mayRequest is the table "Who may do what" for a request: an approver who is a person (the Start button), the bot of a role the concept
@@ -217,6 +220,45 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if !current && trigger == "autorun" && vi.hasBlock {
 		return Run{}, nil, refusal409("no current standing agreement for %s: the person gives it on a card (`aipb playbook autorun-ask %s` orders it; its command block is %s)", name, name, standingLine(name, "on", vi.conceptDigest))
 	}
+	if vi.hasStart && !vi.hasBlock {
+		return Run{}, nil, refusal409("start: needs an autorun: block — a run starts on its own only under a standing agreement")
+	}
+	if vi.hasStart && vi.start == nil {
+		return Run{}, nil, refusal409("%s", "the concept's start: block cannot be read here: "+strings.Join(vi.startErrs, "; "))
+	}
+	hasStartReq := req.On != nil || req.Since != nil || req.Seen != nil
+	if trigger == "button" && hasStartReq {
+		return Run{}, nil, refuse(http.StatusBadRequest, "a person's Start names no start condition (the start: block is for a run a role starts on its own)")
+	}
+	if trigger == "autorun" && vi.start == nil && hasStartReq {
+		return Run{}, nil, refuse(http.StatusBadRequest, "this playbook has no start: block: a request names no start condition")
+	}
+	if trigger == "autorun" && vi.start != nil {
+		if req.On == nil {
+			return Run{}, nil, refuse(http.StatusBadRequest, "this playbook starts on its own only on a start: condition — name it with --on <n> (1..%d)", len(vi.start.On))
+		}
+		if *req.On < 1 || *req.On > len(vi.start.On) {
+			return Run{}, nil, refuse(http.StatusBadRequest, "start condition %d is not in the concept's start: block (1..%d)", *req.On, len(vi.start.On))
+		}
+		if req.Since == nil {
+			return Run{}, nil, refuse(http.StatusBadRequest, "the observation says how long the condition has held: --since <duration>, like 6m")
+		}
+		if req.Seen == nil {
+			return Run{}, nil, refuse(http.StatusBadRequest, "the observation says how long ago the condition was seen: --seen <duration>, like 1m")
+		}
+		if *req.Since < 0 {
+			return Run{}, nil, refuse(http.StatusBadRequest, "--since must not be negative")
+		}
+		if *req.Seen < 0 {
+			return Run{}, nil, refuse(http.StatusBadRequest, "--seen must not be negative")
+		}
+		if *req.Since < vi.start.ForSecs {
+			return Run{}, nil, refusal409("condition %d has held %s: for is %s — a run starts on it only when it has held that long", *req.On, durText(*req.Since), vi.start.ForLabel)
+		}
+		if *req.Seen > vi.start.WithinSecs {
+			return Run{}, nil, refusal409("the condition was observed %s ago: within is %s — check it again", durText(*req.Seen), vi.start.WithinLabel)
+		}
+	}
 	effGo := effectiveGo(trigger, plan, vi)
 	if effGo == "approvers" && current {
 		if to, bad := p.goAddressees(latest, owner); bad != nil || len(to) == 0 {
@@ -229,6 +271,9 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	}
 	run := Run{ID: newRunID(), Playbook: name, Version: latest.N, StartedAt: now.Unix(), StartedBy: uid, Phase: PhaseRequested, Trigger: trigger,
 		RequestedBy: login, Digest: vi.digest, Lock: plan.Lock, Thread: threadRoot, Channel: channel}
+	if trigger == "autorun" && vi.start != nil {
+		run.On = *req.On
+	}
 	if vi.block != nil {
 		run.Values = req.Values
 		if run.Values == nil {
@@ -242,16 +287,26 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	}
 	first := stamp("run-requested", login, trigger, "", "", uid)
 	first.SHA, first.What = vi.digest, "values "+valuesHash(run.Values)
+	if trigger == "autorun" && vi.start != nil {
+		first.Why = fmt.Sprintf("start condition %d: %s (held %s, seen %s ago)", *req.On, vi.start.On[*req.On-1], durText(*req.Since), durText(*req.Seen))
+	}
 	var limit RequestLimit
 	if vi.block != nil && trigger == "autorun" {
 		limit = RequestLimit{Max: vi.block.Limit, Since: now.Unix() - int64(vi.block.LimitSecs)}
 	}
+	if vi.start != nil && trigger == "autorun" {
+		limit.Repeat = vi.start.RepeatSecs
+	}
 	var over LimitError
+	var rep RepeatError
 	switch err := p.store.CreateRequest(run, first, limit); {
 	case err == nil:
 	case errors.As(err, &over):
 		_ = p.API.DeletePost(line.Id)
 		return Run{}, nil, refusal409("limit %s reached (%d asked for in the window)", vi.block.LimitLabel, over.N)
+	case errors.As(err, &rep):
+		_ = p.API.DeletePost(line.Id)
+		return Run{}, nil, refusal409("a run of %s started on its own %s ago (%s): repeat is %s — the playbook starts no other run on its own until then", name, durText(now.Unix()-rep.At), rep.Run, vi.start.RepeatLabel)
 	case errors.Is(err, ErrTooManyRuns):
 		_ = p.API.DeletePost(line.Id)
 		return Run{}, nil, refuse(http.StatusTooManyRequests, "%s", err.Error())

@@ -128,6 +128,7 @@ You cannot give it: the person's verb is refused from a session started with `--
 If you are a named bot session whose **role** (its `--agent`) is in `by:` (any other session — or a person — uses the ordinary `new --run`) and a trigger woke you:
 write the run folder with **only** `values.env` (a `# concept: <path>` line and the values; the reason of the run is a value too — no README, no other file),
 then `aipb playbook new --run <dir> --thread <id|link> [--json]`: for a concept shared to the plugin, name the thread your starter opened (the id of the post the thread starts at, or a link to it); the plugin never opens a run's thread itself, and without one no run is made.
+A concept with a `start:` block (a duty playbook) starts on its own only when you name its condition: `aipb playbook run <playbook> … --thread <id> --on <n> --since <how long the condition has held> --seen <how long ago you saw it>` (or `--on/--since/--seen` with `new --run <dir>`); without them, or before the condition has held long enough or after the observation is too old, the plugin refuses it.
 Exit 0 — the run is agreed by the standing agreement (the person is told in one line) and you start its steps at once, as in "Doing a step".
 Exit 3 — a draft: the reason is printed (out of bounds, limit reached, not listed, no standing agreement); the person agrees it as any run, and you do not start it.
 Exit 1 — refused.

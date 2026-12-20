@@ -405,13 +405,13 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 }
 
 const runColumns = "r.id, r.playbook, r.version, r.started_at, r.started_by, r.last_at, (SELECT COUNT(*) FROM aipb_run_event e WHERE e.run = r.id), r.authority, r.state, " +
-	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel, r.stood_at, r.stood_total, r.stand_card"
+	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel, r.stood_at, r.stood_total, r.stand_card, r.on_cond"
 
 func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
 	var r Run
 	var values string
 	err := sc.Scan(&r.ID, &r.Playbook, &r.Version, &r.StartedAt, &r.StartedBy, &r.LastAt, &r.Events, &r.Authority, &r.Phase,
-		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel, &r.StoodAt, &r.StoodTotal, &r.StandCard)
+		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel, &r.StoodAt, &r.StoodTotal, &r.StandCard, &r.On)
 	if err == nil && values != "" {
 		err = json.Unmarshal([]byte(values), &r.Values)
 	}
@@ -713,14 +713,25 @@ func (s *SQLStore) CreateRequest(r Run, first RunEvent, limit RequestLimit) erro
 			return LimitError{asked}
 		}
 	}
+	if r.Trigger == "autorun" && limit.Repeat > 0 {
+		var rep RepeatError
+		switch err := tx.QueryRow("SELECT id, started_at FROM aipb_run WHERE playbook = $1 AND started_at > $2 AND req_trigger = 'autorun' ORDER BY started_at DESC LIMIT 1",
+			r.Playbook, r.StartedAt-limit.Repeat).Scan(&rep.Run, &rep.At); {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			return err
+		default:
+			return rep
+		}
+	}
 	values := ""
 	if r.Values != nil { // an empty map is a request that carried no value: the run is assembled from it all the same
 		b, _ := json.Marshal(r.Values)
 		values = string(b)
 	}
-	if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at, authority, state, values_json, req_trigger, requested_by, digest, lock_name, thread, channel) "+
-		"VALUES ($1, $2, $3, $4, $5, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
-		r.ID, r.Playbook, r.Version, r.StartedAt, r.StartedBy, AuthorityPlugin, r.Phase, values, r.Trigger, r.RequestedBy, r.Digest, r.Lock, r.Thread, r.Channel); err != nil {
+	if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at, authority, state, values_json, req_trigger, requested_by, digest, lock_name, thread, channel, on_cond) "+
+		"VALUES ($1, $2, $3, $4, $5, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+		r.ID, r.Playbook, r.Version, r.StartedAt, r.StartedBy, AuthorityPlugin, r.Phase, values, r.Trigger, r.RequestedBy, r.Digest, r.Lock, r.Thread, r.Channel, r.On); err != nil {
 		if isUniqueViolation(err) {
 			return ErrRunConflict
 		}
