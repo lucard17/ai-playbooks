@@ -395,6 +395,8 @@ func label(e RunEvent) string {
 		return "pinged" + by + trail(e.Step)
 	case "adopt":
 		return "adopted" + by
+	case "reagreed":
+		return "run re-agreed to version " + e.Value + by
 	case "late-refused":
 		verb := markVerbs[e.Value]
 		if verb == "" {

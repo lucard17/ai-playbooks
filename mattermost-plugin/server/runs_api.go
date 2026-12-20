@@ -175,6 +175,9 @@ func (rr *runReader) agreed(name string, n int) string {
 // version's digest while that agreement stands.
 func (rr *runReader) agreedFor(run Run) string {
 	rp := rr.plan(run.Playbook, run.Version)
+	if run.Authority == AuthorityPlugin && run.Reagreed != "" && run.Reagreed == rp.digest {
+		return rp.digest
+	}
 	agreed := rr.agreed(run.Playbook, run.Version)
 	if rp.byStanding && run.Authority == AuthorityPlugin {
 		// the run was asked for under a standing agreement: its marks are of the content it was asked for while that agreement stands; once it is
@@ -535,6 +538,9 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	d.Timeline = timelineOf(evs, hide)
 	d.MayPing = p.viewerMayPing(userID(r), run, d)
 	d.CancelCard = p.openCard(OrderCancel, run.ID)
+	if row, err := p.store.OpenReagree(run.ID, p.now().Unix()); err == nil {
+		d.ReagreeCard = row.Card
+	}
 	if prev, next, err := p.store.RunNeighbours(run.Playbook, run.ID, run.StartedAt); err == nil {
 		d.PrevRun, d.NextRun = prev, next
 	}

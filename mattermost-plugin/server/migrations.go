@@ -223,6 +223,13 @@ CREATE INDEX IF NOT EXISTS aipb_order_target ON aipb_order (kind, target) WHERE 
 	// start conditions (Decision 54): the number of the start: condition a run was asked on (0: no condition named).
 	{Version: 14, SQL: `
 ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS on_cond INTEGER NOT NULL DEFAULT 0;`},
+	// re-agreement of a run to a newer version (Decision 57): the digest the run was re-agreed to, and the open cards that ask for it.
+	{Version: 15, SQL: `
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS reagreed TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS aipb_reagree (
+  card TEXT PRIMARY KEY, run TEXT NOT NULL, version INTEGER NOT NULL, digest TEXT NOT NULL,
+  requester TEXT NOT NULL, at BIGINT NOT NULL, expires_at BIGINT NOT NULL, done_at BIGINT NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS aipb_reagree_run ON aipb_reagree (run) WHERE done_at = 0;`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

@@ -718,3 +718,61 @@ Test: mattermost-plugin/server/runs_test.go TestRunListFiltersAndSorts
 - **THEN** the second reads the events only of the runs it shows, and a run that got a line is folded again
 Test: mattermost-plugin/server/runs_test.go TestRunListAwaitedAndTheKeptFold, TestMemoryStoreRuns, TestTheKeptFoldNeverKeepsAWrongState, TestAwaitedMatchesOneOfSeveralPerformersOnlyWhileTheRunWaits, TestStartedByIsAskedByLoginAndAnApiErrorIsNotAnEmptyList, TestTheDefaultOrderFloatsARunByItsFoldedStateNotItsPhase
 
+
+### Requirement: A run under way is re-agreed to a newer version when its steps stay
+A `plugin` run in the phase `running` or `stood` whose agreement no longer stands (the agreement of its version ended or the standing agreement of its concept was withdrawn) SHALL be offered a re-agreement card in its thread by the plugin's own bot when every step touched by the run — each step with a mark line in its journal and the step in hand of its version's plan — has the same id and the same fingerprint in the plan the latest version makes with the run's trigger and values.
+Untouched steps (pending steps, including those after the step in hand) SHALL be free to change, come or go; a run that finished, stopped, lapsed, declined or was cancelled, a mirror run, a run whose agreement still stands and a run already re-agreed to its version's digest SHALL get no card.
+The card SHALL be an edge confirmation ordered in the run's thread to the approvers of the latest version narrowed by `Confirmers` (none for a git playbook while `Confirmers` is empty), with the life of `Agree within:` else `CardTTLHours`, the title `Confirm: agree to run <id> of <name>, version <n>` and the one command `reagree run <id> of <name> version <n> digest <digest>`; one card SHALL be open per run, a card of an older version SHALL be closed and finished when a newer version arrives, and a lapsed card SHALL be ordered again on a later attempt.
+A valid ✅ press of an account on the approvers of the new version and allowed by `Confirmers` SHALL move the run to the new version in one step under its lock: the run's version, digest and `reagreed` become those of the new version, the journal gets a `reagreed` line, the clocks are reconciled for the new version, and the marks of the steps with the same fingerprint stay, while a go of a Confirm step is asked again at its start.
+A press of anyone else SHALL be answered on the card and leave it open; a ❌ SHALL finish the card and leave the run on its version; a new press on a finished card, a card whose version is no longer the latest or a run already moved SHALL change nothing.
+A re-agreed run SHALL be read against the digest of its version while `reagreed` equals it, so a later version does not make it read as changed; the run detail SHALL show the open card as `reagree_card`, and a mark refused because the agreement ended or the standing agreement was withdrawn SHALL name the open card and the version to agree.
+
+#### Scenario: the done and in-hand steps stay and a pending step changes
+- **WHEN** a running run's version is followed by a version whose plan has the same done step and step in hand with the same fingerprints, and other pending steps
+- **THEN** the plugin's bot orders a re-agreement card in the run's thread to the approvers of the new version, a mark before the press is refused with `agreement-ended` and names the card, a ✅ moves the run to the new version with the done mark kept, and the timeline reads `run re-agreed to version <n>`
+Test: mattermost-plugin/server/reagree_test.go TestReagreeAVersionChangeAfterDoneStepsOrdersTheCardInTheRunThread, TestReagreeAllowsChangedPendingSteps
+
+#### Scenario: a done step or the step in hand changed
+- **WHEN** the newer version changes a step that has a mark in the run's journal or the step in hand, and only pending steps
+- **THEN** no re-agreement card is ordered and a mark is refused as before, without the card hint
+Test: mattermost-plugin/server/reagree_test.go TestReagreeRefusedWhenADoneStepChanged, TestReagreeRefusedWhenTheStepInHandChanged
+
+#### Scenario: a press of someone who may not give it
+- **WHEN** someone who is not an approver of the new version presses ✅
+- **THEN** the card answers "That press was not taken", stays open and the run stays on its version; an approver's ✅ moves it
+Test: mattermost-plugin/server/reagree_test.go TestReagreeAPressOfSomeoneWhoMayNotIsNotTaken
+
+#### Scenario: a decline
+- **WHEN** an approver presses ❌
+- **THEN** the card is finished, the run stays on its version and a new run is needed for the new version
+Test: mattermost-plugin/server/reagree_test.go TestReagreeDeclineLeavesTheRunOnItsVersion
+
+#### Scenario: a lapsed card and a newer version
+- **WHEN** the open card lapsed and a mark is attempted, or a newer version arrives before the press
+- **THEN** the old card is finished (and closed when a newer version arrives), a fresh card is ordered for the latest version, and a press on the finished card changes nothing
+Test: mattermost-plugin/server/reagree_test.go TestReagreeCardIsOrderedAgainWhenTheLastOneLapsed, TestReagreeStaleCardIsClosedWhenANewerVersionArrives
+
+#### Scenario: a re-agreed run and a later version
+- **WHEN** a later version arrives after a run was re-agreed to its version
+- **THEN** the run stays on its agreed version, reads as running, its marks pass and no new card is ordered
+Test: mattermost-plugin/server/reagree_test.go TestReagreeRunStaysOnItsAgreedVersionAfterALaterVersion
+
+#### Scenario: the standing agreement of a concept is withdrawn
+- **WHEN** a concept run's standing agreement is withdrawn by a new version whose done and in-hand steps stay
+- **THEN** a card is ordered, a mark before the press names the withdrawn standing agreement and the card, and after ✅ the run moves, its marks stay and later marks pass
+Test: mattermost-plugin/server/reagree_test.go TestReagreeOfAConceptRunWhoseStandingAgreementWasWithdrawn
+
+#### Scenario: a Confirm step after the move
+- **WHEN** a re-agreed run starts a Confirm step whose go was given under the old version
+- **THEN** the start is refused with reason `go`: the step asks its go again
+Test: mattermost-plugin/server/reagree_test.go TestReagreeAConfirmStepAsksItsGoAgainAfterTheMove
+
+#### Scenario: a run that is over and a git playbook without confirmers
+- **WHEN** a finished or stopped run meets a newer version, or a playbook from git has no `Confirmers`
+- **THEN** no re-agreement card is ordered; with `Confirmers` set a pending change orders one
+Test: mattermost-plugin/server/reagree_test.go TestReagreeNotOfferedForAFinishedOrStoppedRun, TestReagreeNeedsConfirmersForAGitPlaybook
+
+#### Scenario: the store of the re-agreement cards
+- **WHEN** a card is added, read, lapsed or finished in the memory or the SQL store
+- **THEN** one run has one open card, an expired or finished card is not open, and the run keeps the digest it was re-agreed to
+Test: mattermost-plugin/server/reagree_test.go TestReagreeStoreContract, TestSQLStoreReagree

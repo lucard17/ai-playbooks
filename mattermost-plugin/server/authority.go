@@ -328,6 +328,9 @@ type markCtx struct {
 	// byStanding: the run's version is a concept with an `autorun:` block, whose agreement is the standing agreement (design.md, Decision 30);
 	// standingOK is whether it is current, read in the step that writes.
 	byStanding, standingOK bool
+	// reagreeCard is the open card that asks to re-agree the run to version reagreeTo of its playbook ("" when there is none, D57).
+	reagreeCard string
+	reagreeTo   int
 	// where is the step's window at this moment: `before`, `after` or `open` (design.md, Decision 24); a start outside it is refused
 	where string
 }
@@ -411,12 +414,20 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 	if notStarted(run.Phase) { // a run that was asked for and has not begun takes no mark: its go is pressed first
 		return refuse(refuseMark(http.StatusConflict, "not-started", num, "the run has not started (it is %s): no step is marked before its go", run.Phase))
 	}
-	if c.byStanding {
-		if !c.standingOK {
-			return refuse(refuseMark(http.StatusConflict, "agreement-ended", "", "the standing agreement of the concept of version %d is withdrawn: a person gives it again", c.version))
+	if run.Reagreed == "" || run.Reagreed != c.digest {
+		addCard := func(r *markRefusal) *markRefusal {
+			if c.reagreeCard != "" && r.reason == "agreement-ended" {
+				r.msg += fmt.Sprintf(" — a card to agree version %d for this run is in its thread: press it, then repeat the mark", c.reagreeTo)
+			}
+			return r
 		}
-	} else if why := agreementOf(ags, c.version, c.digest); why != nil { // read under the run's lock, with the events it judges
-		return refuse(why)
+		if c.byStanding {
+			if !c.standingOK {
+				return refuse(addCard(refuseMark(http.StatusConflict, "agreement-ended", "", "the standing agreement of the concept of version %d is withdrawn: a person gives it again", c.version)))
+			}
+		} else if why := agreementOf(ags, c.version, c.digest); why != nil { // read under the run's lock, with the events it judges
+			return refuse(addCard(why))
+		}
 	}
 	f := FoldRun(c.steps, foldRecords(evs, c.digest), c.digest)
 	if f.Status == "done" || f.Status == "stopped" {
@@ -844,6 +855,8 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		}
 		ctx.pressed = login
 	}
+	card, ver := p.offerReagree(run) // the open re-agreement card for a newer version, ordered when the run needs one; before the run's lock
+	ctx.reagreeCard, ctx.reagreeTo = card, ver
 	var got RunEvent
 	env, envErr := p.clockEnvOf(run) // what the clocks read, loaded before the run's lock is taken
 	if envErr != nil {
