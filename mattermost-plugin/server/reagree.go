@@ -9,11 +9,12 @@ import (
 	"time"
 )
 
-// A run under way is re-agreed to a newer version of its playbook when the steps done or in hand are the same (docs/decisions.md,
-// D57): the plugin's own bot orders a confirmation card of the edge in the run's thread, addressed to the approvers of the new
-// version (the server's Confirmers bound them); a press of one of them moves the run to the new version, one step under the run's
-// lock, and the marks of the same steps stay. A press of someone who may not give it is answered on the card; a no leaves the run
-// on its version.
+// A run under way is re-agreed to a newer version of its playbook when every step it touched has a step with the same id in that
+// version (docs/decisions.md, D57 as amended by D60): the plugin's own bot posts into the run's thread what changed in the touched
+// steps and orders a confirmation card of the edge there, addressed to the approvers of the new version (the server's Confirmers
+// bound them); a press of one of them moves the run to the new version, one step under the run's lock: the marks of the same steps
+// stay and a changed step returns to wait and is done again. A press of someone who may not give it is answered on the card; a no
+// leaves the run on its version.
 
 // Reagree is a card the plugin ordered to re-agree a run to a newer version of its playbook. It is open while the card can still be
 // pressed: not finished and not expired. One run has one open re-agreement card.
@@ -155,48 +156,94 @@ func reagreeLine(run, name string, n int, digest string) string {
 	return fmt.Sprintf("reagree run %s of %s version %d digest %s", run, name, n, digest)
 }
 
-func (p *Plugin) reagreeSpec(run Run, version int, kept []string, line string) map[string]any {
+// reagreeStep is the step with the id num of a plan (nil for no plan or no such step).
+func reagreeStep(plan *Plan, num string) Step {
+	if plan == nil {
+		return nil
+	}
+	return stepByNum(plan.Steps, num)
+}
+
+// reagreeSay is the say of a step as a card or a post names it: the newer plan's, else the older's ("" when neither has one).
+func reagreeSay(num string, oldPlan, newPlan *Plan) string {
+	if s := reagreeStep(newPlan, num); s != nil {
+		if say := asString(s["say"]); say != "" {
+			return say
+		}
+	}
+	return asString(reagreeStep(oldPlan, num)["say"])
+}
+
+// reagreeNames lists steps as a card names them: the id and, when the step has one, its say.
+func reagreeNames(ids []string, oldPlan, newPlan *Plan) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if say := reagreeSay(id, oldPlan, newPlan); say != "" {
+			out = append(out, id+" ("+say+")")
+		} else {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func (p *Plugin) reagreeSpec(run Run, version int, kept, changed []string, oldPlan, newPlan *Plan, line string) map[string]any {
 	why := fmt.Sprintf("Version %d of %s is in force now. Run %s began on version %d; the steps done or in hand are the same (%s). Press ✅ to move the run to version %d.",
 		version, run.Playbook, run.ID, run.Version, strings.Join(kept, ", "), version)
+	keeps := "The marks of the steps whose fingerprint is the same stay; a Confirm step asks its go again; the run's go and its Lock stay."
+	third := "The plugin checks your press on the server and moves the run; its marks stay."
+	if len(changed) > 0 {
+		var parts []string
+		if len(kept) > 0 {
+			parts = append(parts, "the steps "+strings.Join(reagreeNames(kept, oldPlan, newPlan), ", ")+" are the same and keep their marks")
+		}
+		parts = append(parts, "the changed steps "+strings.Join(reagreeNames(changed, oldPlan, newPlan), ", ")+" will be done again under version "+strconv.Itoa(version))
+		why = fmt.Sprintf("Version %d of %s is in force now. Run %s began on version %d; %s. Press ✅ to move the run to version %d.",
+			version, run.Playbook, run.ID, run.Version, strings.Join(parts, "; "), version)
+		keeps = "The marks of the same steps stay; a changed step returns to wait and is done again; a Confirm step asks its go again; the run's go and its Lock stay."
+		third = "The plugin checks your press on the server and moves the run; the marks of the same steps stay."
+	}
 	return map[string]any{
 		"do":  reagreeDo(run.ID, run.Playbook, version),
 		"why": whyWithLink(why, p.runLink(run.ID), "Read what it does first:"),
 		"steps": []string{"Read version " + strconv.Itoa(version) + " of the playbook on its page.",
 			"Press ✅ if the run may move to this version, ❌ if not.",
-			"The plugin checks your press on the server and moves the run; its marks stay."},
-		"keeps":    "The marks of the steps whose fingerprint is the same stay; a Confirm step asks its go again; the run's go and its Lock stay.",
+			third},
+		"keeps":    keeps,
 		"rollback": "❌, or no press, leaves the run on its version: it takes no marks and a new run is needed for the new version.",
 		"commands": []string{line},
 	}
 }
 
-// ── fit: are the steps done and in hand the same? ───────────────────────────────────────────────────────────────
+// ── fit: do the steps done and in hand have a step in the new plan? ─────────────────────────────────────────────
 
 // reagreeFit compares the plan of the run's version with the plan of the newer version made with the same values: every step
-// touched by the run's journal (a mark of it) and the step in hand must have the same id and the same fingerprint in the new plan.
-// Untouched steps may change, come or go. plan is the new plan (nil when the version does not fit); why says why not ("" when it fits).
-func (p *Plugin) reagreeFit(run Run, version int) (kept []string, plan *Plan, why string, err error) {
+// touched by the run's journal (a mark of it) and the step in hand must have a step with the same id in the new plan. Those with
+// the same fingerprint are kept (their marks stay); those whose fingerprint changed are changed (they return to wait and are done
+// again). Nothing touched may be gone. Untouched steps may change, come or go. plan is the new plan (nil when the version does not
+// fit); why says why not ("" when it fits).
+func (p *Plugin) reagreeFit(run Run, version int) (kept, changed []string, plan *Plan, why string, err error) {
 	oldPlan, oldDigest, err := p.runPlanOf(run)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, nil, "", err
 	}
 	vi, err := p.versionInfoOf(run.Playbook, version)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, nil, "", err
 	}
 	newPlan, _, bad := vi.valuesPlan(run.Playbook, run.Trigger, run.Values)
 	if bad != "" {
-		return nil, nil, bad, nil
+		return nil, nil, nil, bad, nil
 	}
 	if newPlan == nil {
-		return nil, nil, "the playbook of version " + strconv.Itoa(version) + " cannot be read", nil
+		return nil, nil, nil, "the playbook of version " + strconv.Itoa(version) + " cannot be read", nil
 	}
 	if bad := planProblems(newPlan); bad != "" {
-		return nil, nil, bad, nil
+		return nil, nil, nil, bad, nil
 	}
 	evs, err := p.store.RunEvents(run.ID)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, nil, "", err
 	}
 	touched := map[string]bool{}
 	for _, e := range evs {
@@ -218,15 +265,114 @@ func (p *Plugin) reagreeFit(run Run, version int) (kept []string, plan *Plan, wh
 			continue
 		}
 		ns, ok := byNum[num]
-		if !ok || Fingerprint(ns) != Fingerprint(s) {
-			return nil, nil, "step " + num + " done or in hand is not the same in version " + strconv.Itoa(version), nil
+		if !ok {
+			continue
 		}
-		kept = append(kept, num)
+		if Fingerprint(ns) == Fingerprint(s) {
+			kept = append(kept, num)
+		} else {
+			changed = append(changed, num)
+		}
 	}
-	if len(kept) != len(touched) {
-		return nil, nil, "a step marked in the run is not among the steps of its version", nil
+	if len(kept)+len(changed) != len(touched) {
+		return nil, nil, nil, "a step marked in the run is not among the steps of its version", nil
 	}
-	return kept, newPlan, "", nil
+	return kept, changed, newPlan, "", nil
+}
+
+// ── the post in the thread: what changed in the steps done or in hand ───────────────────────────────────────────
+
+// reagreeField is one field of a plan step in the order a plan writes it: the key of Step and the name the plan uses.
+type reagreeField struct{ key, name string }
+
+var reagreeFields = []reagreeField{
+	{"who", "who"}, {"after", "after"}, {"within", "within"}, {"say", "say"},
+	{"not_before", "not-before"}, {"not_after", "not-after"}, {"when", "when"},
+	{"require", "require"}, {"do", "do"}, {"done", "ensure"}, {"if_not", "else"},
+	{"confirm", "confirm"}, {"what", "step"},
+}
+
+// reagreeValue writes a step field's value as the post shows it.
+func reagreeValue(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case int:
+		return strconv.Itoa(x)
+	case []any:
+		parts := make([]string, 0, len(x))
+		for _, e := range x {
+			parts = append(parts, reagreeValue(e))
+		}
+		return strings.Join(parts, ", ")
+	case map[string]any:
+		kind, text := asString(x["kind"]), asString(x["text"])
+		switch kind {
+		case "":
+			return text
+		case "fix":
+			if text != "" {
+				return fmt.Sprintf("fix %s: %s", anyStr(x["n"]), text)
+			}
+			return "fix " + anyStr(x["n"])
+		case "run":
+			return "run " + asString(x["run"])
+		default:
+			if text != "" {
+				return kind + ": " + text
+			}
+			return kind
+		}
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
+// reagreeDiffPost is the post the plugin's bot makes in the run's thread before the re-agreement card: the steps done or in hand
+// whose content changed in the newer version, each with its say and the lines of its changed fields. It is bounded; the tail
+// names the page of the version.
+func (p *Plugin) reagreeDiffPost(run Run, version int, oldPlan, newPlan *Plan, changed []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Run %s of %s: version %d changes the steps done or in hand", run.ID, run.Playbook, version)
+	for _, id := range changed {
+		os, ns := reagreeStep(oldPlan, id), reagreeStep(newPlan, id)
+		head := "`" + id + "`"
+		if say := reagreeSay(id, oldPlan, newPlan); say != "" {
+			head += " — " + say
+		}
+		b.WriteString("\n\n**" + head + "**")
+		oldKind, newKind := asString(os["kind"]), asString(ns["kind"])
+		if oldKind != newKind {
+			b.WriteString("\nkind: " + oldKind + " → " + newKind)
+		}
+		for _, f := range reagreeFields {
+			ov, nv := reagreeValue(os[f.key]), reagreeValue(ns[f.key])
+			if ov == nv {
+				continue
+			}
+			b.WriteString("\n" + f.name + ":")
+			if dl, ok := lineDiff(ov, nv); ok && (strings.Contains(ov, "\n") || strings.Contains(nv, "\n")) {
+				for _, l := range dl {
+					b.WriteString("\n" + l.Op + " " + l.Text)
+				}
+				continue
+			}
+			b.WriteString("\n- " + ov + "\n+ " + nv)
+		}
+	}
+	msg := b.String()
+	const maxReagreePost = 6000
+	link := p.playbookLink(run.Playbook)
+	tail := fmt.Sprintf("\n… read version %d on its page.", version)
+	if link != "" {
+		tail = fmt.Sprintf("\n… read version %d on its page: %s", version, link)
+	}
+	if len(msg)+len(tail) > maxReagreePost {
+		msg = clip(msg, maxReagreePost-len(tail)) + tail
+	}
+	return msg
 }
 
 // ── offering the card ───────────────────────────────────────────────────────────────────────────────────────────
@@ -269,7 +415,7 @@ func (p *Plugin) offerReagree(run Run) (string, int) {
 		}
 		_ = p.store.FinishReagree(old.Card, now)
 	}
-	_, oldDigest, err := p.runPlanOf(run)
+	oldPlan, oldDigest, err := p.runPlanOf(run)
 	if err != nil {
 		p.logf("run %s: no re-agreement card: %v", run.ID, err)
 		return "", 0
@@ -301,7 +447,7 @@ func (p *Plugin) offerReagree(run Run) (string, int) {
 			return "", 0
 		}
 	}
-	kept, plan, why, err := p.reagreeFit(run, latest)
+	kept, changed, plan, why, err := p.reagreeFit(run, latest)
 	if err != nil {
 		p.logf("run %s: no re-agreement card: %v", run.ID, err)
 		return "", 0
@@ -355,8 +501,11 @@ func (p *Plugin) offerReagree(run Run) (string, int) {
 	}
 	life := int(plan.AgreeLife() / time.Second)
 	line := reagreeLine(run.ID, run.Playbook, latest, digest)
+	if len(changed) > 0 {
+		p.say(run, p.reagreeDiffPost(run, latest, oldPlan, plan, changed), p.playbookLink(run.Playbook))
+	}
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
-		Spec: p.reagreeSpec(run, latest, kept, line), To: to, Mention: to, TTL: life, Agreement: true})
+		Spec: p.reagreeSpec(run, latest, kept, changed, oldPlan, plan, line), To: to, Mention: to, TTL: life, Agreement: true})
 	if err != nil {
 		p.logf("run %s: the re-agreement card was not ordered: %v", run.ID, err)
 		return "", 0
@@ -475,16 +624,21 @@ func (p *Plugin) reagreePress(card, record string) bool {
 			run.ID, run.Version, row.Version, login, row.Version))
 		return true
 	}
-	kept, _, fitWhy, err := p.reagreeFit(run, row.Version)
+	kept, changed, _, fitWhy, err := p.reagreeFit(run, row.Version)
 	if err != nil || fitWhy != "" {
 		finish()
 		p.logf("run %s: the re-agreement to version %d does not fit: %v %s", run.ID, row.Version, err, fitWhy)
-		p.sayOn(card, fmt.Sprintf("Nothing to agree: the steps done or in hand are not the same in version %d.", row.Version))
+		p.sayOn(card, fmt.Sprintf("Nothing to agree: the run does not fit version %d: %s.", row.Version, fitWhy))
 		return true
 	}
 	whyText := "same steps"
 	if len(kept) > 0 {
 		whyText = "same steps: " + strings.Join(kept, ", ")
+	} else if len(changed) > 0 {
+		whyText = "same steps: none"
+	}
+	if len(changed) > 0 {
+		whyText += "; changed: " + strings.Join(changed, ", ")
 	}
 	newRun := run
 	newRun.Version, newRun.Digest = row.Version, row.Digest
@@ -529,7 +683,11 @@ func (p *Plugin) reagreePress(card, record string) bool {
 	if evs, e := p.store.RunEvents(run.ID); e == nil {
 		nextStep = p.newRunReader().detail(got, evs).Current
 	}
-	msg := fmt.Sprintf("Run %s of %s was re-agreed to version %d by @%s: the steps done or in hand are the same; the run goes on", got.ID, got.Playbook, row.Version, login)
+	msg := fmt.Sprintf("Run %s of %s was re-agreed to version %d by @%s: the steps done or in hand are the same", got.ID, got.Playbook, row.Version, login)
+	if len(changed) > 0 {
+		msg += "; the changed steps " + strings.Join(changed, ", ") + " are done again"
+	}
+	msg += "; the run goes on"
 	if nextStep != "" {
 		msg += " from step " + nextStep
 	}
