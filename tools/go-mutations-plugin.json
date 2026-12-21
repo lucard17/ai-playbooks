@@ -1069,14 +1069,14 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\") {",
+  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\", \"skip\") {",
   "new": "if true {",
   "why": "a line the fold does not count says who marked a step"
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\") {",
-  "new": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"wait\") {",
+  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\", \"skip\") {",
+  "new": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"wait\", \"skip\") {",
   "why": "who failed a step is not kept"
  },
  {
@@ -5630,5 +5630,41 @@
   "old": "\tif hasOld && old.Version == latest {",
   "new": "\tif hasOld {",
   "why": "a card of an older version is kept when a newer version arrives"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tcase \"skip\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {",
+  "new": "\tcase \"skip\":\n\t\tif r := needs(c.req.Why, \"why\"); false && r != nil {",
+  "why": "a step is skipped without a reason"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif r := holder(); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif r := waits(); r != nil {\n\t\t\treturn r\n\t\t}\n\tcase \"wait\":",
+  "new": "\t\tif r := holder(); r != nil {\n\t\t\treturn r\n\t\t}\n\tcase \"wait\":",
+  "why": "a step is skipped before the step it waits for is done"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif c.where == \"before\" || c.where == \"after\" {",
+  "new": "\t\tif false && (c.where == \"before\" || c.where == \"after\") {",
+  "why": "a short step is done or failed outside its window"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif confirm == \"yes\" {\n\t\t\treturn bad(\"state\", \"step %s is a Confirm step: its go is asked at its start\", num)",
+  "new": "\t\tif confirm == \"yes\" && false {\n\t\t\treturn bad(\"state\", \"step %s is a Confirm step: its go is asked at its start\", num)",
+  "why": "a Confirm step is done without its go"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\tcase \"skip\":\n\t\t\t\tf.Marks[n], f.Why[n] = \"skip\", r.Why",
+  "new": "\t\t\tcase \"skip\":\n\t\t\t\tf.Marks[n], f.Why[n] = \"wait\", r.Why",
+  "why": "a skipped step stays waiting"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\tcase \"skip\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif c.actor.person {\n\t\t\treturn bad(\"state\", \"step %s is a person's: her ok, her Cannot or her answer marks it\", num)\n\t\t}\n\t\tif kind == \"if\" {\n\t\t\treturn bad(\"state\", \"%s is a condition, not a step: it is decided\", num)\n\t\t}\n\t\tif r := allowed(\"wait\", \"run\", \"rollback\"); r != nil {",
+  "new": "\tcase \"skip\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif c.actor.person {\n\t\t\treturn bad(\"state\", \"step %s is a person's: her ok, her Cannot or her answer marks it\", num)\n\t\t}\n\t\tif kind == \"if\" {\n\t\t\treturn bad(\"state\", \"%s is a condition, not a step: it is decided\", num)\n\t\t}\n\t\tif r := allowed(\"wait\", \"run\", \"rollback\", \"done\"); r != nil {",
+  "why": "a done step may be skipped"
  }
 ]

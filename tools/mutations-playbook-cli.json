@@ -25,9 +25,9 @@
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "        return (allowed(\"wait\") if person else (allowed(\"run\") or holder()))",
-  "new": "        return (allowed(\"wait\") if person else (allowed(\"wait\", \"run\") or holder()))",
-  "why": "done without a start"
+  "old": "        if mark == \"wait\":\n            if s.get(\"kind\") == \"if\" or s.get(\"confirm\") == \"yes\":\n                return \"state\"\n            return \"\"\n        return allowed(\"run\") or holder()",
+  "new": "        if mark == \"wait\":\n            if s.get(\"kind\") == \"if\" or s.get(\"confirm\") == \"yes\":\n                return \"state\"\n            return allowed(\"run\") or holder()\n        return allowed(\"run\") or holder()",
+  "why": "a short step cannot be done without a start"
  },
  {
   "file": "src/aipb/plan.py",
@@ -97,8 +97,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if why and ev == \"start\" and s.get(\"kind\") == \"if\"",
-  "new": "if False and ev == \"start\" and s.get(\"kind\") == \"if\"",
+  "old": "if why and (ev == \"start\" or ev == \"skip\" or (ev in (\"done\", \"fail\") and mark == \"wait\")) and s.get(\"kind\") == \"if\":",
+  "new": "if why and (False and ev == \"start\" or ev == \"skip\" or (ev in (\"done\", \"fail\") and mark == \"wait\")) and s.get(\"kind\") == \"if\":",
   "why": "a condition can be started as a step"
  },
  {

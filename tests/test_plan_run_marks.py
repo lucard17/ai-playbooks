@@ -55,7 +55,7 @@ class Server:
                 return bridge.ApiResult(self.mark[0], json.dumps(self.mark[1]))
             marks = {s["num"]: s["mark"] for s in self.detail["steps"]}
             ev = json.loads(body)
-            marks[ev["step"]] = {"start": "run", "done": "done", "fail": "wait", "stop": "stop", "take": "run"}.get(ev["ev"], "wait")
+            marks[ev["step"]] = {"start": "run", "done": "done", "fail": "wait", "stop": "stop", "take": "run", "skip": "skip"}.get(ev["ev"], "wait")
             return bridge.ApiResult("ok", json.dumps({"run": RUN, "seq": 3, "event": {"ev": ev["ev"], "step": ev["step"]}, "dup": False,
                                                       "fold": {"marks": marks, "status": "running"}}))
         m = re.fullmatch(r"/api/v1/playbooks/([^/]+)/versions/(\d+)", route)
@@ -324,6 +324,57 @@ class RunMarks(PlanWorld):
         self.assertEqual((rc, err), (0, ""))
         self.assertIn("wait", out)
         self.assertIn("require: not yet", out)
+
+
+class Skip(PlanWorld):
+    """`skip <run-id> <step> --why "…"` of a plugin run sends the mark; a short ordinary step may be done or failed as its first mark;
+    a Confirm step or a condition takes no first mark (D58)."""
+
+    def setUp(self):
+        super().setUp()
+        self.server = Server()
+        for p in (mock.patch.object(bridge, "api", self.server), mock.patch.object(bridge, "sender", lambda cfg: "builder")):
+            p.start()
+            self.addCleanup(p.stop)
+        self.as_("builder")
+
+    def test_skip_sends_the_mark_and_prints_the_next_step(self):
+        self.server.detail = detail(marks=("wait", "wait"), who=("builder", "ai-most"))
+        rc, out, err = pb("skip", RUN, "1", "--why", "the host is already on the pin")
+        self.assertEqual((rc, err), (0, ""))
+        (method, route, body), = self.server.marks()
+        self.assertEqual((method, body["ev"], body["step"], body["why"]), ("POST", "skip", "1", "the host is already on the pin"))
+        self.assertIn("skipped", out)
+        self.assertIn("step 2", out)
+
+    def test_skip_needs_a_reason_before_the_plugin_is_asked(self):
+        rc, _, err = pb("skip", RUN, "1")
+        self.assertEqual(rc, 2)
+        self.assertIn("say why", err)
+        self.assertEqual(self.server.marks(), [])
+
+    def test_done_as_the_first_mark_of_a_short_step_is_sent(self):
+        self.server.detail = detail(marks=("wait", "wait"), who=("builder", "ai-most"))
+        rc, out, err = pb("done", RUN, "1", "--proof", "ok")
+        self.assertEqual((rc, err), (0, ""))
+        (method, route, body), = self.server.marks()
+        self.assertEqual((body["ev"], body["step"], body["proof"]), ("done", "1", "ok"))
+        self.assertIn("done", out)
+
+    def test_fail_as_the_first_mark_is_sent(self):
+        self.server.detail = detail(marks=("wait", "wait"), who=("builder", "ai-most"))
+        rc, _, err = pb("fail", RUN, "1", "--why", "red")
+        self.assertEqual((rc, err), (0, ""))
+        (method, route, body), = self.server.marks()
+        self.assertEqual((body["ev"], body["step"], body["why"]), ("fail", "1", "red"))
+
+    def test_first_mark_of_a_confirm_step_is_refused_locally(self):
+        self.server.detail = detail(marks=("wait",), who=("builder",), confirm=("yes",))
+        for argv in (["done", RUN, "1", "--proof", "x"], ["fail", RUN, "1", "--why", "x"]):
+            rc, _, err = pb(*argv)
+            self.assertEqual(rc, 1)
+            self.assertIn("is a Confirm step", err)
+        self.assertEqual(self.server.marks(), [])
 
 
 class Pause(PlanWorld):

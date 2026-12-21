@@ -61,7 +61,7 @@ func (r *markRefusal) write(w http.ResponseWriter) {
 }
 
 // markEvs are the lines that move a step; a body names one of them, nothing else is a mark.
-var markEvs = []string{"start", "done", "fail", "rolled-back", "stop", "wait", "take", "decide", "go"}
+var markEvs = []string{"start", "done", "fail", "rolled-back", "stop", "wait", "skip", "take", "decide", "go"}
 
 // markLine is the command block of the edge card a person's act rests on: it names the run, the step and the act.
 func markLine(run, step, ev string) string {
@@ -484,7 +484,7 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		return bad("state", "step %s is a recovery: it runs only when a step fails into it", num)
 	}
 	if mark == "skip" {
-		return bad("state", "step %s is skipped: its branch was not taken", num)
+		return bad("state", "step %s is skipped", num)
 	}
 	who, _ := s["who"].(string)
 	listed := performerCount(who) > 1
@@ -521,6 +521,22 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		return nil
 	}
 	confirm, _ := s["confirm"].(string)
+	window := func(verb string) *markRefusal { // the rule the local tool applies too (plan_format.window_state)
+		if c.where == "before" || c.where == "after" {
+			return bad("window", "step %s cannot be %s %s its window (not-before %s, not-after %s); after its window a person decides on the card of the run",
+				num, verb, c.where, orDash(asString(s["not_before"])), orDash(asString(s["not_after"])))
+		}
+		return nil
+	}
+	firstMark := func() *markRefusal { // done or fail from wait: the checks of a start, without its go or holder
+		if kind == "if" {
+			return bad("state", "%s is a condition, not a step: it is decided", num)
+		}
+		if confirm == "yes" {
+			return bad("state", "step %s is a Confirm step: its go is asked at its start", num)
+		}
+		return waits()
+	}
 	switch ev {
 	case "start":
 		if kind == "if" {
@@ -532,9 +548,8 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		if r := waits(); r != nil {
 			return r
 		}
-		if c.where == "before" || c.where == "after" { // the rule the local tool applies too (plan_format.window_state)
-			return bad("window", "step %s cannot be started %s its window (not-before %s, not-after %s); after its window a person decides on the card of the run",
-				num, c.where, orDash(asString(s["not_before"])), orDash(asString(s["not_after"])))
+		if r := window("started"); r != nil {
+			return r
 		}
 		if confirm == "yes" && !goGiven(c.steps, evs, c.digest, s) {
 			return bad("go", "step %s needs the person's go at its start", num)
@@ -549,6 +564,12 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 			}
 			return waits()
 		}
+		if mark == "wait" {
+			if r := firstMark(); r != nil {
+				return r
+			}
+			return window("marked")
+		}
 		if r := allowed("run"); r != nil {
 			return r
 		}
@@ -562,6 +583,12 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 				return r
 			}
 			return waits()
+		}
+		if mark == "wait" {
+			if r := firstMark(); r != nil {
+				return r
+			}
+			return window("marked")
 		}
 		if r := allowed("run"); r != nil {
 			return r
@@ -583,6 +610,25 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 			return r
 		}
 		return holder()
+	case "skip":
+		if r := needs(c.req.Why, "why"); r != nil {
+			return r
+		}
+		if c.actor.person {
+			return bad("state", "step %s is a person's: her ok, her Cannot or her answer marks it", num)
+		}
+		if kind == "if" {
+			return bad("state", "%s is a condition, not a step: it is decided", num)
+		}
+		if r := allowed("wait", "run", "rollback"); r != nil {
+			return r
+		}
+		if r := holder(); r != nil {
+			return r
+		}
+		if r := waits(); r != nil {
+			return r
+		}
 	case "wait":
 		if r := needs(c.req.Why, "why"); r != nil {
 			return r

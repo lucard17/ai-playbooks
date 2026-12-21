@@ -776,3 +776,30 @@ Test: mattermost-plugin/server/reagree_test.go TestReagreeNotOfferedForAFinished
 - **WHEN** a card is added, read, lapsed or finished in the memory or the SQL store
 - **THEN** one run has one open card, an expired or finished card is not open, and the run keeps the digest it was re-agreed to
 Test: mattermost-plugin/server/reagree_test.go TestReagreeStoreContract, TestSQLStoreReagree
+
+### Requirement: A step its actor does not need is skipped and a short step needs no start
+The marks route SHALL accept `skip` with a reason from the actor of an ordinary step that is waiting, running or rolling back, not from a person's step (`403`, `not-actor`), not for a condition, a recovery or a step that is done, stopped or skipped (`409`, `state`), only after the steps it waits for are done or skipped (`409`, `waits`), and for a step with several performers only by its holder (`409`, `taken`); a skip with no `why` SHALL be refused `400` with `missing`, and a skip with `late` `400` as only a report may be late.
+The window of the step and the go of a Confirm step SHALL NOT apply to a skip: a Confirm step is skipped without a go.
+The skip line SHALL carry `why`, `by` and `at`; the fold SHALL set the skip mark and its reason with `Marked` and clear the holder (`FoldRun`), the step SHALL show them, the strip SHALL say `skipped`, and the timeline SHALL read `step <n> skipped by <login>` with the reason as its text; the skipped step counts as done for `after` and the end of the run, its `else` and its recovery stay untouched, its clocks are dropped, and the next ready step becomes the step in hand.
+`done` and `fail` SHALL be accepted as the first mark of an ordinary step from `wait` (not a condition, not a Confirm step) with the checks of a start — the actor, `waits` and the window (`window` when the first mark is outside `not-before`/`not-after`, with the text naming the window) — and no go; a Confirm step SHALL refuse it (`409`, `state`, naming the Confirm step and its go at its start) and a condition SHALL refuse it (`409`, `state`, naming the condition); a step that already runs SHALL be done or failed with no window check.
+The refusal words SHALL stay `state`, `waits`, `taken`, `go`, `missing`; the local tool's table and the plugin's SHALL give the same word for `tests/vectors/mark-guard.json`.
+
+#### Scenario: a step its actor does not need
+- **WHEN** the actor of a waiting, running or rolling-back step of a plugin run sends `skip` with a reason
+- **THEN** the step is skipped with its reason, `by` and `at`, the strip says `skipped`, the timeline reads `step <n> skipped by <login>` with the reason, the next ready step is current and the run is done when every step is done, skipped or off
+Test: mattermost-plugin/server/skip_test.go TestSkipAMarkSkipsTheStepAndTheNextGoesOn, TestSkipDoesNotTriggerTheElseRecovery, TestSkipFoldSetsTheMarkAndItsReason; tests/test_plan_run_marks.py Skip.test_skip_sends_the_mark_and_prints_the_next_step
+
+#### Scenario: what skip refuses
+- **WHEN** a skip has no reason, names a condition, a recovery, a done step or a person's step, or another performer of a listed step sends it
+- **THEN** it is refused with `400`/`409` and the reason words `missing`, `state`, `waits`, `taken`, or `403` `not-actor` for a person's step, and nothing is marked
+Test: mattermost-plugin/server/skip_test.go TestSkipRefusals; tests/test_vectors.py MarkGuard; tests/test_plan_guard_cli.py; tests/test_plan_skip.py Skip.test_skip_refusals
+
+#### Scenario: a Confirm step is skipped without a go
+- **WHEN** a Confirm step of a plugin run is skipped from wait, or done or failed as its first mark
+- **THEN** the skip is taken with no go, and the first-mark done or fail is refused `409` `state` naming the Confirm step
+Test: mattermost-plugin/server/skip_test.go TestSkipAConfirmStepNeedsNoGo; tests/test_plan_skip.py Skip.test_first_mark_of_a_confirm_step_is_refused_and_skip_needs_no_go
+
+#### Scenario: a short step is done or failed without a start
+- **WHEN** an ordinary step of a plugin run is done with a proof or failed with a reason as its first mark from wait
+- **THEN** the mark is written with no start line, the next step is ready (a fix round goes back to wait and an `else` path is followed), before its predecessors it is refused `waits`, and outside its window `window`
+Test: mattermost-plugin/server/firstmark_test.go TestDoneAsTheFirstMarkOfAShortStep, TestFailAsTheFirstMarkOfAShortStep, TestFirstMarkRespectsWaitsAndWindow, TestFirstMarkOfAConfirmStepIsRefused, TestFirstMarkOfAConditionIsRefused; tests/test_plan_skip.py Skip.test_done_and_fail_as_the_first_mark_of_a_short_step, Skip.test_fail_as_the_first_mark_follows_the_else_run, Skip.test_first_mark_respects_waits_and_window, Skip.test_first_mark_of_a_condition_is_refused; tests/test_plan_run_marks.py Skip.test_done_as_the_first_mark_of_a_short_step_is_sent, Skip.test_fail_as_the_first_mark_is_sent, Skip.test_first_mark_of_a_confirm_step_is_refused_locally

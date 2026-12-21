@@ -3,7 +3,7 @@
   {data}/playbooks/<name>/plan.md        the playbook (Markdown, see plan_format; the file name did not change)
   {data}/playbooks/<name>/journal.jsonl  append-only: {"t", "ev", "step", "by", "sid", "sha", "sfp", "via", "proof"|"why"}
 
-ev: approve (the person) · start · done · fail · rolled-back · stop · wait · take · decide · go · notified. `fold` turns the journal into the state.
+ev: approve (the person) · start · done · fail · rolled-back · stop · wait · skip · take · decide · go · notified. `fold` turns the journal into the state.
 On the first touch the playbooks of the old ai-most-agents location are copied in once (see `migrate`); the journals
 are never rewritten.
 """
@@ -21,7 +21,7 @@ from . import plan_format, state
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 MARKS = {"wait": "⏳", "run": "▶", "done": "✅", "stop": "⛔", "rollback": "↩", "skip": "⏭", "off": "·"}
-MARK_EVS = ("start", "done", "fail", "rolled-back", "stop", "wait", "take", "decide", "go")  # the lines that move a step (plan_runs.MARK_EVS)
+MARK_EVS = ("start", "done", "fail", "rolled-back", "stop", "wait", "skip", "take", "decide", "go")  # the lines that move a step (plan_runs.MARK_EVS)
 DONE = ("done", "skip")  # what counts as done for After and for the end of the plan
 
 
@@ -260,7 +260,7 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
             if r.get("sha") != agreed.get("sha") and r.get("sfp") != fps.get(n):
                 continue  # edited and re-agreed: only a step of the same text keeps its marks
             listed = len(plan_format.performers(steps[n]["who"])) > 1
-            if listed and ev in ("done", "fail", "stop", "rolled-back", "wait") and n in holder and marks[n] in ("run", "rollback") \
+            if listed and ev in ("done", "fail", "stop", "rolled-back", "wait", "skip") and n in holder and marks[n] in ("run", "rollback") \
                     and r.get("as") != holder[n].get("as"):
                 continue  # a step with several performers: only its holder marks it
             if ev == "start" and marks[n] == "run":
@@ -280,6 +280,9 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                 holder[n] = {"by": r.get("by"), "as": r.get("as")}
             elif ev == "wait":
                 marks[n], why[n], started[n] = "wait", r.get("why") or "", 0.0
+                holder.pop(n, None)
+            elif ev == "skip":
+                marks[n], why[n] = "skip", r.get("why") or ""
                 holder.pop(n, None)
             elif ev == "done":
                 marks[n], why[n] = "done", r.get("proof") or ""

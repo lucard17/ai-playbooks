@@ -218,6 +218,16 @@ class Store(Isolated):
         self.ev("start", 1)
         self.assertEqual((self.state()["marks"][1], self.state()["why"][1]), ("run", ""))
 
+    def test_skip_sets_its_mark_reason_and_clears_the_holder(self):
+        self.assertIn("skip", ps.MARK_EVS)
+        self.ev("approve")
+        self.ev("start", 1)
+        self.assertIn(1, self.state()["holder"])
+        self.ev("skip", 1, why="the host is already on the pin")
+        st = self.state()
+        self.assertEqual((st["marks"][1], st["why"][1]), ("skip", "the host is already on the pin"))
+        self.assertNotIn(1, st["holder"])
+
     def test_names_are_not_paths(self):
         self.assertFalse(ps.valid("../x"))
         self.assertFalse(ps.valid("Big"))
@@ -318,13 +328,14 @@ class Cli(PlanWorld):
     def test_done_needs_proof_and_a_running_step(self):
         self.agree()
         self.as_("builder")
-        self.assertEqual(pb("done", "delivery", "1", "--proof", "x")[0], 1)  # not started
-        pb("start", "delivery", "1")
-        self.assertEqual(pb("done", "delivery", "1")[0], 2)
+        self.assertEqual(pb("done", "delivery", "1")[0], 2)  # a proof is required
         self.assertEqual(pb("done", "delivery", "1", "--proof", "  ")[0], 2)
-        self.assertEqual(pb("done", "delivery", "1", "--proof", "https://ci/1")[0], 0)
+        self.assertEqual(pb("done", "delivery", "1", "--proof", "https://ci/1")[0], 0)  # the first mark of a short step
         self.assertEqual(self.marks()[1], "done")
         self.assertEqual(pb("start", "delivery", "1")[0], 1)  # done is done
+        self.as_("ai-most")
+        self.assertEqual(pb("done", "delivery", "2", "--proof", "https://ci/2")[0], 0)  # the first mark of another short step
+        self.assertEqual(self.marks()[2], "done")
 
     def test_fail_with_fix_rounds(self):
         self.agree()

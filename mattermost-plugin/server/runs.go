@@ -316,7 +316,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 			who, _ := s["who"].(string)
 			listed := performerCount(who) > 1
 			h, held := f.Holder[n]
-			if listed && isIn(ev, "done", "fail", "stop", "rolled-back", "wait") && held && isIn(f.Marks[n], "run", "rollback") && r.As != h.As {
+			if listed && isIn(ev, "done", "fail", "stop", "rolled-back", "wait", "skip") && held && isIn(f.Marks[n], "run", "rollback") && r.As != h.As {
 				continue // a step with several performers: only its holder marks it
 			}
 			if ev == "start" && f.Marks[n] == "run" {
@@ -341,6 +341,9 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 				f.Marks[n], f.Started[n], f.Holder[n] = "run", r.TS, Holder{By: r.By, As: r.As}
 			case "wait":
 				f.Marks[n], f.Why[n], f.Started[n] = "wait", r.Why, 0
+				delete(f.Holder, n)
+			case "skip":
+				f.Marks[n], f.Why[n] = "skip", r.Why
 				delete(f.Holder, n)
 			case "done":
 				f.Marks[n], f.Why[n] = "done", r.Proof
@@ -380,7 +383,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 					f.Marks[n] = "stop"
 				}
 			}
-			if isIn(ev, "start", "done", "stop", "rolled-back", "decide", "fail", "wait") {
+			if isIn(ev, "start", "done", "stop", "rolled-back", "decide", "fail", "wait", "skip") {
 				f.Marked[n] = Mark{By: r.By, TS: r.TS, Ev: ev}
 			}
 		}
