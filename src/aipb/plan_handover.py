@@ -89,7 +89,7 @@ def thread_of(name: str) -> str:
 def step_line(s: dict, cfg: Optional[dict] = None) -> str:
     """One step of the thread head: the id once, in code, then who, then what — the id a plan writes again at the start of the
     step's text ("analyze: read the …") is not repeated."""
-    what = re.sub(r"^\s*%s\s*[:.\-—](?:\s+|$)" % re.escape(str(s["num"])), "", str(s["what"]))
+    what = plan_cards.spoken(s)
     return "- `%s` · %s — %s" % (str(s["num"]).replace("`", "'"), plan_cards.say(plan_cards.who_shown(cfg, str(s["who"])) if cfg is not None else str(s["who"]), 60), plan_cards.say(what, 240))
 
 
@@ -229,8 +229,10 @@ def notify(cfg: dict, name: str) -> list:
         for r in recs:
             if r.get("sha") == sha and r.get("ev") in ("start", "done", "fail", "rolled-back", "go", "decide"):
                 key = "%s:%s:%s" % (r["ev"], r.get("step"), r.get("ts") or r.get("t"))
-                once("mark", key, lambda r=r: to_actor(cfg, curator, L("[curator] playbook %s: step %s %s by %s%s" % (
-                    name, r.get("step"), r["ev"], plan_cards.who_shown(cfg, str(r.get("by")), note=False) if r.get("by") else r.get("by"), (": " + (r.get("proof") or r.get("why") or ""))
+                ms = next((x for x in p["steps"] if str(x["num"]) == str(r.get("step"))), None)
+                called = "step %s «%s»" % (plan_cards.name(ms), plan_cards.spoken(ms)) if ms else "step %s" % r.get("step")
+                once("mark", key, lambda r=r, called=called: to_actor(cfg, curator, L("[curator] playbook %s: %s %s by %s%s" % (
+                    name, called, r["ev"], plan_cards.who_shown(cfg, str(r.get("by")), note=False) if r.get("by") else r.get("by"), (": " + (r.get("proof") or r.get("why") or ""))
                     if (r.get("proof") or r.get("why")) else ""))))
     if st["status"] == "done":
         once("done", 0, person(tr(cfg, "n.done", name, p["goal"])))

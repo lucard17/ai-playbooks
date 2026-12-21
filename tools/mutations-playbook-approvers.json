@@ -898,5 +898,11 @@
   "old": "plan_cards.setting_life((cfg.get(\"playbook\") or {}).get(\"ask_timeout\"), 1800)",
   "new": "plan_cards.setting_life((cfg.get(\"playbook\") or {}).get(\"ask_timeout\"), 3600)",
   "why": "the go card of the tool lives an hour by default"
+ },
+ {
+  "file": "src/aipb/plan_cards.py",
+  "old": "        return \" — \" + line if line else \"\"",
+  "new": "        return \"\"",
+  "why": "a numbered step on a card title is named by its bare code, without its say line"
  }
 ]

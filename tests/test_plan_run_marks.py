@@ -507,8 +507,8 @@ class ConfirmGo(PlanWorld):
         self.replies((proc(record="rec1", by="alice"), "alice"))
         rc, out, err = pb("start", RUN, "1")
         self.assertEqual((rc, err), (0, ""))
-        self.assertIn("aipb playbook: the go of step 1 given by @alice.", out)
-        self.assertIn("step 1 started", out)
+        self.assertIn("aipb playbook: the go of step 1 «Roll the release» given by @alice.", out)
+        self.assertIn("step 1 «Roll the release» started", out)
         self.assertEqual(len(self.post_calls), 1)
         post = self.post_calls[0]
         self.assertEqual((post["thread"], post["plain"]), ("root1", True))
@@ -522,6 +522,7 @@ class ConfirmGo(PlanWorld):
         self.assertEqual((call["to"], call["thread"]), ("alice", "root1"))
         self.assertEqual(call["marks"], 0)  # no mark is sent before the press
         spec = call["spec"]
+        self.assertEqual(spec["do"], "step 1: Roll the release of playbook probe — run %s, step 1" % RUN)
         self.assertTrue(spec["do"].endswith(" — run %s, step 1" % RUN), spec["do"])
         self.assertEqual(spec["steps"], ["Roll the release"])
         self.assertEqual(spec["commands"], ["mark run %s step 1 go" % RUN])
@@ -531,6 +532,17 @@ class ConfirmGo(PlanWorld):
         go = marks[0][2]
         self.assertEqual((go["step"], go["sid"], go["record"]), ("1", "edge:rec1", "rec1"))
         self.assertEqual(marks[1][2]["step"], "1")
+
+    def test_the_go_card_title_names_the_step_by_its_code_and_its_say(self):
+        self.server.detail = self.one()
+        step = self.server.detail["steps"][0]
+        step.update({"num": "0200-install", "say": "Install the plugin", "what": "0200-install: install"})
+        self.replies((proc(record="rec1", by="alice"), "alice"))
+        rc, out, err = pb("start", RUN, "0200-install")
+        self.assertEqual((rc, err), (0, ""))
+        spec = self.confirm_calls[0]["spec"]
+        self.assertEqual(spec["do"], "step `0200-install` — Install the plugin of playbook probe — run %s, step 0200-install" % RUN)
+        self.assertEqual(spec["commands"], ["mark run %s step 0200-install go" % RUN])
 
     def test_a_go_already_given_asks_no_card(self):
         self.server.detail = self.one(events=[{"ev": "go", "step": "1", "sha": DIGEST}])
@@ -562,7 +574,7 @@ class ConfirmGo(PlanWorld):
         self.assertEqual([x[0] for x in self.log], ["post", "confirm", "post", "confirm"])
         wrong = self.post_calls[1]
         self.assertEqual(wrong["thread"], "root1")
-        self.assertIn("playbook probe, step 1: the card was pressed by bob, but it is alice's", wrong["text"])
+        self.assertIn("playbook probe, step 1 «Roll the release»: the card was pressed by bob, but it is alice's", wrong["text"])
         self.assertIn("a new card for alice follows", wrong["text"])
         marks = self.server.marks()
         self.assertEqual([m[2]["ev"] for m in marks], ["go", "start"])

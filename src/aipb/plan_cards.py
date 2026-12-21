@@ -621,9 +621,23 @@ def label(s: dict) -> str:
 
 
 def lead(s: dict) -> str:
-    """What follows the name in a card's title: nothing for a numbered step (the line below says what it is), the words of a
-    table step after a colon."""
-    return "" if re.fullmatch(STEP_ID, str(s["num"])) else ": " + say_of(s)
+    """What follows the name in a card's title: the step's `say:` after a dash for a numbered step — `0100-roll` — Roll the
+    release — and the words of a table step after a colon (nothing in back of a step with no words)."""
+    if re.fullmatch(STEP_ID, str(s["num"])):
+        line = say_of(s)
+        return " — " + line if line else ""
+    return ": " + say_of(s)
+
+
+TITLE_MAX = 160  # ai-most's limit of a card's `do` (`aimost confirm`)
+
+
+def titled(do: str, suffix: str) -> str:
+    """A card's `do` with the act's suffix at its end (the plugin's protocol, `plan_runs.act_suffix`): at most TITLE_MAX
+    characters, the cut between words and never inside the step's name in back-ticks, so the name at the front and the start
+    of its `say:` stay; a `do` that fits is untouched."""
+    room = TITLE_MAX - len(suffix)
+    return do + suffix if len(do) <= room else _cut(do, room) + suffix
 
 
 SHORT = 120

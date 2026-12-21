@@ -284,6 +284,8 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 	wrappedMain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -t app-repo -t cli -e app_repo_version=3ec003bbc > /var/log/d-1219-1345-main.log 2>&1; echo rc=$?; grep -A6 main'`
 	compound := "echo hi; ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"
 
+	mandateSays := map[string]string{"0100-deploy": "Deploy the release", "0200-roll": "Roll the instances", "0300-web": "Restart the web service",
+		"0600-backups": "Check the backups", "0900-rollback": "Roll the release back"}
 	allow := []struct {
 		name, run, cmd, step, what string
 	}{
@@ -305,7 +307,7 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			cmd := strings.ReplaceAll(c.cmd, "{RUN}", c.run)
 			w, got := m.get("deployer", cmd, c.run)
-			want := fmt.Sprintf("the go of run %s (step %s, @alice) covers the command: %s", c.run, c.step, c.what)
+			want := fmt.Sprintf("the go of run %s (step %s — %s, @alice) covers the command: %s", c.run, c.step, mandateSays[c.step], c.what)
 			if w.Code != http.StatusOK || got["ok"] != true || got["why"] != want || got["run"] != c.run || got["step"] != c.step {
 				t.Fatalf("got %d %v, want ok=true why=%q", w.Code, got, want)
 			}
@@ -389,7 +391,7 @@ func TestMandateCoversARecoveryStepOfAFailedRun(t *testing.T) {
 		RunEvent{Ev: "fail", Step: "0100-deploy", By: "deployer", Why: "the deploy failed"})
 	cmd := "ansible-playbook deploy-sl-main.yml --tags rollback"
 	w, got := m.get("deployer", cmd, id)
-	want := "the go of run " + id + " (step 0900-rollback, @alice) covers the command: step's command"
+	want := "the go of run " + id + " (step 0900-rollback — Roll the release back, @alice) covers the command: step's command"
 	if w.Code != http.StatusOK || got["ok"] != true || got["why"] != want || got["run"] != id || got["step"] != "0900-rollback" {
 		t.Fatalf("a recovery step: %d %v, want %q", w.Code, got, want)
 	}

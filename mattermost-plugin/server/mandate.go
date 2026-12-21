@@ -196,7 +196,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		do = normalizeCommand(asString(cur["do"]))
 	}
 	if ok, what := mandateCovers(raw, cmd, run.ID, d.Current, do); ok {
-		why := fmt.Sprintf("the go of run %s (step %s, @%s) covers the command: %s", run.ID, d.Current, run.GoBy, what)
+		why := fmt.Sprintf("the go of run %s (step %s, @%s) covers the command: %s", run.ID, stepCalledIn(steps, d.Current), run.GoBy, what)
 		return mandateAnswer{OK: true, Why: why, Run: run.ID, Step: d.Current}, nil
 	}
 	return no("the command is not of step "+d.Current+" of run "+run.ID, d.Current)

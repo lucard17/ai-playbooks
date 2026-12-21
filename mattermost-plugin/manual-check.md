@@ -58,7 +58,7 @@ Needs ai-most with an edge account (`confirm --json` gives the id of the press r
 
 ## Stage 3a — runs visible (only a live server shows these)
 
-1. Share a playbook (`aipb playbook share <name>`) and mark a step (`aipb playbook start <name> <step>`, then `done`) as a session that may do it.
+1. Share a playbook (`aipb playbook share <name>`) and mark a step (`aipb playbook start <name> <step>`, then `done` — the step's code with its `say:` line, e.g. `0200-install` — Install the plugin) as a session that may do it.
    Expect: on the list page (the app-bar icon, or the channel-header button) a "Runs" section with a row for the run: the playbook, its version, the state, the step in hand and who has it, "waiting since" or "running since".
 2. Open the run (its link): `/plug/ai-playbooks/run/<id>` (an old `/aipb/run/<id>` link redirects there).
    Expect: every step with its mark, who marked it, when, and the proof; the timeline newest first; a link back to the playbook; no button that changes anything.
@@ -111,7 +111,7 @@ The cards' life: set `GoWithin` to `10m`, ask for a run and expect the go card t
 3. Open the plugin's page at the front: expect no banner.
    Stop the tick (set `TickSeconds` to a day and restart the plugin, or disable it for four minutes with the page open on another account) and reload: expect "The plugin's clocks stalled" above the runs.
 4. A playbook whose step says `not-before:` a few minutes ahead (a dated time, `2026-…`): press the go; expect the step's actor mentioned once at that time and not before, and `aipb playbook start` of the same step by a local session refused before it.
-   Then a playbook whose `not-after:` has passed when its go is pressed: expect the run `stood` ("the window of step … passed"), a card of the edge with the question, and ✅ run now: the actor is mentioned and the step starts.
+   Then a playbook whose `not-after:` has passed when its go is pressed: expect the run `stood` ("the window of step `<step>` — <its say line> passed"), a card of the edge with the question whose title names the step the same way, and ✅ run now: the actor is mentioned and the step starts.
 5. Let a ready step wait: expect the actor mentioned again after a minute, two minutes, four, and after eight more the run `stood` with a card; any `start` by the actor returns it to `running` and the card is closed.
    Give a started step `within:  1m` and let it run on: expect the curator told once, the holder mentioned three times, then `stood`.
 6. Set `QuietFrom`, `QuietTo` and `QuietZone` around the present time: a reminder to the approvers falls inside the quiet hours and waits for their end, the actor of a ready step is still mentioned, and a request that comes inside them has its go card ordered at their end (`Night: go` in the playbook: at once).
@@ -144,7 +144,7 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 1. (D33) Share a concept with `when:` lines and ask for two runs with different values: expect each run to show only the steps whose condition held and a skipped step gone whole; share a playbook text that still carries a `when:` line (not expanded from a concept and values): expect the plugin to refuse it.
 2. (D34, D39) Make a bot of a role and a person with the same name as another role's step: in the ready post, the ping and a clock post expect the actor as `@<bot login>`, a name that is neither as plain text with "(no bot)", and no stray mention.
    With both `<owner>-deployer` and `deployer` bots, expect `@deployer` here and in `aipb playbook show`.
-3. (D36, D39) The rehearsal of the incident: a role asks for a run (`aipb playbook run <playbook>` or `new --run`), a person presses go; the actor of step 2, another session, reads the "ready now" post, which carries `aipb playbook start <run-id> <step>`, and runs exactly that: expect the mark taken, no "not agreed".
+3. (D36, D39) The rehearsal of the incident: a role asks for a run (`aipb playbook run <playbook>` or `new --run`), a person presses go; the actor of step 2, another session, reads the "ready now" post, which names the step by its code and its `say:` line and carries `aipb playbook start <run-id> <step>` (e.g. `aipb playbook start run-0123456789ab 0200-install` — the step `0200-install` — Install the plugin), and runs exactly that: expect the mark taken, no "not agreed".
    Then run `done <run-id> <step> --proof …` as the role whose bot is `<owner>-<role>` while the step names the role: expect it taken; as another role: expect "belongs to X; you are R (bot L): not the actor".
 4. (D36) Let the run stand (a window passed) and mark a step by the id: expect the run back to running.
 
@@ -177,6 +177,6 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 
 ## A run's go is a mandate for its steps (D50)
 
-1. With a plugin run of a playbook whose `Approvers:` names you, press the go card, then call `GET /plugins/ai-playbooks/api/v1/mandate?role=<the step's actor>&command=<the step's command>`: expect 200 with `ok` true, the run and the step in hand, and a one-line `why` naming the run, the step and the approver.
+1. With a plugin run of a playbook whose `Approvers:` names you, press the go card, then call `GET /plugins/ai-playbooks/api/v1/mandate?role=<the step's actor>&command=<the step's command>`: expect 200 with `ok` true, the run and the step in hand, and a one-line `why` naming the run, the step (its code and its `say:` line) and the approver.
    Call it again with a command outside the step's `do`, or after two hours, and the answer is `ok` false with the reason; the run's page and timeline do not change.
 2. With ai-most's `grant` kind in place and `playbooks` enabled on the connection, run a command of the current step as the role's session: expect ai-most's confirm guard to take the mandate instead of asking for a second card, and expect a command of a step of another role to ask for a card as before.

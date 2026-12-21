@@ -9,7 +9,7 @@ else: run 0400-undo
 ```
 --- card ---
 {
- "do": "step `0200-roll` of playbook rollout",
+ "do": "step `0200-roll` — Roll release 1.2.3 to both hosts of the stage of playbook rollout",
  "why": "the playbook is agreed (@a181d5b0), this step is marked Confirm — it needs your go now",
  "steps": [
   "Roll release 1.2.3 to both hosts of the stage"

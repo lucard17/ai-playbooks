@@ -454,6 +454,23 @@ type StepState struct {
 	Else    map[string]any `json:"else,omitempty"`    // the step's else as the parser gives it (a Confirm step only): kind, n, text, run
 }
 
+// stepCalled is a step as people read it: its number and, when the plan gives one, its `say:` line — `0100-roll — Roll the
+// release` (a step without a say is its number alone; D61 of docs/decisions.md).
+func stepCalled(s Step) string {
+	if say := strings.TrimSpace(asString(s["say"])); say != "" {
+		return StepNum(s) + " — " + say
+	}
+	return StepNum(s)
+}
+
+// stepCalledIn is stepCalled for the step `num` of a plan; a step not found is its number alone.
+func stepCalledIn(steps []Step, num string) string {
+	if s := stepByNum(steps, num); s != nil {
+		return stepCalled(s)
+	}
+	return num
+}
+
 // RunView is a run with what is derived from its events: the state (running, done, stopped, failed), the step in hand and who
 // has it, and since when.
 type RunView struct {

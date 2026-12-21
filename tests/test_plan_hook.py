@@ -55,7 +55,7 @@ class Blocks(Prompt):
     def test_go_of_a_confirm_step(self):
         self.prompt("/playbook agree move")
         out = self.prompt("/playbook agree move 0400-switch")
-        self.assertTrue(out.startswith("⚙️ /playbook agree: go for step 0400-switch of move"), out)
+        self.assertTrue(out.startswith("⚙️ /playbook agree: go for step `0400-switch` «does the work» of move"), out)
 
     def test_a_persons_condition(self):
         ps.write("move", RUN.replace("if 0200-carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n"

@@ -4017,8 +4017,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "e.actors(f.Holder[row.Step].By, \" \"), run.ID, row.Step)",
-  "new": "\"@\"+f.Holder[row.Step].By, run.ID, row.Step)",
+  "old": "e.actors(f.Holder[row.Step].By, \" \"), run.ID, called)",
+  "new": "\"@\"+f.Holder[row.Step].By, run.ID, called)",
   "why": "a holder is mentioned by the name of its session, not the login of its bot"
  },
  {
@@ -4059,8 +4059,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "Msg: fmt.Sprintf(\"Run %s still waits for %s to start step %s.\", run.ID, m, row.Step)}",
-  "new": "Msg: fmt.Sprintf(\"%s — run %s still waits for %s to start step %s.\", m, run.ID, m, row.Step)}",
+  "old": "Msg: fmt.Sprintf(\"Run %s still waits for %s to start step %s.\", run.ID, m, called)}",
+  "new": "Msg: fmt.Sprintf(\"%s — run %s still waits for %s to start step %s.\", m, run.ID, m, called)}",
   "why": "the actors are named twice in a notice"
  },
  {
@@ -5739,5 +5739,11 @@
   "old": "\tcase \"skip\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif c.actor.person {\n\t\t\treturn bad(\"state\", \"step %s is a person's: her ok, her Cannot or her answer marks it\", num)\n\t\t}\n\t\tif kind == \"if\" {\n\t\t\treturn bad(\"state\", \"%s is a condition, not a step: it is decided\", num)\n\t\t}\n\t\tif r := allowed(\"wait\", \"run\", \"rollback\"); r != nil {",
   "new": "\tcase \"skip\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif c.actor.person {\n\t\t\treturn bad(\"state\", \"step %s is a person's: her ok, her Cannot or her answer marks it\", num)\n\t\t}\n\t\tif kind == \"if\" {\n\t\t\treturn bad(\"state\", \"%s is a condition, not a step: it is decided\", num)\n\t\t}\n\t\tif r := allowed(\"wait\", \"run\", \"rollback\", \"done\"); r != nil {",
   "why": "a done step may be skipped"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tif say := strings.TrimSpace(asString(s[\"say\"])); say != \"\" {",
+  "new": "\tif say := strings.TrimSpace(asString(s[\"say\"])); say != \"\" && false {",
+  "why": "a step in a notice or a card is named by its bare code, without its say line"
  }
 ]

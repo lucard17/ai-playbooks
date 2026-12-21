@@ -81,7 +81,7 @@ func TestClockAFailedLookupOfBotsIsNotBakedIntoAReminder(t *testing.T) {
 	}
 	c.srv.botListErr = false
 	c.tickAfter(time.Minute)
-	if c.threadPosts(id, "still waits for @zed-alice-builder to start step 0100-pre.") != 1 {
+	if c.threadPosts(id, "still waits for @zed-alice-builder to start step 0100-pre — Roll staging.") != 1 {
 		t.Fatalf("the next tick delivers it with the mention: %q", c.lastPost(id))
 	}
 	c.untilStood(id)
@@ -120,7 +120,7 @@ func TestClockAReminderThatWasMadeButNotConfirmedIsNotPostedAgain(t *testing.T) 
 	c.srv.errAfter = nil
 	c.tickAfter(time.Minute)
 	c.tickAfter(time.Minute)
-	if n := c.told("carol", "Step 0100-pre of run "+id+" waits for you"); n != 1 {
+	if n := c.told("carol", "Run "+id+" waits for you at step 0100-pre — Roll staging"); n != 1 {
 		t.Fatalf("the post that was made is found again by its row and the person, not posted again: %d", n)
 	}
 }

@@ -66,7 +66,7 @@ Test: mattermost-plugin/server/authority_test.go TestLateOnlyAReportCanBeLate
 Test: mattermost-plugin/server/authority_test.go TestLateARefusalSaysWhyIsRecordedOnceAndKeepsTheJournal; tests/test_plan_runs_authority.py Offline.test_a_late_mark_the_plugin_refuses_is_dropped_said_and_told_to_the_curator
 
 ### Requirement: A person's act on a plugin run rests on the edge's press record of that act
-For a `plugin` run the card that asks a person for an act (the ok of her step, her answer to a condition, the go of a Confirm step) SHALL carry as its one command block `mark run <run> step <step> <act>` and end its title with ` — run <run>, step <step>`; the press record that ai-most hands back SHALL travel with the mark, and the plugin SHALL take the act only when the record is the edge's, of an unedited card of that title and block, asked for by a bot that may publish the playbook, pressed by a person who may give the act, and no one who may give it pressed the other way first.
+For a `plugin` run the card that asks a person for an act (the ok of her step, her answer to a condition, the go of a Confirm step) SHALL carry as its one command block `mark run <run> step <step> <act>` and end its title with ` — run <run>, step <step>`; its title SHALL name the step by its code and its `say:` line (``step `0200-install` — Install the plugin``) and stay within 160 characters, keeping the code and the start of the `say:` line; the press record that ai-most hands back SHALL travel with the mark, and the plugin SHALL take the act only when the record is the edge's, of an unedited card of that title and block, asked for by a bot that may publish the playbook, pressed by a person who may give the act, and no one who may give it pressed the other way first.
 A step's Cannot SHALL be the answer no to the card that asks for its `done`; a condition's answer SHALL be the press itself, and the `value` of a mark SHALL equal it.
 One record SHALL give one act; a person's step SHALL take no mark but her ok, her Cannot and her answer.
 A person's act has no session of hers, so the tool SHALL give it one of its own, the press (`edge:<record>`), and the plugin SHALL refuse a mark with no session with 400 before it reads the record.
@@ -79,7 +79,7 @@ Test: tests/test_plan_runs_authority.py PersonActs.test_the_ok_of_a_person_step_
 #### Scenario: the go of a Confirm step
 - **WHEN** an approver presses yes on the go card of a `plugin` run, or `aipb playbook start <run-id> <step>` starts a Confirm step by run id
 - **THEN** the go carries the record and the step may start; by run id, the run detail of the Confirm step carries `confirm`, `group`, `say`, `do`, `ensure` and `else` (with no secret in them), and `start` orders the card itself, then sends the `go` mark with the record and the session `edge:<record>` before `start`
-Test: tests/test_plan_runs_authority.py ConfirmGo.test_the_go_card_of_a_confirm_step_names_the_go_and_its_record_goes_with_the_mark; tests/test_plan_run_marks.py ConfirmGo.test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start, ConfirmGo.test_a_press_with_no_record_marks_nothing, ConfirmGo.test_the_plugins_refusal_of_the_go_mark_stops_before_the_start; mattermost-plugin/server/authority_test.go TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover; mattermost-plugin/server/runs_test.go TestRunDetailOfAConfirmStepCarriesItsFields
+Test: tests/test_plan_runs_authority.py ConfirmGo.test_the_go_card_of_a_confirm_step_names_the_go_and_its_record_goes_with_the_mark; tests/test_plan_run_marks.py ConfirmGo.test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start, ConfirmGo.test_the_go_card_title_names_the_step_by_its_code_and_its_say, ConfirmGo.test_a_press_with_no_record_marks_nothing, ConfirmGo.test_the_plugins_refusal_of_the_go_mark_stops_before_the_start; mattermost-plugin/server/authority_test.go TestAuthorityTheGoOfAConfirmStepIsAPersonsActOfAnApprover; mattermost-plugin/server/runs_test.go TestRunDetailOfAConfirmStepCarriesItsFields
 
 #### Scenario: a card that does not name the act
 - **WHEN** the title of the card does not name the run and the step, or a person who may give the act pressed the other way first
@@ -264,6 +264,7 @@ For a `plugin` run the reminders of the go card, `GoWithin`, the start of a wind
 Each clock SHALL fire at most once per `(clock, n)`, a failed post SHALL be retried and not duplicated, and after downtime each overdue clock SHALL fire once and not once per missed period.
 On a server with several nodes the tick SHALL run on one node at a time.
 `aipb playbook watch` SHALL do nothing for a `plugin` run.
+Every notice and card the plugin posts about a step (a ready step, a reminder, an overdue step, a stand and its card) SHALL name the step by its code and its `say:` line when the plan gives one (``step 0100-roll — Roll the release``), not by the bare id; the command block of a stand card (`continue run <run> step <step> stood <cause>`) SHALL stay exact.
 
 #### Scenario: the plugin restarts
 - **WHEN** the plugin is down across two reminder periods and starts again
@@ -278,7 +279,7 @@ Test: mattermost-plugin/server/clock_test.go TestClockAFailedPostIsRetriedAndNev
 #### Scenario: a laptop is closed
 - **WHEN** the machine of the step's actor is off and the step is overdue
 - **THEN** the curator is told by the plugin, with no local timer involved
-Test: mattermost-plugin/server/clock_test.go TestClockALaptopIsClosedTheCuratorIsToldByThePluginWithNoLocalTimerInvolved, TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands; tests/test_plan_clocks.py WatchStepsAside
+Test: mattermost-plugin/server/clock_test.go TestClockALaptopIsClosedTheCuratorIsToldByThePluginWithNoLocalTimerInvolved, TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands, TestClockAReminderNamesTheStepByItsIdAndSayAndNeverRepeatsItsWhat, TestStoodNobodyTakesAReadyStepAfterTheWaitingChain, TestWindowGoAfterTheWindowTheRunStandsAndAskedForTheCard; tests/test_plan_clocks.py WatchStepsAside
 
 #### Scenario: a row fires once on one node
 - **WHEN** several nodes tick and a row is due

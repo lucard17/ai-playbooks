@@ -98,7 +98,7 @@ class Run(PlanWorld):
         self.assertEqual(rc, 1)
         self.assertIn("switch-back is a recovery", err)
         self.assertEqual(pb("start", "move", "0400-switch")[0], 1)  # Confirm: needs the go
-        self.assertIn("go for step 0400-switch", self.go("0400-switch"))
+        self.assertIn("go for step `0400-switch` «does the work» of move", self.go("0400-switch"))
         self.assertEqual(pb("start", "move", "0400-switch")[0], 0)
         rc, out, _ = pb("fail", "move", "0400-switch", "--why", "check red")
         self.assertIn("recovery 0800-switch-back is handed", out)
