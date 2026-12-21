@@ -13,8 +13,8 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "        if why:\n            if ev == \"wait\" and not (s.get(\"require\") or \"\").strip():\n                return None, \"\", \"step %s has no require: nothing to wait for\" % s[\"num\"]\n            return None, \"\", \"step %s is %s: it takes no %s now\" % (s[\"num\"], mark, ev)",
-  "new": "        if False:\n            if ev == \"wait\" and not (s.get(\"require\") or \"\").strip():\n                return None, \"\", \"step %s has no require: nothing to wait for\" % s[\"num\"]\n            return None, \"\", \"step %s is %s: it takes no %s now\" % (s[\"num\"], mark, ev)",
+  "old": "        if why:\n            if ev == \"wait\" and not (s.get(\"require\") or \"\").strip():\n                return None, \"\", \"step %s has no require: nothing to wait for\" % s[\"num\"]\n            if ev in (\"done\", \"fail\") and mark == \"wait\" and s.get(\"confirm\") == \"yes\":\n                return None, \"\", \"step %s is a Confirm step: it starts first — the person's go is asked at its start\" % s[\"num\"]\n            return None, \"\", \"step %s is %s: it takes no %s now\" % (s[\"num\"], mark, ev)",
+  "new": "        if False:\n            if ev == \"wait\" and not (s.get(\"require\") or \"\").strip():\n                return None, \"\", \"step %s has no require: nothing to wait for\" % s[\"num\"]\n            if ev in (\"done\", \"fail\") and mark == \"wait\" and s.get(\"confirm\") == \"yes\":\n                return None, \"\", \"step %s is a Confirm step: it starts first — the person's go is asked at its start\" % s[\"num\"]\n            return None, \"\", \"step %s is %s: it takes no %s now\" % (s[\"num\"], mark, ev)",
   "why": "a step whose mark does not take the act is marked"
  },
  {
@@ -43,8 +43,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if cmd in (\"fail\", \"take\", \"stop\", \"wait\") and not why.strip():\n        return _fail('say why: --why \"…\"', 2)\n    if cmd == \"decide\"",
-  "new": "    if cmd == \"decide\"",
+  "old": "    if cmd in (\"fail\", \"take\", \"stop\", \"wait\", \"skip\") and not why.strip():\n        return _fail('say why: --why \"…\"', 2)\n    if cmd == \"decide\"",
+  "new": "    if cmd in (\"wait\", \"skip\") and not why.strip():\n        return _fail('say why: --why \"…\"', 2)\n    if cmd == \"decide\"",
   "why": "a plugin run's fail/take/stop needs no reason"
  },
  {
@@ -151,8 +151,8 @@
  },
  {
   "file": "src/aipb/plan_run_marks.py",
-  "old": "        why = plan_guard.state_refusal(st, {\"num\": s[\"num\"], \"who\": s.get(\"who\") or \"\", \"kind\": \"step\",\n                                            \"require\": s.get(\"require\") or \"\"}, ev, me)",
-  "new": "        why = plan_guard.state_refusal(st, {\"num\": s[\"num\"], \"who\": s.get(\"who\") or \"\", \"kind\": \"step\",\n                                            \"require\": \"\"}, ev, me)",
+  "old": "        why = plan_guard.state_refusal(st, {\"num\": s[\"num\"], \"who\": s.get(\"who\") or \"\", \"kind\": \"step\",\n                                            \"require\": s.get(\"require\") or \"\", \"confirm\": s.get(\"confirm\") or \"\"}, ev, me)",
+  "new": "        why = plan_guard.state_refusal(st, {\"num\": s[\"num\"], \"who\": s.get(\"who\") or \"\", \"kind\": \"step\",\n                                            \"require\": \"\", \"confirm\": s.get(\"confirm\") or \"\"}, ev, me)",
   "why": "a plugin run step without require text takes a wait"
  },
  {
@@ -181,14 +181,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"wait\": 2, \"decide\": 3}[cmd]",
-  "new": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"decide\": 3}[cmd]",
+  "old": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"wait\": 2, \"skip\": 2, \"decide\": 3}[cmd]",
+  "new": "    need = {\"start\": 2, \"done\": 2, \"fail\": 2, \"take\": 2, \"stop\": 2, \"skip\": 2, \"decide\": 3}[cmd]",
   "why": "wait of a plugin run is not a command that takes a step"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if cmd in (\"fail\", \"take\", \"stop\", \"wait\") and not why.strip():",
-  "new": "    if cmd in (\"fail\", \"take\", \"stop\") and not why.strip():",
+  "old": "    if cmd in (\"fail\", \"take\", \"stop\", \"wait\", \"skip\") and not why.strip():",
+  "new": "    if cmd in (\"fail\", \"take\", \"stop\", \"skip\") and not why.strip():",
   "why": "a plugin run wait needs no reason"
  },
  {

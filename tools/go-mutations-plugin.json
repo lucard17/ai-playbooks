@@ -1069,14 +1069,14 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\") {",
+  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\", \"skip\") {",
   "new": "if true {",
   "why": "a line the fold does not count says who marked a step"
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\") {",
-  "new": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"wait\") {",
+  "old": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"fail\", \"wait\", \"skip\") {",
+  "new": "if isIn(ev, \"start\", \"done\", \"stop\", \"rolled-back\", \"decide\", \"wait\", \"skip\") {",
   "why": "who failed a step is not kept"
  },
  {

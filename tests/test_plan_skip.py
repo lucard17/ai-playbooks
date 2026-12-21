@@ -254,6 +254,7 @@ class Skip(PlanWorld):
         rc, _, err = pb("fail", "skips", "0200-listed", "--why", "red")
         self.assertEqual(rc, 1)
         self.assertIn("waits for step 0100-first", err)
+        os.environ["AIPB_NOW"] = str(epoch("2026-12-20T00:00:00Z"))  # the agreement's day: the window is read on that day
         self.plan("clock", WINDOW_STEP)
         os.environ["AIPB_NOW"] = str(epoch("2026-12-20T02:00:00Z"))
         rc, _, err = pb("done", "clock", "0100-roll", "--proof", "rolled")

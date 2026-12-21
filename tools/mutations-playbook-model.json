@@ -475,8 +475,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\", \"wait\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
-  "new": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
+  "old": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\", \"wait\", \"skip\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
+  "new": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\", \"skip\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
   "why": "another performer's wait on a started listed step is counted"
  },
  {
@@ -499,8 +499,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\", \"wait\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
-  "new": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
+  "old": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\", \"wait\", \"skip\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
+  "new": "            if listed and ev in (\"done\", \"fail\", \"stop\", \"rolled-back\", \"skip\") and n in holder and marks[n] in (\"run\", \"rollback\") \\",
   "why": "another performer's wait on a started listed step is counted"
  },
  {
