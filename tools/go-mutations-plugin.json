@@ -5622,9 +5622,57 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tif !ok || Fingerprint(ns) != Fingerprint(s) {",
-  "new": "\t\tif !ok || (false && Fingerprint(ns) != Fingerprint(s)) {",
-  "why": "a changed step does not stop the re-agreement card"
+  "old": "\t\tif Fingerprint(ns) == Fingerprint(s) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\tchanged = append(changed, num)\n\t\t}",
+  "new": "\t\tif Fingerprint(ns) == Fingerprint(s) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\treturn nil, nil, nil, \"step \" + num + \" done or in hand is not the same in version \" + strconv.Itoa(version), nil\n\t\t}",
+  "why": "a changed touched step still blocks the re-agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif len(kept)+len(changed) != len(touched) {\n\t\treturn nil, nil, nil, \"a step marked in the run is not among the steps of its version\", nil\n\t}",
+  "new": "\tif false && len(kept)+len(changed) != len(touched) {\n\t\treturn nil, nil, nil, \"a step marked in the run is not among the steps of its version\", nil\n\t}",
+  "why": "a touched step gone from the new version is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif len(changed) > 0 {\n\t\tvar parts []string\n\t\tif len(kept) > 0 {",
+  "new": "\tif false && len(changed) > 0 {\n\t\tvar parts []string\n\t\tif len(kept) > 0 {",
+  "why": "the card does not say which steps are done again"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif len(changed) > 0 {\n\t\tp.say(run, p.reagreeDiffPost(run, latest, oldPlan, plan, changed), p.playbookLink(run.Playbook))\n\t}",
+  "new": "\tif false && len(changed) > 0 {\n\t\tp.say(run, p.reagreeDiffPost(run, latest, oldPlan, plan, changed), p.playbookLink(run.Playbook))\n\t}",
+  "why": "the thread is not told which steps changed"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\t\tb.WriteString(\"\\n- \" + ov + \"\\n+ \" + nv)",
+  "new": "\t\t\tb.WriteString(\"\\n\" + ov + \"\\n\" + nv)",
+  "why": "the thread post does not show the old and the new lines"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tif oldKind != newKind {\n\t\t\tb.WriteString(\"\\nkind: \" + oldKind + \" → \" + newKind)\n\t\t}",
+  "new": "\t\tif false && oldKind != newKind {\n\t\t\tb.WriteString(\"\\nkind: \" + oldKind + \" → \" + newKind)\n\t\t}",
+  "why": "the thread post does not say a step changed its kind"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif len(msg)+len(tail) > maxReagreePost {\n\t\tmsg = clip(msg, maxReagreePost-len(tail)) + tail\n\t}",
+  "new": "\tif false && len(msg)+len(tail) > maxReagreePost {\n\t\tmsg = clip(msg, maxReagreePost-len(tail)) + tail\n\t}",
+  "why": "the post about the changed steps is not bounded"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif len(changed) > 0 {\n\t\twhyText += \"; changed: \" + strings.Join(changed, \", \")\n\t}",
+  "new": "\tif false && len(changed) > 0 {\n\t\twhyText += \"; changed: \" + strings.Join(changed, \", \")\n\t}",
+  "why": "the reagreed line does not say which steps are done again"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\tif len(changed) > 0 {\n\t\tmsg += \"; the changed steps \" + strings.Join(changed, \", \") + \" are done again\"\n\t}",
+  "new": "\tif false && len(changed) > 0 {\n\t\tmsg += \"; the changed steps \" + strings.Join(changed, \", \") + \" are done again\"\n\t}",
+  "why": "the post after the move does not say which steps are done again"
  },
  {
   "file": "mattermost-plugin/server/reagree.go",

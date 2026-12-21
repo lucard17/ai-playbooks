@@ -11,8 +11,9 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 )
 
-// A run under way is re-agreed to a newer version when the steps done or in hand are the same (D57): the card is ordered in the run's
-// thread by the plugin's bot, the press of an approver moves the run, and the marks of the same steps stay.
+// A run under way is re-agreed to a newer version when every step it touched has a step with the same id in that version (D57, D60):
+// the card is ordered in the run's thread by the plugin's bot, the press of an approver moves the run, the marks of the same steps
+// stay and a changed step is done again.
 
 const reagreeHead = `# Playbook: roll a release
 Goal: the release runs on the host
@@ -104,17 +105,59 @@ func (e *trigEnv) reagreeRunning() string {
 	return id
 }
 
-// reacteerDone marks step 0100-roll started and done by its actor.
+// reagreeDone marks step 0100-roll started and done by its actor.
 func (e *trigEnv) reagreeDone(id, actor string) {
 	e.t.Helper()
+	e.reagreeDoneStep(id, "0100-roll", actor)
+}
+
+// reagreeDoneStep marks a step started and done by its actor.
+func (e *trigEnv) reagreeDoneStep(id, step, actor string) {
+	e.t.Helper()
 	for _, b := range []map[string]any{
-		{"ev": "start", "step": "0100-roll", "sid": "s1"},
-		{"ev": "done", "step": "0100-roll", "sid": "s1", "proof": "`check` exits 0"},
+		{"ev": "start", "step": step, "sid": "s-" + step},
+		{"ev": "done", "step": step, "sid": "s-" + step, "proof": "`check` exits 0"},
 	} {
 		if w := e.do("POST", "/api/v1/runs/"+id+"/marks", actor, b); w.Code != http.StatusOK {
 			e.t.Fatalf("mark %v: %d %s", b, w.Code, w.Body.String())
 		}
 	}
+}
+
+// reagreeThreadPost is the last post of the run's thread that holds substr ("" when none).
+func (e *trigEnv) reagreeThreadPost(id, substr string) string {
+	root := e.run(id).Thread
+	out := ""
+	for _, p := range e.srv.sent {
+		if p.RootId == root && strings.Contains(p.Message, substr) {
+			out = p.Message
+		}
+	}
+	return out
+}
+
+// reagreeMarks reads the marks of the steps of a run as its page shows them.
+func (e *trigEnv) reagreeMarks(id string) map[string]string {
+	e.t.Helper()
+	v := decode(e.t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	marks := map[string]string{}
+	for _, x := range v["steps"].([]any) {
+		st := x.(map[string]any)
+		marks[st["num"].(string)] = st["mark"].(string)
+	}
+	return marks
+}
+
+// reagreedLine is the last `reagreed` event of a run (nil when none).
+func (e *trigEnv) reagreedLine(id string) *RunEvent {
+	evs, _ := e.p.store.RunEvents(id)
+	var re *RunEvent
+	for i := range evs {
+		if evs[i].Ev == "reagreed" {
+			re = &evs[i]
+		}
+	}
+	return re
 }
 
 // pressReagree presses a card the plugin ordered as `user`; the edge writes the record, the plugin reads it from its hook.
@@ -241,15 +284,162 @@ func TestReagreeAVersionChangeAfterDoneStepsOrdersTheCardInTheRunThread(t *testi
 	}
 }
 
-func TestReagreeRefusedWhenADoneStepChanged(t *testing.T) {
+func TestReagreeADoneStepChangedOffersTheCardAndTheStepIsDoneAgain(t *testing.T) {
 	e := newReagreeEnv(t)
 	id := e.reagreeRunning()
 	e.reagreeDone(id, "bot-alice")
 	before := len(e.cards.order)
 	changed := strings.Replace(reagreeStepRoll, "roll the release", "roll the release now", 1)
 	e.shareReagree(reagreePlain(changed, reagreeStepCheck, reagreeStepTail))
+	digest2 := e.digest
+	if len(e.cards.order) != before+1 {
+		t.Fatalf("a card when a done step changed: %v", e.cards.order)
+	}
+	card := e.cards.order[len(e.cards.order)-1]
+	o := e.cards.orders[card]
+	if o.Spec["do"] != reagreeDo(id, "roll", 2) {
+		t.Fatalf("do: %v", o.Spec["do"])
+	}
+	if why, _ := o.Spec["why"].(string); !strings.Contains(why, "0100-roll") || !strings.Contains(why, "Roll the release") ||
+		!strings.Contains(why, "done again") || !strings.Contains(why, "0210-check") || !strings.Contains(why, "keep their marks") {
+		t.Fatalf("the card says which steps stay and which are done again: %q", why)
+	}
+	if keeps, _ := o.Spec["keeps"].(string); !strings.Contains(keeps, "returns to wait and is done again") {
+		t.Fatalf("the card says a changed step is done again: %q", keeps)
+	}
+	post := e.reagreeThreadPost(id, "changes the steps done or in hand")
+	if post == "" {
+		t.Fatalf("the thread has the post about the changed steps: %v", e.srv.sent)
+	}
+	for _, want := range []string{
+		fmt.Sprintf("Run %s of roll: version 2 changes the steps done or in hand", id),
+		"**`0100-roll` — Roll the release**",
+		"- roll the release",
+		"+ roll the release now",
+	} {
+		if !strings.Contains(post, want) {
+			t.Fatalf("the post shows %q: %q", want, post)
+		}
+	}
+	rec := e.pressReagree(card, "alice", "yes")
+	run := e.run(id)
+	if run.Version != 2 || run.Digest != digest2 || run.Reagreed != digest2 || run.Phase != PhaseRunning {
+		t.Fatalf("the run moved to version 2: %+v", run)
+	}
+	re := e.reagreedLine(id)
+	if re == nil || re.By != "alice" || re.Record != rec.Id || re.SHA != digest2 || re.Value != "2" {
+		t.Fatalf("the reagreed line: %+v (record %s)", re, rec.Id)
+	}
+	if !strings.Contains(re.Why, "same steps: 0210-check") || !strings.Contains(re.Why, "changed: 0100-roll") {
+		t.Fatalf("the reagreed line names the kept and the changed steps: %q", re.Why)
+	}
+	if marks := e.reagreeMarks(id); marks["0100-roll"] != "wait" || marks["0210-check"] != "wait" || marks["0220-tail"] != "wait" {
+		t.Fatalf("the changed step lost its done mark: %v", marks)
+	}
+	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	if v["current_step"] != "0100-roll" {
+		t.Fatalf("the changed step is in hand again: %v", v["current_step"])
+	}
+	if !e.said("the changed steps 0100-roll are done again") || !e.said("the run goes on from step 0100-roll") {
+		t.Fatalf("the post after the press says the changed step is done again: %v", e.srv.sent)
+	}
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s3"}); w.Code != http.StatusOK {
+		t.Fatalf("the changed step starts again under version 2: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestReagreeKeepsAnUnchangedDoneStepWhenAnotherDoneStepChanged(t *testing.T) {
+	e := newReagreeEnv(t)
+	id := e.reagreeRunning()
+	e.reagreeDoneStep(id, "0100-roll", "bot-alice")
+	e.reagreeDoneStep(id, "0210-check", "bot-alice")
+	if marks := e.reagreeMarks(id); marks["0100-roll"] != "done" || marks["0210-check"] != "done" {
+		t.Fatalf("both steps are done: %v", marks)
+	}
+	before := len(e.cards.order)
+	changed := strings.Replace(reagreeStepRoll, "roll the release", "roll the release now", 1)
+	e.shareReagree(reagreePlain(changed, reagreeStepCheck, reagreeStepTail))
+	digest2 := e.digest
+	if len(e.cards.order) != before+1 {
+		t.Fatalf("a card when a done step changed: %v", e.cards.order)
+	}
+	card := e.cards.order[len(e.cards.order)-1]
+	why, _ := e.cards.orders[card].Spec["why"].(string)
+	if !strings.Contains(why, "0210-check") || !strings.Contains(why, "keep their marks") || !strings.Contains(why, "0100-roll") {
+		t.Fatalf("the card says which done step stays and which is done again: %q", why)
+	}
+	e.pressReagree(card, "alice", "yes")
+	run := e.run(id)
+	if run.Version != 2 || run.Reagreed != digest2 {
+		t.Fatalf("the run moved to version 2: %+v", run)
+	}
+	marks := e.reagreeMarks(id)
+	if marks["0100-roll"] != "wait" || marks["0210-check"] != "done" || marks["0220-tail"] != "wait" {
+		t.Fatalf("the unchanged done step keeps its mark and the changed one returns to wait: %v", marks)
+	}
+	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	if v["current_step"] != "0100-roll" {
+		t.Fatalf("the changed step is in hand again: %v", v["current_step"])
+	}
+}
+
+func TestReagreeTheStepInHandChangedOffersTheCard(t *testing.T) {
+	e := newReagreeEnv(t)
+	id := e.reagreeRunning()
+	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	if v["current_step"] != "0100-roll" {
+		t.Fatalf("the step in hand before any mark: %v", v["current_step"])
+	}
+	before := len(e.cards.order)
+	changed := strings.Replace(reagreeStepRoll, "roll the release", "roll the release now", 1)
+	e.shareReagree(reagreePlain(changed, reagreeStepCheck, reagreeStepTail))
+	digest2 := e.digest
+	if len(e.cards.order) != before+1 {
+		t.Fatalf("a card when the step in hand changed: %v", e.cards.order)
+	}
+	card := e.cards.order[len(e.cards.order)-1]
+	why, _ := e.cards.orders[card].Spec["why"].(string)
+	if !strings.Contains(why, "0100-roll") || !strings.Contains(why, "done again") {
+		t.Fatalf("the card names the changed step in hand: %q", why)
+	}
+	post := e.reagreeThreadPost(id, "changes the steps done or in hand")
+	if !strings.Contains(post, "**`0100-roll` — Roll the release**") || !strings.Contains(post, "- roll the release") ||
+		!strings.Contains(post, "+ roll the release now") {
+		t.Fatalf("the post shows the changed step in hand: %q", post)
+	}
+	e.pressReagree(card, "alice", "yes")
+	run := e.run(id)
+	if run.Version != 2 || run.Reagreed != digest2 {
+		t.Fatalf("the run moved to version 2: %+v", run)
+	}
+	v = decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
+	if v["current_step"] != "0100-roll" {
+		t.Fatalf("the changed step in hand stays in hand under version 2: %v", v["current_step"])
+	}
+	if marks := e.reagreeMarks(id); marks["0100-roll"] != "wait" || marks["0210-check"] != "wait" || marks["0220-tail"] != "wait" {
+		t.Fatalf("there are no marks after the move: %v", marks)
+	}
+	if !e.said("the changed steps 0100-roll are done again") {
+		t.Fatalf("the post after the press says the changed step is done again: %v", e.srv.sent)
+	}
+	if w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2"}); w.Code != http.StatusOK {
+		t.Fatalf("the changed step starts again under version 2: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestReagreeRefusesWhenATouchedStepIsGone(t *testing.T) {
+	e := newReagreeEnv(t)
+	id := e.reagreeRunning()
+	e.reagreeDone(id, "bot-alice")
+	before := len(e.cards.order)
+	other := strings.Replace(reagreeStepRoll, "step 0100-roll", "step 0100-other", 1)
+	checkOther := strings.Replace(reagreeStepCheck, "after:   0100-roll", "after:   0100-other", 1)
+	e.shareReagree(reagreePlain(other, checkOther, reagreeStepTail))
 	if len(e.cards.order) != before {
-		t.Fatalf("no card when a done step changed: %v", e.cards.order)
+		t.Fatalf("no card when a touched step is gone: %v", e.cards.order)
+	}
+	if post := e.reagreeThreadPost(id, "changes the steps done or in hand"); post != "" {
+		t.Fatalf("no post about changes when no card is offered: %q", post)
 	}
 	w := e.do("POST", "/api/v1/runs/"+id+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0210-check", "sid": "s2"})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "agreement-ended") || strings.Contains(w.Body.String(), "a card to agree") {
@@ -260,18 +450,86 @@ func TestReagreeRefusedWhenADoneStepChanged(t *testing.T) {
 	}
 }
 
-func TestReagreeRefusedWhenTheStepInHandChanged(t *testing.T) {
+const reagreeStepRollMulti = `step 0100-roll
+  who:     alice-builder
+  say:     Roll the release twice
+  do       run the release
+           and check it
+  ensure   ` + "`check`" + ` exits 0
+  else     stop
+`
+
+func TestReagreeThreadPostShowsWhatChanged(t *testing.T) {
 	e := newReagreeEnv(t)
 	id := e.reagreeRunning()
-	v := decode(t, e.do("GET", "/api/v1/runs/"+id, "bob", nil))
-	if v["current_step"] != "0100-roll" {
-		t.Fatalf("the step in hand before any mark: %v", v["current_step"])
+	e.reagreeDone(id, "bot-alice")
+	changedTail := strings.Replace(reagreeStepTail, "finish the release", "finish the release later", 1)
+	e.shareReagree(reagreePlain(reagreeStepRollMulti, reagreeStepCheck, changedTail))
+	if len(e.cards.order) == 0 {
+		t.Fatalf("a card is ordered: %v", e.cards.order)
 	}
+	post := e.reagreeThreadPost(id, "changes the steps done or in hand")
+	if post == "" {
+		t.Fatalf("the thread has the post about the changed steps: %v", e.srv.sent)
+	}
+	if !strings.Contains(post, "**`0100-roll` — Roll the release twice**") {
+		t.Fatalf("the post names the step with its say from the new version: %q", post)
+	}
+	for _, want := range []string{"do:", "- roll the release", "+ run the release", "+ and check it"} {
+		if !strings.Contains(post, want) {
+			t.Fatalf("the post shows %q: %q", want, post)
+		}
+	}
+	if strings.Contains(post, "0220-tail") || strings.Contains(post, "- finish the release") || strings.Contains(post, "+ finish the release later") {
+		t.Fatalf("a changed pending step is not in the post: %q", post)
+	}
+}
+
+func TestReagreeAStepThatChangedKindIsChanged(t *testing.T) {
+	e := newReagreeEnv(t)
+	id := e.reagreeRunning()
+	e.reagreeDone(id, "bot-alice")
 	before := len(e.cards.order)
-	changed := strings.Replace(reagreeStepRoll, "roll the release", "roll the release now", 1)
-	e.shareReagree(reagreePlain(changed, reagreeStepCheck, reagreeStepTail))
-	if len(e.cards.order) != before {
-		t.Fatalf("no card when the step in hand changed: %v", e.cards.order)
+	recovery := strings.Replace(reagreeStepRoll, "step 0100-roll", "recovery 0100-roll", 1)
+	e.shareReagree(reagreePlain(recovery, reagreeStepCheck, reagreeStepTail))
+	if len(e.cards.order) != before+1 {
+		t.Fatalf("a card when a done step changed its kind: %v", e.cards.order)
+	}
+	card := e.cards.order[len(e.cards.order)-1]
+	why, _ := e.cards.orders[card].Spec["why"].(string)
+	if !strings.Contains(why, "0100-roll") || !strings.Contains(why, "done again") {
+		t.Fatalf("the card names the changed step: %q", why)
+	}
+	post := e.reagreeThreadPost(id, "changes the steps done or in hand")
+	if !strings.Contains(post, "kind: step → recovery") {
+		t.Fatalf("the post says the step changed its kind: %q", post)
+	}
+	if !strings.Contains(post, "**`0100-roll` — Roll the release**") {
+		t.Fatalf("the post names the changed step: %q", post)
+	}
+}
+
+func TestReagreeThreadDiffPostIsBounded(t *testing.T) {
+	e := newReagreeEnv(t)
+	e.srv.siteURL = "https://chat.example.test"
+	id := e.reagreeRunning()
+	e.reagreeDone(id, "bot-alice")
+	var big strings.Builder
+	big.WriteString("step 0100-roll\n  who:     alice-builder\n  say:     Roll the release\n  do       run the release\n")
+	for i := 0; i < 300; i++ {
+		big.WriteString(fmt.Sprintf("           verify the release on host-a, line %d\n", i))
+	}
+	big.WriteString("  ensure   `check` exits 0\n  else     stop\n")
+	e.shareReagree(reagreePlain(big.String(), reagreeStepCheck, reagreeStepTail))
+	post := e.reagreeThreadPost(id, "changes the steps done or in hand")
+	if post == "" {
+		t.Fatalf("the thread has the post about the changed steps: %v", e.srv.sent)
+	}
+	if len(post) > 6100 {
+		t.Fatalf("the post is bounded (got %d characters)", len(post))
+	}
+	if !strings.Contains(post, "… read version 2 on its page: "+e.p.playbookLink("roll")) {
+		t.Fatalf("the post ends with the link of the version's page: %q", post[len(post)-300:])
 	}
 }
 
@@ -285,9 +543,15 @@ func TestReagreeAllowsChangedPendingSteps(t *testing.T) {
 	if len(e.cards.order) != before+1 {
 		t.Fatalf("a card when only pending steps changed: %v", e.cards.order)
 	}
+	if post := e.reagreeThreadPost(id, "changes the steps done or in hand"); post != "" {
+		t.Fatalf("no post about changes when only pending steps changed: %q", post)
+	}
 	card := e.cards.order[len(e.cards.order)-1]
 	if e.cards.orders[card].Spec["do"] != reagreeDo(id, "roll", 2) {
 		t.Fatalf("the card is for version 2: %v", e.cards.orders[card].Spec)
+	}
+	if why, _ := e.cards.orders[card].Spec["why"].(string); strings.Contains(why, "done again") {
+		t.Fatalf("the card of unchanged steps does not say they are done again: %q", why)
 	}
 }
 
