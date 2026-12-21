@@ -407,12 +407,19 @@ def show(name: str, full: bool = False) -> int:
     for s in plan["steps"]:
         n = s["num"]
         extra = st["why"].get(n) or ""
+        if isinstance(s.get("loop"), str):
+            info = (st.get("loops") or {}).get(s["loop"]) or {}
+            if info.get("iter"):
+                extra = ("iteration %d" % info["iter"]) + (" · " + extra if extra else "")
+        elif s.get("kind") == "while":
+            info = (st.get("loops") or {}).get(n) or {}
+            extra = ("loop pass %d, %s" % (info.get("iter", 0), info.get("phase", ""))) + (" · " + extra if extra else "")
         h = st["holder"].get(n) if len(plan_format.performers(s["who"])) > 1 and st["marks"][n] in ("run", "rollback") else None
         if h:
             extra = ("held by %s" % h.get("as")) + (" · " + extra if extra else "")
         # a block step: what will count as done matters more before the agreement than how
         what = s["what"] if plan.get("format") != "blocks" else (
-            "%s — ensure: %s" % (n, " ".join(s["done"].split())[:90]) if s.get("kind") != "if" else s["what"])
+            "%s — ensure: %s" % (n, " ".join(s["done"].split())[:90]) if s.get("kind") not in ("if", "while") else s["what"])
         print((" %s %2d  %-14s %s%s" if isinstance(n, int) else " %s " + "%%-%ds" % width + "  %-14s %s%s") % (
             plan_store.MARKS[st["marks"][n]], n, s["who"], what,
                                         ("  — " + extra) if extra else ""))
@@ -421,8 +428,8 @@ def show(name: str, full: bool = False) -> int:
 
 
 def ready(plan: dict, st: dict) -> List[dict]:
-    """Steps (and conditions) that may start now: waiting, with every step of After done or skipped."""
-    return [s for s in plan["steps"] if st["marks"][s["num"]] == "wait" and not _waits_for(st, s)]
+    """Steps (and conditions) that may start now: waiting, with every step of After done or skipped and their loop in a phase that lets them."""
+    return [s for s in plan["steps"] if plan_store.step_ready(plan, st, s)]
 
 
 def _summary(plan: dict, st: dict) -> str:
@@ -501,13 +508,13 @@ def _guard(cfg: dict, name: str, n: str, ev: str):
     if err:
         raise ValueError(err)
     mark = st["marks"][s["num"]]
-    why = plan_guard.state_refusal(st, s, ev, _matched(cfg, s))
+    why = plan_guard.state_refusal(st, s, ev, _matched(cfg, s), plan=plan)
     if why == "taken":
         h = st["holder"].get(s["num"])
         if ev == "start":
             raise ValueError("step %s is started by %s" % (s["num"], h.get("as")))
         raise ValueError("step %s is now %s's" % (s["num"], h.get("as")))
-    if why and (ev == "start" or ev == "skip" or (ev in ("done", "fail") and mark == "wait")) and s.get("kind") == "if":
+    if why and (ev == "start" or ev == "skip" or (ev in ("done", "fail") and mark == "wait")) and s.get("kind") in ("if", "while"):
         raise ValueError("%s is a condition, not a step — decide it: aipb playbook decide %s %s yes|no --proof \"…\""
                          % (s["num"], name, s["num"]))
     if why and ev in ("done", "fail") and mark == "wait" and s.get("confirm") == "yes":
@@ -516,9 +523,11 @@ def _guard(cfg: dict, name: str, n: str, ev: str):
         raise ValueError("%s is a recovery — it runs only when a step fails into it (else run %s)" % (s["num"], s["num"]))
     if why and mark == "skip":
         raise ValueError("step %s is skipped" % s["num"])
-    if why and ev == "wait" and s.get("kind") == "if":
+    if why and ev == "wait" and s.get("kind") in ("if", "while"):
         raise ValueError("%s is a condition, not a step — it takes no wait (decide it: aipb playbook decide %s %s yes|no --proof \"…\")"
                          % (s["num"], name, s["num"]))
+    if why and ev == "decide" and s.get("kind") == "if":
+        raise ValueError("condition %s was decided" % s["num"])
     if why and ev == "wait" and not (s.get("require") or "").strip():
         raise ValueError("step %s has nothing to wait for: it has no require" % s["num"])
     if why:
@@ -605,6 +614,9 @@ def _start(cfg: dict, name: str, n: str) -> int:
     missing = _waits_for(st, s)
     if missing:
         return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
+    lw = plan_store.loop_wait(plan, st, s)
+    if lw:
+        return _fail(lw)
     where = plan_format.window_state(s.get("not_before") or "", s.get("not_after") or "", state.now(), _begun(name, sha))
     if where != "open":  # the rule the plugin applies too (design.md, Decision 24)
         return _fail("step %s is not started %s its window (not-before %s, not-after %s)" % (
@@ -721,11 +733,15 @@ def _set_mode(cfg: dict, plan: dict, s: dict) -> None:
         bridge.set_mode(cfg, me, mode)
 
 
-def _first_mark_error(st: dict, s: dict, name: str, sha: str) -> Optional[str]:
+def _first_mark_error(st: dict, s: dict, name: str, sha: str, plan: dict = None) -> Optional[str]:
     """What a done or fail as the first mark of a step from wait must satisfy as a start does: its predecessors and its window."""
     missing = _waits_for(st, s)
     if missing:
         return "step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing))
+    if plan is not None:
+        lw = plan_store.loop_wait(plan, st, s)
+        if lw:
+            return lw
     where = plan_format.window_state(s.get("not_before") or "", s.get("not_after") or "", state.now(), _begun(name, sha))
     if where != "open":
         return "step %s cannot be marked %s its window (not-before %s, not-after %s)" % (
@@ -743,7 +759,7 @@ def done(cfg: dict, name: str, n: str, proof: str) -> int:
         except ValueError as e:
             return _fail(str(e))
         if st["marks"][s["num"]] == "wait":
-            err = _first_mark_error(st, s, name, sha)
+            err = _first_mark_error(st, s, name, sha, plan)
             if err:
                 return _fail(err)
         _record(name, "done", s, sha, proof=proof.strip())
@@ -762,7 +778,7 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
         except ValueError as e:
             return _fail(str(e))
         if st["marks"][s["num"]] == "wait":
-            err = _first_mark_error(st, s, name, sha)
+            err = _first_mark_error(st, s, name, sha, plan)
             if err:
                 return _fail(err)
         _record(name, "rolled-back" if rolled_back else "fail", s, sha, why=why.strip())
@@ -847,6 +863,9 @@ def wait(cfg: dict, name: str, n: str, why: str) -> int:
         missing = _waits_for(st, s)
         if missing:
             return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
+        lw = plan_store.loop_wait(plan, st, s)
+        if lw:
+            return _fail(lw)
         _record(name, "wait", s, sha, why=why.strip())
     print("aipb playbook: step %s «%s» waits for its condition: %s — repeat aipb playbook start %s %s when it holds." % (
         plan_cards.name(s), plan_cards.spoken(s), (s.get("require") or "").replace("\n", "; "), name, s["num"]))
@@ -866,6 +885,9 @@ def skip(cfg: dict, name: str, n: str, why: str) -> int:
         missing = _waits_for(st, s)
         if missing:
             return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
+        lw = plan_store.loop_wait(plan, st, s)
+        if lw:
+            return _fail(lw)
         _record(name, "skip", s, sha, why=why.strip())
     print("aipb playbook: step %s «%s» skipped: %s" % (plan_cards.name(s), plan_cards.spoken(s), why.strip()))
     _after_mark(cfg, name)
@@ -890,7 +912,7 @@ def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = 
     if not st["current"]:
         return False, _agreement_line(st)
     s = _step(plan, ifid)
-    if not s or s.get("kind") != "if":
+    if not s or s.get("kind") not in ("if", "while"):
         return False, "no condition %s in playbook %s" % (ifid, name)
     if via == "cli":
         if not proof.strip():
@@ -900,6 +922,10 @@ def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = 
             return False, err.replace("step ", "condition ", 1)
     elif s["who"] not in people(cfg):
         return False, "%s is decided by %s, not by the person" % (ifid, s["who"])
+    if s.get("kind") == "while":
+        info = (st.get("loops") or {}).get(s["num"])
+        if not info or info.get("phase") != "check":
+            return False, plan_store.loop_wait(plan, st, s) or ("%s is decided between passes" % ifid)
     if st["marks"][s["num"]] != "wait":
         return False, "%s was decided %s" % (ifid, (st["why"].get(s["num"]) or st["marks"][s["num"]]).split(":")[0])
     missing = _waits_for(st, s)
@@ -911,6 +937,11 @@ def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = 
                                   "proof": proof.strip() or "%s: %s from %s" % (via, value, by)}, **({"record": record} if record else {})))
     _log("%s decide %s=%s by %s" % (name, ifid, value, who))
     _after_mark(cfg, name)
+    if s.get("kind") == "while":
+        if value == "yes":
+            it = int(((load(name)[3].get("loops") or {}).get(s["num"]) or {}).get("iter") or 1)
+            return True, "%s decided yes — pass %d starts" % (ifid, it)
+        return True, "%s decided no — the loop ended" % ifid
     return True, "%s decided %s — the branch %s runs, the other is skipped" % (ifid, value,
                                                                                "then" if value == "yes" else "otherwise")
 
@@ -962,7 +993,7 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
     digest = plan_source.digest(src, shas)
     rows = []
     for s in (plan or {}).get("steps") or []:
-        rows.append((str(s["num"]), s["who"], s["done"] if s.get("kind") != "if" else "if: " + s["done"], s.get("kind")))
+        rows.append((str(s["num"]), s["who"], s["done"] if s.get("kind") not in ("if", "while") else s["what"], s.get("kind")))
     readme = _readme(src)
     if fmt == "md":
         print("### Agreed playbook `%s` — %s" % (name, "❌ does not pass check" if problems else "✅ passes check"))
@@ -1537,6 +1568,9 @@ def _person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = ""
     missing = _waits_for(st, s)
     if missing:
         return False, "step %s waits for step %s" % (s["num"], ", ".join(str(a) for a in missing)), False
+    lw = plan_store.loop_wait(plan, st, s)
+    if lw:
+        return False, lw, False
     if st["marks"][s["num"]] == "done":
         return True, "step %s is already done" % s["num"], False
     plan_store.append(name, dict({"ev": "done", "step": s["num"], "by": by, "via": via, "sha": sha, "sid": _edge_sid(via, by, record),
@@ -1554,11 +1588,14 @@ def _person_cannot(cfg: dict, name: str, n: str, via: str, by: str, record: str 
     if not st["current"]:
         return False, _agreement_line(st), False
     s = _step(plan, n)
-    if not s or s["who"] not in people(cfg) or s.get("kind") == "if":
+    if not s or s["who"] not in people(cfg) or s.get("kind") in ("if", "while"):
         return False, "no person's step %s in %s" % (n, name), False
     missing = _waits_for(st, s)
     if missing:
         return False, "step %s waits for step %s" % (s["num"], ", ".join(str(a) for a in missing)), False
+    lw = plan_store.loop_wait(plan, st, s)
+    if lw:
+        return False, lw, False
     if st["marks"][s["num"]] != "wait":
         return False, "step %s is %s (%s) — it cannot fail now" % (s["num"], st["marks"][s["num"]], plan_store.MARKS[st["marks"][s["num"]]]), False
     plan_store.append(name, dict({"ev": "fail", "step": s["num"], "by": by, "via": via, "sha": sha, "sfp": plan_store.step_fp(s),
@@ -1699,11 +1736,11 @@ def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
 def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
     """(posts, spec, problems) of the card of a person's step (or condition)."""
     from . import plan_cards, plan_md
-    cond = s.get("kind") == "if"
+    cond = s.get("kind") in ("if", "while")
     yes_no = tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))
     spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), plan_cards.lead(s), name, sha[:8]),
             "why": tr(cfg, "step.why_cond" if cond else "step.why", plan_cards.name(s), plan_cards.lead(s), s["who"]),
-            "steps": [plan_cards.say_of(s), tr(cfg, "step.cond_steps") if cond else yes_no],
+            "steps": [plan_cards.say_of(s), tr(cfg, "step.loop_steps" if s.get("kind") == "while" else "step.cond_steps") if cond else yes_no],
             "keeps": tr(cfg, "step.keeps"),
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
     posts = _steps_posts(cfg, name, [s])
@@ -1897,7 +1934,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
         return _fail("no step %s in playbook %s" % (n, name))
     if s["who"] not in people(cfg):
         return _fail("step %s is %s's, not a person's — its actor marks it" % (s["num"], s["who"]))
-    cond = s.get("kind") == "if"
+    cond = s.get("kind") in ("if", "while")
     from . import plan_cards, plan_handover
     root = plan_handover.ensure_thread(cfg, name)
     if not root:

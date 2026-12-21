@@ -46,6 +46,7 @@ type clockEnv struct {
 	set       clockSettings
 	now       int64
 	shown     func(who, sep string) string // how the performers of a step are written in a notice (actors.go, foldActors); nil: as written
+	iters     map[string]int               // loop condition -> pass, as the last reconcile read it
 }
 
 // clockEnvOf loads what a decision of the run reads; a plan that cannot be read is an error (the clocks of that run wait).
@@ -282,9 +283,24 @@ func (r *recon) reconcile() {
 		return
 	}
 	f := FoldRun(e.steps, foldRecords(r.events, e.digest), e.digest)
-	if f.Status == "done" || f.Status == "stopped" {
+	if f.Status == "done" {
 		r.cancel = append(r.cancel, ClockCancel{})
 		return
+	}
+	if f.Status == "stopped" {
+		if c, maxN := fusedLoopNoElse(e.steps, f); c != "" && run.Phase == PhaseRunning {
+			why := fmt.Sprintf("the loop of step %s reached max: %d passes and waits for a person", stepCalledIn(e.steps, c), maxN)
+			r.stand(c, CauseLoop, why)
+		} else {
+			r.cancel = append(r.cancel, ClockCancel{})
+			return
+		}
+	}
+	if e.iters == nil {
+		e.iters = map[string]int{}
+	}
+	for c, info := range f.Loops {
+		e.iters[c] = info.Iter
 	}
 	for _, s := range e.steps {
 		num := StepNum(s)
@@ -337,8 +353,13 @@ func (r *recon) waiting(s Step, f Fold) {
 	if hi != 0 {
 		r.ensure(Clock{Kind: ClockWindowClose, Step: num, DueAt: hi})
 	}
-	if s["kind"] == "if" || !r.predecessorsDone(s, f) {
+	if asString(s["kind"]) == "if" || !r.predecessorsDone(s, f) {
 		r.drop(ClockReadyWait, num)
+		return
+	}
+	if loopWaitText(e.steps, f, s) != "" {
+		r.cancelRows(ClockCancel{Kind: ClockReadyWait, Step: num, Fired: true}) // a new pass of a loop starts its waiting afresh
+		r.cancelRows(ClockCancel{Kind: ClockHolderWait, Step: num, Fired: true})
 		return
 	}
 	if r.run.Phase != PhaseRunning { // a run that stands waits: nothing new is called
@@ -396,7 +417,11 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 		if s == nil {
 			continue
 		}
-		line := fmt.Sprintf("step %s — %s", num, e.actors(asString(s["who"]), " or "))
+		label := num
+		if lp, ok := s["loop"].(string); ok && e.iters[lp] > 1 {
+			label = fmt.Sprintf("%s (iteration %d)", num, e.iters[lp])
+		}
+		line := fmt.Sprintf("step %s — %s", label, e.actors(asString(s["who"]), " or "))
 		if say := asString(s["say"]); say != "" {
 			line += ": " + say
 		}
@@ -512,7 +537,7 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 		}
 		s := e.step(row.Step)
 		who := e.actors(f.Holder[row.Step].By, " ")
-		called := stepCalledIn(e.steps, row.Step)
+		called := loopCalled(e.steps, f, row.Step)
 		r.emit(e.stamp("overdue", row.Step, row.Performer, fmt.Sprintf("step %s is past its within (%s)", called, asString(s["within"]))))
 		r.ensure(Clock{Kind: ClockHolderWait, Step: row.Step, Performer: row.Performer, N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})
 		msg := fmt.Sprintf("Run %s of %s: step %s is past its within (%s); %s holds it.", run.ID, run.Playbook, called, asString(s["within"]), who)
@@ -537,6 +562,17 @@ func (e *clockEnv) holdStand(run Run, evs []RunEvent, f Fold) int64 {
 		}
 	}
 	return end
+}
+
+// loopCalled is stepCalledIn with the pass when the step is of a loop body and the pass is above the first.
+func loopCalled(steps []Step, f Fold, num string) string {
+	called := stepCalledIn(steps, num)
+	if s := stepByNum(steps, num); s != nil {
+		if lp, ok := s["loop"].(string); ok && f.Loops[lp].Iter > 1 {
+			called += fmt.Sprintf(" (iteration %d)", f.Loops[lp].Iter)
+		}
+	}
+	return called
 }
 
 // chain is a step's waiting: the actor of a ready step, or the holder of an overdue one, is mentioned again up to six times (maxNudges) with doubling

@@ -8,6 +8,7 @@ from helpers import SID  # noqa: F401
 from aipb import config, plan_handover
 from aipb import plan_store as ps
 from test_plan import EXAMPLE, PlanWorld, pb
+from test_plan_blocks_run import loop_text
 
 
 class Handover(PlanWorld):
@@ -139,6 +140,47 @@ CURATED = EXAMPLE.replace("Notes are free text.", "Curator: plan-cur\nActors: de
     "| fix 2 |\n| 2 |", "| fix 2 | 1h | |\n| 2 |").replace(
     "| fix 2: then ask |", "| fix 2: then ask | | |").replace("| rollback |", "| rollback | 2h | yes |").replace(
     "| stop |\n", "| stop | | |\n")
+
+
+class LoopHandover(Handover):
+    """plan spec — handover notices of a loop: the condition goes to its actor, every pass asks the body actor anew."""
+
+    def setUp(self):
+        super().setUp()
+        ps.write("carousel", loop_text(max_n=3))
+
+    def agree_loop(self):
+        from aipb import plan as cli
+        cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree carousel", "cwd": self.project})
+
+    def act(self, step, proof="ok"):
+        self.as_("builder")
+        pb("start", "carousel", step)
+        return pb("done", "carousel", step, "--proof", proof)
+
+    def test_loop_condition_and_every_pass_reach_their_actor(self):
+        self.agree_loop()
+        self.assertIn("playbook carousel, loop condition 0100-more is yours", self.sent())
+        self.assertIn("yes — another pass, no — leave the loop", self.sent())
+        self.as_("builder")
+        pb("decide", "carousel", "0100-more", "yes", "--proof", "jobs=3")
+        self.assertIn("step `0200-move` «Move a batch» is yours", self.sent())
+        self.act("0200-move", "m1")
+        self.assertIn("loop condition 0100-more is yours", self.sent())
+        self.as_("builder")
+        pb("decide", "carousel", "0100-more", "yes", "--proof", "jobs=2")
+        sent = self.sent()
+        self.assertIn("step `0200-move` «Move a batch» is yours", sent)
+        self.assertIn("(iteration 2)", sent)
+        from aipb import config, plan_handover
+        before = sent.count("step `0200-move`")
+        plan_handover.notify(config.load(), "carousel")
+        self.assertEqual(self.sent().count("step `0200-move`"), before)  # no second notice of the same pass
+        self.act("0200-move", "m2")
+        self.as_("builder")
+        pb("decide", "carousel", "0100-more", "no", "--proof", "jobs=0")
+        self.assertIn("step `0300-done` «Finish» is yours", self.sent())
+        self.assertNotIn("iteration 2", self.sent().split("step `0300-done`")[-1])
 
 
 class Curated(Handover):

@@ -43,6 +43,10 @@ T = {
     "who.no_bot": {"en": "(no bot)", "ru": "(нет бота)"},
     "md.what": {"en": "What", "ru": "Что"},
     "md.condition": {"en": "Condition", "ru": "Условие"},
+    "md.loop": {"en": "Loop", "ru": "Цикл"},
+    "md.body": {"en": "Body", "ru": "Тело"},
+    "md.loop_while": {"en": "while — the condition is checked before each pass", "ru": "while — условие проверяется перед каждым витком"},
+    "md.loop_do": {"en": "do ... while — the body runs once before the first check", "ru": "do ... while — тело проходит один раз до первой проверки"},
     "md.require": {"en": "Needs first", "ru": "Сначала нужно"},
     "md.do": {"en": "Do", "ru": "Сделать"},
     "md.after": {"en": "After", "ru": "После"},
@@ -119,6 +123,8 @@ T = {
     "step.why": {"en": "step %s%s is %s's (a person's step)", "ru": "шаг %s%s — за %s (шаг человека)"},
     "step.cond_steps": {"en": "yes — the then-branch runs; no — the otherwise branch",
                         "ru": "«да» — выполнится ветка «тогда»; «нет» — ветка «иначе»"},
+    "step.loop_steps": {"en": "yes — another pass of the loop; no — leave the loop",
+                        "ru": "«да» — ещё виток цикла; «нет» — выйти из цикла"},
     "step.done_when": {"en": "done when: ", "ru": "готово, когда: "},
     "step.yes_no": {
         "en": "yes = Done: the step is marked done by you; no = Cannot: the step is marked failed and its If not (%s) runs",
@@ -157,6 +163,21 @@ T = {
               "--proof \"<what the answer rests on>\".",
         "ru": "playbook %s, условие %s — ваше: %s. Проверьте и ответьте один раз — aipb playbook decide %s %s yes|no "
               "--proof \"<what the answer rests on>\"."},
+    "n.loop_person": {
+        "en": "playbook %s, loop condition %s is yours: %s — answer on its card in this thread (aipb playbook ask %s %s); "
+              "yes — another pass, no — leave the loop; if the chat is unavailable, type /playbook agree %s %s yes or "
+              "/playbook agree %s %s no",
+        "ru": "playbook %s, условие цикла %s — ваше: %s — ответьте на его карточке в этом треде (aipb playbook ask %s %s); "
+              "«да» — ещё виток, «нет» — выйти из цикла; если чат недоступен, напишите /playbook agree %s %s yes или "
+              "/playbook agree %s %s no"},
+    "n.loop_actor": {
+        "en": "playbook %s, loop condition %s is yours: %s. Check it and answer once — aipb playbook decide %s %s yes|no "
+              "--proof \"<what the answer rests on>\" (yes — another pass, no — leave the loop).",
+        "ru": "playbook %s, условие цикла %s — ваше: %s. Проверьте и ответьте один раз — aipb playbook decide %s %s yes|no "
+              "--proof \"<what the answer rests on>\" («да» — ещё виток, «нет» — выйти из цикла)."},
+    "n.iteration": {
+        "en": " (iteration %d)",
+        "ru": " (итерация %d)"},
     "n.step_person": {
         "en": "playbook %s, step %s «%s» is yours: %s. When it is so — press Done on its card in this thread; if the chat is "
               "unavailable, type /playbook agree %s %s",
@@ -227,7 +248,7 @@ def lang_of(cfg: Optional[dict]) -> str:
 
 # Notices to an agent session, not to a person: the skill describes them in English and an agent acts on their commands, so
 # they stay English whatever `playbook.lang` says.
-FOR_AGENTS = ("n.cond_actor", "n.step_actor", "n.confirm_suffix", "n.go", "n.taken", "n.overdue")
+FOR_AGENTS = ("n.cond_actor", "n.loop_actor", "n.step_actor", "n.confirm_suffix", "n.go", "n.taken", "n.overdue")
 for _id in FOR_AGENTS:
     T[_id]["ru"] = T[_id]["en"]
 

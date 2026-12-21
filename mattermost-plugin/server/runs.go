@@ -221,18 +221,25 @@ type Holder struct {
 	As string `json:"as"`
 }
 
+// LoopState is one loop of a run: the pass it is in and its phase (check, body, ended, fused).
+type LoopState struct {
+	Iter  int    `json:"iter"`
+	Phase string `json:"phase"`
+}
+
 // Fold is the state of a run's steps. Steps are keyed by their number as text.
 type Fold struct {
-	AgreedSHA string             `json:"agreed_sha"` // "" when no approve was given
-	Agreed    bool               `json:"agreed"`
-	Current   bool               `json:"current"`
-	Marks     map[string]string  `json:"marks"`
-	Rounds    map[string]int     `json:"rounds"`
-	Why       map[string]string  `json:"why"`
-	Started   map[string]float64 `json:"started"`
-	Status    string             `json:"status"`
-	Decided   map[string]string  `json:"decided"`
-	Holder    map[string]Holder  `json:"holder"`
+	AgreedSHA string               `json:"agreed_sha"` // "" when no approve was given
+	Agreed    bool                 `json:"agreed"`
+	Current   bool                 `json:"current"`
+	Marks     map[string]string    `json:"marks"`
+	Rounds    map[string]int       `json:"rounds"`
+	Why       map[string]string    `json:"why"`
+	Started   map[string]float64   `json:"started"`
+	Status    string               `json:"status"`
+	Decided   map[string]string    `json:"decided"`
+	Holder    map[string]Holder    `json:"holder"`
+	Loops     map[string]LoopState `json:"loops,omitempty"`
 	// Marked is who made, and when, the line that set each step's mark as the fold counted it; a line the fold passed by is not
 	// here. It is a reading of this port only (the tool's fold keeps no such thing), so the vectors do not hold it.
 	Marked map[string]Mark `json:"-"`
@@ -277,6 +284,24 @@ func isIn(v string, list ...string) bool {
 	return false
 }
 
+func loopStepsOf(steps []Step, c string) []string {
+	for _, s := range steps {
+		if StepNum(s) == c {
+			if cfg, ok := s["loop"].(map[string]any); ok {
+				if body, ok := cfg["body"].([]any); ok {
+					out := make([]string, 0, len(body))
+					for _, x := range body {
+						out = append(out, anyStr(x))
+					}
+					return out
+				}
+			}
+			return nil
+		}
+	}
+	return nil
+}
+
 // FoldRun turns a run's events into the state of its steps, as plan_store.fold does for the journal. currentSHA is the digest
 // of the content the run is read against.
 func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
@@ -284,6 +309,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 	fps := map[string]string{}
 	f := Fold{Marks: map[string]string{}, Rounds: map[string]int{}, Why: map[string]string{}, Started: map[string]float64{},
 		Decided: map[string]string{}, Holder: map[string]Holder{}, Marked: map[string]Mark{}}
+	hasLoops := false
 	for _, s := range steps {
 		n := StepNum(s)
 		byNum[n] = s
@@ -294,7 +320,119 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 			f.Marks[n] = "wait"
 		}
 		f.Rounds[n], f.Why[n], f.Started[n] = 0, "", 0
+		if asString(s["kind"]) == "while" {
+			if cfg, ok := s["loop"].(map[string]any); ok {
+				hasLoops = true
+				if f.Loops == nil {
+					f.Loops = map[string]LoopState{}
+				}
+				if anyStr(cfg["mode"]) == "do" {
+					f.Loops[n] = LoopState{Iter: 1, Phase: "body"}
+				} else {
+					f.Loops[n] = LoopState{Iter: 0, Phase: "check"}
+				}
+			}
+		}
 	}
+	applyBranches := func() {
+		for _, s := range steps { // the branch not taken (an outer one skipped — this one too; ifs precede their bodies)
+			n := StepNum(s)
+			b, _ := s["branch"].([]any)
+			if len(b) == 2 && f.Marks[n] == "wait" {
+				ifid, side := anyStr(b[0]), anyStr(b[1])
+				want := "no"
+				if side == "then" {
+					want = "yes"
+				}
+				if d, taken := f.Decided[ifid]; f.Marks[ifid] == "skip" || (taken && d != want) {
+					f.Marks[n] = "skip"
+				}
+			}
+		}
+	}
+	resetPass := func(c string) {
+		for _, b := range loopStepsOf(steps, c) {
+			if asString(byNum[b]["kind"]) == "recovery" {
+				f.Marks[b] = "off"
+			} else {
+				f.Marks[b] = "wait"
+			}
+			f.Why[b], f.Started[b], f.Rounds[b] = "", 0, 0
+			delete(f.Holder, b)
+			delete(f.Decided, b)
+			delete(f.Marked, b)
+		}
+		f.Marks[c], f.Why[c], f.Started[c], f.Rounds[c] = "wait", "", 0, 0
+		delete(f.Holder, c)
+		delete(f.Decided, c)
+		delete(f.Marked, c)
+	}
+	fuse := func(c string) {
+		s := byNum[c]
+		st := f.Loops[c]
+		st.Phase = "fused"
+		f.Loops[c] = st
+		ifNot := stepMap(s, "if_not")
+		kind := anyStr(ifNot["kind"])
+		maxN, _ := s["loop"].(map[string]any)["max"].(int)
+		tail := ""
+		if t := anyStr(ifNot["text"]); t != "" {
+			tail = ": " + t
+		}
+		switch kind {
+		case "rollback":
+			f.Marks[c], f.Why[c] = "rollback", fmt.Sprintf("max %d passes reached%s", maxN, tail)
+		case "run":
+			target := anyStr(ifNot["run"])
+			f.Marks[c], f.Why[c] = "stop", fmt.Sprintf("max %d passes reached → recovery %s", maxN, target)
+			if f.Marks[target] == "off" {
+				f.Marks[target] = "wait"
+			}
+		case "stop":
+			f.Marks[c], f.Why[c] = "stop", fmt.Sprintf("max %d passes reached%s", maxN, tail)
+		default:
+			f.Marks[c], f.Why[c] = "stop", fmt.Sprintf("max %d passes reached: a person decides", maxN)
+		}
+		delete(f.Holder, c)
+	}
+	settleLoops := func() {
+		for _, s := range steps {
+			c := StepNum(s)
+			info, ok := f.Loops[c]
+			if !ok {
+				continue
+			}
+			if f.Marks[c] == "skip" {
+				info.Phase = "ended"
+				f.Loops[c] = info
+				continue
+			}
+			if info.Phase != "body" {
+				continue
+			}
+			body := loopStepsOf(steps, c)
+			allDone := len(body) > 0
+			for _, b := range body {
+				if !isIn(f.Marks[b], "done", "skip") {
+					allDone = false
+					break
+				}
+			}
+			if !allDone {
+				continue
+			}
+			maxN, _ := s["loop"].(map[string]any)["max"].(int)
+			if info.Iter < maxN {
+				resetPass(c)
+				info.Phase = "check"
+				f.Loops[c] = info
+			} else {
+				fuse(c)
+			}
+		}
+	}
+	progressed := false          // a loop event moved its own step: a pass ran while the marks may be back to wait
+	dropped := map[string]bool{} // a loop whose body completion belongs to an edited step (dropped by its fingerprint)
 	var agreed *RunEvent
 	for i := range recs {
 		if recs[i].Ev == "approve" {
@@ -311,6 +449,13 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 				continue
 			}
 			if r.SHA != agreed.SHA && r.SFP != fps[n] {
+				if isIn(ev, "done", "skip") {
+					if cond, ok := s["loop"].(string); ok {
+						if info, has := f.Loops[cond]; has && info.Phase == "body" {
+							dropped[cond] = true
+						}
+					}
+				}
 				continue // edited and re-agreed: only a step of the same text keeps its marks
 			}
 			who, _ := s["who"].(string)
@@ -331,7 +476,22 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 				continue
 			}
 			if _, done := f.Decided[n]; ev == "decide" && done {
-				continue // the first decision of a condition stands
+				if asString(s["kind"]) != "while" || !dropped[n] {
+					continue // the first decision of a condition stands
+				}
+			}
+			if ev == "stand-wait" {
+				if info, ok := f.Loops[n]; ok && asString(s["kind"]) == "while" && info.Phase == "fused" {
+					resetPass(n)
+					info.Iter, info.Phase = 0, "check"
+					f.Loops[n] = info
+					progressed = true
+				}
+				if hasLoops {
+					applyBranches()
+					settleLoops()
+				}
+				continue
 			}
 			switch ev {
 			case "start":
@@ -356,8 +516,56 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 				}
 				f.Marks[n], f.Why[n] = "stop", "rolled back: "+why
 			case "decide":
-				f.Marks[n], f.Why[n] = "done", r.Value+": "+r.Proof
-				f.Decided[n] = r.Value
+				if asString(s["kind"]) == "while" {
+					info, ok := f.Loops[n]
+					if !ok || info.Phase != "check" {
+						// after a re-agreement an edited body step may have lost the done marks of its pass; a kept decision
+						// of the condition that follows then starts the next pass
+						allWait := ok && info.Phase == "body" && f.Marks[n] == "done" && f.Decided[n] == "yes" && dropped[n]
+						if allWait {
+							for _, b := range loopStepsOf(steps, n) {
+								if !isIn(f.Marks[b], "wait", "off") {
+									allWait = false
+									break
+								}
+							}
+						}
+						if allWait {
+							resetPass(n)
+							info.Iter++
+							info.Phase = "body"
+							f.Loops[n] = info
+							f.Marks[n], f.Why[n] = "done", "yes: "+r.Proof
+							f.Decided[n] = "yes"
+							delete(dropped, n)
+						} else {
+							if hasLoops {
+								applyBranches()
+								settleLoops()
+							}
+							continue
+						}
+					} else if r.Value == "yes" {
+						info.Iter++
+						info.Phase = "body"
+						f.Loops[n] = info
+						f.Marks[n], f.Why[n] = "done", "yes: "+r.Proof
+						f.Decided[n] = "yes"
+					} else {
+						info.Phase = "ended"
+						f.Loops[n] = info
+						f.Marks[n], f.Why[n] = "done", "no: "+r.Proof
+						f.Decided[n] = "no"
+						for _, b := range loopStepsOf(steps, n) {
+							if f.Marks[b] == "wait" {
+								f.Marks[b], f.Why[b] = "skip", "the loop ended"
+							}
+						}
+					}
+				} else {
+					f.Marks[n], f.Why[n] = "done", r.Value+": "+r.Proof
+					f.Decided[n] = r.Value
+				}
 			case "fail":
 				ifNot := stepMap(s, "if_not")
 				kind := anyStr(ifNot["kind"])
@@ -386,22 +594,16 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 			if isIn(ev, "start", "done", "stop", "rolled-back", "decide", "fail", "wait", "skip") {
 				f.Marked[n] = Mark{By: r.By, TS: r.TS, Ev: ev}
 			}
-		}
-	}
-	for _, s := range steps { // the branch not taken (an outer one skipped — this one too; ifs precede their bodies)
-		n := StepNum(s)
-		b, _ := s["branch"].([]any)
-		if len(b) == 2 && f.Marks[n] == "wait" {
-			ifid, side := anyStr(b[0]), anyStr(b[1])
-			want := "no"
-			if side == "then" {
-				want = "yes"
-			}
-			if d, taken := f.Decided[ifid]; f.Marks[ifid] == "skip" || (taken && d != want) {
-				f.Marks[n] = "skip"
+			if hasLoops {
+				if _, body := s["loop"].(string); asString(s["kind"]) == "while" || body {
+					progressed = true
+				}
+				applyBranches()
+				settleLoops()
 			}
 		}
 	}
+	applyBranches()
 	anyMark := func(in ...string) bool {
 		for _, m := range f.Marks {
 			if isIn(m, in...) {
@@ -425,7 +627,7 @@ func FoldRun(steps []Step, recs []RunEvent, currentSHA string) Fold {
 		f.Status = "changed"
 	case allDone:
 		f.Status = "done"
-	case anyMark("run", "done", "rollback", "skip"):
+	case progressed || anyMark("run", "done", "rollback", "skip"):
 		f.Status = "running"
 	default:
 		f.Status = "agreed"
@@ -452,6 +654,7 @@ type StepState struct {
 	Do      string         `json:"do,omitempty"`      // the step's do text (a Confirm step only)
 	Ensure  string         `json:"ensure,omitempty"`  // the step's ensure text (a Confirm step only)
 	Else    map[string]any `json:"else,omitempty"`    // the step's else as the parser gives it (a Confirm step only): kind, n, text, run
+	Iter    int            `json:"iter,omitempty"`    // the pass of a step in a loop (1-based; absent before the first pass)
 }
 
 // stepCalled is a step as people read it: its number and, when the plan gives one, its `say:` line — `0100-roll — Roll the
@@ -469,6 +672,116 @@ func stepCalledIn(steps []Step, num string) string {
 		return stepCalled(s)
 	}
 	return num
+}
+
+// loopCfg is the loop configuration of a condition step.
+func loopCfg(s Step) (map[string]any, bool) {
+	m, ok := s["loop"].(map[string]any)
+	return m, ok
+}
+
+// loopWaitText says why the phase of a loop keeps the step from being marked now ("" when it does not), as plan_store.loop_wait.
+func loopWaitText(steps []Step, f Fold, s Step) string {
+	num := StepNum(s)
+	loops := f.Loops
+	lp := s["loop"]
+	if asString(s["kind"]) == "while" {
+		if _, ok := lp.(map[string]any); !ok {
+			return ""
+		}
+		info, has := loops[num]
+		phase := ""
+		if has {
+			phase = info.Phase
+		}
+		switch phase {
+		case "check":
+			return ""
+		case "body":
+			return fmt.Sprintf("%s is a condition: the body of the loop goes first", num)
+		default:
+			return fmt.Sprintf("%s is a condition: it is decided between passes", num)
+		}
+	}
+	loop, ok := lp.(string)
+	if !ok {
+		if after, ok := s["after"].([]any); ok {
+			for _, a := range after {
+				cond := stepByNum(steps, anyStr(a))
+				if cond != nil && asString(cond["kind"]) == "while" && f.Marks[anyStr(a)] == "done" {
+					info, has := loops[anyStr(a)]
+					if !has || info.Phase != "ended" {
+						return fmt.Sprintf("step %s waits for the loop %s: the loop is still going", num, anyStr(a))
+					}
+				}
+			}
+		}
+		return ""
+	}
+	info, has := loops[loop]
+	phase := ""
+	if has {
+		phase = info.Phase
+	}
+	switch phase {
+	case "body":
+		if cond := stepByNum(steps, loop); cond != nil {
+			if cfg, ok := loopCfg(cond); ok && anyStr(cfg["mode"]) == "do" {
+				if after, ok := cond["after"].([]any); ok {
+					for _, a := range after {
+						if !isIn(f.Marks[anyStr(a)], "done", "skip") {
+							return fmt.Sprintf("step %s waits for the loop %s: its condition waits for step %s", num, loop, anyStr(a))
+						}
+					}
+				}
+			}
+		}
+		return ""
+	case "check":
+		return fmt.Sprintf("step %s waits for the loop %s: between passes — the loop decides first", num, loop)
+	case "fused":
+		return fmt.Sprintf("step %s waits for the loop %s: the loop reached its max and a person decides", num, loop)
+	default:
+		return fmt.Sprintf("step %s waits for the loop %s: the loop ended", num, loop)
+	}
+}
+
+// stepWaitsFor says whether a step waits now: its after not done or skipped, or the phase of its loop.
+func stepWaitsFor(steps []Step, f Fold, s Step) bool {
+	if after, ok := s["after"].([]any); ok {
+		for _, a := range after {
+			if !isIn(f.Marks[anyStr(a)], "done", "skip") {
+				return true
+			}
+		}
+	}
+	return loopWaitText(steps, f, s) != ""
+}
+
+// stepReady is plan_store.step_ready: waiting and all it waits for is met.
+func stepReady(steps []Step, f Fold, s Step) bool {
+	return f.Marks[StepNum(s)] == "wait" && !stepWaitsFor(steps, f, s)
+}
+
+// fusedLoopNoElse is the condition of a fused loop with no else whose max is reached ("" when there is none), and its max.
+func fusedLoopNoElse(steps []Step, f Fold) (string, int) {
+	for _, s := range steps {
+		if asString(s["kind"]) != "while" {
+			continue
+		}
+		n := StepNum(s)
+		info, ok := f.Loops[n]
+		if !ok || info.Phase != "fused" || f.Marks[n] != "stop" {
+			continue
+		}
+		if m := stepMap(s, "if_not"); m != nil && anyStr(m["kind"]) != "" {
+			continue
+		}
+		cfg, _ := loopCfg(s)
+		maxN, _ := cfg["max"].(int)
+		return n, maxN
+	}
+	return "", 0
 }
 
 // RunView is a run with what is derived from its events: the state (running, done, stopped, failed), the step in hand and who
@@ -563,6 +876,11 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 		what, _ := s["what"].(string)
 		who, _ := s["who"].(string)
 		st := StepState{Num: n, What: what, Who: who, Mark: f.Marks[n], Why: f.Why[n], Round: f.Rounds[n], Require: asString(s["require"])}
+		if lp, ok := s["loop"].(string); ok {
+			st.Iter = f.Loops[lp].Iter
+		} else if asString(s["kind"]) == "while" {
+			st.Iter = f.Loops[n].Iter
+		}
 		if m, ok := f.Marked[n]; ok && f.Marks[n] != "off" && (f.Marks[n] != "wait" || m.Ev == "wait") {
 			st.By, st.At = m.By, m.TS
 		}
@@ -588,19 +906,18 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 				d.State = "failed"
 			}
 		}
+		if r.Phase == PhaseStood {
+			if c, _ := fusedLoopNoElse(steps, f); c != "" {
+				d.State = PhaseStood
+			}
+		}
 	}
 	if r.Phase == PhaseCancelled { // a person ended the run as a whole: whatever its marks say, it is cancelled
 		d.State = PhaseCancelled
 	}
 	// the step in hand: the one that runs, else the first that waits and has its predecessors done
 	ready := func(s Step) bool {
-		after, _ := s["after"].([]any)
-		for _, a := range after {
-			if !isIn(f.Marks[anyStr(a)], "done", "skip") {
-				return false
-			}
-		}
-		return true
+		return stepReady(steps, f, s)
 	}
 	var cur Step
 	for _, s := range steps {
@@ -611,7 +928,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 	}
 	if cur == nil && (d.State == "running" || d.State == PhaseStood) && !notStarted(r.Phase) {
 		for _, s := range steps {
-			if f.Marks[StepNum(s)] == "wait" && ready(s) {
+			if ready(s) {
 				cur = s
 				break
 			}

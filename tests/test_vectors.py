@@ -40,11 +40,14 @@ def fold_of(plan, events, current_sha):
     recs = records(plan, events)
     f = plan_store.fold(plan, recs, current_sha)
     key = str
-    return {"agreed_sha": (f["agreed"] or {}).get("sha") or "", "agreed": bool(f["agreed"]), "current": f["current"],
-            "marks": {key(k): v for k, v in f["marks"].items()}, "rounds": {key(k): v for k, v in f["rounds"].items()},
-            "why": {key(k): v for k, v in f["why"].items()}, "started": {key(k): float(v) for k, v in f["started"].items()},
-            "status": f["status"], "decided": {key(k): v for k, v in f["decided"].items()},
-            "holder": {key(k): {"by": v.get("by") or "", "as": v.get("as") or ""} for k, v in f["holder"].items()}}
+    out = {"agreed_sha": (f["agreed"] or {}).get("sha") or "", "agreed": bool(f["agreed"]), "current": f["current"],
+           "marks": {key(k): v for k, v in f["marks"].items()}, "rounds": {key(k): v for k, v in f["rounds"].items()},
+           "why": {key(k): v for k, v in f["why"].items()}, "started": {key(k): float(v) for k, v in f["started"].items()},
+           "status": f["status"], "decided": {key(k): v for k, v in f["decided"].items()},
+           "holder": {key(k): {"by": v.get("by") or "", "as": v.get("as") or ""} for k, v in f["holder"].items()}}
+    if f.get("loops"):
+        out["loops"] = {key(k): {"iter": v["iter"], "phase": v["phase"]} for k, v in f["loops"].items()}
+    return out
 
 
 class RunFold(unittest.TestCase):

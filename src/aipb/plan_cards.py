@@ -654,7 +654,11 @@ def fenced(text: str) -> str:
 def full(s: dict) -> str:
     """The whole text of a step as written, for a post: its name, who, and require / do / ensure / else."""
     head = "%s — %s" % (s["num"], s["who"])
-    if s.get("kind") == "if":
+    if s.get("kind") in ("if", "while"):
+        if s.get("kind") == "while":
+            cfg = s.get("loop") or {}
+            return "%s\n%s\nloop: max %d, body: %s" % (head, s.get("what") or s.get("done") or "", cfg.get("max", 0),
+                                                          ", ".join(str(x) for x in cfg.get("body") or []))
         return "%s\nif: %s" % (head, s.get("done") or "")
     out = [head]
     for k, v in (("require", s.get("require")), ("do", s.get("do")), ("ensure", s.get("done"))):

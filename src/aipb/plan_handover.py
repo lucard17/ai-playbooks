@@ -177,24 +177,44 @@ def notify(cfg: dict, name: str) -> list:
         plan_store.append(name, {"ev": "notified", "what": what, "step": step, "sha": sha, "how": how})
         out.append((what, step, how))
 
+    loops = st.get("loops") or {}
+
+    def iter_of(s):
+        if s.get("kind") == "while":
+            return int((loops.get(str(s["num"])) or {}).get("iter") or 0)
+        if isinstance(s.get("loop"), str):
+            return int((loops.get(s["loop"]) or {}).get("iter") or 0)
+        return 0
+
+    def key_of(what, s):
+        it = iter_of(s)
+        if s.get("kind") == "while" and it > 0:
+            return "%s:%d" % (what, it)
+        if isinstance(s.get("loop"), str) and it > 1:
+            return "%s:%d" % (what, it)
+        return what
+
     for s in plan.ready(p, st):
         n = s["num"]
-        if s.get("kind") == "if":
+        if s.get("kind") in ("if", "while"):
+            is_loop = s["kind"] == "while"
             if s["who"] in people:
-                msg = tr(cfg, "n.cond_person", name, n, s["done"], name, n, name, n, name, n)
-                once("person", n, person(msg))
+                msg = tr(cfg, "n.loop_person" if is_loop else "n.cond_person", name, n, s["done"], name, n, name, n, name, n)
+                once(key_of("person", s), n, person(msg))
             else:
-                msg = tr(cfg, "n.cond_actor", name, n, s["done"], name, n)
-                announce(cfg, once, "actor", n, s["who"], L(msg))
+                msg = tr(cfg, "n.loop_actor" if is_loop else "n.cond_actor", name, n, s["done"], name, n)
+                announce(cfg, once, key_of("actor", s), n, s["who"], L(msg))
             continue
+        it = iter_of(s)
+        suffix = tr(cfg, "n.iteration", it) if isinstance(s.get("loop"), str) and it > 1 else ""
         if s["who"] in people:
-            msg = tr(cfg, "n.step_person", name, plan_cards.name(s), plan_cards.spoken(s), s["done"], name, n)
-            once("person", n, person(msg))
+            msg = tr(cfg, "n.step_person", name, plan_cards.name(s), plan_cards.spoken(s), s["done"], name, n) + suffix
+            once(key_of("person", s), n, person(msg))
         else:
             msg = tr(cfg, "n.step_actor", name, plan_cards.name(s), plan_cards.spoken(s), name, n, s["done"])
             if s.get("confirm") == "yes":
                 msg += tr(cfg, "n.confirm_suffix")
-            announce(cfg, once, "actor", n, s["who"], L(msg))
+            announce(cfg, once, key_of("actor", s), n, s["who"], L(msg + suffix))
             go = [r for r in recs if r.get("ev") == "go" and r.get("step") == n and r.get("sha") == sha]
             if s.get("confirm") == "yes" and go and plan.go_given(name, n, sha):
                 key = "%s:%s" % (n, go[-1].get("ts") or go[-1].get("t"))

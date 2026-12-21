@@ -62,6 +62,105 @@ Goal: g
 """
 
 
+H = """# Playbook: t
+Goal: g
+
+## Proposal
+**Why.** w
+**What changes.** c
+**What does not change.** n
+**Risks.** r
+**Rollback.** b
+
+```playbook
+"""
+
+
+def loop_plan(mode="while", max_n=2, else_line="", prepare=False):
+    cond = "%s 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n" % mode
+    if prepare:
+        cond += "  after: 0050-prepare\n"
+    cond += "  max: %d\n" % max_n
+    if else_line:
+        cond += "  else %s\n" % else_line
+    cond += """  body
+    step 0200-move
+      who: ops
+      say: Move a job
+      ensure 1
+      else stop
+"""
+    prep = """step 0050-prepare
+  who: ops
+  say: Prepare
+  ensure 0
+  else stop
+
+""" if prepare else ""
+    rec = """
+recovery 0900-back
+  who: ops
+  say: Undo the loop
+  ensure 9
+  else stop
+""" if else_line == "run 0900-back" else ""
+    return H + prep + cond + """
+step 0300-after
+  who: ops
+  say: Finish
+  after: 0100-more
+  ensure 2
+  else stop
+""" + rec + "```\n"
+
+
+LOOP_WHILE = loop_plan("while", 2)
+LOOP_DO = loop_plan("do", 2, prepare=True)
+LOOP_DO_MAX1 = loop_plan("do", 1, "stop")
+LOOP_ROLLBACK = loop_plan("while", 1, "rollback (undo it)")
+LOOP_STOP = loop_plan("while", 1, "stop")
+LOOP_RUN = loop_plan("while", 1, "run 0900-back")
+LOOP_IF = """# Playbook: t
+Goal: g
+
+## Proposal
+**Why.** w
+**What changes.** c
+**What does not change.** n
+**Risks.** r
+**Rollback.** b
+
+```playbook
+if 0050-go: ready
+  who: ops
+  say: Check ready
+  then
+    while 0100-more: jobs remain
+      who: ops
+      say: Check for jobs
+      max: 2
+      body
+        step 0200-move
+          who: ops
+          say: Move a job
+          ensure 1
+          else stop
+  otherwise
+    step 0250-nope
+      who: ops
+      say: Nope
+      ensure 3
+      else stop
+
+step 0300-after
+  who: ops
+  say: Finish
+  after: 0100-more
+  ensure 2
+  else stop
+```
+"""
+
 def ev(kind, step="", **kw):
     """An event as the wire carries it: every field a string, ts a number; "@<step>" in sfp stands for that step's fingerprint."""
     e = {"ev": kind, "step": str(step), "by": "alice", "sha": A1, "ts": 1000.0}
@@ -160,6 +259,52 @@ CASES = [
                                                               ev("start", 3, by="x", **{"as": "ops"}), ev("fail", 3, by="x", why="bad", **{"as": "ops"}),
                                                               ev("take", 3, by="y", **{"as": "builder"}), ev("rolled-back", 3, by="x", why="x says", **{"as": "ops"}),
                                                               ev("rolled-back", 3, by="y", why="y says", **{"as": "builder"})])),
+    case("loop-while-at-its-check", LOOP_WHILE, []),
+    case("loop-while-first-pass-then-check", LOOP_WHILE, seq([ev("decide", "0100-more", value="yes", proof="one job"),
+                                                              ev("start", "0200-move"), ev("done", "0200-move", proof="moved")])),
+    case("loop-while-two-passes-then-no", LOOP_WHILE, seq([
+        ev("decide", "0100-more", value="yes", proof="jobs"), ev("start", "0200-move"), ev("done", "0200-move", proof="m1"),
+        ev("decide", "0100-more", value="yes", proof="more"), ev("start", "0200-move"), ev("done", "0200-move", proof="m2"),
+        ev("decide", "0100-more", value="no", proof="empty")])),
+    case("loop-while-exit-on-first-no", LOOP_WHILE, seq([ev("decide", "0100-more", value="no", proof="empty"),
+                                                         ev("start", "0300-after"), ev("done", "0300-after", proof="done")])),
+    case("loop-while-max-no-else-fuses", LOOP_WHILE, seq([
+        ev("decide", "0100-more", value="yes", proof="a"), ev("start", "0200-move"), ev("done", "0200-move", proof="m1"),
+        ev("decide", "0100-more", value="yes", proof="b"), ev("start", "0200-move"), ev("done", "0200-move", proof="m2")])),
+    case("loop-while-stand-wait-gives-more-passes", LOOP_WHILE, seq([
+        ev("decide", "0100-more", value="yes", proof="a"), ev("start", "0200-move"), ev("done", "0200-move", proof="m1"),
+        ev("decide", "0100-more", value="yes", proof="b"), ev("start", "0200-move"), ev("done", "0200-move", proof="m2"),
+        ev("stand-wait", "0100-more")])),
+    case("loop-while-else-rollback", LOOP_ROLLBACK, seq([ev("decide", "0100-more", value="yes", proof="jobs"),
+                                                          ev("start", "0200-move"), ev("done", "0200-move", proof="m")])),
+    case("loop-while-else-stop", LOOP_STOP, seq([ev("decide", "0100-more", value="yes", proof="jobs"),
+                                                  ev("start", "0200-move"), ev("done", "0200-move", proof="m")])),
+    case("loop-while-else-run-opens-recovery", LOOP_RUN, seq([ev("decide", "0100-more", value="yes", proof="jobs"),
+                                                               ev("start", "0200-move"), ev("done", "0200-move", proof="m")])),
+    case("loop-do-body-runs-before-any-yes", LOOP_DO, seq([ev("start", "0050-prepare"), ev("done", "0050-prepare", proof="p"),
+                                                            ev("start", "0200-move"), ev("done", "0200-move", proof="m")])),
+    case("loop-do-body-then-no-finishes", LOOP_DO, seq([
+        ev("start", "0050-prepare"), ev("done", "0050-prepare", proof="p"),
+        ev("start", "0200-move"), ev("done", "0200-move", proof="m"), ev("decide", "0100-more", value="no", proof="empty"),
+        ev("start", "0300-after"), ev("done", "0300-after", proof="done")])),
+    case("loop-do-max-one-fuses", LOOP_DO_MAX1, seq([ev("start", "0050-prepare"), ev("done", "0050-prepare", proof="p"),
+                                                      ev("start", "0200-move"), ev("done", "0200-move", proof="m")])),
+    case("loop-in-if-branch-skipped", LOOP_IF, seq([ev("decide", "0050-go", value="no", proof="not ready")])),
+    case("loop-in-if-branch-then-yes", LOOP_IF, seq([ev("decide", "0050-go", value="yes", proof="ready"),
+                                                      ev("decide", "0100-more", value="yes", proof="jobs")])),
+    case("loop-reagreed-same-body-continues", LOOP_WHILE, seq([
+        ev("decide", "0100-more", value="yes", proof="jobs", sha=A1), ev("start", "0200-move", sha=A1),
+        ev("done", "0200-move", proof="m1", sha=A1), ev("decide", "0100-more", value="yes", proof="more", sha=A1)]),
+        approve=A2, current=A2),
+    case("loop-reagreed-changed-body-waits-again", LOOP_WHILE, seq([
+        ev("decide", "0100-more", value="yes", proof="jobs", sha=A2, sfp="@0100-more"),
+        ev("start", "0200-move", sha=A1, sfp="stale"), ev("done", "0200-move", proof="old", sha=A1, sfp="stale")]),
+        approve=A2, current=A2),
+    case("loop-reagreed-changed-body-starts-the-next-pass", LOOP_WHILE, seq([
+        ev("decide", "0100-more", value="yes", proof="jobs", sha=A1, sfp="@0100-more"),
+        ev("start", "0200-move", sha=A1, sfp="stale"), ev("done", "0200-move", proof="old", sha=A1, sfp="stale"),
+        ev("decide", "0100-more", value="yes", proof="more", sha=A1, sfp="@0100-more")]),
+        approve=A2, current=A2),
 ]
 
 
