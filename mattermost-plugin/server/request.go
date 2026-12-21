@@ -303,7 +303,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	case err == nil:
 	case errors.As(err, &over):
 		_ = p.API.DeletePost(line.Id)
-		return Run{}, nil, refusal409("limit %s reached (%d asked for in the window)", vi.block.LimitLabel, over.N)
+		return Run{}, nil, refusal409("limit %s reached (%d took place in the window)", vi.block.LimitLabel, over.N)
 	case errors.As(err, &rep):
 		_ = p.API.DeletePost(line.Id)
 		return Run{}, nil, refusal409("a run of %s started on its own %s ago (%s): repeat is %s — the playbook starts no other run on its own until then", name, durText(now.Unix()-rep.At), rep.Run, vi.start.RepeatLabel)

@@ -114,7 +114,11 @@ A request that is itself invalid (values outside the bounds, a window that is em
 A valid request for a version that has no current agreement SHALL create the run, order no go card, and tell the approvers and the requester which part to agree; such a run SHALL NOT lapse while it waits.
 Only an approver who is a person, the bot of a role listed in the concept's `by:` (the bot's login is the role name and the bot belongs to the person who owns the playbook), or (slice 7) the plugin for an event may request, and every other account SHALL be refused with 403 and a reason.
 For a concept with an `autorun:` block the values SHALL lie inside its bounds; a plan without the block SHALL take no values from a request.
-For a concept whose `autorun:` block says `limit: none` the plugin SHALL count no request limit: every request by a listed role SHALL be created; a block with `N per <m|h|d>` SHALL keep the existing limit of autorun requests.
+For a concept whose `autorun:` block says `limit: none` the plugin SHALL count no request limit: every request by a listed role SHALL be created.
+For a block with `N per <m|h|d>` the plugin SHALL count the runs of trigger `autorun` of the playbook that took place in the window: a run took place when its go was given or its `go: none` began it (its `go_at` is after the window's start), including a run put in the queue, and its phase is not `declined`.
+A run still `requested`, a declined run, a run whose go card lapsed and a run withdrawn or cancelled before its go SHALL NOT count.
+The window SHALL be counted by the moment the run took place (`go_at`), not by the moment it was asked for.
+When the runs that took place in the window are already `N`, a new request by a listed role SHALL be refused with 409 `limit <N> per <period> reached (<took> took place in the window)`.
 The Start button SHALL only make a request.
 For a concept with an `autorun:` block a request by a role SHALL need a current standing agreement: a row kept by the plugin whose digest equals that of the concept, its includes and its files in the version in force and which is not withdrawn; an import that changes any of them SHALL withdraw it at once.
 The plugin SHALL read no agreement from any person's machine.
@@ -167,9 +171,14 @@ Test: mattermost-plugin/server/start_test.go TestStartAPersonsStartNamesNoCondit
 Test: mattermost-plugin/server/trigger_test.go TestRequestStartForAPlanWithNoAutorunBlockTakesNoValues; mattermost-plugin/webapp-test/main.test.js the Start box asks and decides nothing
 
 #### Scenario: no limit of requests
-- **WHEN** the concept says `limit: none` and a listed role requests seven runs, or it says `limit: 1 per 1d` and requests a second
-- **THEN** all seven are created in the first case, and the second is refused in the second
-Test: mattermost-plugin/server/trigger_test.go TestRequestNoLimitLetsEveryAutorunRunThrough, TestRequestALimitOfOneStillRefusesTheSecond
+- **WHEN** the concept says `limit: none` and a listed role requests seven runs
+- **THEN** all seven are created
+Test: mattermost-plugin/server/trigger_test.go TestRequestNoLimitLetsEveryAutorunRunThrough
+
+#### Scenario: the limit counts the runs that took place
+- **WHEN** a listed role requests a run of a concept with `limit: 1 per 1d` whose go card is not pressed, or whose run is declined, lapses or is withdrawn before its go, and then requests again; and again after a run's go is pressed or `go: none` begins it
+- **THEN** every request while no run took place is created, and the request after a run took place is refused with 409 `limit 1 per 1d reached (1 took place in the window)`
+Test: mattermost-plugin/server/trigger_test.go TestRequestLimitDoesNotCountARequestWaitingForGo, TestRequestLimitCountsARunOnceItsGoIsPressed, TestRequestLimitDoesNotCountDeclinedLapsedWithdrawn, TestRequestLimitCountsARunStartedByGoNone, TestRequestALimitOfOneStillRefusesTheSecond, TestRequestTheLimitOfAutorunHolds; mattermost-plugin/server/store_trigger_test.go TestMemoryStoreTheRequestsAndTheStanding, TestSQLStoreTheRequestsAndTheStanding
 
 ### Requirement: The press of an approver on the go card starts the run
 For a plan with `Go: approvers` the plugin's bot SHALL order a go card in the run's thread, addressed to the accounts on both `Approvers:` and `Confirmers`, whose text and command block name the playbook, the version, the digest and the values.

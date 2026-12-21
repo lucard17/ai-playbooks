@@ -400,10 +400,11 @@ func TestRequestTheLimitOfAutorunHolds(t *testing.T) {
 	e := newTrigEnv(t)
 	goodConcept(e, "")
 	for i := 0; i < 3; i++ {
-		e.requested("bot-alice", okValues)
+		id := e.requested("bot-alice", okValues)
+		e.pressGo(id, "alice", "yes")
 	}
 	w := e.request("bot-alice", okValues)
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "limit 3 per 1d reached") {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "limit 3 per 1d reached (3 took place in the window)") {
 		t.Fatalf("the fourth: %d %s", w.Code, w.Body.String())
 	}
 	if w := e.request("alice", okValues); w.Code != http.StatusCreated {
@@ -1111,9 +1112,81 @@ func TestRequestNoLimitLetsEveryAutorunRunThrough(t *testing.T) {
 func TestRequestALimitOfOneStillRefusesTheSecond(t *testing.T) {
 	e := newTrigEnv(t)
 	shareRoll(e, "1 per 1d", "", "")
-	e.requested("bot-alice", okValues)
+	id := e.requested("bot-alice", okValues)
+	e.pressGo(id, "alice", "yes")
 	w := e.request("bot-alice", okValues)
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "limit 1 per 1d reached") {
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "limit 1 per 1d reached (1 took place in the window)") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRequestLimitDoesNotCountARequestWaitingForGo(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "1 per 1d", "", "")
+	ids := []string{e.requested("bot-alice", okValues), e.requested("bot-alice", okValues)}
+	for _, id := range ids {
+		if r := e.run(id); r.Phase != PhaseRequested || r.GoAt != 0 {
+			t.Fatalf("the run asks, it has not begun: %+v", r)
+		}
+	}
+	if len(e.cards.order) != 2 {
+		t.Fatalf("every request asks for its go card: %d cards", len(e.cards.order))
+	}
+}
+
+func TestRequestLimitCountsARunOnceItsGoIsPressed(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "1 per 1d", "", "")
+	id := e.requested("bot-alice", okValues)
+	e.pressGo(id, "alice", "yes")
+	if r := e.run(id); r.Phase != PhaseRunning || r.GoAt == 0 {
+		t.Fatalf("the go began the run: %+v", r)
+	}
+	w := e.request("bot-alice", okValues)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "limit 1 per 1d reached (1 took place in the window)") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRequestLimitDoesNotCountDeclinedLapsedWithdrawn(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "1 per 1d", "", "Go within: 1m")
+	// a run that was declined: its GoAt is set by the decision, and it is not a run that took place
+	id1 := e.requested("bot-alice", okValues)
+	e.pressGo(id1, "alice", "no")
+	if r := e.run(id1); r.Phase != PhaseDeclined || r.GoAt == 0 {
+		t.Fatalf("the decline keeps its GoAt: %+v", r)
+	}
+	id2 := e.requested("bot-alice", okValues)
+	// a go card that lapses: nobody pressed its go, so its GoAt stays 0
+	e.advance(2 * time.Minute)
+	e.p.Tick()
+	if r := e.run(id2); r.Phase != PhaseLapsed || r.GoAt != 0 {
+		t.Fatalf("the run lapsed without a go: %+v", r)
+	}
+	id3 := e.requested("bot-alice", okValues)
+	// a run the bot that asked withdraws before its go
+	if w := e.withdraw(id3, "bot-alice", "retry"); w.Code != http.StatusOK {
+		t.Fatalf("withdraw: %d %s", w.Code, w.Body.String())
+	}
+	if r := e.run(id3); r.Phase != PhaseCancelled || r.GoAt != 0 {
+		t.Fatalf("the queued request was withdrawn before its go: %+v", r)
+	}
+	id4 := e.requested("bot-alice", okValues)
+	if runs, _ := e.p.store.Runs("roll", 0); len(runs) != 4 {
+		t.Fatalf("all four runs were made, ids %s %s %s %s: %d", id1, id2, id3, id4, len(runs))
+	}
+}
+
+func TestRequestLimitCountsARunStartedByGoNone(t *testing.T) {
+	e := newTrigEnv(t)
+	shareRoll(e, "1 per 1d", "none", "")
+	id := e.requested("bot-alice", okValues)
+	if r := e.run(id); r.Phase != PhaseRunning || r.GoAt == 0 {
+		t.Fatalf("go: none begins the run at once: %+v", r)
+	}
+	w := e.request("bot-alice", okValues)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "limit 1 per 1d reached (1 took place in the window)") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

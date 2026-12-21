@@ -705,12 +705,12 @@ func (s *SQLStore) CreateRequest(r Run, first RunEvent, limit RequestLimit) erro
 		return ErrTooManyRuns
 	}
 	if limit.Max > 0 && r.Trigger == "autorun" {
-		var asked int
-		if err := tx.QueryRow("SELECT COUNT(*) FROM aipb_run WHERE playbook = $1 AND req_trigger = 'autorun' AND started_at > $2", r.Playbook, limit.Since).Scan(&asked); err != nil {
+		var took int
+		if err := tx.QueryRow("SELECT COUNT(*) FROM aipb_run WHERE playbook = $1 AND req_trigger = 'autorun' AND go_at > 0 AND go_at > $2 AND state <> 'declined'", r.Playbook, limit.Since).Scan(&took); err != nil {
 			return err
 		}
-		if asked >= limit.Max {
-			return LimitError{asked}
+		if took >= limit.Max {
+			return LimitError{took}
 		}
 	}
 	if r.Trigger == "autorun" && limit.Repeat > 0 {

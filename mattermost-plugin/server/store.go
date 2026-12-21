@@ -88,14 +88,14 @@ type Standing struct {
 var ErrStandingGiven = errors.New("the standing agreement is given already")
 
 // RequestLimit is the limit of autorun runs per period (design.md, Decision 20), judged where the run is made so that parallel requests
-// cannot pass it together.
+// cannot pass it together. The limit counts runs of trigger `autorun` of the playbook that took place (began: `go_at`) after Since.
 type RequestLimit struct {
 	Max    int
 	Since  int64
 	Repeat int64 // seconds: no new autorun run of the playbook after one started on its own (0 — no repeat)
 }
 
-// LimitError is what CreateRequest returns when the limit is reached: N runs are in the window.
+// LimitError is what CreateRequest returns when the limit is reached: N runs took place in the window.
 type LimitError struct{ N int }
 
 func (e LimitError) Error() string { return "the limit of runs per period is reached" }
@@ -196,7 +196,7 @@ type Store interface {
 	// CreateRequest makes a run in the state its row says (`requested`), with its first line, the request: it is the plugin's from its
 	// first line. ErrTooManyRuns at the limit, ErrRunConflict when the id is taken.
 	// `limit` is counted in the same step as the insert (under the playbook's lock): at most limit.Max runs of trigger `autorun` of the
-	// playbook began after limit.Since, else ErrLimit (zero Max: no limit).
+	// playbook that took place (began: `go_at`, not declined) after limit.Since, else ErrLimit (zero Max: no limit).
 	CreateRequest(r Run, first RunEvent, limit RequestLimit) error
 	// Transit decides a change of a run's state in one step, like AppendMark but with the lock's other runs in view; `lock` is the
 	// lock the decision is about ("" for none): one writer per lock name, so two runs never both find it free. Returns the run as it
@@ -687,20 +687,20 @@ func (m *MemoryStore) CreateRequest(r Run, first RunEvent, limit RequestLimit) e
 	if _, taken := m.runs[r.ID]; taken {
 		return ErrRunConflict
 	}
-	n, asked := 0, 0
+	n, took := 0, 0
 	for _, x := range m.runs {
 		if x.Playbook == r.Playbook {
 			n++
-			if x.Trigger == "autorun" && x.StartedAt > limit.Since {
-				asked++
+			if x.Trigger == "autorun" && x.Phase != PhaseDeclined && x.GoAt > 0 && x.GoAt > limit.Since {
+				took++
 			}
 		}
 	}
 	if n >= maxRunsOf {
 		return ErrTooManyRuns
 	}
-	if limit.Max > 0 && r.Trigger == "autorun" && asked >= limit.Max {
-		return LimitError{asked}
+	if limit.Max > 0 && r.Trigger == "autorun" && took >= limit.Max {
+		return LimitError{took}
 	}
 	if r.Trigger == "autorun" && limit.Repeat > 0 {
 		window := r.StartedAt - limit.Repeat
