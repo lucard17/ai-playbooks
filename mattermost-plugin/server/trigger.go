@@ -137,7 +137,7 @@ func skeleton(p *Plan) string {
 	steps := make([]any, len(p.Steps))
 	for i, s := range p.Steps {
 		row := make([]any, 0, 9)
-		for _, k := range []string{"num", "kind", "who", "after", "within", "confirm", "if_not", "branch", "group"} {
+		for _, k := range []string{"num", "kind", "who", "after", "within", "confirm", "if_not", "branch", "group", "loop"} {
 			row = append(row, s[k])
 		}
 		steps[i] = row
@@ -166,7 +166,7 @@ func skeletonHead(p *Plan) string {
 	return pyJSON([]any{[]any{p.Go, p.Lock, approvers, p.Night, p.GoWithin, p.AgreeWithin}, p.Curator, modes})
 }
 
-func skeletonStep(s Step, gone map[string][]any) []any {
+func skeletonStep(s Step, gone map[string][]any, allowed map[string]bool) []any {
 	after := []any{}
 	if a, ok := s["after"].([]any); ok {
 		if gone == nil {
@@ -175,7 +175,24 @@ func skeletonStep(s Step, gone map[string][]any) []any {
 			after = resolveSkeletonAfter(a, gone)
 		}
 	}
-	return []any{s["num"], s["kind"], s["who"], after, s["within"], s["confirm"], s["if_not"], s["branch"], s["group"]}
+	loop := s["loop"]
+	if lp, ok := loop.(map[string]any); ok && allowed != nil {
+		body := []any{}
+		if b, ok := lp["body"].([]any); ok {
+			for _, x := range b {
+				if !allowed[anyStr(x)] {
+					body = append(body, x)
+				}
+			}
+		}
+		cp := map[string]any{}
+		for k, v := range lp {
+			cp[k] = v
+		}
+		cp["body"] = body
+		loop = cp
+	}
+	return []any{s["num"], s["kind"], s["who"], after, s["within"], s["confirm"], s["if_not"], s["branch"], s["group"], loop}
 }
 
 func resolveSkeletonAfter(refs []any, gone map[string][]any) []any {
@@ -233,23 +250,34 @@ func skeletonProblems(base, plan *Plan) string {
 			if allowed[id] || runNums[id] {
 				continue
 			}
-			if kind, _ := s["kind"].(string); kind != "if" {
-				continue
-			}
-			var children []Step
-			for _, b := range base.Steps {
-				if br, ok := b["branch"].([]any); ok && len(br) > 0 {
-					if parent, ok := br[0].(string); ok && parent == id {
-						children = append(children, b)
+			kind, _ := s["kind"].(string)
+			var children []string
+			switch kind {
+			case "if":
+				for _, b := range base.Steps {
+					if br, ok := b["branch"].([]any); ok && len(br) > 0 {
+						if parent, ok := br[0].(string); ok && parent == id {
+							children = append(children, StepNum(b))
+						}
 					}
 				}
+			case "while":
+				if lp, ok := s["loop"].(map[string]any); ok {
+					if body, ok := lp["body"].([]any); ok {
+						for _, x := range body {
+							children = append(children, anyStr(x))
+						}
+					}
+				}
+			default:
+				continue
 			}
 			if len(children) == 0 {
 				continue
 			}
 			all := true
 			for _, c := range children {
-				if !allowed[StepNum(c)] {
+				if !allowed[c] {
 					all = false
 					break
 				}
@@ -281,7 +309,7 @@ func skeletonProblems(base, plan *Plan) string {
 		if j >= len(base.Steps) {
 			return msg
 		}
-		if pyJSON(skeletonStep(base.Steps[j], gone)) != pyJSON(skeletonStep(rs, nil)) {
+		if pyJSON(skeletonStep(base.Steps[j], gone, allowed)) != pyJSON(skeletonStep(rs, nil, nil)) {
 			return msg
 		}
 		j++

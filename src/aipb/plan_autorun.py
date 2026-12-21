@@ -222,7 +222,7 @@ def position_problems(text: str) -> List[str]:
                   ("within" if blocks else "the Within cell", s["within"]),
                   ("else" if blocks else "the If not cell", " ".join(str(s["if_not"].get(k) or "") for k in ("text", "run"))),
                   ("when", s.get("when") or "")]
-        if s.get("kind") == "if":
+        if s.get("kind") in ("if", "while"):
             fields.append(("the if condition", s["done"]))
         if not blocks:
             fields += [("the Step cell", s["what"]), ("the Confirm cell", s.get("confirm") or "")]
@@ -348,7 +348,8 @@ def skeleton(plan: dict) -> list:
     number of steps, the curator."""
     return [[plan.get("go"), plan.get("lock"), list(plan.get("approvers") or []), plan.get("night"), plan.get("go_within"), plan.get("agree_within")],
             [(s["num"], s.get("kind"), s["who"], list(s["after"]), s.get("within"), s.get("confirm"),
-              json.dumps(s["if_not"], sort_keys=True), json.dumps(s.get("branch")), s.get("group"))
+              json.dumps(s["if_not"], sort_keys=True), json.dumps(s.get("branch")), s.get("group"),
+              json.dumps(s.get("loop"), sort_keys=True))
              for s in plan["steps"]], plan.get("curator"), sorted((plan.get("modes") or {}).items())]
 
 
@@ -373,10 +374,15 @@ def skeleton_problems(spliced: str, plan: dict) -> List[str]:
     while changed:
         changed = False
         for s in base_steps:
-            if s["num"] in allowed or s["num"] in run_nums or s.get("kind") != "if":
+            if s["num"] in allowed or s["num"] in run_nums:
                 continue
-            children = [b for b in base_steps if b.get("branch") and b["branch"][0] == s["num"]]
-            if children and all(c["num"] in allowed for c in children):
+            if s.get("kind") == "if":
+                children = [b["num"] for b in base_steps if b.get("branch") and b["branch"][0] == s["num"]]
+            elif s.get("kind") == "while":
+                children = list((s.get("loop") or {}).get("body") or [])
+            else:
+                continue
+            if children and all(x in allowed for x in children):
                 allowed.add(s["num"])
                 changed = True
     gone_after = {}
@@ -393,6 +399,10 @@ def skeleton_problems(spliced: str, plan: dict) -> List[str]:
             return message
         expected = list(bs[j])
         expected[3] = plan_when._resolve_after(list(expected[3]), gone_after)
+        if expected[9] != "null":
+            loop = json.loads(expected[9])
+            loop["body"] = [x for x in loop.get("body") or [] if x not in allowed]
+            expected[9] = json.dumps(loop, sort_keys=True)
         if tuple(expected) != tuple(row):
             return message
         j += 1

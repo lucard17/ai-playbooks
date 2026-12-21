@@ -21,11 +21,16 @@ ID = r"(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*"   # what is read: `0100-com
 NUMBERED = re.compile(r"^[0-9]{4}(?:\.[0-9]{4})*-[a-z][a-z0-9-]*$")  # `0300-roll`, or nested: `0300.0100-compose`
 STEP = re.compile(r"^(step|recovery)\s+(%s)(\s+confirm)?$" % ID)
 IF = re.compile(r"^if\s+(%s)\s*:\s*(.+)$" % ID)
+WHILE = re.compile(r"^while\s+(%s)\s*:\s*(.+)$" % ID)
+DO = re.compile(r"^do\s+(%s)\s*:\s*(.+)$" % ID)
 FOR = re.compile(r"^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$")
 NORETURN = re.compile(r"^noreturn\s+(%s)$" % ID)
 SINGLE = ("who", "after", "within", "say", "not-before", "not-after", "when")
+LOOP_SINGLE = ("who", "after", "within", "say", "not-before", "not-after")
+REFUSED_ON_LOOP = ("when", "confirm", "do", "require", "ensure")
 FIELD = re.compile(r"^([a-z]+(?:-[a-z]+)?)(:?)(?:\s+(.*))?$")
 SECTIONS = ("require", "do", "ensure", "else")
+LOOP_SECTIONS = ("else",)
 ELSE = re.compile(r"^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(%s))\s*$" % ID, re.S)
 PROPOSAL = ("Why", "What changes", "What does not change", "Risks", "Rollback")
 LOOPVAR = re.compile(r"\$\{([a-z][a-z0-9_]*)\}")
@@ -69,7 +74,7 @@ class _P:
     def err(self, no, msg):
         self.errors.append("line %d: %s" % (no, msg))
 
-    def body(self, indent: int) -> List[dict]:
+    def body(self, indent: int, in_loop: bool = False) -> List[dict]:
         nodes = []
         while self.i < len(self.L):
             no, ind, text = self.L[self.i]
@@ -81,8 +86,19 @@ class _P:
                 continue
             head = _head(text)
             self.i += 1
+            is_loop = bool(re.match(r"^(?:while|do|for)\b", head))
+            if is_loop and in_loop:
+                self.err(no, "a loop inside a loop is not allowed")
+                while self.i < len(self.L) and self.L[self.i][1] > ind:
+                    self.i += 1
+                continue
             if re.match(r"^for\b", head) and re.search(r"\bwhen\s*:", head):
                 self.err(no, "when: is not allowed on a for — put when: on the steps inside the loop")
+                while self.i < len(self.L) and self.L[self.i][1] > ind:
+                    self.i += 1
+                continue
+            if re.match(r"^(?:while|do)\b", head) and re.search(r"\bwhen\s*:", head):
+                self.err(no, "when: is not allowed on a %s — put when: on the steps inside the loop" % head.split()[0])
                 while self.i < len(self.L) and self.L[self.i][1] > ind:
                     self.i += 1
                 continue
@@ -96,7 +112,16 @@ class _P:
             if m:
                 node = {"t": "if", "id": m.group(1), "cond": re.strip(m.group(2)), "line": no, "then": [],
                         "otherwise": []}
-                node.update(self.fields(ind, no, branches=node))
+                node.update(self.fields(ind, no, branches=node, in_loop=in_loop))
+                nodes.append(node)
+                continue
+            m = WHILE.match(head) or DO.match(head)
+            if m:
+                mode = "while" if head.startswith("while") else "do"
+                node = {"t": mode, "id": m.group(1), "cond": re.strip(m.group(2)), "line": no, "body": []}
+                node.update(self.fields(ind, no, loop=node, in_loop=True))
+                if not node.get("_body_seen"):
+                    self.err(no, "%s %s: no body (a body block is required)" % (mode, node["id"]))
                 nodes.append(node)
                 continue
             m = FOR.match(head)
@@ -104,7 +129,7 @@ class _P:
                 node = {"t": "for", "var": m.group(1), "items": [x for x in re.split(r"[\s,]+", m.group(2)) if x],
                         "confirm": bool(m.group(3)), "line": no}
                 nxt = self.L[self.i][1] if self.i < len(self.L) else ind
-                node["body"] = self.body(nxt) if nxt > ind else []
+                node["body"] = self.body(nxt, True) if nxt > ind else []
                 if not node["body"]:
                     self.err(no, "for without a body")
                 nodes.append(node)
@@ -116,10 +141,11 @@ class _P:
             if re.match(r"^when\s*:", head):
                 self.err(no, "when: is a field of a step or recovery, not a statement of its own — a for takes no when:")
             else:
-                self.err(no, "not a statement (step, recovery, if, for, noreturn): %s" % text)
+                self.err(no, "not a statement (step, recovery, if, for, while, do, noreturn): %s" % text)
         return nodes
 
-    def fields(self, indent: int, head_no: int, branches: Optional[dict] = None) -> dict:
+    def fields(self, indent: int, head_no: int, branches: Optional[dict] = None, loop: Optional[dict] = None,
+               in_loop: bool = False) -> dict:
         out: Dict[str, str] = {}
         last, fi = None, None
         while self.i < len(self.L):
@@ -139,14 +165,49 @@ class _P:
             if branches is not None and text in ("then", "otherwise"):
                 self.i += 1
                 nxt = self.L[self.i][1] if self.i < len(self.L) else ind
-                branches[text] = self.body(nxt) if nxt > ind else []
+                branches[text] = self.body(nxt, in_loop) if nxt > ind else []
                 if not branches[text]:
                     self.err(no, "%s without a body" % text)
                 last = None
                 continue
+            if loop is not None and text == "body":
+                self.i += 1
+                nxt = self.L[self.i][1] if self.i < len(self.L) else ind
+                loop["_body_seen"] = True
+                loop["body"] = self.body(nxt, True) if nxt > ind else []
+                if not loop["body"]:
+                    self.err(no, "body without a body")
+                last = None
+                continue
             m = FIELD.match(text)
             key = m.group(1) if m else ""
-            if key in SINGLE and m.group(2):
+            if loop is not None:
+                if key in LOOP_SINGLE and m.group(2):
+                    if key in ("say",) and key in out:
+                        self.err(no, "%s given twice" % key)
+                    else:
+                        out[key] = re.strip(m.group(3) or "")
+                    last = None
+                elif key == "max" and m.group(2):
+                    if key in out:
+                        self.err(no, "max given twice")
+                    out[key] = re.strip(m.group(3) or "")
+                    last = None
+                elif key == "when" and m.group(2):
+                    self.err(no, "when: is not allowed on a %s — put when: on the steps inside the loop" % loop["t"])
+                    last = None
+                elif key in REFUSED_ON_LOOP:
+                    self.err(no, "%s: is not allowed on a %s — put it on the steps inside the loop" % (key, loop["t"]))
+                    last = None
+                elif key in LOOP_SECTIONS and m is not None:
+                    if key in out:
+                        self.err(no, "%s given twice" % key)
+                    out[key] = re.strip(m.group(3) or "")
+                    last = key
+                else:
+                    self.err(no, "unknown field: %s" % text)
+                    last = None
+            elif key in SINGLE and m.group(2):
                 if key in ("say", "when") and key in out:
                     self.err(no, "%s given twice" % key)
                 if key == "when" and branches is not None:
@@ -182,9 +243,9 @@ def _subst(value: str, env: Dict[str, str]) -> str:
     return LOOPVAR.sub(lambda m: env.get(m.group(1), m.group(0)), value)
 
 
-def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: str, out: dict) -> None:
-    """Flatten the tree: steps (with their loop suffix), ifs, noreturn markers; `local` remembers which base ids live in
-    this iteration, so `after` inside a loop body points to the same iteration."""
+def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: str, out: dict, loop: str = "") -> None:
+    """Flatten the tree: steps (with their loop suffix), ifs, noreturn markers, loops by a condition; `loop` is the id of the
+    condition of the loop whose body holds the node."""
     for n in nodes:
         t = n["t"]
         if t == "noreturn":
@@ -195,7 +256,7 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
                 e = dict(env, **{n["var"]: _subst(item, env)})
                 sfx = suffix + "[%s]" % _subst(item, env)
                 grp = group or ("for:%d" % n["line"] if n["confirm"] else "")
-                _unroll(n["body"], sfx, e, branch, grp, out)
+                _unroll(n["body"], sfx, e, branch, grp, out, loop)
             continue
         sid = n["id"] + suffix
         out["base"].setdefault(n["id"], []).append(sid)
@@ -203,6 +264,8 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
         common = {"num": sid, "who": _subst(n.get("who", ""), env), "_after": _subst(n.get("after", ""), env),
                   "within": _subst(n.get("within", ""), env), "branch": branch, "line": n["line"],
                   "group": group}
+        if loop:
+            common["loop"] = loop
         if n.get("say"):
             common["say"] = _subst(n["say"], env)  # the line for the person; a step without one is refused by check
         if "when" in n:
@@ -215,8 +278,46 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
             out["steps"].append(dict(common, what="if %s: %s" % (sid, cond), done=cond, kind="if",
                                      if_not={"kind": "stop", "n": 0, "text": "", "run": ""}, confirm="",
                                      require="", do="", group=""))
-            _unroll(n["then"], suffix, env, (sid, "then"), group, out)
-            _unroll(n["otherwise"], suffix, env, (sid, "otherwise"), group, out)
+            _unroll(n["then"], suffix, env, (sid, "then"), group, out, loop)
+            _unroll(n["otherwise"], suffix, env, (sid, "otherwise"), group, out, loop)
+            continue
+        if t in ("while", "do"):
+            max_text = n.get("max")
+            if max_text is None:
+                out["errors"].append("line %d: %s %s: a %s takes max: <N> (a whole number, 1 or more)" % (n["line"], t, sid, t))
+                max_n = 1
+            elif not re.match(r"^[0-9]+$", max_text or ""):
+                out["errors"].append("line %d: %s %s: max %r is no number of passes — a %s takes max: <N> (a whole number, 1 or more)"
+                                     % (n["line"], t, sid, max_text, t))
+                max_n = 1
+            else:
+                try:
+                    max_n = re.to_int(max_text)
+                except ValueError:
+                    max_n = 0
+                if max_n < 1:
+                    out["errors"].append("line %d: %s %s: max %r is no number of passes — a %s takes max: <N> (a whole number, 1 or more)"
+                                         % (n["line"], t, sid, max_text, t))
+                    max_n = 1
+            if "else" in n:
+                raw_else = _subst(n["else"], env)
+                if_not = _else(raw_else)
+                if if_not["kind"] == "fix":
+                    out["errors"].append("line %d: %s %s: else fix is not allowed — a loop ends by its condition (else rollback (…), stop or run <recovery>)"
+                                         % (n["line"], t, sid))
+                    if_not = {"kind": "", "n": 0, "text": "", "run": ""}
+                elif if_not["kind"] == "":
+                    out["errors"].append("line %d: %s %s: else %r — use rollback (…), stop or run <recovery>" % (n["line"], t, sid, raw_else))
+                    if_not = {"kind": "", "n": 0, "text": "", "run": ""}
+            else:
+                if_not = {"kind": "", "n": 0, "text": "", "run": ""}
+            cond = _subst(n["cond"], env)
+            cfg = {"mode": t, "max": max_n, "body": []}
+            out["steps"].append(dict(common, what="%s %s: %s" % (t, sid, cond), done=cond, kind="while",
+                                     if_not=if_not, confirm="", require="", do="", group="", loop=cfg))
+            start = len(out["steps"])
+            _unroll(n["body"], suffix, env, branch, group, out, sid)
+            cfg["body"] = [s["num"] for s in out["steps"][start:]]
             continue
         do = _subst(n.get("do", ""), env)
         first = do.splitlines()[0] if do else ""
@@ -320,7 +421,7 @@ def bare_name_problems(text: str, plan: dict) -> List[str]:
     for s in plan["steps"]:
         where = "step %s" % base_id(s["num"])
         for field, body in (("require", s.get("require")), ("do", s.get("do")),
-                            ("if" if s.get("kind") == "if" else "ensure", s.get("done")),
+                            ("if" if s.get("kind") in ("if", "while") else "ensure", s.get("done")),
                             ("else", s["if_not"].get("text") if s["if_not"].get("kind") == "rollback" else "")):
             if body:
                 scan("%s (%s)" % (where, field), body)
@@ -425,6 +526,12 @@ def check(plan: dict, people) -> List[str]:
                 out.append("%sstep %s: when: %s — a when: condition is evaluated from the values of a run (values.env); "
                            "a plain playbook has no values" % (line, s["num"], s.get("when") or ""))
     steps = {s["num"]: s for s in plan["steps"]}
+    body_loop = {s["num"]: s["loop"] for s in plan["steps"] if isinstance(s.get("loop"), str)}
+    for s in plan["steps"]:
+        for a in s.get("after") or []:
+            if a in body_loop and s.get("loop") != body_loop[a]:
+                out.append("step %s: after %s — %s is a step inside the body of loop %s: a step outside the loop waits for the "
+                           "condition %s (after: %s)" % (s["num"], a, a, body_loop[a], body_loop[a], body_loop[a]))
     used_rec = set()
     for s in plan["steps"]:
         r = s["if_not"].get("run")
