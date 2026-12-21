@@ -1197,5 +1197,44 @@ class StartConditions(Autorun):
                       "share it (aipb playbook share restart-service) and give it on the card: aipb playbook autorun-ask restart-service", out)
 
 
+class LoopSkeleton(unittest.TestCase):
+    """A loop enters the skeleton of the concept: a changed max or body is a changed structure."""
+
+    TEXT = """# Playbook: drain
+Goal: drain the jobs
+
+## Proposal
+**Why.** jobs pile up.
+**What changes.** batches move out.
+**What does not change.** nothing.
+**Risks.** none.
+**Rollback.** stop the run.
+
+```playbook
+while 0100-more: `jobs` exits 0
+  who:     builder
+  say:     Check for jobs
+  max:     2
+  body
+    step 0200-move
+      who:     builder
+      say:     Move a batch
+      ensure   `check` exits 0
+      else     stop
+```
+"""
+
+    def test_a_loop_is_in_the_skeleton_and_a_changed_max_moves_it(self):
+        from aipb import plan_format
+        plan, errors = plan_format.parse(self.TEXT)
+        self.assertEqual(errors, [])
+        other, errors = plan_format.parse(self.TEXT.replace("max:     2", "max:     3"))
+        self.assertEqual(errors, [])
+        base = plan_autorun.skeleton(plan)
+        self.assertIn("0200-move", json.dumps(base))
+        self.assertIn("\\\"max\\\": 2", json.dumps(base))
+        self.assertNotEqual(base, plan_autorun.skeleton(other))
+
+
 if __name__ == "__main__":
     unittest.main()

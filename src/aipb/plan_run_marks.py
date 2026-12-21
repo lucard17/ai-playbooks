@@ -308,8 +308,9 @@ def show(cfg: dict, run: str) -> int:
         return _fail(err)
     print("run %s of %s (version %s): %s" % (run, d.get("playbook"), d.get("version"), d.get("state") or d.get("phase")))
     for s in d["steps"]:
-        print("  step %s «%s» — %s — %s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",
-              (" by " + s["by"]) if s.get("by") else "", (" — " + s["why"]) if s.get("why") else ""))
+        print("  step %s «%s» — %s — %s%s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",
+              (" by " + s["by"]) if s.get("by") else "", (" — iteration %d" % s["iter"]) if s.get("iter") else "",
+              (" — " + s["why"]) if s.get("why") else ""))
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:
         print("link: " + link)

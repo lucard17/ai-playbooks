@@ -59,6 +59,8 @@ step <id> [confirm]
   else     fix <N> (rounds of fixing THIS step) | rollback (<how>) | stop | run <recovery id>
 if <id>: <checkable condition>   (who/after; then <body>; otherwise <body>)
 for <var> in <items> [confirm]:  <body>   → steps <id>[<item>]; after: <id> waits for every iteration
+while <id>: <checkable condition>   (who/say/after/within; max: <N>; else rollback|stop|run; body: <body>)
+do <id>: <checkable condition>      (same fields; the body runs once before the first check)
 recovery <id>                     runs only from `else run <id>`; the playbook stops after it
 noreturn <step id>                past it no `else rollback` — the way back is a recovery
 ```
@@ -103,6 +105,7 @@ A step may name several performers (`Who: a, b` — any of them may do it): the 
 marks it; if the holder is gone another listed performer runs `aipb playbook take <playbook> <n> --why "<…>"` (check what
 was already done before repeating anything; a Confirm step asks the person's go again).
 
+A loop condition (`while` / `do`, max N): each pass its actor checks it and answers `aipb playbook decide <playbook> <loop-id> yes|no --proof "<…>"` — `yes` starts another pass, `no` ends the loop and the steps after it go on; `max:` is only a fuse: when it is reached without `no` the loop's `else` fires, or with no `else` the run stands and a person presses ✅ to give it N more passes or ❌ to stop it (the local `aipb` stops at the condition for a person). Do not use a loop for a static list — `for` stays that. Nesting loops is refused; a loop inside an `if` branch is fine.
 A condition: its actor checks it and answers once — `aipb playbook decide <playbook> <if> yes|no --proof "<…>"`; a
 person's condition — the waiting session runs
 `aipb playbook ask <playbook> <if>` and the person presses ✅/❌ (no press decides `no`; no answer marks nothing); with the chat unavailable the person types `/playbook agree <playbook> <if> yes|no`. The

@@ -357,6 +357,7 @@ type TimelineEntry struct {
 	Plugin bool    `json:"plugin"` // an event the plugin wrote itself, not a mark of an actor
 	Label  string  `json:"label"`
 	Text   string  `json:"text,omitempty"`
+	Iter   int     `json:"iter,omitempty"` // the pass of a step of a loop body (computed from the plan and the journal, never stored)
 }
 
 // quietEvents are the lines of the tool's own bookkeeping: kept in the mirror, not in the timeline.
@@ -432,11 +433,44 @@ func trail(s string) string {
 
 // timelineOf is the timeline of a run's journal, oldest first: every line but the tool's bookkeeping, in the order of the journal, with the
 // words of each. hide is the page's cover for the value of a secret.
-func timelineOf(evs []RunEvent, hide func(string) string) []TimelineEntry {
+func timelineOf(evs []RunEvent, hide func(string) string, plan ...[]Step) []TimelineEntry {
+	loopOf := map[string]string{} // body step -> its loop condition
+	modes := map[string]string{}  // loop condition -> while|do
+	if len(plan) > 0 && plan[0] != nil {
+		for _, s := range plan[0] {
+			if cfg, ok := loopCfg(s); ok {
+				c := StepNum(s)
+				modes[c] = asString(cfg["mode"])
+				for _, b := range loopStepsOf(plan[0], c) {
+					loopOf[b] = c
+				}
+			}
+		}
+	}
+	iters := map[string]int{}
+	for c, mode := range modes {
+		if mode == "do" {
+			iters[c] = 1
+		}
+	}
 	out := []TimelineEntry{}
 	for _, e := range evs {
 		if isIn(e.Ev, quietEvents...) {
 			continue
+		}
+		iter := 0
+		if _, isCond := modes[e.Step]; isCond {
+			cond := e.Step
+			if e.Ev == "decide" && e.Value == "yes" {
+				iters[cond]++
+			} else if e.Ev == "stand-wait" {
+				iters[cond] = 0
+			}
+			iter = iters[cond]
+		} else {
+			if bodyLoop, isBody := loopOf[e.Step]; isBody {
+				iter = iters[bodyLoop]
+			}
 		}
 		text := e.Proof
 		if text == "" {
@@ -446,7 +480,7 @@ func timelineOf(evs []RunEvent, hide func(string) string) []TimelineEntry {
 			text = e.Value
 		}
 		out = append(out, TimelineEntry{Seq: e.Seq, At: e.TS, Ev: e.Ev, Step: e.Step, By: e.By, As: e.As, SentBy: e.SentBy,
-			Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...), Label: hide(label(e)), Text: hide(text)})
+			Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...), Label: hide(label(e)), Text: hide(text), Iter: iter})
 	}
 	return out
 }

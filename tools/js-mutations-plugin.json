@@ -295,20 +295,20 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": ".filter((e) => e && typeof e === \"object\").map((e) => ({",
-  "new": ".filter((e) => e !== undefined).map((e) => ({",
+  "old": ".filter((e) => e && typeof e === \"object\").map((e) => {",
+  "new": ".filter((e) => e !== undefined).map((e) => {",
   "why": "the tool's bookkeeping lines are in the timeline"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "plugin: e.plugin === true, text: str(e.text)})).reverse();",
-  "new": "plugin: e.plugin === true, text: str(e.text)}));",
+  "old": "text: str(e.text)};\n        }).reverse();",
+  "new": "text: str(e.text)};\n        });",
   "why": "the timeline is oldest first"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "text: str(e.text)})).reverse();",
-  "new": "text: \"\"})).reverse();",
+  "old": "text: str(e.text)};\n        }).reverse();",
+  "new": "text: \"\"};\n        }).reverse();",
   "why": "a reason and a decision are not in the timeline"
  },
  {
@@ -1576,5 +1576,11 @@
   "old": "value: str(st.thread), placeholder: \"post id or link\"",
   "new": "value: \"\", placeholder: \"post id or link\"",
   "why": "the thread field does not show the thread"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "label: label + (iter > 0 ? ` (iteration ${iter})` : \"\"), iter,",
+  "new": "label: label, iter,",
+  "why": "a mark of a loop body does not show its pass in the timeline"
  }
 ]

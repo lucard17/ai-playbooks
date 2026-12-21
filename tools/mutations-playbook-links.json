@@ -115,8 +115,8 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "announce(cfg, once, \"actor\", n, s[\"who\"], L(msg))\n            go = [r",
-  "new": "announce(cfg, once, \"actor\", n, s[\"who\"], msg)\n            go = [r",
+  "old": "            announce(cfg, once, key_of(\"actor\", s), n, s[\"who\"], L(msg + suffix))\n            go = [r",
+  "new": "            announce(cfg, once, key_of(\"actor\", s), n, s[\"who\"], msg + suffix)\n            go = [r",
   "why": "the notice of a ready step has no link"
  },
  {

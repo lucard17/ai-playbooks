@@ -25,8 +25,8 @@
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "        if mark == \"wait\":\n            if s.get(\"kind\") == \"if\" or s.get(\"confirm\") == \"yes\":\n                return \"state\"\n            return \"\"\n        return allowed(\"run\") or holder()",
-  "new": "        if mark == \"wait\":\n            if s.get(\"kind\") == \"if\" or s.get(\"confirm\") == \"yes\":\n                return \"state\"\n            return allowed(\"run\") or holder()\n        return allowed(\"run\") or holder()",
+  "old": "        if mark == \"wait\":\n            if is_cond or s.get(\"confirm\") == \"yes\":\n                return \"state\"\n            return \"\"\n        return allowed(\"run\") or holder()",
+  "new": "        if mark == \"wait\":\n            if is_cond or s.get(\"confirm\") == \"yes\":\n                return \"state\"\n            return allowed(\"run\") or holder()\n        return allowed(\"run\") or holder()",
   "why": "a short step cannot be done without a start"
  },
  {
@@ -97,8 +97,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if why and (ev == \"start\" or ev == \"skip\" or (ev in (\"done\", \"fail\") and mark == \"wait\")) and s.get(\"kind\") == \"if\":",
-  "new": "if why and (False and ev == \"start\" or ev == \"skip\" or (ev in (\"done\", \"fail\") and mark == \"wait\")) and s.get(\"kind\") == \"if\":",
+  "old": "if why and (ev == \"start\" or ev == \"skip\" or (ev in (\"done\", \"fail\") and mark == \"wait\")) and s.get(\"kind\") in (\"if\", \"while\"):",
+  "new": "if why and (False and ev == \"start\" or ev == \"skip\" or (ev in (\"done\", \"fail\") and mark == \"wait\")) and s.get(\"kind\") in (\"if\", \"while\"):",
   "why": "a condition can be started as a step"
  },
  {
@@ -235,14 +235,14 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "        missing = _waits_for(st, s)\n        if missing:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        _record(name, \"wait\", s, sha, why=why.strip())",
-  "new": "        missing = _waits_for(st, s)\n        if False:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        _record(name, \"wait\", s, sha, why=why.strip())",
+  "old": "        missing = _waits_for(st, s)\n        if missing:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        lw = plan_store.loop_wait(plan, st, s)\n        if lw:\n            return _fail(lw)\n        _record(name, \"wait\", s, sha, why=why.strip())",
+  "new": "        missing = _waits_for(st, s)\n        if False:\n            return _fail(\"step %s waits for step %s — not done yet\" % (s[\"num\"], \", \".join(str(a) for a in missing)))\n        lw = plan_store.loop_wait(plan, st, s)\n        if lw:\n            return _fail(lw)\n        _record(name, \"wait\", s, sha, why=why.strip())",
   "why": "a local wait starts before its after predecessors are done"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if why and ev == \"wait\" and s.get(\"kind\") == \"if\":\n        raise ValueError(\"%s is a condition, not a step — it takes no wait (decide it: aipb playbook decide %s %s yes|no --proof \\\"…\\\")\"",
-  "new": "    if False:\n        raise ValueError(\"%s is a condition, not a step — it takes no wait (decide it: aipb playbook decide %s %s yes|no --proof \\\"…\\\")\"",
+  "old": "if why and ev == \"wait\" and s.get(\"kind\") in (\"if\", \"while\"):",
+  "new": "if False:",
   "why": "a local wait is allowed on a condition"
  },
  {
@@ -262,5 +262,11 @@
   "old": "        _record(name, \"wait\", s, sha, why=why.strip())",
   "new": "        _record(name, \"start\", s, sha, why=why.strip())",
   "why": "a local wait is written as a start"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if s.get(\"kind\") == \"while\":\n        info = (st.get(\"loops\") or {}).get(s[\"num\"])\n        if not info or info.get(\"phase\") != \"check\":",
+  "new": "    if False:\n        info = (st.get(\"loops\") or {}).get(s[\"num\"])\n        if not info or info.get(\"phase\") != \"check\":",
+  "why": "a while condition is decided outside its check phase"
  }
 ]

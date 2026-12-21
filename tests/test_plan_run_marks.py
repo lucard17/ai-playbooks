@@ -236,6 +236,14 @@ class RunMarks(PlanWorld):
         body = self.server.marks()[0][2]
         self.assertEqual((body["ev"], body["value"], body["proof"]), ("decide", "yes", "seen"))
 
+    def test_show_prints_the_iteration_of_a_loop_step(self):
+        self.server.detail = detail(marks=("done", "run"), by=("builder", "builder"))
+        self.server.detail["steps"][1]["iter"] = 2
+        rc, out, err = pb("show", RUN)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("iteration 2", out)
+        self.assertIn("iteration 2", [l for l in out.splitlines() if "step 2" in l][0])
+
     def test_show_reads_a_run(self):
         self.server.detail = detail(marks=("done", "run"), by=("builder", "ai-most"))
         rc, out, err = pb("show", RUN)

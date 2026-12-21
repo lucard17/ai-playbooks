@@ -238,5 +238,11 @@
   "old": "    if group:\n        members |= {str(x.get(\"num\")) for x in d.get(\"steps\") or [] if (x.get(\"group\") or \"\") == group}",
   "new": "    if False:\n        members |= {str(x.get(\"num\")) for x in d.get(\"steps\") or [] if (x.get(\"group\") or \"\") == group}",
   "why": "a group's go is forgotten"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "              (\" by \" + s[\"by\"]) if s.get(\"by\") else \"\", (\" — iteration %d\" % s[\"iter\"]) if s.get(\"iter\") else \"\",",
+  "new": "              (\" by \" + s[\"by\"]) if s.get(\"by\") else \"\", \"\",",
+  "why": "show of a plugin run does not print the iteration of a loop step"
  }
 ]

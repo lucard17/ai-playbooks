@@ -101,6 +101,9 @@ An actor that does not need its step (the value says yes, the host is already on
 A short ordinary step needs no `start`: `done --proof` or `fail --why` is its first mark from wait, with the checks of a start (its predecessors and its window); a Confirm step and a condition still start with `start`.
 
 A block playbook names its steps `nnnn-name` (four digits, a dash, a lowercase name: `0100-compose`; leave gaps to insert steps).
+A block playbook may repeat a body by a condition: `while <id>: <condition>` checks before each pass, `do <id>: <condition>` runs the body once first; both take `who:`, `say:`, optional `after:`/`within:`/`not-before:`/`not-after:`, a required `max: <N>` safety fuse, an optional `else` (`rollback (…)`, `stop` or `run <recovery>`) and a `body` block.
+The condition's actor answers `aipb playbook decide <name> <id> yes|no --proof "…"` (yes — another pass, no — leave the loop); after `max:` passes the `else` fires, or with none the run stands in the plugin (✅ more passes, ❌ stop) and stops in the local tool.
+Loops do not nest; a loop inside an `if` branch is allowed; `for` is unchanged.
 A step id may be nested, `nnnn.nnnn-name` (`0300.0100-compose`).
 `aipb playbook check` (and so `ask`, `agree`, a changed playbook) refuses any other id, and a step's name inside a text is written in backticks too — a bare one is refused.
 A playbook already agreed or running with plain ids is read as before (`show`, `ls`, `start`, `done`, `fail`, `stop` work); only `check` fails on it, with "rename the steps and agree the playbook again".

@@ -25,8 +25,8 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "        expected = list(bs[j])\n        expected[3] = plan_when._resolve_after(list(expected[3]), gone_after)\n        if tuple(expected) != tuple(row):\n            return message",
-  "new": "        expected = list(bs[j])\n        expected[3] = plan_when._resolve_after(list(expected[3]), gone_after)\n        if False:\n            return message",
+  "old": "        if tuple(expected) != tuple(row):\n            return message",
+  "new": "        if False:\n            return message",
   "why": "the skeleton allows a changed kept step"
  },
  {
@@ -79,8 +79,8 @@
  },
  {
   "file": "src/aipb/plan_when.py",
-  "old": "                if n.get(\"had_body\") and not body:",
-  "new": "                if False:",
+  "old": "            elif t == \"for\":\n                body = prune(n.get(\"body\") or [])\n                n[\"body\"] = body\n                if n.get(\"had_body\") and not body:",
+  "new": "            elif t == \"for\":\n                body = prune(n.get(\"body\") or [])\n                n[\"body\"] = body\n                if False:",
   "why": "a for whose body is all skipped is not dropped"
  },
  {
@@ -190,5 +190,11 @@
   "old": "    for name, lits in terms:\n        if values.get(name) not in lits:",
   "new": "    for name, lits in terms[-1:]:\n        if values.get(name) not in lits:",
   "why": "only the last term of a when: with and decides"
+ },
+ {
+  "file": "src/aipb/plan_when.py",
+  "old": "            elif t in (\"while\", \"do\"):\n                body = prune(n.get(\"body\") or [])\n                n[\"body\"] = body\n                if n.get(\"had_body\") and not body:",
+  "new": "            elif t in (\"while\", \"do\"):\n                body = prune(n.get(\"body\") or [])\n                n[\"body\"] = body\n                if False:",
+  "why": "an empty while body is not removed from the text"
  }
 ]

@@ -180,3 +180,13 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 1. With a plugin run of a playbook whose `Approvers:` names you, press the go card, then call `GET /plugins/ai-playbooks/api/v1/mandate?role=<the step's actor>&command=<the step's command>`: expect 200 with `ok` true, the run and the step in hand, and a one-line `why` naming the run, the step (its code and its `say:` line) and the approver.
    Call it again with a command outside the step's `do`, or after two hours, and the answer is `ok` false with the reason; the run's page and timeline do not change.
 2. With ai-most's `grant` kind in place and `playbooks` enabled on the connection, run a command of the current step as the role's session: expect ai-most's confirm guard to take the mandate instead of asking for a second card, and expect a command of a step of another role to ask for a card as before.
+
+
+## A loop by a condition (D62)
+
+1. Share a playbook with `while 0100-more: `jobs` exits 0` (`who:` your role, `say:`, `max: 2`, `body` with a step 0200-move, then a step 0300-done with `after: 0100-more`), ask for a run and press go.
+   Expect: the actor of 0100-more is called ready now; `decide` while the body runs is refused ("body of the loop goes first"); `start` of 0200-move at the check is refused ("waits for the loop 0100-more").
+2. As the condition's actor run `aipb playbook decide <run-id> 0100-more yes --proof "jobs=3"`: expect a ready-now post for 0200-move and a fresh ready notice; after 0200-move is done, the condition is called afresh; the second pass's ready post says "step 0200-move (iteration 2) — …"; the run page shows iteration 2 on the step box, in its log and on the timeline lines.
+3. Finish the second pass (max 2): expect the run to be `stood`, a card in its thread whose title is `give loop 0100-more — … of run <run> more passes`, the reason "the loop of step 0100-more — … reached max: 2 passes and waits for a person", and the stand line in the timeline.
+4. Press ✅ on the card: expect the run back to `running`, the condition called ready now again, and two more passes possible; reach the max again and press ❌: expect the run `stopped`.
+5. Let the loop end by `decide … 0100-more no --proof "jobs=0"` instead: expect the body's waiting steps skipped ("the loop ended"), the step after the loop ready, and the run done when it is done.

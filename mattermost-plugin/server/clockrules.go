@@ -357,6 +357,12 @@ func (r *recon) waiting(s Step, f Fold) {
 		r.drop(ClockReadyWait, num)
 		return
 	}
+	if asString(s["kind"]) == "while" {
+		if info := f.Loops[num]; info.Phase == "check" && info.Iter > 0 {
+			r.cancelRows(ClockCancel{Kind: ClockReadyWait, Step: num, Fired: true}) // the check of a new pass calls its actor afresh
+			r.cancelRows(ClockCancel{Kind: ClockHolderWait, Step: num, Fired: true})
+		}
+	}
 	if loopWaitText(e.steps, f, s) != "" {
 		r.cancelRows(ClockCancel{Kind: ClockReadyWait, Step: num, Fired: true}) // a new pass of a loop starts its waiting afresh
 		r.cancelRows(ClockCancel{Kind: ClockHolderWait, Step: num, Fired: true})

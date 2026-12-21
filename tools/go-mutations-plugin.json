@@ -925,8 +925,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs.go",
-  "old": "if f.Marks[target] == \"off\" {",
-  "new": "if false {",
+  "old": "\t\t\t\t\tf.Marks[n], f.Why[n] = \"stop\", \"failed → recovery \"+target+\": \"+f.Why[n]\n\t\t\t\t\tif f.Marks[target] == \"off\" {",
+  "new": "\t\t\t\t\tf.Marks[n], f.Why[n] = \"stop\", \"failed → recovery \"+target+\": \"+f.Why[n]\n\t\t\t\t\tif false {",
   "why": "a failure does not open its recovery step"
  },
  {
@@ -1910,8 +1910,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "next.Authority, next.Phase, next.Lock = AuthorityPlugin, phaseOf(f), lock",
-  "new": "next.Authority, next.Phase = AuthorityPlugin, phaseOf(f)",
+  "old": "next.Authority, next.Phase, next.Lock = AuthorityPlugin, phaseOf(steps, f), lock",
+  "new": "next.Authority, next.Phase = AuthorityPlugin, phaseOf(steps, f)",
   "why": "an adopted run holds no lock"
  },
  {
@@ -2926,8 +2926,8 @@
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...), Label: hide(label(e)), Text: hide(text)})\n\t}\n\treturn out",
-  "new": "Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...), Label: hide(label(e)), Text: hide(text)})\n\t}\n\tfor i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {\n\t\tout[i], out[j] = out[j], out[i]\n\t}\n\treturn out",
+  "old": "Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...), Label: hide(label(e)), Text: hide(text), Iter: iter})\n\t}\n\treturn out",
+  "new": "Plugin: e.Origin == OriginPlugin && !isIn(e.Ev, markEvs...), Label: hide(label(e)), Text: hide(text), Iter: iter})\n\t}\n\tfor i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {\n\t\tout[i], out[j] = out[j], out[i]\n\t}\n\treturn out",
   "why": "the timeline is not in the order of the journal"
  },
  {
@@ -3801,8 +3801,8 @@
  },
  {
   "file": "mattermost-plugin/server/plan_when.go",
-  "old": "\t\t\t\tif n.hadBody && len(n.body) == 0 {",
-  "new": "\t\t\t\tif false && n.hadBody && len(n.body) == 0 {",
+  "old": "\t\t\tcase \"for\":\n\t\t\t\tn.body = prune(n.body)\n\t\t\t\tif n.hadBody && len(n.body) == 0 {",
+  "new": "\t\t\tcase \"for\":\n\t\t\t\tn.body = prune(n.body)\n\t\t\t\tif false && n.hadBody && len(n.body) == 0 {",
   "why": "a for whose body is all skipped is not dropped (Go)"
  },
  {
@@ -3825,14 +3825,14 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "\t\tif pyJSON(skeletonStep(base.Steps[j], gone)) != pyJSON(skeletonStep(rs, nil)) {",
-  "new": "\t\tif pyJSON(skeletonStep(base.Steps[j], nil)) != pyJSON(skeletonStep(rs, nil)) {",
+  "old": "if pyJSON(skeletonStep(base.Steps[j], gone, allowed)) != pyJSON(skeletonStep(rs, nil, nil)) {",
+  "new": "if pyJSON(skeletonStep(base.Steps[j], nil, allowed)) != pyJSON(skeletonStep(rs, nil, nil)) {",
   "why": "the skeleton does not expect the transitive after replacement (Go)"
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "\t\tif pyJSON(skeletonStep(base.Steps[j], gone)) != pyJSON(skeletonStep(rs, nil)) {",
-  "new": "\t\tif pyJSON(skeletonStep(base.Steps[j], gone)) != pyJSON(skeletonStep(rs, gone)) {",
+  "old": "if pyJSON(skeletonStep(base.Steps[j], gone, allowed)) != pyJSON(skeletonStep(rs, nil, nil)) {",
+  "new": "if pyJSON(skeletonStep(base.Steps[j], gone, allowed)) != pyJSON(skeletonStep(rs, gone, nil)) {",
   "why": "the skeleton resolves a kept step's run after: through skipped ids (Go)"
  },
  {
@@ -5370,8 +5370,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\tcase \"wait\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif kind == \"if\" {",
-  "new": "\tcase \"wait\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif false {",
+  "old": "\t\tif isCond {\n\t\t\treturn condState()\n\t\t}\n\t\tif strings.TrimSpace(asString(s[\"require\"])) == \"\" {",
+  "new": "\t\tif false {\n\t\t\treturn condState()\n\t\t}\n\t\tif strings.TrimSpace(asString(s[\"require\"])) == \"\" {",
   "why": "a condition takes a wait"
  },
  {
@@ -5736,8 +5736,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\tcase \"skip\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif c.actor.person {\n\t\t\treturn bad(\"state\", \"step %s is a person's: her ok, her Cannot or her answer marks it\", num)\n\t\t}\n\t\tif kind == \"if\" {\n\t\t\treturn bad(\"state\", \"%s is a condition, not a step: it is decided\", num)\n\t\t}\n\t\tif r := allowed(\"wait\", \"run\", \"rollback\"); r != nil {",
-  "new": "\tcase \"skip\":\n\t\tif r := needs(c.req.Why, \"why\"); r != nil {\n\t\t\treturn r\n\t\t}\n\t\tif c.actor.person {\n\t\t\treturn bad(\"state\", \"step %s is a person's: her ok, her Cannot or her answer marks it\", num)\n\t\t}\n\t\tif kind == \"if\" {\n\t\t\treturn bad(\"state\", \"%s is a condition, not a step: it is decided\", num)\n\t\t}\n\t\tif r := allowed(\"wait\", \"run\", \"rollback\", \"done\"); r != nil {",
+  "old": "\t\tif isCond {\n\t\t\treturn condState()\n\t\t}\n\t\tif r := allowed(\"wait\", \"run\", \"rollback\"); r != nil {",
+  "new": "\t\tif isCond {\n\t\t\treturn condState()\n\t\t}\n\t\tif r := allowed(\"wait\", \"run\", \"rollback\", \"done\"); r != nil {",
   "why": "a done step may be skipped"
  },
  {
@@ -5745,5 +5745,47 @@
   "old": "\tif say := strings.TrimSpace(asString(s[\"say\"])); say != \"\" {",
   "new": "\tif say := strings.TrimSpace(asString(s[\"say\"])); say != \"\" && false {",
   "why": "a step in a notice or a card is named by its bare code, without its say line"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\t\t\t} else if r.Value == \"yes\" {\n\t\t\t\t\t\tinfo.Iter++\n\t\t\t\t\t\tinfo.Phase = \"body\"",
+  "new": "\t\t\t\t\t} else if r.Value == \"yes\" {\n\t\t\t\t\t\tinfo.Iter += 0\n\t\t\t\t\t\tinfo.Phase = \"body\"",
+  "why": "a yes of a loop does not advance its pass"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\tst.Phase = \"fused\"",
+  "new": "\t\tst.Phase = \"ended\"",
+  "why": "a fused loop is not left in the fused phase"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\t\tif info.Iter < maxN {\n\t\t\t\tresetPass(c)\n\t\t\t\tinfo.Phase = \"check\"",
+  "new": "\t\t\tif info.Iter < maxN {\n\t\t\t\tinfo.Phase = \"check\"",
+  "why": "the end of a pass does not reset the body marks"
+ },
+ {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\tcase \"check\":\n\t\treturn fmt.Sprintf(\"step %s waits for the loop %s: between passes — the loop decides first\", num, loop)",
+  "new": "\tcase \"check\":\n\t\treturn \"\"",
+  "why": "a body step is ready at the check of another pass"
+ },
+ {
+  "file": "mattermost-plugin/server/plan_parse.go",
+  "old": "if inLoop && reAnyLoop.MatchString(head) {",
+  "new": "if false && reAnyLoop.MatchString(head) {",
+  "why": "a loop inside a loop is allowed by the Go parser"
+ },
+ {
+  "file": "mattermost-plugin/server/clockrules.go",
+  "old": "\t\t\tr.stand(c, CauseLoop, why)",
+  "new": "\t\t\t_ = why",
+  "why": "a fused loop with no else does not stand the run"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "return fitCardTitle(fmt.Sprintf(\"give loop %s of run %s more passes\", stepCalledIn(steps, step), run))",
+  "new": "return fitCardTitle(fmt.Sprintf(\"give loop %s of run %s passes\", stepCalledIn(steps, step), run))",
+  "why": "the stand card of a loop does not offer more passes"
  }
 ]
