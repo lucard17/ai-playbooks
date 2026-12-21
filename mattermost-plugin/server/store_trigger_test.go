@@ -229,49 +229,87 @@ func lockRaceContract(t *testing.T, s Store) {
 }
 
 // the limit of autorun is counted where the run is made: parallel requests under `limit: 1` end with one run.
+// The limit counts the runs that took place (their go given: GoAt in the window), not the requests that never began.
 func limitContract(t *testing.T, s Store) {
 	t.Helper()
-	first := requestRow("run-lim-person-0", "", 4900)
-	first.Playbook, first.Trigger = "pblimit", "button"
-	if err := s.CreateRequest(first, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{}); err != nil {
-		t.Fatal(err) // a person's Start in the window: it is not counted against the limit of autorun
+	asked := RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}
+	ask := func(id, playbook string, at int64, trigger string) error {
+		r := requestRow(id, "", at)
+		r.Playbook, r.Trigger = playbook, trigger
+		return s.CreateRequest(r, asked, RequestLimit{Max: 1, Since: 5000})
 	}
+	transit := func(id string, at int64, phase string, goAt int64) {
+		t.Helper()
+		if _, _, err := s.Transit(id, "", at, func(ctx TransitCtx) (Transition, error) {
+			next := ctx.Run
+			next.Phase, next.GoBy, next.GoAt = phase, "alice", goAt
+			return Transition{Next: &next}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// (a) parallel requests that never began (GoAt == 0) are all created: they do not count in the limit
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	made, over := 0, 0
+	made := 0
 	for i := 0; i < 6; i++ {
 		wg.Add(1)
 		go func(id string) {
 			defer wg.Done()
-			r := requestRow(id, "", 5000)
-			r.Playbook = "pblimit"
-			err := s.CreateRequest(r, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{Max: 1, Since: 5000 - 86400})
+			err := ask(id, "pblimita", 4900, "autorun")
 			mu.Lock()
 			defer mu.Unlock()
-			var le LimitError
 			switch {
 			case err == nil:
 				made++
-			case errors.As(err, &le) && le.N == 1:
-				over++
 			default:
 				t.Error(err)
 			}
-		}("run-lim-" + strconv.Itoa(i))
+		}("run-lim-a" + strconv.Itoa(i))
 	}
 	wg.Wait()
-	if made != 1 || over != 5 {
-		t.Fatalf("made %d, refused %d", made, over)
+	if made != 6 {
+		t.Fatalf("requests that did not begin are all created: made %d", made)
 	}
-	old := requestRow("run-lim-old", "", 1)
-	old.Playbook = "pblimit"
-	if err := s.CreateRequest(old, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{Max: 1, Since: 5000}); err != nil {
-		t.Fatalf("a run of the window before does not count... the new one is asked at 1 and the window starts at 5000: %v", err)
+	// a person's Start is not an autorun and is not counted, even once it began in the window
+	if err := ask("run-lim-person", "pblimita", 4900, "button"); err != nil {
+		t.Fatal(err)
 	}
-	person := requestRow("run-lim-person", "", 6000)
-	person.Playbook, person.Trigger = "pblimit", "button"
-	if err := s.CreateRequest(person, RunEvent{T: "t", TS: 1, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{Max: 1, Since: 5000}); err != nil {
-		t.Fatalf("a person's Start is not limited: %v", err)
+	transit("run-lim-person", 5100, PhaseRunning, 5100)
+	if err := ask("run-lim-a-person", "pblimita", 5200, "autorun"); err != nil {
+		t.Fatalf("a started person's Start does not count: %v", err)
+	}
+
+	// (b) a run that began inside the window (GoAt > Since) counts: the next request is refused
+	if err := ask("run-lim-b1", "pblimitb", 4900, "autorun"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask("run-lim-b2", "pblimitb", 4901, "autorun"); err != nil {
+		t.Fatalf("a second request while the first waits for its go: %v", err)
+	}
+	transit("run-lim-b1", 5001, PhaseRunning, 5001)
+	var le LimitError
+	if err := ask("run-lim-b3", "pblimitb", 5002, "autorun"); !errors.As(err, &le) || le.N != 1 {
+		t.Fatalf("a run that began in the window counts: %v %+v", err, le)
+	}
+
+	// (c) a declined run with GoAt in the window does not count
+	if err := ask("run-lim-c1", "pblimitc", 4900, "autorun"); err != nil {
+		t.Fatal(err)
+	}
+	transit("run-lim-c1", 5001, PhaseDeclined, 5001)
+	if err := ask("run-lim-c2", "pblimitc", 5002, "autorun"); err != nil {
+		t.Fatalf("a declined run does not count: %v", err)
+	}
+
+	// (d) the window is the moment the run began (GoAt), not the time of the request: the request was asked inside the window and
+	// began before it, so it does not count
+	if err := ask("run-lim-d1", "pblimitd", 5001, "autorun"); err != nil {
+		t.Fatal(err)
+	}
+	transit("run-lim-d1", 5003, PhaseRunning, 4000)
+	if err := ask("run-lim-d2", "pblimitd", 5002, "autorun"); err != nil {
+		t.Fatalf("a run that began before the window does not count: %v", err)
 	}
 }
 

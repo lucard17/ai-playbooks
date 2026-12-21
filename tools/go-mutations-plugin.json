@@ -2080,42 +2080,67 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if limit.Max > 0 && r.Trigger == \"autorun\" && asked >= limit.Max {",
+  "old": "if limit.Max > 0 && r.Trigger == \"autorun\" && took >= limit.Max {",
   "new": "if false {",
   "why": "the limit of autorun is not counted where the run is made"
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if x.Trigger == \"autorun\" && x.StartedAt > limit.Since {",
-  "new": "if x.StartedAt > limit.Since {",
+  "old": "if x.Trigger == \"autorun\" && x.Phase != PhaseDeclined && x.GoAt > 0 && x.GoAt > limit.Since {",
+  "new": "if x.Phase != PhaseDeclined && x.GoAt > 0 && x.GoAt > limit.Since {",
   "why": "a person's Start counts against the limit in the store"
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if x.Trigger == \"autorun\" && x.StartedAt > limit.Since {",
-  "new": "if x.Trigger == \"autorun\" {",
+  "old": "if x.Trigger == \"autorun\" && x.Phase != PhaseDeclined && x.GoAt > 0 && x.GoAt > limit.Since {",
+  "new": "if x.Trigger == \"autorun\" && x.Phase != PhaseDeclined && x.GoAt > 0 {",
   "why": "runs of any age count against the limit in the store"
  },
  {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "x.Phase != PhaseDeclined && x.GoAt > 0 && x.GoAt > limit.Since",
+  "new": "x.StartedAt > limit.Since",
+  "why": "the limit counts asks, not the runs that took place"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "x.Phase != PhaseDeclined && ",
+  "new": "",
+  "why": "a declined run counts in the limit"
+ },
+ {
   "file": "mattermost-plugin/server/sqlstore.go",
-  "old": "AND req_trigger = 'autorun' AND started_at > $2",
-  "new": "AND started_at > $2",
+  "old": "AND req_trigger = 'autorun' AND go_at > 0 AND go_at > $2 AND state <> 'declined'",
+  "new": "AND go_at > 0 AND go_at > $2 AND state <> 'declined'",
   "why": "a person's Start counts against the limit in PostgreSQL",
   "pg": true
  },
  {
   "file": "mattermost-plugin/server/sqlstore.go",
-  "old": "if asked >= limit.Max {",
-  "new": "if asked > limit.Max {",
+  "old": "if took >= limit.Max {",
+  "new": "if took > limit.Max {",
   "why": "one run over the limit in PostgreSQL",
   "pg": true
  },
  {
   "file": "mattermost-plugin/server/sqlstore.go",
-  "old": "AND req_trigger = 'autorun' AND started_at > $2\",",
-  "new": "AND req_trigger = 'autorun'\",",
+  "old": "AND req_trigger = 'autorun' AND go_at > 0 AND go_at > $2 AND state <> 'declined'\",",
+  "new": "AND req_trigger = 'autorun' AND go_at > 0 AND state <> 'declined'\",",
   "why": "runs of any age count against the limit in PostgreSQL",
   "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/sqlstore.go",
+  "old": "AND go_at > 0 AND go_at > $2 AND state <> 'declined'",
+  "new": "AND started_at > $2",
+  "why": "the limit counts asks, not the runs that took place",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "%d took place in the window",
+  "new": "%d asked for in the window",
+  "why": "the refusal says asks, not the runs that took place"
  },
  {
   "file": "mattermost-plugin/server/request.go",
