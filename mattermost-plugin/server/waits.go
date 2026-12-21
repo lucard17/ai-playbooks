@@ -282,7 +282,7 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 		step = d.Current
 	}
 	if step != d.Current {
-		fail(w, http.StatusConflict, fmt.Sprintf("the run waits for step %s, not for %q", d.Current, step))
+		fail(w, http.StatusConflict, fmt.Sprintf("the run waits for step %s, not for %q", stepCalledIn(rc.plan.Steps, d.Current), step))
 		return
 	}
 	now := p.now().Unix()
@@ -304,6 +304,9 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 	for _, s := range rc.plan.Steps {
 		if StepNum(s) == step {
 			what, who = asString(s["what"]), asString(s["who"])
+			if say := asString(s["say"]); say != "" { // the step as people read it: its say line, else what it does
+				what = say
+			}
 		}
 	}
 	// the ping is sent first and written after: a send that failed uses up no limit (design.md, Decision 28)

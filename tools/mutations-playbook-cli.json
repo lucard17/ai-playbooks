@@ -79,8 +79,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "(%s may start it now)\" % (s[\"num\"], name, s[\"who\"]), True",
-  "new": "(%s may start it now)\" % (s[\"num\"], name, s[\"who\"]), False",
+  "old": "return True, \"go for step %s «%s» of %s (%s may start it now)\" % (\n                plan_cards.name(s), plan_cards.spoken(s), name, s[\"who\"]), True",
+  "new": "return True, \"go for step %s «%s» of %s (%s may start it now)\" % (\n                plan_cards.name(s), plan_cards.spoken(s), name, s[\"who\"]), False",
   "why": "no handover after the go"
  },
  {

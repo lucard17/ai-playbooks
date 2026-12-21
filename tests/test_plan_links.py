@@ -225,7 +225,7 @@ class Curated(World):
         with mock.patch.object(plan_runs, "authority", return_value="mirror"):  # a run of the plugin is told by the plugin
             pb("start", "delivery", "1")
             plan_handover.notify(config.load(), "delivery")
-        texts = [t for t in put_texts(self.said(), "plan-cur") if "step 1 start by builder" in t]
+        texts = [t for t in put_texts(self.said(), "plan-cur") if "step 1 «" in t and " start by builder" in t]
         self.assertEqual(len(texts), 1, self.said())
         self.assertEqual(texts[0].splitlines()[-1], run_page())
 

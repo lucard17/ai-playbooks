@@ -15,7 +15,7 @@ import sys
 import time
 from typing import List, Optional, Tuple
 
-from . import bridge, plan_format, plan_guard, plan_links, plan_runs, state
+from . import bridge, plan_cards, plan_format, plan_guard, plan_links, plan_runs, state
 
 RUN_ID = re.compile(r"run-[0-9a-f]{12}")  # the plugin's ids: `run-` and six random bytes in hex (server/request.go newRunID)
 ROUTE = "/api/v1/runs/%s"
@@ -113,7 +113,7 @@ def _next(d: dict, fold: dict) -> str:
     cur = next((s for s in steps if marks.get(str(s["num"])) in READY), None) or next((s for s in steps if marks.get(str(s["num"])) == "wait"), None)
     status = fold.get("status") or ""
     if cur and status not in ("done", "stopped"):
-        return "next: step %s «%s» — %s" % (cur["num"], cur.get("what") or "", cur.get("who") or "?")
+        return "next: step %s «%s» — %s" % (plan_cards.name(cur), plan_cards.spoken(cur), cur.get("who") or "?")
     return "the run is %s" % (status or "over")
 
 
@@ -175,7 +175,7 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
     st = {"num": s["num"], "what": s.get("what", ""), "who": s.get("who", ""), "say": s.get("say", ""), "kind": "step",
           "require": s.get("require", ""), "do": s.get("do", ""), "done": s.get("ensure", ""), "if_not": if_not,
           "confirm": "yes", "group": s.get("group", "")}
-    spec = {"do": tr(cfg, "go.do", plan_cards.name(st), playbook, plan_cards.lead(st)),
+    spec = {"do": tr(cfg, "go.do", plan_cards.name(st), plan_cards.lead(st), playbook),
             "why": tr(cfg, "go.why", (d.get("digest") or "")[:8]),
             "steps": [plan_cards.say_of(st)],
             "keeps": tr(cfg, "go.keeps"),
@@ -186,7 +186,7 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
     spec = plan_cards.fit(spec, cfg)
     spec = plan_links.card_why(spec, plan_links.run_link(plan_links.site(cfg), run))
     suffix = plan_runs.act_suffix(run, s["num"])
-    spec["do"] = spec["do"][:160 - len(suffix)].rstrip() + suffix
+    spec["do"] = plan_cards.titled(spec["do"], suffix)
     spec["commands"] = [plan_runs.mark_line(run, s["num"], "go")]
     text = plan_cards.full(st).replace("@", "@" + plan_md.ZWSP)
     post = bridge.post(cfg, tr(cfg, "card.full", playbook, 1, 1, plan_cards.fenced(text)), thread=root, plain=True)
@@ -217,8 +217,8 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
         if presser and presser.lower() not in {c.lower() for c in cand}:
             if wrong < plan.WRONG_PRESSES and deadline - state.now() > 5:
                 wrong += 1
-                bridge.post(cfg, tr(cfg, "ask.wrong_press_post", playbook, s["num"], presser, ", ".join(cand),
-                                    ", ".join(cand)), thread=root, plain=True)
+                bridge.post(cfg, tr(cfg, "ask.wrong_press_post", playbook, s["num"], plan_cards.spoken(s), presser,
+                                    ", ".join(cand), ", ".join(cand)), thread=root, plain=True)
                 continue
             return None, ("step %s needs the person's go: %s may not give it — the approvers: %s; nothing is marked"
                           % (s["num"], presser, ", ".join(cand)))
@@ -244,7 +244,7 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
         if not res.ok:
             return _fail("the plugin refuses: " + plan_runs._reason(res)) if res.kind == "client" else _fail(
                 "the plugin did not answer (%s): nothing was marked" % res.reason())
-        print("aipb playbook: the go of step %s given by @%s." % (s["num"], go["by"] or "?"))
+        print("aipb playbook: the go of step %s «%s» given by @%s." % (plan_cards.name(s), plan_cards.spoken(s), go["by"] or "?"))
     rec = {"ev": ev, "step": s["num"], "sid": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "ts": time.time(), "value": value,
            "proof": proof.strip(), "why": why.strip()}
     res = bridge.api(cfg, "POST", plan_runs.MARKS % run, json.dumps(plan_runs._mark_body(rec)), timeout=plan_runs.TIMEOUT * 5, grace=plan_runs.GRACE)
@@ -255,7 +255,8 @@ def mark(cfg: dict, ev: str, run: str, step: str, proof: str = "", why: str = ""
         return _fail("the plugin's answer is not understood: %.200s" % res.out.strip())
     say = {"start": "started", "done": "done", "fail": "failed", "rolled-back": "rolled back", "stop": "stopped the run at", "take": "taken over",
            "decide": "answered %s" % value, "wait": "waits for its condition", "skip": "skipped"}.get(ev, ev)
-    print("aipb playbook: step %s %s%s. %s" % (s["num"], say, " (already marked)" if answer.get("dup") else "", _next(d, answer["fold"])))
+    print("aipb playbook: step %s «%s» %s%s. %s" % (plan_cards.name(s), plan_cards.spoken(s), say,
+                                                     " (already marked)" if answer.get("dup") else "", _next(d, answer["fold"])))
     if ev == "start":
         if s.get("require"):
             print(require_hint(run, s["num"], s["require"]))
@@ -307,7 +308,7 @@ def show(cfg: dict, run: str) -> int:
         return _fail(err)
     print("run %s of %s (version %s): %s" % (run, d.get("playbook"), d.get("version"), d.get("state") or d.get("phase")))
     for s in d["steps"]:
-        print("  step %s «%s» — %s — %s%s%s" % (s["num"], s.get("what") or "", s.get("who") or "?", s.get("mark") or "wait",
+        print("  step %s «%s» — %s — %s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",
               (" by " + s["by"]) if s.get("by") else "", (" — " + s["why"]) if s.get("why") else ""))
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:

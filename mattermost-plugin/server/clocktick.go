@@ -370,17 +370,29 @@ func (p *Plugin) clocks(w http.ResponseWriter, r *http.Request) {
 
 // ── the card that asks the people who decide what a run that stands is to do (design.md, Decisions 24 and 25) ─────────
 
-func standDo(run, step, cause string) string {
-	return fmt.Sprintf("continue run %s at step %s after %s", run, step, cause)
+// maxCardTitle is ai-most's limit of a card's `do`, in characters (`aimost confirm`).
+const maxCardTitle = 160
+
+// fitCardTitle cuts a card's title to ai-most's limit at the end, never inside a character: the step's name at its front and
+// the start of its say line stay.
+func fitCardTitle(s string) string {
+	if r := []rune(s); len(r) > maxCardTitle {
+		return string(r[:maxCardTitle-1]) + "…"
+	}
+	return s
+}
+
+func standDo(run, step, cause string, steps []Step) string {
+	return fitCardTitle(fmt.Sprintf("continue run %s at step %s after %s", run, stepCalledIn(steps, step), cause))
 }
 
 func standLine(run, step, cause string) string {
 	return fmt.Sprintf("continue run %s step %s stood %s", run, step, cause)
 }
 
-func standTitled(rest, run, step, cause string) bool {
+func standTitled(rest, run, step, cause string, steps []Step) bool {
 	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+standDo(run, step, cause)+"**"
+	return title == "🛡 **Confirm: "+standDo(run, step, cause, steps)+"**"
 }
 
 // whyWithLink is the text of a card's `why`: cut to the card's limit with room kept for the link, which is its last word and never cut.
@@ -395,16 +407,17 @@ func whyWithLink(why, link string, label ...string) string {
 	return clip(why, 300-len(tail)-1) + " " + tail
 }
 
-func standSpec(run Run, step, cause, line, link string) map[string]any {
+func standSpec(run Run, step, cause, line, link string, planSteps []Step) map[string]any {
+	called := stepCalledIn(planSteps, step)
 	steps := []string{"Press ✅ to wait for the step once more, ❌ to stop the run.", "The plugin checks your press on the server."}
-	why := fmt.Sprintf("Run %s of %s stands at step %s: nobody answered.", run.ID, run.Playbook, step)
+	why := fmt.Sprintf("Run %s of %s stands at step %s: nobody answered.", run.ID, run.Playbook, called)
 	keeps := "Nothing moves before the press; the run keeps its lock while it stands."
 	if cause == CauseWindow {
 		steps = []string{"Press ✅ to run the step now, outside its window; ❌ to stop the run.",
 			"For a new window ask for a new run (a window never moves under a running playbook) and stop this one.", "The plugin checks your press on the server."}
-		why = fmt.Sprintf("Run %s of %s stands: the window of step %s passed. Run it now, set a new window (a new run) or stop it.", run.ID, run.Playbook, step)
+		why = fmt.Sprintf("Run %s of %s stands: the window of step %s passed. Run it now, set a new window (a new run) or stop it.", run.ID, run.Playbook, called)
 	}
-	return map[string]any{"do": standDo(run.ID, step, cause), "why": whyWithLink(why, link), "steps": steps, "keeps": keeps,
+	return map[string]any{"do": standDo(run.ID, step, cause, planSteps), "why": whyWithLink(why, link), "steps": steps, "keeps": keeps,
 		"rollback": "A stopped run does not start again; ask for a new one.", "commands": []string{line}}
 }
 
@@ -440,7 +453,7 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 		team = ch.TeamId
 	}
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
-		Spec: standSpec(run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID)), To: to, Mention: to, TTL: p.standTTL(rc, step)})
+		Spec: standSpec(run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID), rc.plan.Steps), To: to, Mention: to, TTL: p.standTTL(rc, step)})
 	if err != nil {
 		return err
 	}
@@ -501,8 +514,8 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 	}
 	approvers := p.approvers(rc.version, rc.owner)
 	pid, login, _, bad := p.checkEdgeRecord(edgeCheck{record: record, answer: answer, owner: rc.owner, denied: "the decision", line: standLine(run.ID, step, cause),
-		titled:      func(rest string) bool { return standTitled(rest, run.ID, step, cause) },
-		titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+standDo(run.ID, step, cause)+"**"),
+		titled:      func(rest string) bool { return standTitled(rest, run.ID, step, cause, rc.plan.Steps) },
+		titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+standDo(run.ID, step, cause, rc.plan.Steps)+"**"),
 		requesterOK: func(id string) bool { return id == bot },
 		eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }})
 	if bad == nil {

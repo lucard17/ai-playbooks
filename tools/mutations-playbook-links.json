@@ -133,8 +133,8 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "to_actor(cfg, curator, L(\"[curator] playbook %s: step",
-  "new": "to_actor(cfg, curator, (\"[curator] playbook %s: step",
+  "old": "to_actor(cfg, curator, L(\"[curator] playbook %s: %s %s by %s%s\"",
+  "new": "to_actor(cfg, curator, (\"[curator] playbook %s: %s %s by %s%s\"",
   "why": "the line to the curator about a mark has no link"
  },
  {
@@ -259,8 +259,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand))), thread=root)",
-  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand)), thread=root)",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, \", \".join(cand), \", \".join(cand))), thread=root)",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, \", \".join(cand), \", \".join(cand)), thread=root)",
   "why": "the note of a wrong press on a go card has no link"
  },
  {
@@ -277,8 +277,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, s[\"who\"], s[\"who\"])), thread=root)",
-  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, s[\"who\"], s[\"who\"]), thread=root)",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, s[\"who\"], s[\"who\"])), thread=root)",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, s[\"who\"], s[\"who\"]), thread=root)",
   "why": "the note of a wrong press on a step card has no link"
  },
  {

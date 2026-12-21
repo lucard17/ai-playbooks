@@ -60,7 +60,7 @@ func TestPauseTheActorHoldsTheNudgesAndTheStandForAWhile(t *testing.T) {
 	// 2, 4, 8 and 16 minutes into the pause: no nudge and no stand
 	for _, step := range []time.Duration{2 * time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute} {
 		c.tickAfter(step)
-		if n := c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre."); n != 0 {
+		if n := c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre — Roll staging."); n != 0 {
 			t.Fatalf("a nudge during the pause at %s: %d", c.now.Format(time.RFC3339), n)
 		}
 		if c.threadPosts(id, "stands:") != 0 || c.run(id).Phase != PhaseRunning {
@@ -69,7 +69,7 @@ func TestPauseTheActorHoldsTheNudgesAndTheStandForAWhile(t *testing.T) {
 	}
 	// at the end of the pause the chain goes on with the same count: the first nudge is fired, not a reset
 	c.tickAfter(14 * time.Minute) // +30m
-	if n := c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre."); n != 1 || countOf(c.evs(id), "step-nudged") != 1 {
+	if n := c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre — Roll staging."); n != 1 || countOf(c.evs(id), "step-nudged") != 1 {
 		t.Fatalf("the chain goes on when the pause ends: %d posts, %v", n, c.evs(id))
 	}
 	evs, _ = c.p.store.RunEvents(id)

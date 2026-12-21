@@ -240,7 +240,7 @@ class Check(Autorun):
     def test_a_person_step_is_a_warning_not_a_refusal(self):
         self.set_concept(CONCEPT.replace("  else     stop\n```\n", "  else     stop\n" + PERSON_STEP))
         self.assertEqual(plan_autorun.concept_check(config.load(), self.concept), [])
-        self.assertTrue(any("stops for a person at step 0200-accept" in w for w in plan_autorun.concept_warnings(
+        self.assertTrue(any("stops for a person at step `0200-accept`" in w for w in plan_autorun.concept_warnings(
             config.load(), self.concept)))
 
     def test_a_concept_with_old_ids_is_refused(self):
@@ -681,9 +681,9 @@ class Runs(Autorun):
         self.assertIn("a person's step", err)
         self.assertNotEqual(cli.load(name)[3]["status"], "done")
         out = self.person("/playbook agree %s 0200-accept" % name)
-        self.assertIn("step 0200-accept of %s done" % name, out)
+        self.assertIn("step `0200-accept` «does the work» of %s done" % name, out)
         self.assertEqual(cli.load(name)[3]["status"], "done")
-        self.assertIn("stops for a person at step 0200-accept", pb("check", name)[2])
+        self.assertIn("stops for a person at step `0200-accept`", pb("check", name)[2])
 
     def test_the_run_is_withdrawn_when_the_concept_changes_after(self):
         name = self.started()

@@ -162,7 +162,7 @@ class Skip(PlanWorld):
         self.as_("builder")
         rc, out, err = pb("skip", "delivery", "1", "--why", "the host is already on the pin")
         self.assertEqual((rc, err), (0, ""))
-        self.assertIn("step 1 skipped: the host is already on the pin", out)
+        self.assertIn("step 1 «Mattermost plugin for builder: code and regression» skipped: the host is already on the pin", out)
         st = cli.load("delivery")[3]
         self.assertEqual((st["marks"][1], st["why"][1]), ("skip", "the host is already on the pin"))
         _, out, _ = pb("show", "delivery")

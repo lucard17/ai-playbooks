@@ -151,8 +151,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:\n            wrong += 1\n            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand))), thread=root)",
-  "new": "if False:\n            wrong += 1\n            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], by, \", \".join(cand), \", \".join(cand))), thread=root)",
+  "old": "if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:\n            wrong += 1\n            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, \", \".join(cand), \", \".join(cand))), thread=root)",
+  "new": "if False:\n            wrong += 1\n            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, \", \".join(cand), \", \".join(cand))), thread=root)",
   "why": "a press of someone who may not give the go burns the only go card"
  }
 ]

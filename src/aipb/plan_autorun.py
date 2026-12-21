@@ -327,8 +327,9 @@ def concept_warnings(cfg: dict, path: str) -> List[str]:
     out = []
     for s in (plan or {}).get("steps") or []:
         if s["who"] in people or s.get("confirm") == "yes":
-            out.append("WARNING: this playbook stops for a person at step %s (%s) — a person's step and a Confirm go still wait"
-                       % (s["num"], s["who"]))
+            from . import plan_cards
+            out.append("WARNING: this playbook stops for a person at step %s «%s» (%s) — a person's step and a Confirm go still wait"
+                       % (plan_cards.name(s), plan_cards.spoken(s), s["who"]))
     return out
 
 

@@ -329,7 +329,7 @@ NEW. Test: `tests/test_plan_blocks_run.py` (Run.test_an_edit_reagreed_resets_the
 A step with `Confirm` = `yes` SHALL start only after the person's go for this run: asked by `start` itself as a card in the plan's chat thread, addressed to the plan's approvers and counted only when one of them presses it (a press of anyone else is not the go and a fresh card goes up), or, as the fallback when the chat is unavailable, given in the terminal (`/playbook agree <name> <n>` on a session's step); without it `start` is refused with how to give it.
 One go — one run: after a `fail` round the next start needs a new go.
 A go belongs to the exact digest it was given for: after an edit and a fresh agreement a Confirm step needs a new go, even when its own text did not change.
-For a run the plugin keeps, whose local playbook does not exist, `aipb playbook start <run-id> <step>` of a Confirm step SHALL ask the go the same way: when no go of the step (or of its `for … confirm:` group) stands under the run's digest after its last start or take, `start` SHALL read the approvers of the version (else of the playbook's agreement), post the whole text of the step into the run's thread, order an edge card addressed to the approvers (its title ends ` — run <run>, step <step>`, its command is `mark run <run> <step> go`, its life set as `ttl`), wait for the press, and send the `go` mark with the press record and the session `edge:<record>` before the `start` mark; when the go is already given it SHALL send only `start`.
+For a run the plugin keeps, whose local playbook does not exist, `aipb playbook start <run-id> <step>` of a Confirm step SHALL ask the go the same way: when no go of the step (or of its `for … confirm:` group) stands under the run's digest after its last start or take, `start` SHALL read the approvers of the version (else of the playbook's agreement), post the whole text of the step into the run's thread, order an edge card addressed to the approvers (its title names the step by its code and its `say:` line — `` `0200-install` — Install the plugin`` — and ends ` — run <run>, step <step>`, its command is `mark run <run> <step> go`, its life set as `ttl`), wait for the press, and send the `go` mark with the press record and the session `edge:<record>` before the `start` mark; when the go is already given it SHALL send only `start`.
 A press of someone who is not an approver SHALL NOT be the go: the thread is told and a fresh card is ordered (up to three times), and nothing is marked until an approver presses.
 A timeout, a no, a missing thread, no bridge, no approvers or a press with no record SHALL be refused with exit 1 and nothing marked.
 The run detail (`GET /api/v1/runs/<id>`) SHALL carry of a Confirm step `confirm`, `group`, `say`, `do`, `ensure` and `else` (`kind`, `n`, `text`, `run`), the value of a secret covered by `(secret)`, and none of those fields on an ordinary step.
@@ -342,7 +342,7 @@ NEW
 #### Scenario: the go of a Confirm step by run id
 - **WHEN** `aipb playbook start <run-id> <step>` starts a Confirm step of a run the plugin keeps and its go is not given
 - **THEN** the whole text of the step goes into the run's thread, the go card goes to the approvers with the command `mark run <run-id> <step> go`, and on an approver's press the `go` mark with the record and the `edge:<record>` session is sent before `start`
-Test: tests/test_plan_run_marks.py ConfirmGo.test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start, ConfirmGo.test_approvers_fall_back_to_the_agreement; mattermost-plugin/server/runs_test.go TestRunDetailOfAConfirmStepCarriesItsFields
+Test: tests/test_plan_run_marks.py ConfirmGo.test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start, ConfirmGo.test_the_go_card_title_names_the_step_by_its_code_and_its_say, ConfirmGo.test_approvers_fall_back_to_the_agreement; mattermost-plugin/server/runs_test.go TestRunDetailOfAConfirmStepCarriesItsFields
 
 #### Scenario: the go of a Confirm step is already given
 - **WHEN** the go of the step, or of another step of its `for … confirm:` group, stands under the run's digest after the last start or take
@@ -505,13 +505,19 @@ Test: `tests/test_plan_card_names.py` (Cards)
 
 ### Requirement: A card names a step once and carries its words as written
 A card of the person (the agreement, a person's step, the go of a Confirm step) SHALL name a step once, in backticks, and say it in one line: the step's `say:` as written.
+The title of a person's step card and of the go card of a Confirm step SHALL name the step by its code and its `say:` line, e.g. `` `0200-install` — Install the plugin``, in at most 160 characters (the code and the start of the `say:` line kept); the card's command block (`mark run <run> step <step> <act>`) SHALL stay exact.
 The whole text of the steps and every command SHALL go into the plan's thread as plain posts in code blocks whose fence is longer than any run of back-ticks in the text; a sentence that holds a command SHALL be shown on the card as a pointer to that post.
 The card's own `commands` field SHALL never be filled by the tool: it is what the person's "yes" lets run.
-Without a thread no card SHALL be built or asked, and the error says why; a step with nothing to say SHALL have no pointer, and a reminder or a notice about a step SHALL name it once, in backticks.
+Without a thread no card SHALL be built or asked, and the error says why; a step with nothing to say SHALL have no pointer, and a reminder or a notice about a step SHALL name it once, in backticks, and its `say:` line beside it.
 #### Scenario: a step on the agreement card
 - **WHEN** a step has a long `do` with a command
 - **THEN** the card says the step's name in backticks and its `say:` line, and the thread has the step in full before the card
 Test: `tests/test_plan_card_names.py` (Cards)
+
+#### Scenario: the title of an act card names the step
+- **WHEN** the card of a person's step or the go card of a Confirm step is built
+- **THEN** its title names the step by its code and its `say:` line, e.g. `` `0200-install` — Install the plugin``, and the act's command block is unchanged
+Test: `tests/test_plan_card_names.py` Cards.test_the_title_of_an_act_card_fits_with_its_suffix_and_keeps_the_code_and_the_start_of_the_say, Cards.test_the_go_card_says_the_name_once_in_backticks, Cards.test_the_step_card_says_the_name_once_in_backticks; `tests/test_plan_run_marks.py` ConfirmGo.test_the_go_card_title_names_the_step_by_its_code_and_its_say
 
 #### Scenario: a step with fences in its text
 - **WHEN** a `do` holds a fenced block and a long command line

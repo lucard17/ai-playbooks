@@ -226,13 +226,13 @@ class Curated(Handover):
             self.step("ai-most", "2", "pr/3")  # not in the registry: the curator's line names it as written, with no note
             self.assertEqual(plan_handover.step_line({"num": "a", "who": "builder", "what": "x"}, {}), "- `a` · @alice-builder — x")
             self.assertEqual(plan_handover.step_line({"num": "a", "who": "tool", "what": "x"}, {}), "- `a` · tool (no bot) — x")
-        self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 done by @alice-builder: ci/7", self.sent())
-        self.assertIn("playbook delivery: step 2 done by ai-most: pr/3", self.sent())
+        self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 «Mattermost plugin for builder: code and regression» done by @alice-builder: ci/7", self.sent())
+        self.assertIn("playbook delivery: step 2 «/plan command in the bridge» done by ai-most: pr/3", self.sent())
 
     def test_curator_gets_the_marks_and_the_stop(self):
         self.agree_now()
         self.step("builder", "1", "ci/7")
-        self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 done by builder: ci/7", self.sent())
+        self.assertIn("inbox put plan-cur [curator] playbook delivery: step 1 «Mattermost plugin for builder: code and regression» done by builder: ci/7", self.sent())
         self.as_("ai-most")
         pb("stop", "delivery", "2", "--why", "bridge repo locked")
         self.assertIn("inbox put plan-cur [curator] playbook delivery stopped at step 2", self.sent())
@@ -277,7 +277,7 @@ class Curated(Handover):
         rc, _, err = pb("start", "delivery", "3")
         self.assertEqual(rc, 0, err)
         self.assertIn("confirm --spec -", self.sent())
-        self.assertIn('"do": "step 3 of playbook delivery', self.sent())
+        self.assertIn('"do": "step 3: roll out to the personal server of playbook delivery', self.sent())
 
     def test_the_go_question_carries_the_timeout_of_thirty_minutes(self):
         self.agree_now()

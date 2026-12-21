@@ -139,7 +139,7 @@ class RuPerson(PlanWorld):
         self.aimost(0, confirm_json={"id": "c1", "by": "alice"})
         self.assertEqual(pb("ask", "delivery", "4")[0], 0)
         card = cards(self.sent())[-1]
-        self.assertTrue(card["do"].startswith("Подтвердить шаг 4 playbook delivery"), card["do"])
+        self.assertTrue(card["do"].startswith("Подтвердить шаг 4: look at the page playbook delivery"), card["do"])
         self.assertIn("Готово", card["steps"][1])
         self.assertEqual(rules.check(card), [])
 
@@ -162,8 +162,10 @@ class AgentNoticesStayEnglish(unittest.TestCase):
 
 class WrongPressNote(unittest.TestCase):
     def test_the_thread_note_of_a_wrong_press_has_both_languages(self):
-        en = lang.say({}, "ask.wrong_press_post", "p", "2", "alice", "bob", "bob")
-        ru = lang.say({"playbook": {"lang": "ru"}}, "ask.wrong_press_post", "p", "2", "alice", "bob", "bob")
+        en = lang.say({}, "ask.wrong_press_post", "p", "2", "Roll it", "alice", "bob", "bob")
+        ru = lang.say({"playbook": {"lang": "ru"}}, "ask.wrong_press_post", "p", "2", "Roll it", "alice", "bob", "bob")
+        self.assertIn("step 2 «Roll it»", en)
+        self.assertIn("шаг 2 «Roll it»", ru)
         self.assertIn("nothing is marked", en)
         self.assertRegex(ru, "[а-яА-Я]")
         self.assertIn("alice", ru)

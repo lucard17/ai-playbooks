@@ -296,7 +296,7 @@ func TestLinksACardNeverFailsForTheLengthOfTheSite(t *testing.T) {
 		link := "https://" + strings.Repeat("x", n)
 		for _, why := range []string{whyWithLink("the words", link), whyWithLink("the words", link, "Read what it does first:"),
 			goSpec(Run{ID: "run-1", Trigger: "autorun"}, "roll", "alice", strings.Repeat("goal ", 80), "line", link)["why"].(string),
-			standSpec(Run{ID: "run-1", Playbook: "roll"}, "0100-pre", CauseReady, "line", link)["why"].(string)} {
+			standSpec(Run{ID: "run-1", Playbook: "roll"}, "0100-pre", CauseReady, "line", link, nil)["why"].(string)} {
 			if len(why) > 300 || why == "" {
 				t.Errorf("link of %d: %d characters %q", n, len(why), why)
 			}

@@ -531,15 +531,18 @@ func TestWindowGoAfterTheWindowTheRunStandsAndAskedForTheCard(t *testing.T) {
 		t.Fatalf("%s", got)
 	}
 	last, _ := c.p.store.RunEvents(id)
-	if st := last[len(last)-2]; st.Step != "0100-pre" || st.Value != CauseWindow || !strings.Contains(st.Why, "the window of step 0100-pre passed") {
+	if st := last[len(last)-2]; st.Step != "0100-pre" || st.Value != CauseWindow || !strings.Contains(st.Why, "the window of step 0100-pre — Roll staging passed") {
 		t.Fatalf("the reason: %+v", st)
 	}
 	if c.threadPosts(id, "Ready now") != 0 && strings.Contains(c.lastPost(id), "@alice-builder") {
 		t.Fatalf("nobody is called to a step that cannot run: %s", c.lastPost(id))
 	}
 	o := c.cards.orders[r.StandCard]
-	if strings.Join(o.To, ",") != "alice,carol" || !strings.Contains(o.Spec["why"].(string), "new window") || !strings.Contains(o.Spec["do"].(string), "0100-pre") {
+	if strings.Join(o.To, ",") != "alice,carol" || !strings.Contains(o.Spec["why"].(string), "new window") || !strings.Contains(o.Spec["do"].(string), "0100-pre — Roll staging") {
 		t.Fatalf("the card offers run now, a new window or stop: %v", o)
+	}
+	if !strings.Contains(o.Spec["why"].(string), "step 0100-pre — Roll staging passed") {
+		t.Fatalf("the card names the step by its id and its say line: %q", o.Spec["why"])
 	}
 	// it holds its lock and a mark refused for the window
 	if w := c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"}); w.code != http.StatusConflict || !strings.Contains(w.body, "after its window") {
@@ -769,7 +772,7 @@ func TestStoodNobodyTakesAReadyStepAfterTheWaitingChain(t *testing.T) {
 	if n := countOf(c.evs(id), "step-nudged"); n != 6 {
 		t.Fatalf("six mentions in all: %d", n)
 	}
-	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre.") != 6 {
+	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre — Roll staging.") != 6 {
 		t.Fatalf("each mention is a new post in the thread: %d", c.threadPosts(id, "still waits for @alice-builder"))
 	}
 	c.tickAfter(30 * time.Minute)
@@ -852,6 +855,9 @@ func TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands(
 	c.tickAfter(time.Minute)
 	if c.threadPosts(id, "@alice-ops") != 1 || !contains(c.evs(id), "overdue") {
 		t.Fatalf("the curator is told once and `overdue` is written: %v", c.evs(id))
+	}
+	if c.threadPosts(id, "step 0100-pre — Roll staging is past its within") != 1 {
+		t.Fatalf("the overdue notice names the step by its id and its say line: %q", c.lastPost(id))
 	}
 	if r := c.run(id); r.Phase != PhaseRunning {
 		t.Fatal("the step is not stopped")
@@ -1439,7 +1445,7 @@ func TestNudgeGapDoublesFromReadyWaitAndStopsAtHalfAnHour(t *testing.T) {
 	}
 }
 
-func TestClockAReminderNamesTheStepByItsIdAndNeverRepeatsItsText(t *testing.T) {
+func TestClockAReminderNamesTheStepByItsIdAndSayAndNeverRepeatsItsWhat(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.running()
@@ -1448,11 +1454,14 @@ func TestClockAReminderNamesTheStepByItsIdAndNeverRepeatsItsText(t *testing.T) {
 		if strings.Contains(p.Message, "still waits for") && strings.Contains(p.Message, "«") {
 			t.Fatalf("a reminder repeats the step's text: %q", p.Message)
 		}
-		if strings.Contains(p.Message, "still waits for") && strings.Contains(p.Message, "Roll staging") {
-			t.Fatalf("a reminder does not carry the text of the step: %q", p.Message)
+		if strings.Contains(p.Message, "still waits for") && !strings.Contains(p.Message, "step 0100-pre — Roll staging") {
+			t.Fatalf("a reminder names the step by its id and its say line: %q", p.Message)
+		}
+		if strings.Contains(p.Message, "still waits for") && strings.Contains(p.Message, "roll staging") {
+			t.Fatalf("a reminder repeats the step's raw what: %q", p.Message)
 		}
 	}
-	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre.") < 1 {
+	if c.threadPosts(id, "still waits for @alice-builder to start step 0100-pre — Roll staging.") < 1 {
 		t.Fatal("one line: who, which step")
 	}
 }

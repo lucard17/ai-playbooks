@@ -103,8 +103,8 @@ T = {
         "ru": "playbook %s: на карточке согласования нажата ❌, %s — ничего не отклонено; спросить снова: aipb playbook ask %s"},
     "ask.pressed_by_other": {"en": "by %s, who is not an approver (%s)", "ru": "это сделал %s, он не из согласующих (%s)"},
     "ask.wrong_press_post": {
-        "en": "playbook %s, step %s: the card was pressed by %s, but it is %s's — nothing is marked; a new card for %s follows",
-        "ru": "playbook %s, шаг %s: карточку нажал %s, но она для %s — ничего не отмечено; для %s придёт новая карточка"},
+        "en": "playbook %s, step %s «%s»: the card was pressed by %s, but it is %s's — nothing is marked; a new card for %s follows",
+        "ru": "playbook %s, шаг %s «%s»: карточку нажал %s, но она для %s — ничего не отмечено; для %s придёт новая карточка"},
     "ask.pressed_unknown": {
         "en": "but ai-most did not say who pressed (the approvers are %s)",
         "ru": "неизвестно, кто нажал (согласующие: %s)"},
@@ -113,10 +113,10 @@ T = {
         "ru": "playbook %s: карточку согласования нажал %s — %s"},
     "ask.someone": {"en": "someone unknown", "ru": "кто-то неизвестный"},
     # --- the person's step card (ask_step) ---
-    "step.do_cond": {"en": "the answer of condition %s of playbook %s (@%s)%s", "ru": "Ответ на условие %s playbook %s (@%s)%s"},
-    "step.do": {"en": "the ok of step %s of playbook %s (@%s)%s", "ru": "Подтвердить шаг %s playbook %s (@%s)%s"},
-    "step.why_cond": {"en": "condition %s is decided by %s (a person)", "ru": "условие %s решает %s (человек)"},
-    "step.why": {"en": "step %s is %s's (a person's step)", "ru": "шаг %s — за %s (шаг человека)"},
+    "step.do_cond": {"en": "the answer of condition %s%s of playbook %s (@%s)", "ru": "Ответ на условие %s%s playbook %s (@%s)"},
+    "step.do": {"en": "the ok of step %s%s of playbook %s (@%s)", "ru": "Подтвердить шаг %s%s playbook %s (@%s)"},
+    "step.why_cond": {"en": "condition %s%s is decided by %s (a person)", "ru": "условие %s%s решает %s (человек)"},
+    "step.why": {"en": "step %s%s is %s's (a person's step)", "ru": "шаг %s%s — за %s (шаг человека)"},
     "step.cond_steps": {"en": "yes — the then-branch runs; no — the otherwise branch",
                         "ru": "«да» — выполнится ветка «тогда»; «нет» — ветка «иначе»"},
     "step.done_when": {"en": "done when: ", "ru": "готово, когда: "},
@@ -127,7 +127,7 @@ T = {
     "step.rollback": {"en": "stop the playbook at any step with: aipb playbook stop %s %s",
                       "ru": "остановить playbook можно на любом шаге: aipb playbook stop %s %s"},
     # --- the go card of a Confirm step (ask_go) ---
-    "go.do": {"en": "step %s of playbook %s%s", "ru": "Шаг %s playbook %s%s"},
+    "go.do": {"en": "step %s%s of playbook %s", "ru": "Шаг %s%s playbook %s"},
     "go.why": {"en": "the playbook is agreed (@%s); this step is marked Confirm — it needs your go now",
                "ru": "playbook согласован (@%s); этот шаг помечен «Confirm» — сейчас нужно ваше «поехали»"},
     "go.keeps": {"en": "the other steps of the playbook", "ru": "остальные шаги playbook"},

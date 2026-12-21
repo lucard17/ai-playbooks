@@ -67,7 +67,7 @@ import re
 import sys
 from typing import List, Optional, Set, Tuple
 
-from . import bridge, config, plan_format, plan_guard, plan_links, plan_run_marks, plan_runs, plan_store, procs, session, state
+from . import bridge, config, plan_cards, plan_format, plan_guard, plan_links, plan_run_marks, plan_runs, plan_store, procs, session, state
 from .lang import say as tr
 
 TEMPLATE = """# Playbook: <title>
@@ -434,11 +434,11 @@ def _summary(plan: dict, st: dict) -> str:
     recovering = [s for s in plan["steps"] if s.get("kind") == "recovery" and st["marks"][s["num"]] in ("wait", "run")]
     if stopped:
         s = stopped[0]
-        return "stopped at step %s (%s): %s%s" % (s["num"], s["who"], st["why"][s["num"]], "".join(
+        return "stopped at step %s «%s» (%s): %s%s" % (plan_cards.name(s), plan_cards.spoken(s), s["who"], st["why"][s["num"]], "".join(
             " · recovering: %s (%s)" % (r["num"], r["who"]) for r in recovering))
     running = [s for s in plan["steps"] if st["marks"][s["num"]] in ("run", "rollback")]
-    parts = ["running: step %s (%s)" % (s["num"], s["who"]) for s in running]
-    parts += ["waits for: step %s (%s)" % (s["num"], s["who"]) for s in ready(plan, st)]
+    parts = ["running: step %s «%s» (%s)" % (plan_cards.name(s), plan_cards.spoken(s), s["who"]) for s in running]
+    parts += ["waits for: step %s «%s» (%s)" % (plan_cards.name(s), plan_cards.spoken(s), s["who"]) for s in ready(plan, st)]
     return " · ".join(parts) or "status: " + st["status"]
 
 
@@ -620,7 +620,7 @@ def _start(cfg: dict, name: str, n: str) -> int:
     if s.get("do"):
         print("do:\n  " + s["do"].replace("\n", "\n  "))
     print("aipb playbook: step %s «%s» started. Do exactly this step, without asking; done when: %s. Then: aipb playbook done "
-          "%s %s --proof \"…\"" % (s["num"], s["what"], s["done"], name, s["num"]))
+          "%s %s --proof \"…\"" % (plan_cards.name(s), plan_cards.spoken(s), s["done"], name, s["num"]))
     link = plan_links.about(cfg, name)
     if link:
         print("link: " + link)
@@ -697,7 +697,7 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
         # give the go burns it, so a fresh card for the approvers goes up (as for a person's step) before the step is refused
         if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:
             wrong += 1
-            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], by, ", ".join(cand), ", ".join(cand))), thread=root)
+            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], plan_cards.spoken(s), by, ", ".join(cand), ", ".join(cand))), thread=root)
             continue
         print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
         return False
@@ -747,7 +747,7 @@ def done(cfg: dict, name: str, n: str, proof: str) -> int:
             if err:
                 return _fail(err)
         _record(name, "done", s, sha, proof=proof.strip())
-    print("aipb playbook: step %s done." % s["num"])
+    print("aipb playbook: step %s «%s» done." % (plan_cards.name(s), plan_cards.spoken(s)))
     _after_mark(cfg, name)
     return 0
 
@@ -767,22 +767,23 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
                 return _fail(err)
         _record(name, "rolled-back" if rolled_back else "fail", s, sha, why=why.strip())
     if rolled_back:
-        print("aipb playbook: step %s rolled back — the playbook stops here, the person is told." % s["num"])
+        print("aipb playbook: step %s «%s» rolled back — the playbook stops here, the person is told." % (
+            plan_cards.name(s), plan_cards.spoken(s)))
     else:
         kind, limit = s["if_not"]["kind"], s["if_not"]["n"]
         st2 = load(name)[3]
         mark = st2["marks"][s["num"]]
         if mark == "wait":
-            print("aipb playbook: step %s failed (round %d of %d) — fix it and start it again." % (
-                s["num"], st2["rounds"][s["num"]], limit))
+            print("aipb playbook: step %s «%s» failed (round %d of %d) — fix it and start it again." % (
+                plan_cards.name(s), plan_cards.spoken(s), st2["rounds"][s["num"]], limit))
         elif kind == "run":
-            print("aipb playbook: step %s failed — recovery %s is handed to its actor; the playbook stops after it." % (
-                s["num"], s["if_not"]["run"]))
+            print("aipb playbook: step %s «%s» failed — recovery %s is handed to its actor; the playbook stops after it." % (
+                plan_cards.name(s), plan_cards.spoken(s), s["if_not"]["run"]))
         elif mark == "rollback":
-            print("aipb playbook: step %s failed — roll it back now, then: aipb playbook fail %s %s --why \"…\" --rolled-back"
-                  % (s["num"], name, s["num"]))
+            print("aipb playbook: step %s «%s» failed — roll it back now, then: aipb playbook fail %s %s --why \"…\" --rolled-back"
+                  % (plan_cards.name(s), plan_cards.spoken(s), name, s["num"]))
         else:
-            print("aipb playbook: step %s stopped (%s) — the person is told." % (s["num"], kind))
+            print("aipb playbook: step %s «%s» stopped (%s) — the person is told." % (plan_cards.name(s), plan_cards.spoken(s), kind))
     _after_mark(cfg, name)
     return 0
 
@@ -808,8 +809,8 @@ def take(cfg: dict, name: str, n: str, why: str) -> int:
             return _fail("step %s is a Confirm step: the person's go is needed again for the new holder — the person: "
                          "the chat button (aipb playbook ask %s %s), or /playbook agree %s %s if the chat is unavailable" % (s["num"], name, s["num"], name, s["num"]))
         _record(name, "take", s, sha, why=why.strip(), **{"from": h.get("as") or h.get("by") or ""})
-    print("aipb playbook: step %s is now yours (from %s). The previous holder must stop at once; check what was already done "
-          "(require / ensure) before you repeat anything." % (s["num"], h.get("as") or "?"))
+    print("aipb playbook: step %s «%s» is now yours (from %s). The previous holder must stop at once; check what was already done "
+          "(require / ensure) before you repeat anything." % (plan_cards.name(s), plan_cards.spoken(s), h.get("as") or "?"))
     try:
         from . import plan_handover
         plan_handover.taken(cfg, name, plan, s, h.get("as") or "", me, why.strip())
@@ -828,7 +829,7 @@ def stop(cfg: dict, name: str, n: str, why: str) -> int:
         except ValueError as e:
             return _fail(str(e))
         _record(name, "stop", s, sha, why=why.strip())
-    print("aipb playbook: %s stopped at step %s — the person is told." % (name, s["num"]))
+    print("aipb playbook: %s stopped at step %s «%s» — the person is told." % (name, plan_cards.name(s), plan_cards.spoken(s)))
     _after_mark(cfg, name)
     return 0
 
@@ -847,8 +848,8 @@ def wait(cfg: dict, name: str, n: str, why: str) -> int:
         if missing:
             return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
         _record(name, "wait", s, sha, why=why.strip())
-    print("aipb playbook: step %s waits for its condition: %s — repeat aipb playbook start %s %s when it holds." % (
-        s["num"], (s.get("require") or "").replace("\n", "; "), name, s["num"]))
+    print("aipb playbook: step %s «%s» waits for its condition: %s — repeat aipb playbook start %s %s when it holds." % (
+        plan_cards.name(s), plan_cards.spoken(s), (s.get("require") or "").replace("\n", "; "), name, s["num"]))
     return 0
 
 
@@ -866,7 +867,7 @@ def skip(cfg: dict, name: str, n: str, why: str) -> int:
         if missing:
             return _fail("step %s waits for step %s — not done yet" % (s["num"], ", ".join(str(a) for a in missing)))
         _record(name, "skip", s, sha, why=why.strip())
-    print("aipb playbook: step %s skipped: %s" % (s["num"], why.strip()))
+    print("aipb playbook: step %s «%s» skipped: %s" % (plan_cards.name(s), plan_cards.spoken(s), why.strip()))
     _after_mark(cfg, name)
     return 0
 
@@ -1530,7 +1531,8 @@ def _person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = ""
             plan_store.append(name, dict({"ev": "go", "step": s["num"], "by": by, "via": via, "sha": sha, "sid": _edge_sid(via, by, record)},
                                          **({"record": record} if record else {})))
             _log("%s step %s go by %s via %s" % (name, s["num"], by, via))
-            return True, "go for step %s of %s (%s may start it now)" % (s["num"], name, s["who"]), True
+            return True, "go for step %s «%s» of %s (%s may start it now)" % (
+                plan_cards.name(s), plan_cards.spoken(s), name, s["who"]), True
         return False, "step %s is %s's, not a person's — its actor marks it" % (s["num"], s["who"]), False
     missing = _waits_for(st, s)
     if missing:
@@ -1540,7 +1542,7 @@ def _person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = ""
     plan_store.append(name, dict({"ev": "done", "step": s["num"], "by": by, "via": via, "sha": sha, "sid": _edge_sid(via, by, record),
                                   "sfp": plan_store.step_fp(s), "proof": "%s: ok from %s" % (via, by)}, **({"record": record} if record else {})))
     _log("%s step %s ok by %s via %s" % (name, s["num"], by, via))
-    return True, "step %s of %s done (ok from %s)" % (s["num"], name, by), True
+    return True, "step %s «%s» of %s done (ok from %s)" % (plan_cards.name(s), plan_cards.spoken(s), name, by), True
 
 
 def _person_cannot(cfg: dict, name: str, n: str, via: str, by: str, record: str = "") -> Tuple[bool, str, bool]:
@@ -1680,7 +1682,7 @@ NO_THREAD = "cannot ask: no chat thread for the playbook — the card is not sen
 def card_go(cfg: dict, name: str, plan: dict, s: dict, sha: str):
     """(posts, spec, problems) of the go card of a Confirm step — what is sent, built the one way for `ask` and `show --card`."""
     from . import plan_cards, plan_md
-    spec = {"do": tr(cfg, "go.do", plan_cards.name(s), name, plan_cards.lead(s)),
+    spec = {"do": tr(cfg, "go.do", plan_cards.name(s), plan_cards.lead(s), name),
             "why": tr(cfg, "go.why", sha[:8]),
             "steps": [plan_cards.say_of(s)],
             "keeps": tr(cfg, "go.keeps"),
@@ -1699,8 +1701,8 @@ def card_step(cfg: dict, name: str, plan: dict, s: dict, sha: str):
     from . import plan_cards, plan_md
     cond = s.get("kind") == "if"
     yes_no = tr(cfg, "step.yes_no", s["if_not"]["kind"] + (" %d" % s["if_not"]["n"] if s["if_not"]["n"] else ""))
-    spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), name, sha[:8], plan_cards.lead(s)),
-            "why": tr(cfg, "step.why_cond" if cond else "step.why", plan_cards.name(s), s["who"]),
+    spec = {"do": tr(cfg, "step.do_cond" if cond else "step.do", plan_cards.name(s), plan_cards.lead(s), name, sha[:8]),
+            "why": tr(cfg, "step.why_cond" if cond else "step.why", plan_cards.name(s), plan_cards.lead(s), s["who"]),
             "steps": [plan_cards.say_of(s), tr(cfg, "step.cond_steps") if cond else yes_no],
             "keeps": tr(cfg, "step.keeps"),
             "rollback": tr(cfg, "step.rollback", name, s["num"])}
@@ -1717,7 +1719,7 @@ def _act_card(name: str, s: dict, spec: dict, ev: str) -> dict:
         return spec
     run, step = plan_runs.run_id(name), str(s["num"])
     suffix = plan_runs.act_suffix(run, step)
-    return dict(spec, do=spec["do"][:160 - len(suffix)].rstrip() + suffix, commands=[plan_runs.mark_line(run, step, ev)])
+    return dict(spec, do=plan_cards.titled(spec["do"], suffix), commands=[plan_runs.mark_line(run, step, ev)])
 
 
 def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, cand: list):
@@ -1919,7 +1921,7 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
             if (p is not None and p.returncode in (0, 1) and by and by.lower() != s["who"].lower()
                     and wrong < WRONG_PRESSES and deadline - state.now() > 5):
                 wrong += 1
-                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], by, s["who"], s["who"])), thread=root)
+                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], plan_cards.spoken(s), by, s["who"], s["who"])), thread=root)
                 continue
             break
     finally:

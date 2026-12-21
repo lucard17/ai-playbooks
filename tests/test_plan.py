@@ -367,7 +367,7 @@ class Cli(PlanWorld):
         self.as_("builder")
         self.assertEqual(pb("stop", "delivery", "1", "--why", "the repo is archived")[0], 0)
         _, out, _ = pb("show", "delivery")
-        self.assertIn("stopped at step 1 (builder): the repo is archived", out)
+        self.assertIn("stopped at step 1 «Mattermost plugin for builder: code and regression» (builder): the repo is archived", out)
 
     def test_stop_before_edit_stays_stopped(self):
         self.agree()
@@ -377,7 +377,7 @@ class Cli(PlanWorld):
         st = cli.load("delivery")[3]
         self.assertEqual((st["status"], st["current"]), ("stopped", False))
         _, out, _ = pb("show", "delivery")
-        self.assertIn("stopped at step 1 (builder): the repo is archived", out)
+        self.assertIn("stopped at step 1 «Mattermost plugin for builder: code and regression» (builder): the repo is archived", out)
         self.assertNotIn("status: changed", out)
         _, out, _ = pb("ls")
         self.assertIn("stopped", out)
@@ -400,7 +400,7 @@ class Cli(PlanWorld):
         self.assertIn("✅  1  builder", out)
         self.assertIn("▶  2  ai-most", out)
         self.assertIn("⏳  3  devops", out)
-        self.assertIn("running: step 2 (ai-most)", out)
+        self.assertIn("running: step 2 «/plan command in the bridge» (ai-most)", out)
         self.assertIn("ci/1", out)
 
     def test_ls(self):
@@ -598,7 +598,7 @@ class Wait(PlanWorld):
     def test_a_wait_of_a_confirm_step_asks_the_go_again(self):
         ps.write("delivery", CONFIRM_REQUIRE)
         self.agree()
-        self.assertIn("go for step 0100-switch", self.go("0100-switch"))
+        self.assertIn("go for step `0100-switch` «Switch» of delivery", self.go("0100-switch"))
         self.as_("builder")
         rc, out, err = pb("start", "delivery", "0100-switch")
         self.assertEqual((rc, err), (0, ""))
@@ -606,7 +606,7 @@ class Wait(PlanWorld):
         rc, _, err = pb("start", "delivery", "0100-switch")
         self.assertEqual(rc, 1)
         self.assertIn("needs the person's go", err)
-        self.assertIn("go for step 0100-switch", self.go("0100-switch"))
+        self.assertIn("go for step `0100-switch` «Switch» of delivery", self.go("0100-switch"))
         self.assertEqual(pb("start", "delivery", "0100-switch")[0], 0)
         self.assertEqual(self.state()["marks"]["0100-switch"], "run")
 
@@ -660,7 +660,7 @@ class Person(PlanWorld):
         self.as_("worker-7")
         pb("start", "delivery", "3"); pb("done", "delivery", "3", "--proof", "200")
         out = self.prompt("/playbook agree delivery 4")
-        self.assertIn("step 4 of delivery done (ok from alice)", out)
+        self.assertIn("step 4 «look at the page» of delivery done (ok from alice)", out)
         self.assertEqual(cli.load("delivery")[3]["status"], "done")
 
     def test_a_sessions_step_cannot_get_the_persons_ok(self):
@@ -716,7 +716,7 @@ class Person(PlanWorld):
         self.assertEqual(cli.load("delivery")[3]["status"], "done")
         sent = self.read(log)
         self.assertIn("confirm --spec - --timeout 7200", sent)
-        self.assertIn('"do": "the ok of step 4 of playbook delivery', sent)
+        self.assertIn('"do": "the ok of step 4: look at the page of playbook delivery', sent)
 
     def test_the_timeout_of_the_config_is_passed_to_every_ask(self):
         self.config({"playbook": {"ask_timeout": 120}}, user=True)
@@ -838,7 +838,7 @@ class PersonCondition(PlanWorld):
         _, _, _, st = cli.load("ifs")
         self.assertEqual((st["marks"]["0300-carry"], st["marks"]["0400-drop"]), ("wait", "skip"))
         self.assertIn("--timeout 7200", self.read(log))
-        self.assertIn('"do": "the answer of condition `0200-carried` of playbook ifs', self.read(log))
+        self.assertIn('"do": "the answer of condition `0200-carried` — does the work of playbook ifs', self.read(log))
 
     def test_a_persons_condition_answered_no_in_the_chat(self):
         self.bridge(1)

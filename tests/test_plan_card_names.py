@@ -94,7 +94,8 @@ class Cards(PlanWorld):
         self.start_ready()
         card = self.card("ask", "cards", "0200-signoff")
         self.assertEqual(rules.check(card), [])
-        self.assertIn("`0200-signoff`", card["do"])
+        self.assertIn("`0200-signoff` — Pass the data over and check it by hand", card["do"])
+        self.assertIn("`0200-signoff` — Pass the data over and check it by hand", card["why"])
         self.assertNotIn("0200-signoff:", card["do"])
         self.assertEqual(sum(x.count("0200-signoff") for x in [card["do"], card["why"]] + card["steps"]), 2)  # do and why, once each
         self.assertFalse(any(x.startswith("0200-signoff") for x in card["steps"]))
@@ -134,6 +135,7 @@ class Cards(PlanWorld):
         self.card("ask", "cards", "0200-signoff")  # alice presses yes: the step is done
         card = self.card("start", "cards", "0300-ship")
         self.assertEqual(rules.check(card), [])
+        self.assertEqual(card["do"], "step `0300-ship` — Switch the app over of playbook cards")
         self.assertEqual(card["do"].count("`0300-ship`"), 1)
         self.assertEqual(card["do"].count("0300-ship"), 1)
         self.assertNotIn("\u2010", json.dumps(card, ensure_ascii=False))
@@ -166,7 +168,7 @@ class Cards(PlanWorld):
         s = {"num": 4, "what": "ship it", "who": "alice", "done": "ok", "if_not": {}}
         self.assertEqual((plan_cards.label(s), plan_cards.lead(s), plan_cards.name(s)), ("4.", ": ship it", "4"))
         s = {"num": "0100-x", "what": "0100-x: do this", "who": "a", "done": "ok", "if_not": {}}
-        self.assertEqual((plan_cards.label(s), plan_cards.lead(s), plan_cards.words(s)), ("`0100-x`:", "", "do this"))
+        self.assertEqual((plan_cards.label(s), plan_cards.lead(s), plan_cards.words(s)), ("`0100-x`:", " — do this", "do this"))
 
     def test_a_flag_in_a_field_other_than_the_steps_is_still_made_harmless(self):
         out = plan_cards.fit({"do": "restart with --force now", "why": "w -x", "steps": ["a"], "keeps": "k", "rollback": "r"}, None)
@@ -340,6 +342,16 @@ class Cards(PlanWorld):
         self.assertGreater(len(parts), 1)
         self.assertTrue(all(len(x) <= plan.POST_CHUNK for x in parts))
         self.assertEqual("\n".join("\n".join(x.split("\n\n")) for x in parts).split("\n"), lines)
+
+    def test_the_title_of_an_act_card_fits_with_its_suffix_and_keeps_the_code_and_the_start_of_the_say(self):
+        do = "the ok of step `0100-roll` — " + "Roll the release to every host of the stage and check the smoke test " * 3 + "of playbook cards (@deadbeef)"
+        suffix = " — run run-0123456789ab, step 0100-roll"
+        out = plan_cards.titled(do, suffix)
+        self.assertLessEqual(len(out), 160)
+        self.assertTrue(out.startswith("the ok of step `0100-roll` — Roll the release"), out)
+        self.assertTrue(out.endswith(suffix), out)
+        self.assertEqual(out.count("…"), 1)
+        self.assertEqual(plan_cards.titled("short", suffix), "short" + suffix)
 
     def test_a_reminder_names_the_step_once_in_backticks(self):
         from aipb import config, plan as cli
