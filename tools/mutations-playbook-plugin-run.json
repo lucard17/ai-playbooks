@@ -571,8 +571,8 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "state.now(), _begun(name, sha))",
-  "new": "state.now(), None)",
+  "old": "    where = plan_format.window_state(s.get(\"not_before\") or \"\", s.get(\"not_after\") or \"\", state.now(), _begun(name, sha))\n    if where != \"open\":  # the rule the plugin applies too (design.md, Decision 24)",
+  "new": "    where = plan_format.window_state(s.get(\"not_before\") or \"\", s.get(\"not_after\") or \"\", state.now(), None)\n    if where != \"open\":  # the rule the plugin applies too (design.md, Decision 24)",
   "why": "a local run reads the day of a time with no date from today, not from the day it began"
  },
  {
@@ -667,8 +667,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"wait\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
-  "new": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
+  "old": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"wait\", \"skip\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
+  "new": "MARK_EVS = (\"start\", \"done\", \"fail\", \"rolled-back\", \"stop\", \"skip\", \"take\", \"decide\", \"go\")  # the lines that move a step (plan_runs.MARK_EVS)",
   "why": "a wait mark is not a mark of a step"
  },
  {
