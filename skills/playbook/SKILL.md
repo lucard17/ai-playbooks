@@ -124,8 +124,8 @@ Every value the concept uses must be named in `values:`; a value stands only in 
 after, within, for, if, else, confirm, a table cell other than Done-when, the title), and its characters are
 `[A-Za-z0-9._:/@,=+-]` (a space only in a value of an explicit `in (…)` list).
 `aipb playbook concepts` lists the concepts, `aipb playbook show concept <name>` prints what the person agrees to.
-The person gives the standing agreement once — `/playbook autorun <name>` (and `off` to withdraw it); an edit of the concept,
-an include or a file beside it withdraws it.
+The person gives the standing agreement once — `/playbook autorun <name>` (and `off` to withdraw it); a concept shared to the plugin has the card ordered by the plugin's bot in the playbook's thread (`aipb playbook autorun-ask <name>` asks for it; `… off` orders the withdraw card; the block's `term:` is the longest term and the card offers shorter ones, with a withdraw card ordered when the agreement is given); an edit of the concept,
+an include or a file beside it withdraws it, and an agreement with a term ends by itself when the term is over (a refusal says it has expired — the person gives it again).
 You cannot give it: the person's verb is refused from a session started with `--agent`, `--bg` or `-p`, and from a background session.
 
 If you are a named bot session whose **role** (its `--agent`) is in `by:` (any other session — or a person — uses the ordinary `new --run`) and a trigger woke you:

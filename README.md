@@ -149,8 +149,9 @@ The server's admin may also set the plugin setting `Confirmers` (logins, comma-s
 A login the server does not know refuses every agreement until it is corrected.
 That proof does not hold against a press made through the Mattermost API with a person's token, nor against a session that holds Mattermost server admin; on a personal install where the chat and the agents run under one OS user it is a conscious risk, and it is real on a separate chat server or with sandboxed agents.
 A repair that should start by itself (an alert, a failed check) needs no button per run: the person gives a [standing agreement](docs/glossary.md#standing-agreement) to the concept once (`/playbook autorun <concept>`, their own prompt), the concept's `autorun:` block bounds who may start a run, which values it may take, how many runs per period and whether a run needs a go card, and a run created by a listed bot inside the bounds is agreed by it.
-The block's lines are `by:`, `values:`, `limit:` (required: `N per <m|h|d>` — the limit counts runs that took place (their go given or `go: none`), not requests that never began — or `none` — no limit on runs or drafts, each draft is announced) and `go: none` (a run a listed role starts under the standing agreement begins at once without a go card; a person's Start on the same playbook still gets its go card; the header `Go: none` is unchanged).
-Anything outside the bounds stays a draft for the person; an edit of the concept or of the files beside it withdraws the agreement.
+The block's lines are `by:`, `values:`, `limit:` (required: `N per <m|h|d>` — the limit counts runs that took place (their go given or `go: none`), not requests that never began — or `none` — no limit on runs or drafts, each draft is announced), `go: none` (a run a listed role starts under the standing agreement begins at once without a go card; a person's Start on the same playbook still gets its go card; the header `Go: none` is unchanged) and `term:` (a duration at most `7d`; it is the longest term of the standing agreement, and the card offers the shorter steps of the ladder `30m, 1h, 2h, 4h, 8h, 12h, 1d, 2d, 3d, 7d` with the full term last).
+A `tags:` header line of a concept names its tags (lowercase names separated by commas, at most 16) and is part of the concept and its digest.
+Anything outside the bounds stays a draft for the person; an edit of the concept or of the files beside it withdraws the agreement; an agreement with a term ends by itself when the term is over (the refusals say it has expired, and a person gives it again).
 ### The card in chat
 
 `aipb playbook ask <name>` first posts the playbook into the run's thread as markdown, then the short card that asks for the agreement.
@@ -200,9 +201,12 @@ The plugin setting `RunChannel` is no longer used for new runs: it is still the 
 Old runs keep the thread and the channel they have.
 
 A concept with an `autorun:` block needs a **standing agreement kept by the plugin** before a role may ask for a run of it; the plugin never reads one from a person's machine, and does not copy the ones given under the local verb.
-The card that asks for it (`aipb playbook autorun-ask <name>`) names the roles, the limit and, when the block says `go: none`, that the runs the standing agreement allows start without a go card.
+The plugin's own bot orders the card (`POST /api/v1/playbooks/{name}/standing/card`, `aipb playbook autorun-ask <name> [off]` asks it in the playbook's thread): an ask card when the block has `term:` (the person picks a shorter step or the full term; fewer than two options means a confirmation card naming the term), else a confirmation card.
+When the agreement is given the plugin orders a withdraw card in the same thread (it lives the shorter of the term and a week; without a term, a week).
+An agreement with a term shows in the history as `expired` once the term is over.
+The agreement has its own page `/plug/ai-playbooks/permission/<id>` (`GET /api/v1/permissions/{id}`): who gave it, its term, until when, its state, and its runs; the run page links the agreement it began under.
 Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the playbook's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
-A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
+The old route `POST /api/v1/playbooks/{name}/standing` stays for concepts without `term:` and refuses one with `term:` with 409. A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
 
 #### Archiving a playbook and cancelling a run
 

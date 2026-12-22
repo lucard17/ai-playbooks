@@ -85,8 +85,8 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "    return bool(rec and rec.get(\"active\") and rec.get(\"digest\") == digest)",
-  "new": "    return bool(rec and rec.get(\"active\"))",
+  "old": "    return bool(rec and rec.get(\"active\") and rec.get(\"digest\") == digest\n                and (not rec.get(\"until\") or state.now() < rec[\"until\"]))",
+  "new": "    return bool(rec and rec.get(\"active\") and rec.get(\"digest\") == digest)",
   "why": "standing: an edit of the concept does not withdraw it"
  },
  {
@@ -514,5 +514,29 @@
   "old": "    if plan_start.has_block(raw):\n        return no(\"the concept has a start: block: the plugin checks its start conditions — share the playbook (aipb playbook share) \"\n                  \"and let the role ask on the server\")",
   "new": "    if False:\n        return no(\"the concept has a start: block: the plugin checks its start conditions — share the playbook (aipb playbook share) \"\n                  \"and let the role ask on the server\")",
   "why": "start: the local autorun does not refuse a concept with a start: block"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "            if secs > MAX_TERM:",
+  "new": "            if False:",
+  "why": "term: a term longer than a week is accepted"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    return bool(rec and rec.get(\"active\") and rec.get(\"digest\") == digest\n                and (not rec.get(\"until\") or state.now() < rec[\"until\"]))",
+  "new": "    return bool(rec and rec.get(\"active\") and rec.get(\"digest\") == digest)",
+  "why": "term: an agreement whose term ended is still current"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    out = [{\"label\": l, \"secs\": s, \"meaning\": \"ends by itself in \" + l} for l, s in TERM_STEPS if s < secs]",
+  "new": "    out = [{\"label\": l, \"secs\": s, \"meaning\": \"ends by itself in \" + l} for l, s in TERM_STEPS if s <= secs]",
+  "why": "term: the ladder offers a step equal to or longer than the term"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if not TAG_NAME.match(t):",
+  "new": "        if False:",
+  "why": "tags: a tag name that is not lowercase is accepted"
  }
 ]

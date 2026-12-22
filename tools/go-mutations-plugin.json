@@ -1694,13 +1694,13 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "if st[i].Digest == digest && st[i].WithdrawnAt == 0 {",
+  "old": "if st[i].Digest == digest && standingState(st[i], now) == \"active\" {",
   "new": "if st[i].Digest == digest {",
   "why": "a withdrawn standing agreement is current"
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "return vi.block != nil && standingCurrent(st, vi.conceptDigest) != nil",
+  "old": "return vi.block != nil && standingCurrent(st, vi.conceptDigest, now) != nil",
   "new": "return true",
   "why": "a concept with no standing agreement is current"
  },
@@ -1820,13 +1820,13 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {\n\t\t\t// the agreement moved",
-  "new": "if false && !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {\n\t\t\t// the agreement moved",
+  "old": "if !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix())) {\n\t\t\t// the agreement moved",
+  "new": "if false && !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix())) {\n\t\t\t// the agreement moved",
   "why": "a press on a version that no longer stands starts the run"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if newest.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
+  "old": "if newest.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
   "new": "if true {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
   "why": "a fresh card is ordered for a version that has no agreement"
  },
@@ -1850,8 +1850,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
-  "new": "if !archived && r.Version == latest && (pinned.current(latest, ctx.Agreements, ctx.Standings) || true) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "old": "if !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "new": "if !archived && r.Version == latest && (pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) || true) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
   "why": "the queue does not look at the agreement again"
  },
  {
@@ -2204,8 +2204,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\t\t\tc.standingOK = standingOf(tc.Standings)",
-  "new": "\t\t\tc.standingOK = true",
+  "old": "\t\t\tc.standingOK, c.standingExpired, c.standingTerm = standingOf(tc.Standings)",
+  "new": "\t\t\tc.standingOK, c.standingExpired, c.standingTerm = true, false, \"\"",
   "why": "a mark ignores the standing agreement"
  },
  {
@@ -4866,8 +4866,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\t\t\tif !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
-  "new": "\t\t\tif r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "old": "\t\t\tif !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "new": "\t\t\tif r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
   "why": "a queued run of an archived playbook starts when its lock is free (the check)"
  },
  {
@@ -5787,5 +5787,29 @@
   "old": "return fitCardTitle(fmt.Sprintf(\"give loop %s of run %s more passes\", stepCalledIn(steps, step), run))",
   "new": "return fitCardTitle(fmt.Sprintf(\"give loop %s of run %s passes\", stepCalledIn(steps, step), run))",
   "why": "the stand card of a loop does not offer more passes"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if st[i].Digest == digest && standingState(st[i], now) == \"active\" {",
+  "new": "if st[i].Digest == digest {",
+  "why": "an expired or withdrawn standing agreement is current"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if cur.ID != run.StandingID {",
+  "new": "if false {",
+  "why": "the mandate takes a re-given standing agreement over the one the run began under"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "if len(opts) < 2 || len(labels) != len(opts) {",
+  "new": "if len(opts) < 2 {",
+  "why": "an ask card with a changed number of options is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "if spec == nil || !strings.Contains(strProp(spec, \"context\"), standingLine(name, \"on\", digest)) {",
+  "new": "if spec == nil {",
+  "why": "an ask card of another concept or digest is accepted"
  }
 ]
