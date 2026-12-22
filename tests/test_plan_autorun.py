@@ -197,6 +197,26 @@ class Block(PlanWorld):
             self.assertIsNone(block, (bad, errors))
             self.assertTrue(any(what in e for e in errors), (bad, errors))
 
+    def test_term_parses_and_has_a_week_at_most(self):
+        block, errors = plan_autorun.parse_block(BLOCK_ONLY)
+        self.assertEqual((errors, block["term"]), ([], (0, "")))
+        for line, want in (("12h", (43200, "12h")), ("7d", (604800, "7d")), ("90m", (5400, "90m"))):
+            block, errors = plan_autorun.parse_block(BLOCK_ONLY + "  term:   %s\n" % line)
+            self.assertEqual(errors, [], line)
+            self.assertEqual(block["term"], want, line)
+        block, errors = plan_autorun.parse_block(BLOCK_ONLY + "  term:   8d\n")
+        self.assertIsNone(block)
+        self.assertEqual(errors, ["autorun term: at most 7d — a card lives a week at most"])
+        for bad in ("30s", "abc", "0h", ""):
+            block, errors = plan_autorun.parse_block(BLOCK_ONLY + "  term:   %s\n" % bad)
+            self.assertIsNone(block, bad)
+            self.assertTrue(any(e.startswith("autorun term: a duration like 12h, 2d (m, h, d); got ") for e in errors), (bad, errors))
+        block, errors = plan_autorun.parse_block(BLOCK_ONLY + "  term:   1h\n  term:   2h\n")
+        self.assertIsNone(block)
+        self.assertIn("autorun: term: given twice", errors)
+        block, errors = plan_autorun.parse_block(BLOCK_ONLY + "  colour: red\n")
+        self.assertTrue(any("is not by:, values:, limit:, go: or term:" in e for e in errors), errors)
+
 
 class Check(Autorun):
     """task 1.1: `check` of the concept — every value bounded, the block valid, `by:` known and not a person."""
@@ -443,6 +463,34 @@ class Standing(Autorun):
                      "sha256", os.path.realpath(self.concept), "limit:  2 per 1d"):
             self.assertIn(want, out)
         self.assertEqual(pb("show", "concept", "nothing-here")[0], 1)
+
+    def test_term_is_shown_and_agreed_with_an_until(self):
+        self.set_concept(CONCEPT.replace("  limit:  2 per 1d\n", "  limit:  2 per 1d\n  term:   12h\n"))
+        base = 1796000000
+        os.environ["AIPB_NOW"] = str(base)
+        out = self.person()
+        self.assertIn("autorun agreed", out)
+        self.assertIn("term 12h", out)
+        st = self.standing()
+        self.assertEqual((st["until"], st["term"]), (base + 43200, "12h"))
+        with open(os.path.join(os.environ["AIPB_DATA_DIR"], "concepts", plan_autorun.cid(self.concept) + ".history.jsonl"), encoding="utf-8") as f:
+            hist = [json.loads(l) for l in f]
+        self.assertEqual(hist[-1]["until"], base + 43200)
+        out = pb("show", "concept", NAME)[1]
+        self.assertIn("term", out)
+        self.assertIn("12h", out)
+        self.assertRegex(pb("concepts")[1], r"%s\s+agreed .*term 12h" % NAME)
+        # the term ends: a run becomes a draft saying it expired, and the status reads expired
+        os.environ["AIPB_NOW"] = str(base + 43201)
+        self.assertFalse(plan_autorun.standing_valid(self.standing(), plan_source.concept_digest(self.concept)))
+        self.assertEqual(plan_autorun.status(config.load(), self.concept)[0], "expired")
+        name, err = self.drafted(self.case())
+        self.assertIn("has expired (term 12h)", err)
+        self.assertRegex(pb("concepts")[1], r"%s\s+expired — the term ended" % NAME)
+        # the person agrees again and a new run starts
+        os.environ["AIPB_NOW"] = str(base + 43202)
+        self.agree_concept()
+        self.assertEqual(self.new(self.case(label="again"))[0], 0)
 
 
 class Runs(Autorun):

@@ -171,7 +171,7 @@ class AutorunBounds(unittest.TestCase):
                 self.assertIsNone(block, b["name"])
                 continue
             self.assertEqual({"by": block["by"], "values": {k: list(x) for k, x in block["values"].items()},
-                              "limit": list(block["limit"]), "go": block["go"]}, b["block"], b["name"])
+                              "limit": list(block["limit"]), "go": block["go"], "term": list(block["term"])}, b["block"], b["name"])
         self.assertGreaterEqual(len(v["values"]), 20)
         for x in v["values"]:
             bound = (x["bound"][0], x["bound"][1])
@@ -197,6 +197,19 @@ class StartConditions(unittest.TestCase):
                 continue
             self.assertEqual({"on": block["on"], "for": list(block["for"]), "within": list(block["within"]),
                               "repeat": list(block["repeat"])}, b["block"], b["name"])
+
+
+class StandingTerms(unittest.TestCase):
+    """tests/vectors/standing-terms.json: the term ladder of the standing card — the plugin's Go code gives the same
+    (mattermost-plugin/server/autorun_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_autorun
+        with open(os.path.join(ROOT, "tests", "vectors", "standing-terms.json"), encoding="utf-8") as f:
+            v = json.load(f)
+        self.assertGreaterEqual(len(v), 7)
+        for c in v:
+            self.assertEqual(plan_autorun.term_options(c["secs"], c["label"]), c["options"], c["name"])
 
 
 if __name__ == "__main__":

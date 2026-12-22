@@ -20,8 +20,8 @@ type Bound struct {
 	re    *regexp.Regexp
 }
 
-// Autorun is a parsed block: who may start a run, the bound of each value, the limit of runs per period, and `go: none` (runs a
-// role starts under the standing agreement begin without a go card).
+// Autorun is a parsed block: who may start a run, the bound of each value, the limit of runs per period, `go: none` (runs a
+// role starts under the standing agreement begin without a go card) and the term after which the standing agreement ends by itself.
 type Autorun struct {
 	By         []string
 	Values     map[string]*Bound
@@ -29,15 +29,66 @@ type Autorun struct {
 	LimitSecs  int
 	LimitLabel string
 	Go         string
+	TermSecs   int64
+	TermLabel  string
 }
 
-const maxRegex = 200
+// TermOption is one option of the question card of a standing agreement: a label (a duration), its seconds and what it means.
+type TermOption struct {
+	Label   string `json:"label"`
+	Secs    int64  `json:"secs"`
+	Meaning string `json:"meaning"`
+}
+
+// The ladder of terms shorter than the concept's own term, then the whole term as written (D63, plan_autorun.term_options).
+var termSteps = []struct {
+	label string
+	secs  int64
+}{
+	{"30m", 1800}, {"1h", 3600}, {"2h", 7200}, {"4h", 14400}, {"8h", 28800},
+	{"12h", 43200}, {"1d", 86400}, {"2d", 172800}, {"3d", 259200}, {"7d", 604800},
+}
+
+// StandingTermOptions is plan_autorun.term_options: the options of the standing card's question for a term.
+func StandingTermOptions(secs int64, label string) []TermOption {
+	if secs <= 0 {
+		return nil
+	}
+	var out []TermOption
+	for _, s := range termSteps {
+		if s.secs < secs {
+			out = append(out, TermOption{Label: s.label, Secs: s.secs, Meaning: "ends by itself in " + s.label})
+		}
+	}
+	return append(out, TermOption{Label: label, Secs: secs, Meaning: "the whole term in the playbook text"})
+}
+
+// TermText is a term in seconds as a label: days, hours or minutes, the largest that divides it; "" for none.
+func TermText(secs int64) string {
+	if secs <= 0 {
+		return ""
+	}
+	switch {
+	case secs%86400 == 0:
+		return fmt.Sprintf("%dd", secs/86400)
+	case secs%3600 == 0:
+		return fmt.Sprintf("%dh", secs/3600)
+	default:
+		return fmt.Sprintf("%dm", secs/60)
+	}
+}
+
+const (
+	maxRegex = 200
+	maxTerm  = 7 * 86400 // a card of ai-most lives a week at most
+)
 
 var (
 	reAutorunHead = regexp.MustCompile(`^autorun:[ \t\n\v\f\r]*$`)
-	reAutorunLine = regexp.MustCompile(`^[ \t\n\v\f\r]+(by|values|limit|go):[ \t\n\v\f\r]*(.*?)[ \t\n\v\f\r]*$`)
+	reAutorunLine = regexp.MustCompile(`^[ \t\n\v\f\r]+(by|values|limit|go|term):[ \t\n\v\f\r]*(.*?)[ \t\n\v\f\r]*$`)
 	reRole        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	reLimit       = regexp.MustCompile(`^([0-9]+)[ \t\n\v\f\r]+per[ \t\n\v\f\r]+([0-9]+)[ \t\n\v\f\r]*([mhd])$`)
+	reTerm        = regexp.MustCompile(`^([0-9]+)([mhd])$`)
 	reSafe        = regexp.MustCompile(`^[A-Za-z0-9._:/@,=+ -]*$`)
 	reSafeNoSpace = regexp.MustCompile(`^[A-Za-z0-9._:/@,=+-]*$`)
 	reItem        = regexp.MustCompile(`^[A-Za-z0-9._:/@=+ -]+$`)
@@ -100,7 +151,7 @@ func ParseAutorun(text string) (*Autorun, []string) {
 		m := reAutorunLine.FindStringSubmatch(lines[i])
 		switch {
 		case m == nil:
-			errs = append(errs, fmt.Sprintf("autorun: line %d is not by:, values:, limit: or go: — %s", nos[i], asciiTrim(lines[i])))
+			errs = append(errs, fmt.Sprintf("autorun: line %d is not by:, values:, limit:, go: or term: — %s", nos[i], asciiTrim(lines[i])))
 		default:
 			if _, dup := got[m[1]]; dup {
 				errs = append(errs, "autorun: "+m[1]+": given twice")
@@ -144,6 +195,26 @@ func ParseAutorun(text string) (*Autorun, []string) {
 			b.Go = "none"
 		} else {
 			errs = append(errs, "autorun go: must be none — leave the line out for the go card")
+		}
+	}
+	if v, ok := got["term"]; ok {
+		m := reTerm.FindStringSubmatch(v)
+		n, perr := 0, error(nil)
+		if m != nil {
+			n, perr = strconv.Atoi(m[1])
+		}
+		switch {
+		case m == nil || (perr == nil && n < 1):
+			errs = append(errs, "autorun term: a duration like 12h, 2d (m, h, d); got "+pyRepr(v))
+		case perr != nil:
+			errs = append(errs, "autorun term: at most 7d — a card lives a week at most")
+		default:
+			secs := int64(n) * int64(map[string]int{"m": 60, "h": 3600, "d": 86400}[m[2]])
+			if secs > maxTerm {
+				errs = append(errs, "autorun term: at most 7d — a card lives a week at most")
+			} else {
+				b.TermSecs, b.TermLabel = secs, v
+			}
 		}
 	}
 	if len(errs) > 0 {

@@ -21,6 +21,8 @@ type Step map[string]any
 type Plan struct {
 	Title, Goal, Curator, Channel string
 	Approvers                     []string
+	// Tags is the `tags:` line of the concept (plan_format.parse): lowercase tags, [] when the text has none.
+	Tags []string
 	// Go and Lock are the headers `Go:` and `Lock:` as written ("" when the plan has none); GoOf reads the default.
 	Go, Lock string
 	// GoWithin and AgreeWithin are the headers `Go within:` and `Agree within:` as written: how long the go card of a run and the
@@ -49,7 +51,11 @@ func (p *Plan) Canon() map[string]any {
 	for i, x := range p.Approvers {
 		approvers[i] = x
 	}
-	out := map[string]any{"title": p.Title, "goal": p.Goal, "curator": p.Curator, "approvers": approvers, "modes": modes, "steps": steps}
+	tags := make([]any, len(p.Tags))
+	for i, x := range p.Tags {
+		tags[i] = x
+	}
+	out := map[string]any{"title": p.Title, "goal": p.Goal, "curator": p.Curator, "approvers": approvers, "tags": tags, "modes": modes, "steps": steps}
 	if p.Go != "" { // absent when the header is: the vectors of older plans stay as they were
 		out["go"] = p.Go
 	}
@@ -121,6 +127,7 @@ var (
 	reTitle     = regexp.MustCompile(`^#\s+(Playbook|Plan):\s*(.+?)\s*$`)
 	reGoal      = regexp.MustCompile(`^Goal:\s*(.+?)\s*$`)
 	reApprover  = regexp.MustCompile(`^Approvers:\s*(.+?)\s*$`)
+	reTags      = regexp.MustCompile(`^tags:[ \t]*(.*?)[ \t]*$`)
 	reIfNot     = regexp.MustCompile(`(?i)^(fix\s+(\d{1,18})|rollback|stop)\s*(?::\s*(.*))?$`)
 
 	planColumns = []string{"#", "Step", "Who", "After", "Done when", "If not"}
@@ -181,7 +188,16 @@ func ParsePlan(text string) (*Plan, []string) {
 	lines := pySplitLines(text)
 	p := &Plan{Modes: map[string]string{}}
 	titleForms := map[string]bool{}
+	tagsSeen := false
 	for _, l := range lines {
+		if m := reTags.FindStringSubmatch(l); m != nil && !tagsSeen {
+			tagsSeen = true
+			if asciiTrim(m[1]) != "" {
+				for _, x := range strings.Split(m[1], ",") {
+					p.Tags = append(p.Tags, asciiTrim(x))
+				}
+			}
+		}
 		if m := reActors.FindStringSubmatch(l); m != nil && len(p.Modes) == 0 {
 			for _, part := range strings.Split(m[1], ",") {
 				k, v, _ := strings.Cut(asciiTrim(part), "=")
