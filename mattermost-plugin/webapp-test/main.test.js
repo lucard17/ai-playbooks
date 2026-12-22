@@ -371,6 +371,10 @@ test("the timeline is the server's, newest first, with the words, the proof and 
     assert.strictEqual(lib.timeline([{seq: 1, ev: "done"}])[0].when, "");
     assert.strictEqual(lib.timeline(TL).length, 5);
     assert.deepStrictEqual(TL.map((e) => e.seq), [0, 1, 2, 3, 4], "the list the server sent is not reordered in place");
+    // a mark of a step of a loop body names its pass
+    const looped = lib.timeline([{seq: 1, ev: "done", step: "0200-move", label: "step 0200-move done by a", iter: 2}]);
+    assert.strictEqual(looped[0].label, "step 0200-move done by a (iteration 2)");
+    assert.strictEqual(looped[0].iter, 2);
 });
 
 test("how long ago is said in the biggest unit that fits, and nothing for a time that is not one", () => {
@@ -1882,6 +1886,12 @@ test("a job of the pipeline has its state, its id, its text, who and how long; t
     const skipped = lib.Pipeline(h, [{id: "9", text: "t", who: "w", state: "skipped", duration: -1, by: ""}], "", {at: (id) => "r?step=" + id, nav() {}, href: (r) => r});
     assert.ok(anchors(skipped)[0].props.className.includes("aipb-skipped") && texts(skipped).join("|").includes("skipped"));
     assert.ok(texts(lib.Pipeline(h, [], "", {})).join("").includes("could not be read"));
+    // a step of a loop body carries its pass on its box and in its log
+    const loopJob = lib.stepJobs(Object.assign({}, JOBS_RUN, {steps: [{num: "0200-migrate", what: "run the migration", who: "bob", mark: "run", iter: 2, by: "bob-session", at: 1796000180, why: ""}],
+        timeline: [{seq: 0, ev: "start", step: "0200-migrate", by: "bob-session", at: 1796000180, label: "step 0200-migrate started by bob-session", iter: 2}]}), 1796000900);
+    assert.strictEqual(loopJob[0].iter, 2);
+    assert.ok(texts(lib.Pipeline(h, loopJob, "0200-migrate", {at: (id) => "run/x?step=" + id, nav() {}, href: (r) => "/plug/ai-playbooks/" + r})).join("|").includes("iteration 2"));
+    assert.ok(texts(lib.JobLog(h, loopJob[0], lib.timeline([{seq: 0, ev: "start", step: "0200-migrate", by: "bob-session", at: 1796000180, label: "step 0200-migrate started by bob-session", iter: 2}]), {account: (id) => id, now: 1796000900})).join("|").includes("iteration 2"));
     // a click keeps the page: a plain click moves inside it
     const moved = [];
     const live = lib.Pipeline(h, jobs, "", {at: (id) => "run/x?step=" + id, nav: (r) => moved.push(r), href: (r) => "/plug/ai-playbooks/" + r});

@@ -214,6 +214,15 @@ class _P:
                 self.fields(ind, node, node)
                 nodes.append(node)
                 continue
+            m = self.pb.WHILE.match(head) or self.pb.DO.match(head)
+            if m:
+                mode = "while" if head.startswith("while") else "do"
+                node = {"t": mode, "id": m.group(1), "line": li, "start": li, "end": li, "fields": {}, "body": [], "had_body": False}
+                self.fields(ind, node, node)
+                if node["body"]:
+                    node["end"] = max(node["end"], node["body"][-1]["end"])
+                nodes.append(node)
+                continue
             m = self.pb.FOR.match(head)
             if m:
                 node = {"t": "for", "line": li, "start": li, "end": li, "body": [], "had_body": False}
@@ -248,7 +257,7 @@ class _P:
             if ind != fi:
                 self.i += 1
                 continue
-            if branches is not None and text in ("then", "otherwise"):
+            if branches is not None and branches["t"] == "if" and text in ("then", "otherwise"):
                 self.i += 1
                 nxt = self.E[self.i][1] if self.i < len(self.E) else ind
                 b = self.body(nxt) if nxt > ind else []
@@ -258,9 +267,29 @@ class _P:
                 node["end"] = max(node["end"], branch["end"])
                 last = None
                 continue
+            if branches is not None and branches["t"] in ("while", "do") and text == "body":
+                self.i += 1
+                nxt = self.E[self.i][1] if self.i < len(self.E) else ind
+                b = self.body(nxt) if nxt > ind else []
+                branches["body"] = b
+                branches["had_body"] = bool(b)
+                branches["end"] = max(branches["end"], b[-1]["end"] if b else li)
+                last = None
+                continue
             m = pb.FIELD.match(text)
             key = m.group(1) if m else ""
-            if key in pb.SINGLE and m and m.group(2):
+            if branches is not None and branches["t"] in ("while", "do"):
+                if key in pb.LOOP_SINGLE and m and m.group(2):
+                    node["fields"][key] = {"value": re.strip(m.group(3) or ""), "line": li, "body": body}
+                    last = None
+                elif key == "max" and m and m.group(2):
+                    node["fields"][key] = {"value": re.strip(m.group(3) or ""), "line": li, "body": body}
+                    last = None
+                elif key == "else" and m is not None:
+                    node["fields"][key] = {"value": re.strip(m.group(3) or ""), "line": li, "body": body}
+                    last = key
+                # other fields are refused by plan_blocks: leave the line for it
+            elif key in pb.SINGLE and m and m.group(2):
                 if key == "when" and branches is not None:
                     pass  # the parser refuses `when:` on an if; leave the line for it
                 else:
@@ -275,7 +304,7 @@ class _P:
 def _walker(nodes: List[dict]):
     for n in nodes:
         yield n
-        if n["t"] == "for":
+        if n["t"] in ("for", "while", "do"):
             yield from _walker(n.get("body") or [])
         elif n["t"] == "if":
             for b in n.get("branches") or []:
@@ -391,7 +420,7 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
     def collect(nodes: List[dict], branch: str) -> None:
         for n in nodes:
             t = n["t"]
-            if t in ("step", "recovery", "if"):
+            if t in ("step", "recovery", "if", "while", "do"):
                 refs = _after_refs(n["fields"].get("after"))
                 if branch and branch not in refs:
                     refs.append(branch)
@@ -399,6 +428,8 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
                 if t == "if":
                     for b in n.get("branches") or []:
                         collect(b["body"], n["id"])
+                elif t in ("while", "do"):
+                    collect(n.get("body") or [], branch)
             elif t == "for":
                 collect(n.get("body") or [], branch)
 
@@ -421,6 +452,15 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
                 n["body"] = body
                 if n.get("had_body") and not body:
                     remove.add(n["line"])
+                    continue
+                kept.append(n)
+            elif t in ("while", "do"):
+                body = prune(n.get("body") or [])
+                n["body"] = body
+                if n.get("had_body") and not body:
+                    for li in range(n["start"], n["end"] + 1):
+                        remove.add(li)
+                    dropped_if.append(n)
                     continue
                 kept.append(n)
             elif t == "if":
@@ -460,7 +500,7 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
             problems.append("line %d: noreturn %s — the step is skipped and cannot stand" % (n["line"] + 1, n["id"]))
             remove.add(n["line"])
     for n in _walker(kept_tree):
-        if n["t"] not in ("step", "recovery"):
+        if n["t"] not in ("step", "recovery", "while", "do"):
             continue
         f = n["fields"].get("else")
         if not f:
@@ -472,7 +512,7 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
 
     # after: references to skipped steps are replaced by the skipped step's own after: list, transitively
     for n in _walker(kept_tree):
-        if n["t"] not in ("step", "recovery", "if"):
+        if n["t"] not in ("step", "recovery", "if", "while", "do"):
             continue
         f = n["fields"].get("after")
         if not f:
@@ -491,7 +531,7 @@ def filter_text(text: str, values: Dict[str, str], builtin: Iterable[str] = froz
             rewrite[f["line"]] = prefix + ", ".join(left)
 
     if gone_ids:
-        remaining = [n for n in _walker(kept_tree) if n["t"] in ("step", "recovery", "if")]
+        remaining = [n for n in _walker(kept_tree) if n["t"] in ("step", "recovery", "if", "while", "do")]
         if not remaining:
             problems = problems + ["every step is skipped by the values"]
 

@@ -399,24 +399,32 @@ func pyRepr(s string) string {
 const blockID = `(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*`
 
 var (
-	reFence    = regexp.MustCompile("^```(playbook|plan)\\s*$")
-	reStep     = regexp.MustCompile(`^(step|recovery)\s+(` + blockID + `)(\s+confirm)?$`)
-	reIf       = regexp.MustCompile(`^if\s+(` + blockID + `)\s*:\s*(.+)$`)
-	reFor      = regexp.MustCompile(`^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$`)
-	reNoreturn = regexp.MustCompile(`^noreturn\s+(` + blockID + `)$`)
-	reElse     = regexp.MustCompile(`(?s)^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(` + blockID + `))\s*$`)
-	reField    = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)?)(:?)(?:\s+(.*))?$`)
-	reComment  = regexp.MustCompile(`\s+#.*$`)
-	reLoopVar  = regexp.MustCompile(`\$\{([a-z][a-z0-9_]*)\}`)
-	reSplitSep = regexp.MustCompile(`[\s,]+`)
-	reH2       = regexp.MustCompile(`^##\s`)
-	reProposal = regexp.MustCompile(`^##\s+Proposal\s*$`)
-	reForHead  = regexp.MustCompile(`^for\b`)
-	reWhenAt   = regexp.MustCompile(`\bwhen\s*:`)
-	reWhenStmt = regexp.MustCompile(`^when\s*:`)
-	blockOne   = []string{"who", "after", "within", "say", "not-before", "not-after", "when"}
-	blockSect  = []string{"require", "do", "ensure", "else"}
-	proposal   = []string{"Why", "What changes", "What does not change", "Risks", "Rollback"}
+	reFence       = regexp.MustCompile("^```(playbook|plan)\\s*$")
+	reStep        = regexp.MustCompile(`^(step|recovery)\s+(` + blockID + `)(\s+confirm)?$`)
+	reIf          = regexp.MustCompile(`^if\s+(` + blockID + `)\s*:\s*(.+)$`)
+	reWhile       = regexp.MustCompile(`^while\s+(` + blockID + `)\s*:\s*(.+)$`)
+	reDo          = regexp.MustCompile(`^do\s+(` + blockID + `)\s*:\s*(.+)$`)
+	reFor         = regexp.MustCompile(`^for\s+([a-z][a-z0-9_]*)\s+in\s+(.+?)(\s+confirm)?\s*:$`)
+	reNoreturn    = regexp.MustCompile(`^noreturn\s+(` + blockID + `)$`)
+	reElse        = regexp.MustCompile(`(?s)^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(` + blockID + `))\s*$`)
+	reField       = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)?)(:?)(?:\s+(.*))?$`)
+	reComment     = regexp.MustCompile(`\s+#.*$`)
+	reLoopVar     = regexp.MustCompile(`\$\{([a-z][a-z0-9_]*)\}`)
+	reSplitSep    = regexp.MustCompile(`[\s,]+`)
+	reH2          = regexp.MustCompile(`^##\s`)
+	reProposal    = regexp.MustCompile(`^##\s+Proposal\s*$`)
+	reForHead     = regexp.MustCompile(`^for\b`)
+	reLoopMode    = regexp.MustCompile(`^(while|do)\b`)
+	reAnyLoop     = regexp.MustCompile(`^(while|do|for)\b`)
+	reWhenAt      = regexp.MustCompile(`\bwhen\s*:`)
+	reWhenStmt    = regexp.MustCompile(`^when\s*:`)
+	reDigits      = regexp.MustCompile(`^[0-9]+$`)
+	blockOne      = []string{"who", "after", "within", "say", "not-before", "not-after", "when"}
+	blockLoop     = []string{"who", "after", "within", "say", "not-before", "not-after"}
+	blockRefuse   = []string{"when", "confirm", "do", "require", "ensure"}
+	blockSect     = []string{"require", "do", "ensure", "else"}
+	blockLoopSect = []string{"else"}
+	proposal      = []string{"Why", "What changes", "What does not change", "Risks", "Rollback"}
 )
 
 // fenceNames is plan_blocks.fence_names: the names of the block fences of the text.
@@ -480,6 +488,7 @@ type node struct {
 	then, other    []*node
 	items          []string
 	body           []*node
+	bodySeen       bool
 }
 
 type blockParser struct {
@@ -492,7 +501,7 @@ func (p *blockParser) err(no int, msg string) {
 	p.errs = append(p.errs, fmt.Sprintf("line %d: %s", no, msg))
 }
 
-func (p *blockParser) body(indent int) []*node {
+func (p *blockParser) body(indent int, inLoop bool) []*node {
 	var nodes []*node
 	for p.i < len(p.L) {
 		l := p.L[p.i]
@@ -506,6 +515,13 @@ func (p *blockParser) body(indent int) []*node {
 		}
 		head := headOf(l.text)
 		p.i++
+		if inLoop && reAnyLoop.MatchString(head) {
+			p.err(l.no, "a loop inside a loop is not allowed")
+			for p.i < len(p.L) && p.L[p.i].indent > indent {
+				p.i++
+			}
+			continue
+		}
 		if reForHead.MatchString(head) && reWhenAt.MatchString(head) {
 			p.err(l.no, "when: is not allowed on a for — put when: on the steps inside the loop")
 			for p.i < len(p.L) && p.L[p.i].indent > indent {
@@ -513,15 +529,38 @@ func (p *blockParser) body(indent int) []*node {
 			}
 			continue
 		}
+		if m := reLoopMode.FindStringSubmatch(head); m != nil && reWhenAt.MatchString(head) {
+			p.err(l.no, "when: is not allowed on a "+m[1]+" — put when: on the steps inside the loop")
+			for p.i < len(p.L) && p.L[p.i].indent > indent {
+				p.i++
+			}
+			continue
+		}
 		if m := reStep.FindStringSubmatch(head); m != nil {
 			n := &node{t: m[1], id: m[2], confirm: m[3] != "", line: l.no}
-			n.f = p.fields(indent, nil)
+			n.f = p.fields(indent, nil, nil, inLoop)
 			nodes = append(nodes, n)
 			continue
 		}
 		if m := reIf.FindStringSubmatch(head); m != nil {
 			n := &node{t: "if", id: m[1], cond: asciiTrim(m[2]), line: l.no}
-			n.f = p.fields(indent, n)
+			n.f = p.fields(indent, n, nil, inLoop)
+			nodes = append(nodes, n)
+			continue
+		}
+		if m := reWhile.FindStringSubmatch(head); m != nil || reDo.MatchString(head) {
+			if m == nil {
+				m = reDo.FindStringSubmatch(head)
+			}
+			mode := "while"
+			if reDo.MatchString(head) && !reWhile.MatchString(head) {
+				mode = "do"
+			}
+			n := &node{t: mode, id: m[1], cond: asciiTrim(m[2]), line: l.no}
+			n.f = p.fields(indent, n, n, true)
+			if !n.bodySeen {
+				p.err(l.no, mode+" "+n.id+": no body (a body block is required)")
+			}
 			nodes = append(nodes, n)
 			continue
 		}
@@ -537,7 +576,7 @@ func (p *blockParser) body(indent int) []*node {
 				nxt = p.L[p.i].indent
 			}
 			if nxt > indent {
-				n.body = p.body(nxt)
+				n.body = p.body(nxt, true)
 			}
 			if len(n.body) == 0 {
 				p.err(l.no, "for without a body")
@@ -552,13 +591,16 @@ func (p *blockParser) body(indent int) []*node {
 		if reWhenStmt.MatchString(head) {
 			p.err(l.no, "when: is a field of a step or recovery, not a statement of its own — a for takes no when:")
 		} else {
-			p.err(l.no, "not a statement (step, recovery, if, for, noreturn): "+l.text)
+			p.err(l.no, "not a statement (step, recovery, if, for, while, do, noreturn): "+l.text)
 		}
 	}
 	return nodes
 }
 
-func (p *blockParser) fields(indent int, branches *node) map[string]string {
+func (p *blockParser) fields(indent int, branches *node, loop *node, inLoop bool) map[string]string {
+	if branches != nil && branches.t == "if" && loop != nil {
+		loop = nil
+	}
 	out := map[string]string{}
 	last, fi := "", -1
 	for p.i < len(p.L) {
@@ -579,7 +621,7 @@ func (p *blockParser) fields(indent int, branches *node) map[string]string {
 			p.i++
 			continue
 		}
-		if branches != nil && (l.text == "then" || l.text == "otherwise") {
+		if loop == nil && branches != nil && (l.text == "then" || l.text == "otherwise") {
 			p.i++
 			nxt := l.indent
 			if p.i < len(p.L) {
@@ -587,7 +629,7 @@ func (p *blockParser) fields(indent int, branches *node) map[string]string {
 			}
 			var b []*node
 			if nxt > l.indent {
-				b = p.body(nxt)
+				b = p.body(nxt, inLoop)
 			}
 			if l.text == "then" {
 				branches.then = b
@@ -600,12 +642,57 @@ func (p *blockParser) fields(indent int, branches *node) map[string]string {
 			last = ""
 			continue
 		}
+		if loop != nil && l.text == "body" {
+			p.i++
+			nxt := l.indent
+			if p.i < len(p.L) {
+				nxt = p.L[p.i].indent
+			}
+			var b []*node
+			if nxt > l.indent {
+				b = p.body(nxt, true)
+			}
+			loop.body = b
+			loop.bodySeen = true
+			if len(b) == 0 {
+				p.err(l.no, "body without a body")
+			}
+			last = ""
+			continue
+		}
 		m := reField.FindStringSubmatch(l.text)
 		key := ""
 		if m != nil {
 			key = m[1]
 		}
 		switch {
+		case loop != nil && m != nil && m[2] != "" && has(blockLoop, key):
+			if _, dup := out[key]; dup && key == "say" {
+				p.err(l.no, key+" given twice")
+			}
+			out[key] = asciiTrim(m[3])
+			last = ""
+		case loop != nil && m != nil && key == "max" && m[2] != "":
+			if _, dup := out[key]; dup {
+				p.err(l.no, "max given twice")
+			}
+			out[key] = asciiTrim(m[3])
+			last = ""
+		case loop != nil && m != nil && key == "when" && m[2] != "":
+			p.err(l.no, "when: is not allowed on a "+loop.t+" — put when: on the steps inside the loop")
+			last = ""
+		case loop != nil && m != nil && has(blockRefuse, key):
+			p.err(l.no, key+": is not allowed on a "+loop.t+" — put it on the steps inside the loop")
+			last = ""
+		case loop != nil && m != nil && has(blockLoopSect, key):
+			if _, dup := out[key]; dup {
+				p.err(l.no, key+" given twice")
+			}
+			out[key] = asciiTrim(m[3])
+			last = key
+		case loop != nil:
+			p.err(l.no, "unknown field: "+l.text)
+			last = ""
 		case has(blockOne, key) && m[2] != "":
 			if _, dup := out[key]; dup && (key == "say" || key == "when") {
 				p.err(l.no, key+" given twice")
@@ -665,7 +752,7 @@ type unrolled struct {
 	errs     []string
 }
 
-func unroll(nodes []*node, suffix string, env map[string]string, branch []any, group string, out *unrolled) {
+func unroll(nodes []*node, suffix string, env map[string]string, branch []any, group string, loop string, out *unrolled) {
 	for _, n := range nodes {
 		switch n.t {
 		case "noreturn":
@@ -682,7 +769,7 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 				if grp == "" && n.confirm {
 					grp = fmt.Sprintf("for:%d", n.line)
 				}
-				unroll(n.body, suffix+"["+subst(item, env)+"]", e, branch, grp, out)
+				unroll(n.body, suffix+"["+subst(item, env)+"]", e, branch, grp, loop, out)
 			}
 			continue
 		}
@@ -695,6 +782,9 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 		}
 		common := Step{"num": sid, "who": subst(n.f["who"], env), "_after": subst(n.f["after"], env), "within": subst(n.f["within"], env),
 			"branch": br, "line": n.line, "group": group}
+		if loop != "" {
+			common["loop"] = loop
+		}
 		if say := subst(n.f["say"], env); say != "" { // the line for the person: only when the step has one
 			common["say"] = say
 		}
@@ -720,8 +810,55 @@ func unroll(nodes []*node, suffix string, env map[string]string, branch []any, g
 			cond := subst(n.cond, env)
 			out.steps = append(out.steps, merge(Step{"what": "if " + sid + ": " + cond, "done": cond, "kind": "if",
 				"if_not": map[string]any{"kind": "stop", "n": 0, "text": "", "run": ""}, "confirm": "", "require": "", "do": "", "group": ""}))
-			unroll(n.then, suffix, env, []any{sid, "then"}, group, out)
-			unroll(n.other, suffix, env, []any{sid, "otherwise"}, group, out)
+			unroll(n.then, suffix, env, []any{sid, "then"}, group, loop, out)
+			unroll(n.other, suffix, env, []any{sid, "otherwise"}, group, loop, out)
+			continue
+		}
+		if n.t == "while" || n.t == "do" {
+			maxText, hasMax := n.f["max"]
+			maxN, badMax := 1, false
+			if hasMax {
+				if reDigits.MatchString(maxText) {
+					if v, err := atoiASCII(maxText); err == nil && v >= 1 {
+						maxN = v
+					} else {
+						badMax = true
+					}
+				} else {
+					badMax = true
+				}
+				if badMax {
+					out.errs = append(out.errs, fmt.Sprintf("line %d: %s %s: max %s is no number of passes — a %s takes max: <N> (a whole number, 1 or more)",
+						n.line, n.t, sid, pyRepr(maxText), n.t))
+					maxN = 1
+				}
+			} else {
+				out.errs = append(out.errs, fmt.Sprintf("line %d: %s %s: a %s takes max: <N> (a whole number, 1 or more)", n.line, n.t, sid, n.t))
+			}
+			ifNot := map[string]any{"kind": "", "n": 0, "text": "", "run": ""}
+			if raw, has := n.f["else"]; has {
+				raw = subst(raw, env)
+				ifNot = elseOf(raw)
+				switch anyStr(ifNot["kind"]) {
+				case "fix":
+					out.errs = append(out.errs, fmt.Sprintf("line %d: %s %s: else fix is not allowed — a loop ends by its condition (else rollback (…), stop or run <recovery>)", n.line, n.t, sid))
+					ifNot = map[string]any{"kind": "", "n": 0, "text": "", "run": ""}
+				case "":
+					out.errs = append(out.errs, fmt.Sprintf("line %d: %s %s: else %s — use rollback (…), stop or run <recovery>", n.line, n.t, sid, pyRepr(raw)))
+					ifNot = map[string]any{"kind": "", "n": 0, "text": "", "run": ""}
+				}
+			}
+			cond := subst(n.cond, env)
+			cfg := map[string]any{"mode": n.t, "max": maxN, "body": []any{}}
+			out.steps = append(out.steps, merge(Step{"what": n.t + " " + sid + ": " + cond, "done": cond, "kind": "while",
+				"if_not": ifNot, "confirm": "", "require": "", "do": "", "group": "", "loop": cfg}))
+			start := len(out.steps)
+			unroll(n.body, suffix, env, branch, group, sid, out)
+			body := []any{}
+			for _, s := range out.steps[start:] {
+				body = append(body, anyStr(s["num"]))
+			}
+			cfg["body"] = body
 			continue
 		}
 		do := subst(n.f["do"], env)
@@ -794,13 +931,13 @@ func parseBlockSteps(text string) ([]Step, []string, []string) {
 	if len(lines) > 0 {
 		first = lines[0].indent
 	}
-	nodes := p.body(first)
+	nodes := p.body(first, false)
 	if p.i < len(p.L) { // a line less indented than the first statement: what follows would be dropped without a word
 		p.err(p.L[p.i].no, "less indented than the first statement: "+p.L[p.i].text)
 	}
 	errs = append(errs, p.errs...)
 	out := &unrolled{base: map[string][]string{}, suffix: map[string]string{}}
-	unroll(nodes, "", map[string]string{}, nil, "", out)
+	unroll(nodes, "", map[string]string{}, nil, "", "", out)
 	resolveAfter(out)
 	var noreturn []string
 	for _, nr := range out.noreturn {

@@ -670,15 +670,14 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 		if f.Marks[n] != "wait" || s["kind"] == "if" || restrict && !isIn(n, only...) { // only the steps the clocks declared ready: one with a window ahead is called at its time
 			continue
 		}
-		ok := true
-		after, _ := s["after"].([]any)
-		for _, a := range after {
-			ok = ok && isIn(f.Marks[anyStr(a)], "done", "skip")
-		}
-		if !ok {
+		if !stepReady(steps, f, s) {
 			continue
 		}
-		line := fmt.Sprintf("step %s — %s", n, book.shown(asString(s["who"]), " or "))
+		label := n
+		if lp, ok := s["loop"].(string); ok && f.Loops[lp].Iter > 1 {
+			label = fmt.Sprintf("%s (iteration %d)", n, f.Loops[lp].Iter)
+		}
+		line := fmt.Sprintf("step %s — %s", label, book.shown(asString(s["who"]), " or "))
 		if say := asString(s["say"]); say != "" {
 			line += ": " + say
 		}

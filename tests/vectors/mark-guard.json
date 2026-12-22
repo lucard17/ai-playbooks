@@ -2887,5 +2887,709 @@
   },
   "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
   "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not | Confirm |\n|---|------|-----|-------|-----------|--------|---------|\n| 1 | build | builder | | built | fix 2 | yes |\n| 2 | ship | ops | 1 | shipped | stop | |\n| 3 | look | alice | 2 | looked | stop | |\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "decide-a-while-condition-yes",
+  "reason": "",
+  "request": {
+   "as": "",
+   "ev": "decide",
+   "person": false,
+   "proof": "one job",
+   "step": "0100-more",
+   "value": "yes",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "decide-a-while-condition-no",
+  "reason": "",
+  "request": {
+   "as": "",
+   "ev": "decide",
+   "person": false,
+   "proof": "empty",
+   "step": "0100-more",
+   "value": "no",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "decide-a-while-condition-with-another-word",
+  "reason": "missing",
+  "request": {
+   "as": "",
+   "ev": "decide",
+   "person": false,
+   "proof": "x",
+   "step": "0100-more",
+   "value": "maybe",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "decide-a-while-condition-with-no-proof",
+  "reason": "missing",
+  "request": {
+   "as": "",
+   "ev": "decide",
+   "person": false,
+   "proof": "",
+   "step": "0100-more",
+   "value": "yes",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   }
+  ],
+  "name": "decide-a-while-condition-while-the-body-goes",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "decide",
+   "person": false,
+   "proof": "empty",
+   "step": "0100-more",
+   "value": "no",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "empty",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "no"
+   }
+  ],
+  "name": "decide-a-while-condition-after-it-ended",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "decide",
+   "person": false,
+   "proof": "jobs",
+   "step": "0100-more",
+   "value": "yes",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "start-a-while-condition",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "0100-more",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "done-a-while-condition",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "done",
+   "person": false,
+   "proof": "x",
+   "step": "0100-more",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "skip-a-while-condition",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "skip",
+   "person": false,
+   "proof": "",
+   "step": "0100-more",
+   "value": "",
+   "why": "no"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "wait-a-while-condition",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "wait",
+   "person": false,
+   "proof": "",
+   "step": "0100-more",
+   "value": "",
+   "why": "no"
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "start-the-body-at-the-check",
+  "reason": "waits",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "0200-move",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   }
+  ],
+  "name": "start-the-body-in-its-pass",
+  "reason": "",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "0200-move",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m",
+    "seq": 2,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   }
+  ],
+  "name": "start-the-body-between-passes",
+  "reason": "waits",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "0200-move",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "done-the-body-before-a-yes",
+  "reason": "waits",
+  "request": {
+   "as": "",
+   "ev": "done",
+   "person": false,
+   "proof": "m",
+   "step": "0200-move",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   }
+  ],
+  "name": "start-the-step-after-the-loop-during-a-pass",
+  "reason": "waits",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "0300-after",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "empty",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "no"
+   }
+  ],
+  "name": "start-the-step-after-the-loop-when-it-ended",
+  "reason": "",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "0300-after",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1010.0
+   }
+  ],
+  "name": "decide-a-do-condition-at-the-body",
+  "reason": "state",
+  "request": {
+   "as": "",
+   "ev": "decide",
+   "person": false,
+   "proof": "jobs",
+   "step": "0100-more",
+   "value": "yes",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-prepare\n  who: ops\n  say: Prepare\n  ensure 0\n  else stop\n\ndo 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  after: 0050-prepare\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "name": "start-the-do-body-before-the-condition-is-ready",
+  "reason": "waits",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "0200-move",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-prepare\n  who: ops\n  say: Prepare\n  ensure 0\n  else stop\n\ndo 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  after: 0050-prepare\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1010.0
+   }
+  ],
+  "name": "start-the-do-body-when-the-condition-is-ready",
+  "reason": "",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "0200-move",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-prepare\n  who: ops\n  say: Prepare\n  ensure 0\n  else stop\n\ndo 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  after: 0050-prepare\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 2,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m",
+    "seq": 3,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1030.0
+   }
+  ],
+  "name": "decide-a-do-condition-between-passes",
+  "reason": "",
+  "request": {
+   "as": "",
+   "ev": "decide",
+   "person": false,
+   "proof": "empty",
+   "step": "0100-more",
+   "value": "no",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-prepare\n  who: ops\n  say: Prepare\n  ensure 0\n  else stop\n\ndo 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  after: 0050-prepare\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "seq": -1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 2,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m",
+    "seq": 3,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1030.0
+   }
+  ],
+  "name": "start-the-do-body-between-passes",
+  "reason": "waits",
+  "request": {
+   "as": "",
+   "ev": "start",
+   "person": false,
+   "proof": "",
+   "step": "0200-move",
+   "value": "",
+   "why": ""
+  },
+  "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0050-prepare\n  who: ops\n  say: Prepare\n  ensure 0\n  else stop\n\ndo 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  after: 0050-prepare\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
  }
 ]

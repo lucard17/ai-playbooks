@@ -265,3 +265,21 @@ func TestWhenInABlockOfEitherNameIsEvaluatedAndAValueInItsLineIsRefused(t *testi
 		}
 	}
 }
+
+// `when:` on a step inside a `while` body filters like any step; a loop whose body is all skipped is removed whole.
+func TestWhenInsideALoopBodyFiltersAndRemovesAnEmptyLoop(t *testing.T) {
+	concept := "# Playbook: t\nGoal: g\n\n```playbook\nwhile 0100-more: clients remain\n  who:     builder\n  say:     Check more\n  max:     3\n  body\n    step 0200-clean\n      who:     builder\n      say:     Clean temp\n      when:    CLEAN=yes\n      do       clean\n      ensure   clean exits 0\n      else     stop\n```\n"
+	text, ok := Assemble(concept, "CLEAN=yes\n", nil, "app")
+	if !ok || !strings.Contains(text, "0200-clean") || !strings.Contains(text, "0100-more") {
+		t.Fatalf("kept: %v %q", ok, text)
+	}
+	text, ok = Assemble(concept, "CLEAN=no\n", nil, "app")
+	if ok {
+		t.Fatalf("every step is skipped: %v %q", ok, text)
+	}
+	withLast := strings.Replace(concept, "```\n", "\nstep 0300-last\n  who:     builder\n  say:     Last\n  do       last\n  ensure   last exits 0\n  else     stop\n```\n", 1)
+	text2, ok := Assemble(withLast, "CLEAN=no\n", nil, "app")
+	if !ok || strings.Contains(text2, "0100-more") || !strings.Contains(text2, "0300-last") {
+		t.Fatalf("the empty loop stays: %v %q", ok, text2)
+	}
+}

@@ -94,5 +94,11 @@
   "old": "    _told_once(\"handover person: nowhere to say (%s): no thread, no session — will retry\" % label, \"nowhere|\" + label)",
   "new": "    _log(\"handover person: nowhere to say (%s): no thread, no session — will retry\" % label + text)",
   "why": "a notice with nowhere to go fills the log at every pass with its whole text"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "        suffix = tr(cfg, \"n.iteration\", it) if isinstance(s.get(\"loop\"), str) and it > 1 else \"\"",
+  "new": "        suffix = \"\"",
+  "why": "a notice of a loop body step does not name its pass"
  }
 ]

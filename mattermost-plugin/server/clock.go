@@ -99,6 +99,7 @@ const (
 	CauseWindow = "window" // the not-after of a step passed with the step not started
 	CauseReady  = "ready"  // the waiting chain of a ready step ended with no start
 	CauseHolder = "holder" // the waiting chain of an overdue step ended with no mark
+	CauseLoop   = "loop"   // the loop of a step reached its max: passes with no else and a person decides
 )
 
 // The extra state of a run that stands: not an end, a mark; the next mark returns the run to `running`.

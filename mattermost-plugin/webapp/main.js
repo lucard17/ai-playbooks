@@ -635,9 +635,12 @@
     // The timeline of a run as the server made it (the marks and the plugin's own events, oldest first, each with its words): shown newest first.
     function timeline(entries) {
         const list = Array.isArray(entries) ? entries : [];
-        return list.filter((e) => e && typeof e === "object").map((e) => ({
-            seq: Number(e.seq), when: when(e.at), at: Number(e.at) || 0, ev: str(e.ev), label: str(e.label || e.ev), step: str(e.step), by: str(e.by), as: str(e.as), sent: str(e.sent_by),
-            plugin: e.plugin === true, text: str(e.text)})).reverse();
+        return list.filter((e) => e && typeof e === "object").map((e) => {
+            const iter = Number(e.iter) || 0, label = str(e.label || e.ev);
+            return {
+                seq: Number(e.seq), when: when(e.at), at: Number(e.at) || 0, ev: str(e.ev), label: label + (iter > 0 ? ` (iteration ${iter})` : ""), iter,
+                step: str(e.step), by: str(e.by), as: str(e.as), sent: str(e.sent_by), plugin: e.plugin === true, text: str(e.text)};
+        }).reverse();
     }
 
     // A time in words with the exact one on hover: "34 min ago" (the viewer's clock in the tooltip); the exact time alone when there is no `now`.
@@ -971,7 +974,7 @@
             for (const e of tl) if (lab.id && e.step === lab.id) { if (e.ev === "start" && !start) start = e.at; if (STEP_ENDS.includes(e.ev)) end = e.at; }
             const ended = ["done", "failed", "stopped"].includes(state);
             const duration = start > 0 && ended && end >= start ? end - start : start > 0 && state === "running" && Number(now) >= start ? Math.floor(Number(now) - start) : -1;
-            return {id: lab.id, text: lab.text, who: str(x.who), state, mark: str(x.mark), by: str(x.by), at: Number(x.at) || 0, why: str(x.why), round: x.round ? str(x.round) : "", start, end, duration};
+            return {id: lab.id, text: lab.text, who: str(x.who), state, mark: str(x.mark), by: str(x.by), at: Number(x.at) || 0, why: str(x.why), round: x.round ? str(x.round) : "", iter: Number(x.iter) || 0, start, end, duration};
         });
     }
     // The step in view: the one the address names, else the step in hand, else the first that failed, else the last.
@@ -993,6 +996,7 @@
             const k = STEP_STATES[j.state], selected = !!j.id && j.id === on;
             const body = [h("span", {key: "s", style: {fontWeight: 700}}, h("span", {"aria-hidden": "true"}, k.glyph || "○"), " ", j.state),
                 h("span", {key: "i", style: S.stepId}, j.id || "step"),
+                j.iter > 0 ? h("span", {key: "it", style: S.muted}, `iteration ${j.iter}`) : null,
                 j.text ? h("span", {key: "t", style: {fontSize: 13, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", wordBreak: "break-word"}}, j.text) : null,
                 h("span", {key: "m", style: S.muted}, joinDot([j.by || j.who, j.duration > 0 ? clock(j.duration) : ""]))];
             const cls = "aipb-job" + (j.state === "skipped" ? " aipb-skipped" : ""), tone = Object.assign({}, S.jobLink, {borderLeftColor: TONES[k.tone]});
@@ -1008,7 +1012,7 @@
         const lines = (Array.isArray(entries) ? entries : []).slice().reverse();   // newest last
         return h("section", {key: "job", id: "job-log", "aria-label": "log of step " + (j.id || ""), style: S.panel},
             h("h2", {style: Object.assign({}, S.h2, {margin: "0 0 4px"})}, h("span", {"aria-hidden": "true"}, k.glyph || "○"), " ", j.state, " · ", h("span", {style: S.stepId}, j.id || "step"), j.text ? " — " + j.text : ""),
-            h("div", {style: S.muted}, joinDot([`who: ${j.who}`, j.by ? "marked by " + j.by : "", j.at > 0 ? Time(h, j.at, now) : null, j.duration > 0 ? "took " + clock(j.duration) : "", o.since && j.id === o.since.step ? Time(h, o.since.ts, now, o.since.held ? "since " : "waiting ") : null, j.round ? `fix rounds ${j.round}` : ""])),
+            h("div", {style: S.muted}, joinDot([`who: ${j.who}`, j.by ? "marked by " + j.by : "", j.at > 0 ? Time(h, j.at, now) : null, j.duration > 0 ? "took " + clock(j.duration) : "", j.iter > 0 ? `iteration ${j.iter}` : "", o.since && j.id === o.since.step ? Time(h, o.since.ts, now, o.since.held ? "since " : "waiting ") : null, j.round ? `fix rounds ${j.round}` : ""])),
             j.why ? h("div", {key: "why", style: {margin: "8px 0 0"}},
                 h("div", {style: S.bar}, h("strong", {}, proofLabel(j.mark)), o.copy ? h("button", {style: S.chip, onClick: () => o.copy(j.why), title: "copy the " + proofLabel(j.mark), "aria-label": "copy the " + proofLabel(j.mark)}, "Copy") : null),
                 h("pre", {style: S.logBox, tabIndex: 0, "aria-label": proofLabel(j.mark) + " of step " + (j.id || "")}, j.why))

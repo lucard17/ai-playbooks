@@ -307,5 +307,227 @@ class Check(unittest.TestCase):
         self.assertEqual(plan_blocks._else("jump x")["kind"], "")
 
 
+W_HEAD = """# Playbook: drain
+Goal: drain the donor
+Curator: builder
+
+## Proposal
+**Why.** Donors fill up.
+**What changes.** Clients move off.
+**What does not change.** Nothing.
+**Risks.** None.
+**Rollback.** Put them back.
+
+```playbook
+"""
+
+W_WHILE = W_HEAD + """step 0100-prepare
+  who:     builder
+  say:     Prepare the donor
+  do       prepare
+  ensure   ready 1
+  else     stop
+
+while 0200-has-clients: the donor has clients
+  who:     builder
+  say:     Check the donor
+  after:   0100-prepare
+  within:  30m
+  not-before: 09:00
+  max:     5
+  else     run 0900-reinit
+  body
+    step 0300-move
+      who:     builder
+      say:     Move a batch
+      do       move batch
+      ensure   moved 1
+      else     fix 1
+
+    if 0400-retry: the move needs a retry
+      who:     builder
+      say:     Check the retry
+      then
+        step 0500-again
+          who:     builder
+          say:     Move again
+          do       move again
+          ensure   moved 2
+          else     stop
+      otherwise
+        step 0500-skip
+          who:     builder
+          say:     Skip the retry
+          do       skip retry
+          ensure   skipped 1
+          else     stop
+
+step 0600-done
+  who:     builder
+  say:     Finish
+  after:   0200-has-clients
+  ensure   done 1
+  else     stop
+
+recovery 0900-reinit
+  who:     builder
+  say:     Reinit the donor
+  do       reinit
+  ensure   reinit 1
+  else     stop
+```
+"""
+
+W_DO = W_HEAD + """step 0100-prepare
+  who:     builder
+  say:     Prepare the donor
+  do       prepare
+  ensure   ready 1
+  else     stop
+
+do 0200-more: there are more clients
+  who:     builder
+  say:     Check again
+  after:   0100-prepare
+  max:     3
+  body
+    step 0300-clean
+      who:     builder
+      say:     Clean temp
+      do       clean
+      ensure   clean 0
+      else     stop
+```
+"""
+
+
+def _wparse(text=W_WHILE):
+    return plan_format.parse(text)
+
+
+def _wproblems(text=W_WHILE):
+    p, errors = _wparse(text)
+    if errors:
+        return errors
+    return plan_format.check(p, {"builder"}, {"alice"}, ["exits", "ready", "moved", "done", "reinit", "clients", "retry"])
+
+
+class WhileLoops(unittest.TestCase):
+    """plan spec — loops by a condition: while and do ... while."""
+
+    def setUp(self):
+        from aipb import plan_store as _ps
+        from aipb import plan_when as _pw
+        globals()["plan_store"] = _ps
+        globals()["plan_when"] = _pw
+    def test_while_parses_with_body_loop_key_and_else(self):
+        p, errors = _wparse()
+        self.assertEqual(errors, [])
+        st = {s["num"]: s for s in p["steps"]}
+        c = st["0200-has-clients"]
+        self.assertEqual(c["kind"], "while")
+        self.assertEqual(c["what"], "while 0200-has-clients: the donor has clients")
+        self.assertEqual(c["done"], "the donor has clients")
+        self.assertEqual(c["loop"], {"mode": "while", "max": 5,
+                                     "body": ["0300-move", "0400-retry", "0500-again", "0500-skip"]})
+        self.assertEqual(c["if_not"], {"kind": "run", "n": 0, "text": "", "run": "0900-reinit"})
+        self.assertEqual((c["who"], c["say"], c["within"], c["not_before"], c["confirm"], c["require"], c["do"], c["group"]),
+                         ("builder", "Check the donor", "30m", "09:00", "", "", "", ""))
+        self.assertEqual(c["after"], ["0100-prepare"])
+        for n in ("0300-move", "0400-retry", "0500-again", "0500-skip"):
+            self.assertEqual(st[n]["loop"], "0200-has-clients", n)
+        self.assertEqual(st["0400-retry"]["kind"], "if")
+        self.assertEqual(st["0500-again"]["branch"], ("0400-retry", "then"))
+        self.assertEqual(st["0100-prepare"].get("loop"), None)
+        self.assertEqual(st["0600-done"]["after"], ["0200-has-clients"])
+        self.assertEqual(_wproblems(), [])
+
+    def test_do_parses_with_mode_do(self):
+        p, errors = _wparse(W_DO)
+        self.assertEqual(errors, [])
+        st = {s["num"]: s for s in p["steps"]}
+        c = st["0200-more"]
+        self.assertEqual((c["kind"], c["what"], c["loop"]),
+                         ("while", "do 0200-more: there are more clients", {"mode": "do", "max": 3, "body": ["0300-clean"]}))
+        self.assertEqual(c["if_not"], {"kind": "", "n": 0, "text": "", "run": ""})
+        self.assertEqual(st["0300-clean"]["loop"], "0200-more")
+        self.assertEqual(_wproblems(W_DO), [])
+
+    def test_else_fix_and_bad_max_are_refused(self):
+        base = W_DO.replace("max:     3\n", "")
+        self.assertTrue(any("a do takes max: <N>" in e for e in _wparse(base)[1]), _wparse(base)[1])
+        for bad in ("0", "-1", "two", ""):
+            t = W_DO.replace("max:     3", "max:     %s" % bad if bad else "max:")
+            out = _wparse(t)[1]
+            self.assertTrue(any("a do takes max: <N>" in e for e in out), (bad, out))
+        fix = W_DO.replace("  max:     3\n", "  max:     3\n  else     fix 2\n")
+        self.assertTrue(any("fix" in e for e in _wparse(fix)[1]), _wparse(fix)[1])
+        bad_else = W_DO.replace("  max:     3\n", "  max:     3\n  else     jump\n")
+        self.assertTrue(any("else" in e for e in _wparse(bad_else)[1]), _wparse(bad_else)[1])
+
+    def test_nested_loops_are_refused_and_loop_in_an_if_branch_is_allowed(self):
+        inner = W_WHILE.replace("    step 0300-move\n      who:     builder\n      say:     Move a batch\n      do       move batch\n      ensure   moved 1\n      else     fix 1\n",
+                              "    while 0300-move: clients remain\n      who:     builder\n      say:     Loop inside\n      max:     2\n      body\n        step 0350-work\n          who:     builder\n          say:     Work\n          ensure   done 1\n          else     stop\n")
+        out = _wparse(inner)[1]
+        self.assertTrue(any("a loop inside a loop is not allowed" in e for e in out), out)
+        for_stmt = W_WHILE.replace("    step 0300-move\n      who:     builder\n      say:     Move a batch\n      do       move batch\n      ensure   moved 1\n      else     fix 1\n",
+                                 "    for gw in a, b:\n      step 0350-work\n        who:     builder\n        say:     Work\n        ensure   done 1\n        else     stop\n")
+        self.assertTrue(any("a loop inside a loop is not allowed" in e for e in _wparse(for_stmt)[1]), _wparse(for_stmt)[1])
+        in_if = W_WHILE.replace("step 0600-done\n", "if 0700-check: some check\n  who:     builder\n  say:     Check\n  then\n    while 0750-loop: still more\n      who:     builder\n      say:     Drain\n      max:     2\n      body\n        step 0760-work\n          who:     builder\n          say:     Work\n          ensure   done 1\n          else     stop\n\nstep 0600-done\n")
+        p, errors = _wparse(in_if)
+        self.assertEqual(errors, [])
+        st = {s["num"]: s for s in p["steps"]}
+        self.assertEqual(st["0750-loop"]["loop"]["body"], ["0760-work"])
+        self.assertEqual(st["0760-work"]["loop"], "0750-loop")
+        self.assertEqual(st["0750-loop"]["branch"], ("0700-check", "then"))
+
+    def test_when_on_a_loop_header_and_other_fields_are_refused(self):
+        for field, fragment in (("when:", "when:    ROLL=yes"), ("confirm:", "confirm: yes"),
+                                ("do", "do       move batch"), ("require", "require  a host"),
+                                ("ensure", "ensure   moved 1"), ("body", "else     stop")):
+            t = W_DO.replace("  max:     3\n", "  max:     3\n  %s\n" % fragment) if field != "body" else W_DO.replace("  max:     3\n  body", "  max:     3\n  ensure   x\n  body")
+            out = _wparse(t)[1]
+            self.assertTrue(out, (field, out))
+
+    def test_while_without_a_body_is_refused(self):
+        no_body = W_DO.replace("  body\n    step 0300-clean\n      who:     builder\n      say:     Clean temp\n      do       clean\n      ensure   clean 0\n      else     stop\n", "")
+        self.assertTrue(any("no body" in e for e in _wparse(no_body)[1]), _wparse(no_body)[1])
+
+    def test_who_say_and_after_to_a_body_step_are_checked(self):
+        no_who = W_WHILE.replace("while 0200-has-clients: the donor has clients\n  who:     builder\n", "while 0200-has-clients: the donor has clients\n")
+        p, errors = _wparse(no_who)
+        self.assertEqual(errors, [])
+        self.assertIn("step 0200-has-clients: no actor (Who)", plan_format.check(p, {"builder"}, {"alice"}, ["exits", "ready", "moved", "done", "reinit", "clients", "retry"]))
+        no_say = W_DO.replace("  say:     Check again\n", "")
+        p, errors = _wparse(no_say)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("step 0200-more: no say" in x for x in plan_format.check(p, {"builder"}, {"alice"}, ["exits", "ready", "moved", "done", "reinit", "clients", "retry"])), plan_format.check(p, {"builder"}, {"alice"}, ["exits", "ready", "moved", "done", "reinit", "clients", "retry"]))
+        outside = W_WHILE.replace("  after:   0200-has-clients\n", "  after:   0300-move\n")
+        out = _wproblems(outside)
+        self.assertTrue(any("step 0600-done" in e and "0300-move" in e and "body" in e for e in out), out)
+
+    def test_fingerprint_changes_with_max_and_body(self):
+        p, _ = _wparse()
+        c = next(s for s in p["steps"] if s["num"] == "0200-has-clients")
+        other_max, _ = _wparse(W_WHILE.replace("max:     5", "max:     6"))
+        c2 = next(s for s in other_max["steps"] if s["num"] == "0200-has-clients")
+        self.assertNotEqual(plan_store.step_fp(c), plan_store.step_fp(c2))
+        moved_say = W_WHILE.replace("say:     Check the donor", "say:     Look at the donor")
+        c3 = next(s for s in _wparse(moved_say)[0]["steps"] if s["num"] == "0200-has-clients")
+        self.assertEqual(plan_store.step_fp(c), plan_store.step_fp(c3))
+
+    def test_when_inside_a_loop_body_filters_and_removes_an_empty_loop(self):
+        t = W_DO.replace("    step 0300-clean\n", "    step 0300-clean\n      when:    DO_CLEAN=yes\n")
+        text, probs = plan_when.filter_text(t, {"DO_CLEAN": "no"})
+        self.assertEqual(probs, [])
+        plan, errors = plan_format.parse(text)
+        self.assertEqual(errors, [])
+        self.assertNotIn("0200-more", [s["num"] for s in plan["steps"]])
+        text, probs = plan_when.filter_text(t, {"DO_CLEAN": "yes"})
+        plan, errors = plan_format.parse(text)
+        self.assertEqual(errors, [])
+        self.assertIn("0300-clean", [s["num"] for s in plan["steps"]])
+
+
 if __name__ == "__main__":
     unittest.main()

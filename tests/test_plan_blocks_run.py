@@ -174,6 +174,251 @@ class Run(PlanWorld):
         self.assertEqual(st["why"]["0100-preflight"], "")
 
 
+
+LOOP_HEAD = """# Playbook: carousel
+Goal: drain the jobs
+Curator: builder
+
+## Proposal
+**Why.** jobs pile up.
+**What changes.** batches move out.
+**What does not change.** nothing.
+**Risks.** none.
+**Rollback.** stop the run.
+
+```playbook
+"""
+
+
+def loop_text(mode="while", max_n=2, else_line="", prepare=False, recovery=False):
+    prep = """step 0050-prepare
+  who: builder
+  say: Prepare the run
+  ensure `prep` exits 0
+  else stop
+
+""" if prepare else ""
+    after = "  after: 0050-prepare\n" if prepare else ""
+    tail = "  else %s\n" % else_line if else_line else ""
+    rec = """
+recovery 0900-back
+  who: builder
+  say: Put the jobs back
+  ensure `back` exits 0
+  else stop
+""" if recovery else ""
+    return LOOP_HEAD + prep + """%s 0100-more: `jobs` exits 0
+  who: builder
+  say: Check for jobs
+%s  max: %d
+%s  body
+    step 0200-move
+      who: builder
+      say: Move a batch
+      do move
+      ensure `check` exits 0
+      else stop
+
+step 0300-done
+  who: builder
+  say: Finish
+  after: 0100-more
+  ensure `done` exits 0
+  else stop
+""" % (mode, after, max_n, tail) + rec + "```\n"
+
+
+class LoopRun(PlanWorld):
+    """plan spec — while and do ... while loops: passes, the end by no, the fuse by max, refusal and re-agreement."""
+
+    def setUp(self):
+        super().setUp()
+        os.environ["AIPB_AIMOST"] = "-"
+        ps.write("carousel", loop_text())
+
+    def agree(self):
+        return cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree carousel", "cwd": self.project})
+
+    def act(self, step, proof="ok", who="builder"):
+        self.as_(who)
+        rc, _, err = pb("start", "carousel", step)
+        self.assertEqual(rc, 0, err)
+        rc, _, err = pb("done", "carousel", step, "--proof", proof)
+        self.assertEqual(rc, 0, err)
+
+    def decide(self, value, proof="jobs=1"):
+        self.as_("builder")
+        return pb("decide", "carousel", "0100-more", value, "--proof", proof)
+
+    def state(self):
+        return cli.load("carousel")[3]
+
+    def test_while_two_passes_then_no_ends_the_run(self):
+        ps.write("carousel", loop_text(max_n=3))
+        self.assertEqual(cli.problems(__import__("aipb.config", fromlist=["x"]).load(), "carousel"), [])
+        self.assertIn("agreed carousel", self.agree())
+        self.as_("builder")
+        rc, _, err = pb("start", "carousel", "0200-move")
+        self.assertEqual(rc, 1)
+        self.assertIn("waits for the loop 0100-more", err)
+        rc, out, err = self.decide("yes", "jobs=3")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("pass 1 starts", out)
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 1, "phase": "body"})
+        self.assertEqual(st["marks"]["0100-more"], "done")
+        self.assertIn("0200-move", [s["num"] for s in cli.ready(cli.load("carousel")[1], st)])
+        self.assertNotIn("0300-done", [s["num"] for s in cli.ready(cli.load("carousel")[1], st)])
+        self.act("0200-move", "m1")
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 1, "phase": "check"})
+        self.assertEqual(st["status"], "running")
+        self.assertEqual(st["marks"]["0200-move"], "wait")
+        rc, _, err = pb("decide", "carousel", "0100-more", "yes", "--proof", "jobs=2")
+        self.assertEqual(rc, 0, err)
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 2, "phase": "body"})
+        rc, out, _ = pb("show", "carousel")
+        self.assertIn("iteration 2", out)
+        self.assertIn("loop pass 2, body", out)
+        self.act("0200-move", "m2")
+        rc, _, err = self.decide("no", "jobs=0")
+        self.assertEqual(rc, 0, err)
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 2, "phase": "ended"})
+        self.assertEqual((st["marks"]["0100-more"], st["marks"]["0200-move"]), ("done", "skip"))
+        self.assertEqual(st["why"]["0200-move"], "the loop ended")
+        self.act("0300-done")
+        st = self.state()
+        self.assertEqual(st["status"], "done")
+        self.assertEqual(st["why"]["0100-more"], "no: jobs=0")
+
+    def test_no_on_the_first_check_skips_the_body_and_finishes(self):
+        self.agree()
+        rc, _, err = self.decide("no", "jobs=0")
+        self.assertEqual(rc, 0, err)
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 0, "phase": "ended"})
+        self.assertEqual(st["marks"]["0200-move"], "skip")
+        self.assertIn("0300-done", [s["num"] for s in cli.ready(cli.load("carousel")[1], st)])
+        self.act("0300-done")
+        self.assertEqual(self.state()["status"], "done")
+
+    def test_decide_outside_the_check_is_refused(self):
+        self.agree()
+        self.decide("yes")
+        rc, _, err = self.decide("no")
+        self.assertEqual(rc, 1)
+        self.assertIn("0100-more is a condition: the body of the loop goes first", err)
+        self.act("0200-move")
+        rc, _, err = pb("start", "carousel", "0200-move")
+        self.assertEqual(rc, 1)
+        self.assertIn("between passes — the loop decides first", err)
+        self.decide("no")
+        rc, _, err = self.decide("yes")
+        self.assertEqual(rc, 1)
+        self.assertIn("decided between passes", err)
+
+    def test_max_without_else_stops_and_waits_for_a_person(self):
+        self.agree()
+        for i in (1, 2):
+            self.decide("yes", "jobs=%d" % (3 - i))
+            self.act("0200-move", "m%d" % i)
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 2, "phase": "fused"})
+        self.assertEqual(st["status"], "stopped")
+        self.assertEqual(st["marks"]["0100-more"], "stop")
+        self.assertEqual(st["why"]["0100-more"], "max 2 passes reached: a person decides")
+        self.assertEqual(cli.ready(cli.load("carousel")[1], st), [])
+        rc, _, err = self.decide("yes")
+        self.assertEqual(rc, 1)
+        self.assertIn("condition", err)
+
+    def test_max_with_else_forms(self):
+        for else_line, mark, why, recovery in (
+                ("stop", "stop", "max 1 passes reached", False),
+                ("rollback (undo it)", "rollback", "max 1 passes reached: undo it", False),
+                ("run 0900-back", "stop", "max 1 passes reached → recovery 0900-back", True)):
+            with self.subTest(else_line):
+                try:
+                    os.remove(ps.path("carousel", "journal.jsonl"))
+                except OSError:
+                    pass
+                ps.write("carousel", loop_text(max_n=1, else_line=else_line, recovery=recovery))
+                self.agree()
+                self.decide("yes")
+                self.act("0200-move", "m1")
+                st = self.state()
+                self.assertEqual(st["loops"]["0100-more"], {"iter": 1, "phase": "fused"})
+                self.assertEqual((st["marks"]["0100-more"], st["why"]["0100-more"]), (mark, why))
+                if recovery:
+                    self.assertEqual(st["marks"]["0900-back"], "wait")
+                    self.assertIn("0900-back", [s["num"] for s in cli.ready(cli.load("carousel")[1], st)])
+                else:
+                    self.assertEqual(st["status"], "stopped" if mark == "stop" else "running")
+
+    def test_do_runs_the_body_once_before_yes_and_after_waits_for_the_condition(self):
+        ps.write("carousel", loop_text(mode="do", prepare=True))
+        self.agree()
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 1, "phase": "body"})
+        self.assertEqual([s["num"] for s in cli.ready(cli.load("carousel")[1], st)], ["0050-prepare"])
+        self.as_("builder")
+        rc, _, err = pb("start", "carousel", "0200-move")
+        self.assertEqual(rc, 1)
+        self.assertIn("its condition waits for step 0050-prepare", err)
+        self.act("0050-prepare", "prep")
+        self.assertIn("0200-move", [s["num"] for s in cli.ready(cli.load("carousel")[1], self.state())])
+        self.act("0200-move", "m1")
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 1, "phase": "check"})
+        self.assertEqual(st["marks"]["0100-more"], "wait")
+        rc, _, err = pb("decide", "carousel", "0100-more", "no", "--proof", "empty")
+        self.assertEqual(rc, 0, err)
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 1, "phase": "ended"})
+        self.assertEqual(st["marks"]["0200-move"], "skip")
+        self.act("0300-done")
+        self.assertEqual(self.state()["status"], "done")
+
+    def test_do_max_one_fuses_after_the_first_pass(self):
+        ps.write("carousel", loop_text(mode="do", max_n=1, else_line="stop", prepare=True))
+        self.agree()
+        self.act("0050-prepare", "prep")
+        self.act("0200-move", "m1")
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 1, "phase": "fused"})
+        self.assertEqual(st["why"]["0100-more"], "max 1 passes reached")
+        self.assertEqual(st["status"], "stopped")
+
+    def test_an_edit_reagreed_keeps_the_loop_and_resets_the_changed_body_step(self):
+        ps.write("carousel", loop_text(max_n=4))
+        self.agree()
+        self.decide("yes", "jobs=3")
+        self.act("0200-move", "m1")
+        self.assertEqual(self.state()["loops"]["0100-more"], {"iter": 1, "phase": "check"})
+        text = ps.read("carousel")[0].replace("say: Check for jobs", "say: Check jobs again")
+        ps.write("carousel", text)
+        self.assertEqual(self.state()["status"], "changed")
+        self.agree()
+        st = self.state()
+        self.assertEqual(st["status"], "running")
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 1, "phase": "check"})
+        self.decide("yes", "jobs=2")
+        self.act("0200-move", "m2")
+        self.assertEqual(self.state()["marks"]["0200-move"], "wait")
+        changed = ps.read("carousel")[0].replace("ensure `check` exits 0", "ensure `check2` exits 0")
+        ps.write("carousel", changed)
+        self.agree()
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 2, "phase": "body"})  # the edited step is redone in the same pass
+        self.assertEqual(st["marks"]["0200-move"], "wait")
+        self.assertIn("0200-move", [s["num"] for s in cli.ready(cli.load("carousel")[1], st)])
+        self.act("0200-move", "m3")
+        st = self.state()
+        self.assertEqual(st["loops"]["0100-more"], {"iter": 2, "phase": "check"})
+        self.assertEqual(st["marks"]["0200-move"], "wait")
+
 CONCEPT = RUN.replace("host-a", "${OLD}").replace("host-b", "${NEW}").replace("gw-1, gw-2", "${GATEWAYS}")
 VALUES = """# case: the maintenance of host-a, decided by alice on 30.11
 OLD=host-a

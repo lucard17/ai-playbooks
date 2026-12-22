@@ -169,7 +169,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    why = plan_guard.state_refusal(st, s, ev, _matched(cfg, s))",
+  "old": "    why = plan_guard.state_refusal(st, s, ev, _matched(cfg, s), plan=plan)",
   "new": "    why = \"\"",
   "why": "the local commands do not read the transition table"
  },
@@ -181,8 +181,8 @@
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "        return \"waits\" if any(st[\"marks\"].get(a) not in (\"done\", \"skip\") for a in s[\"after\"]) else \"\"",
-  "new": "        return \"\"",
+  "old": "        if any(st[\"marks\"].get(a) not in (\"done\", \"skip\") for a in s[\"after\"]):\n            return \"waits\"",
+  "new": "        if False:\n            return \"waits\"",
   "why": "the table starts a step before its predecessors are done"
  },
  {
@@ -643,7 +643,7 @@
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "    if ev == \"wait\":\n        if s.get(\"kind\") == \"if\" or not (s.get(\"require\") or \"\").strip():\n            return \"state\"\n        return allowed(\"wait\", \"run\") or holder()",
+  "old": "    if ev == \"wait\":\n        if is_cond or not (s.get(\"require\") or \"\").strip():\n            return \"state\"\n        return allowed(\"wait\", \"run\") or holder()",
   "new": "    if ev == \"wait\":\n        if False:\n            return \"state\"\n        return allowed(\"wait\", \"run\") or holder()",
   "why": "a condition or a step without require text takes a wait"
  },
@@ -655,14 +655,14 @@
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "    if ev == \"wait\":\n        return reason(why) or state_refusal(st, s, ev, as_, person) or waits()",
-  "new": "    if ev == \"wait\":\n        return reason(why) or state_refusal(st, s, ev, as_, person)",
+  "old": "    if ev == \"wait\":\n        return reason(why) or state_refusal(st, s, ev, as_, person, plan) or waits()",
+  "new": "    if ev == \"wait\":\n        return reason(why) or state_refusal(st, s, ev, as_, person, plan)",
   "why": "a wait starts before its after predecessors are done"
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "    if ev == \"wait\":\n        return reason(why) or state_refusal(st, s, ev, as_, person) or waits()",
-  "new": "    if ev == \"wait\":\n        return state_refusal(st, s, ev, as_, person) or waits()",
+  "old": "    if ev == \"wait\":\n        return reason(why) or state_refusal(st, s, ev, as_, person, plan) or waits()",
+  "new": "    if ev == \"wait\":\n        return state_refusal(st, s, ev, as_, person, plan) or waits()",
   "why": "a wait needs no reason"
  },
  {
@@ -673,20 +673,20 @@
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "    if ev == \"skip\":\n        return reason(why) or state_refusal(st, s, ev, as_, person) or waits()",
-  "new": "    if ev == \"skip\":\n        return state_refusal(st, s, ev, as_, person) or waits()",
+  "old": "    if ev == \"skip\":\n        return reason(why) or state_refusal(st, s, ev, as_, person, plan) or waits()",
+  "new": "    if ev == \"skip\":\n        return state_refusal(st, s, ev, as_, person, plan) or waits()",
   "why": "a step is skipped without a reason"
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "            if s.get(\"kind\") == \"if\" or s.get(\"confirm\") == \"yes\":",
-  "new": "            if s.get(\"kind\") == \"if\" or False:",
+  "old": "            if is_cond or s.get(\"confirm\") == \"yes\":",
+  "new": "            if is_cond or False:",
   "why": "a Confirm step is done without its go"
  },
  {
   "file": "src/aipb/plan_guard.py",
-  "old": "        return needs(proof) or state_refusal(st, s, ev, as_, person) or (waits() if person or mark == \"wait\" else \"\")",
-  "new": "        return needs(proof) or state_refusal(st, s, ev, as_, person) or (waits() if person else \"\")",
+  "old": "        return needs(proof) or state_refusal(st, s, ev, as_, person, plan) or (waits() if person or mark == \"wait\" else \"\")",
+  "new": "        return needs(proof) or state_refusal(st, s, ev, as_, person, plan) or (waits() if person else \"\")",
   "why": "a short step is done before the step it waits for"
  },
  {

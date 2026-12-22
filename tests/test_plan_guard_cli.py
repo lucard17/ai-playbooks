@@ -21,7 +21,7 @@ def word(rc, msg):
     """The word of a refusal of the tool's command, from what it says; "" when it did the mark."""
     if rc is True or (rc is not False and rc == 0):
         return ""
-    if "waits for step" in msg:
+    if "waits for step" in msg or "waits for the loop" in msg:
         return "waits"
     if "needs the person's go" in msg:
         return "go"

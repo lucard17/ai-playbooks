@@ -444,15 +444,19 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 	}
 	e := c.line(len(evs))
 	after := FoldRun(c.steps, foldRecords(append(append([]RunEvent(nil), evs...), e), c.digest), c.digest)
-	return MarkDecision{Event: e, Phase: phaseOf(after)}, nil
+	return MarkDecision{Event: e, Phase: phaseOf(c.steps, after)}, nil
 }
 
-// phaseOf is the state a rule puts a plugin run in after a mark.
-func phaseOf(f Fold) string {
+// phaseOf is the state a rule puts a plugin run in after a mark. A fused loop with no else is left running here: the
+// clocks' reconcile puts the run to stand for it (CauseLoop).
+func phaseOf(steps []Step, f Fold) string {
 	switch f.Status {
 	case "done":
 		return "finished"
 	case "stopped":
+		if c, _ := fusedLoopNoElse(steps, f); c != "" {
+			return PhaseRunning
+		}
 		return "stopped"
 	}
 	return "running"
@@ -489,6 +493,7 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 	who, _ := s["who"].(string)
 	listed := performerCount(who) > 1
 	kind, _ := s["kind"].(string)
+	isCond := kind == "if" || kind == "while"
 	waits := func() *markRefusal {
 		after, _ := s["after"].([]any)
 		for _, a := range after {
@@ -496,7 +501,21 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 				return bad("waits", "step %s waits for step %s: not done yet", num, anyStr(a))
 			}
 		}
+		if txt := loopWaitText(c.steps, f, s); txt != "" {
+			return bad("waits", "%s", txt)
+		}
 		return nil
+	}
+	condState := func() *markRefusal {
+		if kind == "while" {
+			if info, ok := f.Loops[num]; !ok || info.Phase != "check" {
+				if ok && info.Phase == "body" {
+					return bad("state", "%s is a condition: the body of the loop goes first", num)
+				}
+				return bad("state", "%s is a condition: it is decided between passes", num)
+			}
+		}
+		return bad("state", "%s is a condition, not a step: it is decided", num)
 	}
 	holder := func() *markRefusal { // a step with several performers: only its holder marks it
 		h, held := f.Holder[num]
@@ -529,8 +548,8 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		return nil
 	}
 	firstMark := func() *markRefusal { // done or fail from wait: the checks of a start, without its go or holder
-		if kind == "if" {
-			return bad("state", "%s is a condition, not a step: it is decided", num)
+		if isCond {
+			return condState()
 		}
 		if confirm == "yes" {
 			return bad("state", "step %s is a Confirm step: its go is asked at its start", num)
@@ -539,8 +558,8 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 	}
 	switch ev {
 	case "start":
-		if kind == "if" {
-			return bad("state", "%s is a condition, not a step: it is decided", num)
+		if isCond {
+			return condState()
 		}
 		if r := allowed("wait"); r != nil {
 			return r
@@ -617,8 +636,8 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		if c.actor.person {
 			return bad("state", "step %s is a person's: her ok, her Cannot or her answer marks it", num)
 		}
-		if kind == "if" {
-			return bad("state", "%s is a condition, not a step: it is decided", num)
+		if isCond {
+			return condState()
 		}
 		if r := allowed("wait", "run", "rollback"); r != nil {
 			return r
@@ -633,8 +652,8 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		if r := needs(c.req.Why, "why"); r != nil {
 			return r
 		}
-		if kind == "if" {
-			return bad("state", "%s is a condition, not a step: it is decided", num)
+		if isCond {
+			return condState()
 		}
 		if strings.TrimSpace(asString(s["require"])) == "" {
 			return bad("state", "step %s has nothing to wait for: it has no require", num)
@@ -663,7 +682,7 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 			return bad("go", "step %s is a Confirm step: the person's go is needed again for the new holder", num)
 		}
 	case "decide":
-		if kind != "if" {
+		if kind != "if" && kind != "while" {
 			return bad("state", "no condition %s in this playbook", num)
 		}
 		if c.req.Value != "yes" && c.req.Value != "no" {
@@ -671,6 +690,14 @@ func (c *markCtx) guard(f Fold, evs []RunEvent) *markRefusal {
 		}
 		if r := needs(c.req.Proof, "proof"); r != nil && c.record == "" {
 			return r
+		}
+		if kind == "while" {
+			if info, ok := f.Loops[num]; !ok || info.Phase != "check" {
+				if ok && info.Phase == "body" {
+					return bad("state", "%s is a condition: the body of the loop goes first", num)
+				}
+				return bad("state", "%s is a condition: it is decided between passes", num)
+			}
 		}
 		if mark != "wait" {
 			return bad("state", "%s was decided", num)
@@ -1125,7 +1152,7 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 		e := RunEvent{T: time.Unix(int64(now), 0).Format("2006-01-02T15:04:05-0700"), TS: now, Ev: "adopt", By: u.Username, SHA: digest,
 			Via: "api", SentBy: uid, Origin: OriginPlugin}
 		next := run
-		next.Authority, next.Phase, next.Lock = AuthorityPlugin, phaseOf(f), lock
+		next.Authority, next.Phase, next.Lock = AuthorityPlugin, phaseOf(steps, f), lock
 		tr := Transition{Events: []RunEvent{e}}
 		if env != nil {
 			rc := env.recon(next, append(append([]RunEvent(nil), evs...), e), ctx.Clocks)

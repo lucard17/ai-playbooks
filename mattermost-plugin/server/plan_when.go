@@ -201,6 +201,7 @@ type whenNode struct {
 	branches []*whenBranch
 	body     []*whenNode
 	hadBody  bool
+	bodySeen bool
 	skip     bool
 }
 
@@ -278,6 +279,20 @@ func (p *whenParser) body(indent int) []*whenNode {
 			nodes = append(nodes, n)
 			continue
 		}
+		if m := reWhile.FindStringSubmatch(head); m != nil || reDo.MatchString(head) {
+			mode := "while"
+			if m == nil {
+				m = reDo.FindStringSubmatch(head)
+				mode = "do"
+			}
+			n := &whenNode{t: mode, id: m[1], line: e.li, start: e.li, end: e.li, fields: map[string]whenField{}}
+			p.fields(indent, n, n)
+			if len(n.body) > 0 && n.body[len(n.body)-1].end > n.end {
+				n.end = n.body[len(n.body)-1].end
+			}
+			nodes = append(nodes, n)
+			continue
+		}
 		if reFor.FindStringSubmatch(head) != nil {
 			n := &whenNode{t: "for", line: e.li, start: e.li, end: e.li, fields: map[string]whenField{}}
 			nxt := indent
@@ -324,7 +339,7 @@ func (p *whenParser) fields(indent int, branches *whenNode, node *whenNode) {
 			p.i++
 			continue
 		}
-		if branches != nil && (e.text == "then" || e.text == "otherwise") {
+		if branches != nil && branches.t == "if" && (e.text == "then" || e.text == "otherwise") {
 			p.i++
 			nxt := indent
 			if p.i < len(p.E) {
@@ -345,12 +360,46 @@ func (p *whenParser) fields(indent int, branches *whenNode, node *whenNode) {
 			last = ""
 			continue
 		}
+		if branches != nil && (branches.t == "while" || branches.t == "do") && e.text == "body" {
+			p.i++
+			nxt := indent
+			if p.i < len(p.E) {
+				nxt = p.E[p.i].indent
+			}
+			var b []*whenNode
+			if nxt > e.indent {
+				b = p.body(nxt)
+			}
+			branches.body = b
+			branches.hadBody = len(b) > 0
+			branches.bodySeen = true
+			if len(b) > 0 && b[len(b)-1].end > branches.end {
+				branches.end = b[len(b)-1].end
+			}
+			if branches.end > node.end {
+				node.end = branches.end
+			}
+			last = ""
+			continue
+		}
 		m := reField.FindStringSubmatch(e.text)
 		key := ""
 		if m != nil {
 			key = m[1]
 		}
-		if m != nil && m[2] != "" && has(blockOne, key) {
+		if branches != nil && (branches.t == "while" || branches.t == "do") {
+			switch {
+			case m != nil && m[2] != "" && has(blockLoop, key):
+				node.fields[key] = whenField{value: asciiTrim(m[3]), line: e.li, body: e.body}
+				last = ""
+			case m != nil && m[2] != "" && key == "max":
+				node.fields[key] = whenField{value: asciiTrim(m[3]), line: e.li, body: e.body}
+				last = ""
+			case m != nil && key == "else":
+				node.fields[key] = whenField{value: asciiTrim(m[3]), line: e.li, body: e.body}
+				last = key
+			}
+		} else if m != nil && m[2] != "" && has(blockOne, key) {
 			if key == "when" && branches != nil {
 				// the parser refuses `when:` on an if; leave the line for it
 			} else {
@@ -368,7 +417,7 @@ func (p *whenParser) fields(indent int, branches *whenNode, node *whenNode) {
 func walkWhen(nodes []*whenNode, f func(*whenNode)) {
 	for _, n := range nodes {
 		f(n)
-		if n.t == "for" {
+		if n.t == "for" || n.t == "while" || n.t == "do" {
 			walkWhen(n.body, f)
 		}
 		if n.t == "if" {
@@ -544,7 +593,7 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 	collect = func(nodes []*whenNode, branch string) {
 		for _, n := range nodes {
 			switch n.t {
-			case "step", "recovery", "if":
+			case "step", "recovery", "if", "while", "do":
 				af, hasAfter := n.fields["after"]
 				refs := whenAfterRefs(af, hasAfter)
 				if branch != "" && !containsString(refs, branch) {
@@ -557,6 +606,8 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 					for _, b := range n.branches {
 						collect(b.body, n.id)
 					}
+				} else if n.t == "while" || n.t == "do" {
+					collect(n.body, branch)
 				}
 			case "for":
 				collect(n.body, branch)
@@ -582,6 +633,16 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 				n.body = prune(n.body)
 				if n.hadBody && len(n.body) == 0 {
 					remove[n.line] = true
+					continue
+				}
+				kept = append(kept, n)
+			case "while", "do":
+				n.body = prune(n.body)
+				if n.hadBody && len(n.body) == 0 {
+					for li := n.start; li <= n.end; li++ {
+						remove[li] = true
+					}
+					droppedIf = append(droppedIf, n)
 					continue
 				}
 				kept = append(kept, n)
@@ -641,7 +702,7 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 		}
 	})
 	walkWhen(kept, func(n *whenNode) {
-		if n.t != "step" && n.t != "recovery" {
+		if n.t != "step" && n.t != "recovery" && n.t != "while" && n.t != "do" {
 			return
 		}
 		f, has := n.fields["else"]
@@ -655,7 +716,7 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 		}
 	})
 	walkWhen(kept, func(n *whenNode) {
-		if n.t != "step" && n.t != "recovery" && n.t != "if" {
+		if n.t != "step" && n.t != "recovery" && n.t != "if" && n.t != "while" && n.t != "do" {
 			return
 		}
 		f, has := n.fields["after"]
@@ -696,7 +757,7 @@ func filterWhenText(text string, values map[string]string, builtin map[string]bo
 	if len(gone) > 0 {
 		remaining := 0
 		walkWhen(kept, func(n *whenNode) {
-			if n.t == "step" || n.t == "recovery" || n.t == "if" {
+			if n.t == "step" || n.t == "recovery" || n.t == "if" || n.t == "while" || n.t == "do" {
 				remaining++
 			}
 		})

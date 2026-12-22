@@ -969,3 +969,57 @@ class AutorunWhen(PlanWorld):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LoopWhen(unittest.TestCase):
+    """A loop of a block plan whose body steps are all skipped by `when:` is dropped whole; its after passes through."""
+
+    CONCEPT = """# Playbook: rollout tiers
+Goal: drain the jobs of the tiers
+Curator: builder
+
+## Proposal
+**Why.** Some tiers are optional for a run.
+**What changes.** The jobs of the chosen tiers are drained.
+**What does not change.** The tier code.
+**Risks.** A minute of downtime on the tier.
+**Rollback.** The rollback of the tier itself.
+
+```playbook
+while 0150-more: jobs remain
+  who:     builder
+  say:     does the work
+  max:     2
+  body
+    step 0200-predprod
+      who:     builder
+      say:     does the work
+      when:    TIER in (predprod, both)
+      do       drain predprod
+      ensure   predprod exits 0
+      else     stop
+
+step 0300-report
+  who:     builder
+  say:     does the work
+  after:   0150-more
+  ensure   the report has 3 lines
+  else     stop
+```
+"""
+
+    def test_a_while_loop_whose_body_is_all_skipped_is_dropped_whole(self):
+        text, problems = expanded(self.CONCEPT, {"TIER": "main"})
+        self.assertEqual(problems, [])
+        plan, steps = steps_of(text)
+        self.assertEqual(list(steps), ["0300-report"])
+        self.assertNotIn("while 0150-more", text)
+        self.assertEqual(steps["0300-report"]["after"], [])
+
+    def test_a_while_loop_with_a_kept_body_step_stays(self):
+        text, problems = expanded(self.CONCEPT, {"TIER": "predprod"})
+        self.assertEqual(problems, [])
+        plan, steps = steps_of(text)
+        self.assertEqual(list(steps), ["0150-more", "0200-predprod", "0300-report"])
+        self.assertEqual(steps["0200-predprod"]["loop"], "0150-more")
+        self.assertEqual(steps["0300-report"]["after"], ["0150-more"])

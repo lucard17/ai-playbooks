@@ -383,6 +383,9 @@ func fitCardTitle(s string) string {
 }
 
 func standDo(run, step, cause string, steps []Step) string {
+	if cause == CauseLoop {
+		return fitCardTitle(fmt.Sprintf("give loop %s of run %s more passes", stepCalledIn(steps, step), run))
+	}
 	return fitCardTitle(fmt.Sprintf("continue run %s at step %s after %s", run, stepCalledIn(steps, step), cause))
 }
 
@@ -416,6 +419,15 @@ func standSpec(run Run, step, cause, line, link string, planSteps []Step) map[st
 		steps = []string{"Press ✅ to run the step now, outside its window; ❌ to stop the run.",
 			"For a new window ask for a new run (a window never moves under a running playbook) and stop this one.", "The plugin checks your press on the server."}
 		why = fmt.Sprintf("Run %s of %s stands: the window of step %s passed. Run it now, set a new window (a new run) or stop it.", run.ID, run.Playbook, called)
+	} else if cause == CauseLoop {
+		maxN := 0
+		if s := stepByNum(planSteps, step); s != nil {
+			if cfg, ok := loopCfg(s); ok {
+				maxN, _ = cfg["max"].(int)
+			}
+		}
+		steps = []string{"Press ✅ to give it more passes, ❌ to stop the run.", "The plugin checks your press on the server."}
+		why = fmt.Sprintf("Run %s of %s stands: the loop of step %s reached max: %d passes and waits for a person. Give it more passes or stop the run.", run.ID, run.Playbook, called, maxN)
 	}
 	return map[string]any{"do": standDo(run.ID, step, cause, planSteps), "why": whyWithLink(why, link), "steps": steps, "keeps": keeps,
 		"rollback": "A stopped run does not start again; ask for a new one.", "commands": []string{line}}
@@ -569,7 +581,11 @@ func (p *Plugin) decideStand(run Run, card, step, cause, login, record, answer s
 				evs = append(evs, env.stamp("window-override", step, login, "run now, outside the window"))
 				cancel = append(cancel, ClockCancel{Kind: ClockReadyWait, Step: step, Fired: true}) // the step is called afresh, now
 			} else {
-				evs = append(evs, env.stamp("stand-wait", step, login, "wait once more"))
+				sw := env.stamp("stand-wait", step, login, "wait once more")
+				if s := env.step(step); s != nil { // the reset of a loop's fuse is a mark of its condition: it needs the content's key
+					sw.SHA, sw.SFP = env.digest, Fingerprint(s)
+				}
+				evs = append(evs, sw)
 				cancel = append(cancel, ClockCancel{Kind: ClockReadyWait, Step: step, Fired: true}, ClockCancel{Kind: ClockHolderWait, Step: step, Fired: true})
 			}
 			told = fmt.Sprintf("Run %s goes on by the decision of @%s.", run.ID, login)

@@ -425,7 +425,7 @@ Test: `tests/test_card_life.py`; `tests/vectors/plan-parse.json` (`*-card-life-*
 NEW
 
 ### Requirement: A plan may be written as blocks
-A plan file with a fenced ```` ```playbook ```` block SHALL be read as a **block plan** (design: "Grammar"); a step id is `nnnn-name` or nested `nnnn.nnnn-name` (`0100-compose`, `0300.0100-compose`, see "A step id is nnnn-name…") and the old bare ids are still read: `step <id> [confirm]` blocks with `who:`, `after:`, `within:` and the sections `require`, `do`, `ensure` (required), `else` (required: `fix <N>` — at most N rounds of fixing this same step | `rollback (<how>)` | `stop` | `run <recovery id>`), applied when `ensure` is not met; a `require` that does not hold yet leaves the step waiting (`wait`), not stopped — nothing was done, the run stays alive and its actor repeats `start` when the condition holds; `if <id>: <condition>` with `then` and an optional `otherwise` body; `for <var> in <list>:`; `recovery <id>`; `noreturn <step id>`.
+A plan file with a fenced ```` ```playbook ```` block SHALL be read as a **block plan** (design: "Grammar"); a step id is `nnnn-name` or nested `nnnn.nnnn-name` (`0100-compose`, `0300.0100-compose`, see "A step id is nnnn-name…") and the old bare ids are still read: `step <id> [confirm]` blocks with `who:`, `after:`, `within:` and the sections `require`, `do`, `ensure` (required), `else` (required: `fix <N>` — at most N rounds of fixing this same step | `rollback (<how>)` | `stop` | `run <recovery id>`), applied when `ensure` is not met; a `require` that does not hold yet leaves the step waiting (`wait`), not stopped — nothing was done, the run stays alive and its actor repeats `start` when the condition holds; `if <id>: <condition>` with `then` and an optional `otherwise` body; `for <var> in <list>:`; `while <id>: <condition>` and `do <id>: <condition>` with `who:`, `say:`, optional `after:`, `within:`/`not-before:`/`not-after:`, a required `max: <N>` (whole number, 1 or more), an optional `else` (`rollback (…)`, `stop` or `run <recovery>`; `fix N` is refused), and a required non-empty `body` block; a loop inside a loop is a grammar error; a `while` inside a branch of an `if` is allowed; `recovery <id>`; `noreturn <step id>`.
 A file without such a block is a table plan, read exactly as before.
 A block plan SHALL have a `## Proposal` with Why, What changes, What does not change, Risks and Rollback, each with text; it is part of the agreed content.
 
@@ -655,6 +655,42 @@ NEW
 - **WHEN** the timeout of that ask passes with no press
 - **THEN** nothing is journaled, `carried` stays ⏳, and the ask exits 1
 NEW
+### Requirement: A loop by a condition runs passes until its answer is no
+`while <id>: <condition>` and `do <id>: <condition>` SHALL be a condition step of kind `while` (with `loop`: mode, max and the body steps; the body steps, including ifs and their branches, carry `loop: <condition id>`): its actor answers `decide <id> yes|no --proof "<…>"` (a person's loop condition is answered as an `if` condition is).
+`while` waits at its check before each pass; `do` runs its body once first (after the condition's own `after`).
+`yes` starts another pass, `no` ends the loop: the steps of the body still waiting are skipped with "the loop ended", and a step outside the loop with `after: <id>` becomes ready.
+The steps of the body are the same ids each pass: after the last one is done or skipped the tool returns to the condition with the body marks, fix rounds, holders and decisions cleared; `within` and reminders work per pass.
+`max: <N>` is required and is a safety fuse, not an exit: after N passes without `no`, the optional `else` fires (`rollback (…)` — the condition is marked rollback; `stop` — stopped; `run <recovery>` — stopped and the recovery becomes ready, as for a failed step), else the condition is marked `stop` with "max N passes reached: a person decides".
+In the plugin a fused loop without `else` puts the run to stand with cause `loop`; ✅ gives N more passes (the condition returns to wait at its check) and ❌ stops the run; in the local `aipb` there is no stand and the stop mark stays for a person to resolve by hand or a new run.
+`decide` is accepted only at the check phase of `while` (with its `after` done and its mark wait); a step of the body waits between passes (`waits`), the condition refuses marks other than `decide` (`state`), and a loop inside a loop is refused ("a loop inside a loop is not allowed").
+`when:` on the loop header is refused; when inside the body filters its steps and an empty body removes the loop as a whole.
+`for` is unchanged.
+
+#### Scenario: a while loop runs two passes and ends by no
+- **WHEN** `while 0100-more: `jobs` exits 0` (max 3) is decided yes, its body step 0200-move is done twice, then 0100-more is decided no
+- **THEN** the condition has iteration 2, the body step is skipped with "the loop ended", and the step after the loop becomes ready
+Test: `tests/test_plan_blocks_run.py` LoopRun.test_while_two_passes_then_no_ends_the_run, LoopRun.test_no_on_the_first_check_skips_the_body_and_finishes; `mattermost-plugin/server/loop_test.go` TestLoopPassesRestartTheActorNoticesAndMaxStandsForAPerson
+
+#### Scenario: do ... while runs its body before the first check
+- **WHEN** a `do 0100-more` loop has a step before it named by `after:` and its body step is done without any yes
+- **THEN** the body waits for the condition's `after`, runs once, and the condition is checked after the first pass
+Test: `tests/test_plan_blocks_run.py` LoopRun.test_do_runs_the_body_once_before_yes_and_after_waits_for_the_condition, LoopRun.test_do_max_one_fuses_after_the_first_pass
+
+#### Scenario: the fuse by max
+- **WHEN** a loop reaches `max:` passes without no, with `else rollback`, `else stop`, `else run <recovery>` or with no `else`
+- **THEN** the condition takes the else mark (rollback, stop, or stop with the recovery ready) or `stop` with "max N passes reached: a person decides"; in the plugin this last one stands the run with cause `loop`
+Test: `tests/test_plan_blocks_run.py` LoopRun.test_max_without_else_stops_and_waits_for_a_person, LoopRun.test_max_with_else_forms; `tests/test_vectors.py` RunFold; `mattermost-plugin/server/loop_test.go` TestLoopPassesRestartTheActorNoticesAndMaxStandsForAPerson
+
+#### Scenario: a step of the body waits outside its pass
+- **WHEN** a mark of a body step is asked at the check or after the loop ended, or `decide` is asked during the body
+- **THEN** the step is refused with `waits` and the condition with `state`, naming the loop phase
+Test: `tests/test_vectors.py` MarkGuard; `tests/test_plan_blocks_run.py` LoopRun.test_decide_outside_the_check_is_refused; `tests/test_plan_guard_cli.py` GuardThroughTheCli
+
+#### Scenario: nesting and header fields are refused
+- **WHEN** a loop is written inside another loop, a loop header carries `when:`, `confirm`, `do`, `require` or `ensure`, or its `max:` is missing or not a positive number
+- **THEN** parsing refuses it with the grammar error; `else fix N` is refused too
+Test: `tests/test_plan_blocks.py` WhileLoops; `tests/test_vectors.py` PlanParse (`blocks-while-*`); `mattermost-plugin/server/plan_parse_test.go`
+
 ### Requirement: A failure may run a recovery step
 `else run <recovery id>` SHALL, when its step fails, make that recovery step ready and hand it to its actor; a recovery step is never ready otherwise and is not needed for the end of the plan.
 When a recovery step is done the plan is stopped (rolled back) and the curator, else the person, is told.

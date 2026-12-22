@@ -225,11 +225,74 @@ def agreements(recs: List[dict], parts: dict) -> Tuple[Optional[dict], Optional[
     return last["concept"], last["values"], pending
 
 
+def loop_steps(plan: dict, c: str) -> List[str]:
+    """The nums of the steps of the body of the loop whose condition is `c`."""
+    s = next((x for x in plan["steps"] if str(x["num"]) == str(c)), None)
+    cfg = (s or {}).get("loop")
+    return list(cfg.get("body") or []) if isinstance(cfg, dict) else []
+
+
+def step_waits(plan: dict, st: dict, s: dict) -> List:
+    """What a step still waits for: its `after` not done or skipped, and the phase of its loop (a step of a body waits
+    while the loop is not in its body; for do the condition's own after too; a condition waits unless it is its check)."""
+    out = [a for a in s.get("after") or [] if st["marks"].get(a) not in DONE]
+    reason = loop_wait(plan, st, s)
+    if reason:
+        out.append("loop")
+    for a in s.get("after") or []:
+        if reason and a not in out:
+            out.append(a)
+    return out
+
+
+def loop_wait(plan: dict, st: dict, s: dict) -> str:
+    """Why the phase of a loop keeps the step from being marked now ("" when it does not): the condition is decided at its
+    check, the body runs in its pass; a step outside waits for the condition's mark (done at decide no) as any after."""
+    loops = st.get("loops") or {}
+    lp = s.get("loop")
+    if s.get("kind") == "while" and isinstance(lp, dict):
+        info = loops.get(str(s["num"]))
+        phase = (info or {}).get("phase")
+        if phase == "check":
+            return ""
+        if phase == "body":
+            return "%s is a condition: the body of the loop goes first" % s["num"]
+        return "%s is a condition: it is decided between passes" % s["num"]
+    if isinstance(lp, str):
+        info = loops.get(lp)
+        phase = (info or {}).get("phase")
+        if phase == "body":
+            cond = next((x for x in plan["steps"] if str(x["num"]) == lp), None)
+            if cond and isinstance(cond.get("loop"), dict) and cond["loop"].get("mode") == "do":
+                for a in cond.get("after") or []:
+                    if st["marks"].get(a) not in DONE:
+                        return "step %s waits for the loop %s: its condition waits for step %s" % (s["num"], lp, a)
+            return ""
+        if phase == "check":
+            return "step %s waits for the loop %s: between passes — the loop decides first" % (s["num"], lp)
+        if phase == "fused":
+            return "step %s waits for the loop %s: the loop reached its max and a person decides" % (s["num"], lp)
+        return "step %s waits for the loop %s: the loop ended" % (s["num"], lp)
+    for a in s.get("after") or []:
+        cond = next((x for x in plan["steps"] if str(x["num"]) == a), None)
+        if cond and cond.get("kind") == "while" and st["marks"].get(a) == "done":
+            info = loops.get(a) or {}
+            if info.get("phase") != "ended":
+                return "step %s waits for the loop %s: the loop is still going" % (s["num"], a)
+    return ""
+
+
+def step_ready(plan: dict, st: dict, s: dict) -> bool:
+    """The step is waiting and all it waits for is met (its own mark is the caller's check)."""
+    return st["marks"].get(s["num"]) == "wait" and not step_waits(plan, st, s)
+
+
 def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] = None) -> dict:
     """{"agreed": the last approve or None, "current": it is of the current content, "marks": {num: mark},
     "rounds": {num: failed fix rounds}, "why": {num: last reason/proof}, "status": draft|changed|agreed|running|stopped|done}.
     A record counts under the agreement of its sha; after the plan was edited and agreed again, a record of a step
-    whose text the edit did not touch counts too — by the step's fingerprint (``sfp``)."""
+    whose text the edit did not touch counts too — by the step's fingerprint (``sfp``). A plan with loops also holds
+    "loops": {condition: {"iter", "phase"}}."""
     steps = {s["num"]: s for s in plan["steps"]}
     fps = {n: step_fp(s) for n, s in steps.items()}
     # a recovery step is off until a failure sends there (`else run <id>`)
@@ -239,10 +302,75 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
     why = {n: "" for n in steps}
     started = {n: 0.0 for n in steps}
     holder = {}  # step with several performers → {"by", "as"} of the session that started or took it
+    loops = {}
+    for n, s in steps.items():
+        if s.get("kind") == "while" and isinstance(s.get("loop"), dict):
+            mode = s["loop"].get("mode", "while")
+            loops[n] = {"iter": 0 if mode == "while" else 1, "phase": "check" if mode == "while" else "body"}
     agreed = None
     for r in recs:
         if r.get("ev") == "approve":
             agreed = r
+    progressed = False  # a loop event moved its own step: a pass ran while the marks may be back to wait
+    dropped = set()  # a loop whose body completion belongs to an edited step (dropped by its fingerprint)
+
+
+    def apply_branches():
+        for s in plan["steps"]:  # the branch not taken (an outer one skipped — this one too; ifs precede their bodies)
+            b = s.get("branch")
+            if b and marks[s["num"]] == "wait":
+                ifid, side = b
+                if marks[ifid] == "skip" or (ifid in decided and decided[ifid] != ("yes" if side == "then" else "no")):
+                    marks[s["num"]] = "skip"
+
+    def reset_pass(c):
+        for b in loop_steps(plan, c):
+            marks[b] = "off" if steps[b].get("kind") == "recovery" else "wait"
+            why[b], started[b], rounds[b] = "", 0.0, 0
+            holder.pop(b, None)
+            decided.pop(b, None)
+        marks[c], why[c], started[c], rounds[c] = "wait", "", 0.0, 0
+        holder.pop(c, None)
+        decided.pop(c, None)
+
+    def fuse(c):
+        s = steps[c]
+        info = loops[c]
+        info["phase"] = "fused"
+        ifn = s.get("if_not") or {}
+        kind = ifn.get("kind") or ""
+        n = s["loop"]["max"]
+        tail = (": " + ifn["text"]) if ifn.get("text") else ""
+        if kind == "rollback":
+            marks[c], why[c] = "rollback", "max %d passes reached%s" % (n, tail)
+        elif kind == "run":
+            target = ifn.get("run") or ""
+            marks[c], why[c] = "stop", "max %d passes reached → recovery %s" % (n, target)
+            if marks.get(target) == "off":
+                marks[target] = "wait"
+        elif kind == "stop":
+            marks[c], why[c] = "stop", "max %d passes reached%s" % (n, tail)
+        else:
+            marks[c], why[c] = "stop", "max %d passes reached: a person decides" % n
+        holder.pop(c, None)
+
+    def settle_loops():
+        for c in list(loops):
+            info = loops[c]
+            if marks[c] == "skip":
+                info["phase"] = "ended"
+                continue
+            if info["phase"] != "body":
+                continue
+            body = loop_steps(plan, c)
+            if not body or any(marks[b] not in DONE for b in body):
+                continue
+            if info["iter"] < steps[c]["loop"]["max"]:
+                reset_pass(c)
+                info["phase"] = "check"
+            else:
+                fuse(c)
+
     current = bool(agreed and agreed.get("sha") == current_sha)
     pending = None
     held = None
@@ -258,6 +386,9 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
             if n not in steps:
                 continue
             if r.get("sha") != agreed.get("sha") and r.get("sfp") != fps.get(n):
+                if ev in ("done", "skip") and isinstance(steps[n].get("loop"), str) and \
+                        (loops.get(steps[n]["loop"]) or {}).get("phase") == "body":
+                    dropped.add(steps[n]["loop"])
                 continue  # edited and re-agreed: only a step of the same text keeps its marks
             listed = len(plan_format.performers(steps[n]["who"])) > 1
             if listed and ev in ("done", "fail", "stop", "rolled-back", "wait", "skip") and n in holder and marks[n] in ("run", "rollback") \
@@ -271,7 +402,18 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                     started[n] = float(r.get("ts") or 0)
                 continue
             if ev == "decide" and n in decided:
-                continue  # the first decision of a condition stands
+                if steps[n].get("kind") != "while" or n not in dropped:
+                    continue  # the first decision of a condition stands
+            if ev == "stand-wait":
+                info = loops.get(n)
+                if steps[n].get("kind") == "while" and info and info["phase"] == "fused":
+                    reset_pass(n)
+                    info["iter"], info["phase"] = 0, "check"
+                    progressed = True
+                if loops:
+                    apply_branches()
+                    settle_loops()
+                continue
             if ev == "start":
                 if marks[n] == "wait":
                     why[n] = ""
@@ -291,8 +433,38 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
             elif ev == "rolled-back":
                 marks[n], why[n] = "stop", "rolled back: " + (r.get("why") or why[n])
             elif ev == "decide":
-                marks[n], why[n] = "done", "%s: %s" % (r.get("value"), r.get("proof") or "")
-                decided[n] = r.get("value")
+                if steps[n].get("kind") == "while":
+                    info = loops.get(n)
+                    if not info or info["phase"] != "check":
+                        # after a re-agreement an edited body step may have lost the done marks of its pass; a kept decision
+                        # of the condition that follows then starts the next pass
+                        if info and info["phase"] == "body" and marks[n] == "done" and decided.get(n) == "yes" and \
+                                n in dropped and all(marks[b] in ("wait", "off") for b in loop_steps(plan, n)):
+                            reset_pass(n)
+                            info["iter"], info["phase"] = info["iter"] + 1, "body"
+                            marks[n], why[n] = "done", "yes: %s" % (r.get("proof") or "")
+                            decided[n] = "yes"
+                            dropped.discard(n)
+                        else:
+                            if loops:
+                                apply_branches()
+                                settle_loops()
+                            continue
+                    elif r.get("value") == "yes":
+                        info["iter"] += 1
+                        info["phase"] = "body"
+                        marks[n], why[n] = "done", "yes: %s" % (r.get("proof") or "")
+                        decided[n] = "yes"
+                    else:
+                        info["phase"] = "ended"
+                        marks[n], why[n] = "done", "no: %s" % (r.get("proof") or "")
+                        decided[n] = "no"
+                        for b in loop_steps(plan, n):
+                            if marks[b] == "wait":
+                                marks[b], why[b] = "skip", "the loop ended"
+                else:
+                    marks[n], why[n] = "done", "%s: %s" % (r.get("value"), r.get("proof") or "")
+                    decided[n] = r.get("value")
             elif ev == "fail":
                 kind, limit = steps[n]["if_not"]["kind"], steps[n]["if_not"]["n"]
                 why[n] = r.get("why") or ""
@@ -301,6 +473,9 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                     marks[n], why[n] = "stop", "failed → recovery %s: %s" % (target, why[n])
                     if marks.get(target) == "off":
                         marks[target] = "wait"
+                    if loops:
+                        apply_branches()
+                        settle_loops()
                     continue
                 if kind == "fix":
                     rounds[n] += 1
@@ -312,12 +487,12 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
                     marks[n] = "rollback"
                 else:
                     marks[n] = "stop"
-    for s in plan["steps"]:  # the branch not taken (an outer one skipped — this one too; ifs precede their bodies)
-        b = s.get("branch")
-        if b and marks[s["num"]] == "wait":
-            ifid, side = b
-            if marks.get(ifid) == "skip" or (ifid in decided and decided[ifid] != ("yes" if side == "then" else "no")):
-                marks[s["num"]] = "skip"
+            if loops:
+                if steps[n].get("kind") == "while" or isinstance(steps[n].get("loop"), str):
+                    progressed = True
+                apply_branches()
+                settle_loops()
+    apply_branches()
     if not agreed:
         status = "draft"
     elif any(m == "stop" for m in marks.values()):
@@ -326,12 +501,14 @@ def fold(plan: dict, recs: List[dict], current_sha: str, parts: Optional[dict] =
         status = "changed"
     elif marks and all(m in DONE + ("off",) for m in marks.values()):
         status = "done"
-    elif any(m in ("run", "done", "rollback", "skip") for m in marks.values()):
+    elif progressed or any(m in ("run", "done", "rollback", "skip") for m in marks.values()):
         status = "running"
     else:
         status = "agreed"
     out = {"agreed": agreed, "current": current, "marks": marks, "rounds": rounds, "why": why, "started": started,
            "status": status, "decided": decided, "holder": holder}
+    if loops:
+        out["loops"] = loops
     if pending is not None:
         out["pending"] = pending
         out["agreements"] = held

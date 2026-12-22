@@ -313,8 +313,8 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "(\"if\" if s.get(\"kind\") == \"if\" else \"ensure\", s.get(\"done\"))",
-  "new": "(\"ensure\", s.get(\"done\"))",
+  "old": "(\"if\" if s.get(\"kind\") in (\"if\", \"while\") else \"ensure\", s.get(\"done\")),",
+  "new": "(\"ensure\", s.get(\"done\")),",
   "why": "the if condition is signed as an ensure"
  },
  {
@@ -508,5 +508,35 @@
   "old": "    elif any(m == \"stop\" for m in marks.values()):\n        status = \"stopped\"\n    elif not current:\n        status = \"changed\"",
   "new": "    elif not current:\n        status = \"changed\"\n    elif any(m == \"stop\" for m in marks.values()):\n        status = \"stopped\"",
   "why": "a stopped plan that changed shows changed instead of stopped"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "                    elif r.get(\"value\") == \"yes\":\n                        info[\"iter\"] += 1\n                        info[\"phase\"] = \"body\"",
+  "new": "                    elif r.get(\"value\") == \"yes\":\n                        info[\"iter\"] += 0\n                        info[\"phase\"] = \"body\"",
+  "why": "a yes of a while does not advance its pass"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        info[\"phase\"] = \"fused\"",
+  "new": "        info[\"phase\"] = \"ended\"",
+  "why": "a fused loop is not left in the fused phase (Python)"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "            if info[\"iter\"] < steps[c][\"loop\"][\"max\"]:\n                reset_pass(c)\n                info[\"phase\"] = \"check\"",
+  "new": "            if info[\"iter\"] < steps[c][\"loop\"][\"max\"]:\n                info[\"phase\"] = \"check\"",
+  "why": "the end of a pass does not reset the body marks (Python)"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        if phase == \"body\":\n            return \"%s is a condition: the body of the loop goes first\" % s[\"num\"]",
+  "new": "        if phase == \"body\":\n            return \"\"",
+  "why": "a condition in its body is not said to wait for the body (Python)"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "            if is_loop and in_loop:",
+  "new": "            if False and in_loop:",
+  "why": "a loop inside a loop is allowed by the Python parser"
  }
 ]

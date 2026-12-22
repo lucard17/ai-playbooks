@@ -90,6 +90,61 @@ recovery 0900-back
 ```
 """
 
+WHILE_G = """# Playbook: t
+Goal: g
+
+```playbook
+while 0100-more: jobs remain
+  who: ops
+  say: Check for jobs
+  max: 2
+  body
+    step 0200-move
+      who: ops
+      say: Move a job
+      ensure 1
+      else stop
+
+step 0300-after
+  who: ops
+  say: Finish
+  after: 0100-more
+  ensure 2
+  else stop
+```
+"""
+
+DO_G = """# Playbook: t
+Goal: g
+
+```playbook
+step 0050-prepare
+  who: ops
+  say: Prepare
+  ensure 0
+  else stop
+
+do 0100-more: jobs remain
+  who: ops
+  say: Check for jobs
+  after: 0050-prepare
+  max: 2
+  body
+    step 0200-move
+      who: ops
+      say: Move a job
+      ensure 1
+      else stop
+
+step 0300-after
+  who: ops
+  say: Finish
+  after: 0100-more
+  ensure 2
+  else stop
+```
+"""
+
 SHA = "a1" * 32
 
 
@@ -206,6 +261,38 @@ CASES = [
          req("skip", "0200-listed", why="not needed", **{"as": "builder"}), "taken"),
     case("skip-a-confirm-step-needs-no-go", CONFIRM, [], req("skip", 1, why="not needed"), ""),
     case("skip-a-person-step", CONFIRM, [], req("skip", 3, person=True, why="her answer"), "state"),
+    case("decide-a-while-condition-yes", WHILE_G, [], req("decide", "0100-more", value="yes", proof="one job"), ""),
+    case("decide-a-while-condition-no", WHILE_G, [], req("decide", "0100-more", value="no", proof="empty"), ""),
+    case("decide-a-while-condition-with-another-word", WHILE_G, [], req("decide", "0100-more", value="maybe", proof="x"), "missing"),
+    case("decide-a-while-condition-with-no-proof", WHILE_G, [], req("decide", "0100-more", value="yes"), "missing"),
+    case("decide-a-while-condition-while-the-body-goes", WHILE_G, [e("decide", "0100-more", value="yes", proof="jobs")],
+         req("decide", "0100-more", value="no", proof="empty"), "state"),
+    case("decide-a-while-condition-after-it-ended", WHILE_G, [e("decide", "0100-more", value="no", proof="empty")],
+         req("decide", "0100-more", value="yes", proof="jobs"), "state"),
+    case("start-a-while-condition", WHILE_G, [], req("start", "0100-more"), "state"),
+    case("done-a-while-condition", WHILE_G, [], req("done", "0100-more", proof="x"), "state"),
+    case("skip-a-while-condition", WHILE_G, [], req("skip", "0100-more", why="no"), "state"),
+    case("wait-a-while-condition", WHILE_G, [], req("wait", "0100-more", why="no"), "state"),
+    case("start-the-body-at-the-check", WHILE_G, [], req("start", "0200-move"), "waits"),
+    case("start-the-body-in-its-pass", WHILE_G, [e("decide", "0100-more", value="yes", proof="jobs")], req("start", "0200-move"), ""),
+    case("start-the-body-between-passes", WHILE_G, [e("decide", "0100-more", value="yes", proof="jobs"), e("start", "0200-move"),
+                                                     e("done", "0200-move", proof="m")], req("start", "0200-move"), "waits"),
+    case("done-the-body-before-a-yes", WHILE_G, [], req("done", "0200-move", proof="m"), "waits"),
+    case("start-the-step-after-the-loop-during-a-pass", WHILE_G, [e("decide", "0100-more", value="yes", proof="jobs")],
+         req("start", "0300-after"), "waits"),
+    case("start-the-step-after-the-loop-when-it-ended", WHILE_G, [e("decide", "0100-more", value="no", proof="empty")],
+         req("start", "0300-after"), ""),
+    case("decide-a-do-condition-at-the-body", DO_G, [e("start", "0050-prepare"), e("done", "0050-prepare", proof="p")],
+         req("decide", "0100-more", value="yes", proof="jobs"), "state"),
+    case("start-the-do-body-before-the-condition-is-ready", DO_G, [], req("start", "0200-move"), "waits"),
+    case("start-the-do-body-when-the-condition-is-ready", DO_G, [e("start", "0050-prepare"), e("done", "0050-prepare", proof="p")],
+         req("start", "0200-move"), ""),
+    case("decide-a-do-condition-between-passes", DO_G, [e("start", "0050-prepare"), e("done", "0050-prepare", proof="p"),
+                                                         e("start", "0200-move"), e("done", "0200-move", proof="m")],
+         req("decide", "0100-more", value="no", proof="empty"), ""),
+    case("start-the-do-body-between-passes", DO_G, [e("start", "0050-prepare"), e("done", "0050-prepare", proof="p"),
+                                                     e("start", "0200-move"), e("done", "0200-move", proof="m")],
+         req("start", "0200-move"), "waits"),
 ]
 
 

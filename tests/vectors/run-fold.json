@@ -3971,5 +3971,1560 @@
   },
   "name": "take-during-rollback-moves-the-holder",
   "text": "# Playbook: move the app\nGoal: the app runs on host-b\nCurator: ops-curator\nActors: builder=chat, ops=auto\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | drain host-a | builder | | 0 requests in 5m | stop |\n| 2 | copy `a\\|b` | ops | 1 | `diff -r` is empty | fix 1: retry |\n| 3 | switch | ops, builder | 1, 2 | https://example.test/ok | rollback: put it back |\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {},
+   "holder": {},
+   "loops": {
+    "0100-more": {
+     "iter": 0,
+     "phase": "check"
+    }
+   },
+   "marks": {
+    "0100-more": "wait",
+    "0200-move": "wait",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0300-after": 0.0
+   },
+   "status": "agreed",
+   "why": {
+    "0100-more": "",
+    "0200-move": "",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-while-at-its-check",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "one job",
+    "seq": 0,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "moved",
+    "seq": 2,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {},
+   "holder": {},
+   "loops": {
+    "0100-more": {
+     "iter": 1,
+     "phase": "check"
+    }
+   },
+   "marks": {
+    "0100-more": "wait",
+    "0200-move": "wait",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0300-after": 0.0
+   },
+   "status": "running",
+   "why": {
+    "0100-more": "",
+    "0200-move": "",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-while-first-pass-then-check",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m1",
+    "seq": 2,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "more",
+    "seq": 3,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1030.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 4,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1040.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m2",
+    "seq": 5,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1050.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "empty",
+    "seq": 6,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1060.0,
+    "value": "no"
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {
+    "0100-more": "yes"
+   },
+   "holder": {
+    "0200-move": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "loops": {
+    "0100-more": {
+     "iter": 2,
+     "phase": "fused"
+    }
+   },
+   "marks": {
+    "0100-more": "stop",
+    "0200-move": "done",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 1040.0,
+    "0300-after": 0.0
+   },
+   "status": "stopped",
+   "why": {
+    "0100-more": "max 2 passes reached: a person decides",
+    "0200-move": "m2",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-while-two-passes-then-no",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "empty",
+    "seq": 0,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "no"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "5217e587f8895b3b1416fc035dcbb268bcd4e70479edc563b9098ee943d9ab22",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0300-after",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "done",
+    "seq": 2,
+    "sfp": "5217e587f8895b3b1416fc035dcbb268bcd4e70479edc563b9098ee943d9ab22",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0300-after",
+    "ts": 1020.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {
+    "0100-more": "no"
+   },
+   "holder": {
+    "0300-after": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "loops": {
+    "0100-more": {
+     "iter": 0,
+     "phase": "ended"
+    }
+   },
+   "marks": {
+    "0100-more": "done",
+    "0200-move": "skip",
+    "0300-after": "done"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0300-after": 1010.0
+   },
+   "status": "done",
+   "why": {
+    "0100-more": "no: empty",
+    "0200-move": "the loop ended",
+    "0300-after": "done"
+   }
+  },
+  "name": "loop-while-exit-on-first-no",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "a",
+    "seq": 0,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m1",
+    "seq": 2,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "b",
+    "seq": 3,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1030.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 4,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1040.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m2",
+    "seq": 5,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1050.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {
+    "0100-more": "yes"
+   },
+   "holder": {
+    "0200-move": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "loops": {
+    "0100-more": {
+     "iter": 2,
+     "phase": "fused"
+    }
+   },
+   "marks": {
+    "0100-more": "stop",
+    "0200-move": "done",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 1040.0,
+    "0300-after": 0.0
+   },
+   "status": "stopped",
+   "why": {
+    "0100-more": "max 2 passes reached: a person decides",
+    "0200-move": "m2",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-while-max-no-else-fuses",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "a",
+    "seq": 0,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m1",
+    "seq": 2,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "b",
+    "seq": 3,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1030.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 4,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1040.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m2",
+    "seq": 5,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1050.0
+   },
+   {
+    "by": "alice",
+    "ev": "stand-wait",
+    "seq": 6,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1060.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {},
+   "holder": {},
+   "loops": {
+    "0100-more": {
+     "iter": 0,
+     "phase": "check"
+    }
+   },
+   "marks": {
+    "0100-more": "wait",
+    "0200-move": "wait",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0300-after": 0.0
+   },
+   "status": "running",
+   "why": {
+    "0100-more": "",
+    "0200-move": "",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-while-stand-wait-gives-more-passes",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sfp": "18b8bf1e368ab7f6e1c626ee656a92a991ac36c3db49d50a43b8faae4c4be394",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "1812e153eefaa140f36f85409d2546d6497f0e7ca33294c5481c39f13b6d8fb1",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m",
+    "seq": 2,
+    "sfp": "1812e153eefaa140f36f85409d2546d6497f0e7ca33294c5481c39f13b6d8fb1",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {
+    "0100-more": "yes"
+   },
+   "holder": {
+    "0200-move": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "loops": {
+    "0100-more": {
+     "iter": 1,
+     "phase": "fused"
+    }
+   },
+   "marks": {
+    "0100-more": "rollback",
+    "0200-move": "done",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 1010.0,
+    "0300-after": 0.0
+   },
+   "status": "running",
+   "why": {
+    "0100-more": "max 1 passes reached: undo it",
+    "0200-move": "m",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-while-else-rollback",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 1\n  else rollback (undo it)\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sfp": "51ef13bf0b55cefd6f30f39948c37f12117fb4ba15f1c5f7bc045ae038b68d95",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "1812e153eefaa140f36f85409d2546d6497f0e7ca33294c5481c39f13b6d8fb1",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m",
+    "seq": 2,
+    "sfp": "1812e153eefaa140f36f85409d2546d6497f0e7ca33294c5481c39f13b6d8fb1",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {
+    "0100-more": "yes"
+   },
+   "holder": {
+    "0200-move": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "loops": {
+    "0100-more": {
+     "iter": 1,
+     "phase": "fused"
+    }
+   },
+   "marks": {
+    "0100-more": "stop",
+    "0200-move": "done",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 1010.0,
+    "0300-after": 0.0
+   },
+   "status": "stopped",
+   "why": {
+    "0100-more": "max 1 passes reached",
+    "0200-move": "m",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-while-else-stop",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 1\n  else stop\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sfp": "b372ef2c55e1eb2ba7b4eee882adf5a860a3abb7359234fda52af61f340e5a58",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "1812e153eefaa140f36f85409d2546d6497f0e7ca33294c5481c39f13b6d8fb1",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m",
+    "seq": 2,
+    "sfp": "1812e153eefaa140f36f85409d2546d6497f0e7ca33294c5481c39f13b6d8fb1",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {
+    "0100-more": "yes"
+   },
+   "holder": {
+    "0200-move": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "loops": {
+    "0100-more": {
+     "iter": 1,
+     "phase": "fused"
+    }
+   },
+   "marks": {
+    "0100-more": "stop",
+    "0200-move": "done",
+    "0300-after": "wait",
+    "0900-back": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0,
+    "0900-back": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 1010.0,
+    "0300-after": 0.0,
+    "0900-back": 0.0
+   },
+   "status": "stopped",
+   "why": {
+    "0100-more": "max 1 passes reached → recovery 0900-back",
+    "0200-move": "m",
+    "0300-after": "",
+    "0900-back": ""
+   }
+  },
+  "name": "loop-while-else-run-opens-recovery",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 1\n  else run 0900-back\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n\nrecovery 0900-back\n  who: ops\n  say: Undo the loop\n  ensure 9\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sfp": "9f1e5c1f0ecc7509226a91d998d5442bb50adc7cb87561a599ab181bff6d5719",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sfp": "9f1e5c1f0ecc7509226a91d998d5442bb50adc7cb87561a599ab181bff6d5719",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 2,
+    "sfp": "af1b4560badffa6f0cba71f3bf717d19b96d028df7057d797237647a2602d127",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m",
+    "seq": 3,
+    "sfp": "af1b4560badffa6f0cba71f3bf717d19b96d028df7057d797237647a2602d127",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1030.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {},
+   "holder": {
+    "0050-prepare": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "loops": {
+    "0100-more": {
+     "iter": 1,
+     "phase": "check"
+    }
+   },
+   "marks": {
+    "0050-prepare": "done",
+    "0100-more": "wait",
+    "0200-move": "wait",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0050-prepare": 0,
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0050-prepare": 1000.0,
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0300-after": 0.0
+   },
+   "status": "running",
+   "why": {
+    "0050-prepare": "p",
+    "0100-more": "",
+    "0200-move": "",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-do-body-runs-before-any-yes",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0050-prepare\n  who: ops\n  say: Prepare\n  ensure 0\n  else stop\n\ndo 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  after: 0050-prepare\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sfp": "9f1e5c1f0ecc7509226a91d998d5442bb50adc7cb87561a599ab181bff6d5719",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sfp": "9f1e5c1f0ecc7509226a91d998d5442bb50adc7cb87561a599ab181bff6d5719",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 2,
+    "sfp": "af1b4560badffa6f0cba71f3bf717d19b96d028df7057d797237647a2602d127",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m",
+    "seq": 3,
+    "sfp": "af1b4560badffa6f0cba71f3bf717d19b96d028df7057d797237647a2602d127",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1030.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "empty",
+    "seq": 4,
+    "sfp": "6125cd31c583779102095f1d52e31b31a1c1e9a0a37fdc37f0b846ea659082bc",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1040.0,
+    "value": "no"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 5,
+    "sfp": "c810c1079d18ecb6a7e9741f0b44bf12236381123ff4503f9ae859b3601d0543",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0300-after",
+    "ts": 1050.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "done",
+    "seq": 6,
+    "sfp": "c810c1079d18ecb6a7e9741f0b44bf12236381123ff4503f9ae859b3601d0543",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0300-after",
+    "ts": 1060.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {
+    "0100-more": "no"
+   },
+   "holder": {
+    "0050-prepare": {
+     "as": "",
+     "by": "alice"
+    },
+    "0300-after": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "loops": {
+    "0100-more": {
+     "iter": 1,
+     "phase": "ended"
+    }
+   },
+   "marks": {
+    "0050-prepare": "done",
+    "0100-more": "done",
+    "0200-move": "skip",
+    "0300-after": "done"
+   },
+   "rounds": {
+    "0050-prepare": 0,
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0050-prepare": 1000.0,
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0300-after": 1050.0
+   },
+   "status": "done",
+   "why": {
+    "0050-prepare": "p",
+    "0100-more": "no: empty",
+    "0200-move": "the loop ended",
+    "0300-after": "done"
+   }
+  },
+  "name": "loop-do-body-then-no-finishes",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nstep 0050-prepare\n  who: ops\n  say: Prepare\n  ensure 0\n  else stop\n\ndo 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  after: 0050-prepare\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 0,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1000.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "p",
+    "seq": 1,
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-prepare",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 2,
+    "sfp": "1812e153eefaa140f36f85409d2546d6497f0e7ca33294c5481c39f13b6d8fb1",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m",
+    "seq": 3,
+    "sfp": "1812e153eefaa140f36f85409d2546d6497f0e7ca33294c5481c39f13b6d8fb1",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1030.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {},
+   "holder": {
+    "0200-move": {
+     "as": "",
+     "by": "alice"
+    }
+   },
+   "loops": {
+    "0100-more": {
+     "iter": 1,
+     "phase": "fused"
+    }
+   },
+   "marks": {
+    "0100-more": "stop",
+    "0200-move": "done",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 1020.0,
+    "0300-after": 0.0
+   },
+   "status": "stopped",
+   "why": {
+    "0100-more": "max 1 passes reached",
+    "0200-move": "m",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-do-max-one-fuses",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\ndo 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 1\n  else stop\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "not ready",
+    "seq": 0,
+    "sfp": "b69822aa269333ea5944b78506b9cfc2e06ae91350aec75dfc77ea0d37570091",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-go",
+    "ts": 1000.0,
+    "value": "no"
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {
+    "0050-go": "no"
+   },
+   "holder": {},
+   "loops": {
+    "0100-more": {
+     "iter": 0,
+     "phase": "ended"
+    }
+   },
+   "marks": {
+    "0050-go": "done",
+    "0100-more": "skip",
+    "0200-move": "skip",
+    "0250-nope": "wait",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0050-go": 0,
+    "0100-more": 0,
+    "0200-move": 0,
+    "0250-nope": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0050-go": 0.0,
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0250-nope": 0.0,
+    "0300-after": 0.0
+   },
+   "status": "running",
+   "why": {
+    "0050-go": "no: not ready",
+    "0100-more": "",
+    "0200-move": "",
+    "0250-nope": "",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-in-if-branch-skipped",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nif 0050-go: ready\n  who: ops\n  say: Check ready\n  then\n    while 0100-more: jobs remain\n      who: ops\n      say: Check for jobs\n      max: 2\n      body\n        step 0200-move\n          who: ops\n          say: Move a job\n          ensure 1\n          else stop\n  otherwise\n    step 0250-nope\n      who: ops\n      say: Nope\n      ensure 3\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "ready",
+    "seq": 0,
+    "sfp": "b69822aa269333ea5944b78506b9cfc2e06ae91350aec75dfc77ea0d37570091",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0050-go",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 1,
+    "sfp": "3221ed89d1855dd72409e3a379abf186af5d2cf5fb031a6226ce52f618575bda",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1010.0,
+    "value": "yes"
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+   "current": true,
+   "decided": {
+    "0050-go": "yes",
+    "0100-more": "yes"
+   },
+   "holder": {},
+   "loops": {
+    "0100-more": {
+     "iter": 1,
+     "phase": "body"
+    }
+   },
+   "marks": {
+    "0050-go": "done",
+    "0100-more": "done",
+    "0200-move": "wait",
+    "0250-nope": "skip",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0050-go": 0,
+    "0100-more": 0,
+    "0200-move": 0,
+    "0250-nope": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0050-go": 0.0,
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0250-nope": 0.0,
+    "0300-after": 0.0
+   },
+   "status": "running",
+   "why": {
+    "0050-go": "yes: ready",
+    "0100-more": "yes: jobs",
+    "0200-move": "",
+    "0250-nope": "",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-in-if-branch-then-yes",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nif 0050-go: ready\n  who: ops\n  say: Check ready\n  then\n    while 0100-more: jobs remain\n      who: ops\n      say: Check for jobs\n      max: 2\n      body\n        step 0200-move\n          who: ops\n          say: Move a job\n          ensure 1\n          else stop\n  otherwise\n    step 0250-nope\n      who: ops\n      say: Nope\n      ensure 3\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "m1",
+    "seq": 2,
+    "sfp": "2c74d2f0ed42d6d37b109201278ab4cff0aceda7e3fd6dc23fffbde590bcc44d",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "more",
+    "seq": 3,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1030.0,
+    "value": "yes"
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+   "current": true,
+   "decided": {
+    "0100-more": "yes"
+   },
+   "holder": {},
+   "loops": {
+    "0100-more": {
+     "iter": 2,
+     "phase": "body"
+    }
+   },
+   "marks": {
+    "0100-more": "done",
+    "0200-move": "wait",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0300-after": 0.0
+   },
+   "status": "running",
+   "why": {
+    "0100-more": "yes: more",
+    "0200-move": "",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-reagreed-same-body-continues",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "stale",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "old",
+    "seq": 2,
+    "sfp": "stale",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+   "current": true,
+   "decided": {
+    "0100-more": "yes"
+   },
+   "holder": {},
+   "loops": {
+    "0100-more": {
+     "iter": 1,
+     "phase": "body"
+    }
+   },
+   "marks": {
+    "0100-more": "done",
+    "0200-move": "wait",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0300-after": 0.0
+   },
+   "status": "running",
+   "why": {
+    "0100-more": "yes: jobs",
+    "0200-move": "",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-reagreed-changed-body-waits-again",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
+ },
+ {
+  "current_sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+  "events": [
+   {
+    "by": "alice",
+    "ev": "approve",
+    "sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+    "step": "",
+    "ts": 900.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "jobs",
+    "seq": 0,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1000.0,
+    "value": "yes"
+   },
+   {
+    "by": "alice",
+    "ev": "start",
+    "seq": 1,
+    "sfp": "stale",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1010.0
+   },
+   {
+    "by": "alice",
+    "ev": "done",
+    "proof": "old",
+    "seq": 2,
+    "sfp": "stale",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0200-move",
+    "ts": 1020.0
+   },
+   {
+    "by": "alice",
+    "ev": "decide",
+    "proof": "more",
+    "seq": 3,
+    "sfp": "966d2cf46deb6752c6008a767decf4cf50ddff9c67827a686dbd0e60e92aaf09",
+    "sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "step": "0100-more",
+    "ts": 1030.0,
+    "value": "yes"
+   }
+  ],
+  "fold": {
+   "agreed": true,
+   "agreed_sha": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+   "current": true,
+   "decided": {
+    "0100-more": "yes"
+   },
+   "holder": {},
+   "loops": {
+    "0100-more": {
+     "iter": 2,
+     "phase": "body"
+    }
+   },
+   "marks": {
+    "0100-more": "done",
+    "0200-move": "wait",
+    "0300-after": "wait"
+   },
+   "rounds": {
+    "0100-more": 0,
+    "0200-move": 0,
+    "0300-after": 0
+   },
+   "started": {
+    "0100-more": 0.0,
+    "0200-move": 0.0,
+    "0300-after": 0.0
+   },
+   "status": "running",
+   "why": {
+    "0100-more": "yes: more",
+    "0200-move": "",
+    "0300-after": ""
+   }
+  },
+  "name": "loop-reagreed-changed-body-starts-the-next-pass",
+  "text": "# Playbook: t\nGoal: g\n\n## Proposal\n**Why.** w\n**What changes.** c\n**What does not change.** n\n**Risks.** r\n**Rollback.** b\n\n```playbook\nwhile 0100-more: jobs remain\n  who: ops\n  say: Check for jobs\n  max: 2\n  body\n    step 0200-move\n      who: ops\n      say: Move a job\n      ensure 1\n      else stop\n\nstep 0300-after\n  who: ops\n  say: Finish\n  after: 0100-more\n  ensure 2\n  else stop\n```\n"
  }
 ]

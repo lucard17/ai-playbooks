@@ -384,12 +384,12 @@ def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterab
         for a in s["after"]:
             if a not in nums:
                 out.append("step %s: After %s — no such step" % (n, a))
-        if not s["if_not"]["kind"]:
+        if not s["if_not"]["kind"] and s.get("kind") != "while":
             out.append("step %s: If not %r — use fix <N>, rollback, stop or run <recovery>" % (n, s["if_not"]["text"]))
-        if s.get("kind") == "if":
+        if s.get("kind") in ("if", "while"):
             if s["who"] not in people and not checkable(s["done"], words):
-                out.append("if %s%s: the condition cannot be checked — give a number, a link, a command or a state: %r"
-                           % (n, " (line %d)" % s["line"] if s.get("line") else "", s["done"]))
+                out.append("%s %s%s: the condition cannot be checked — give a number, a link, a command or a state: %r"
+                           % (s.get("kind"), n, " (line %d)" % s["line"] if s.get("line") else "", s["done"]))
         elif not re.strip(s["done"]) and plan.get("format") == "blocks":
             pass  # "no ensure" is a parse error already
         elif not checkable(s["done"], words):

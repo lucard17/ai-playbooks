@@ -266,6 +266,13 @@ def step_block(cfg: dict, s: dict, plan: Optional[dict] = None) -> List[str]:
     for key, label in (("not_before", "md.not_before"), ("not_after", "md.not_after")):
         if s.get(key):
             out += _field(tr(cfg, label), s[key])
+    if s.get("kind") == "while":
+        out += _field(tr(cfg, "md.condition"), s.get("done") or "")
+        lp = s.get("loop") or {}
+        out.append("- **%s:** %s; max %d; %s: %s" % (
+            tr(cfg, "md.loop"), tr(cfg, "md.loop_do" if lp.get("mode") == "do" else "md.loop_while"), lp.get("max", 0),
+            tr(cfg, "md.body"), ", ".join(_code(x) for x in lp.get("body") or []) or tr(cfg, "md.nothing")))
+        return out
     if s.get("kind") == "if":
         out += _field(tr(cfg, "md.condition"), s.get("done") or "")
         arms = branches_of(plan or {}).get(str(s["num"]))

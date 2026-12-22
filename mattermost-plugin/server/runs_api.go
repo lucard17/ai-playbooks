@@ -531,11 +531,12 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	d := p.newRunReader().detail(run, evs)
+	rr := p.newRunReader()
+	d := rr.detail(run, evs)
 	p.withQueue(&d.RunView)
 	hide := secretHider(run.Values)
 	d.Events = hideEvents(evs, hide)
-	d.Timeline = timelineOf(evs, hide)
+	d.Timeline = timelineOf(evs, hide, rr.plan(run.Playbook, run.Version).steps)
 	d.MayPing = p.viewerMayPing(userID(r), run, d)
 	d.CancelCard = p.openCard(OrderCancel, run.ID)
 	if row, err := p.store.OpenReagree(run.ID, p.now().Unix()); err == nil {
