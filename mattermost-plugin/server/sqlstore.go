@@ -405,13 +405,13 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 }
 
 const runColumns = "r.id, r.playbook, r.version, r.started_at, r.started_by, r.last_at, (SELECT COUNT(*) FROM aipb_run_event e WHERE e.run = r.id), r.authority, r.state, " +
-	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel, r.stood_at, r.stood_total, r.stand_card, r.on_cond, r.reagreed"
+	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel, r.stood_at, r.stood_total, r.stand_card, r.on_cond, r.reagreed, r.standing_id"
 
 func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
 	var r Run
 	var values string
 	err := sc.Scan(&r.ID, &r.Playbook, &r.Version, &r.StartedAt, &r.StartedBy, &r.LastAt, &r.Events, &r.Authority, &r.Phase,
-		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel, &r.StoodAt, &r.StoodTotal, &r.StandCard, &r.On, &r.Reagreed)
+		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel, &r.StoodAt, &r.StoodTotal, &r.StandCard, &r.On, &r.Reagreed, &r.StandingID)
 	if err == nil && values != "" {
 		err = json.Unmarshal([]byte(values), &r.Values)
 	}
@@ -729,9 +729,9 @@ func (s *SQLStore) CreateRequest(r Run, first RunEvent, limit RequestLimit) erro
 		b, _ := json.Marshal(r.Values)
 		values = string(b)
 	}
-	if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at, authority, state, values_json, req_trigger, requested_by, digest, lock_name, thread, channel, on_cond) "+
-		"VALUES ($1, $2, $3, $4, $5, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
-		r.ID, r.Playbook, r.Version, r.StartedAt, r.StartedBy, AuthorityPlugin, r.Phase, values, r.Trigger, r.RequestedBy, r.Digest, r.Lock, r.Thread, r.Channel, r.On); err != nil {
+	if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at, authority, state, values_json, req_trigger, requested_by, digest, lock_name, thread, channel, on_cond, standing_id) "+
+		"VALUES ($1, $2, $3, $4, $5, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+		r.ID, r.Playbook, r.Version, r.StartedAt, r.StartedBy, AuthorityPlugin, r.Phase, values, r.Trigger, r.RequestedBy, r.Digest, r.Lock, r.Thread, r.Channel, r.On, r.StandingID); err != nil {
 		if isUniqueViolation(err) {
 			return ErrRunConflict
 		}
@@ -1081,16 +1081,27 @@ func (s *SQLStore) RunOfGoCard(card string) (Run, error) {
 	return r, err
 }
 
+const standingColumns = "id, playbook, digest, given_by, given_at, record, card, term_secs, withdraw_card, withdrawn_at, withdrawn_why"
+
+func scanStanding(sc interface{ Scan(...any) error }) (Standing, error) {
+	var x Standing
+	err := sc.Scan(&x.ID, &x.Playbook, &x.Digest, &x.GivenBy, &x.GivenAt, &x.Record, &x.Card, &x.TermSecs, &x.WithdrawCard, &x.WithdrawnAt, &x.WithdrawnWhy)
+	if err == nil {
+		fillStanding(&x)
+	}
+	return x, err
+}
+
 func standingsOf(q querier, playbook string) ([]Standing, error) {
-	rows, err := q.Query("SELECT playbook, digest, given_by, given_at, record, card, withdrawn_at, withdrawn_why FROM aipb_standing WHERE playbook = $1 ORDER BY given_at, record", playbook)
+	rows, err := q.Query("SELECT "+standingColumns+" FROM aipb_standing WHERE playbook = $1 ORDER BY given_at, record", playbook)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []Standing{}
 	for rows.Next() {
-		var x Standing
-		if err := rows.Scan(&x.Playbook, &x.Digest, &x.GivenBy, &x.GivenAt, &x.Record, &x.Card, &x.WithdrawnAt, &x.WithdrawnWhy); err != nil {
+		x, err := scanStanding(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -1100,7 +1111,26 @@ func standingsOf(q querier, playbook string) ([]Standing, error) {
 
 func (s *SQLStore) Standings(playbook string) ([]Standing, error) { return standingsOf(s.db, playbook) }
 
-func (s *SQLStore) AddStanding(x Standing) error {
+func (s *SQLStore) StandingByID(id int64) (Standing, error) {
+	x, err := scanStanding(s.db.QueryRow("SELECT "+standingColumns+" FROM aipb_standing WHERE id = $1", id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Standing{}, ErrNotFound
+	}
+	return x, err
+}
+
+func (s *SQLStore) SetStandingWithdrawCard(id int64, card string) error {
+	res, err := s.db.Exec("UPDATE aipb_standing SET withdraw_card = $2 WHERE id = $1", id, card)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *SQLStore) AddStanding(x *Standing) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -1115,16 +1145,77 @@ func (s *SQLStore) AddStanding(x Standing) error {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	if _, err := tx.Exec("UPDATE aipb_standing SET withdrawn_at = $3, withdrawn_why = 'term ended' WHERE playbook = $1 AND digest = $2 AND withdrawn_at = 0 AND term_secs > 0 AND given_at + term_secs <= $3",
+		x.Playbook, x.Digest, x.GivenAt); err != nil {
+		return err
+	}
 	if err := tx.QueryRow("SELECT 1 FROM aipb_standing WHERE playbook = $1 AND digest = $2 AND withdrawn_at = 0", x.Playbook, x.Digest).Scan(&one); err == nil {
 		return ErrStandingGiven
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if _, err := tx.Exec("INSERT INTO aipb_standing (playbook, digest, given_by, given_at, record, card) VALUES ($1, $2, $3, $4, $5, $6)",
-		x.Playbook, x.Digest, x.GivenBy, x.GivenAt, x.Record, x.Card); err != nil {
+	if err := tx.QueryRow("INSERT INTO aipb_standing (playbook, digest, given_by, given_at, record, card, term_secs) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+		x.Playbook, x.Digest, x.GivenBy, x.GivenAt, x.Record, x.Card, x.TermSecs).Scan(&x.ID); err != nil {
 		return err
 	}
+	fillStanding(x)
 	return tx.Commit()
+}
+
+func (s *SQLStore) RunsOfStanding(id int64) ([]Run, error) {
+	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE r.standing_id = $1 ORDER BY r.started_at DESC, r.id", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Run{}
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) AddStandingCard(c StandingCard) error {
+	_, err := s.db.Exec("INSERT INTO aipb_standing_card (card, playbook, digest, state, thread, channel, at) VALUES ($1, $2, $3, $4, $5, $6, $7) "+
+		"ON CONFLICT (card) DO UPDATE SET playbook = EXCLUDED.playbook, digest = EXCLUDED.digest, state = EXCLUDED.state, thread = EXCLUDED.thread, channel = EXCLUDED.channel, at = EXCLUDED.at",
+		c.Card, c.Playbook, c.Digest, c.State, c.Thread, c.Channel, c.At)
+	return err
+}
+
+func (s *SQLStore) StandingCardByKey(card string) (StandingCard, error) {
+	var c StandingCard
+	err := s.db.QueryRow("SELECT card, playbook, digest, state, thread, channel, at FROM aipb_standing_card WHERE card = $1", card).
+		Scan(&c.Card, &c.Playbook, &c.Digest, &c.State, &c.Thread, &c.Channel, &c.At)
+	if errors.Is(err, sql.ErrNoRows) {
+		return StandingCard{}, ErrNotFound
+	}
+	return c, err
+}
+
+func (s *SQLStore) StandingCards(playbook string) ([]StandingCard, error) {
+	rows, err := s.db.Query("SELECT card, playbook, digest, state, thread, channel, at FROM aipb_standing_card WHERE ($1 = '' OR playbook = $1) ORDER BY at, card", playbook)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []StandingCard{}
+	for rows.Next() {
+		var c StandingCard
+		if err := rows.Scan(&c.Card, &c.Playbook, &c.Digest, &c.State, &c.Thread, &c.Channel, &c.At); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) DeleteStandingCard(card string) error {
+	_, err := s.db.Exec("DELETE FROM aipb_standing_card WHERE card = $1", card)
+	return err
 }
 
 func (s *SQLStore) WithdrawStandings(playbook, keep string, at int64, why string) (int, error) {

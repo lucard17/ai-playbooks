@@ -67,6 +67,7 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/v1/playbooks/{name}/runs", p.requestRun)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/standing", p.standing)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/standing", p.standingState)
+	m.HandleFunc("POST /api/v1/playbooks/{name}/standing/card", p.standingCard)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/archive", p.archive)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/archive", p.archiveState)
 	m.HandleFunc("POST /api/v1/runs/{run}/cancel", p.runCancel)
@@ -76,6 +77,7 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/v1/clocks", p.clocks)
 	m.HandleFunc("GET /api/v1/runs", p.allRuns)
 	m.HandleFunc("GET /api/v1/runs/{run}", p.oneRun)
+	m.HandleFunc("GET /api/v1/permissions/{id}", p.permission)
 	m.HandleFunc("GET /api/v1/mandate", p.mandate)
 	m.HandleFunc("GET /api/v1/categories", p.categories)
 	m.HandleFunc("GET /api/v1/source", p.sourceStatus)
@@ -532,5 +534,7 @@ func (p *Plugin) withdrawStanding(name string, n int) {
 	}
 	if _, err := p.store.WithdrawStandings(name, vi.conceptDigest, time.Now().Unix(), fmt.Sprintf("version %d changed the concept, an include or a file", n)); err != nil {
 		p.logf("%s: the standing agreement was not withdrawn: %v", name, err)
+		return
 	}
+	p.closeStandingCards(name, vi.conceptDigest)
 }

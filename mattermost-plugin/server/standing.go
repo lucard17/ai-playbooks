@@ -91,6 +91,10 @@ func (p *Plugin) standing(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, "the latest version of "+name+" has no readable autorun block: there is nothing to give a standing agreement to")
 		return
 	}
+	if vi.block.TermSecs > 0 {
+		fail(w, http.StatusConflict, "this concept has term: — the person chooses the term on the card the plugin orders (aipb playbook autorun-ask "+name+")")
+		return
+	}
 	approvers := p.approvers(latest, owner)
 	pid, login, press, why := p.checkEdgeRecord(edgeCheck{record: req.Record, line: standingLine(name, req.State, vi.conceptDigest), answer: "yes", owner: owner,
 		titled:    func(rest string) bool { return standingTitled(rest, name, req.State) },
@@ -113,7 +117,7 @@ func (p *Plugin) standing(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"playbook": name, "standing": "withdrawn", "withdrawn": n, "by": login})
 		return
 	}
-	switch err := p.store.AddStanding(Standing{Playbook: name, Digest: vi.conceptDigest, GivenBy: login, GivenAt: now, Record: req.Record, Card: strProp(press, "post")}); {
+	switch err := p.store.AddStanding(&Standing{Playbook: name, Digest: vi.conceptDigest, GivenBy: login, GivenAt: now, Record: req.Record, Card: strProp(press, "post")}); {
 	case errors.Is(err, ErrStandingGiven):
 		fail(w, http.StatusConflict, "this concept is agreed to run on its own already")
 	case errors.Is(err, ErrRecordUsed):
@@ -128,19 +132,23 @@ func (p *Plugin) standing(w http.ResponseWriter, r *http.Request) {
 
 // standingView is what the page and `aipb playbook concepts` read: the status of the standing agreement of the latest version.
 type standingView struct {
-	Playbook string    `json:"playbook"`
-	HasBlock bool      `json:"has_block"`
-	Digest   string    `json:"digest"`
-	Line     string    `json:"line"`
-	Status   string    `json:"status"` // active | withdrawn | none
-	Standing *Standing `json:"standing,omitempty"`
-	By       []string  `json:"by,omitempty"`
-	Go       string    `json:"go,omitempty"`
-	Limit    string    `json:"limit,omitempty"`
-	On       []string  `json:"on,omitempty"`
-	For      string    `json:"for,omitempty"`
-	Within   string    `json:"within,omitempty"`
-	Repeat   string    `json:"repeat,omitempty"`
+	Playbook string     `json:"playbook"`
+	HasBlock bool       `json:"has_block"`
+	Digest   string     `json:"digest"`
+	Line     string     `json:"line"`
+	Status   string     `json:"status"` // active | expired | withdrawn | none
+	Standing *Standing  `json:"standing,omitempty"`
+	TermSecs int64      `json:"term_secs,omitempty"`
+	Term     string     `json:"term,omitempty"`
+	Until    int64      `json:"until,omitempty"`
+	History  []Standing `json:"history,omitempty"` // newest first, with state and term filled at the moment of the answer
+	By       []string   `json:"by,omitempty"`
+	Go       string     `json:"go,omitempty"`
+	Limit    string     `json:"limit,omitempty"`
+	On       []string   `json:"on,omitempty"`
+	For      string     `json:"for,omitempty"`
+	Within   string     `json:"within,omitempty"`
+	Repeat   string     `json:"repeat,omitempty"`
 }
 
 func (p *Plugin) standingState(w http.ResponseWriter, r *http.Request) {
@@ -162,11 +170,25 @@ func (p *Plugin) standingState(w http.ResponseWriter, r *http.Request) {
 	if vi.start != nil {
 		out.On, out.For, out.Within, out.Repeat = vi.start.On, vi.start.ForLabel, vi.start.WithinLabel, vi.start.RepeatLabel
 	}
+	now := p.now().Unix()
 	st, _ := p.store.Standings(name)
-	if x := standingCurrent(st, vi.conceptDigest); x != nil {
+	for i := len(st) - 1; i >= 0; i-- {
+		x := st[i]
+		fillStanding(&x)
+		x.State = standingState(x, now)
+		out.History = append(out.History, x)
+	}
+	if x := standingCurrent(st, vi.conceptDigest, now); x != nil {
 		out.Status, out.Standing = "active", x
 	} else if len(st) > 0 {
-		out.Status, out.Standing = "withdrawn", &st[len(st)-1]
+		last := st[len(st)-1]
+		out.Status, out.Standing = standingState(last, now), &last
+	}
+	if out.Standing != nil {
+		out.TermSecs, out.Term, out.Until = out.Standing.TermSecs, out.Standing.Term, out.Standing.Until
+	}
+	if vi.block != nil && vi.block.TermSecs > 0 {
+		out.TermSecs, out.Term = vi.block.TermSecs, vi.block.TermLabel
 	}
 	writeJSON(w, http.StatusOK, out)
 }

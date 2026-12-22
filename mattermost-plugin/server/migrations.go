@@ -230,6 +230,23 @@ CREATE TABLE IF NOT EXISTS aipb_reagree (
   card TEXT PRIMARY KEY, run TEXT NOT NULL, version INTEGER NOT NULL, digest TEXT NOT NULL,
   requester TEXT NOT NULL, at BIGINT NOT NULL, expires_at BIGINT NOT NULL, done_at BIGINT NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS aipb_reagree_run ON aipb_reagree (run) WHERE done_at = 0;`},
+	// standing permission (Decision 63): a standing agreement has an id, a term, a withdraw card in the playbook's thread; the cards the
+	// plugin ordered for it; and a run remembers the standing agreement it was started under.
+	{Version: 16, SQL: `
+ALTER TABLE aipb_standing ADD COLUMN IF NOT EXISTS id BIGSERIAL;
+CREATE UNIQUE INDEX IF NOT EXISTS aipb_standing_id ON aipb_standing (id);
+ALTER TABLE aipb_standing ADD COLUMN IF NOT EXISTS term_secs BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE aipb_standing ADD COLUMN IF NOT EXISTS withdraw_card TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS aipb_standing_card (
+	card     TEXT   PRIMARY KEY,
+	playbook TEXT   NOT NULL,
+	digest   TEXT   NOT NULL,
+	state    TEXT   NOT NULL,
+	thread   TEXT   NOT NULL,
+	channel  TEXT   NOT NULL,
+	at       BIGINT NOT NULL
+);
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS standing_id BIGINT NOT NULL DEFAULT 0;`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

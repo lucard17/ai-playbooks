@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -163,27 +164,83 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		}
 		return no("the run is not running: "+word, d.Current)
 	}
-	if run.GoBy == "" || run.GoAt <= 0 {
-		return no("the run has no go", d.Current)
-	}
 	v, err := p.store.Version(run.Playbook, run.Version)
 	if errors.Is(err, ErrNotFound) {
 		return no("the playbook version of the run is not found", d.Current)
 	} else if err != nil {
 		return mandateAnswer{}, err
 	}
-	approver := false
-	for _, a := range ParseApprovers(v.Text) {
-		if strings.EqualFold(a, run.GoBy) {
-			approver = true
-			break
+	vi, err := p.verInfo(v)
+	if err != nil {
+		return no("the playbook of the run cannot be read", d.Current)
+	}
+	// D63: a run of a concept with `go: none` began without a go card, under the standing agreement; that agreement is its mandate.
+	standingRun := run.GoCard == "" && run.Trigger == "autorun" && vi.hasBlock && vi.block != nil && vi.block.Go == "none"
+	var covered string // the source of the mandate, with a %s for what the command is
+	if standingRun {
+		now := p.now().Unix()
+		st, err := p.store.Standings(run.Playbook)
+		if err != nil {
+			return mandateAnswer{}, err
 		}
-	}
-	if !approver {
-		return no("the go was given by @"+run.GoBy+", not an approver of the playbook", d.Current)
-	}
-	if p.now().Unix()-run.GoAt > mandateGoFresh {
-		return no("the go of the run is older than 2 hours", d.Current)
+		cur := standingCurrent(st, vi.conceptDigest, now)
+		if cur == nil {
+			why := "the run has no current standing agreement of " + run.Playbook
+			var last *Standing
+			for i := range st {
+				if st[i].Digest == vi.conceptDigest {
+					last = &st[i]
+				}
+			}
+			if last != nil {
+				switch standingState(*last, now) {
+				case "expired":
+					why = fmt.Sprintf("the standing agreement of %s has expired (term %s)", run.Playbook, standingTermLabel(vi, last))
+				case "withdrawn":
+					why = fmt.Sprintf("the standing agreement of %s was withdrawn", run.Playbook)
+				}
+			}
+			return no(why, d.Current)
+		}
+		if cur.ID != run.StandingID {
+			return no(fmt.Sprintf("the run was begun under standing agreement #%d; the standing agreement in force is #%d", run.StandingID, cur.ID), d.Current)
+		}
+		approver := false
+		for _, a := range ParseApprovers(v.Text) {
+			if strings.EqualFold(a, cur.GivenBy) {
+				approver = true
+				break
+			}
+		}
+		if !approver {
+			return no("the standing agreement was given by @"+cur.GivenBy+", not an approver of the playbook", d.Current)
+		}
+		when := time.Unix(cur.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC")
+		if cur.TermSecs > 0 {
+			until := time.Unix(cur.Until, 0).UTC().Format("2006-01-02 15:04 UTC")
+			covered = fmt.Sprintf("the standing agreement of %s given by @%s at %s (term %s, until %s) covers the command: %%s",
+				run.Playbook, cur.GivenBy, when, standingTermLabel(vi, cur), until)
+		} else {
+			covered = fmt.Sprintf("the standing agreement of %s given by @%s at %s (no term) covers the command: %%s", run.Playbook, cur.GivenBy, when)
+		}
+	} else {
+		if run.GoBy == "" || run.GoAt <= 0 {
+			return no("the run has no go", d.Current)
+		}
+		approver := false
+		for _, a := range ParseApprovers(v.Text) {
+			if strings.EqualFold(a, run.GoBy) {
+				approver = true
+				break
+			}
+		}
+		if !approver {
+			return no("the go was given by @"+run.GoBy+", not an approver of the playbook", d.Current)
+		}
+		if p.now().Unix()-run.GoAt > mandateGoFresh {
+			return no("the go of the run is older than 2 hours", d.Current)
+		}
+		covered = fmt.Sprintf("the go of run %s (step %s, @%s) covers the command: %%s", run.ID, stepCalledIn(steps, d.Current), run.GoBy)
 	}
 	if d.Current == "" {
 		return no("the run has no step in hand", "")
@@ -196,10 +253,23 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		do = normalizeCommand(asString(cur["do"]))
 	}
 	if ok, what := mandateCovers(raw, cmd, run.ID, d.Current, do); ok {
-		why := fmt.Sprintf("the go of run %s (step %s, @%s) covers the command: %s", run.ID, stepCalledIn(steps, d.Current), run.GoBy, what)
-		return mandateAnswer{OK: true, Why: why, Run: run.ID, Step: d.Current}, nil
+		return mandateAnswer{OK: true, Why: fmt.Sprintf(covered, what), Run: run.ID, Step: d.Current}, nil
 	}
 	return no("the command is not of step "+d.Current+" of run "+run.ID, d.Current)
+}
+
+// standingTermLabel is the term label of a standing agreement: the concept's own as written when it matches, else the derived one.
+func standingTermLabel(vi *verInfo, s *Standing) string {
+	if vi != nil && vi.block != nil && vi.block.TermSecs > 0 && vi.block.TermSecs == s.TermSecs && vi.block.TermLabel != "" {
+		return vi.block.TermLabel
+	}
+	if s.Term != "" {
+		return s.Term
+	}
+	if s.TermSecs > 0 {
+		return TermText(s.TermSecs)
+	}
+	return "no term"
 }
 
 func stepByNum(steps []Step, num string) Step {

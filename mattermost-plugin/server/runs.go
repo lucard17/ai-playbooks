@@ -77,13 +77,15 @@ type Run struct {
 	Digest      string            `json:"digest,omitempty"`
 	// Reagreed is the digest of the newer version the run was re-agreed to (D57); "" when it was never re-agreed.
 	Reagreed string `json:"reagreed,omitempty"`
-	Lock     string `json:"lock,omitempty"`
-	GoCard   string `json:"go_card,omitempty"`
-	GoBy     string `json:"go_by,omitempty"`
-	GoAt     int64  `json:"go_at,omitempty"`
-	QueuedAt int64  `json:"queued_at,omitempty"`
-	Thread   string `json:"thread,omitempty"`
-	Channel  string `json:"channel,omitempty"`
+	// StandingID is the standing agreement the run was begun under (D63); 0 when none.
+	StandingID int64  `json:"standing_id,omitempty"`
+	Lock       string `json:"lock,omitempty"`
+	GoCard     string `json:"go_card,omitempty"`
+	GoBy       string `json:"go_by,omitempty"`
+	GoAt       int64  `json:"go_at,omitempty"`
+	QueuedAt   int64  `json:"queued_at,omitempty"`
+	Thread     string `json:"thread,omitempty"`
+	Channel    string `json:"channel,omitempty"`
 	// StoodAt is when the run began to stand (0: it does not), StoodTotal the seconds it has stood in all (design.md, Decision 25), and
 	// StandCard the card that asks the people who decide what to do (Decision 24: run now, a new window or stop).
 	StoodAt    int64  `json:"stood_at,omitempty"`

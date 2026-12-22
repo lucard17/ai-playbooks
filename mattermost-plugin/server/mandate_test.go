@@ -420,3 +420,76 @@ func TestMandateNonAnsibleNeedsTheWholeCommand(t *testing.T) {
 		t.Fatalf("the step's own non-ansible command: %d %v", w.Code, got)
 	}
 }
+
+func TestMandateFromTheStandingAgreementOfAGoNoneRun(t *testing.T) {
+	m := newMandateEnv(t)
+	concept := strings.Replace(mandatePlan, "## Proposal",
+		"autorun:\n  by:     deployer\n  values: PIN matches /[0-9a-f]+/\n  limit:  3 per 1d\n  go:     none\n  term:   2h\n\n## Proposal", 1)
+	values := map[string]string{"PIN": "3ec003bbc"}
+	text, ok := Assemble(concept, valuesEnv(values), nil, m.name)
+	if !ok {
+		t.Fatal("the concept does not assemble")
+	}
+	w := m.do("POST", "/api/v1/playbooks/"+m.name+"/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+		"files": []map[string]any{file("concept", "plans/roll/plan.md", concept), file("values", "runs/v.env", valuesEnv(values))}})
+	if w.Code != http.StatusCreated && w.Code != http.StatusOK {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	vs, _ := m.p.store.Versions(m.name)
+	latest := vs[len(vs)-1]
+	vi, err := m.p.verInfo(latest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest, _ := m.p.VersionDigest(latest)
+	now := m.now.Unix()
+	st := &Standing{Playbook: m.name, Digest: vi.conceptDigest, GivenBy: "alice", GivenAt: now - 100, Record: "rec-st-1", Card: "card-st-1", TermSecs: 7200}
+	if err := m.p.store.AddStanding(st); err != nil {
+		t.Fatal(err)
+	}
+	newRun := func(id string, standingID int64) {
+		r := Run{ID: id, Playbook: m.name, Version: latest.N, StartedAt: now, StartedBy: "bot-alice", Phase: PhaseRunning, Trigger: "autorun",
+			RequestedBy: "bot-alice", GoBy: "bot-alice", GoAt: now, Values: values, Digest: digest, Thread: "thread1", Channel: "chan1", StandingID: standingID}
+		first := RunEvent{T: "t", TS: float64(now), Ev: "run-requested", By: "bot-alice", Origin: OriginPlugin}
+		if err := m.p.store.CreateRequest(r, first, RequestLimit{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := "run-0000000000f1"
+	newRun(id, st.ID)
+	when := time.Unix(st.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC")
+	until := time.Unix(st.Until, 0).UTC().Format("2006-01-02 15:04 UTC")
+	want := fmt.Sprintf("the standing agreement of %s given by @alice at %s (term 2h, until %s) covers the command: step's command", m.name, when, until)
+	w, got := m.get("deployer", mandateDeployCmd, id)
+	if w.Code != http.StatusOK || got["ok"] != true || got["why"] != want || got["step"] != "0100-deploy" {
+		t.Fatalf("the standing agreement is the mandate: %d %v, want %q", w.Code, got, want)
+	}
+	other := "run-0000000000f2"
+	newRun(other, st.ID+999)
+	w, got = m.get("deployer", mandateDeployCmd, other)
+	if w.Code != http.StatusOK || got["ok"] != false || !strings.Contains(got["why"].(string), "begun under standing agreement") {
+		t.Fatalf("another standing agreement: %d %v", w.Code, got)
+	}
+	m.now = time.Unix(st.Until+1, 0)
+	w, got = m.get("deployer", mandateDeployCmd, id)
+	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != "the standing agreement of retire has expired (term 2h)" {
+		t.Fatalf("expired: %d %v", w.Code, got)
+	}
+	st2 := &Standing{Playbook: m.name, Digest: vi.conceptDigest, GivenBy: "alice", GivenAt: m.now.Unix(), Record: "rec-st-2", Card: "card-st-2", TermSecs: 7200}
+	if err := m.p.store.AddStanding(st2); err != nil {
+		t.Fatal(err)
+	}
+	id3 := "run-0000000000f3"
+	newRun(id3, st2.ID)
+	w, got = m.get("deployer", mandateDeployCmd, id3)
+	if w.Code != http.StatusOK || got["ok"] != true || !strings.Contains(got["why"].(string), "the standing agreement of retire given by @alice") {
+		t.Fatalf("given again: %d %v", w.Code, got)
+	}
+	if _, err := m.p.store.WithdrawStandings(m.name, "", m.now.Unix(), "withdrawn on the card of carol"); err != nil {
+		t.Fatal(err)
+	}
+	w, got = m.get("deployer", mandateDeployCmd, id3)
+	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != "the standing agreement of retire was withdrawn" {
+		t.Fatalf("withdrawn: %d %v", w.Code, got)
+	}
+}

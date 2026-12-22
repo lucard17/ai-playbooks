@@ -269,6 +269,28 @@
         ]);
     }
 
+    // The standing agreement of a playbook: its status and every standing agreement given, each with a link to its page (D63).
+    function StandingView(h, s, o) {
+        if (!s) return Note(h, "loading…");
+        if (!s.has_block) return Note(h, "This playbook has no autorun: block: no standing agreement can be given to it.");
+        const hist = Array.isArray(s.history) ? s.history : [];
+        const linkOf = (id) => {
+            const rel = "permission/" + encodeURIComponent(id);
+            return Link(h, o.href(rel), "standing agreement #" + str(id), () => o.nav(rel));
+        };
+        const line = (x) => {
+            const parts = ["by @" + str(x.given_by), x.term ? "term " + str(x.term) : "no term", x.until ? "until " + when(x.until) : "", str(x.state || "")].filter(Boolean);
+            return h("div", {key: "h" + str(x.id), style: S.box}, linkOf(x.id), h("span", {style: S.muted}, " · " + parts.join(" · ")));
+        };
+        const cur = s.standing;
+        return h("div", {}, [
+            h("div", {key: "s", style: S.box}, h("strong", {}, "Standing agreement: " + str(s.status || "none")),
+                cur ? h("span", {style: S.muted}, " · " + ["@" + str(cur.given_by), s.term ? "term " + str(s.term) : "no term",
+                    s.until ? "until " + when(s.until) : "", cur.withdrawn_why ? str(cur.withdrawn_why) : ""].filter(Boolean).join(" · ")) : null),
+            hist.length ? hist.map(line) : Note(h, "No standing agreement was given yet.")
+        ]);
+    }
+
     // The archive of a playbook on its page: a badge and the words when it is archived, and always the exact command that orders the card that changes it.
     function ArchiveView(h, note) {
         if (!note) return null;
@@ -298,9 +320,17 @@
         try { id = decodeURIComponent(m[1]); } catch (e) { return ""; }
         return RUN_ID.test(id) ? id : "";
     }
-    // Which view a page address is: the front page (the Playbooks tab), the Runs tab, one run, or one playbook (name "" when the address names none).
+    // The standing agreement id of a page address: /plug/ai-playbooks/permission/<id>; "" when there is none.
+    function permissionIdOf(pathname) {
+        const m = /\/(?:plug\/ai-playbooks|aipb)\/permission\/([0-9]+)\/?$/.exec(str(pathname));
+        return m && Number(m[1]) > 0 && Number(m[1]) <= 9007199254740991 ? m[1] : "";
+    }
+    // Which view a page address is: the front page (the Playbooks tab), the Runs tab, one run, one standing agreement, or one playbook
+    // (name "" when the address names none).
     const FRONT = /\/(?:plug\/ai-playbooks|aipb)\/?$/, RUNS_TAB = /\/(?:plug\/ai-playbooks|aipb)\/runs\/?$/;
     function viewOf(pathname) {
+        const pid = permissionIdOf(pathname);
+        if (pid) return {view: "permission", id: pid, name: ""};
         const run = runIdOf(pathname);
         if (run) return {view: "run", id: run, name: ""};
         if (RUNS_TAB.test(str(pathname))) return {view: "runs", id: "", name: ""};
@@ -1043,6 +1073,8 @@
             h("div", {key: "vd", style: S.bar}, h("span", {style: S.muted}, `version ${x.version}`),
                 d.digest ? h("span", {style: S.muted, title: str(d.digest)}, "digest ", h("code", {}, shortHash(d.digest))) : null, copyBtn(d.digest, "digest"),
                 Link(h, href(encodeURIComponent(x.playbook)), "the playbook", () => nav(encodeURIComponent(x.playbook)))),
+            d.standing_id ? h("div", {key: "sa", style: S.muted}, "under the ",
+                Link(h, href("permission/" + encodeURIComponent(d.standing_id)), "standing agreement #" + str(d.standing_id), () => nav("permission/" + encodeURIComponent(d.standing_id)))) : null,
             ChatLinks(h, d, o),
             h("div", {key: "rf", style: S.bar}, typeof o.onRefresh === "function" ? h("button", {style: S.chip, onClick: o.onRefresh}, "↻ Refresh") : null,
                 h("span", {style: S.muted}, x.finished ? "This run is finished; the page does not refresh by itself." : `The page refreshes every ${REFRESH_SECONDS} s while this run goes on and the tab is shown.`),
@@ -1078,6 +1110,30 @@
                 : "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
             cancelHint(d) ? h("div", {key: "cx", style: S.muted}, "To cancel this run, a session orders a card that a person presses: ", h("code", {}, cancelHint(d)), ". This page has no button that cancels.") : null,
             d.prev_run || d.next_run ? h("div", {key: "pn", style: S.bar, "aria-label": "runs of this playbook"}, joinDot([near(d.prev_run, "← the run before this one"), near(d.next_run, "the run after this one →")])) : null,
+        ]);
+    }
+
+    // The page of one standing agreement (D63): who gave it, its term and state, and the runs begun under it.
+    function PermissionView(h, d, o) {
+        if (!d) return Note(h, "loading…");
+        const href = o.href || ((r) => "/" + r), nav = o.nav || (() => {});
+        const runs = Array.isArray(d.runs) ? d.runs : [];
+        const runRows = runs.map(function (r) {
+            return h("tr", {key: "r" + str(r.id)},
+                h("td", {}, Link(h, href("run/" + encodeURIComponent(r.id)), str(r.id), () => nav("run/" + encodeURIComponent(r.id)))),
+                h("td", {}, stateWord(r.state) + (r.status ? " (" + str(r.status) + ")" : "")),
+                h("td", {}, when(r.started_at)));
+        });
+        const term = d.term ? str(d.term) : (d.term_secs ? str(d.term_secs) + " s" : "no term");
+        const facts = ["given by @" + str(d.given_by), "given " + when(d.given_at), "term " + term,
+            d.until ? "until " + when(d.until) : "", "state " + str(d.state)].filter(Boolean);
+        return h("div", {}, [
+            h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, "Standing agreement #" + str(d.id) + " — " + str(d.playbook)),
+            h("div", {key: "m", style: S.muted}, facts.join(" · ")),
+            d.withdrawn_at ? h("div", {key: "w", style: S.muted}, "Ended " + when(d.withdrawn_at) + ": " + str(d.withdrawn_why || d.state)) : null,
+            h("div", {key: "p", style: S.bar}, Link(h, href(encodeURIComponent(d.playbook)), "the playbook " + str(d.playbook), () => nav(encodeURIComponent(d.playbook)))),
+            h("h2", {key: "rh", style: S.h2}, "Runs under this standing agreement"),
+            runs.length ? h("table", {key: "rtb"}, h("tbody", {}, runRows)) : Note(h, "No runs were begun under this standing agreement.")
         ]);
     }
 
@@ -1246,7 +1302,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1322,6 +1378,7 @@
         }, []);
         const v = viewOf(location.pathname);
         if (v.view === "run") return h(RunPage, {key: "run:" + v.id, id: v.id});
+        if (v.view === "permission") return h(PermissionPage, {key: "permission:" + v.id, id: v.id});
         if (v.view === "playbooks") return h(List, null);   // the front page: what waits for you, then the catalog
         if (v.view === "runs") return h(RunsTab, null);
         return h(PageFor, {key: v.name || "none", name: v.name});
@@ -1484,6 +1541,16 @@
         return StartView(h, {hasBlock: !!(info.data && info.data.has_block), text, thread, busy, result, error}, {onText: setText, onThread: setThread, onStart: start, open: openRun});
     }
 
+    function PermissionPage({id}) {
+        const theme = useTheme();
+        useAccounts();
+        const st = useGet(`/permissions/${encodeURIComponent(id)}`);
+        const box = (children) => frame(theme, "playbooks", children, null, false);
+        if (st.loading) return box(Note(h, "loading…"));
+        if (st.error) return box(Note(h, st.error === "not found" ? "No standing agreement #" + id + " exists." : "Could not load: " + st.error, true));
+        return box(PermissionView(h, st.data, {now: nowSec(), href: hrefOf, nav: go}));
+    }
+
     function PageFor({name}) {
         const theme = useTheme();
         useAccounts();
@@ -1496,6 +1563,7 @@
         const one = useGet(name && n ? `/playbooks/${encodeURIComponent(name)}/versions/${n}` : "");
         const cmp = from || (n > 1 ? n - 1 : 0);
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
+        const stand = useGet(name ? `/playbooks/${encodeURIComponent(name)}/standing` : "");
         const [archAgain, setArchAgain] = React.useState(0);
         const arch = useGet(name ? `/playbooks/${encodeURIComponent(name)}/archive?n=${archAgain}` : "");
         const diff = useGet(name && n && cmp && cmp !== n ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");
@@ -1513,6 +1581,7 @@
             arch.data && typeof arch.data.archived === "boolean" ? h(AskBox, {key: "ask:archive:" + name, kind: "archive", target: name, state: arch.data.archived ? "off" : "on", card: arch.data.ask_card, onDone: () => setArchAgain((n) => n + 1)}) : null,
             one.error ? Note(h, one.error, true) : null,
             agr.error ? Note(h, agr.error, true) : h("div", {key: "ag"}, h("h2", {style: S.h2}, "Agreement"), AgreementView(h, agr.data)),
+            h("div", {key: "sa"}, h("h2", {style: S.h2}, "Standing agreement"), StandingView(h, stand.data, {href: hrefOf, nav: go})),
             h("div", {key: "st"}, h("h2", {style: S.h2}, "Runs of this playbook"), h(StartBox, {name, key: "start:" + name})),
             v ? [
                 readme ? h("div", {key: "r"}, h("h2", {style: S.h2}, "README"), h(FileBox, {name, n: v.n, f: readme, open0: true, key: v.n + "readme"})) : null,
@@ -1587,6 +1656,7 @@
             if (registry.registerAppBarComponent) registry.registerAppBarComponent({iconUrl: APP_ICON, action: openCentre, tooltipText: "Playbooks"});
             registry.registerChannelHeaderButtonAction(h(Icon), openCentre, "Playbooks", "Playbooks");
             registry.registerCustomRoute && registry.registerCustomRoute("/run/:id", Page);
+            registry.registerCustomRoute && registry.registerCustomRoute("/permission/:id", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/:name", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/", Page);
             registry.registerUserSettings && registry.registerUserSettings(settings());

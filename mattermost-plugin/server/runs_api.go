@@ -192,7 +192,7 @@ func (rr *runReader) agreedFor(run Run) string {
 				rr.stands[run.Playbook] = st
 			}
 		}
-		if standingCurrent(st, rp.conceptDigest) != nil {
+		if standingCurrent(st, rp.conceptDigest, rr.p.now().Unix()) != nil {
 			agreed = rp.digest
 		}
 	}

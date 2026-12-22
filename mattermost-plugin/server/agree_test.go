@@ -113,6 +113,8 @@ type pressOpts struct {
 	recAuthor                                       string
 	block                                           []any
 	at                                              int64
+	part                                            string // an answer to an ask card
+	option                                          int
 }
 
 func (a *agreeEnv) press(card *model.Post, o pressOpts) *model.Post {
@@ -149,6 +151,9 @@ func (a *agreeEnv) press(card *model.Post, o pressOpts) *model.Post {
 	}
 	rec := map[string]any{"post": card.Id, "kind": o.kind, "user_id": o.user, "by": o.user, "hash": o.hash,
 		"author": o.recAuthor, "requester": o.requester, "id": o.id, "answer": o.answer, "block": o.block}
+	if o.kind == "answer" {
+		rec["part"], rec["option"] = o.part, o.option
+	}
 	if a.inCard { // ai-most with EDGE_PRESS_POSTS=off: the record is an entry of the card's own list, its id `<card>:<n>`
 		rec["at"] = float64(o.at) // as the props are after a round trip through JSON
 		list, _ := card.GetProp("aimost_presses").([]any)

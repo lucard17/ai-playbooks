@@ -154,17 +154,20 @@ func triggerContract(t *testing.T, s Store) {
 
 func standingContract(t *testing.T, s Store) {
 	t.Helper()
-	a := Standing{Playbook: "pb", Digest: "c1", GivenBy: "alice", GivenAt: 10, Record: "rec-s1", Card: "card-s1"}
+	a := &Standing{Playbook: "pb", Digest: "c1", GivenBy: "alice", GivenAt: 10, Record: "rec-s1", Card: "card-s1"}
 	if err := s.AddStanding(a); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddStanding(Standing{Playbook: "pb", Digest: "c1", GivenBy: "carol", GivenAt: 11, Record: "rec-s2"}); !errors.Is(err, ErrStandingGiven) {
+	if a.ID == 0 {
+		t.Fatalf("a standing agreement has an id: %+v", a)
+	}
+	if err := s.AddStanding(&Standing{Playbook: "pb", Digest: "c1", GivenBy: "carol", GivenAt: 11, Record: "rec-s2"}); !errors.Is(err, ErrStandingGiven) {
 		t.Fatalf("the same digest twice: %v", err)
 	}
-	if err := s.AddStanding(Standing{Playbook: "other", Digest: "c9", GivenBy: "carol", GivenAt: 11, Record: "rec-s1"}); !errors.Is(err, ErrRecordUsed) {
+	if err := s.AddStanding(&Standing{Playbook: "other", Digest: "c9", GivenBy: "carol", GivenAt: 11, Record: "rec-s1"}); !errors.Is(err, ErrRecordUsed) {
 		t.Fatalf("one record, one act: %v", err)
 	}
-	if err := s.AddStanding(Standing{Playbook: "pb", Digest: "c2", GivenBy: "carol", GivenAt: 12, Record: "rec-s3"}); err != nil {
+	if err := s.AddStanding(&Standing{Playbook: "pb", Digest: "c2", GivenBy: "carol", GivenAt: 12, Record: "rec-s3"}); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := s.WithdrawStandings("pb", "c2", 20, "version 2 changed the concept"); err != nil || n != 1 {
@@ -174,7 +177,7 @@ func standingContract(t *testing.T, s Store) {
 	if len(st) != 2 || st[0].WithdrawnAt != 20 || st[0].WithdrawnWhy != "version 2 changed the concept" || st[1].WithdrawnAt != 0 || st[0].Card != "card-s1" || st[0].GivenBy != "alice" {
 		t.Fatalf("%+v", st)
 	}
-	if err := s.AddStanding(Standing{Playbook: "pb", Digest: "c1", GivenBy: "alice", GivenAt: 30, Record: "rec-s4"}); err != nil {
+	if err := s.AddStanding(&Standing{Playbook: "pb", Digest: "c1", GivenBy: "alice", GivenAt: 30, Record: "rec-s4"}); err != nil {
 		t.Fatalf("given again after it was withdrawn: %v", err)
 	}
 	if n, _ := s.WithdrawStandings("pb", "", 40, "off"); n != 2 {
@@ -182,6 +185,52 @@ func standingContract(t *testing.T, s Store) {
 	}
 	if n, _ := s.WithdrawStandings("pb", "", 41, "off"); n != 0 {
 		t.Fatalf("%d", n)
+	}
+	// a term: the agreement expires by itself, and the next one of the same digest closes the expired row first (D63)
+	tr := &Standing{Playbook: "tp", Digest: "d1", GivenBy: "alice", GivenAt: 100, Record: "rec-t1", Card: "c1", TermSecs: 60}
+	if err := s.AddStanding(tr); err != nil {
+		t.Fatal(err)
+	}
+	if tr.ID == 0 || tr.Term != "1m" || tr.Until != 160 {
+		t.Fatalf("the term: %+v", tr)
+	}
+	if got, err := s.StandingByID(tr.ID); err != nil || got.Digest != "d1" || got.TermSecs != 60 || got.Term != "1m" {
+		t.Fatalf("by id: %+v %v", got, err)
+	}
+	if err := s.SetStandingWithdrawCard(tr.ID, "wc1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.StandingByID(tr.ID); got.WithdrawCard != "wc1" {
+		t.Fatalf("withdraw card: %+v", got)
+	}
+	if _, err := s.StandingByID(999999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown id: %v", err)
+	}
+	if err := s.AddStanding(&Standing{Playbook: "tp", Digest: "d1", GivenBy: "bob", GivenAt: 120, Record: "rec-t2"}); !errors.Is(err, ErrStandingGiven) {
+		t.Fatalf("still inside its term: %v", err)
+	}
+	again := &Standing{Playbook: "tp", Digest: "d1", GivenBy: "bob", GivenAt: 200, Record: "rec-t3", Card: "c3"}
+	if err := s.AddStanding(again); err != nil {
+		t.Fatalf("given again after the term: %v", err)
+	}
+	all, _ := s.Standings("tp")
+	if len(all) != 2 || all[0].WithdrawnAt != 200 || all[0].WithdrawnWhy != "term ended" || all[1].ID != again.ID || again.ID == tr.ID {
+		t.Fatalf("the expired row is closed by the next: %+v", all)
+	}
+	if err := s.AddStandingCard(StandingCard{Card: "sc1", Playbook: "tp", Digest: "d1", State: "on", Thread: "th", Channel: "ch", At: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.StandingCardByKey("sc1"); err != nil || got.Playbook != "tp" || got.State != "on" || got.Thread != "th" || got.At != 5 {
+		t.Fatalf("card: %+v %v", got, err)
+	}
+	if list, err := s.StandingCards("tp"); err != nil || len(list) != 1 {
+		t.Fatalf("cards: %+v %v", list, err)
+	}
+	if err := s.DeleteStandingCard("sc1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StandingCardByKey("sc1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted card: %v", err)
 	}
 }
 
