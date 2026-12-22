@@ -11,10 +11,11 @@ import re
 import sys
 from typing import Optional, Tuple
 
-from . import bridge, plan_autorun, plan_cards, plan_handover, plan_links, plan_share, plan_source
+from . import bridge, plan_autorun, plan_handover, plan_links, plan_share, plan_source
 
 ROUTE = "/api/v1/playbooks/%s/runs"
 STANDING = "/api/v1/playbooks/%s/standing"
+STANDING_CARD = "/api/v1/playbooks/%s/standing/card"
 
 POST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 DURATION = re.compile(r"^([0-9]+)([mhd])$", re.ASCII)
@@ -148,25 +149,10 @@ def report(cfg: dict, playbook: str, answer: Optional[dict], why: str, as_json: 
 
 # ── the standing agreement of a shared concept: a card of the edge, the record to the plugin (Decision 30) ─────────────────────────
 
-STANDING_STEPS = ["Read the concept on its page: its text, its includes, the files beside it and the bounds of its autorun block.",
-                  "Press ✅ if a run inside those bounds may start on the go of an approver; press ❌ if not.",
-                  "The plugin checks your press on the server and keeps the agreement until the concept, an include or a file changes."]
-STANDING_STEPS_NO_GO = STANDING_STEPS[:1] + [
-    "Press ✅ if a run inside those bounds may start without a go card (go: none); press ❌ if not."] + STANDING_STEPS[2:]
-
-
-def standing_line(name: str, state: str, digest: str) -> str:
-    return "standing playbook %s %s digest %s" % (name, state, digest)
-
-
-def standing_do(name: str, state: str) -> str:
-    return ("withdraw the standing agreement of playbook " if state == "off" else "give the standing agreement to playbook ") + name
-
-
 def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
-    """`aipb playbook autorun-ask <name> [off]` of a shared concept: the edge's card in the playbook's thread, the pressed record to the
-    plugin, which writes (or withdraws) the standing agreement. Nothing is written here: the plugin holds the row, and only a person's
-    press gives it — a session can order the card, never press it."""
+    """`aipb playbook autorun-ask <name> [off]` of a shared concept: orders the card of the standing agreement in the playbook's
+    thread. The plugin orders and checks the card itself (D63); nothing is written here — only a person's press gives or withdraws
+    the agreement."""
     if not plan_share.is_shared(name):
         return plan_share._fail("%s was never shared: its standing agreement is given with /playbook autorun <concept>" % name)
     res = bridge.api(cfg, "GET", STANDING % name)
@@ -180,51 +166,23 @@ def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
     if (state == "on") == (view["status"] == "active"):
         print("aipb playbook: the standing agreement of %s is %s already" % (name, "given" if state == "on" else "not given"))
         return 0
-    agreement, why = plan_share.server_state(cfg, name)
-    if agreement is None:
-        return plan_share._fail(why)
     thread = plan_handover.ensure_thread(cfg, name)
     if not thread:
         return plan_share._fail("no thread for the card: the bridge did not make the playbook's thread")
-    to = plan_share.approvers(agreement)
-    page = plan_links.of_playbook(cfg, name)
-    by = ", ".join(view.get("by") or [])
-    no_go = view.get("go") == "none"
-    limit = view.get("limit") or ""
-    why = ["Read the concept first: %s." % (page or "the plugin's page"), "Roles that may ask for a run: %s." % by]
-    if limit:
-        why.append("Limit: %s." % limit)
-    ons = view.get("on") or []
-    if ons:
-        why.append("Starts on its own only when: %s — held for %s, seen within %s, and no other start on its own for %s." % (
-            "; ".join(ons), view.get("for") or "", view.get("within") or "", view.get("repeat") or ""))
-    if no_go:
-        why.append("no go card: the runs the standing agreement allows start on their own.")
-    keeps = ("a run of an autorun role starts without a go card (go: none), and a person's step still waits for the person" if no_go
-             else "a run still waits for the go of an approver, and a person's step still waits for the person")
-    do = standing_do(name, state)
-    card = plan_cards.fit({"do": do, "why": " ".join(why),
-                           "steps": STANDING_STEPS_NO_GO if no_go else STANDING_STEPS,
-                           "keeps": keeps,
-                           "rollback": "press the card that withdraws it (aipb playbook autorun-ask %s off); an edit of the concept withdraws it by itself" % name,
-                           "commands": [standing_line(name, state, view["digest"])]})
-    if card["do"] != do or (page and page not in card["why"]):
-        return plan_share._fail("the card of %s does not fit ai-most's limits (the name or the page link is too long)" % name)
-    t = plan_cards.life(cfg, {}, "agree")  # the concept's own `Agree within:` is the plan's, not this card's: the configuration says
-    p = bridge.confirm_card(cfg, json.dumps(plan_cards.with_ttl(card, t), ensure_ascii=False), thread, timeout=t, wait=t + 60, to=to)
-    if p is None:
-        return plan_share._fail("the bridge did not answer")
-    try:
-        pressed = json.loads(p.stdout or "")
-    except ValueError:
-        pressed = None
-    if p.returncode != 0:
-        return plan_share._fail("not given (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])
-    record = pressed.get("record") if isinstance(pressed, dict) else None
-    if not isinstance(record, str) or not record or pressed.get("answer") != "yes":
-        return plan_share._fail("not given: ai-most did not hand over the id of the edge's press record — update ai-most (`confirm --json`)")
-    res = bridge.api(cfg, "POST", STANDING % name, json.dumps({"record": record, "state": state}), timeout=30)
+    res = bridge.api(cfg, "POST", STANDING_CARD % name, json.dumps({"state": state, "thread": thread}, ensure_ascii=False), timeout=30)
     if not res.ok:
-        return plan_share._fail("not given — %s" % res.reason())
-    print("aipb playbook: the standing agreement of %s is %s by %s — on the server" % (name, "given" if state == "on" else "withdrawn", pressed.get("by")))
+        return plan_share._fail(res.reason())
+    print("aipb playbook: the card is ordered in the thread of %s: the person presses it; the plugin %s on the press — check: "
+          "aipb playbook concepts / aipb playbook show %s" % (name, "writes the standing agreement" if state == "on" else "withdraws the standing agreement", name))
+    term_secs, term = view.get("term_secs") or 0, view.get("term") or ""
+    if state == "on" and isinstance(term_secs, int) and term_secs > 0 and term:
+        opts = plan_autorun.term_options(term_secs, term)
+        if len(opts) >= 2:
+            print("aipb playbook: the card asks for how long: the term in the text is up to %s" % term)
+            print("aipb playbook: options: " + ", ".join(o["label"] for o in opts))
+        else:
+            print("aipb playbook: the card names the term in its text: up to %s" % term)
+    page = plan_links.of_playbook(cfg, name)
+    if page:
+        print("aipb playbook: the playbook: " + page)
     return 0

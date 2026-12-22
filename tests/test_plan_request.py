@@ -219,143 +219,98 @@ def pb_new(world, case):
     return pb("new", "--case", case)
 
 
-# ── the standing agreement of a shared concept (Decision 30): a card the person presses, its record to the plugin ──────────────────────
+# ── the standing agreement of a shared concept (Decision 30, D63): the plugin orders the card in the playbook's thread ────────────
 
 from test_plan import pb  # noqa: E402
-from test_plan_shared_agree import RECORD, Shared  # noqa: E402  (the shared playbook `app-to-b` with its thread, and the fake ai-most)
+from test_plan_shared_agree import Shared  # noqa: E402  (the shared playbook `app-to-b` with its thread)
 
 HEALTH = "GET /plugins/ai-playbooks/api/v1/health"
 STANDING = "GET /plugins/ai-playbooks/api/v1/playbooks/app-to-b/standing"
-POST_STANDING = "POST /plugins/ai-playbooks/api/v1/playbooks/app-to-b/standing"
+STANDING_CARD = "POST /plugins/ai-playbooks/api/v1/playbooks/app-to-b/standing/card"
 DIGEST = "c" * 64
 
 
 class AskStanding(Shared):
-    def view(self, status="none", has_block=True, go="", limit="3 per 1d"):
+    def view(self, status="none", has_block=True, go="", limit="3 per 1d", term_secs=0, term=""):
         out = {"playbook": "app-to-b", "has_block": has_block, "digest": DIGEST, "status": status, "by": ["devops", "builder"]}
         if go:
             out["go"] = go
         if limit:
             out["limit"] = limit
+        if term_secs:
+            out["term_secs"], out["term"] = term_secs, term
         return out
 
-    def routes_for(self, view, post=None, **over):
-        state, _, _ = self.server()
-        r = {STANDING: {"stdout": json.dumps(view)}, HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": "https://chat.example.test"})},
-             "GET /plugins/ai-playbooks/api/v1/playbooks/app-to-b/agreement": {"stdout": json.dumps(state)}}
-        if post is not None:
-            r[POST_STANDING] = post
+    def routes_for(self, view, card=None, **over):
+        r = {STANDING: {"stdout": json.dumps(view)}, HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": "https://chat.example.test"})}}
+        if card is not None:
+            r[STANDING_CARD] = card
         return dict(api={"routes": r}, **over)
 
-    def test_the_card_names_the_concept_the_state_and_the_digest_and_the_record_goes_to_the_plugin(self):
-        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active", "digest": DIGEST})}
-        self.aimost(**self.routes_for(self.view(), ok, confirm_stdout=self.pressed()))
+    def card_posts(self):
+        return [json.loads(c["body"]) for c in self.posts() if c["args"][2].endswith("/standing/card")]
+
+    def test_the_card_is_ordered_by_the_plugin_and_nothing_is_written_here(self):
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "state": "on", "card": "card1", "digest": DIGEST})}
+        self.aimost(**self.routes_for(self.view(), ok))
         rc, out, err = pb("autorun-ask", "app-to-b")
         self.assertEqual(rc, 0, err)
-        (confirm,) = self.asked()
-        self.assertIn("--thread abcdefghijklmnopqrstuvwxyz", confirm)
-        self.assertIn("--to alice", confirm)
-        spec = json.loads(self.sent().split(confirm + "\n", 1)[1].splitlines()[0])
-        self.assertEqual(spec["do"], "give the standing agreement to playbook app-to-b")  # the title the plugin reads
-        self.assertEqual(spec["commands"], ["standing playbook app-to-b on digest " + DIGEST])
-        self.assertIn("devops, builder", spec["why"])
-        (post,) = self.posts()
-        self.assertEqual(json.loads(post["body"]), {"record": RECORD, "state": "on"})
-        self.assertIn("given by alice", out)
+        self.assertEqual(self.card_posts(), [{"state": "on", "thread": "abcdefghijklmnopqrstuvwxyz"}])
+        self.assertEqual(self.asked(), [], "the plugin orders the card: ai-most's confirm is not called")
+        self.assertIn("the card is ordered in the thread of app-to-b", out)
+        self.assertIn("the person presses it", out)
+        self.assertIn("aipb playbook concepts / aipb playbook show app-to-b", out)
+        self.assertIn("/plug/ai-playbooks/app-to-b", out)
         self.assertEqual([r for r in ps.journal("app-to-b") if r.get("ev") == "approve"], [], "nothing is written here: the plugin holds the row")
 
-    def test_the_description_passes_ai_mosts_own_rules(self):
-        import ai_most_confirm_rules
-        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active"})}
-        self.aimost(**self.routes_for(self.view(), ok, confirm_stdout=self.pressed()))
-        pb("autorun-ask", "app-to-b")
-        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
-        self.assertEqual(ai_most_confirm_rules.check(spec), [])
-
-    def test_the_card_names_the_limit_and_the_go_of_an_approver(self):
-        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active", "digest": DIGEST})}
-        self.aimost(**self.routes_for(self.view(), ok, confirm_stdout=self.pressed()))
-        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
-        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
-        self.assertIn("Limit: 3 per 1d.", spec["why"])
-        self.assertNotIn("no go card", spec["why"])
-        self.assertEqual(spec["keeps"], "a run still waits for the go of an approver, and a person's step still waits for the person")
-        self.assertIn("go of an approver", spec["steps"][1])
-
-    def test_the_card_names_the_start_conditions(self):
-        import ai_most_confirm_rules
-        view = dict(self.view(), on=["a check exits non-zero", "an alert in the thread"], **{"for": "5m", "within": "10m", "repeat": "2h"})
-        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active", "digest": DIGEST})}
-        self.aimost(**self.routes_for(view, ok, confirm_stdout=self.pressed()))
-        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
-        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
-        self.assertEqual(ai_most_confirm_rules.check(spec), [])
-        self.assertIn("Starts on its own only when: a check exits non-zero, an alert in the thread — held for 5m, seen within 10m, "
-                      "and no other start on its own for 2h.", spec["why"])
-
-    def test_the_card_names_no_go_card_and_no_limit(self):
-        import ai_most_confirm_rules
-        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active", "digest": DIGEST})}
-        self.aimost(**self.routes_for(self.view(go="none", limit="none"), ok, confirm_stdout=self.pressed()))
-        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
-        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
-        self.assertEqual(ai_most_confirm_rules.check(spec), [])
-        self.assertIn("Limit: none.", spec["why"])
-        self.assertIn("no go card: the runs the standing agreement allows start on their own", spec["why"])
-        self.assertEqual(spec["keeps"], "a run of an autorun role starts without a go card (go: none), and a person's step still waits for the person")
-        self.assertNotIn("go of an approver", " ".join(spec["steps"]))
-
-    def test_off_asks_for_the_withdrawal_and_a_given_agreement_is_not_asked_again(self):
-        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "withdrawn", "withdrawn": 1})}
-        self.aimost(**self.routes_for(self.view("active"), ok, confirm_stdout=self.pressed()))
+    def test_off_orders_the_withdraw_card_and_a_given_or_withdrawn_agreement_is_not_asked_again(self):
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "state": "off", "card": "card2"})}
+        self.aimost(**self.routes_for(self.view("active"), ok))
         self.assertEqual(pb("autorun-ask", "app-to-b", "off")[0], 0)
-        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
-        self.assertEqual((spec["do"], spec["commands"]), ("withdraw the standing agreement of playbook app-to-b", ["standing playbook app-to-b off digest " + DIGEST]))
-        self.assertEqual(json.loads(self.posts()[0]["body"])["state"], "off")
-        asked = len(self.asked())
+        self.assertEqual(self.card_posts(), [{"state": "off", "thread": "abcdefghijklmnopqrstuvwxyz"}])
+        before = len(self.api_calls())
         self.aimost(**self.routes_for(self.view("active")))
         rc, out, err = pb("autorun-ask", "app-to-b")
-        self.assertEqual((rc, len(self.asked())), (0, asked))
+        self.assertEqual((rc, len(self.api_calls())), (0, before + 1))  # only the read of the standing view
         self.assertIn("given already", out)
+        before = len(self.card_posts())
+        self.aimost(**self.routes_for(self.view("withdrawn")))
+        rc, out, err = pb("autorun-ask", "app-to-b", "off")
+        self.assertEqual((rc, len(self.card_posts())), (0, before))
+        self.assertIn("not given", out)
 
-    def test_a_no_a_missing_record_and_a_plugin_that_refuses_give_nothing(self):
-        self.aimost(rc=1, **self.routes_for(self.view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice", "user_id": "u1"})))
-        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 1)
-        self.aimost(**self.routes_for(self.view(), confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "yes", "by": "alice", "user_id": "u1"})))
+    def test_on_with_a_term_prints_the_term_and_the_ladder_of_the_card(self):
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "state": "on", "card": "card3"})}
+        self.aimost(**self.routes_for(self.view(term_secs=43200, term="12h"), ok))
         rc, out, err = pb("autorun-ask", "app-to-b")
-        self.assertEqual(rc, 1)
-        self.assertIn("did not hand over the id of the edge's press record", err)
-        refused = {"rc": 1, "stdout": json.dumps({"error": "mallory is not among the approvers of this playbook"})}
-        self.aimost(**self.routes_for(self.view(), refused, confirm_stdout=self.pressed()))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.card_posts(), [{"state": "on", "thread": "abcdefghijklmnopqrstuvwxyz"}])
+        self.assertIn("the card asks for how long: the term in the text is up to 12h", out)
+        self.assertIn("30m, 1h, 2h, 4h, 8h, 12h", out)
+
+    def test_a_term_shorter_than_every_step_is_named_in_the_text_of_a_confirm_card(self):
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "state": "on", "card": "card4"})}
+        self.aimost(**self.routes_for(self.view(term_secs=300, term="5m"), ok))
         rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("the card names the term in its text: up to 5m", out)
+        self.assertNotIn("the card asks for how long", out)
+
+    def test_the_servers_refusal_is_printed_and_returns_one(self):
+        refused = {"rc": 1, "stdout": json.dumps({"error": "no standing agreement to withdraw"})}
+        self.aimost(**self.routes_for(self.view("active"), refused))
+        rc, out, err = pb("autorun-ask", "app-to-b", "off")
         self.assertEqual(rc, 1)
-        self.assertIn("not given — the server refused: mallory is not among the approvers", err)
+        self.assertIn("no standing agreement to withdraw", err)
 
-    def test_an_answer_that_is_not_a_yes_and_a_declined_card_send_no_record(self):
-        for rc, answer in ((0, "no"), (1, "no")):
-            self.aimost(rc=rc, **self.routes_for(self.view(), {"stdout": "{}"}, confirm_stdout=self.pressed(answer=answer)))
-            code, out, err = pb("autorun-ask", "app-to-b")
-            self.assertEqual(code, 1, (rc, answer))
-            self.assertIn("not given (" if rc else "not given:", err)  # a declined card is said as declined, a yes with no record as that
-        self.assertEqual(self.posts(), [], "a press that is not a yes sends nothing to the plugin")
-
-    def test_a_page_link_that_does_not_fit_the_card_is_dropped_and_the_card_goes_out(self):
-        conf = self.routes_for(self.view(), {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active"})}, confirm_stdout=self.pressed())
-        conf["api"]["routes"][HEALTH] = {"stdout": json.dumps({"site_url": "https://" + "x" * 500})}  # a link of over 200 characters is no link
-        self.aimost(**conf)
-        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
-        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
-        self.assertIn("Read the concept first: the plugin's page.", spec["why"])
-        self.assertNotIn("/plug/", spec["why"])
-
-    def test_a_plan_with_no_block_a_playbook_never_shared_and_a_silent_server_ask_nothing(self):
+    def test_a_plan_with_no_block_a_playbook_never_shared_and_a_silent_server_order_nothing(self):
         self.aimost(**self.routes_for(self.view(has_block=False)))
         rc, out, err = pb("autorun-ask", "app-to-b")
-        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertEqual((rc, self.card_posts()), (1, []))
         self.assertIn("no readable autorun block", err)
         self.assertIn("aipb playbook new app-to-b --concept <playbook.md> --values <values.env>", err)  # how to share the concept
         self.assertIn("aipb playbook share app-to-b", err)
         os.remove(self.marker)
         rc, out, err = pb("autorun-ask", "app-to-b")
-        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertEqual((rc, self.card_posts()), (1, []))
         self.assertIn("never shared", err)
