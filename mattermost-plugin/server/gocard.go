@@ -41,6 +41,8 @@ type CardOrder struct {
 	Channel, Root string
 	TeamID        string
 	ID            string
+	Kind          string // "" or "confirm": a confirmation card; "ask": a question card (D63, the term ladder)
+	Q             string // the question id of an ask card
 	Spec          map[string]any
 	To, Mention   []string
 	TTL           int  // seconds the card can be pressed
@@ -102,6 +104,14 @@ func (e edgeOrderer) Order(o CardOrder) (string, error) {
 	place := map[string]any{"channel_id": o.Channel}
 	if o.Root != "" {
 		place["root_id"] = o.Root
+	}
+	if o.Kind == "ask" {
+		spec := make(map[string]any, len(o.Spec)+2)
+		for k, v := range o.Spec {
+			spec[k] = v
+		}
+		spec["to"], spec["mention"] = o.To, o.Mention
+		return e.request("ask", map[string]any{"q": o.Q, "spec": spec, "to": o.To, "mention": o.Mention, "place": place, "ask_button": false}, o.TeamID)
 	}
 	return e.request("confirm", map[string]any{"id": o.ID, "spec": o.Spec, "to": o.To, "mention": o.Mention, "place": place}, o.TeamID)
 }
@@ -545,7 +555,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 			next.GoCard = ""
 			return Transition{Events: []RunEvent{stamp("go-refused", how.by, r.GoCard, "the playbook is archived: its runs do not begin", how.record, "")}, Next: &next, Cancel: goClocks}, nil
 		}
-		if !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings)) {
+		if !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix())) {
 			// the agreement moved between the request and the go (a press, or the plan's own Go: none): nothing started
 			staleCard, outcome = r.GoCard, "stale"
 			next.GoCard = ""
@@ -557,7 +567,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 					outcome = "declined"
 				} else {
 					next.Version, next.Digest, next.Lock = latest, newest.digest, plan.Lock
-					if newest.current(latest, ctx.Agreements, ctx.Standings) {
+					if newest.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {
 						outcome = "stale-fresh"
 					}
 				}
@@ -567,6 +577,22 @@ func (p *Plugin) begin(runID string, how beginHow) {
 		next.GoBy, next.GoAt = how.by, p.now().Unix()
 		evs := []RunEvent{}
 		if how.card != "" {
+			evs = append(evs, pressed)
+		} else {
+			// a run that needs no go card (Go: none, or a concept's `autorun go: none`) says so in its journal: under which
+			// standing agreement it began, when it is a concept's (D63)
+			pressed.Why = "no go card (Go: none)"
+			if r.Trigger == "autorun" && pinned.hasBlock && pinned.block != nil && pinned.block.Go == "none" {
+				if cur := standingCurrent(ctx.Standings, pinned.conceptDigest, p.now().Unix()); cur != nil {
+					termPart := "no term"
+					if cur.TermSecs > 0 {
+						termPart = fmt.Sprintf("term %s, until %s", standingTermLabel(pinned, cur), time.Unix(cur.Until, 0).UTC().Format("2006-01-02 15:04 UTC"))
+					}
+					pressed.Why = fmt.Sprintf("no go card (autorun go: none): the standing agreement #%d given by @%s (%s)", cur.ID, cur.GivenBy, termPart)
+				} else {
+					pressed.Why = "no go card (autorun go: none)"
+				}
+			}
 			evs = append(evs, pressed)
 		}
 		tr := Transition{Cancel: goClocks}
@@ -744,7 +770,7 @@ func (p *Plugin) promote(lock string) {
 				}
 			}
 			next := r
-			if !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings) {
+			if !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {
 				next.Phase, next.QueuedAt = PhaseRunning, 0
 				started = true
 				evs := []RunEvent{stamp("run-started", "ai-playbooks", r.GoBy, "the lock "+lock+" is free", "", "")}
@@ -825,7 +851,7 @@ func (p *Plugin) repinAndOpen(runID string) {
 	declined := false
 	got, _, err := p.store.Transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		r := ctx.Run
-		if r.Phase != PhaseRequested || r.GoCard != "" || !newest.current(newest.v.N, ctx.Agreements, ctx.Standings) {
+		if r.Phase != PhaseRequested || r.GoCard != "" || !newest.current(newest.v.N, ctx.Agreements, ctx.Standings, p.now().Unix()) {
 			return Transition{}, MarkDup{}
 		}
 		next := r
@@ -908,9 +934,13 @@ func (p *Plugin) MessageHasBeenPosted(_ *plugin.Context, post *model.Post) {
 	}
 }
 
-// cardPress reads a press on a card of a run: the go card, or the card of a run that stands.
+// cardPress reads a press on a card of a run: the go card, the card of a run that stands, or a card of a playbook's standing
+// agreement (D63).
 func (p *Plugin) cardPress(card, record string) {
 	if p.agreePress(card, record) || p.reagreePress(card, record) || p.orderPress(card, record) {
+		return
+	}
+	if p.standingCardPress(card, record) {
 		return
 	}
 	if _, err := p.store.RunOfStandCard(card); err == nil {

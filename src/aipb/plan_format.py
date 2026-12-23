@@ -36,6 +36,9 @@ GO_VALUES = ("approvers", "none")
 # `Night: go` — the plan allows its go to be asked at night (outside the quiet hours of the plugin); the one value `check` accepts
 NIGHT_VALUES = ("go",)
 LOCK_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+# `tags: incident, wb` — tags of the concept as a lowercase line of its own text (part of what is agreed); at most 16
+TAG_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+MAX_TAGS = 16
 # `Go within:` / `Agree within:` — how long the go card of a run / the agreement card of a version can be pressed (30m, 2h, 1d); a step's
 # own `within:` is the life of its person's card. A card's life is at least a minute and at most a week (ai-most's limit).
 CARD_LIFE_MIN, CARD_LIFE_MAX = 60, 7 * 86400
@@ -120,6 +123,17 @@ def header_problems(plan: dict) -> List[str]:
                 out.append("%s: %r — use 30m, 2h or 1d, from 1m to 7d" % (head, plan[key]))
     if "lock" in plan and not LOCK_NAME.match(plan["lock"]):
         out.append("Lock: %r — a name of a-z, 0-9 and dashes, at most 64 characters, not starting with a dash" % plan["lock"])
+    tags = plan.get("tags") or []
+    seen = set()
+    for t in tags:
+        if not TAG_NAME.match(t):
+            out.append("tags: %r is not a tag name (lowercase letters, digits, _ and -)" % t)
+            continue
+        if t in seen:
+            out.append("tags: %s given twice" % t)
+        seen.add(t)
+    if len(tags) > MAX_TAGS:
+        out.append("tags: at most %d on one line" % MAX_TAGS)
     return out
 
 
@@ -167,12 +181,18 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
     lines = (text or "").splitlines()
     title = goal = curator = channel = go = lock = night = go_within = agree_within = ""
     approvers: List[str] = []
+    tags: List[str] = []
+    tags_seen = False
     title_forms = set()
     modes: Dict[str, str] = {}
     for l in lines:
         m = re.match(r"^Approvers:\s*(.+?)\s*$", l)
         if m and not approvers:
             approvers = list(dict.fromkeys(re.strip(x) for x in m.group(1).split(",") if re.strip(x)))
+        m = re.match(r"^tags:[ \t]*(.*?)[ \t]*$", l)
+        if m and not tags_seen:
+            tags_seen = True
+            tags = [re.strip(x) for x in m.group(1).split(",")] if re.strip(m.group(1)) else []
         m = re.match(r"^Actors:\s*(.+?)\s*$", l)
         if m and not modes:
             for part in m.group(1).split(","):
@@ -224,7 +244,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         errors += berr
         if errors:
             return None, errors
-        plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes,
+        plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "tags": tags, "modes": modes,
                 "format": "blocks", "steps": body["steps"], "noreturn": body["noreturn"],
                 "proposal": plan_blocks.proposal_problems(text)}
         for k, v in (("go", go), ("lock", lock), ("night", night), ("go_within", go_within), ("agree_within", agree_within)):
@@ -283,7 +303,7 @@ def parse(text: str) -> Tuple[Optional[dict], List[str]]:
         errors.append("the step table has no steps")
     if errors:
         return None, errors
-    plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "modes": modes, "steps": steps}
+    plan = {"title": title, "goal": goal, "curator": curator, "approvers": approvers, "tags": tags, "modes": modes, "steps": steps}
     for k, v in (("go", go), ("lock", lock), ("night", night), ("go_within", go_within), ("agree_within", agree_within)):
         if v:
             plan[k] = v

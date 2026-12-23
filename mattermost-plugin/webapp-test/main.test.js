@@ -142,7 +142,7 @@ test("inside Mattermost the plugin registers the centre routes, the app-bar and 
         registerUserSettings: (s) => { seen.settings = s; },
     };
     got.plugin.initialize(registry, {subscribe: () => { seen.subscribed++; }, dispatch: () => {}, getState: () => ({})});
-    assert.deepStrictEqual(seen.routes, ["/run/:id", "/:name", "/"]);   // the page lives at /plug/ai-playbooks/<name>, a run at /plug/ai-playbooks/run/<id>
+    assert.deepStrictEqual(seen.routes, ["/run/:id", "/permission/:id", "/:name", "/"]);   // the page lives at /plug/ai-playbooks/<name>, a run at /plug/ai-playbooks/run/<id>, a standing agreement at /plug/ai-playbooks/permission/<id>
     assert.strictEqual(seen.products, 0);   // no product page and no line of the product switcher
     // the right-hand rail icon (Mattermost's app bar) and the channel-header button are both doors to the centre page
     assert.ok(seen.appBar && typeof seen.appBar.iconUrl === "string" && seen.appBar.iconUrl.startsWith("data:image/"), "an app-bar icon");
@@ -2163,4 +2163,64 @@ test("Share copies the address as it is in the bar, with the query and the hash,
     const manual = lib.ShareView(h, {phase: "manual", url: "u"}, {onShare() {}});
     const region = []; walk(manual, (n) => { if (n && n.props && n.props["aria-live"]) region.push(texts(n).join("")); });
     assert.deepStrictEqual(region, [""], "a refused copy does not say Copied");
+});
+
+test("the address of a standing agreement page is /permission/<id>, and an old /aipb address maps to it", () => {
+    assert.strictEqual(lib.permissionIdOf("/plug/ai-playbooks/permission/12"), "12");
+    assert.strictEqual(lib.permissionIdOf("/aipb/permission/12/"), "12");
+    assert.strictEqual(lib.permissionIdOf("/plug/ai-playbooks/permission/0"), "");
+    assert.strictEqual(lib.permissionIdOf("/plug/ai-playbooks/permission/x"), "");
+    assert.deepStrictEqual(lib.viewOf("/plug/ai-playbooks/permission/12"), {view: "permission", id: "12", name: ""});
+    assert.deepStrictEqual(lib.viewOf("/aipb/permission/7"), {view: "permission", id: "7", name: ""});
+    assert.strictEqual(lib.oldAddress("/aipb/permission/12", "", "", ""), "/plug/ai-playbooks/permission/12");
+    assert.strictEqual(lib.viewOf("/plug/ai-playbooks/run/run-abcdef12").view, "run");
+    assert.strictEqual(lib.viewOf("/plug/ai-playbooks/delivery").view, "playbook");
+});
+
+test("the run page names the standing agreement it began under and links its page", () => {
+    const o = {account: (id) => id, nav() {}, href: (rel) => "/plug/ai-playbooks/" + rel, openPlaybook() {}};
+    const view = lib.RunPageView(h, Object.assign({}, DETAIL, {standing_id: 7}), o);
+    const text = texts(view).join("|");
+    assert.ok(text.includes("standing agreement #7"), text.slice(0, 300));
+    let link = null;
+    walk(view, (n) => { if (n && n.type === "a" && texts(n).join("") === "standing agreement #7") link = n; });
+    assert.ok(link && link.props.href === "/plug/ai-playbooks/permission/7");
+    assert.ok(!texts(lib.RunPageView(h, Object.assign({}, DETAIL, {standing_id: 0}), o)).join("|").includes("standing agreement #"));
+});
+
+test("StandingView shows the status and links every standing agreement of the playbook's history", () => {
+    const o = {href: (rel) => "/plug/ai-playbooks/" + rel, nav() {}};
+    const s = {playbook: "roll", has_block: true, status: "active", term: "2h", until: 1796007200,
+        standing: {id: 9, given_by: "alice", term: "2h", until: 1796007200, state: "active"},
+        history: [{id: 9, given_by: "alice", given_at: 1796000000, term: "2h", until: 1796007200, state: "active"},
+            {id: 4, given_by: "carol", given_at: 1795000000, state: "withdrawn", withdrawn_why: "withdrawn on the card of carol"}]};
+    const view = lib.StandingView(h, s, o);
+    const text = texts(view).join("|");
+    assert.ok(text.includes("active") && text.includes("@alice") && text.includes("term 2h"), text);
+    assert.ok(text.includes("by @alice · term 2h · until " + lib.when(1796007200) + " · active"), text);
+    assert.ok(text.includes("by @carol · no term · withdrawn"), text);
+    const links = [];
+    walk(view, (n) => { if (n && n.type === "a") links.push([texts(n).join(""), n.props.href]); });
+    assert.deepStrictEqual(links, [["standing agreement #9", "/plug/ai-playbooks/permission/9"],
+        ["standing agreement #4", "/plug/ai-playbooks/permission/4"]]);
+    assert.ok(texts(lib.StandingView(h, {has_block: false, history: []}, o)).join("|").includes("no autorun: block"));
+    assert.ok(texts(lib.StandingView(h, {has_block: true, status: "none", history: []}, o)).join("|").includes("No standing agreement"));
+    assert.ok(texts(lib.StandingView(h, null, o)).join("|").includes("loading…"));
+});
+
+test("PermissionView shows the agreement, its term and state, and its runs with links", () => {
+    const o = {href: (rel) => "/plug/ai-playbooks/" + rel, nav() {}};
+    const d = {id: 9, playbook: "roll", given_by: "alice", given_at: 1796000000, term: "2h", term_secs: 7200,
+        until: 1796007200, state: "active", runs: [{id: "run-0000000000a1", state: "running", status: "running", started_at: 1796000100}]};
+    const view = lib.PermissionView(h, d, o);
+    const text = texts(view).join("|");
+    for (const want of ["Standing agreement #9 — roll", "given by @alice", "term 2h", "state active"]) assert.ok(text.includes(want), want + ": " + text);
+    const links = [];
+    walk(view, (n) => { if (n && n.type === "a") links.push([texts(n).join(""), n.props.href]); });
+    assert.ok(links.some(([t, href]) => t === "run-0000000000a1" && href === "/plug/ai-playbooks/run/run-0000000000a1"));
+    assert.ok(links.some(([t, href]) => t.includes("the playbook roll") && href === "/plug/ai-playbooks/roll"));
+    const ended = lib.PermissionView(h, Object.assign({}, d, {state: "withdrawn", withdrawn_at: 1796001000, withdrawn_why: "withdrawn on the card of carol", runs: []}), o);
+    assert.ok(texts(ended).join("|").includes("withdrawn on the card of carol"));
+    assert.ok(texts(ended).join("|").includes("No runs were begun"));
+    assert.ok(texts(lib.PermissionView(h, null, o)).join("|").includes("loading…"));
 });

@@ -1582,5 +1582,23 @@
   "old": "label: label + (iter > 0 ? ` (iteration ${iter})` : \"\"), iter,",
   "new": "label: label, iter,",
   "why": "a mark of a loop body does not show its pass in the timeline"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return m && Number(m[1]) > 0 && Number(m[1]) <= 9007199254740991 ? m[1] : \"\";",
+  "new": "return m ? m[1] : \"\";",
+  "why": "the permission page takes a zero or absurd id"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "d.standing_id ? h(\"div\", {key: \"sa\", style: S.muted}, \"under the \",",
+  "new": "false ? h(\"div\", {key: \"sa\", style: S.muted}, \"under the \",",
+  "why": "the run page does not link the standing agreement it began under"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const parts = [\"by @\" + str(x.given_by), x.term ? \"term \" + str(x.term) : \"no term\", x.until ? \"until \" + when(x.until) : \"\", str(x.state || \"\")].filter(Boolean);",
+  "new": "const parts = [\"by @\" + str(x.given_by), x.term ? \"term \" + str(x.term) : \"no term\"].filter(Boolean);",
+  "why": "the standing history does not show until and state"
  }
 ]

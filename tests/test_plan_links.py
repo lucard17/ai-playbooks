@@ -413,36 +413,34 @@ for _name in [n for n in dir(tpr.Request) if n.startswith("test_") and n not in 
 
 
 class Standing(tpr.AskStanding):
-    def test_a_site_so_long_that_the_link_cannot_fit_gives_a_card_without_the_link(self):
-        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active"})}
-        conf = self.routes_for(self.view(), ok, confirm_stdout=self.pressed())
+    """The output of `autorun-ask` names the concept's page by the address the tool builds; the plugin's card names it too."""
+
+    def test_a_site_so_long_that_the_link_cannot_fit_gives_no_link_to_the_page(self):
+        conf = self.routes_for(self.view())
         conf["api"]["routes"][HEALTH_OF_TESTS] = {"stdout": json.dumps({"site_url": "https://" + "x" * 500})}
         self.aimost(**conf)
-        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
-        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
-        self.assertIn("Read the concept first: the plugin's page.", spec["why"])
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("/plug/", out)
+        self.assertEqual(self.card_posts(), [{"state": "on", "thread": "abcdefghijklmnopqrstuvwxyz"}])
 
-    """The card of the standing agreement names the concept's page by the address the tool builds."""
-
-    def test_the_card_links_the_concept_by_the_site_the_plugin_tells(self):
-        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active", "digest": tpr.DIGEST})}
-        conf = self.routes_for(self.view(), ok, confirm_stdout=self.pressed())
+    def test_the_output_links_the_concept_by_the_site_the_plugin_tells(self):
+        conf = self.routes_for(self.view())
         conf["api"]["routes"][HEALTH_OF_TESTS] = {"stdout": json.dumps({"site_url": SITE})}
         self.aimost(**conf)
-        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
-        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
-        self.assertIn("Read the concept first: " + SITE + "/plug/ai-playbooks/app-to-b.", spec["why"])
-        self.assertEqual(spec["commands"], ["standing playbook app-to-b on digest " + tpr.DIGEST])
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual(rc, 0, err)
+        self.assertIn(SITE + "/plug/ai-playbooks/app-to-b", out)
+        self.assertEqual(self.card_posts(), [{"state": "on", "thread": "abcdefghijklmnopqrstuvwxyz"}])
 
-    def test_without_a_site_it_says_the_plugins_page_and_names_no_address(self):
-        ok = {"stdout": json.dumps({"playbook": "app-to-b", "standing": "active"})}
-        conf = self.routes_for(self.view(), ok, confirm_stdout=self.pressed())
+    def test_without_a_site_it_names_no_address(self):
+        conf = self.routes_for(self.view())
         conf["api"]["routes"][HEALTH_OF_TESTS] = {"stdout": json.dumps({"site_url": ""})}
         self.aimost(**conf)
-        self.assertEqual(pb("autorun-ask", "app-to-b")[0], 0)
-        spec = json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
-        self.assertIn("Read the concept first: the plugin's page.", spec["why"])
-        self.assertNotIn("/plug/", spec["why"])
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("/plug/", out)
+        self.assertNotIn("the playbook:", out)
 
 
 for _name in [n for n in dir(tpr.AskStanding) if n.startswith("test_") and n not in vars(Standing)]:

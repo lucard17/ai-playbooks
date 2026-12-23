@@ -216,7 +216,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if err != nil {
 		return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")
 	}
-	current := vi.current(latest.N, ags, st)
+	current := vi.current(latest.N, ags, st, now.Unix())
 	if !current && trigger == "autorun" && vi.hasBlock {
 		return Run{}, nil, refusal409("no current standing agreement for %s: the person gives it on a card (`aipb playbook autorun-ask %s` orders it; its command block is %s)", name, name, standingLine(name, "on", vi.conceptDigest))
 	}
@@ -269,8 +269,14 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if bad2 != nil {
 		return Run{}, nil, bad2
 	}
+	var standingID int64
+	if trigger == "autorun" && vi.hasBlock {
+		if cur := standingCurrent(st, vi.conceptDigest, now.Unix()); cur != nil {
+			standingID = cur.ID
+		}
+	}
 	run := Run{ID: newRunID(), Playbook: name, Version: latest.N, StartedAt: now.Unix(), StartedBy: uid, Phase: PhaseRequested, Trigger: trigger,
-		RequestedBy: login, Digest: vi.digest, Lock: plan.Lock, Thread: threadRoot, Channel: channel}
+		RequestedBy: login, Digest: vi.digest, Lock: plan.Lock, Thread: threadRoot, Channel: channel, StandingID: standingID}
 	if trigger == "autorun" && vi.start != nil {
 		run.On = *req.On
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -28,12 +29,36 @@ func (f *fakeCards) Order(o CardOrder) (string, error) {
 	if f.fail != nil {
 		return "", f.fail
 	}
-	line := o.Spec["commands"].([]string)[0]
-	text := f.a.headed("pbot", o.Mention, "🛡 **Confirm: "+o.Spec["do"].(string)+"**\n"+o.Spec["why"].(string)+"\n\n**Commands:**\n```\n"+line+"\n```")
-	card := f.a.card(cardOpts{requester: "pbot", block: line, text: text, id: o.ID})
+	var card *model.Post
+	if o.Kind == "ask" {
+		parts, _ := o.Spec["parts"].([]any)
+		part, _ := parts[0].(map[string]any)
+		title, _ := part["title"].(string)
+		text, _ := part["text"].(string)
+		body := title + "\n" + text
+		f.a.seq++
+		card = &model.Post{Id: "card" + itoa(f.a.seq), UserId: "edge", RootId: o.Root, CreateAt: 1000, Message: f.a.headed("pbot", o.Mention, body)}
+		card.AddProp("aimost_card", map[string]any{"kind": "ask", "requester": "pbot", "q": o.Q, "ask_button": false})
+		card.AddProp("aimost_question", o.Q)
+		card.AddProp("aimost_ask", jsonRoundTrip(o.Spec))
+		f.a.srv.posts[card.Id] = card
+		f.a.bodies[card.Id] = f.a.headed("pbot", o.Mention, body)
+	} else {
+		line := o.Spec["commands"].([]string)[0]
+		text := f.a.headed("pbot", o.Mention, "🛡 **Confirm: "+o.Spec["do"].(string)+"**\n"+o.Spec["why"].(string)+"\n\n**Commands:**\n```\n"+line+"\n```")
+		card = f.a.card(cardOpts{requester: "pbot", block: line, text: text, id: o.ID})
+	}
 	f.orders[card.Id] = o
 	f.order = append(f.order, card.Id)
 	return card.Id, nil
+}
+
+// jsonRoundTrip makes what the server's props hold after a round trip through JSON: numbers float64, lists []any.
+func jsonRoundTrip(v any) any {
+	b, _ := json.Marshal(v)
+	var out any
+	_ = json.Unmarshal(b, &out)
+	return out
 }
 
 func (f *fakeCards) Close(card string) error {
@@ -1013,8 +1038,11 @@ func TestGoNoneStartsAtOnceAndAsksNoOne(t *testing.T) {
 	if w.Code != http.StatusCreated || m["state"] != "running" || len(e.cards.order) != 0 {
 		t.Fatalf("%d %v cards %d", w.Code, m, len(e.cards.order))
 	}
-	if got := e.evs(m["run"].(string)); strings.Join(got, ",") != "run-requested,run-started" || !e.said("@alice-builder") {
+	if got := e.evs(m["run"].(string)); strings.Join(got, ",") != "run-requested,go-pressed,run-started" || !e.said("@alice-builder") {
 		t.Fatalf("%v", got)
+	}
+	if evs, _ := e.p.store.RunEvents(m["run"].(string)); len(evs) < 2 || evs[1].Ev != "go-pressed" || evs[1].Why != "no go card (Go: none)" {
+		t.Fatalf("the journal says why no card was pressed: %+v", evs)
 	}
 }
 
@@ -1031,7 +1059,7 @@ func TestAutorunGoNoneStartsAtOnceAndAsksNoOne(t *testing.T) {
 	if r := e.run(id); r.Phase != PhaseRunning || r.GoCard != "" || r.Trigger != "autorun" {
 		t.Fatalf("the run: %+v", r)
 	}
-	if got := e.evs(id); strings.Join(got, ",") != "run-requested,run-started" || !e.said("@alice-builder") {
+	if got := e.evs(id); strings.Join(got, ",") != "run-requested,go-pressed,run-started" || !e.said("@alice-builder") {
 		t.Fatalf("events %v", got)
 	}
 }
@@ -1044,7 +1072,7 @@ func TestAutorunGoNoneWithALockQueuesTheSecond(t *testing.T) {
 	if e.run(a).Phase != PhaseRunning || e.run(b).Phase != PhaseQueued {
 		t.Fatalf("%s %s", e.run(a).Phase, e.run(b).Phase)
 	}
-	if got := e.evs(b); strings.Join(got, ",") != "run-requested,run-queued" {
+	if got := e.evs(b); strings.Join(got, ",") != "run-requested,go-pressed,run-queued" {
 		t.Fatalf("%v", got)
 	}
 	if len(e.cards.order) != 0 {
@@ -1243,7 +1271,7 @@ func TestLockASecondRolloutWithNoGoWaitsInTheQueueAndStartsWhenTheFirstIsFinal(t
 	if e.run(a).Phase != PhaseRunning || e.run(b).Phase != PhaseQueued || e.run(c).Phase != PhaseQueued {
 		t.Fatalf("%s %s %s", e.run(a).Phase, e.run(b).Phase, e.run(c).Phase)
 	}
-	if got := e.evs(b); strings.Join(got, ",") != "run-requested,run-queued" {
+	if got := e.evs(b); strings.Join(got, ",") != "run-requested,go-pressed,run-queued" {
 		t.Fatalf("%v", got)
 	}
 	if w := e.do("POST", "/api/v1/runs/"+b+"/marks", "bot-alice", map[string]any{"ev": "start", "step": "0100-roll", "sid": "s2"}); w.Code != http.StatusConflict {

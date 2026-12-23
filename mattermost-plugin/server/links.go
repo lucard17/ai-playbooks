@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 )
 
@@ -82,6 +83,18 @@ func RunLink(site, id string) string {
 	return fitLink(base + "/plug/" + pluginID + "/run/" + part)
 }
 
+// PermissionLink is the link of a standing agreement's page on the site (D63), "" when the site or the id is not usable.
+func PermissionLink(site string, id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	base, part := siteBase(site), pagePart(strconv.FormatInt(id, 10))
+	if base == "" || part == "" {
+		return ""
+	}
+	return fitLink(base + "/plug/" + pluginID + "/permission/" + part)
+}
+
 // siteURL is the server's SiteURL setting as a base of links ("" when it is not set).
 func (p *Plugin) siteURL() string {
 	if p.API == nil {
@@ -96,6 +109,7 @@ func (p *Plugin) siteURL() string {
 
 func (p *Plugin) runLink(id string) string        { return RunLink(p.siteURL(), id) }
 func (p *Plugin) playbookLink(name string) string { return PlaybookLink(p.siteURL(), name) }
+func (p *Plugin) permissionLink(id int64) string  { return PermissionLink(p.siteURL(), id) }
 
 // withLink puts a link on the last line of a text: nothing is added when there is no link, or the text ends with it already.
 func withLink(msg string, links ...string) string {

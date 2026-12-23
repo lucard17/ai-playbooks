@@ -6,6 +6,7 @@ running on its own"; change playbook-autorun, decision D24).
     values: HOST in (host-a, host-b); SERVICE matches /[a-z]+/; REASON any       every value the concept uses
     limit:  3 per 1d                 at most N runs started by autorun per sliding window (m, h, d); `none` — no limit
     go:     none                     runs a role starts under the standing agreement begin without a go card
+    term:   12h                      the standing agreement ends by itself after the term (m, h, d; at most 7d)
 
   {data}/concepts/<sha of realpath>.json            the standing agreement: the LATEST agreed digest, who, when, files
   {data}/concepts/<sha>.lock                        one writer per concept: count, check, record are one step
@@ -34,10 +35,14 @@ SAFE_NOSPACE = re.compile(r"[A-Za-z0-9._:/@,=+-]*")  # `any` and `matches`: a sp
 ITEM = re.compile(r"[A-Za-z0-9._:/@=+ -]+")  # an item of `in (…)`: the same, without the comma that separates items
 # the block is read as the plugin's Go code reads it: white space and digits are ASCII only (a `limit: ٣ per 1d` is no limit)
 HEAD = re.compile(r"^autorun:\s*$", re.ASCII)
-LINE = re.compile(r"^\s+(by|values|limit|go):\s*(.*?)\s*$", re.ASCII)
+LINE = re.compile(r"^\s+(by|values|limit|go|term):\s*(.*?)\s*$", re.ASCII)
 ROLE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 ENTRY = re.compile(r"\s*([A-Z][A-Z0-9_]*)\s+(?:in\s*\(([^)]*)\)|matches\s+/(.*?)/(?=\s*(?:;|$))|(any))\s*(?:;|$)", re.ASCII)
 LIMIT = re.compile(r"^(\d+)\s+per\s+(\d+)\s*([mhd])$", re.ASCII)
+TERM = re.compile(r"^(\d+)([mhd])$", re.ASCII)
+MAX_TERM = 7 * 86400  # a card of ai-most lives a week at most
+TERM_STEPS = (("30m", 1800), ("1h", 3600), ("2h", 7200), ("4h", 14400), ("8h", 28800), ("12h", 43200),
+              ("1d", 86400), ("2d", 172800), ("3d", 259200), ("7d", 604800))
 # forms that Python's re and the plugin's RE2 read differently: a bound written with one is refused on both sides
 DIVERGENT = ("[[:", "{,", "\\p", "\\P", "\\z", "\\Z", "\\A", "\\Q", "\\E", "\\C")
 MAX_REGEX = 200
@@ -66,7 +71,8 @@ def has_block(text: str) -> bool:
 
 def parse_block(text: str) -> Tuple[Optional[dict], List[str]]:
     """(block, errors): {"by": [role], "values": {NAME: ("in", [items]) | ("matches", regex) | ("any", None)},
-    "limit": (n, seconds, "n per period") | (0, 0, "none"), "go": "none" | ""}. (None, []) — the text has no `autorun:` block."""
+    "limit": (n, seconds, "n per period") | (0, 0, "none"), "go": "none" | "", "term": (seconds, label) | (0, "")}.
+    (None, []) — the text has no `autorun:` block."""
     lines = list(_outside(text or ""))
     heads = [i for i, (_, l) in enumerate(lines) if HEAD.match(l)]
     if not heads:
@@ -80,13 +86,13 @@ def parse_block(text: str) -> Tuple[Optional[dict], List[str]]:
         no, l = lines[i]
         m = LINE.match(l)
         if not m:
-            errors.append("autorun: line %d is not by:, values:, limit: or go: — %s" % (no, ascii_re.strip(l)))
+            errors.append("autorun: line %d is not by:, values:, limit:, go: or term: — %s" % (no, ascii_re.strip(l)))
         elif m.group(1) in got:
             errors.append("autorun: %s: given twice" % m.group(1))
         else:
             got[m.group(1)] = m.group(2)
         i += 1
-    block = {"by": [], "values": {}, "limit": (0, 0, ""), "go": ""}
+    block = {"by": [], "values": {}, "limit": (0, 0, ""), "go": "", "term": (0, "")}
     if not got.get("by"):
         errors.append("autorun: by: is required — the roles that may start a run")
     else:
@@ -111,7 +117,26 @@ def parse_block(text: str) -> Tuple[Optional[dict], List[str]]:
             block["go"] = "none"
         else:
             errors.append("autorun go: must be none — leave the line out for the go card")
+    if "term" in got:
+        m = TERM.match(got["term"])
+        if not m or int(m.group(1)) < 1:
+            errors.append("autorun term: a duration like 12h, 2d (m, h, d); got %r" % got["term"])
+        else:
+            secs = int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400}[m.group(2)]
+            if secs > MAX_TERM:
+                errors.append("autorun term: at most 7d — a card lives a week at most")
+            else:
+                block["term"] = (secs, got["term"])
     return (None if errors else block), errors
+
+
+def term_options(secs: int, label: str) -> List[dict]:
+    """The options of the standing card's question for a term: the ladder below it, then the whole term as written."""
+    if secs <= 0:
+        return []
+    out = [{"label": l, "secs": s, "meaning": "ends by itself in " + l} for l, s in TERM_STEPS if s < secs]
+    out.append({"label": label, "secs": secs, "meaning": "the whole term in the playbook text"})
+    return out
 
 
 def _values(text: str, out: dict) -> List[str]:
@@ -477,8 +502,9 @@ def write_standing(path: str, rec: dict) -> None:
 
 
 def standing_valid(rec: Optional[dict], digest: str) -> bool:
-    """Valid only for the digest of the LATEST agreed version, and only while it is not off."""
-    return bool(rec and rec.get("active") and rec.get("digest") == digest)
+    """Valid only for the digest of the LATEST agreed version, while it is not off and its term has not ended."""
+    return bool(rec and rec.get("active") and rec.get("digest") == digest
+                and (not rec.get("until") or state.now() < rec["until"]))
 
 
 @contextlib.contextmanager
@@ -614,15 +640,18 @@ def resolve_concept(cfg: dict, name: str, cwd: str = "") -> Tuple[Optional[str],
 
 
 def status(cfg: dict, path: str) -> Tuple[str, str]:
-    """(code, text): none | agreed | withdrawn | off | invalid."""
+    """(code, text): none | agreed | expired | withdrawn | off | invalid."""
     std = read_standing(path)
     digest = plan_source.concept_digest(path)
     if not std:
         return "none", "not agreed"
     if standing_valid(std, digest):
-        return "agreed", "agreed @%s by %s %s" % (digest[:8], std.get("by"), std.get("t"))
+        term = ", term %s" % std["term"] if std.get("term") else ""
+        return "agreed", "agreed @%s by %s %s%s" % (digest[:8], std.get("by"), std.get("t"), term)
     if not std.get("active"):
         return "off", "off (by %s %s, was @%s)" % (std.get("off_by"), std.get("off_t"), (std.get("digest") or "")[:8])
+    if std.get("until") and state.now() >= std["until"]:
+        return "expired", "expired — the term ended %s" % time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(std["until"]))
     return "withdrawn", "withdrawn — the concept, an include or a file beside it changed since @%s (%s)" % (
         (std.get("digest") or "")[:8], std.get("t"))
 
@@ -667,6 +696,8 @@ def show_concept(cfg: dict, name: str, cwd: str = "") -> int:
         for n in sorted(set(PLACEHOLDER.findall(spliced))):
             print("  ${%s}  %s" % (n, describe(block["values"][n]) if n in block["values"] else
                                    "built in (the name of the run)" if n in plan_source.BUILTIN else "NOT BOUNDED"))
+        if block["term"][0]:
+            print("term     %s" % block["term"][1])
     for k in plan_source.keys(src):
         print("%-8s %s  sha256 %s" % (k, src[k], shas[k] or "MISSING"))
     print("digest   %s" % plan_source.digest(src, shas))
@@ -733,20 +764,24 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
         src = plan_source.concept_src(path)
         shas = plan_source.files(src)
         digest = plan_source.digest(src, shas)
+        block = parse_block(_read(path) or "")[0]
+        until = int(state.now() + block["term"][0]) if block["term"][0] else 0
         rec = {"path": real, "digest": digest, "by": by, "sid": sid, "via": "terminal", "active": True,
-               "t": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "name": name,
+               "t": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "name": name, "until": until, "term": block["term"][1],
                "files": {k: {"path": src[k], "sha": shas[k]} for k in plan_source.keys(src)}}
         write_standing(path, rec)
-        _jappend(path, ".history.jsonl", {"ev": "give", "by": by, "sid": sid, "digest": digest})
-    block = parse_block(_read(path) or "")[0]
+        _jappend(path, ".history.jsonl", {"ev": "give", "by": by, "sid": sid, "digest": digest, "until": until})
+    block = block or parse_block(_read(path) or "")[0]
     limit = "no limit" if block["limit"][2] == "none" else "limit " + block["limit"][2]
     go = ", runs start without a go card" if block["go"] == "none" else ""
+    term = ", term %s (until %s)" % (block["term"][1], time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(rec["until"]))) \
+        if block["term"][0] else ""
     return True, ("autorun agreed: concept %s (%s) @%s by %s. Bots of the role %s may now create runs of it that start on their "
-                  "own, inside: %s; %s%s. An edit of the concept, an include or a file beside it withdraws this; "
+                  "own, inside: %s; %s%s%s. An edit of the concept, an include or a file beside it withdraws this; "
                   "/playbook autorun %s off ends it.%s" % (
                       name, real, digest[:8], by, ", ".join(block["by"]),
                       "; ".join("%s %s" % (k, describe(v)) for k, v in sorted(block["values"].items())) or "no values",
-                      limit, go, name, "".join(" " + w for w in concept_warnings(cfg, path))))
+                      limit, go, term, name, "".join(" " + w for w in concept_warnings(cfg, path))))
 
 
 def not_a_person_session(sid: str = "") -> str:
@@ -843,6 +878,9 @@ def evaluate(cfg: dict, name: str, case: str, who: Tuple[str, str, str]) -> dict
         return no("no standing agreement for the concept %s — the person: /playbook autorun %s" % (cname_c, cname_c))
     if not std.get("active"):
         return no("the standing agreement of concept %s was withdrawn (off by %s)" % (cname_c, std.get("off_by")))
+    if std.get("until") and state.now() >= std["until"]:
+        return no("the standing agreement of concept %s has expired (term %s) — the person agrees again: /playbook autorun %s"
+                  % (cname_c, std.get("term") or "", cname_c))
     if std.get("digest") != plan_source.digest(sub, {k: shas[k] for k in sub}):
         return no("the concept %s changed after the standing agreement of %s — the person agrees again: /playbook autorun %s"
                   % (cname_c, std.get("t"), cname_c))

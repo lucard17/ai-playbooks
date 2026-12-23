@@ -72,21 +72,22 @@ func (p *Plugin) verInfo(v Version) (*verInfo, error) {
 	return vi, nil
 }
 
-// standingCurrent: a standing agreement of the concept's digest that is not withdrawn.
-func standingCurrent(st []Standing, digest string) *Standing {
+// standingCurrent: a standing agreement of the concept's digest that is active at `now` (given and not withdrawn, and its term, if
+// it has one, has not ended).
+func standingCurrent(st []Standing, digest string, now int64) *Standing {
 	for i := range st {
-		if st[i].Digest == digest && st[i].WithdrawnAt == 0 {
+		if st[i].Digest == digest && standingState(st[i], now) == "active" {
 			return &st[i]
 		}
 	}
 	return nil
 }
 
-// current says whether the version has a current agreement (design.md, Decision 30): for a concept with an `autorun:` block, a standing
-// agreement of its digest that is not withdrawn; for any other plan, the agreement of the version, when it is the latest one.
-func (vi *verInfo) current(latest int, ags []Agreement, st []Standing) bool {
+// current says whether the version has a current agreement at `now` (design.md, Decision 30): for a concept with an `autorun:` block, a
+// standing agreement of its digest that is active; for any other plan, the agreement of the version, when it is the latest one.
+func (vi *verInfo) current(latest int, ags []Agreement, st []Standing, now int64) bool {
 	if vi.hasBlock {
-		return vi.block != nil && standingCurrent(st, vi.conceptDigest) != nil
+		return vi.block != nil && standingCurrent(st, vi.conceptDigest, now) != nil
 	}
 	return vi.v.N == latest && agreementOf(ags, vi.v.N, vi.digest) == nil
 }

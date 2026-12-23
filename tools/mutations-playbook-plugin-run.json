@@ -457,20 +457,20 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "    if not isinstance(record, str) or not record or pressed.get(\"answer\") != \"yes\":",
-  "new": "    if not isinstance(record, str) or not record:",
-  "why": "a record of a no is sent as a standing agreement"
+  "old": "    if not res.ok:\n        return plan_share._fail(res.reason())",
+  "new": "    if False:\n        return plan_share._fail(res.reason())",
+  "why": "the server's refusal of the standing card is taken for success"
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "    if p.returncode != 0:\n        return plan_share._fail(\"not given (",
-  "new": "    if False:\n        return plan_share._fail(\"not given (",
-  "why": "a card that was declined is sent as a standing agreement"
+  "old": "        if len(opts) >= 2:",
+  "new": "        if False:",
+  "why": "the ask card's term ladder is not printed"
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "json.dumps({\"record\": record, \"state\": state})",
-  "new": "json.dumps({\"record\": record, \"state\": \"on\"})",
+  "old": "json.dumps({\"state\": state, \"thread\": thread}, ensure_ascii=False)",
+  "new": "json.dumps({\"state\": \"on\", \"thread\": thread}, ensure_ascii=False)",
   "why": "a withdrawal is sent as a give"
  },
  {
@@ -481,9 +481,9 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "\"Read the concept first: %s.\" % (page or \"the plugin's page\")",
-  "new": "\"Read the concept first: %s.\" % page",
-  "why": "a page link that does not fit the card is dropped"
+  "old": "    page = plan_links.of_playbook(cfg, name)\n    if page:\n        print(\"aipb playbook: the playbook: \" + page)",
+  "new": "    page = plan_links.of_playbook(cfg, name)\n    if False:\n        print(\"aipb playbook: the playbook: \" + page)",
+  "why": "the playbook page link is dropped from the answer"
  },
  {
   "file": "src/aipb/plan_autorun.py",

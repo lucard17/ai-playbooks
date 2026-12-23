@@ -1,0 +1,201 @@
+[
+ {
+  "name": "term 5m",
+  "secs": 300,
+  "label": "5m",
+  "options": [
+   {
+    "label": "5m",
+    "secs": 300,
+    "meaning": "the whole term in the playbook text"
+   }
+  ]
+ },
+ {
+  "name": "term 30m",
+  "secs": 1800,
+  "label": "30m",
+  "options": [
+   {
+    "label": "30m",
+    "secs": 1800,
+    "meaning": "the whole term in the playbook text"
+   }
+  ]
+ },
+ {
+  "name": "term 1h",
+  "secs": 3600,
+  "label": "1h",
+  "options": [
+   {
+    "label": "30m",
+    "secs": 1800,
+    "meaning": "ends by itself in 30m"
+   },
+   {
+    "label": "1h",
+    "secs": 3600,
+    "meaning": "the whole term in the playbook text"
+   }
+  ]
+ },
+ {
+  "name": "term 90m",
+  "secs": 5400,
+  "label": "90m",
+  "options": [
+   {
+    "label": "30m",
+    "secs": 1800,
+    "meaning": "ends by itself in 30m"
+   },
+   {
+    "label": "1h",
+    "secs": 3600,
+    "meaning": "ends by itself in 1h"
+   },
+   {
+    "label": "90m",
+    "secs": 5400,
+    "meaning": "the whole term in the playbook text"
+   }
+  ]
+ },
+ {
+  "name": "term 12h",
+  "secs": 43200,
+  "label": "12h",
+  "options": [
+   {
+    "label": "30m",
+    "secs": 1800,
+    "meaning": "ends by itself in 30m"
+   },
+   {
+    "label": "1h",
+    "secs": 3600,
+    "meaning": "ends by itself in 1h"
+   },
+   {
+    "label": "2h",
+    "secs": 7200,
+    "meaning": "ends by itself in 2h"
+   },
+   {
+    "label": "4h",
+    "secs": 14400,
+    "meaning": "ends by itself in 4h"
+   },
+   {
+    "label": "8h",
+    "secs": 28800,
+    "meaning": "ends by itself in 8h"
+   },
+   {
+    "label": "12h",
+    "secs": 43200,
+    "meaning": "the whole term in the playbook text"
+   }
+  ]
+ },
+ {
+  "name": "term 1d",
+  "secs": 86400,
+  "label": "1d",
+  "options": [
+   {
+    "label": "30m",
+    "secs": 1800,
+    "meaning": "ends by itself in 30m"
+   },
+   {
+    "label": "1h",
+    "secs": 3600,
+    "meaning": "ends by itself in 1h"
+   },
+   {
+    "label": "2h",
+    "secs": 7200,
+    "meaning": "ends by itself in 2h"
+   },
+   {
+    "label": "4h",
+    "secs": 14400,
+    "meaning": "ends by itself in 4h"
+   },
+   {
+    "label": "8h",
+    "secs": 28800,
+    "meaning": "ends by itself in 8h"
+   },
+   {
+    "label": "12h",
+    "secs": 43200,
+    "meaning": "ends by itself in 12h"
+   },
+   {
+    "label": "1d",
+    "secs": 86400,
+    "meaning": "the whole term in the playbook text"
+   }
+  ]
+ },
+ {
+  "name": "term 7d",
+  "secs": 604800,
+  "label": "7d",
+  "options": [
+   {
+    "label": "30m",
+    "secs": 1800,
+    "meaning": "ends by itself in 30m"
+   },
+   {
+    "label": "1h",
+    "secs": 3600,
+    "meaning": "ends by itself in 1h"
+   },
+   {
+    "label": "2h",
+    "secs": 7200,
+    "meaning": "ends by itself in 2h"
+   },
+   {
+    "label": "4h",
+    "secs": 14400,
+    "meaning": "ends by itself in 4h"
+   },
+   {
+    "label": "8h",
+    "secs": 28800,
+    "meaning": "ends by itself in 8h"
+   },
+   {
+    "label": "12h",
+    "secs": 43200,
+    "meaning": "ends by itself in 12h"
+   },
+   {
+    "label": "1d",
+    "secs": 86400,
+    "meaning": "ends by itself in 1d"
+   },
+   {
+    "label": "2d",
+    "secs": 172800,
+    "meaning": "ends by itself in 2d"
+   },
+   {
+    "label": "3d",
+    "secs": 259200,
+    "meaning": "ends by itself in 3d"
+   },
+   {
+    "label": "7d",
+    "secs": 604800,
+    "meaning": "the whole term in the playbook text"
+   }
+  ]
+ }
+]

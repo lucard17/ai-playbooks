@@ -71,6 +71,28 @@ class Headers(unittest.TestCase):
         self.assertNotEqual(plan_format.sha(plan_text("Go: none\n")), plan_format.sha(plan_text()))
 
 
+class Tags(unittest.TestCase):
+    def test_tags_are_read_from_the_lowercase_line_and_empty_without_it(self):
+        plan, errors = plan_format.parse(plan_text())
+        self.assertEqual((errors, plan["tags"]), ([], []))
+        plan, errors = plan_format.parse(plan_text("Tags: WB\n"))
+        self.assertEqual((errors, plan["tags"]), ([], []), "Tags: is not the line")
+        plan, errors = plan_format.parse(plan_text("tags: incident, wb\n"))
+        self.assertEqual((errors, plan["tags"]), ([], ["incident", "wb"]))
+        plan, _ = plan_format.parse(plan_text("tags: a\ntags: b\n"))
+        self.assertEqual(plan["tags"], ["a"], "the first line stands")
+        self.assertEqual(problems(plan_text("tags: incident, wb-7_x\n")), [])
+
+    def test_a_bad_tag_a_repeat_and_too_many_are_refused_by_check(self):
+        for line, want in (("tags: WB\n", "tags: 'WB' is not a tag name (lowercase letters, digits, _ and -)"),
+                           ("tags: incident, -wb\n", "tags: '-wb' is not a tag name"),
+                           ("tags: a,\n", "tags: '' is not a tag name"),
+                           ("tags: wb, wb\n", "tags: wb given twice"),
+                           ("tags: " + ", ".join("t%d" % i for i in range(17)) + "\n", "tags: at most 16 on one line")):
+            out = problems(plan_text(line))
+            self.assertTrue(any(want in p for p in out), (line, out))
+
+
 class Windows(unittest.TestCase):
     def test_not_before_and_not_after_are_step_keys_carried_in_the_step(self):
         text = plan_text(keys="  not-before: 03:00 Europe/Moscow\n  not-after:  2026-12-20 05:00 UTC\n")

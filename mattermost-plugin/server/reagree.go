@@ -434,7 +434,7 @@ func (p *Plugin) offerReagree(run Run) (string, int) {
 			p.logf("run %s: the standing agreement was not read: %v", run.ID, err)
 			return "", 0
 		}
-		if standingCurrent(st, viOld.conceptDigest) != nil { // the standing agreement still stands: the run is not affected
+		if standingCurrent(st, viOld.conceptDigest, p.now().Unix()) != nil { // the standing agreement still stands: the run is not affected
 			return "", 0
 		}
 	} else {

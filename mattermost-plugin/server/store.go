@@ -72,16 +72,61 @@ type Agreement struct {
 }
 
 // Standing is the standing agreement of a concept: the person's press on the edge card that gives it, for the digest of the concept,
-// its includes and its files (design.md, Decision 30). It is withdrawn by a version that changes any of them, or by an `off` card.
+// its includes and its files (design.md, Decision 30; D63: a term, a withdraw card in the thread and an id). It is withdrawn by a
+// version that changes any of them, by an `off` card, or ends by itself when its term runs out.
 type Standing struct {
+	ID           int64  `json:"id,omitempty"`
 	Playbook     string `json:"playbook"`
 	Digest       string `json:"digest"`
 	GivenBy      string `json:"given_by"` // the login of the person who pressed
 	GivenAt      int64  `json:"given_at"`
 	Record       string `json:"record"`
 	Card         string `json:"card"`
+	TermSecs     int64  `json:"term_secs,omitempty"`
+	Term         string `json:"term,omitempty"`  // the term as a duration label, derived from TermSecs
+	Until        int64  `json:"until,omitempty"` // GivenAt + TermSecs, derived
+	WithdrawCard string `json:"withdraw_card,omitempty"`
 	WithdrawnAt  int64  `json:"withdrawn_at,omitempty"`
 	WithdrawnWhy string `json:"withdrawn_why,omitempty"`
+	State        string `json:"state,omitempty"` // active | expired | withdrawn, read at the moment of the answer
+}
+
+// fillStanding sets what a Standing derives from its term: the label and the moment it ends.
+func fillStanding(s *Standing) {
+	if s.TermSecs > 0 {
+		s.Term, s.Until = TermText(s.TermSecs), s.GivenAt+s.TermSecs
+	}
+}
+
+// standingExpired says the term of the agreement has run out by this moment.
+func standingExpired(s *Standing, now int64) bool {
+	return s.TermSecs > 0 && s.GivenAt+s.TermSecs <= now
+}
+
+// standingState is the state of a standing row at `now`: active, expired (its term ended) or withdrawn.
+func standingState(s Standing, now int64) string {
+	if s.WithdrawnAt != 0 {
+		if s.WithdrawnWhy == "term ended" {
+			return "expired"
+		}
+		return "withdrawn"
+	}
+	if standingExpired(&s, now) {
+		return "expired"
+	}
+	return "active"
+}
+
+// StandingCard is a card the plugin ordered for the standing agreement of a playbook: a consent card (`on`) or a withdrawal card
+// (`off`), in the playbook's thread. A press on it is read through the edge's record and applied by the plugin (D63).
+type StandingCard struct {
+	Card     string `json:"card"`
+	Playbook string `json:"playbook"`
+	Digest   string `json:"digest"`
+	State    string `json:"state"` // "on" | "off": the act the card orders
+	Thread   string `json:"thread"`
+	Channel  string `json:"channel"`
+	At       int64  `json:"at"`
 }
 
 // ErrStandingGiven is what AddStanding returns for a digest that has an active standing agreement already.
@@ -206,12 +251,24 @@ type Store interface {
 	LockRuns(lock string) ([]Run, error)
 	// RunOfGoCard is the run whose go card is the post, or ErrNotFound.
 	RunOfGoCard(card string) (Run, error)
-	// AddStanding stores a standing agreement (ErrStandingGiven when the digest has one, ErrRecordUsed for a record that gave one before);
-	// Standings lists those of a playbook, oldest first, the withdrawn ones too; WithdrawStandings withdraws the active ones whose digest
-	// is not keep ("" keeps none), and says how many it withdrew.
-	AddStanding(s Standing) error
+	// AddStanding stores a standing agreement as the next id: a standing agreement whose term ended is closed first (withdrawn_at =
+	// its GivenAt, withdrawn_why "term ended"), then a digest that still has an active one is ErrStandingGiven, and a record that gave
+	// one before is ErrRecordUsed. It sets ID, Term and Until.
+	AddStanding(s *Standing) error
 	Standings(playbook string) ([]Standing, error)
+	// StandingByID is a standing agreement by its id, or ErrNotFound.
+	StandingByID(id int64) (Standing, error)
+	// SetStandingWithdrawCard remembers the card that withdraws the standing agreement `id`.
+	SetStandingWithdrawCard(id int64, card string) error
 	WithdrawStandings(playbook, keep string, at int64, why string) (int, error)
+	// RunsOfStanding lists the runs started under the standing agreement `id`, newest first.
+	RunsOfStanding(id int64) ([]Run, error)
+	// The cards the plugin ordered for a playbook's standing agreement (D63): AddStandingCard keeps one, StandingCardByKey finds one
+	// by its card id (ErrNotFound), StandingCards lists the cards of a playbook, DeleteStandingCard forgets one.
+	AddStandingCard(c StandingCard) error
+	StandingCardByKey(card string) (StandingCard, error)
+	StandingCards(playbook string) ([]StandingCard, error)
+	DeleteStandingCard(card string) error
 	// RunOfStandCard is the run whose stand card is the post, or ErrNotFound.
 	RunOfStandCard(card string) (Run, error)
 
@@ -264,19 +321,21 @@ func sameContent(a, b Version) bool {
 
 // MemoryStore is the in-memory Store for tests.
 type MemoryStore struct {
-	mu       sync.Mutex
-	blobs    map[string][]byte
-	versions map[string][]Version
-	owners   map[string]string
-	agreed   map[string][]Agreement
-	runs     map[string]*Run
-	runEvs   map[string][]RunEvent
-	folds    map[string]RunFold
-	standing map[string][]Standing
-	clocks   []Clock
-	nextClk  int64
-	tick     int64
-	git      memGit
+	mu            sync.Mutex
+	blobs         map[string][]byte
+	versions      map[string][]Version
+	owners        map[string]string
+	agreed        map[string][]Agreement
+	runs          map[string]*Run
+	runEvs        map[string][]RunEvent
+	folds         map[string]RunFold
+	standing      map[string][]Standing
+	nextStanding  int64
+	standingCards map[string]StandingCard
+	clocks        []Clock
+	nextClk       int64
+	tick          int64
+	git           memGit
 	// the archive marks of playbooks and the press records that gave an archive act
 	archive    map[string]archiveMark
 	actRecords map[string]bool
@@ -288,7 +347,7 @@ type MemoryStore struct {
 // NewMemoryStore returns an empty MemoryStore.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{blobs: map[string][]byte{}, versions: map[string][]Version{}, owners: map[string]string{}, agreed: map[string][]Agreement{},
-		runs: map[string]*Run{}, runEvs: map[string][]RunEvent{}, standing: map[string][]Standing{}}
+		runs: map[string]*Run{}, runEvs: map[string][]RunEvent{}, standing: map[string][]Standing{}, standingCards: map[string]StandingCard{}}
 }
 
 func (m *MemoryStore) PutBlob(sha string, data []byte) error {
@@ -814,7 +873,7 @@ func (m *MemoryStore) RunOfGoCard(card string) (Run, error) {
 	return Run{}, ErrNotFound
 }
 
-func (m *MemoryStore) AddStanding(s Standing) error {
+func (m *MemoryStore) AddStanding(s *Standing) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, list := range m.standing {
@@ -824,19 +883,122 @@ func (m *MemoryStore) AddStanding(s Standing) error {
 			}
 		}
 	}
+	now := s.GivenAt
+	for i := range m.standing[s.Playbook] {
+		x := &m.standing[s.Playbook][i]
+		if x.WithdrawnAt == 0 && x.Digest == s.Digest && standingExpired(x, now) {
+			x.WithdrawnAt, x.WithdrawnWhy = now, "term ended"
+		}
+	}
 	for _, x := range m.standing[s.Playbook] {
 		if x.Digest == s.Digest && x.WithdrawnAt == 0 {
 			return ErrStandingGiven
 		}
 	}
-	m.standing[s.Playbook] = append(m.standing[s.Playbook], s)
+	m.nextStanding++
+	s.ID = m.nextStanding
+	fillStanding(s)
+	m.standing[s.Playbook] = append(m.standing[s.Playbook], *s)
 	return nil
 }
 
 func (m *MemoryStore) Standings(playbook string) ([]Standing, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return append([]Standing(nil), m.standing[playbook]...), nil
+	out := append([]Standing(nil), m.standing[playbook]...)
+	for i := range out {
+		fillStanding(&out[i])
+	}
+	return out, nil
+}
+
+func (m *MemoryStore) StandingByID(id int64) (Standing, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, list := range m.standing {
+		for _, x := range list {
+			if x.ID == id {
+				fillStanding(&x)
+				return x, nil
+			}
+		}
+	}
+	return Standing{}, ErrNotFound
+}
+
+func (m *MemoryStore) SetStandingWithdrawCard(id int64, card string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for pb := range m.standing {
+		for i := range m.standing[pb] {
+			if m.standing[pb][i].ID == id {
+				m.standing[pb][i].WithdrawCard = card
+				return nil
+			}
+		}
+	}
+	return ErrNotFound
+}
+
+func (m *MemoryStore) RunsOfStanding(id int64) ([]Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Run
+	for rid, r := range m.runs {
+		if r.StandingID == id {
+			x := *r
+			x.Events = len(m.runEvs[rid])
+			out = append(out, x)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].StartedAt != out[j].StartedAt {
+			return out[i].StartedAt > out[j].StartedAt
+		}
+		return out[i].ID > out[j].ID
+	})
+	return out, nil
+}
+
+func (m *MemoryStore) AddStandingCard(c StandingCard) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.standingCards[c.Card] = c
+	return nil
+}
+
+func (m *MemoryStore) StandingCardByKey(card string) (StandingCard, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if c, ok := m.standingCards[card]; ok {
+		return c, nil
+	}
+	return StandingCard{}, ErrNotFound
+}
+
+func (m *MemoryStore) StandingCards(playbook string) ([]StandingCard, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []StandingCard
+	for _, c := range m.standingCards {
+		if playbook == "" || c.Playbook == playbook {
+			out = append(out, c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].At != out[j].At {
+			return out[i].At < out[j].At
+		}
+		return out[i].Card < out[j].Card
+	})
+	return out, nil
+}
+
+func (m *MemoryStore) DeleteStandingCard(card string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.standingCards, card)
+	return nil
 }
 
 func (m *MemoryStore) WithdrawStandings(playbook, keep string, at int64, why string) (int, error) {

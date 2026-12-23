@@ -19,6 +19,7 @@ type boundsVectors struct {
 			Values map[string][]any `json:"values"`
 			Limit  []any            `json:"limit"`
 			Go     string           `json:"go"`
+			Term   []any            `json:"term"`
 		} `json:"block"`
 		Errors []string `json:"errors"`
 	} `json:"blocks"`
@@ -87,6 +88,33 @@ func TestAutorunBlockVectors(t *testing.T) {
 		if b.Go != c.Block.Go {
 			t.Errorf("%s: go %q want %q", c.Name, b.Go, c.Block.Go)
 		}
+		if float64(b.TermSecs) != c.Block.Term[0] || b.TermLabel != c.Block.Term[1] {
+			t.Errorf("%s: term %d %q want %v", c.Name, b.TermSecs, b.TermLabel, c.Block.Term)
+		}
+	}
+}
+
+func TestStandingTermOptionsVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/standing-terms.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vs []struct {
+		Name    string       `json:"name"`
+		Secs    int64        `json:"secs"`
+		Label   string       `json:"label"`
+		Options []TermOption `json:"options"`
+	}
+	if err := json.Unmarshal(raw, &vs); err != nil || len(vs) < 7 {
+		t.Fatalf("vectors: %v (%d)", err, len(vs))
+	}
+	for _, c := range vs {
+		if got := StandingTermOptions(c.Secs, c.Label); !reflect.DeepEqual(got, c.Options) {
+			t.Errorf("%s: got %+v, want %+v", c.Name, got, c.Options)
+		}
+	}
+	if got := TermText(43200); got != "12h" {
+		t.Fatalf("term text: %q", got)
 	}
 }
 
