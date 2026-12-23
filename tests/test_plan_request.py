@@ -421,6 +421,18 @@ class GrantAsk(Isolated):
         self.assertEqual(rc, 1)
         self.assertIn("no playbooks match tag:release for role dev", err)
 
+    def test_a_term_over_seven_days_is_refused_and_seven_days_passes(self):
+        ok = {"stdout": json.dumps({"card": "c1", "role": "r", "kind": "tag", "value": "t", "term": "7d",
+                                    "term_secs": 604800, "set_digest": "x", "items": []})}
+        self.aimost(**self.routes(card=ok))
+        rc, out, err = pb("grant-ask", "--role", "r", "--tag", "t", "--term", "8d", "--thread", TID)
+        self.assertEqual((rc, self.card_bodies()), (2, []))
+        self.assertIn("term: a duration like 12h, 2d (m, h, d); at most 7d", err)
+        rc, out, err = pb("grant-ask", "--role", "r", "--tag", "t", "--term", "7d", "--thread", TID)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.card_bodies(), [{"state": "on", "role": "r", "kind": "tag", "value": "t",
+                                               "term": "7d", "thread": TID}])
+
     def test_grants_lists_the_grants_and_filters_by_role(self):
         row = {"id": 3, "role": "dev", "kind": "tag", "value": "release", "state": "active", "given_by": "alice",
                "term": "12h", "until": 1796000000, "items": []}
