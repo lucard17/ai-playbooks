@@ -13,7 +13,7 @@ import threading
 import time
 import unittest
 
-from aipb import config, plan_autorun, plan_handover, plan_source, procs
+from aipb import config, plan_autorun, plan_format, plan_handover, plan_source, procs
 from aipb import plan as cli
 from aipb import plan_store as ps
 from test_plan import SIDS, PlanWorld, pb
@@ -216,6 +216,17 @@ class Block(PlanWorld):
         self.assertIn("autorun: term: given twice", errors)
         block, errors = plan_autorun.parse_block(BLOCK_ONLY + "  colour: red\n")
         self.assertTrue(any("is not by:, values:, limit:, go: or term:" in e for e in errors), errors)
+        for secs, label, want in ((300, "5m", ["5m"]), (1800, "30m", ["30m"]), (3600, "1h", ["30m", "1h"]),
+                                  (5400, "90m", ["30m", "1h", "90m"]), (43200, "12h", ["30m", "1h", "2h", "4h", "8h", "12h"])):
+            opts = plan_autorun.term_options(secs, label)
+            self.assertEqual([o["label"] for o in opts], want, (secs, label))
+            self.assertTrue(all(o["secs"] < secs for o in opts[:-1]), (secs, label, opts))
+
+    def test_a_tag_not_lowercase_is_refused(self):
+        plan, errors = plan_format.parse(CONCEPT.replace("autorun:", "tags: WB\n\nautorun:"))
+        self.assertEqual(errors, [])
+        out = plan_format.check(plan, ["devops", "builder"], [], [])
+        self.assertTrue(any("tags: 'WB' is not a tag name" in x for x in out), out)
 
 
 class Check(Autorun):

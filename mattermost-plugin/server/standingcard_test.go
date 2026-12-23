@@ -179,6 +179,40 @@ func TestStandingCardAskRefusesATermThatTheCardChanged(t *testing.T) {
 	}
 }
 
+func TestStandingCardAskRefusesAChangedNumberOfOptions(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareTermConcept("12h")
+	w := e.orderStandingCard("on")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	cardID := decode(t, w)["card"].(string)
+	card := e.srv.posts[cardID]
+	spec, _ := card.GetProp("aimost_ask").(map[string]any)
+	spec["parts"].([]any)[0].(map[string]any)["options"] = []any{"30m", "1h"}
+	e.answerStandingCard(cardID, "carol", 2)
+	if st, _ := e.p.store.Standings("roll"); len(st) != 0 {
+		t.Fatalf("a card with fewer options than the ladder gave an agreement: %+v", st)
+	}
+}
+
+func TestStandingCardAskRefusesAnAskCardOfAnotherConceptOrDigest(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareTermConcept("12h")
+	w := e.orderStandingCard("on")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	cardID := decode(t, w)["card"].(string)
+	card := e.srv.posts[cardID]
+	spec, _ := card.GetProp("aimost_ask").(map[string]any)
+	spec["context"] = "a question about another playbook or digest"
+	e.answerStandingCard(cardID, "carol", 2)
+	if st, _ := e.p.store.Standings("roll"); len(st) != 0 {
+		t.Fatalf("an ask card of another context gave an agreement: %+v", st)
+	}
+}
+
 func TestStandingTheOldRouteRefusesAConceptWithATerm(t *testing.T) {
 	e := newTrigEnv(t)
 	e.shareTermConcept("12h")

@@ -5424,8 +5424,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if !approver {",
-  "new": "if false && !approver {",
+  "old": "if !approver {\n\t\t\treturn no(\"the go was given by @\"+run.GoBy+\", not an approver of the playbook\", d.Current)\n\t\t}",
+  "new": "if false && !approver {\n\t\t\treturn no(\"the go was given by @\"+run.GoBy+\", not an approver of the playbook\", d.Current)\n\t\t}",
   "why": "a go given by someone who is not an approver of the playbook covers the command"
  },
  {

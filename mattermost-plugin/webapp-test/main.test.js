@@ -2197,6 +2197,8 @@ test("StandingView shows the status and links every standing agreement of the pl
     const view = lib.StandingView(h, s, o);
     const text = texts(view).join("|");
     assert.ok(text.includes("active") && text.includes("@alice") && text.includes("term 2h"), text);
+    assert.ok(text.includes("by @alice · term 2h · until " + lib.when(1796007200) + " · active"), text);
+    assert.ok(text.includes("by @carol · no term · withdrawn"), text);
     const links = [];
     walk(view, (n) => { if (n && n.type === "a") links.push([texts(n).join(""), n.props.href]); });
     assert.deepStrictEqual(links, [["standing agreement #9", "/plug/ai-playbooks/permission/9"],
