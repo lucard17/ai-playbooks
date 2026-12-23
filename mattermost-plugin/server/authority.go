@@ -325,11 +325,10 @@ type markCtx struct {
 	record  string
 	pressed string // the login of the press the record is of ("" when no record is needed)
 	now     float64
-	// byStanding: the run's version is a concept with an `autorun:` block, whose agreement is the standing agreement (design.md, Decision 30);
-	// standingOK is whether it is current, read in the step that writes; standingExpired and standingTerm name an expired one (D63).
+	// byStanding: the run's version is a concept with an `autorun:` block, whose authority is a standing agreement or a grant (design.md,
+	// Decision 30; D63, D64); standingOK is whether it is current, read in the step that writes, else standingWhy says why not.
 	byStanding, standingOK bool
-	standingExpired        bool
-	standingTerm           string
+	standingWhy            string
 	// reagreeCard is the open card that asks to re-agree the run to version reagreeTo of its playbook ("" when there is none, D57).
 	reagreeCard string
 	reagreeTo   int
@@ -425,10 +424,7 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 		}
 		if c.byStanding {
 			if !c.standingOK {
-				if c.standingExpired {
-					return refuse(addCard(refuseMark(http.StatusConflict, "agreement-ended", "", "the standing agreement of the concept of version %d has expired (term %s): a person gives it again", c.version, c.standingTerm)))
-				}
-				return refuse(addCard(refuseMark(http.StatusConflict, "agreement-ended", "", "the standing agreement of the concept of version %d is withdrawn: a person gives it again", c.version)))
+				return refuse(addCard(refuseMark(http.StatusConflict, "agreement-ended", "", "%s", c.standingWhy)))
 			}
 		} else if why := agreementOf(ags, c.version, c.digest); why != nil { // read under the run's lock, with the events it judges
 			return refuse(addCard(why))
@@ -886,10 +882,12 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := &markCtx{req: req, steps: steps, digest: digest, version: run.Version, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now}
-	var standingOf func([]Standing) (bool, bool, string) // set for a concept with an `autorun:` block: judged below, on the standing agreements the step reads
+	var standingOf func([]Standing, []Grant) (bool, string) // set for a concept with an `autorun:` block: judged below, on the authority the step reads
 	if vi, err := p.versionInfoOf(run.Playbook, run.Version); err == nil && vi.hasBlock {
 		ctx.byStanding = true
-		standingOf = func(st []Standing) (bool, bool, string) { return standingEnded(vi, st, int64(now)) }
+		standingOf = func(st []Standing, gs []Grant) (bool, string) {
+			return authorityEnded(vi, run, run.Version, st, gs, int64(now))
+		}
 	}
 	if actor.person {
 		if !isIn(req.Ev, personActs...) {
@@ -946,7 +944,7 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 	_, wrote, err := p.store.Transit(id, "", int64(now), func(tc TransitCtx) (Transition, error) {
 		c := *ctx // the standing agreement is read in the step that writes, under the run's lock, with the events it judges
 		if standingOf != nil {
-			c.standingOK, c.standingExpired, c.standingTerm = standingOf(tc.Standings)
+			c.standingOK, c.standingWhy = standingOf(tc.Standings, tc.Grants)
 		}
 		dec, derr := c.decide(tc.Run, tc.Events, tc.Agreements)
 		var tr Transition
@@ -1136,11 +1134,8 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 			return Transition{}, MarkDup{}
 		}
 		if vi != nil && vi.hasBlock {
-			if ok, expired, label := standingEnded(vi, ctx.Standings, p.now().Unix()); !ok {
-				if expired {
-					return Transition{}, refuseMark(http.StatusConflict, "agreement-ended", "", "the standing agreement of the concept of version %d has expired (term %s): a person gives it again", run.Version, label)
-				}
-				return Transition{}, refuseMark(http.StatusConflict, "agreement-ended", "", "the standing agreement of the concept of version %d is withdrawn: a person gives it again", run.Version)
+			if ok, why := authorityEnded(vi, run, run.Version, ctx.Standings, ctx.Grants, p.now().Unix()); !ok {
+				return Transition{}, refuseMark(http.StatusConflict, "agreement-ended", "", "%s", why)
 			}
 		} else if why := agreementOf(ctx.Agreements, run.Version, digest); why != nil {
 			return Transition{}, why

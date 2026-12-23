@@ -405,13 +405,13 @@ func (s *SQLStore) AddRunEvents(playbook, id string, version int, by string, at 
 }
 
 const runColumns = "r.id, r.playbook, r.version, r.started_at, r.started_by, r.last_at, (SELECT COUNT(*) FROM aipb_run_event e WHERE e.run = r.id), r.authority, r.state, " +
-	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel, r.stood_at, r.stood_total, r.stand_card, r.on_cond, r.reagreed, r.standing_id"
+	"r.values_json, r.req_trigger, r.requested_by, r.digest, r.lock_name, r.go_card, r.go_by, r.go_at, r.queued_at, r.thread, r.channel, r.stood_at, r.stood_total, r.stand_card, r.on_cond, r.reagreed, r.standing_id, r.grant_id"
 
 func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
 	var r Run
 	var values string
 	err := sc.Scan(&r.ID, &r.Playbook, &r.Version, &r.StartedAt, &r.StartedBy, &r.LastAt, &r.Events, &r.Authority, &r.Phase,
-		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel, &r.StoodAt, &r.StoodTotal, &r.StandCard, &r.On, &r.Reagreed, &r.StandingID)
+		&values, &r.Trigger, &r.RequestedBy, &r.Digest, &r.Lock, &r.GoCard, &r.GoBy, &r.GoAt, &r.QueuedAt, &r.Thread, &r.Channel, &r.StoodAt, &r.StoodTotal, &r.StandCard, &r.On, &r.Reagreed, &r.StandingID, &r.GrantID)
 	if err == nil && values != "" {
 		err = json.Unmarshal([]byte(values), &r.Values)
 	}
@@ -729,9 +729,9 @@ func (s *SQLStore) CreateRequest(r Run, first RunEvent, limit RequestLimit) erro
 		b, _ := json.Marshal(r.Values)
 		values = string(b)
 	}
-	if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at, authority, state, values_json, req_trigger, requested_by, digest, lock_name, thread, channel, on_cond, standing_id) "+
-		"VALUES ($1, $2, $3, $4, $5, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
-		r.ID, r.Playbook, r.Version, r.StartedAt, r.StartedBy, AuthorityPlugin, r.Phase, values, r.Trigger, r.RequestedBy, r.Digest, r.Lock, r.Thread, r.Channel, r.On, r.StandingID); err != nil {
+	if _, err := tx.Exec("INSERT INTO aipb_run (id, playbook, version, started_at, started_by, last_at, authority, state, values_json, req_trigger, requested_by, digest, lock_name, thread, channel, on_cond, standing_id, grant_id) "+
+		"VALUES ($1, $2, $3, $4, $5, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
+		r.ID, r.Playbook, r.Version, r.StartedAt, r.StartedBy, AuthorityPlugin, r.Phase, values, r.Trigger, r.RequestedBy, r.Digest, r.Lock, r.Thread, r.Channel, r.On, r.StandingID, r.GrantID); err != nil {
 		if isUniqueViolation(err) {
 			return ErrRunConflict
 		}
@@ -804,7 +804,11 @@ func transitIn(tx *sql.Tx, id, lock string, at int64, decide func(TransitCtx) (T
 	if err != nil {
 		return Run{}, nil, nil, err
 	}
-	ctx := TransitCtx{Run: run, Events: stored, Agreements: ags, Standings: standing}
+	grants, err := grantsOf(tx, run.RequestedBy)
+	if err != nil {
+		return Run{}, nil, nil, err
+	}
+	ctx := TransitCtx{Run: run, Events: stored, Agreements: ags, Standings: standing, Grants: grants}
 	if ctx.Clocks, err = clocksOf(tx, id); err != nil {
 		return Run{}, nil, nil, err
 	}
@@ -1225,6 +1229,167 @@ func (s *SQLStore) WithdrawStandings(playbook, keep string, at int64, why string
 	}
 	n, err := res.RowsAffected()
 	return int(n), err
+}
+
+// grantsOf lists the grants of one role (or all when role is "") with their snapshot items, oldest first, in one query.
+func grantsOf(q querier, role string) ([]Grant, error) {
+	rows, err := q.Query("SELECT g.id, g.role, g.kind, g.value, g.given_by, g.given_at, g.record, g.card, g.term_secs, g.withdraw_card, g.withdrawn_at, g.withdrawn_why, "+
+		"i.playbook, i.digest, i.title FROM aipb_grant g LEFT JOIN aipb_grant_item i ON i.grant_id = g.id "+
+		"WHERE ($1 = '' OR g.role = $1) ORDER BY g.given_at, g.id, i.playbook", role)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Grant{}
+	for rows.Next() {
+		var g Grant
+		var pb, dg, ti sql.NullString
+		if err := rows.Scan(&g.ID, &g.Role, &g.Kind, &g.Value, &g.GivenBy, &g.GivenAt, &g.Record, &g.Card, &g.TermSecs, &g.WithdrawCard, &g.WithdrawnAt, &g.WithdrawnWhy, &pb, &dg, &ti); err != nil {
+			return nil, err
+		}
+		if len(out) == 0 || out[len(out)-1].ID != g.ID {
+			fillGrant(&g)
+			g.Items = []GrantItem{}
+			out = append(out, g)
+		}
+		if pb.Valid {
+			cur := &out[len(out)-1]
+			cur.Items = append(cur.Items, GrantItem{Playbook: pb.String, Digest: dg.String, Title: ti.String})
+		}
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) Grants(role string) ([]Grant, error) { return grantsOf(s.db, role) }
+
+func (s *SQLStore) GrantByID(id int64) (Grant, error) {
+	gs, err := grantsOf(s.db, "")
+	if err != nil {
+		return Grant{}, err
+	}
+	for _, g := range gs {
+		if g.ID == id {
+			return g, nil
+		}
+	}
+	return Grant{}, ErrNotFound
+}
+
+func (s *SQLStore) SetGrantWithdrawCard(id int64, card string) error {
+	res, err := s.db.Exec("UPDATE aipb_grant SET withdraw_card = $2 WHERE id = $1", id, card)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *SQLStore) WithdrawGrant(id, at int64, why string) (int, error) {
+	res, err := s.db.Exec("UPDATE aipb_grant SET withdrawn_at = $2, withdrawn_why = $3 WHERE id = $1 AND withdrawn_at = 0 AND NOT (term_secs > 0 AND given_at + term_secs <= $2)", id, at, why)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+func (s *SQLStore) AddGrant(x *Grant) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext($1))", "aipb_grant:"+x.Role+":"+x.Kind+":"+x.Value); err != nil {
+		return err
+	}
+	var one int
+	if err := tx.QueryRow("SELECT 1 FROM aipb_grant WHERE record = $1", x.Record).Scan(&one); err == nil {
+		return ErrRecordUsed
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE aipb_grant SET withdrawn_at = $4, withdrawn_why = 'term ended' WHERE role = $1 AND kind = $2 AND value = $3 AND withdrawn_at = 0 AND term_secs > 0 AND given_at + term_secs <= $4",
+		x.Role, x.Kind, x.Value, x.GivenAt); err != nil {
+		return err
+	}
+	if err := tx.QueryRow("SELECT 1 FROM aipb_grant WHERE role = $1 AND kind = $2 AND value = $3 AND withdrawn_at = 0 AND NOT (term_secs > 0 AND given_at + term_secs <= $4)", x.Role, x.Kind, x.Value, x.GivenAt).Scan(&one); err == nil {
+		return ErrGrantGiven
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err := tx.QueryRow("INSERT INTO aipb_grant (role, kind, value, given_by, given_at, record, card, term_secs) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+		x.Role, x.Kind, x.Value, x.GivenBy, x.GivenAt, x.Record, x.Card, x.TermSecs).Scan(&x.ID); err != nil {
+		return err
+	}
+	items := append([]GrantItem(nil), x.Items...)
+	sort.Slice(items, func(i, j int) bool { return items[i].Playbook < items[j].Playbook })
+	x.Items = items
+	for _, it := range items {
+		if _, err := tx.Exec("INSERT INTO aipb_grant_item (grant_id, playbook, digest, title) VALUES ($1, $2, $3, $4)", x.ID, it.Playbook, it.Digest, it.Title); err != nil {
+			return err
+		}
+	}
+	fillGrant(x)
+	return tx.Commit()
+}
+
+func (s *SQLStore) RunsOfGrant(id int64) ([]Run, error) {
+	rows, err := s.db.Query("SELECT "+runColumns+" FROM aipb_run r WHERE r.grant_id = $1 ORDER BY r.started_at DESC, r.id", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Run{}
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) AddGrantCard(c GrantCard) error {
+	_, err := s.db.Exec("INSERT INTO aipb_grant_card (card, grant_id, role, kind, value, state, thread, channel, at, set_digest, term_secs, term_label) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) "+
+		"ON CONFLICT (card) DO UPDATE SET grant_id = EXCLUDED.grant_id, role = EXCLUDED.role, kind = EXCLUDED.kind, value = EXCLUDED.value, state = EXCLUDED.state, thread = EXCLUDED.thread, channel = EXCLUDED.channel, at = EXCLUDED.at, set_digest = EXCLUDED.set_digest, term_secs = EXCLUDED.term_secs, term_label = EXCLUDED.term_label",
+		c.Card, c.GrantID, c.Role, c.Kind, c.Value, c.State, c.Thread, c.Channel, c.At, c.SetDigest, c.TermSecs, c.Term)
+	return err
+}
+
+func (s *SQLStore) GrantCardByKey(card string) (GrantCard, error) {
+	var c GrantCard
+	err := s.db.QueryRow("SELECT card, grant_id, role, kind, value, state, thread, channel, at, set_digest, term_secs, term_label FROM aipb_grant_card WHERE card = $1", card).
+		Scan(&c.Card, &c.GrantID, &c.Role, &c.Kind, &c.Value, &c.State, &c.Thread, &c.Channel, &c.At, &c.SetDigest, &c.TermSecs, &c.Term)
+	if errors.Is(err, sql.ErrNoRows) {
+		return GrantCard{}, ErrNotFound
+	}
+	return c, err
+}
+
+func (s *SQLStore) GrantCards(role, kind, value string) ([]GrantCard, error) {
+	rows, err := s.db.Query("SELECT card, grant_id, role, kind, value, state, thread, channel, at, set_digest, term_secs, term_label FROM aipb_grant_card "+
+		"WHERE ($1 = '' OR role = $1) AND ($2 = '' OR kind = $2) AND ($3 = '' OR value = $3) ORDER BY at, card", role, kind, value)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []GrantCard{}
+	for rows.Next() {
+		var c GrantCard
+		if err := rows.Scan(&c.Card, &c.GrantID, &c.Role, &c.Kind, &c.Value, &c.State, &c.Thread, &c.Channel, &c.At, &c.SetDigest, &c.TermSecs, &c.Term); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) DeleteGrantCard(card string) error {
+	_, err := s.db.Exec("DELETE FROM aipb_grant_card WHERE card = $1", card)
+	return err
 }
 
 func (s *SQLStore) ClockNotice(id int64, notice string) error {

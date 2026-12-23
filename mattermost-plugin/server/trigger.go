@@ -92,6 +92,24 @@ func (vi *verInfo) current(latest int, ags []Agreement, st []Standing, now int64
 	return vi.v.N == latest && agreementOf(ags, vi.v.N, vi.digest) == nil
 }
 
+// runCurrent says whether version `latest` of the run's playbook is current for the run at now: a current standing agreement
+// of the concept's digest, or for an autorun run a current grant of its role covering the playbook's digest (D64).
+func runCurrent(vi *verInfo, latest int, r Run, ags []Agreement, st []Standing, gs []Grant, now int64) bool {
+	if vi == nil {
+		return false
+	}
+	if vi.hasBlock {
+		if vi.block == nil {
+			return false
+		}
+		if standingCurrent(st, vi.conceptDigest, now) != nil {
+			return true
+		}
+		return r.Trigger == "autorun" && grantCurrent(gs, r.RequestedBy, r.Playbook, vi.conceptDigest, now) != nil
+	}
+	return vi.v.N == latest && agreementOf(ags, vi.v.N, vi.digest) == nil
+}
+
 // waitsFor names the card that has to be pressed before a run of this version can ask for its go.
 func (vi *verInfo) waitsFor(name string) string {
 	if vi.hasBlock {

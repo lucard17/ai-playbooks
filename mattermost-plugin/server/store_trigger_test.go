@@ -234,6 +234,109 @@ func standingContract(t *testing.T, s Store) {
 	}
 }
 
+func grantContract(t *testing.T, s Store) {
+	t.Helper()
+	items := []GrantItem{{Playbook: "roll", Digest: "d1", Title: "roll a release"}, {Playbook: "deploy", Digest: "d2", Title: "deploy"}}
+	g := &Grant{Role: "alice-builder", Kind: "tag", Value: "incident", GivenBy: "alice", GivenAt: 10, Record: "rec-g1", Card: "card-g1", TermSecs: 3600, Items: items}
+	if err := s.AddGrant(g); err != nil {
+		t.Fatal(err)
+	}
+	if g.ID == 0 || g.Term != "1h" || g.Until != 3610 || len(g.Items) != 2 {
+		t.Fatalf("grant: %+v", g)
+	}
+	if err := s.AddGrant(&Grant{Role: "alice-builder", Kind: "tag", Value: "incident", GivenBy: "carol", GivenAt: 11, Record: "rec-g2", TermSecs: 3600}); !errors.Is(err, ErrGrantGiven) {
+		t.Fatalf("the same selector twice: %v", err)
+	}
+	if err := s.AddGrant(&Grant{Role: "bob-builder", Kind: "names", Value: "x", GivenBy: "carol", GivenAt: 11, Record: "rec-g1", TermSecs: 3600}); !errors.Is(err, ErrRecordUsed) {
+		t.Fatalf("one record, one grant: %v", err)
+	}
+	if err := s.AddGrant(&Grant{Role: "alice-builder", Kind: "folder", Value: "playbooks/*", GivenBy: "carol", GivenAt: 12, Record: "rec-g3", TermSecs: 3600, Items: []GrantItem{{Playbook: "a", Digest: "d3"}}}); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.Grants("")
+	if err != nil || len(all) != 2 || all[0].ID != g.ID || len(all[0].Items) != 2 || all[0].Items[0].Playbook != "deploy" || all[0].Items[1].Playbook != "roll" {
+		t.Fatalf("all grants: %+v %v", all, err)
+	}
+	one, err := s.Grants("alice-builder")
+	if err != nil || len(one) != 2 {
+		t.Fatalf("grants of a role: %+v %v", one, err)
+	}
+	got, err := s.GrantByID(g.ID)
+	if err != nil || got.Role != "alice-builder" || got.Kind != "tag" || got.Value != "incident" || got.Term != "1h" || len(got.Items) != 2 {
+		t.Fatalf("by id: %+v %v", got, err)
+	}
+	if _, err := s.GrantByID(999999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown id: %v", err)
+	}
+	if err := s.SetGrantWithdrawCard(g.ID, "wc1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GrantByID(g.ID); got.WithdrawCard != "wc1" {
+		t.Fatalf("withdraw card: %+v", got)
+	}
+	if n, err := s.WithdrawGrant(g.ID, 20, "withdrawn on the card of carol"); err != nil || n != 1 {
+		t.Fatalf("withdraw: %d %v", n, err)
+	}
+	if n, _ := s.WithdrawGrant(g.ID, 21, "again"); n != 0 {
+		t.Fatalf("withdrawn twice: %d", n)
+	}
+	if got, _ := s.GrantByID(g.ID); got.WithdrawnAt != 20 || got.WithdrawnWhy != "withdrawn on the card of carol" {
+		t.Fatalf("after withdraw: %+v", got)
+	}
+	// a term: the grant expires by itself and the same selector can be given again (the expired row is closed first)
+	tr := &Grant{Role: "bob-builder", Kind: "tag", Value: "ops", GivenBy: "alice", GivenAt: 100, Record: "rec-t1", TermSecs: 60, Items: []GrantItem{{Playbook: "roll", Digest: "d1"}}}
+	if err := s.AddGrant(tr); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GrantByID(tr.ID); got.Term != "1m" || got.Until != 160 {
+		t.Fatalf("the term: %+v", got)
+	}
+	if err := s.AddGrant(&Grant{Role: "bob-builder", Kind: "tag", Value: "ops", GivenBy: "alice", GivenAt: 120, Record: "rec-t2", TermSecs: 60}); !errors.Is(err, ErrGrantGiven) {
+		t.Fatalf("still inside its term: %v", err)
+	}
+	again := &Grant{Role: "bob-builder", Kind: "tag", Value: "ops", GivenBy: "alice", GivenAt: 200, Record: "rec-t3", TermSecs: 60, Items: []GrantItem{{Playbook: "roll", Digest: "d2"}}}
+	if err := s.AddGrant(again); err != nil {
+		t.Fatalf("given again after the term: %v", err)
+	}
+	if bgs, _ := s.Grants("bob-builder"); len(bgs) != 2 || bgs[0].WithdrawnAt != 200 || bgs[0].WithdrawnWhy != "term ended" || bgs[1].ID != again.ID || again.ID == tr.ID {
+		t.Fatalf("the expired grant is closed by the next: %+v", bgs)
+	}
+	// a run begun under a grant
+	r := Run{ID: "run-grant00000001", Playbook: "roll", Version: 1, StartedAt: 300, StartedBy: "bot-alice", Phase: PhaseRunning, Trigger: "autorun",
+		RequestedBy: "alice-builder", GrantID: again.ID}
+	if err := s.CreateRequest(r, RunEvent{T: "t", TS: 300, Ev: "run-requested", Origin: OriginPlugin}, RequestLimit{}); err != nil {
+		t.Fatal(err)
+	}
+	if runs, err := s.RunsOfGrant(again.ID); err != nil || len(runs) != 1 || runs[0].ID != r.ID || runs[0].GrantID != again.ID {
+		t.Fatalf("runs of a grant: %+v %v", runs, err)
+	}
+	if runs, err := s.RunsOfGrant(tr.ID); err != nil || len(runs) != 0 {
+		t.Fatalf("runs of the old grant: %+v %v", runs, err)
+	}
+	// the cards of a grant
+	if err := s.AddGrantCard(GrantCard{Card: "gc1", Role: "alice-builder", Kind: "tag", Value: "incident", State: "on", SetDigest: "s1", TermSecs: 3600, Term: "1h", Thread: "th", Channel: "ch", At: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddGrantCard(GrantCard{Card: "gc2", GrantID: again.ID, Role: "bob-builder", Kind: "tag", Value: "ops", State: "off", Thread: "th", Channel: "ch", At: 6}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.GrantCardByKey("gc1"); err != nil || c.Role != "alice-builder" || c.State != "on" || c.SetDigest != "s1" || c.TermSecs != 3600 || c.Term != "1h" {
+		t.Fatalf("card: %+v %v", c, err)
+	}
+	if list, err := s.GrantCards("alice-builder", "tag", "incident"); err != nil || len(list) != 1 || list[0].Card != "gc1" {
+		t.Fatalf("cards of a selector: %+v %v", list, err)
+	}
+	if list, err := s.GrantCards("", "", ""); err != nil || len(list) != 2 {
+		t.Fatalf("all cards: %+v %v", list, err)
+	}
+	if err := s.DeleteGrantCard("gc1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GrantCardByKey("gc1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted card: %v", err)
+	}
+}
+
 // one lock, many runs deciding at once: exactly one finds it free.
 func lockRaceContract(t *testing.T, s Store) {
 	t.Helper()
@@ -391,6 +494,7 @@ func repeatContract(t *testing.T, s Store) {
 func TestMemoryStoreTheRequestsAndTheStanding(t *testing.T) {
 	triggerContract(t, NewMemoryStore())
 	standingContract(t, NewMemoryStore())
+	grantContract(t, NewMemoryStore())
 	lockRaceContract(t, NewMemoryStore())
 	limitContract(t, NewMemoryStore())
 	repeatContract(t, NewMemoryStore())
@@ -403,6 +507,7 @@ func TestSQLStoreTheRequestsAndTheStanding(t *testing.T) {
 	}
 	triggerContract(t, NewSQLStore(db))
 	standingContract(t, NewSQLStore(db))
+	grantContract(t, NewSQLStore(db))
 	lockRaceContract(t, NewSQLStore(db))
 	limitContract(t, NewSQLStore(db))
 	repeatContract(t, NewSQLStore(db))

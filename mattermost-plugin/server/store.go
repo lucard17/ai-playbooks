@@ -132,6 +132,55 @@ type StandingCard struct {
 // ErrStandingGiven is what AddStanding returns for a digest that has an active standing agreement already.
 var ErrStandingGiven = errors.New("the standing agreement is given already")
 
+// Grant is the right of a role to run a set of playbooks for a term (D64): the set is a folder glob, a tag or a list of
+// names, kept as a snapshot of the playbook names and the digests of the concepts the set had when the right was given. An
+// edit of a playbook takes it out of the set: its digest is no longer the snapshot's.
+type Grant struct {
+	ID           int64       `json:"id,omitempty"`
+	Role         string      `json:"role"`
+	Kind         string      `json:"kind"` // folder | tag | names
+	Value        string      `json:"value"`
+	GivenBy      string      `json:"given_by"` // the login of the person who pressed
+	GivenAt      int64       `json:"given_at"`
+	Record       string      `json:"record"`
+	Card         string      `json:"card"`
+	WithdrawCard string      `json:"withdraw_card,omitempty"`
+	WithdrawnAt  int64       `json:"withdrawn_at,omitempty"`
+	WithdrawnWhy string      `json:"withdrawn_why,omitempty"`
+	TermSecs     int64       `json:"term_secs,omitempty"`
+	Term         string      `json:"term,omitempty"`  // the term as written (derived when empty)
+	Until        int64       `json:"until,omitempty"` // GivenAt + TermSecs, derived
+	State        string      `json:"state,omitempty"` // active | expired | withdrawn, read at the moment of the answer
+	Items        []GrantItem `json:"items,omitempty"`
+}
+
+// GrantItem is one playbook of a grant's snapshot: its name, the digest of its concept and its title.
+type GrantItem struct {
+	Playbook string `json:"playbook"`
+	Digest   string `json:"digest"`
+	Title    string `json:"title"`
+}
+
+// GrantCard is a card the plugin ordered for a grant: a consent card (`on`) or a withdrawal card (`off`), in a thread. The
+// snapshot digest (SetDigest) and the term are kept on it so that a press is checked against them.
+type GrantCard struct {
+	Card      string `json:"card"`
+	GrantID   int64  `json:"grant_id"`
+	Role      string `json:"role"`
+	Kind      string `json:"kind"`
+	Value     string `json:"value"`
+	State     string `json:"state"` // "on" | "off"
+	SetDigest string `json:"set_digest,omitempty"`
+	TermSecs  int64  `json:"term_secs,omitempty"`
+	Term      string `json:"term,omitempty"`
+	Thread    string `json:"thread"`
+	Channel   string `json:"channel"`
+	At        int64  `json:"at"`
+}
+
+// ErrGrantGiven is what AddGrant returns for a role that has an active grant for the same selector already.
+var ErrGrantGiven = errors.New("the grant is given already")
+
 // RequestLimit is the limit of autorun runs per period (design.md, Decision 20), judged where the run is made so that parallel requests
 // cannot pass it together. The limit counts runs of trigger `autorun` of the playbook that took place (began: `go_at`) after Since.
 type RequestLimit struct {
@@ -163,6 +212,7 @@ type TransitCtx struct {
 	Events     []RunEvent
 	Agreements []Agreement
 	Standings  []Standing
+	Grants     []Grant // the grants of the run's role, with their items: its authority when the run is under a grant (D64)
 	Holders    []Run
 	Queue      []Run
 	Clocks     []Clock // the rows of the run
@@ -269,6 +319,23 @@ type Store interface {
 	StandingCardByKey(card string) (StandingCard, error)
 	StandingCards(playbook string) ([]StandingCard, error)
 	DeleteStandingCard(card string) error
+	// The grants of a set of playbooks (D64): AddGrant stores a grant with its snapshot items as the next id — an expired
+	// grant of the same (role, kind, value) is closed first (withdrawn_at = its GivenAt, withdrawn_why "term ended"), then an
+	// active one is ErrGrantGiven, and a record that gave one before is ErrRecordUsed. Grantee lists grants (of one role,
+	// or all when role is ""), each with its items, oldest first. GrantByID is one grant with its items, or ErrNotFound.
+	AddGrant(g *Grant) error
+	Grants(role string) ([]Grant, error)
+	GrantByID(id int64) (Grant, error)
+	SetGrantWithdrawCard(id int64, card string) error
+	WithdrawGrant(id, at int64, why string) (int, error)
+	// RunsOfGrant lists the runs begun under the grant `id`, newest first.
+	RunsOfGrant(id int64) ([]Run, error)
+	// The cards the plugin ordered for grants: AddGrantCard keeps one, GrantCardByKey finds one (ErrNotFound), GrantCards
+	// lists the cards of a selector ("" matches any part), DeleteGrantCard forgets one.
+	AddGrantCard(c GrantCard) error
+	GrantCardByKey(card string) (GrantCard, error)
+	GrantCards(role, kind, value string) ([]GrantCard, error)
+	DeleteGrantCard(card string) error
 	// RunOfStandCard is the run whose stand card is the post, or ErrNotFound.
 	RunOfStandCard(card string) (Run, error)
 
@@ -332,6 +399,9 @@ type MemoryStore struct {
 	standing      map[string][]Standing
 	nextStanding  int64
 	standingCards map[string]StandingCard
+	grants        []Grant
+	nextGrant     int64
+	grantCards    map[string]GrantCard
 	clocks        []Clock
 	nextClk       int64
 	tick          int64
@@ -347,7 +417,8 @@ type MemoryStore struct {
 // NewMemoryStore returns an empty MemoryStore.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{blobs: map[string][]byte{}, versions: map[string][]Version{}, owners: map[string]string{}, agreed: map[string][]Agreement{},
-		runs: map[string]*Run{}, runEvs: map[string][]RunEvent{}, standing: map[string][]Standing{}, standingCards: map[string]StandingCard{}}
+		runs: map[string]*Run{}, runEvs: map[string][]RunEvent{}, standing: map[string][]Standing{}, standingCards: map[string]StandingCard{},
+		grantCards: map[string]GrantCard{}}
 }
 
 func (m *MemoryStore) PutBlob(sha string, data []byte) error {
@@ -821,7 +892,7 @@ func (m *MemoryStore) Transit(id, lock string, at int64, decide func(TransitCtx)
 	head := *run
 	head.Events = len(stored)
 	ctx := TransitCtx{Run: head, Events: append([]RunEvent(nil), stored...), Agreements: append([]Agreement(nil), m.agreed[run.Playbook]...),
-		Standings: append([]Standing(nil), m.standing[run.Playbook]...)}
+		Standings: append([]Standing(nil), m.standing[run.Playbook]...), Grants: m.grantsOfLocked(head.RequestedBy)}
 	ctx.Holders, ctx.Queue = m.lockRuns(lock, id)
 	ctx.Clocks = m.clocksOf(id)
 	tr, err := decide(ctx)
@@ -998,6 +1069,156 @@ func (m *MemoryStore) DeleteStandingCard(card string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.standingCards, card)
+	return nil
+}
+
+// grantsOfLocked returns copies of the grants of one role (or all when role is ""), items included; the caller holds mu.
+func (m *MemoryStore) grantsOfLocked(role string) []Grant {
+	out := []Grant{}
+	for _, g := range m.grants {
+		if role != "" && g.Role != role {
+			continue
+		}
+		x := g
+		x.Items = append([]GrantItem(nil), g.Items...)
+		fillGrant(&x)
+		out = append(out, x)
+	}
+	return out
+}
+
+func (m *MemoryStore) AddGrant(g *Grant) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, x := range m.grants {
+		if x.Record == g.Record {
+			return ErrRecordUsed
+		}
+	}
+	now := g.GivenAt
+	for i := range m.grants {
+		x := &m.grants[i]
+		if x.WithdrawnAt == 0 && x.Role == g.Role && x.Kind == g.Kind && x.Value == g.Value && grantExpired(x, now) {
+			x.WithdrawnAt, x.WithdrawnWhy = now, "term ended"
+		}
+	}
+	for _, x := range m.grants {
+		if x.Role == g.Role && x.Kind == g.Kind && x.Value == g.Value && x.WithdrawnAt == 0 && !grantExpired(&x, now) {
+			return ErrGrantGiven
+		}
+	}
+	m.nextGrant++
+	g.ID = m.nextGrant
+	fillGrant(g)
+	g.Items = append([]GrantItem(nil), g.Items...)
+	sort.Slice(g.Items, func(i, j int) bool { return g.Items[i].Playbook < g.Items[j].Playbook })
+	m.grants = append(m.grants, *g)
+	return nil
+}
+
+func (m *MemoryStore) Grants(role string) ([]Grant, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.grantsOfLocked(role), nil
+}
+
+func (m *MemoryStore) GrantByID(id int64) (Grant, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, g := range m.grants {
+		if g.ID == id {
+			x := g
+			x.Items = append([]GrantItem(nil), g.Items...)
+			fillGrant(&x)
+			return x, nil
+		}
+	}
+	return Grant{}, ErrNotFound
+}
+
+func (m *MemoryStore) SetGrantWithdrawCard(id int64, card string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.grants {
+		if m.grants[i].ID == id {
+			m.grants[i].WithdrawCard = card
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (m *MemoryStore) WithdrawGrant(id, at int64, why string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for i := range m.grants {
+		if m.grants[i].ID == id && m.grants[i].WithdrawnAt == 0 && !grantExpired(&m.grants[i], at) {
+			m.grants[i].WithdrawnAt, m.grants[i].WithdrawnWhy = at, why
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *MemoryStore) RunsOfGrant(id int64) ([]Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Run{}
+	for rid, r := range m.runs {
+		if r.GrantID == id {
+			x := *r
+			x.Events = len(m.runEvs[rid])
+			out = append(out, x)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].StartedAt != out[j].StartedAt {
+			return out[i].StartedAt > out[j].StartedAt
+		}
+		return out[i].ID > out[j].ID
+	})
+	return out, nil
+}
+
+func (m *MemoryStore) AddGrantCard(c GrantCard) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.grantCards[c.Card] = c
+	return nil
+}
+
+func (m *MemoryStore) GrantCardByKey(card string) (GrantCard, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if c, ok := m.grantCards[card]; ok {
+		return c, nil
+	}
+	return GrantCard{}, ErrNotFound
+}
+
+func (m *MemoryStore) GrantCards(role, kind, value string) ([]GrantCard, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []GrantCard{}
+	for _, c := range m.grantCards {
+		if (role == "" || c.Role == role) && (kind == "" || c.Kind == kind) && (value == "" || c.Value == value) {
+			out = append(out, c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].At != out[j].At {
+			return out[i].At < out[j].At
+		}
+		return out[i].Card < out[j].Card
+	})
+	return out, nil
+}
+
+func (m *MemoryStore) DeleteGrantCard(card string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.grantCards, card)
 	return nil
 }
 
