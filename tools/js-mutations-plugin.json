@@ -1600,5 +1600,11 @@
   "old": "const parts = [\"by @\" + str(x.given_by), x.term ? \"term \" + str(x.term) : \"no term\", x.until ? \"until \" + when(x.until) : \"\", str(x.state || \"\")].filter(Boolean);",
   "new": "const parts = [\"by @\" + str(x.given_by), x.term ? \"term \" + str(x.term) : \"no term\"].filter(Boolean);",
   "why": "the standing history does not show until and state"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "Link(h, href(\"grant/\" + encodeURIComponent(d.grant_id)), \"grant #\" + str(d.grant_id), () => nav(\"grant/\" + encodeURIComponent(d.grant_id)))) : null,",
+  "new": "null) : null,",
+  "why": "the run page does not link its grant"
  }
 ]

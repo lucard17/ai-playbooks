@@ -325,10 +325,17 @@
         const m = /\/(?:plug\/ai-playbooks|aipb)\/permission\/([0-9]+)\/?$/.exec(str(pathname));
         return m && Number(m[1]) > 0 && Number(m[1]) <= 9007199254740991 ? m[1] : "";
     }
-    // Which view a page address is: the front page (the Playbooks tab), the Runs tab, one run, one standing agreement, or one playbook
-    // (name "" when the address names none).
+    // The grant id of a page address: /plug/ai-playbooks/grant/<id>; "" when there is none.
+    function grantIdOf(pathname) {
+        const m = /\/(?:plug\/ai-playbooks|aipb)\/grant\/([0-9]+)\/?$/.exec(str(pathname));
+        return m && m[1] !== "0" && Number(m[1]) <= 9007199254740991 ? m[1] : "";
+    }
+    // Which view a page address is: the front page (the Playbooks tab), the Runs tab, one run, one standing agreement, one grant of a
+    // set of playbooks, or one playbook (name "" when the address names none).
     const FRONT = /\/(?:plug\/ai-playbooks|aipb)\/?$/, RUNS_TAB = /\/(?:plug\/ai-playbooks|aipb)\/runs\/?$/;
     function viewOf(pathname) {
+        const gid = grantIdOf(pathname);
+        if (gid) return {view: "grant", id: gid, name: ""};
         const pid = permissionIdOf(pathname);
         if (pid) return {view: "permission", id: pid, name: ""};
         const run = runIdOf(pathname);
@@ -1075,6 +1082,8 @@
                 Link(h, href(encodeURIComponent(x.playbook)), "the playbook", () => nav(encodeURIComponent(x.playbook)))),
             d.standing_id ? h("div", {key: "sa", style: S.muted}, "under the ",
                 Link(h, href("permission/" + encodeURIComponent(d.standing_id)), "standing agreement #" + str(d.standing_id), () => nav("permission/" + encodeURIComponent(d.standing_id)))) : null,
+            d.grant_id ? h("div", {key: "gr", style: S.muted}, "under the ",
+                Link(h, href("grant/" + encodeURIComponent(d.grant_id)), "grant #" + str(d.grant_id), () => nav("grant/" + encodeURIComponent(d.grant_id)))) : null,
             ChatLinks(h, d, o),
             h("div", {key: "rf", style: S.bar}, typeof o.onRefresh === "function" ? h("button", {style: S.chip, onClick: o.onRefresh}, "↻ Refresh") : null,
                 h("span", {style: S.muted}, x.finished ? "This run is finished; the page does not refresh by itself." : `The page refreshes every ${REFRESH_SECONDS} s while this run goes on and the tab is shown.`),
@@ -1134,6 +1143,38 @@
             h("div", {key: "p", style: S.bar}, Link(h, href(encodeURIComponent(d.playbook)), "the playbook " + str(d.playbook), () => nav(encodeURIComponent(d.playbook)))),
             h("h2", {key: "rh", style: S.h2}, "Runs under this standing agreement"),
             runs.length ? h("table", {key: "rtb"}, h("tbody", {}, runRows)) : Note(h, "No runs were begun under this standing agreement.")
+        ]);
+    }
+
+    // The page of one grant of a set of playbooks (D64): who it is for, which selector and term, its set and its runs.
+    function GrantView(h, d, o) {
+        if (!d) return Note(h, "loading…");
+        const href = o.href || ((r) => "/" + r), nav = o.nav || (() => {});
+        const runs = Array.isArray(d.runs) ? d.runs : [];
+        const items = Array.isArray(d.items) ? d.items : [];
+        const runRows = runs.map(function (r) {
+            return h("tr", {key: "r" + str(r.id)},
+                h("td", {}, Link(h, href("run/" + encodeURIComponent(r.id)), str(r.id), () => nav("run/" + encodeURIComponent(r.id)))),
+                h("td", {}, stateWord(r.state) + (r.status ? " (" + str(r.status) + ")" : "")),
+                h("td", {}, when(r.started_at)));
+        });
+        const term = d.term ? str(d.term) : (d.term_secs ? str(d.term_secs) + " s" : "no term");
+        const facts = ["role " + str(d.role), str(d.kind) + ":" + str(d.value), "given by @" + str(d.given_by), "given " + when(d.given_at), "term " + term,
+            d.until ? "until " + when(d.until) : "", "state " + str(d.state)].filter(Boolean);
+        const rows = items.map(function (it) {
+            return h("tr", {key: "i" + str(it.playbook)},
+                h("td", {}, Link(h, href(encodeURIComponent(it.playbook)), str(it.playbook), () => nav(encodeURIComponent(it.playbook)))),
+                h("td", {}, h("code", {title: str(it.digest)}, shortHash(it.digest))),
+                h("td", {}, str(it.title)));
+        });
+        return h("div", {}, [
+            h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, "Grant #" + str(d.id) + " — role " + str(d.role)),
+            h("div", {key: "m", style: S.muted}, facts.join(" · ")),
+            d.withdrawn_at ? h("div", {key: "w", style: S.muted}, "Ended " + when(d.withdrawn_at) + ": " + str(d.withdrawn_why || d.state)) : null,
+            h("h2", {key: "ih", style: S.h2}, "Playbooks of the set"),
+            items.length ? h("table", {key: "itb"}, h("tbody", {}, rows)) : Note(h, "The set has no playbooks."),
+            h("h2", {key: "rh", style: S.h2}, "Runs under this grant"),
+            runs.length ? h("table", {key: "rtb"}, h("tbody", {}, runRows)) : Note(h, "No runs were begun under this grant.")
         ]);
     }
 
@@ -1302,7 +1343,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1379,6 +1420,7 @@
         const v = viewOf(location.pathname);
         if (v.view === "run") return h(RunPage, {key: "run:" + v.id, id: v.id});
         if (v.view === "permission") return h(PermissionPage, {key: "permission:" + v.id, id: v.id});
+        if (v.view === "grant") return h(GrantPage, {key: "grant:" + v.id, id: v.id});
         if (v.view === "playbooks") return h(List, null);   // the front page: what waits for you, then the catalog
         if (v.view === "runs") return h(RunsTab, null);
         return h(PageFor, {key: v.name || "none", name: v.name});
@@ -1551,6 +1593,16 @@
         return box(PermissionView(h, st.data, {now: nowSec(), href: hrefOf, nav: go}));
     }
 
+    function GrantPage({id}) {
+        const theme = useTheme();
+        useAccounts();
+        const st = useGet(`/grants/${encodeURIComponent(id)}`);
+        const box = (children) => frame(theme, "playbooks", children, null, false);
+        if (st.loading) return box(Note(h, "loading…"));
+        if (st.error) return box(Note(h, st.error === "not found" ? "No grant #" + id + " exists." : "Could not load: " + st.error, true));
+        return box(GrantView(h, st.data, {now: nowSec(), href: hrefOf, nav: go}));
+    }
+
     function PageFor({name}) {
         const theme = useTheme();
         useAccounts();
@@ -1657,6 +1709,7 @@
             registry.registerChannelHeaderButtonAction(h(Icon), openCentre, "Playbooks", "Playbooks");
             registry.registerCustomRoute && registry.registerCustomRoute("/run/:id", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/permission/:id", Page);
+            registry.registerCustomRoute && registry.registerCustomRoute("/grant/:id", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/:name", Page);
             registry.registerCustomRoute && registry.registerCustomRoute("/", Page);
             registry.registerUserSettings && registry.registerUserSettings(settings());
