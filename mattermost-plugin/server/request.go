@@ -216,9 +216,18 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if err != nil {
 		return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")
 	}
+	gs, err := p.store.Grants(login)
+	if err != nil {
+		return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")
+	}
 	current := vi.current(latest.N, ags, st, now.Unix())
-	if !current && trigger == "autorun" && vi.hasBlock {
-		return Run{}, nil, refusal409("no current standing agreement for %s: the person gives it on a card (`aipb playbook autorun-ask %s` orders it; its command block is %s)", name, name, standingLine(name, "on", vi.conceptDigest))
+	var grant *Grant
+	if trigger == "autorun" && vi.hasBlock && vi.block != nil {
+		grant = grantCurrent(gs, login, name, vi.conceptDigest, now.Unix())
+	}
+	covered := current || grant != nil
+	if !covered && trigger == "autorun" && vi.hasBlock {
+		return Run{}, nil, refusal409("no current standing agreement for %s: the person gives it on a card (`aipb playbook autorun-ask %s` orders it; its command block is %s) — or a grant for a set of playbooks (`aipb playbook grant-ask --role %s ...`)", name, name, standingLine(name, "on", vi.conceptDigest), login)
 	}
 	if vi.hasStart && !vi.hasBlock {
 		return Run{}, nil, refusal409("start: needs an autorun: block — a run starts on its own only under a standing agreement")
@@ -260,7 +269,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 		}
 	}
 	effGo := effectiveGo(trigger, plan, vi)
-	if effGo == "approvers" && current {
+	if effGo == "approvers" && covered {
 		if to, bad := p.goAddressees(latest, owner); bad != nil || len(to) == 0 {
 			return Run{}, nil, refusal409("nobody may press the go card of %s: its approvers are not among the confirmers of this server", name)
 		}
@@ -269,14 +278,16 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if bad2 != nil {
 		return Run{}, nil, bad2
 	}
-	var standingID int64
+	var standingID, grantID int64
 	if trigger == "autorun" && vi.hasBlock {
 		if cur := standingCurrent(st, vi.conceptDigest, now.Unix()); cur != nil {
 			standingID = cur.ID
+		} else if grant != nil {
+			grantID = grant.ID
 		}
 	}
 	run := Run{ID: newRunID(), Playbook: name, Version: latest.N, StartedAt: now.Unix(), StartedBy: uid, Phase: PhaseRequested, Trigger: trigger,
-		RequestedBy: login, Digest: vi.digest, Lock: plan.Lock, Thread: threadRoot, Channel: channel, StandingID: standingID}
+		RequestedBy: login, Digest: vi.digest, Lock: plan.Lock, Thread: threadRoot, Channel: channel, StandingID: standingID, GrantID: grantID}
 	if trigger == "autorun" && vi.start != nil {
 		run.On = *req.On
 	}
@@ -323,7 +334,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	p.promote(run.Lock) // a lock that was freed with nobody to tell is looked at whenever another run asks
 	out := map[string]any{"state": PhaseRequested, "go": effGo, "lock": plan.Lock}
 	switch {
-	case !current:
+	case !covered:
 		p.waitsForAgreement(run)
 		out["waiting"], out["waits_for"] = "agreement", vi.waitsFor(name)
 		out["message"] = "waiting for agreement; the approvers are told which part to agree first"

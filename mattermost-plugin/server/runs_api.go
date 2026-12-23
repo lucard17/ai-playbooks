@@ -113,6 +113,7 @@ type runReader struct {
 	plans  map[string]*readPlan
 	agrees map[string][]Agreement
 	stands map[string][]Standing
+	grants map[string][]Grant
 	// failed says a read of a plan, an agreement or a standing did not work: what was derived from it is not to be kept
 	failed bool
 }
@@ -126,7 +127,7 @@ type readPlan struct {
 }
 
 func (p *Plugin) newRunReader() *runReader {
-	return &runReader{p: p, plans: map[string]*readPlan{}, agrees: map[string][]Agreement{}, stands: map[string][]Standing{}}
+	return &runReader{p: p, plans: map[string]*readPlan{}, agrees: map[string][]Agreement{}, stands: map[string][]Standing{}, grants: map[string][]Grant{}}
 }
 
 func (rr *runReader) plan(name string, n int) *readPlan {
@@ -171,8 +172,22 @@ func (rr *runReader) agreed(name string, n int) string {
 	return ""
 }
 
-// agreedFor is the digest a run is read against: the server's agreement of its version, or for a run asked for under a standing agreement the
-// version's digest while that agreement stands.
+// grantsOfRole reads the grants of a role once per request (the authority of an autorun run under a grant, D64).
+func (rr *runReader) grantsOfRole(role string) []Grant {
+	if gs, ok := rr.grants[role]; ok {
+		return gs
+	}
+	gs, err := rr.p.store.Grants(role)
+	if err != nil {
+		rr.failed = true
+	} else {
+		rr.grants[role] = gs
+	}
+	return gs
+}
+
+// agreedFor is the digest a run is read against: the server's agreement of its version, or for a run asked for under a standing
+// agreement or a grant the version's digest while that agreement or grant stands.
 func (rr *runReader) agreedFor(run Run) string {
 	rp := rr.plan(run.Playbook, run.Version)
 	if run.Authority == AuthorityPlugin && run.Reagreed != "" && run.Reagreed == rp.digest {
@@ -180,8 +195,8 @@ func (rr *runReader) agreedFor(run Run) string {
 	}
 	agreed := rr.agreed(run.Playbook, run.Version)
 	if rp.byStanding && run.Authority == AuthorityPlugin {
-		// the run was asked for under a standing agreement: its marks are of the content it was asked for while that agreement stands; once it is
-		// withdrawn the page reads the run as changed after its agreement (a digest that is not the content's)
+		// the run was asked for under a standing agreement or a grant: its marks are of the content it was asked for while that authority
+		// stands; once it is gone the page reads the run as changed after its agreement (a digest that is not the content's)
 		agreed = "standing-withdrawn"
 		st, ok := rr.stands[run.Playbook]
 		if !ok {
@@ -193,6 +208,8 @@ func (rr *runReader) agreedFor(run Run) string {
 			}
 		}
 		if standingCurrent(st, rp.conceptDigest, rr.p.now().Unix()) != nil {
+			agreed = rp.digest
+		} else if run.Trigger == "autorun" && grantCurrent(rr.grantsOfRole(run.RequestedBy), run.RequestedBy, run.Playbook, rp.conceptDigest, rr.p.now().Unix()) != nil {
 			agreed = rp.digest
 		}
 	}

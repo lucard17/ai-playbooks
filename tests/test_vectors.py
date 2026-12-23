@@ -212,5 +212,22 @@ class StandingTerms(unittest.TestCase):
             self.assertEqual(plan_autorun.term_options(c["secs"], c["label"]), c["options"], c["name"])
 
 
+class GrantLines(unittest.TestCase):
+    """tests/vectors/grant-lines.json: the one command line of a grant's consent and withdraw cards — the plugin's Go code
+    gives the same (mattermost-plugin/server/grants_test.go)."""
+
+    def test_vectors(self):
+        from aipb import plan_autorun
+        with open(os.path.join(ROOT, "tests", "vectors", "grant-lines.json"), encoding="utf-8") as f:
+            v = json.load(f)
+        self.assertGreaterEqual(len(v), 4)
+        for c in v:
+            if c["kind"] == "grant":
+                got = plan_autorun.grant_line(c["role"], c["selector"], c["value"], c["term"], c["set_digest"])
+            else:
+                got = plan_autorun.withdraw_grant_line(c["role"], c["selector"], c["value"], c["grant_id"])
+            self.assertEqual(got, c["line"], c["name"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1748,13 +1748,13 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "if !current && trigger == \"autorun\" && vi.hasBlock {",
+  "old": "if !covered && trigger == \"autorun\" && vi.hasBlock {",
   "new": "if false {",
   "why": "a role asks without a standing agreement"
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "if effGo == \"approvers\" && current {",
+  "old": "if effGo == \"approvers\" && covered {",
   "new": "if false {",
   "why": "a go card nobody may press is ordered"
  },
@@ -1766,7 +1766,7 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "\tcase !current:",
+  "old": "\tcase !covered:",
   "new": "\tcase false:",
   "why": "a run that waits for an agreement is not told to anyone"
  },
@@ -1820,13 +1820,13 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix())) {\n\t\t\t// the agreement moved",
-  "new": "if false && !(r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix())) {\n\t\t\t// the agreement moved",
+  "old": "if !(r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix())) {\n\t\t\t// the agreement moved",
+  "new": "if false && !(r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix())) {\n\t\t\t// the agreement moved",
   "why": "a press on a version that no longer stands starts the run"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if newest.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
+  "old": "if runCurrent(newest, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
   "new": "if true {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
   "why": "a fresh card is ordered for a version that has no agreement"
  },
@@ -1850,8 +1850,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
-  "new": "if !archived && r.Version == latest && (pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) || true) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "old": "\t\t\tnext := r\n\t\t\tif !archived && r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "new": "\t\t\tnext := r\n\t\t\tif !archived && r.Version == latest && (runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) || true) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
   "why": "the queue does not look at the agreement again"
  },
  {
@@ -2204,9 +2204,9 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\t\t\tc.standingOK, c.standingExpired, c.standingTerm = standingOf(tc.Standings)",
-  "new": "\t\t\tc.standingOK, c.standingExpired, c.standingTerm = true, false, \"\"",
-  "why": "a mark ignores the standing agreement"
+  "old": "\t\t\tc.standingOK, c.standingWhy = standingOf(tc.Standings, tc.Grants)",
+  "new": "\t\t\tc.standingOK, c.standingWhy = true, \"\"",
+  "why": "a mark ignores the standing agreement and the grant"
  },
  {
   "file": "mattermost-plugin/server/plan_window.go",
@@ -4866,8 +4866,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\t\t\tif !archived && r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
-  "new": "\t\t\tif r.Version == latest && pinned.current(latest, ctx.Agreements, ctx.Standings, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "old": "\t\t\tif !archived && r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "new": "\t\t\tif r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
   "why": "a queued run of an archived playbook starts when its lock is free (the check)"
  },
  {
@@ -5811,5 +5811,41 @@
   "old": "if spec == nil || !strings.Contains(strProp(spec, \"context\"), standingLine(name, \"on\", digest)) {",
   "new": "if spec == nil {",
   "why": "an ask card of another concept or digest is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "ok, _ := path.Match(value, latest.SourcePath)",
+  "new": "ok, _ := path.Match(\"*\", latest.SourcePath)",
+  "why": "a folder grant covers every folder"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif grantSetDigest(cur) != row.SetDigest {",
+  "new": "\t\tif false {",
+  "why": "a grant is given although the set changed"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "if g.Role == role && grantState(*g, now) == \"active\" && g.covers(playbook, digest) {",
+  "new": "if g.Role == role && g.covers(playbook, digest) {",
+  "why": "an expired or withdrawn grant still gives the right"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif why := p.confirmed(uid, u.Username); why != nil {\n\t\treturn \"\", refuse(why.code, \"%s\", why.msg)\n\t}",
+  "new": "\tif why := p.confirmed(uid, u.Username); why != nil && uid == \"\" {\n\t\treturn \"\", refuse(why.code, \"%s\", why.msg)\n\t}",
+  "why": "a person who is not a confirmer presses the grant card"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif grantCurrent(gs, run.RequestedBy, run.Playbook, vi.conceptDigest, now) != nil {",
+  "new": "\t\tif false && grantCurrent(gs, run.RequestedBy, run.Playbook, vi.conceptDigest, now) != nil {",
+  "why": "a mark ignores the grant of its role"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "\tif standingRun && run.GrantID > 0 && run.StandingID == 0 {",
+  "new": "\tif false && standingRun && run.GrantID > 0 && run.StandingID == 0 {",
+  "why": "a go: none run under a grant gets no mandate"
  }
 ]

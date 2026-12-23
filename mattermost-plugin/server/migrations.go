@@ -247,6 +247,47 @@ CREATE TABLE IF NOT EXISTS aipb_standing_card (
 	at       BIGINT NOT NULL
 );
 ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS standing_id BIGINT NOT NULL DEFAULT 0;`},
+	// grants of a set of playbooks (Decision 64): a role's right to run the playbooks of a folder, a tag or a list for a term; the
+	// snapshot of the set when it was given; the cards the plugin ordered for it; and a run remembers the grant it was begun under.
+	{Version: 17, SQL: `
+CREATE TABLE IF NOT EXISTS aipb_grant (
+	id            BIGSERIAL PRIMARY KEY,
+	role          TEXT   NOT NULL,
+	kind          TEXT   NOT NULL,
+	value         TEXT   NOT NULL,
+	given_by      TEXT   NOT NULL,
+	given_at      BIGINT NOT NULL,
+	term_secs     BIGINT NOT NULL DEFAULT 0,
+	record        TEXT   NOT NULL UNIQUE,
+	card          TEXT   NOT NULL,
+	withdraw_card TEXT   NOT NULL DEFAULT '',
+	withdrawn_at  BIGINT NOT NULL DEFAULT 0,
+	withdrawn_why TEXT   NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS aipb_grant_id ON aipb_grant (id);
+CREATE TABLE IF NOT EXISTS aipb_grant_item (
+	grant_id BIGINT NOT NULL,
+	playbook TEXT   NOT NULL,
+	digest   TEXT   NOT NULL,
+	title    TEXT   NOT NULL DEFAULT '',
+	PRIMARY KEY (grant_id, playbook)
+);
+CREATE TABLE IF NOT EXISTS aipb_grant_card (
+	card       TEXT   PRIMARY KEY,
+	grant_id   BIGINT NOT NULL DEFAULT 0,
+	role       TEXT   NOT NULL,
+	kind       TEXT   NOT NULL,
+	value      TEXT   NOT NULL,
+	state      TEXT   NOT NULL,
+	thread     TEXT   NOT NULL,
+	channel    TEXT   NOT NULL,
+	at         BIGINT NOT NULL,
+	set_digest TEXT   NOT NULL DEFAULT '',
+	term_secs  BIGINT NOT NULL DEFAULT 0,
+	term_label TEXT   NOT NULL DEFAULT ''
+);
+ALTER TABLE aipb_run ADD COLUMN IF NOT EXISTS grant_id BIGINT NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS aipb_run_grant ON aipb_run (grant_id) WHERE grant_id > 0;`},
 }
 
 // Migrate applies the steps not yet applied, all in one transaction (so a failed step leaves nothing half done), and records

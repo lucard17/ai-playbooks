@@ -256,7 +256,7 @@ class AskStanding(Shared):
         rc, out, err = pb("autorun-ask", "app-to-b")
         self.assertEqual(rc, 0, err)
         self.assertEqual(self.card_posts(), [{"state": "on", "thread": "abcdefghijklmnopqrstuvwxyz"}])
-        self.assertEqual(self.asked(), [], "the plugin orders the card: ai-most's confirm is not called")
+        self.assertNotIn("confirm", self.sent(), "the plugin orders the card: ai-most's confirm is not called")
         self.assertIn("the card is ordered in the thread of app-to-b", out)
         self.assertIn("the person presses it", out)
         self.assertIn("aipb playbook concepts / aipb playbook show app-to-b", out)
@@ -314,3 +314,146 @@ class AskStanding(Shared):
         rc, out, err = pb("autorun-ask", "app-to-b")
         self.assertEqual((rc, self.card_posts()), (1, []))
         self.assertIn("never shared", err)
+
+
+# ── grants of a set of playbooks (D64): the role's own bot orders the card in a thread by `aipb playbook grant-ask` ─────────────
+
+from helpers import Isolated  # noqa: E402
+
+GRANTS = "GET /plugins/ai-playbooks/api/v1/grants"
+GRANT_CARD = "POST /plugins/ai-playbooks/api/v1/grants/card"
+TID = "abcdefghijklmnopqrstuvwxyz"
+
+
+class GrantAsk(Isolated):
+    def routes(self, card=None, grants=None, **extra):
+        r = {}
+        if card is not None:
+            r[GRANT_CARD] = card
+        if grants is not None:
+            r[GRANTS] = grants
+        return dict(api={"routes": r}, **extra)
+
+    def card_bodies(self):
+        return [json.loads(c["body"]) for c in self.api_calls() if c["args"][1] == "POST"]
+
+    def test_on_orders_the_card_for_the_roles_set_and_prints_the_set_ladder_and_link(self):
+        items = [{"playbook": "a", "digest": "a" * 64, "title": "roll"},
+                 {"playbook": "b", "digest": "b" * 64, "title": "deploy"}]
+        ok = {"stdout": json.dumps({"card": "c1", "link": "https://chat.example.test/plug/ai-playbooks/grant/1", "role": "dev",
+                                    "kind": "tag", "value": "release", "term": "12h", "term_secs": 43200,
+                                    "set_digest": "abcdef1234567890", "items": items})}
+        self.aimost(**self.routes(card=ok))
+        rc, out, err = pb("grant-ask", "--role", "dev", "--tag", "release", "--term", "12h", "--thread", TID)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.card_bodies(), [{"state": "on", "role": "dev", "kind": "tag", "value": "release",
+                                               "term": "12h", "thread": TID}])
+        self.assertNotIn("confirm", self.sent(), "the plugin orders the card: ai-most's confirm is not called")
+        self.assertIn("the card is ordered in the thread", out)
+        self.assertIn("aipb playbook grants --role dev", out)
+        self.assertIn("the card asks for how long: up to 12h", out)
+        self.assertIn("30m, 1h, 2h, 4h, 8h, 12h", out)
+        self.assertIn("the set: 2 playbooks set abcdef123456: a (aaaaaaaa) roll; b (bbbbbbbb) deploy", out)
+        self.assertIn("https://chat.example.test/plug/ai-playbooks/grant/1", out)
+
+    def test_the_role_defaults_to_this_sessions_role_and_names_are_sorted_and_trimmed(self):
+        ok = {"stdout": json.dumps({"card": "c1", "link": "", "role": "ops", "kind": "names", "value": "a,b",
+                                    "term": "5m", "term_secs": 300, "set_digest": "x", "items": []})}
+        os.environ["AIMOST_ROLE"] = "ops:tab"
+        self.addCleanup(os.environ.pop, "AIMOST_ROLE", None)
+        self.aimost(**self.routes(card=ok))
+        rc, out, err = pb("grant-ask", "--name", " b , a ", "--term", "5m", "--thread", "https://chat.example.test/team/pl/" + TID)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.card_bodies(), [{"state": "on", "role": "ops", "kind": "names", "value": "a,b",
+                                               "term": "5m", "thread": TID}])
+        self.assertIn("the card names the term 5m in its text: up to 5m", out)
+        self.assertNotIn("the card asks for how long", out)
+
+    def test_a_folder_selector_goes_as_given(self):
+        ok = {"stdout": json.dumps({"card": "c1", "role": "dev", "kind": "folder", "value": "playbooks/*", "term": "2d",
+                                    "term_secs": 172800, "set_digest": "x", "items": []})}
+        self.aimost(**self.routes(card=ok))
+        rc, out, err = pb("grant-ask", "--role", "dev", "--folder", "playbooks/*", "--term", "2d", "--thread", TID)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.card_bodies()[0]["kind"], "folder")
+        self.assertEqual(self.card_bodies()[0]["value"], "playbooks/*")
+
+    def test_off_orders_the_withdraw_card_of_the_grant(self):
+        ok = {"stdout": json.dumps({"card": "c2", "link": "https://chat.example.test/plug/ai-playbooks/grant/7", "grant": 7,
+                                    "role": "dev", "kind": "tag", "value": "release", "state": "off"})}
+        self.aimost(**self.routes(card=ok))
+        rc, out, err = pb("grant-ask", "--off", "7", "--thread", TID)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.card_bodies(), [{"state": "off", "grant": 7, "thread": TID}])
+        self.assertIn("withdraws the right #7", out)
+        self.assertIn("https://chat.example.test/plug/ai-playbooks/grant/7", out)
+
+    def test_usage_errors_order_nothing_and_return_two(self):
+        self.aimost(**self.routes(card={"stdout": "{}"}))
+        cases = [
+            (["--role", "dev", "--tag", "release", "--folder", "x", "--term", "12h", "--thread", TID], "needs one selector"),
+            (["--role", "dev", "--term", "12h", "--thread", TID], "needs one selector"),
+            (["--role", "dev", "--tag", "release", "--term", "8d", "--thread", TID], "at most 7d"),
+            (["--role", "dev", "--tag", "release", "--term", "0h", "--thread", TID], "at most 7d"),
+            (["--role", "dev", "--tag", "release", "--term", "soon", "--thread", TID], "at most 7d"),
+            (["--role", "dev", "--tag", "release", "--term", "12h"], "needs a thread"),
+            (["--role", "dev", "--tag", "release", "--term", "12h", "--thread", "not a post"], "not the id of a post"),
+            (["--tag", "release", "--term", "12h", "--thread", TID], "needs --role"),
+            (["--role", "dev", "--name", "a,,b", "--term", "12h", "--thread", TID], "playbook names separated by commas"),
+            (["--role", "dev", "--name", "Bad_Name", "--term", "12h", "--thread", TID], "playbook names separated by commas"),
+            (["--role", "dev", "--tag", "Bad Tag", "--term", "12h", "--thread", TID], "tag: a tag name"),
+            (["--role", "dev", "--folder", "/etc/*", "--term", "12h", "--thread", TID], "folder:"),
+            (["--role", "dev", "--folder", "a/../b", "--term", "12h", "--thread", TID], "folder:"),
+            (["--off", "0", "--thread", TID], "a number"),
+            (["--off", "x", "--thread", TID], "a number"),
+            (["--off", "3", "--role", "dev", "--thread", TID], "only --off <id> and --thread <post>"),
+        ]
+        for args, want in cases:
+            rc, out, err = pb("grant-ask", *args)
+            self.assertEqual(rc, 2, (args, err))
+            self.assertIn(want, err, args)
+        self.assertEqual(self.api_calls(), [], "nothing was sent to the server")
+
+    def test_the_servers_refusal_is_printed_and_returns_one(self):
+        refused = {"rc": 1, "stdout": json.dumps({"error": "no playbooks match tag:release for role dev"})}
+        self.aimost(**self.routes(card=refused))
+        rc, out, err = pb("grant-ask", "--role", "dev", "--tag", "release", "--term", "12h", "--thread", TID)
+        self.assertEqual(rc, 1)
+        self.assertIn("no playbooks match tag:release for role dev", err)
+
+    def test_a_term_over_seven_days_is_refused_and_seven_days_passes(self):
+        ok = {"stdout": json.dumps({"card": "c1", "role": "r", "kind": "tag", "value": "t", "term": "7d",
+                                    "term_secs": 604800, "set_digest": "x", "items": []})}
+        self.aimost(**self.routes(card=ok))
+        rc, out, err = pb("grant-ask", "--role", "r", "--tag", "t", "--term", "8d", "--thread", TID)
+        self.assertEqual((rc, self.card_bodies()), (2, []))
+        self.assertIn("term: a duration like 12h, 2d (m, h, d); at most 7d", err)
+        rc, out, err = pb("grant-ask", "--role", "r", "--tag", "t", "--term", "7d", "--thread", TID)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.card_bodies(), [{"state": "on", "role": "r", "kind": "tag", "value": "t",
+                                               "term": "7d", "thread": TID}])
+
+    def test_grants_lists_the_grants_and_filters_by_role(self):
+        row = {"id": 3, "role": "dev", "kind": "tag", "value": "release", "state": "active", "given_by": "alice",
+               "term": "12h", "until": 1796000000, "items": []}
+        self.aimost(**self.routes(grants={"stdout": json.dumps([row])}))
+        self.aimost(api={"routes": {GRANTS: {"stdout": json.dumps([row])}, GRANTS + "?role=dev": {"stdout": json.dumps([row])}}})
+        rc, out, err = pb("grants")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("#3 dev tag:release active given by @alice term 12h until 1796000000", out)
+        self.assertEqual(self.api_calls()[0]["args"][2], "/plugins/ai-playbooks/api/v1/grants")
+        rc, out, err = pb("grants", "--role", "dev")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.api_calls()[1]["args"][2], "/plugins/ai-playbooks/api/v1/grants?role=dev")
+        self.aimost(api={"routes": {GRANTS + "?role=dev": {"stdout": "[]"}}})
+        rc, out, err = pb("grants", "--role", "dev")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("no grants of playbooks for role dev", out)
+        rc, out, err = pb("grants", "--what")
+        self.assertEqual(rc, 2)
+
+    def test_grants_prints_the_servers_refusal_and_returns_one(self):
+        self.aimost(api={"routes": {GRANTS + "?role=dev": {"rc": 1, "stdout": json.dumps({"error": "bad role"})}}})
+        rc, out, err = pb("grants", "--role", "dev")
+        self.assertEqual(rc, 1)
+        self.assertIn("bad role", err)

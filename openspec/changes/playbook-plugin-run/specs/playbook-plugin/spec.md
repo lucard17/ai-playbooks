@@ -256,6 +256,48 @@ Test: mattermost-plugin/server/clock_test.go TestClockNobodyPressesTheRunLapses,
 - **THEN** the approvers are reminded in the thread after `RemindEvery`, then after twice that, then after four times that, and never again
 Test: mattermost-plugin/server/clock_test.go TestClockTheGoCardIsRemindedThreeTimesWithDoublingGaps
 
+### Requirement: A grant lets a role run a set of playbooks for a term and has its own page
+
+A grant SHALL give a role (the username of the role's bot) the right to start autorun runs of a set of playbooks for a term, above the standing agreement of one playbook: a set is a folder (`folder`: `path.Match(value, SourcePath)` of the latest version; a non-git playbook never matches), a tag (`tag`: exact match in the `tags:` of the latest version's concept) or a list of names (`names`: at most 32, trimmed, sorted), and only unarchived playbooks with a latest version and a readable `autorun:` block are in it.
+At the time the card is ordered the server SHALL snapshot the set — each playbook's name, latest concept digest and title — and keep the snapshot's digest (`set_digest`, sha256 of the sorted `name:digest` lines) on the card and in its spec; a grant SHALL cover a playbook only while the latest digest equals the snapshot item, so an edit takes the playbook out of the set and a playbook that appears later is not covered.
+`POST /api/v1/grants/card` with `{"state": "on"|"off", "role", "kind", "value", "term", "thread", "grant"}` SHALL be accepted only from a bot, and for `on` only from the role's own bot (`u.Username == role`); `term` SHALL be a duration `^[0-9]+[mhd]$` from 1 second to 7 days; an empty set SHALL be 409, a duplicate active grant of the same selector SHALL be 409, and the card SHALL go to every Confirmer of the server (sorted; none is 409).
+The consent card SHALL be a confirmation card or an ask card whose options are the term ladder of the term (`tests/vectors/standing-terms.json`), its command line SHALL be `grant playbooks to <role> <kind>:<value> term <label> set <set_digest[:12]>` (withdrawal: `withdraw the grant of playbooks to <role> <kind>:<value> grant #<id>`, `tests/vectors/grant-lines.json`), and its `TTL` SHALL be `cardTTL()` with `Agreement: true`.
+A press SHALL be accepted only from a person who is a Confirmer, on the card the plugin ordered with the unchanged ask fields or confirmation record; before giving, the server SHALL recompute the snapshot and compare it with the card's `set_digest` — a changed set closes the card, says in the thread that the set changed and gives nothing.
+On `on` the plugin SHALL keep the grant with its snapshot items, close the selector's other cards, order a withdraw card in the same thread (`TTL` `min(term, one week)`), post the right, its giver, term, until and the grant page link; on `off` it SHALL withdraw the grant (`withdrawn_why` names the presser), close the cards and say so in the thread.
+A request by a listed role SHALL be accepted when a current standing agreement of the digest is held or a current grant of the role covers `(playbook, digest)` (the standing agreement first: `standing_id`, else `grant_id`); the refusal SHALL name `aipb playbook grant-ask`.
+The marks of a run SHALL pass while a current standing agreement of its digest or a current grant of its role covering the digest exists; an expired or withdrawn grant SHALL refuse with 409 `agreement-ended` ("the grant #%d for role %s has expired (term %s): a person gives it again" / "was withdrawn").
+The mandate of a `go: none` run with `grant_id` SHALL come from that grant and name it, its giver, term and until in `why`; an expired or withdrawn grant SHALL refuse it.
+The `go-pressed` line of a `go: none` run under a grant SHALL name the grant, its giver, term and until.
+Migration 17 SHALL add `aipb_grant`, `aipb_grant_item`, `aipb_grant_card` and `aipb_run.grant_id`.
+`GET /api/v1/grants[?role=<role>]` SHALL list grants newest first with their items, and `GET /api/v1/grants/{id}` SHALL add the items' playbook links and the runs of the grant; the page `/plug/ai-playbooks/grant/<id>` SHALL show the grant, its set and its runs, and the run page SHALL link "under the grant #N" when `grant_id` is set.
+`aipb playbook grant-ask --role <role> (--tag <t> | --folder <glob> | --name a,b,...)
+--term <dur> --thread <post>` SHALL order the consent card and print the ladder, the set and the link; `aipb playbook grant-ask --off <id> --thread <post>` SHALL order the withdraw card; `aipb playbook grants [--role <role>]` SHALL list the grants.
+
+#### Scenario: a tag grant gives the right, a run starts under it and the withdraw card ends it
+- **WHEN** a role's own bot orders an `on` card for a tag with a 12h term, a Confirmer presses ✅, the role requests an autorun run of a playbook in the set, then presses ✅ on the withdraw card
+- **THEN** the grant keeps the snapshot of the set, the run carries `grant_id` and starts under the grant, the thread names the right and links `/grant/<id>`, and the withdraw card's press withdraws the grant and closes the cards
+Test: mattermost-plugin/server/grants_test.go TestGrantCardByTagGivesTheRightOrdersWithdrawAndARunStartsUnderIt, TestGrantSelectorsFolderTagAndNamesAndTheSnapshotFollowsAnEdit; mattermost-plugin/webapp-test/main.test.js
+
+#### Scenario: only the role's bot asks and only a Confirmer presses
+- **WHEN** another bot orders the card, a stranger or a bot presses it, or the ask card's options or question differ from the ladder of the term
+- **THEN** the request is refused with 403 or a 400/409, a refused press changes nothing, and a short term under 30m is asked on a confirmation card
+Test: mattermost-plugin/server/grants_test.go TestGrantConfirmCardForAShortTermAndOnlyARoleBotAsksAndOnlyAConfirmerPresses, TestGrantCardPressNeedsAnUnchangedAskCardAndTheRightConfirmer
+
+#### Scenario: an edit takes a playbook out of the set and a changed set closes the card
+- **WHEN** a playbook of the set is edited after the card was ordered and a person presses the card
+- **THEN** the recomputed snapshot differs from `set_digest`, the card is closed, the thread says the set changed, and no grant is kept
+Test: mattermost-plugin/server/grants_test.go TestGrantCardWithAChangedSetIsClosedAndGivesNothing, TestGrantSelectorsFolderTagAndNamesAndTheSnapshotFollowsAnEdit
+
+#### Scenario: the grant expires in the middle of a run and the mandate names it
+- **WHEN** a `go: none` run under a grant has its grant expire, its actor marks a step, and its actor asks the mandate before and after
+- **THEN** the mark is refused with 409 `agreement-ended` naming the grant and its term, the mandate is `ok: false`, the `go-pressed` line and the mandate name the grant, its giver, term and until, and after a new grant covers the digest the mark passes
+Test: mattermost-plugin/server/grants_test.go TestGrantExpiresMidRunStandsAndTheMandateAndGoPressedNameTheGrant; mattermost-plugin/server/store_trigger_test.go; mattermost-plugin/server/pg_test.go
+
+#### Scenario: the CLI orders the cards and lists grants
+- **WHEN** a role's bot runs `aipb playbook grant-ask` for a tag, a folder or names, for `--off <id>`, or `aipb playbook grants`
+- **THEN** the card route is called with the selector, term and thread (or the grant id), the ladder, the set and the link are printed, the list filters by `--role`, and usage errors exit 2 without a call
+Test: tests/test_plan_request.py GrantAsk; tests/test_vectors.py GrantLines
+
 ### Requirement: A lock allows one run at a time
 For a plan with `Lock: <name>` at most one run per lock SHALL be `running` or `stood`; a second run SHALL NOT start while the lock is held, whatever its `Go:` says: after its go press or, for `Go: none`, at once, it SHALL be `queued` in the order of the presses or requests and SHALL start when the holder is final.
 A lock SHALL NOT expire by time.

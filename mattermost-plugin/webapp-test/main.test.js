@@ -142,7 +142,7 @@ test("inside Mattermost the plugin registers the centre routes, the app-bar and 
         registerUserSettings: (s) => { seen.settings = s; },
     };
     got.plugin.initialize(registry, {subscribe: () => { seen.subscribed++; }, dispatch: () => {}, getState: () => ({})});
-    assert.deepStrictEqual(seen.routes, ["/run/:id", "/permission/:id", "/:name", "/"]);   // the page lives at /plug/ai-playbooks/<name>, a run at /plug/ai-playbooks/run/<id>, a standing agreement at /plug/ai-playbooks/permission/<id>
+    assert.deepStrictEqual(seen.routes, ["/run/:id", "/permission/:id", "/grant/:id", "/:name", "/"]);   // the page lives at /plug/ai-playbooks/<name>, a run at /plug/ai-playbooks/run/<id>, a standing agreement at /plug/ai-playbooks/permission/<id>, a grant at /plug/ai-playbooks/grant/<id>
     assert.strictEqual(seen.products, 0);   // no product page and no line of the product switcher
     // the right-hand rail icon (Mattermost's app bar) and the channel-header button are both doors to the centre page
     assert.ok(seen.appBar && typeof seen.appBar.iconUrl === "string" && seen.appBar.iconUrl.startsWith("data:image/"), "an app-bar icon");
@@ -2206,6 +2206,46 @@ test("StandingView shows the status and links every standing agreement of the pl
     assert.ok(texts(lib.StandingView(h, {has_block: false, history: []}, o)).join("|").includes("no autorun: block"));
     assert.ok(texts(lib.StandingView(h, {has_block: true, status: "none", history: []}, o)).join("|").includes("No standing agreement"));
     assert.ok(texts(lib.StandingView(h, null, o)).join("|").includes("loading…"));
+});
+
+test("the address of a grant page is /grant/<id>, and an old /aipb address maps to it", () => {
+    assert.strictEqual(lib.grantIdOf("/plug/ai-playbooks/grant/12"), "12");
+    assert.strictEqual(lib.grantIdOf("/aipb/grant/12/"), "12");
+    assert.strictEqual(lib.grantIdOf("/plug/ai-playbooks/grant/0"), "");
+    assert.strictEqual(lib.grantIdOf("/plug/ai-playbooks/grant/x"), "");
+    assert.deepStrictEqual(lib.viewOf("/plug/ai-playbooks/grant/12"), {view: "grant", id: "12", name: ""});
+    assert.deepStrictEqual(lib.viewOf("/aipb/grant/7"), {view: "grant", id: "7", name: ""});
+    assert.strictEqual(lib.oldAddress("/aipb/grant/12", "", "", ""), "/plug/ai-playbooks/grant/12");
+});
+
+test("the run page names the grant it began under and links its page", () => {
+    const o = {href: (rel) => "/plug/ai-playbooks/" + rel, nav() {}, account: (x) => x, copy() {}, root: () => "", now: 1796000200};
+    const view = lib.RunPageView(h, Object.assign({}, DETAIL, {grant_id: 7}), o);
+    const text = texts(view).join("|");
+    assert.ok(text.includes("grant #7"), text.slice(0, 400));
+    let link = null;
+    walk(view, (n) => { if (n && n.type === "a" && texts(n).join("") === "grant #7") link = n; });
+    assert.ok(link && link.props.href === "/plug/ai-playbooks/grant/7");
+    assert.ok(!texts(lib.RunPageView(h, Object.assign({}, DETAIL, {grant_id: 0}), o)).join("|").includes("grant #"));
+});
+
+test("GrantView shows the grant, its set with playbook links and its runs", () => {
+    const o = {href: (rel) => "/plug/ai-playbooks/" + rel, nav() {}};
+    const d = {id: 5, role: "deployer", kind: "folder", value: "playbooks/wb-*", given_by: "alice", given_at: 1796000000,
+        term: "12h", term_secs: 43200, until: 1796043200, state: "active",
+        items: [{playbook: "roll", digest: "0123456789abcdef", title: "roll a release"}],
+        runs: [{id: "run-0000000000a1", state: "running", status: "running", started_at: 1796000100}]};
+    const view = lib.GrantView(h, d, o);
+    const text = texts(view).join("|");
+    for (const want of ["Grant #5 — role deployer", "folder:playbooks/wb-*", "given by @alice", "term 12h", "state active", "roll"]) assert.ok(text.includes(want), want + ": " + text);
+    const links = [];
+    walk(view, (n) => { if (n && n.type === "a") links.push([texts(n).join(""), n.props.href]); });
+    assert.ok(links.some(([t, href]) => t === "roll" && href === "/plug/ai-playbooks/roll"));
+    assert.ok(links.some(([t, href]) => t === "run-0000000000a1" && href === "/plug/ai-playbooks/run/run-0000000000a1"));
+    const ended = lib.GrantView(h, Object.assign({}, d, {state: "withdrawn", withdrawn_at: 1796001000, withdrawn_why: "withdrawn on the card of carol", runs: []}), o);
+    assert.ok(texts(ended).join("|").includes("withdrawn on the card of carol"));
+    assert.ok(texts(ended).join("|").includes("No runs were begun"));
+    assert.ok(texts(lib.GrantView(h, null, o)).join("|").includes("loading…"));
 });
 
 test("PermissionView shows the agreement, its term and state, and its runs with links", () => {

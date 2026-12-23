@@ -125,6 +125,7 @@ after, within, for, if, else, confirm, a table cell other than Done-when, the ti
 `[A-Za-z0-9._:/@,=+-]` (a space only in a value of an explicit `in (…)` list).
 `aipb playbook concepts` lists the concepts, `aipb playbook show concept <name>` prints what the person agrees to.
 The person gives the standing agreement once — `/playbook autorun <name>` (and `off` to withdraw it); a concept shared to the plugin has the card ordered by the plugin's bot in the playbook's thread (`aipb playbook autorun-ask <name>` asks for it; `… off` orders the withdraw card; the block's `term:` is the longest term and the card offers shorter ones, with a withdraw card ordered when the agreement is given); an edit of the concept,
+A role that needs many playbooks rather than one may be given a grant on a set for a term (at most 7d): a role's own bot orders the card in a thread — `aipb playbook grant-ask --role <role> --tag <t> | --folder <glob> | --name a,b,... --term 12h --thread <post>`, and `aipb playbook grant-ask --off <id> --thread <post>` for the withdraw card; a Confirmer presses it. The set is a snapshot of digests: an edit takes a playbook out of it; `aipb playbook grants [--role <role>]` lists them and `/plug/ai-playbooks/grant/<id>` shows one with its runs.
 an include or a file beside it withdraws it, and an agreement with a term ends by itself when the term is over (a refusal says it has expired — the person gives it again).
 You cannot give it: the person's verb is refused from a session started with `--agent`, `--bg` or `-p`, and from a background session.
 

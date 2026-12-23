@@ -175,9 +175,40 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		return no("the playbook of the run cannot be read", d.Current)
 	}
 	// D63: a run of a concept with `go: none` began without a go card, under the standing agreement; that agreement is its mandate.
+	// D64: a run begun under a grant gets its mandate from that grant.
 	standingRun := run.GoCard == "" && run.Trigger == "autorun" && vi.hasBlock && vi.block != nil && vi.block.Go == "none"
 	var covered string // the source of the mandate, with a %s for what the command is
-	if standingRun {
+	if standingRun && run.GrantID > 0 && run.StandingID == 0 {
+		gs, err := p.store.Grants(run.RequestedBy)
+		if err != nil {
+			return mandateAnswer{}, err
+		}
+		g := grantByID(gs, run.GrantID)
+		now := p.now().Unix()
+		if g == nil {
+			return no(fmt.Sprintf("the run has no grant #%d", run.GrantID), d.Current)
+		}
+		if g.Role != run.RequestedBy {
+			return no(fmt.Sprintf("the grant #%d is not of role %s", g.ID, run.RequestedBy), d.Current)
+		}
+		switch grantState(*g, now) {
+		case "expired":
+			return no(fmt.Sprintf("the grant #%d for role %s has expired (term %s)", g.ID, g.Role, grantTermLabel(*g)), d.Current)
+		case "withdrawn":
+			return no(fmt.Sprintf("the grant #%d for role %s was withdrawn", g.ID, g.Role), d.Current)
+		}
+		if !g.covers(run.Playbook, vi.conceptDigest) {
+			return no(fmt.Sprintf("the grant #%d for role %s no longer covers %s", g.ID, g.Role, run.Playbook), d.Current)
+		}
+		when := time.Unix(g.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC")
+		if g.TermSecs > 0 {
+			until := time.Unix(g.Until, 0).UTC().Format("2006-01-02 15:04 UTC")
+			covered = fmt.Sprintf("the grant #%d to role %s given by @%s at %s (term %s, until %s) covers the command: %%s",
+				g.ID, g.Role, g.GivenBy, when, grantTermLabel(*g), until)
+		} else {
+			covered = fmt.Sprintf("the grant #%d to role %s given by @%s at %s (no term) covers the command: %%s", g.ID, g.Role, g.GivenBy, when)
+		}
+	} else if standingRun {
 		now := p.now().Unix()
 		st, err := p.store.Standings(run.Playbook)
 		if err != nil {
