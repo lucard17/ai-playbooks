@@ -7,8 +7,10 @@ decides, and nothing is written to this machine (no run may depend on a particip
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
+import urllib.parse
 from typing import Optional, Tuple
 
 from . import bridge, plan_autorun, plan_handover, plan_links, plan_share, plan_source
@@ -16,6 +18,8 @@ from . import bridge, plan_autorun, plan_handover, plan_links, plan_share, plan_
 ROUTE = "/api/v1/playbooks/%s/runs"
 STANDING = "/api/v1/playbooks/%s/standing"
 STANDING_CARD = "/api/v1/playbooks/%s/standing/card"
+GRANTS = "/api/v1/grants"
+GRANT_CARD = "/api/v1/grants/card"
 
 POST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 DURATION = re.compile(r"^([0-9]+)([mhd])$", re.ASCII)
@@ -185,4 +189,194 @@ def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
     page = plan_links.of_playbook(cfg, name)
     if page:
         print("aipb playbook: the playbook: " + page)
+    return 0
+
+# ── grants of a set of playbooks (D64): a role's own bot orders the card in a thread; Confirmers press it ──────────────────────────
+
+GRANT_KINDS = {"--tag": "tag", "--folder": "folder", "--name": "names"}
+
+
+def _grant_fail(msg: str, code: int = 1) -> int:
+    print("aipb playbook: " + msg, file=sys.stderr)
+    return code
+
+
+def _grant_flags(args) -> Tuple[Optional[dict], str]:
+    """{flag: value} of grant-ask's flags; (None, why not) for an unknown flag, a flag without a value or one given twice."""
+    known = ("--role", "--tag", "--folder", "--name", "--term", "--thread", "--off")
+    got: dict = {}
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a not in known or i + 1 >= len(args):
+            return None, "grant-ask takes --role <role> (--tag <t> | --folder <glob> | --name a,b,...) --term <dur> --thread <post>, or --off <id> --thread <post>"
+        if a in got:
+            return None, "%s given twice" % a
+        got[a] = args[i + 1]
+        i += 2
+    return got, ""
+
+
+def _grant_thread(got: dict) -> Tuple[str, str]:
+    raw = got.get("--thread", "")
+    if not raw.strip():
+        return "", "a grant card needs a thread: pass --thread <id|link> (the id of the post the thread starts at, or the link to it)"
+    tid = thread_id(raw)
+    if not tid:
+        return "", "--thread is not the id of a post or a link to a post in the chat"
+    return tid, ""
+
+
+def _grant_term(spec: str) -> Tuple[int, str, str]:
+    s = str(spec or "").strip()
+    m = plan_autorun.TERM.fullmatch(s)
+    if not m or int(m.group(1)) < 1:
+        return 0, "", "term: a duration like 12h, 2d (m, h, d); at most 7d"
+    secs = int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400}[m.group(2)]
+    if secs > plan_autorun.MAX_TERM:
+        return 0, "", "term: a duration like 12h, 2d (m, h, d); at most 7d"
+    return secs, s, ""
+
+
+def _grant_value(kind: str, value: str) -> Tuple[str, str]:
+    value = str(value or "").strip()
+    if kind == "names":
+        names = []
+        for x in value.split(","):
+            x = x.strip()
+            if not x or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", x) or len(x) > 64:
+                return "", "names: playbook names separated by commas"
+            if x not in names:
+                names.append(x)
+        if not names or len(names) > 32:
+            return "", "names: at most 32 playbook names"
+        names.sort()
+        if len(",".join(names)) > 400:
+            return "", "names: the list is too long"
+        return ",".join(names), ""
+    if kind == "tag":
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", value) or len(value) > 64:
+            return "", "tag: a tag name: lowercase letters, digits, _ and -"
+        return value, ""
+    if not value or len(value) > 400 or value.startswith("/") or ".." in value or "\\" in value:
+        return "", "folder: a path glob in the source, like playbooks/wb-*"
+    depth, i = 0, 0
+    while i < len(value):
+        c = value[i]
+        if c == "\\":
+            i += 1
+        elif c == "[":
+            depth += 1
+        elif c == "]":
+            depth -= 1
+            if depth < 0:
+                return "", "folder: the glob cannot be read: syntax error in pattern"
+        i += 1
+    if depth:
+        return "", "folder: the glob cannot be read: syntax error in pattern"
+    return value, ""
+
+
+def grant_ask(cfg: dict, args) -> int:
+    """`aipb playbook grant-ask --role <role> (--tag <t> | --folder <glob> | --name a,b,...) --term 12h --thread <post>` or
+    `--off <id> --thread <post>`: orders the card of a grant (or its withdrawal) in the thread. The plugin orders and checks
+    the card itself (D64); nothing is written here — only a person's press gives or withdraws the right."""
+    got, bad = _grant_flags(list(args))
+    if bad:
+        return _grant_fail(bad, 2)
+    tid, bad = _grant_thread(got)
+    if bad:
+        return _grant_fail(bad, 2)
+    if "--off" in got:
+        if any(k in got for k in GRANT_KINDS) or "--term" in got or "--role" in got:
+            return _grant_fail("grant-ask --off takes only --off <id> and --thread <post>", 2)
+        raw = got["--off"].strip()
+        if not re.fullmatch(r"[0-9]+", raw) or int(raw) < 1:
+            return _grant_fail("--off is the id of a grant: a number", 2)
+        gid = int(raw)
+        res = bridge.api(cfg, "POST", GRANT_CARD, json.dumps({"state": "off", "grant": gid, "thread": tid}, ensure_ascii=False), timeout=30)
+        if not res.ok:
+            return _grant_fail(res.reason(), 1)
+        answer = res.json()
+        if not isinstance(answer, dict):
+            return _grant_fail("the server's answer is not understood: %.200s" % res.out.strip(), 1)
+        line = "aipb playbook: the card that withdraws the right #%d is ordered in the thread: the Confirmers press it; the plugin withdraws the right on the press" % gid
+        print(line)
+        if isinstance(answer.get("link"), str) and answer["link"]:
+            print("aipb playbook: the card: " + answer["link"])
+        return 0
+    selectors = [k for k in GRANT_KINDS if k in got]
+    if len(selectors) != 1:
+        return _grant_fail("grant-ask needs one selector: --tag <t>, --folder <glob> or --name a,b,...", 2)
+    flag = selectors[0]
+    kind = GRANT_KINDS[flag]
+    value, bad = _grant_value(kind, got[flag])
+    if bad:
+        return _grant_fail(bad, 2)
+    role = (got.get("--role") or os.environ.get("AIMOST_ROLE") or "").strip()
+    if not role:
+        return _grant_fail("grant-ask needs --role <role> (the role's own bot asks for itself)", 2)
+    role = role.split(":", 1)[0]  # a session's AIMOST_ROLE may name its tab: the role is the name before the colon
+    term_secs, term, bad = _grant_term(got.get("--term", ""))
+    if bad:
+        return _grant_fail(bad, 2)
+    body = {"state": "on", "role": role, "kind": kind, "value": value, "term": term, "thread": tid}
+    res = bridge.api(cfg, "POST", GRANT_CARD, json.dumps(body, ensure_ascii=False), timeout=30)
+    if not res.ok:
+        return _grant_fail(res.reason(), 1)
+    answer = res.json()
+    if not isinstance(answer, dict):
+        return _grant_fail("the server's answer is not understood: %.200s" % res.out.strip(), 1)
+    print("aipb playbook: the card is ordered in the thread: the Confirmers press it; the plugin gives role %s the right to run playbooks "
+          "%s:%s on the press — check: aipb playbook grants --role %s" % (role, kind, value, role))
+    opts = plan_autorun.term_options(term_secs, term)
+    if len(opts) >= 2:
+        print("aipb playbook: the card asks for how long: up to %s" % term)
+        print("aipb playbook: options: " + ", ".join(o["label"] for o in opts))
+    else:
+        print("aipb playbook: the card names the term %s in its text: up to %s" % (term, term))
+    items = answer.get("items")
+    if isinstance(items, list):
+        set_digest = answer.get("set_digest") if isinstance(answer.get("set_digest"), str) else ""
+        shown = []
+        for it in items[:15]:
+            if isinstance(it, dict):
+                d = str(it.get("digest") or "")[:8]
+                title = (" " + str(it.get("title"))) if it.get("title") else ""
+                shown.append("%s (%s)%s" % (it.get("playbook") or "", d, title))
+        more = (" … and %d more" % (len(items) - 15)) if len(items) > 15 else ""
+        tail = (" set " + set_digest[:12]) if set_digest else ""
+        print("aipb playbook: the set: %d playbooks%s: %s%s" % (len(items), tail, "; ".join(shown), more))
+    if isinstance(answer.get("link"), str) and answer["link"]:
+        print("aipb playbook: the card: " + answer["link"])
+    return 0
+
+
+def grants(cfg: dict, args) -> int:
+    """`aipb playbook grants [--role <role>]`: the grants of playbooks held on the server, newest first."""
+    role = ""
+    i = 0
+    while i < len(args):
+        if args[i] == "--role" and i + 1 < len(args) and not role:
+            role = args[i + 1].strip()
+            i += 2
+        else:
+            return _grant_fail("grants takes --role <role>, or nothing", 2)
+    route = GRANTS + (("?role=" + urllib.parse.quote(role)) if role else "")
+    res = bridge.api(cfg, "GET", route)
+    if not res.ok:
+        return _grant_fail(res.reason(), 1)
+    data = res.json()
+    if not isinstance(data, list):
+        return _grant_fail("the server's answer is not understood: %.200s" % res.out.strip(), 1)
+    if not data:
+        print("aipb playbook: no grants of playbooks" + ((" for role " + role) if role else ""))
+        return 0
+    for g in data:
+        if not isinstance(g, dict):
+            continue
+        term = g.get("term") or (("%s s" % g.get("term_secs")) if g.get("term_secs") else "no term")
+        until = (" until " + str(g.get("until"))) if g.get("until") else ""
+        print("#%s %s %s:%s %s given by @%s term %s%s" % (g.get("id"), g.get("role"), g.get("kind"), g.get("value"),
+                                                           g.get("state") or "", g.get("given_by") or "", term, until))
     return 0

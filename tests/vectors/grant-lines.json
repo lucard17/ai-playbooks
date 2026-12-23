@@ -1,0 +1,60 @@
+[
+ {
+  "kind": "grant",
+  "role": "dev",
+  "selector": "tag",
+  "value": "release",
+  "term": "12h",
+  "set_digest": "abcdef1234567890",
+  "name": "grant by tag",
+  "line": "grant playbooks to dev tag:release term 12h set abcdef123456"
+ },
+ {
+  "kind": "grant",
+  "role": "dev",
+  "selector": "folder",
+  "value": "playbooks/wb-*",
+  "term": "2d",
+  "set_digest": "0123456789abcdef",
+  "name": "grant by folder",
+  "line": "grant playbooks to dev folder:playbooks/wb-* term 2d set 0123456789ab"
+ },
+ {
+  "kind": "grant",
+  "role": "ops",
+  "selector": "names",
+  "value": "deploy,roll",
+  "term": "30m",
+  "set_digest": "f",
+  "name": "grant by names",
+  "line": "grant playbooks to ops names:deploy,roll term 30m set f"
+ },
+ {
+  "kind": "grant",
+  "role": "dev",
+  "selector": "tag",
+  "value": "t",
+  "term": "5m",
+  "set_digest": "12345678",
+  "name": "grant with a short set digest",
+  "line": "grant playbooks to dev tag:t term 5m set 12345678"
+ },
+ {
+  "kind": "withdraw",
+  "role": "dev",
+  "selector": "tag",
+  "value": "release",
+  "grant_id": 7,
+  "name": "withdraw",
+  "line": "withdraw the grant of playbooks to dev tag:release grant #7"
+ },
+ {
+  "kind": "withdraw",
+  "role": "ops",
+  "selector": "folder",
+  "value": "playbooks/*",
+  "grant_id": 123,
+  "name": "withdraw by folder",
+  "line": "withdraw the grant of playbooks to ops folder:playbooks/* grant #123"
+ }
+]

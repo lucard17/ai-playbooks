@@ -51,6 +51,16 @@ PLACEHOLDER = plan_source.PLACEHOLDER
 
 # the block ----------------------------------------------------------------------------------------------------------
 
+def grant_line(role: str, kind: str, value: str, term: str, set_digest: str) -> str:
+    """The one command line of a grant's consent card (D64), the same as the plugin's grantLine."""
+    return "grant playbooks to %s %s:%s term %s set %s" % (role, kind, value, term, set_digest[:12])
+
+
+def withdraw_grant_line(role: str, kind: str, value: str, grant_id: int) -> str:
+    """The one command line of a grant's withdraw card, the same as the plugin's withdrawGrantLine."""
+    return "withdraw the grant of playbooks to %s %s:%s grant #%d" % (role, kind, value, int(grant_id))
+
+
 def _outside(text: str):
     """(line number, line) of the lines outside a ```playbook fence."""
     fenced = False

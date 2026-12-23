@@ -10,6 +10,11 @@
                                              start condition: --on its number, --since how long it has held, --seen how
                                              long ago it was seen
   aipb playbook autorun-ask <name> [off]           a shared concept: the person's card that gives (or withdraws) its standing agreement on the server
+  aipb playbook grant-ask --role <role> (--tag <t> | --folder <glob> | --name a,b,...) --term <dur> --thread <id|link>
+                                             a role's own bot: the card that gives the role the right to run playbooks of a set
+                                             (a tag, a folder glob or names) for a term — the Confirmers press it
+  aipb playbook grant-ask --off <id> --thread <id|link>   a role's own bot: the card that withdraws its grant #<id>
+  aipb playbook grants [--role <role>]             the grants of playbooks held on the server, newest first
   aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [NAME=value …]   write a run folder
                                              (values.env with its concept line, README.md) — no state, no chat; then `new --run`
   aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] --thread <id|link> [--on <n> --since <dur> --seen <dur>] [--json]   ask the plugin for a run of a shared playbook, no run folder
@@ -1355,6 +1360,12 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd == "autorun-ask" and (len(rest) == 1 or (len(rest) == 2 and rest[1] == "off")):
         from . import plan_request
         return plan_request.ask_standing(cfg, rest[0], "off" if len(rest) == 2 else "on")
+    if cmd == "grant-ask":
+        from . import plan_request
+        return plan_request.grant_ask(cfg, rest)
+    if cmd == "grants":
+        from . import plan_request
+        return plan_request.grants(cfg, rest)
     if cmd in ("archive", "cancel"):
         from . import plan_lifecycle
         code = plan_lifecycle.main(cfg, cmd, rest)
