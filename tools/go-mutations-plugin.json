@@ -2306,8 +2306,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "still waits for a press.\", mentions(e.approvers)",
-  "new": "still waits for a press.\", \"\"",
+  "old": "Msg: e.tr(\"clock.go_remind\", mentions(e.approvers), run.ID, run.Playbook)}",
+  "new": "Msg: e.tr(\"clock.go_remind\", \"\", run.ID, run.Playbook)}",
   "why": "the reminder mentions nobody"
  },
  {
@@ -2680,7 +2680,7 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "p.lapseNow(row.Run, \"its go card could not be ordered for a day\")",
+  "old": "p.lapseNow(row.Run, \"its go card could not be ordered for a day\", p.tr(\"lapse.no_card\"))",
   "new": "_ = row",
   "why": "a run whose go card could not be ordered for a day waits for ever"
  },
@@ -2800,8 +2800,8 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\"rollback\": \"A stopped run does not start again; ask for a new one.\", \"commands\": []string{line}}",
-  "new": "\"rollback\": \"A stopped run does not start again; ask for a new one.\", \"commands\": []string{line + \" \" + link}}",
+  "old": "\"rollback\": trIn(lang, \"stand.rollback\"), \"commands\": []string{line}}",
+  "new": "\"rollback\": trIn(lang, \"stand.rollback\"), \"commands\": []string{line + \" \" + link}}",
   "why": "the link goes into the command block of the stand card"
  },
  {
@@ -2818,7 +2818,7 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "why = whyWithLink(why, link, \"Read what it does first:\")",
+  "old": "why = whyWithLink(why, link, trIn(lang, \"card.read_first\"))",
   "new": "why = clip(why, 300)",
   "why": "the go card has no link"
  },
@@ -2836,14 +2836,14 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "vi.waitsFor(run.Playbook)), p.playbookLink(run.Playbook))",
-  "new": "vi.waitsFor(run.Playbook)))",
+  "old": "waited), p.playbookLink(run.Playbook))",
+  "new": "waited))",
   "why": "the post of a run that waits for agreement does not link the playbook to agree to"
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "Message: p.withRun(run, fmt.Sprintf(",
-  "new": "Message: p.withRun(Run{}, fmt.Sprintf(",
+  "old": "RootId: threadRoot, Message: p.withRun(run,",
+  "new": "RootId: threadRoot, Message: p.withRun(Run{},",
   "why": "the first post of a run's thread has no link"
  },
  {
@@ -3357,9 +3357,9 @@
   "why": "a panic in an import leaves the queue stuck"
  },
  {
-  "file": "mattermost-plugin/server/gitagree.go",
-  "old": "its marks are refused until the owner decides",
-  "new": "a run under way is not touched",
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "A run under way stays on the version it began on, and its marks are refused until the owner decides",
+  "new": "A run under way is not touched",
   "why": "the card says nothing true about the runs under way"
  },
  {
@@ -3891,8 +3891,8 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "return harmless(name) + noBotNote",
-  "new": "return name + noBotNote",
+  "old": "return harmless(name) + b.p.tr(\"actors.no_bot\")",
+  "new": "return name + b.p.tr(\"actors.no_bot\")",
   "why": "a hostile name keeps a live mention"
  },
  {
@@ -3909,8 +3909,8 @@
  },
  {
   "file": "mattermost-plugin/server/actors.go",
-  "old": "\tif account != nil && !at {\n\t\treturn \"@\" + name\n\t}\n\treturn harmless(name) + noBotNote",
-  "new": "\tif account != nil && !at {\n\t\treturn name\n\t}\n\treturn harmless(name) + noBotNote",
+  "old": "\tif account != nil && !at {\n\t\treturn \"@\" + name\n\t}\n\treturn harmless(name) + b.p.tr(\"actors.no_bot\")",
+  "new": "\tif account != nil && !at {\n\t\treturn name\n\t}\n\treturn harmless(name) + b.p.tr(\"actors.no_bot\")",
   "why": "a person who is the actor is not mentioned by her account"
  },
  {
@@ -3957,8 +3957,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "book.shown(asString(s[\"who\"]), \" or \")",
-  "new": "strings.Join(prefixAt(performerNames(asString(s[\"who\"]))), \" or \")+book.shown(\"\", \"\")",
+  "old": "line := trIn(lang, \"step.line\", label, book.shown(asString(s[\"who\"]), trIn(lang, \"actors.or\")))",
+  "new": "line := trIn(lang, \"step.line\", label, strings.Join(prefixAt(performerNames(asString(s[\"who\"]))), trIn(lang, \"actors.or\"))+book.shown(\"\", \"\"))",
   "why": "the announcement of a started run names the actors as written"
  },
  {
@@ -4059,8 +4059,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "Msg: fmt.Sprintf(\"Run %s still waits for %s to start step %s.\", run.ID, m, called)}",
-  "new": "Msg: fmt.Sprintf(\"%s — run %s still waits for %s to start step %s.\", m, run.ID, m, called)}",
+  "old": "n = &Notice{Way: \"say\", Msg: e.tr(\"clock.nudge\", run.ID, m, called)}",
+  "new": "n = &Notice{Way: \"say\", Msg: e.tr(\"clock.nudge\", run.ID, m+\" \"+m, called)}",
   "why": "the actors are named twice in a notice"
  },
  {
@@ -4228,14 +4228,14 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "func archiveDo(name, state string) string {\n\tif state == \"off\" {",
-  "new": "func archiveDo(name, state string) string {\n\tif false {",
+  "old": "func archiveDoLang(lang, name, state string) string {\n\tif state == \"off\" {",
+  "new": "func archiveDoLang(lang, name, state string) string {\n\tif false {",
   "why": "the card that brings a playbook back is titled as the one that archives it"
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "return title == \"🛡 **Confirm: \"+archiveDo(name, state)+\"**\"",
-  "new": "return title != \"\"",
+  "old": "return confirmTitled(rest, archiveDoLang(\"en\", name, state), archiveDoLang(\"ru\", name, state))",
+  "new": "return rest != \"\"",
   "why": "any title is the title of an archive card"
  },
  {
@@ -4246,8 +4246,8 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "return title == \"🛡 **Confirm: \"+cancelDo(run)+\"**\"",
-  "new": "return title != \"\"",
+  "old": "return confirmTitled(rest, cancelDoLang(\"en\", run), cancelDoLang(\"ru\", run))",
+  "new": "return rest != \"\"",
   "why": "any title is the title of a cancel card"
  },
  {
@@ -4449,9 +4449,9 @@
   "why": "the lock of a cancelled run is not given on"
  },
  {
-  "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "was cancelled by @%s: %s\", got.ID, login, req.Why)\n\tif actors",
-  "new": "was ended by @%s: %s\", got.ID, login, req.Why)\n\tif actors",
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "\"Run %s was cancelled by @%s: %s\"",
+  "new": "\"Run %s was ended by @%s: %s\"",
   "why": "the thread does not say who cancelled and why"
  },
  {
@@ -4521,14 +4521,14 @@
   "why": "the timeline does not say the run was cancelled"
  },
  {
-  "file": "mattermost-plugin/server/clockrules.go",
+  "file": "mattermost-plugin/server/lang.go",
   "old": "\"To start a step: `aipb playbook start %s <step>`.\"",
   "new": "\"To start a step: `aipb playbook start %s <stp>`.\"",
   "why": "the ready post does not give the command that starts a step by the run id"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": " + \"\\n\" + startHint(run)",
+  "old": " + \"\\n\" + startHintIn(lang, run)",
   "new": "",
   "why": "the post that starts a run does not give the command to start a step"
  },
@@ -4986,8 +4986,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "was declined by @%s.\", got.ID, got.Playbook, how.by))",
-  "new": "was declined.\", got.ID, got.Playbook))",
+  "old": "p.tell(got, got.StartedBy, p.tr(\"run.declined\", got.ID, got.Playbook, how.by))",
+  "new": "p.tell(got, got.StartedBy, p.tr(\"run.declined\", got.ID, got.Playbook, \"\"))",
   "why": "the post of a decline does not say who declined"
  },
  {
@@ -5364,8 +5364,8 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "RootId: threadRoot, Message: p.withRun(run, fmt.Sprintf(",
-  "new": "RootId: \"\", Message: p.withRun(run, fmt.Sprintf(",
+  "old": "RootId: threadRoot, Message: p.withRun(run,",
+  "new": "RootId: \"\", Message: p.withRun(run,",
   "why": "the ▶ Run line opens a new root post instead of a reply in the thread"
  },
  {
@@ -5670,8 +5670,8 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\tif len(changed) > 0 {\n\t\tmsg += \"; the changed steps \" + strings.Join(changed, \", \") + \" are done again\"\n\t}",
-  "new": "\tif false && len(changed) > 0 {\n\t\tmsg += \"; the changed steps \" + strings.Join(changed, \", \") + \" are done again\"\n\t}",
+  "old": "\tif len(changed) > 0 {\n\t\tmsg += p.tr(\"reagree.said_changed\", strings.Join(changed, \", \"))\n\t}",
+  "new": "\tif false && len(changed) > 0 {\n\t\tmsg += p.tr(\"reagree.said_changed\", strings.Join(changed, \", \"))\n\t}",
   "why": "the post after the move does not say which steps are done again"
  },
  {
@@ -5778,14 +5778,14 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "\t\t\tr.stand(c, CauseLoop, why)",
-  "new": "\t\t\t_ = why",
+  "old": "r.stand(c, CauseLoop, why, \"stand.why_loop_reached\", stepCalledIn(e.steps, c), maxN)",
+  "new": "_ = why",
   "why": "a fused loop with no else does not stand the run"
  },
  {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "return fitCardTitle(fmt.Sprintf(\"give loop %s of run %s more passes\", stepCalledIn(steps, step), run))",
-  "new": "return fitCardTitle(fmt.Sprintf(\"give loop %s of run %s passes\", stepCalledIn(steps, step), run))",
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "\"give loop %s of run %s more passes\"",
+  "new": "\"give loop %s of run %s passes\"",
   "why": "the stand card of a loop does not offer more passes"
  },
  {
@@ -5808,8 +5808,8 @@
  },
  {
   "file": "mattermost-plugin/server/standingcard.go",
-  "old": "if spec == nil || !strings.Contains(strProp(spec, \"context\"), standingLine(name, \"on\", digest)) {",
-  "new": "if spec == nil {",
+  "old": "if spec == nil || vi == nil || vi.block == nil || !strings.Contains(strProp(spec, \"context\"), standingLine(name, \"on\", digest)) {",
+  "new": "if spec == nil || vi == nil || vi.block == nil {",
   "why": "an ask card of another concept or digest is accepted"
  },
  {
@@ -5877,5 +5877,35 @@
   "old": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !grantWithdrawMatches(spec, row.Role, row.Kind, row.Value, row.GrantID) {",
   "new": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !grantWithdrawMatches(spec, row.Role, row.Kind, row.Value, row.GrantID) && false {",
   "why": "a tampered withdraw ask card of a grant is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "if normalizeLang(lang) == \"ru\" && row.ru != \"\" {",
+  "new": "if row.ru != \"\" {",
+  "why": "a Russian phrase is used when the language is English"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "c.Lang = normalizeLang(c.Lang)",
+  "new": "c.Lang = defaultLang",
+  "why": "the Lang setting is ignored and the plugin always speaks English"
+ },
+ {
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "\tif strings.ToLower(strings.TrimSpace(s)) == \"ru\" {\n\t\treturn \"ru\"\n\t}\n\treturn defaultLang",
+  "new": "\tif strings.ToLower(strings.TrimSpace(s)) != \"en\" {\n\t\treturn \"ru\"\n\t}\n\treturn defaultLang",
+  "why": "an unknown Lang gives Russian instead of English"
+ },
+ {
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "\tfor _, do := range dos {\n\t\tif title == \"🛡 **Confirm: \"+do+\"**\" {",
+  "new": "\tfor _, do := range dos[:1] {\n\t\tif title == \"🛡 **Confirm: \"+do+\"**\" {",
+  "why": "a card title is accepted only in one language, not in either of the two"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "return standingAskMatchesIn(\"en\", spec, name, digest, vi) || standingAskMatchesIn(\"ru\", spec, name, digest, vi)",
+  "new": "return standingAskMatchesIn(\"en\", spec, name, digest, vi)",
+  "why": "a standing ask card in Russian is refused when the language is English"
  }
 ]
