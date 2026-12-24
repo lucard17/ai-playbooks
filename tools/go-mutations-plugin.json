@@ -5888,13 +5888,25 @@
   "file": "mattermost-plugin/server/agree.go",
   "old": "c.Lang = normalizeLang(c.Lang)",
   "new": "c.Lang = defaultLang",
-  "why": "the Lang setting is ignored and the plugin always speaks English"
+  "why": "the Lang setting is ignored and the plugin always speaks Russian"
  },
  {
   "file": "mattermost-plugin/server/lang.go",
-  "old": "\tif strings.ToLower(strings.TrimSpace(s)) == \"ru\" {\n\t\treturn \"ru\"\n\t}\n\treturn defaultLang",
-  "new": "\tif strings.ToLower(strings.TrimSpace(s)) != \"en\" {\n\t\treturn \"ru\"\n\t}\n\treturn defaultLang",
-  "why": "an unknown Lang gives Russian instead of English"
+  "old": "const defaultLang = \"ru\"",
+  "new": "const defaultLang = \"en\"",
+  "why": "Russian is not the default language"
+ },
+ {
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "\tif strings.ToLower(strings.TrimSpace(s)) == \"en\" {\n\t\treturn \"en\"\n\t}",
+  "new": "\tif strings.TrimSpace(s) == \"en\" {\n\t\treturn \"en\"\n\t}",
+  "why": "an upper-case or padded Lang=en is not English"
+ },
+ {
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "\tif strings.ToLower(strings.TrimSpace(s)) == \"en\" {\n\t\treturn \"en\"\n\t}\n\treturn defaultLang",
+  "new": "\tif strings.ToLower(strings.TrimSpace(s)) != \"ru\" {\n\t\treturn \"en\"\n\t}\n\treturn defaultLang",
+  "why": "an unknown Lang gives English instead of Russian"
  },
  {
   "file": "mattermost-plugin/server/lang.go",

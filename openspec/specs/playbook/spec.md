@@ -1409,8 +1409,8 @@ Test: `mattermost-plugin/server/start_test.go` (TestStartAPersonsStartNamesNoCon
 Test: `tests/test_plan_autorun.py` (StartConditions); `tests/test_plan_request.py` (test_start_flags_on_a_local_run_are_refused); `tools/mutations-playbook-autorun.json`, `tools/mutations-playbook-run-request.json`, `tools/go-mutations-plugin.json`
 
 ### Requirement: The phrases the plugin puts into chat follow the Lang setting
-The plugin SHALL have a setting `Lang` (`en` by default, `ru`): the phrases its own bot puts into chat for people — the human fields of the cards it orders (a confirmation card's `do`, `why`, `steps`, `keeps`, `rollback`; an ask card's `title`, `text`, `options`, `explain` and the human line of `context`), the notes it posts in the thread, and the reminders, nudges, stand and lapse notices of its clocks — SHALL be in that language from one table of phrases (`mattermost-plugin/server/lang.go`: id -> `en` / `ru`, as `src/aipb/lang.py` after D27).
-An unknown language or a missing translation SHALL give English, never an error; `Lang` SHALL be trimmed and compared without case.
+The plugin SHALL have a setting `Lang` (`ru` by default, `en`; an unknown value gives `ru`): the phrases its own bot puts into chat for people — the human fields of the cards it orders (a confirmation card's `do`, `why`, `steps`, `keeps`, `rollback`; an ask card's `title`, `text`, `options`, `explain` and the human line of `context`), the notes it posts in the thread, and the reminders, nudges, stand and lapse notices of its clocks — SHALL be in that language from one table of phrases (`mattermost-plugin/server/lang.go`: id -> `en` / `ru`, as `src/aipb/lang.py` after D27).
+An unknown language SHALL give `ru`; a missing Russian translation SHALL give English, never an error; `Lang` SHALL be trimmed and compared without case.
 What SHALL stay as it is in every language: the command lines of cards (`commands`, which the press is checked against), identifiers (run ids, playbook names, digests, logins, paths, links), the words a playbook's author wrote, log lines, API errors and refusals, web pages, the settings schema and what ai-most itself draws.
 Russian card fields SHALL follow the same ai-most limits as English ones: a confirmation card `do` at most 160 characters and `why`, `keeps`, `rollback` at most 300; an ask card title at most 300 characters in one line, at least two options of at most 40 characters, one explanation line per option and `rec` in range; a card that does not fit is refused as before.
 A press SHALL be accepted on a card drawn in either language, whatever `Lang` says when it is pressed: the recomputed confirmation titles and the recomputed ask-card options, explanations and recommendation match the English or the Russian form, while the command lines stay English.
@@ -1420,9 +1420,13 @@ A thread note or a reminder SHALL be in the language `Lang` has when it is poste
 - **WHEN** `Lang` is `ru` and the plugin orders a go, agreement, re-agreement, stand, cancel, archive, standing agreement or grant card, or posts a thread note, a ready notice, a reminder or a nudge
 - **THEN** the card's human fields, the thread note and the notice are Russian, while the card's command line, ids, logins and links stay as written
 
-#### Scenario: English by default and for an unknown language
-- **WHEN** `Lang` is empty, `en` or any other value than `ru`
-- **THEN** every phrase is the English one, and a missing translation or an unknown phrase gives English or the id itself, never an error
+#### Scenario: Russian by default and for an unknown language
+- **WHEN** `Lang` is empty, `ru` or any other value than `en`
+- **THEN** every phrase is the Russian one, while a missing Russian translation or an unknown phrase gives English or the id itself, never an error
+
+#### Scenario: English when Lang is en
+- **WHEN** `Lang` is `en` (any case, spaces around)
+- **THEN** every phrase is the English one
 
 #### Scenario: a press is taken in either language
 - **WHEN** a card was ordered while `Lang` was `ru` and is pressed after `Lang` became `en`, or the reverse, for a confirmation card, a standing or grant term ladder card, or a withdraw ask card
@@ -1431,4 +1435,4 @@ A thread note or a reminder SHALL be in the language `Lang` has when it is poste
 #### Scenario: Russian card limits
 - **WHEN** a Russian card is built, including with a long playbook name or a long goal
 - **THEN** its fields obey ai-most's limits as the English card does, and a card whose Russian `do` does not fit is refused
-Test: `mattermost-plugin/server/lang_test.go` (TestChatTextTableHasBothLanguagesWithTheSamePlaceholders, TestTrInFallsBackToEnglishAndNeverFails, TestSettingsNormalizeLang, TestRussianCardsPassAiMostLimits, TestStandingAndGrantAskCardsMatchBothLanguages, TestCardTitlesAreAcceptedInBothLanguages, TestRussianStandingCardsThreadNotesAndPressAcrossLanguages, TestRussianTermAskCardIsAcceptedAfterTheLanguageChanges, TestRussianGrantCardsThreadNotesAndPressAcrossLanguages, TestRussianGoCardReminderAndAnnounce, TestRussianAnnounceAndReadyNotice, TestUnknownLangIsEnglishCard, TestRussianCommandStringsStayEnglish); `tools/go-mutations-plugin.json`
+Test: `mattermost-plugin/server/lang_test.go` (TestChatTextTableHasBothLanguagesWithTheSamePlaceholders, TestTrInFallsBackToEnglishAndNeverFails, TestSettingsNormalizeLang, TestRussianCardsPassAiMostLimits, TestStandingAndGrantAskCardsMatchBothLanguages, TestCardTitlesAreAcceptedInBothLanguages, TestRussianStandingCardsThreadNotesAndPressAcrossLanguages, TestRussianTermAskCardIsAcceptedAfterTheLanguageChanges, TestRussianGrantCardsThreadNotesAndPressAcrossLanguages, TestRussianGoCardReminderAndAnnounce, TestRussianAnnounceAndReadyNotice, TestUnknownLangIsRussianCard, TestEnglishLangSettingGivesEnglishCard, TestPluginWithoutLangSettingSpeaksRussian, TestRussianCommandStringsStayEnglish); `tools/go-mutations-plugin.json`
