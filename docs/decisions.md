@@ -619,3 +619,11 @@ D66 made the plugin's chat phrases follow `Lang`, with `en` as the default. The 
 **Not decided here:** `playbook.lang` of the CLI keeps its `en` default (D27).
 
 Tests: `mattermost-plugin/server/lang_test.go` (TestChatTextTableHasBothLanguagesWithTheSamePlaceholders, TestTrInFallsBackToEnglishAndNeverFails, TestSettingsNormalizeLang, TestRussianCardsPassAiMostLimits, TestStandingAndGrantAskCardsMatchBothLanguages, TestCardTitlesAreAcceptedInBothLanguages, TestRussianStandingCardsThreadNotesAndPressAcrossLanguages, TestRussianTermAskCardIsAcceptedAfterTheLanguageChanges, TestRussianGrantCardsThreadNotesAndPressAcrossLanguages, TestRussianGoCardReminderAndAnnounce, TestRussianAnnounceAndReadyNotice, TestUnknownLangIsRussianCard, TestEnglishLangSettingGivesEnglishCard, TestPluginWithoutLangSettingSpeaksRussian, TestRussianCommandStringsStayEnglish); the mutation list `tools/go-mutations-plugin.json`.
+
+## D68. In the Russian chat phrases a press is called подтверждение — 2026-12-24
+
+After D66 and D67 made the plugin's chat phrases Russian, the maintainer found the word «нажатие» for what a person does on a card odd: on a card it is accepting the card's proposal (accept), not a key press. Asked how to name it, the maintainer chose «подтверждение».
+
+**Decision.** In the Russian phrases of the plugin (`mattermost-plugin/server/lang.go`) and of the CLI (`src/aipb/lang.py`) the noun «нажатие» / «нажатия» becomes «подтверждение» / «подтверждения»; the related clumsy turns are put plainly: «нажать кнопку на его карточке» instead of «нажать его карточку», «нажмите «отозвать согласие сейчас» на карточке отзыва» and «нажмите «отозвать право сейчас» на карточке отзыва» instead of «нажмите карточку», and «никто не подтвердил «добро»» instead of «никто не нажал «добро»». Verbs for buttons («Нажмите ✅», «Нажмите ❌», «нажмите кнопку …») stay. The English strings, the table, the placeholders, the limits and the behaviour do not change.
+
+Tests: `mattermost-plugin/server/lang_test.go` (TestRussianCardsPassAiMostLimits, TestRussianGoCardReminderAndAnnounce), `tests/test_lang.py` (Table.test_every_id_has_both_languages_with_the_same_placeholders, Ru); the mutation list `tools/go-mutations-plugin.json`.
