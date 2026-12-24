@@ -48,7 +48,7 @@ type fakeServer struct {
 }
 
 func newFakeServer() *fakeServer {
-	return &fakeServer{posts: map[string]*model.Post{}, users: map[string]string{}, settings: map[string]any{}, members: map[string]map[string]bool{}, missing: map[string]bool{}}
+	return &fakeServer{posts: map[string]*model.Post{}, users: map[string]string{}, settings: map[string]any{"Lang": "en"}, members: map[string]map[string]bool{}, missing: map[string]bool{}}
 }
 
 func (f fakeAPI) LoadPluginConfiguration(dest any) error {

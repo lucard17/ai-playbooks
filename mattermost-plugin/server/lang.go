@@ -5,13 +5,14 @@ import (
 	"strings"
 )
 
-// The fixed phrases the plugin puts into chat for people, in the language of the plugin setting `Lang` ("en" by default,
-// "ru"). One table: a short message id -> {"en", "ru"}, the text a `%` format (as `src/aipb/lang.py` after D27). An unknown
-// language or a missing translation gives the English text, never an error. What stays as it is in every language: command
-// lines of a card (they are what the plugin checks a press against), identifiers (run ids, playbook names, digests, logins,
-// paths, links), the words a playbook's author wrote, log lines, errors of the API and what ai-most itself says.
+// The fixed phrases the plugin puts into chat for people, in the language of the plugin setting `Lang` ("ru" by default,
+// "en"). One table: a short message id -> {"en", "ru"}, the text a `%` format (as `src/aipb/lang.py` after D27). An unknown
+// language gives the default Russian; a missing Russian translation gives the English text, never an error. What stays as it
+// is in every language: command lines of a card (they are what the plugin checks a press against), identifiers (run ids,
+// playbook names, digests, logins, paths, links), the words a playbook's author wrote, log lines, errors of the API and what
+// ai-most itself says.
 
-const defaultLang = "en"
+const defaultLang = "ru"
 
 // chatText is the table of phrases: message id -> English and Russian text.
 var chatText = map[string]struct{ en, ru string }{
@@ -240,16 +241,18 @@ var chatText = map[string]struct{ en, ru string }{
 	"ping.msg":           {"%s@%s asks for step %s «%s» of run %s.", "%s@%s просит шаг %s «%s» run %s."},
 }
 
-// normalizeLang is the language the plugin speaks: "ru" when the setting says so (any case, spaces around); "en" otherwise.
+// normalizeLang is the language the plugin speaks (D67): "en" when the setting says so (any case, spaces around); "ru"
+// otherwise (empty, "ru" or anything unknown), the default.
 func normalizeLang(s string) string {
-	if strings.ToLower(strings.TrimSpace(s)) == "ru" {
-		return "ru"
+	if strings.ToLower(strings.TrimSpace(s)) == "en" {
+		return "en"
 	}
 	return defaultLang
 }
 
-// trIn is one phrase in `lang`, `%`-filled with args; an unknown language or a missing translation gives English, and an
-// unknown id gives the id itself. A phrase with no args is returned as it is (no `%` processing).
+// trIn is one phrase in `lang`, `%`-filled with args; an unknown language gives the default Russian, a missing Russian
+// translation gives English, and an unknown id gives the id itself. A phrase with no args is returned as it is (no `%`
+// processing).
 func trIn(lang, id string, args ...any) string {
 	row, ok := chatText[id]
 	if !ok {
@@ -270,7 +273,7 @@ func (p *Plugin) lang() string {
 	return normalizeLang(p.settings().Lang)
 }
 
-// tr is one phrase in the plugin's configured language (D66).
+// tr is one phrase in the plugin's configured language (D66, D67).
 func (p *Plugin) tr(id string, args ...any) string {
 	return trIn(p.lang(), id, args...)
 }

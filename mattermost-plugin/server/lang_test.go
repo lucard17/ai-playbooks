@@ -8,8 +8,9 @@ import (
 	"time"
 )
 
-// The plugin's own chat phrases follow the Lang setting (D66): Russian cards, thread notes and reminders; English by default and
-// for an unknown language; a press is accepted in either language; command lines stay English.
+// The plugin's own chat phrases follow the Lang setting (D66, D67): Russian cards, thread notes and reminders by default and for
+// an unknown language; English when Lang is en or a Russian translation is missing; a press is accepted in either language;
+// command lines stay English.
 
 var placeholderRe = regexp.MustCompile(`%[-+ #0]*\d*(?:\.\d+)?[sdr]`)
 var cyrillicRe = regexp.MustCompile(`[а-яА-Я]`)
@@ -42,9 +43,14 @@ func TestChatTextTableHasBothLanguagesWithTheSamePlaceholders(t *testing.T) {
 func TestTrInFallsBackToEnglishAndNeverFails(t *testing.T) {
 	en := trIn("en", "go.do", "r1", "roll", 2)
 	ru := trIn("ru", "go.do", "r1", "roll", 2)
-	for _, lang := range []string{"", "xx", "EN", "en-GB", "de"} {
+	for _, lang := range []string{"en", "EN", " en "} {
 		if got := trIn(lang, "go.do", "r1", "roll", 2); got != en {
 			t.Errorf("lang %q: got %q, want the English phrase %q", lang, got, en)
+		}
+	}
+	for _, lang := range []string{"", "xx", "de", "en-GB", "ru"} {
+		if got := trIn(lang, "go.do", "r1", "roll", 2); got != ru {
+			t.Errorf("lang %q: got %q, want the Russian phrase %q", lang, got, ru)
 		}
 	}
 	if ru == en || !strings.Contains(ru, "запустить run") {
@@ -63,6 +69,9 @@ func TestTrInFallsBackToEnglishAndNeverFails(t *testing.T) {
 	if got := trIn("ru", "t.only_en", "r1", "roll", 2); got != en {
 		t.Errorf("missing Russian entry: got %q, want the English phrase %q", got, en)
 	}
+	if got := trIn("", "t.only_en", "r1", "roll", 2); got != en {
+		t.Errorf("default language with a missing Russian entry: got %q, want the English phrase %q", got, en)
+	}
 	row = chatText["go.step1"]
 	row.en, row.ru = "100% sure", "100% точно"
 	chatText["t.pct"] = row
@@ -74,7 +83,7 @@ func TestTrInFallsBackToEnglishAndNeverFails(t *testing.T) {
 
 func TestSettingsNormalizeLang(t *testing.T) {
 	e := newTrigEnv(t)
-	for in, want := range map[string]string{"": "en", "en": "en", "de": "en", "ru": "ru", " RU ": "ru", "Ru": "ru"} {
+	for in, want := range map[string]string{"": "ru", "en": "en", "EN": "en", "de": "ru", "ru": "ru", " RU ": "ru", "Ru": "ru"} {
 		e.srv.settings["Lang"] = in
 		if got := e.p.lang(); got != want {
 			t.Errorf("Lang %q: got %q, want %q", in, got, want)
@@ -557,7 +566,7 @@ func TestRussianAnnounceAndReadyNotice(t *testing.T) {
 	}
 }
 
-func TestUnknownLangIsEnglishCard(t *testing.T) {
+func TestUnknownLangIsRussianCard(t *testing.T) {
 	e := newTrigEnv(t)
 	e.srv.settings["Lang"] = "de"
 	e.srv.settings["Confirmers"] = "alice,carol"
@@ -567,8 +576,42 @@ func TestUnknownLangIsEnglishCard(t *testing.T) {
 	}
 	id := e.cards.order[0]
 	o := e.cards.orders[id]
+	if o.Spec["do"] != standingDoLang("ru", "roll", "on") || !strings.Contains(o.Spec["why"].(string), "Сначала прочитайте концепт") {
+		t.Errorf("an unknown Lang did not give Russian: %v", o.Spec)
+	}
+}
+
+func TestEnglishLangSettingGivesEnglishCard(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Lang"] = "en"
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareConcept("", "")
+	if w := e.orderStandingCard("on"); w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	id := e.cards.order[0]
+	o := e.cards.orders[id]
 	if o.Spec["do"] != standingDoLang("en", "roll", "on") || !strings.Contains(o.Spec["why"].(string), "Read the concept first:") {
-		t.Errorf("an unknown Lang did not give English: %v", o.Spec)
+		t.Errorf("Lang=en did not give English: %v", o.Spec)
+	}
+}
+
+func TestPluginWithoutLangSettingSpeaksRussian(t *testing.T) {
+	e := newTrigEnv(t)
+	delete(e.srv.settings, "Lang")
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareConcept("", "")
+	if w := e.orderStandingCard("on"); w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	id := e.cards.order[0]
+	o := e.cards.orders[id]
+	if o.Spec["do"] != standingDoLang("ru", "roll", "on") || !strings.Contains(o.Spec["why"].(string), "Сначала прочитайте концепт") {
+		t.Errorf("a plugin without Lang did not give a Russian card: %v", o.Spec)
+	}
+	e.pressStandingCard(id, "alice")
+	if !e.said("Постоянное согласие #1 playbook roll выдано @alice") {
+		t.Errorf("a plugin without Lang did not give a Russian thread note: %v", e.srv.sent)
 	}
 }
 

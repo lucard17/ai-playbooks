@@ -172,8 +172,8 @@
         "key": "Lang",
         "display_name": "Language of the phrases in chat",
         "type": "text",
-        "default": "en",
-        "help_text": "The language of the phrases the plugin puts into chat for people: `en` (default) or `ru`. Command lines, identifiers, logins, API errors, pages and this settings screen stay as they are."
+        "default": "ru",
+        "help_text": "The language of the phrases the plugin puts into chat for people: `ru` (default) or `en`. Command lines, identifiers, logins, API errors, pages and this settings screen stay as they are."
       }
     ]
   }

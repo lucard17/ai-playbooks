@@ -49,7 +49,7 @@ type settings struct {
 	// nowhere else, and no route, log or page shows them.
 	SourceKind, SourceBaseURL, SourceRepo, SourceRef, SourceRoot string
 	SourceToken, SourceHookSecret                                string
-	Lang                                                         string // the language of the phrases the plugin puts into chat (D66): "en" (default) or "ru"
+	Lang                                                         string // the language of the phrases the plugin puts into chat (D66, D67): "ru" (default) or "en"
 }
 
 func (p *Plugin) settings() settings {
