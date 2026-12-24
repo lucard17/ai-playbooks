@@ -135,8 +135,25 @@ func TestGrantCardByTagGivesTheRightOrdersWithdrawAndARunStartsUnderIt(t *testin
 	}
 	wid := e.cards.order[1]
 	wo := e.cards.orders[wid]
-	if wo.Kind != "" || wo.Spec["commands"].([]string)[0] != withdrawGrantLine("alice-builder", "tag", "incident", sid) {
-		t.Fatalf("withdraw card: %+v", wo)
+	if wo.Kind != "ask" || !strings.HasPrefix(wo.Q, "ask-") || len(wo.Q) > 40 {
+		t.Fatalf("the withdraw card is an ask card: %+v", wo)
+	}
+	if got := wo.Spec["context"].(string); !strings.Contains(got, withdrawGrantLine("alice-builder", "tag", "incident", sid)) ||
+		!strings.Contains(got, "Withdraw the grant of role alice-builder for tag:incident?") {
+		t.Fatalf("withdraw card context: %q", got)
+	}
+	wpart := wo.Spec["parts"].([]any)[0].(map[string]any)
+	if wpart["title"] != "Withdraw the grant of role alice-builder for tag:incident?" {
+		t.Fatalf("withdraw card title: %v", wpart["title"])
+	}
+	if got := anyStrings(wpart["options"]); strings.Join(got, ",") != "keep the grant,withdraw the grant now" || wpart["rec"] != 1 {
+		t.Fatalf("withdraw card options %v rec %v", got, wpart["rec"])
+	}
+	if got := anyStrings(wpart["explain"]); len(got) != 2 || !strings.Contains(got[0], "keeps the right until the term ends") || !strings.Contains(got[1], "stand at the next mark") {
+		t.Fatalf("withdraw card explain: %v", got)
+	}
+	if text, _ := wpart["text"].(string); !strings.Contains(text, "given the right by @alice") || !strings.Contains(text, "roll ("+digest[:8]+")") {
+		t.Fatalf("withdraw card text: %q", text)
 	}
 	if wo.Spec["ttl"] != 7200 && wo.Spec["ttl"] != int64(7200) {
 		t.Fatalf("withdraw card ttl: %v", wo.Spec["ttl"])
@@ -178,7 +195,7 @@ func TestGrantCardByTagGivesTheRightOrdersWithdrawAndARunStartsUnderIt(t *testin
 		t.Fatalf("bad grant id: %d", w.Code)
 	}
 	// the withdraw card takes the grant away: the next request is refused, naming the card to ask for
-	e.pressGrantConfirm(wid, "carol")
+	e.answerGrantCard(wid, "carol", 2)
 	gs, _ = e.p.store.Grants("alice-builder")
 	if len(gs) != 1 || gs[0].WithdrawnAt == 0 || gs[0].WithdrawnWhy != "withdrawn on the card of carol" {
 		t.Fatalf("withdrawn: %+v", gs)
@@ -496,5 +513,142 @@ func TestGrantLinesVectors(t *testing.T) {
 		if got != c.Line {
 			t.Errorf("%s: got %q, want %q", c.Name, got, c.Line)
 		}
+	}
+}
+
+// D65: the withdraw card of a grant is an ask card — keep the grant (recommended) changes nothing, withdraw now takes it away.
+func TestGrantWithdrawAskCardKeepsTheGrantOnOptionOne(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareGrantConcept("roll", "tags: incident")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	e.answerGrantCard(decode(t, w)["card"].(string), "alice", 3) // 2h
+	gs, _ := e.p.store.Grants("alice-builder")
+	if len(gs) != 1 {
+		t.Fatalf("grant: %+v", gs)
+	}
+	sid := gs[0].ID
+	if len(e.cards.order) != 2 {
+		t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
+	}
+	wid := e.cards.order[1]
+	// a stranger and a bot cannot answer the withdraw card
+	e.answerGrantCard(wid, "mallory", 1)
+	rec := e.press(e.srv.posts[wid], pressOpts{user: "bot-alice", kind: "answer", part: "1", option: 1, requester: "pbot"})
+	e.p.MessageHasBeenPosted(nil, rec)
+	// carol keeps the grant: nothing changes and the card row is forgotten, the edge card is not closed
+	e.answerGrantCard(wid, "carol", 1)
+	gs, _ = e.p.store.Grants("alice-builder")
+	if len(gs) != 1 || gs[0].WithdrawnAt != 0 || gs[0].GivenBy != "alice" {
+		t.Fatalf("keep changed the grant: %+v", gs)
+	}
+	if !e.said(fmt.Sprintf("The right of role alice-builder to run playbooks tag:incident (#%d) is kept by @carol.", sid)) {
+		t.Fatalf("the thread says it is kept: %v", e.srv.sent)
+	}
+	if cards, _ := e.p.store.GrantCards("alice-builder", "tag", "incident"); len(cards) != 0 {
+		t.Fatalf("the keep row is forgotten: %+v", cards)
+	}
+	for _, c := range e.cards.closed {
+		if c == wid {
+			t.Fatalf("the answered withdraw card was closed: %v", e.cards.closed)
+		}
+	}
+	// a fresh withdraw card still withdraws on option two
+	w = e.orderGrant(map[string]any{"state": "off", "grant": sid, "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order off again: %d %s", w.Code, w.Body.String())
+	}
+	wid = decode(t, w)["card"].(string)
+	e.answerGrantCard(wid, "carol", 2)
+	gs, _ = e.p.store.Grants("alice-builder")
+	if gs[0].WithdrawnAt == 0 || gs[0].WithdrawnWhy != "withdrawn on the card of carol" {
+		t.Fatalf("withdrawn on option two: %+v", gs[0])
+	}
+}
+
+// D65: the old confirmation card that withdraws a grant is still taken on its record.
+func TestGrantOldConfirmWithdrawCardStillWithdraws(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareGrantConcept("roll", "tags: incident")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	e.answerGrantCard(decode(t, w)["card"].(string), "alice", 3) // 2h
+	gs, _ := e.p.store.Grants("alice-builder")
+	if len(gs) != 1 {
+		t.Fatalf("grant: %+v", gs)
+	}
+	g := gs[0]
+	spec := map[string]any{
+		"do":       withdrawGrantDo(g.Role, g.Kind, g.Value, g.ID),
+		"why":      "The right of role alice-builder to run playbooks tag:incident was given for term 2h. Press the button to withdraw it now; press the other to keep it.",
+		"steps":    []string{"Press the yes button to withdraw the grant at once; press the no button if it stays."},
+		"keeps":    "nothing changes before the press",
+		"rollback": "give the role the right again on a new card (aipb playbook grant-ask ...)",
+		"commands": []string{withdrawGrantLine(g.Role, g.Kind, g.Value, g.ID)},
+	}
+	card, err := e.p.orderer().Order(CardOrder{Channel: starterChannel, Root: starterThread, TeamID: e.p.teamOf(starterChannel), ID: newConfirmID(), To: []string{"alice", "carol"}, Mention: []string{"alice", "carol"}, TTL: maxCardTTL, Agreement: true, Spec: spec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.p.store.AddGrantCard(GrantCard{Card: card, GrantID: g.ID, Role: g.Role, Kind: g.Kind, Value: g.Value, State: "off", TermSecs: g.TermSecs, Term: g.Term, Thread: starterThread, Channel: starterChannel, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	e.pressGrantConfirm(card, "carol")
+	gs, _ = e.p.store.Grants("alice-builder")
+	if len(gs) != 1 || gs[0].WithdrawnAt == 0 || gs[0].WithdrawnWhy != "withdrawn on the card of carol" {
+		t.Fatalf("an old confirmation withdraw card still withdraws: %+v", gs)
+	}
+}
+
+// D65: a withdraw ask card of a grant whose context, options, explanations or recommendation changed is refused.
+func TestGrantWithdrawAskCardRefusesATamperedSpec(t *testing.T) {
+	for name, tamper := range map[string]func(part map[string]any, spec map[string]any){
+		"another grant": func(part map[string]any, spec map[string]any) {
+			spec["context"] = "withdraw the grant of playbooks to alice-builder tag:incident grant #999"
+		},
+		"changed options": func(part map[string]any, spec map[string]any) {
+			part["options"] = []any{"keep the grant", "withdraw the grant"}
+		},
+		"changed explain": func(part map[string]any, spec map[string]any) {
+			part["explain"] = []any{"it stays", "the role loses the right at once; runs under it stand at the next mark"}
+		},
+		"another rec": func(part map[string]any, spec map[string]any) {
+			part["rec"] = 2
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTrigEnv(t)
+			e.srv.settings["Confirmers"] = "alice,carol"
+			e.shareGrantConcept("roll", "tags: incident")
+			w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+			if w.Code != http.StatusCreated {
+				t.Fatalf("order: %d %s", w.Code, w.Body.String())
+			}
+			e.answerGrantCard(decode(t, w)["card"].(string), "alice", 3) // 2h
+			if len(e.cards.order) != 2 {
+				t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
+			}
+			wid := e.cards.order[1]
+			card := e.srv.posts[wid]
+			spec, _ := card.GetProp("aimost_ask").(map[string]any)
+			part := spec["parts"].([]any)[0].(map[string]any)
+			tamper(part, spec)
+			for _, who := range []string{"mallory", "carol"} {
+				e.answerGrantCard(wid, who, 2)
+			}
+			gs, _ := e.p.store.Grants("alice-builder")
+			if len(gs) != 1 || gs[0].WithdrawnAt != 0 {
+				t.Fatalf("a tampered withdraw card withdrew the grant: %+v", gs)
+			}
+			if cards, _ := e.p.store.GrantCards("alice-builder", "tag", "incident"); len(cards) != 1 || cards[0].Card != wid {
+				t.Fatalf("the card row stays for the real card: %+v", cards)
+			}
+		})
 	}
 }

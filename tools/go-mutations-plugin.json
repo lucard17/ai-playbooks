@@ -5847,5 +5847,35 @@
   "old": "\tif standingRun && run.GrantID > 0 && run.StandingID == 0 {",
   "new": "\tif false && standingRun && run.GrantID > 0 && run.StandingID == 0 {",
   "why": "a go: none run under a grant gets no mandate"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tif keep {\n\t\t\t_ = p.store.DeleteStandingCard(card)",
+  "new": "\t\tif keep && false {\n\t\t\t_ = p.store.DeleteStandingCard(card)",
+  "why": "keeping the standing agreement withdraws it"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tp.standingCardOff(row, login, now)\n\t}",
+  "new": "\t\tif false {\n\t\t\tp.standingCardOff(row, login, now)\n\t\t}\n\t}",
+  "why": "withdrawing the standing agreement now leaves it in force"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !standingWithdrawMatches(spec, row.Playbook, row.Digest) {",
+  "new": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !standingWithdrawMatches(spec, row.Playbook, row.Digest) && false {",
+  "why": "a tampered withdraw ask card of the standing agreement is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t} else if keep {\n\t\t_ = p.store.DeleteGrantCard(card)",
+  "new": "\t} else if keep && false {\n\t\t_ = p.store.DeleteGrantCard(card)",
+  "why": "keeping the grant withdraws it"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !grantWithdrawMatches(spec, row.Role, row.Kind, row.Value, row.GrantID) {",
+  "new": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !grantWithdrawMatches(spec, row.Role, row.Kind, row.Value, row.GrantID) && false {",
+  "why": "a tampered withdraw ask card of a grant is accepted"
  }
 ]
