@@ -43,6 +43,7 @@ agrees once that a concept — with its scripts — may start runs without them,
    person's marks); only when the chat is unavailable, they type `/playbook agree <name> <step>` where the playbook's journal lives. The card's yes is "Done", its no is "Cannot": a "Cannot" of the step's person fails the step and its `If not` runs; an expired ask marks nothing.
    Who may agree to the playbook: its `Approvers: <login>, <login>` header line (default: `playbook.people`); the press of any one of them agrees, anyone else's agrees nothing. An unanswered card is reminded in the playbook's thread once an hour by `aipb playbook watch`.
    Where the playbook's thread opens: its `Channel: <channel>` header line (letters, digits, `-`, `_`, optional `~`; with `playbook.channels` set, only a listed one), else `playbook.channel`, else the bot's direct message. The line is part of the agreed text; `Channel: ${CHANNEL}` works in a concept without an `autorun:` block; with the block write the channel out (a value may stand only in `do`, `ensure`, `require`).
+   The plugin's own chat phrases (cards it orders, thread notes, reminders and nudges) follow its setting `Lang` (`en` default, `ru`); command lines, ids, logins and API errors stay English, and a press is accepted on a card drawn in either language.
 
 ## Blocks, conditions, loops, recovery (the second format)
 For work that does not fit a table row write the playbook as blocks: a `## Proposal` (**Why.** **What changes.** **What

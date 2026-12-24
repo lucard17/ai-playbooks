@@ -191,3 +191,13 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 3. Finish the second pass (max 2): expect the run to be `stood`, a card in its thread whose title is `give loop 0100-more — … of run <run> more passes`, the reason "the loop of step 0100-more — … reached max: 2 passes and waits for a person", and the stand line in the timeline.
 4. Press ✅ on the card: expect the run back to `running`, the condition called ready now again, and two more passes possible; reach the max again and press ❌: expect the run `stopped`.
 5. Let the loop end by `decide … 0100-more no --proof "jobs=0"` instead: expect the body's waiting steps skipped ("the loop ended"), the step after the loop ready, and the run done when it is done.
+
+## The plugin's chat phrases in Russian (D66)
+
+1. Set the plugin setting `Lang` to `ru` and share a concept with an `autorun:` block; order and press its standing agreement card, a grant card, a go card and a cancel or archive card from the page.
+   Expect: the card titles, questions, steps, keeps, rollback, options and explanations, the thread notes and the go/ready reminders are in Russian (playbook, run, ids, logins and commands stay as written).
+2. Look at a card's command block (and at the logs of the press): expect the command line to stay English (`standing playbook …`, `grant playbooks …`, `start run …`, `cancel run …`, `archive playbook …`).
+3. Order a card while `Lang` is `ru`, then set `Lang` back to `en` and press it (and the reverse: order in `en`, switch to `ru`, press).
+   Expect: both presses are taken; a card drawn in the other language is not refused.
+4. Clear `Lang` or set it to another value (e.g. `de`): expect English cards and notes as before.
+5. With `Lang` = `ru`, put a long playbook name into a standing or grant card: expect a refusal that the card does not fit ai-most's limits (not an over-long card), as with English.
