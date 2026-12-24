@@ -93,8 +93,24 @@ func TestStandingCardConfirmGivesTheAgreementOrdersTheWithdrawCardAndItWithdraws
 	}
 	wid := e.cards.order[1]
 	wo := e.cards.orders[wid]
-	if got := wo.Spec["commands"].([]string); len(got) != 1 || got[0] != standingLine("roll", "off", digest) || wo.Kind != "" {
-		t.Fatalf("withdraw card: %+v", wo)
+	if wo.Kind != "ask" || !strings.HasPrefix(wo.Q, "ask-") || len(wo.Q) > 40 {
+		t.Fatalf("the withdraw card is an ask card: %+v", wo)
+	}
+	if got := wo.Spec["context"].(string); !strings.Contains(got, standingLine("roll", "off", digest)) || !strings.Contains(got, "Withdraw the standing agreement of roll?") {
+		t.Fatalf("withdraw card context: %q", got)
+	}
+	part := wo.Spec["parts"].([]any)[0].(map[string]any)
+	if part["title"] != "Withdraw the standing agreement of roll?" {
+		t.Fatalf("withdraw card title: %v", part["title"])
+	}
+	if got := anyStrings(part["options"]); strings.Join(got, ",") != "keep the agreement,withdraw the agreement now" || part["rec"] != 1 {
+		t.Fatalf("withdraw card options %v rec %v", got, part["rec"])
+	}
+	if got := anyStrings(part["explain"]); len(got) != 2 || !strings.Contains(got[0], "it stays as given") || !strings.Contains(got[1], "stand at the next mark") {
+		t.Fatalf("withdraw card explain: %v", got)
+	}
+	if text, _ := part["text"].(string); !strings.Contains(text, "given by @alice") || !strings.Contains(text, "withdrawn") {
+		t.Fatalf("withdraw card text: %q", text)
 	}
 	if wo.Spec["ttl"] != maxCardTTL && wo.Spec["ttl"] != int64(maxCardTTL) {
 		t.Fatalf("withdraw card ttl: %v, want %d", wo.Spec["ttl"], maxCardTTL)
@@ -110,7 +126,7 @@ func TestStandingCardConfirmGivesTheAgreementOrdersTheWithdrawCardAndItWithdraws
 		t.Fatalf("the thread says the agreement is given with its page: %v", e.srv.sent)
 	}
 	// the withdraw card takes the agreement away
-	e.pressStandingCard(wid, "carol")
+	e.answerStandingCard(wid, "carol", 2)
 	st, _ = e.p.store.Standings("roll")
 	if st[0].WithdrawnAt == 0 || st[0].WithdrawnWhy != "withdrawn on the card of carol" {
 		t.Fatalf("withdrawn: %+v", st[0])
@@ -257,7 +273,7 @@ func TestStandingATermEndsByItselfAndTheAgreementIsGivenAgainOnANewCard(t *testi
 	}
 	// the withdraw card of the expired agreement changes nothing
 	wid := e.cards.order[len(e.cards.order)-1]
-	e.pressStandingCard(wid, "carol")
+	e.answerStandingCard(wid, "carol", 2)
 	if !e.said("is not active") {
 		t.Fatalf("nothing changed was said: %v", e.srv.sent)
 	}
@@ -396,5 +412,141 @@ func TestStandingRunRemembersTheStandingAgreementAndThePermissionPageShowsItsRun
 	pv = decode(t, e.do("GET", fmt.Sprintf("/api/v1/permissions/%d", sid), "bob", nil))
 	if pv["state"] != "expired" {
 		t.Fatalf("once the term is over: %v", pv["state"])
+	}
+}
+
+// D65: the withdraw card is an ask card with two words — keep the agreement (recommended) changes nothing, withdraw now takes it away.
+func TestStandingWithdrawAskCardKeepsTheAgreementOnOptionOne(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConcept("", "")
+	w := e.orderStandingCard("on")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	e.pressStandingCard(decode(t, w)["card"].(string), "alice")
+	if len(e.cards.order) != 2 {
+		t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
+	}
+	wid := e.cards.order[1]
+	// a stranger cannot answer the withdraw card
+	for _, who := range []string{"mallory", "bot-bob"} {
+		e.answerStandingCard(wid, who, 1)
+	}
+	st, _ := e.p.store.Standings("roll")
+	if len(st) != 1 || st[0].WithdrawnAt != 0 || st[0].GivenBy != "alice" {
+		t.Fatalf("a stranger or a bot changed the agreement: %+v", st)
+	}
+	// carol keeps the agreement: nothing changes and the card row is forgotten, the edge card is not closed
+	e.answerStandingCard(wid, "carol", 1)
+	st, _ = e.p.store.Standings("roll")
+	if len(st) != 1 || st[0].WithdrawnAt != 0 || st[0].GivenBy != "alice" {
+		t.Fatalf("keep changed the agreement: %+v", st)
+	}
+	if !e.said("The standing agreement of roll is kept by @carol.") {
+		t.Fatalf("the thread says it is kept: %v", e.srv.sent)
+	}
+	if cards, _ := e.p.store.StandingCards("roll"); len(cards) != 0 {
+		t.Fatalf("the keep row is forgotten: %+v", cards)
+	}
+	for _, c := range e.cards.closed {
+		if c == wid {
+			t.Fatalf("the answered withdraw card was closed: %v", e.cards.closed)
+		}
+	}
+	// a fresh withdraw card still withdraws on option two
+	w = e.orderStandingCard("off")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order off again: %d %s", w.Code, w.Body.String())
+	}
+	wid = decode(t, w)["card"].(string)
+	e.answerStandingCard(wid, "carol", 2)
+	st, _ = e.p.store.Standings("roll")
+	if st[0].WithdrawnAt == 0 || st[0].WithdrawnWhy != "withdrawn on the card of carol" {
+		t.Fatalf("withdrawn on option two: %+v", st[0])
+	}
+}
+
+// D65: the old confirmation card that withdraws the agreement is still taken on its record.
+func TestStandingOldConfirmWithdrawCardStillWithdraws(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConcept("", "")
+	digest := e.conceptDigest()
+	w := e.orderStandingCard("on")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	e.pressStandingCard(decode(t, w)["card"].(string), "alice")
+	vs, _ := e.p.store.Versions("roll")
+	latest := vs[len(vs)-1]
+	vi, err := e.p.verInfo(latest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, _ := e.p.store.Owner("roll")
+	to, bad := e.p.goAddressees(latest, owner)
+	if bad != nil {
+		t.Fatal(bad.msg)
+	}
+	spec, why := e.p.standingConfirmSpec("roll", "off", vi, digest)
+	if why != "" {
+		t.Fatal(why)
+	}
+	card, err := e.p.orderer().Order(CardOrder{Channel: starterChannel, Root: starterThread, ID: newConfirmID(), To: to, Mention: to, TTL: maxCardTTL, Agreement: true, Spec: spec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.p.store.AddStandingCard(StandingCard{Card: card, Playbook: "roll", Digest: digest, State: "off", Thread: starterThread, Channel: starterChannel, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	e.pressStandingCard(card, "carol")
+	st, _ := e.p.store.Standings("roll")
+	if len(st) != 1 || st[0].WithdrawnAt == 0 || st[0].WithdrawnWhy != "withdrawn on the card of carol" {
+		t.Fatalf("an old confirmation withdraw card still withdraws: %+v", st)
+	}
+}
+
+// D65: a withdraw ask card whose context names another digest or whose options changed gives nothing.
+func TestStandingWithdrawAskCardRefusesATamperedSpec(t *testing.T) {
+	for name, tamper := range map[string]func(part map[string]any, spec map[string]any){
+		"another digest": func(part map[string]any, spec map[string]any) {
+			spec["context"] = "standing playbook roll off digest " + strings.Repeat("0", 64)
+		},
+		"changed options": func(part map[string]any, spec map[string]any) {
+			part["options"] = []any{"keep the agreement", "withdraw the agreement"}
+		},
+		"changed explain": func(part map[string]any, spec map[string]any) {
+			part["explain"] = []any{"it stays as given", "runs under it stand at the next mark and no new run starts until a person gives it again"}
+		},
+		"another rec": func(part map[string]any, spec map[string]any) {
+			part["rec"] = 2
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTrigEnv(t)
+			e.shareConcept("", "")
+			w := e.orderStandingCard("on")
+			if w.Code != http.StatusCreated {
+				t.Fatalf("order: %d %s", w.Code, w.Body.String())
+			}
+			e.pressStandingCard(decode(t, w)["card"].(string), "alice")
+			if len(e.cards.order) != 2 {
+				t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
+			}
+			wid := e.cards.order[1]
+			card := e.srv.posts[wid]
+			spec, _ := card.GetProp("aimost_ask").(map[string]any)
+			part := spec["parts"].([]any)[0].(map[string]any)
+			tamper(part, spec)
+			for _, who := range []string{"mallory", "carol"} {
+				e.answerStandingCard(wid, who, 2)
+			}
+			st, _ := e.p.store.Standings("roll")
+			if len(st) != 1 || st[0].WithdrawnAt != 0 {
+				t.Fatalf("a tampered withdraw card withdrew the agreement: %+v", st)
+			}
+			if cards, _ := e.p.store.StandingCards("roll"); len(cards) != 1 || cards[0].Card != wid {
+				t.Fatalf("the card row stays for the real card: %+v", cards)
+			}
+		})
 	}
 }

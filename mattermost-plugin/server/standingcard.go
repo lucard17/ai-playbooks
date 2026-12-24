@@ -12,10 +12,10 @@ import (
 	"github.com/mattermost/mattermost/server/public/model"
 )
 
-// Standing permission (D63): the plugin orders the cards of the standing agreement of a playbook in the playbook's thread — a
-// confirmation card (no term, or withdrawal), or an ask card that lets the person choose how long the agreement stands. The press on
-// the card is read from the edge's record, checked on the server and carried out by the plugin itself: the standing agreement row, the
-// withdraw card that follows, and the note in the thread.
+// Standing permission (D63, D65): the plugin orders the cards of the standing agreement of a playbook in the playbook's thread — a
+// confirmation card (no term), an ask card that lets the person choose how long the agreement stands, or the ask card that withdraws
+// it with two words on its buttons (keep / withdraw now). The press on the card is read from the edge's record, checked on the
+// server and carried out by the plugin itself: the standing agreement row, the withdraw card that follows, and the note in the thread.
 
 const (
 	maxConfirmDo       = 160
@@ -126,8 +126,63 @@ func (p *Plugin) standingAskSpec(name, digest string, vi *verInfo, to []string, 
 	return map[string]any{"context": ctx, "parts": []any{part}, "to": to, "mention": to}
 }
 
-// orderStandingCard asks the edge for a card of the playbook's standing agreement: a confirm card (no term, or off) or the ask card
-// of the term ladder (on with a term whose ladder has at least two steps). `ttl` 0 takes the agreement card's life.
+// standingWithdrawSpec is the ask card that withdraws the standing agreement (D65): two words on its buttons, keep the agreement
+// (recommended) or withdraw it now, with what is given now in its text.
+func (p *Plugin) standingWithdrawSpec(name, digest string, cur *Standing, to []string) map[string]any {
+	ctx := standingLine(name, "off", digest) + "\nWithdraw the standing agreement of " + name + "?"
+	var text string
+	if cur != nil {
+		text = fmt.Sprintf("The standing agreement of %s was given by @%s at %s", name, cur.GivenBy, time.Unix(cur.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC"))
+		if cur.TermSecs > 0 {
+			until := cur.Until
+			if until == 0 {
+				until = cur.GivenAt + cur.TermSecs
+			}
+			text += fmt.Sprintf(" (term %s, until %s)", TermText(cur.TermSecs), time.Unix(until, 0).UTC().Format("2006-01-02 15:04 UTC"))
+		}
+		text += ". "
+	}
+	text += "If it is withdrawn, runs under it stand at the next mark and no new run starts until a person gives it again. If it is kept, it stays as given."
+	if page := p.playbookLink(name); page != "" {
+		text += " Read the concept first: " + page + "."
+	}
+	part := map[string]any{
+		"title":   clipRunes("Withdraw the standing agreement of "+name+"?", 300),
+		"text":    text,
+		"options": []string{"keep the agreement", "withdraw the agreement now"},
+		"explain": []string{"it stays as given; runs inside its bounds may start on their own", "runs under it stand at the next mark and no new run starts until a person gives it again"},
+		"rec":     1,
+	}
+	return map[string]any{"context": ctx, "parts": []any{part}, "to": to, "mention": to}
+}
+
+func standingWithdrawMatches(spec map[string]any, name, digest string) bool {
+	if spec == nil || !strings.Contains(strProp(spec, "context"), standingLine(name, "off", digest)) {
+		return false
+	}
+	parts, _ := spec["parts"].([]any)
+	if len(parts) != 1 {
+		return false
+	}
+	part, _ := parts[0].(map[string]any)
+	if part == nil {
+		return false
+	}
+	labels := anyStrings(part["options"])
+	if len(labels) != 2 || labels[0] != "keep the agreement" || labels[1] != "withdraw the agreement now" {
+		return false
+	}
+	es := anyStrings(part["explain"])
+	if len(es) != 2 || es[0] != "it stays as given; runs inside its bounds may start on their own" ||
+		es[1] != "runs under it stand at the next mark and no new run starts until a person gives it again" {
+		return false
+	}
+	return numProp(part, "rec") == 1
+}
+
+// orderStandingCard asks the edge for a card of the playbook's standing agreement: a confirm card (on without a term or without
+// a ladder), the ask card of the term ladder (on with a term whose ladder has at least two steps), or the ask card that withdraws
+// it (off). `ttl` 0 takes the agreement card's life.
 func (p *Plugin) orderStandingCard(name, state, digest string, vi *verInfo, latest Version, owner, thread, channel string, ttl int) (string, *refusal) {
 	to, bad := p.goAddressees(latest, owner)
 	if bad != nil {
@@ -146,6 +201,14 @@ func (p *Plugin) orderStandingCard(name, state, digest string, vi *verInfo, late
 			order.Kind, order.Q = "ask", newAskQ()
 			order.Spec = p.standingAskSpec(name, digest, vi, to, opts)
 		}
+	}
+	if state == "off" {
+		var cur *Standing
+		if st, err := p.store.Standings(name); err == nil {
+			cur = standingCurrent(st, digest, p.now().Unix())
+		}
+		order.Kind, order.Q = "ask", newAskQ()
+		order.Spec = p.standingWithdrawSpec(name, digest, cur, to)
 	}
 	if order.Spec == nil {
 		spec, why := p.standingConfirmSpec(name, state, vi, digest)
@@ -279,7 +342,7 @@ func (p *Plugin) closeStandingCards(name, keepDigest string) {
 }
 
 // standingCardPress reads a press on a standing agreement's card: the consent card (confirm or ask with the term ladder), or the
-// withdraw card. It says whether the card is such a card.
+// withdraw card (an ask card with keep / withdraw now, or an old confirmation card). It says whether the card is such a card.
 func (p *Plugin) standingCardPress(card, record string) bool {
 	row, err := p.store.StandingCardByKey(card)
 	if err != nil {
@@ -329,11 +392,14 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 		return true
 	}
 	approvers := p.approvers(latest, owner)
-	ask := row.State == "on" && vi.block.TermSecs > 0 && len(StandingTermOptions(vi.block.TermSecs, vi.block.TermLabel)) >= 2
+	askOn := row.State == "on" && vi.block.TermSecs > 0 && len(StandingTermOptions(vi.block.TermSecs, vi.block.TermLabel)) >= 2
+	askOff := row.State == "off" && strProp(meta, "kind") == "ask"
 	var login string
 	var chosen int64
 	var pressID string
-	if ask {
+	var keep bool
+	switch {
+	case askOn:
 		if strProp(press, "kind") != "answer" || strProp(press, "part") != "1" {
 			return true
 		}
@@ -360,7 +426,30 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 			return true
 		}
 		login = who
-	} else {
+	case askOff:
+		if strProp(press, "kind") != "answer" || strProp(press, "part") != "1" {
+			return true
+		}
+		q := strProp(meta, "q")
+		question, _ := post.GetProp(prefix + "_question").(string)
+		if q == "" || q != question {
+			return true
+		}
+		if spec := mapProp(post, prefix+"_ask"); !standingWithdrawMatches(spec, row.Playbook, row.Digest) {
+			return true
+		}
+		n := numProp(press, "option")
+		if n != 1 && n != 2 {
+			return true
+		}
+		keep = n == 1
+		pressID = strProp(press, "user_id")
+		who, why := p.standingPresser(pressID, approvers)
+		if why != nil {
+			return true
+		}
+		login = who
+	default:
 		if strProp(meta, "kind") != "confirm" || strProp(press, "kind") != "confirm" || strProp(press, "answer") != "yes" {
 			return true
 		}
@@ -390,6 +479,11 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 	case "on":
 		p.standingCardOn(row, vi, latest, owner, login, record, card, chosen, now)
 	case "off":
+		if keep {
+			_ = p.store.DeleteStandingCard(card)
+			p.sayInThread(row.Channel, row.Thread, "The standing agreement of "+row.Playbook+" is kept by @"+login+".")
+			return true
+		}
 		p.standingCardOff(row, login, now)
 	}
 	return true
