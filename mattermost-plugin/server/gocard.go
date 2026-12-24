@@ -27,12 +27,15 @@ func goLine(run, name string, version int, digest string, values map[string]stri
 }
 
 func goDo(run, name string, version int) string {
-	return fmt.Sprintf("start run %s of %s, version %d", run, name, version)
+	return goDoLang("en", run, name, version)
+}
+
+func goDoLang(lang, run, name string, version int) string {
+	return trIn(lang, "go.do", run, name, version)
 }
 
 func goTitled(rest, run, name string, version int) bool {
-	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+goDo(run, name, version)+"**"
+	return confirmTitled(rest, goDoLang("en", run, name, version), goDoLang("ru", run, name, version))
 }
 
 // CardOrder is what the plugin asks the edge to draw: a confirmation card in a thread (ai-most's description of an action, `spec`),
@@ -289,19 +292,23 @@ func (p *Plugin) goAddressees(v Version, owner string) ([]string, *refusal) {
 // goSpec is the description of the action the go card asks for (ai-most's confirm_spec): the command block is the one line the press
 // is read against.
 func goSpec(run Run, name, requesterLogin, goal, line, link string) map[string]any {
-	why := fmt.Sprintf("@%s asks for run %s of %s (%s).", requesterLogin, run.ID, name, run.Trigger)
+	return goSpecLang("en", run, name, requesterLogin, goal, line, link)
+}
+
+func goSpecLang(lang string, run Run, name, requesterLogin, goal, line, link string) map[string]any {
+	why := trIn(lang, "go.why", requesterLogin, run.ID, name, run.Trigger)
 	if goal != "" {
 		why += " — " + goal
 	}
-	why = whyWithLink(why, link, "Read what it does first:")
+	why = whyWithLink(why, link, trIn(lang, "card.read_first"))
 	return map[string]any{
-		"do":  goDo(run.ID, name, run.Version),
+		"do":  goDoLang(lang, run.ID, name, run.Version),
 		"why": why,
-		"steps": []string{"Press ✅ if this run may start now, ❌ if not.",
-			"The plugin checks your press on the server and starts the run, or declines it.",
-			"The first actor is mentioned in this thread when the run starts."},
-		"keeps":    "Nothing starts before the press; a newer version of the playbook before it makes this card stale and no run starts from it.",
-		"rollback": "Nothing to undo before the start; once started the run stops at any step with its stop verb.",
+		"steps": []string{trIn(lang, "go.step1"),
+			trIn(lang, "go.step2"),
+			trIn(lang, "go.step3")},
+		"keeps":    trIn(lang, "go.keeps"),
+		"rollback": trIn(lang, "go.rollback"),
 		"commands": []string{line},
 	}
 }
@@ -361,7 +368,7 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 	}
 	to, bad := p.goAddressees(rc.version, rc.owner)
 	if bad != nil || len(to) == 0 {
-		p.tell(run, run.StartedBy, fmt.Sprintf("Run %s of %s waits for a go, but nobody can press its card: the approvers are not among the confirmers of this server.", run.ID, run.Playbook))
+		p.tell(run, run.StartedBy, p.tr("go.nobody", run.ID, run.Playbook))
 		return nil
 	}
 	ch, appErr := p.API.GetChannel(run.Channel)
@@ -372,11 +379,11 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 	line := goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values)
 	cid := newConfirmID()
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: cid,
-		Spec: goSpec(run, run.Playbook, run.RequestedBy, rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to,
+		Spec: goSpecLang(p.lang(), run, run.Playbook, run.RequestedBy, rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to,
 		TTL: int(p.clockSettings().forPlan(rc.plan).GoWithin / time.Second)})
 	if err != nil {
 		if say {
-			p.say(run, "The go card could not be drawn: "+err.Error()+". Nothing starts; ask for the run again.")
+			p.say(run, p.tr("go.not_drawn", err.Error()))
 		}
 		return err
 	}
@@ -490,12 +497,12 @@ func (p *Plugin) goRefused(run Run, record, why string) {
 		return
 	}
 	if fresh { // a fresh card is ordered; past the limit of them the person who asked is told instead, below
-		p.say(run, "That press was not taken: "+why)
+		p.say(run, p.tr("press.not_taken", why))
 		_ = p.orderer().Close(run.GoCard)
 		p.orderGo(run.ID, "")
 		return
 	}
-	p.tell(run, run.StartedBy, fmt.Sprintf("A press on the go card of run %s was refused (%s). No more cards are ordered for it.", run.ID, why))
+	p.tell(run, run.StartedBy, p.tr("go.press_refused", run.ID, why))
 }
 
 // beginHow says what starts or declines a run: a press (by, record, card, answer) or the plan's own `Go: none`.
@@ -635,20 +642,20 @@ func (p *Plugin) begin(runID string, how beginHow) {
 		p.announce(got, how.by, readied, env != nil)
 		p.deliverNow(got, stood)
 	case "queued":
-		p.say(got, fmt.Sprintf("Run %s waits for the lock %s: it starts when the run before it is final.", got.ID, got.Lock))
+		p.say(got, p.tr("run.queued", got.ID, got.Lock))
 		p.promote(got.Lock) // the lock may have been freed between the look and the queue: nothing else would advance it before the clocks do
 	case "declined":
-		p.tell(got, got.StartedBy, fmt.Sprintf("Run %s of %s was declined by @%s.", got.ID, got.Playbook, how.by)) // one post: it names who declined and mentions who asked
+		p.tell(got, got.StartedBy, p.tr("run.declined", got.ID, got.Playbook, how.by)) // one post: it names who declined and mentions who asked
 	case "archived":
 		if staleCard != "" {
 			_ = p.orderer().Close(staleCard)
 		}
-		p.say(got, fmt.Sprintf("Run %s was not started: %s is archived and its runs do not begin. Cancel the run (aipb playbook cancel %s --why \"…\"), or bring the playbook back (aipb playbook archive %s off) and its go is asked for again.", got.ID, got.Playbook, got.ID, got.Playbook))
+		p.say(got, p.tr("go.archived", got.ID, got.Playbook, got.ID, got.Playbook))
 	case "stale", "stale-fresh":
 		if staleCard != "" {
 			_ = p.orderer().Close(staleCard)
 		}
-		p.say(got, fmt.Sprintf("Run %s was not started: version %d of %s is in force now, and the agreement it was asked for under is not. Nothing started.", got.ID, got.Version, got.Playbook))
+		p.say(got, p.tr("go.stale", got.ID, got.Version, got.Playbook))
 		if outcome == "stale-fresh" {
 			p.openGo(got.ID)
 		} else {
@@ -679,8 +686,14 @@ func (p *Plugin) waitsForAgreement(run Run) {
 		who = append(who, "@"+a)
 	}
 	sortStrings(who)
-	p.say(run, fmt.Sprintf("Run %s of %s waits for agreement since the request; no go card is ordered until it is current. %s: the person agrees to %s", run.ID, run.Playbook,
-		strings.Join(append(who, "@"+run.RequestedBy), " "), vi.waitsFor(run.Playbook)), p.playbookLink(run.Playbook))
+	var waited string
+	if vi.hasBlock {
+		waited = p.tr("waits.standing", run.Playbook, standingLine(run.Playbook, "on", vi.conceptDigest))
+	} else {
+		waited = p.tr("waits.agreement", run.Playbook, vi.v.N, agreementLine(run.Playbook, vi.v.N, vi.digest))
+	}
+	p.say(run, p.tr("go.waits_agreement", run.ID, run.Playbook,
+		strings.Join(append(who, "@"+run.RequestedBy), " "), waited), p.playbookLink(run.Playbook))
 }
 
 // announce says in the thread that the run started and mentions the actors of the steps that are ready (design.md, Decision 6: a post of
@@ -695,6 +708,7 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 		return
 	}
 	f := FoldRun(steps, foldRecords(evs, digest), digest)
+	lang := p.lang()
 	var ready []string
 	owner, _ := p.store.Owner(run.Playbook)
 	book := p.actorBookOf(owner)
@@ -708,21 +722,22 @@ func (p *Plugin) announce(run Run, by string, only []string, restrict bool) {
 		}
 		label := n
 		if lp, ok := s["loop"].(string); ok && f.Loops[lp].Iter > 1 {
-			label = fmt.Sprintf("%s (iteration %d)", n, f.Loops[lp].Iter)
+			label = n + trIn(lang, "notice.iteration", f.Loops[lp].Iter)
 		}
-		line := fmt.Sprintf("step %s — %s", label, book.shown(asString(s["who"]), " or "))
+		line := trIn(lang, "step.line", label, book.shown(asString(s["who"]), trIn(lang, "actors.or")))
 		if say := asString(s["say"]); say != "" {
 			line += ": " + say
 		}
 		ready = append(ready, line)
 	}
-	msg := fmt.Sprintf("Run %s of %s started", run.ID, run.Playbook)
+	var msg string
 	if by != "" {
-		msg += " on the go of @" + by
+		msg = trIn(lang, "run.started_go", run.ID, run.Playbook, by)
+	} else {
+		msg = trIn(lang, "run.started", run.ID, run.Playbook)
 	}
-	msg += "."
 	if len(ready) > 0 {
-		msg += " Ready now:\n- " + strings.Join(ready, "\n- ") + "\n" + startHint(run)
+		msg += trIn(lang, "run.ready_head") + strings.Join(ready, "\n- ") + "\n" + startHintIn(lang, run)
 	}
 	p.say(run, msg)
 }
@@ -813,10 +828,10 @@ func (p *Plugin) promote(lock string) {
 			return
 		}
 		if archived {
-			p.say(got, fmt.Sprintf("Run %s waited for the lock %s, but %s is archived and its runs do not begin: it waits. Cancel it (aipb playbook cancel %s --why \"…\"), or bring the playbook back (aipb playbook archive %s off).", got.ID, lock, got.Playbook, got.ID, got.Playbook))
+			p.say(got, p.tr("promote.archived", got.ID, lock, got.Playbook, got.ID, got.Playbook))
 			continue
 		}
-		p.say(got, fmt.Sprintf("Run %s waited for the lock %s, but its agreement is no longer current: it waits for agreement again.", got.ID, lock))
+		p.say(got, p.tr("promote.stale", got.ID, lock))
 		p.waitsForAgreement(got)
 	}
 }
@@ -876,7 +891,7 @@ func (p *Plugin) repinAndOpen(runID string) {
 		return
 	}
 	if declined {
-		p.tell(got, got.StartedBy, "Run "+got.ID+" of "+got.Playbook+" was declined: "+bad)
+		p.tell(got, got.StartedBy, p.tr("run.declined_reason", got.ID, got.Playbook, bad))
 		return
 	}
 	if repinned {
@@ -919,8 +934,11 @@ func (p *Plugin) openGo(runID string) {
 			return Transition{Events: []RunEvent{ev}, Clocks: []Clock{{Kind: ClockGoCard, DueAt: end}}}, nil
 		})
 		if err == nil && held {
-			p.say(run, fmt.Sprintf("Run %s waits for the morning: its go card is held until the end of the quiet hours, %s (nobody is woken at night; a playbook that allows it says `Night: go`).",
-				run.ID, time.Unix(end, 0).UTC().Format("15:04 MST on 2 Jan")))
+			when := time.Unix(end, 0).UTC().Format("15:04 MST on 2 Jan")
+			if p.lang() == "ru" {
+				when = time.Unix(end, 0).UTC().Format("15:04 MST 02.01.2006")
+			}
+			p.say(run, p.tr("go.quiet", run.ID, when))
 		}
 		return
 	}

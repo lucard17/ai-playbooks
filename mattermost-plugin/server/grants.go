@@ -184,21 +184,27 @@ func withdrawGrantLine(role, kind, value string, id int64) string {
 }
 
 func grantDo(role, kind, value, term string) string {
-	return fmt.Sprintf("give role %s the right to run playbooks %s:%s for %s", role, kind, value, term)
+	return grantDoLang("en", role, kind, value, term)
+}
+
+func grantDoLang(lang, role, kind, value, term string) string {
+	return trIn(lang, "grant.do", role, kind, value, term)
 }
 
 func grantTitled(rest, role, kind, value, term string) bool {
-	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+grantDo(role, kind, value, term)+"**"
+	return confirmTitled(rest, grantDoLang("en", role, kind, value, term), grantDoLang("ru", role, kind, value, term))
 }
 
 func withdrawGrantDo(role, kind, value string, id int64) string {
-	return fmt.Sprintf("withdraw the right of role %s to run playbooks %s:%s (#%d)", role, kind, value, id)
+	return withdrawGrantDoLang("en", role, kind, value, id)
+}
+
+func withdrawGrantDoLang(lang, role, kind, value string, id int64) string {
+	return trIn(lang, "grant.withdraw_do", role, kind, value, id)
 }
 
 func grantWithdrawTitled(rest, role, kind, value string, id int64) bool {
-	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+withdrawGrantDo(role, kind, value, id)+"**"
+	return confirmTitled(rest, withdrawGrantDoLang("en", role, kind, value, id), withdrawGrantDoLang("ru", role, kind, value, id))
 }
 
 // grantSetDigest is the digest of the snapshot's set: sha256 over `name:digest` lines in the order of the names.
@@ -351,11 +357,11 @@ func shortDigest8(d string) string {
 }
 
 // setSummary is the human list of a grant's set: name (digest8) title, at most 15 lines and then "… and N more".
-func setSummary(items []GrantItem) string {
+func setSummary(lang string, items []GrantItem) string {
 	var parts []string
 	for i, it := range items {
 		if i == maxSetLines {
-			parts = append(parts, fmt.Sprintf("… and %d more", len(items)-maxSetLines))
+			parts = append(parts, trIn(lang, "grant.set_more", len(items)-maxSetLines))
 			break
 		}
 		line := it.Playbook + " (" + shortDigest8(it.Digest) + ")"
@@ -367,23 +373,23 @@ func setSummary(items []GrantItem) string {
 	return strings.Join(parts, "; ")
 }
 
-func grantGives(role, kind, value string, items []GrantItem) string {
-	text := fmt.Sprintf("Role %s may start runs of these playbooks on its own, inside each playbook's own autorun: bounds. A person's step still waits for the person; the right ends by itself when its term ends, and a run then stands; an edit of a playbook takes it out of the set.", role)
-	text += fmt.Sprintf(" Playbooks in the set (%d) of %s:%s: %s.", len(items), kind, value, setSummary(items))
+func grantGives(lang, role, kind, value string, items []GrantItem) string {
+	text := trIn(lang, "grant.gives", role)
+	text += trIn(lang, "grant.gives_set", len(items), kind, value, setSummary(lang, items))
 	return text
 }
 
 // grantConfirmSpec is the confirmation card of a grant (ai-most's confirm_spec): the term is short enough for one option.
-func grantConfirmSpec(role, kind, value, term string, termSecs int64, setDigest string, items []GrantItem) (map[string]any, string) {
-	do := grantDo(role, kind, value, term)
-	why := fmt.Sprintf("Role %s may start runs of these playbooks on its own, inside each playbook's own autorun: bounds. Term %s. Set of %d: %s.", role, term, len(items), setSummary(items))
+func grantConfirmSpec(lang, role, kind, value, term string, termSecs int64, setDigest string, items []GrantItem) (map[string]any, string) {
+	do := grantDoLang(lang, role, kind, value, term)
+	why := trIn(lang, "grant.confirm_why", role, term, len(items), setSummary(lang, items))
 	steps := []string{
-		"Read the playbooks of the set first: press ✅ if role " + role + " may run them on its own for " + term + "; press ❌ if not.",
-		"The plugin checks your press on the server and keeps the right for the term; a withdraw card follows in the same thread.",
-		"The right ends by itself when its term ends, and a run then stands; an edit of a playbook takes it out of the set.",
+		trIn(lang, "grant.step1", role, term),
+		trIn(lang, "grant.step2"),
+		trIn(lang, "grant.step3"),
 	}
-	keeps := "a run still waits for the go of an approver unless its playbook says go: none (then the right is the mandate); a person's step still waits for the person"
-	rollback := "press the withdraw card in the same thread; the right also ends by itself when its term ends"
+	keeps := trIn(lang, "grant.keeps")
+	rollback := trIn(lang, "grant.rollback")
 	spec := map[string]any{
 		"do":       do,
 		"why":      clipRunes(why, maxConfirmWhy),
@@ -400,15 +406,19 @@ func grantConfirmSpec(role, kind, value, term string, termSecs int64, setDigest 
 
 // grantAskSpec is the ask card of a grant (ai-most's questions spec): one part that asks how long the right stands, with the
 // term ladder as its options and the full term recommended.
-func grantAskSpec(role, kind, value, term string, setDigest string, items []GrantItem, to []string, opts []TermOption) map[string]any {
-	ctx := grantLine(role, kind, value, term, setDigest) + "\nGive role " + role + " the right to run playbooks " + kind + ":" + value + "? Choose how long it stands."
+func grantAskSpec(lang, role, kind, value, term string, setDigest string, items []GrantItem, to []string, opts []TermOption) map[string]any {
+	ctx := grantLine(role, kind, value, term, setDigest) + "\n" + trIn(lang, "grant.ask_question", role, kind, value)
 	labels, explain := make([]string, len(opts)), make([]string, len(opts))
 	for i, o := range opts {
-		labels[i], explain[i] = o.Label, o.Meaning
+		m := trIn(lang, "term.meaning_ends", o.Label)
+		if i == len(opts)-1 {
+			m = trIn(lang, "term.meaning_whole")
+		}
+		labels[i], explain[i] = o.Label, m
 	}
 	part := map[string]any{
-		"title":   clipRunes("For how long may role "+role+" run the playbooks of "+kind+":"+value+" on its own?", 300),
-		"text":    grantGives(role, kind, value, items),
+		"title":   clipRunes(trIn(lang, "grant.ask_title", role, kind, value), 300),
+		"text":    grantGives(lang, role, kind, value, items),
 		"options": labels,
 		"explain": explain,
 		"rec":     len(opts),
@@ -419,6 +429,11 @@ func grantAskSpec(role, kind, value, term string, setDigest string, items []Gran
 // grantAskMatches checks the ask card the press came on: its context names this selector, term and snapshot, and its single
 // part's options equal the ladder recomputed from the card's term (so a bot cannot smuggle in another term).
 func grantAskMatches(spec map[string]any, role, kind, value, term string, termSecs int64, setDigest string) bool {
+	return grantAskMatchesIn("en", spec, role, kind, value, term, termSecs, setDigest) ||
+		grantAskMatchesIn("ru", spec, role, kind, value, term, termSecs, setDigest)
+}
+
+func grantAskMatchesIn(lang string, spec map[string]any, role, kind, value, term string, termSecs int64, setDigest string) bool {
 	if spec == nil || !strings.Contains(strProp(spec, "context"), grantLine(role, kind, value, term, setDigest)) {
 		return false
 	}
@@ -430,7 +445,7 @@ func grantAskMatches(spec map[string]any, role, kind, value, term string, termSe
 	if part == nil {
 		return false
 	}
-	opts := StandingTermOptions(termSecs, term)
+	opts := standingTermOptionsIn(lang, termSecs, term)
 	labels := anyStrings(part["options"])
 	if len(opts) < 2 || len(labels) != len(opts) {
 		return false
@@ -492,10 +507,10 @@ func (p *Plugin) orderGrantConsentCard(role, kind, value, term string, termSecs 
 	order := CardOrder{Channel: channel, Root: thread, TeamID: p.teamOf(channel), ID: newConfirmID(), To: to, Mention: to, Agreement: true}
 	if opts := StandingTermOptions(termSecs, term); len(opts) >= 2 {
 		order.Kind, order.Q = "ask", newAskQ()
-		order.Spec = grantAskSpec(role, kind, value, term, setDigest, items, to, opts)
+		order.Spec = grantAskSpec(p.lang(), role, kind, value, term, setDigest, items, to, opts)
 	}
 	if order.Spec == nil {
-		spec, why := grantConfirmSpec(role, kind, value, term, termSecs, setDigest, items)
+		spec, why := grantConfirmSpec(p.lang(), role, kind, value, term, termSecs, setDigest, items)
 		if why != "" {
 			return "", refuse(http.StatusConflict, "%s", why)
 		}
@@ -510,9 +525,9 @@ func (p *Plugin) orderGrantConsentCard(role, kind, value, term string, termSecs 
 
 // grantWithdrawSpec is the ask card that withdraws a grant (D65): two words on its buttons, keep the grant (recommended) or
 // withdraw it now, with what the role has right now in its text.
-func grantWithdrawSpec(g Grant, to []string) map[string]any {
-	ctx := withdrawGrantLine(g.Role, g.Kind, g.Value, g.ID) + "\nWithdraw the grant of role " + g.Role + " for " + g.Kind + ":" + g.Value + "?"
-	text := fmt.Sprintf("Role %s was given the right by @%s at %s", g.Role, g.GivenBy, time.Unix(g.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC"))
+func grantWithdrawSpec(lang string, g Grant, to []string) map[string]any {
+	ctx := withdrawGrantLine(g.Role, g.Kind, g.Value, g.ID) + "\n" + trIn(lang, "grant.withdraw_question", g.Role, g.Kind, g.Value)
+	text := trIn(lang, "grant.withdraw_given", g.Role, g.GivenBy, time.Unix(g.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC"))
 	if g.TermSecs > 0 {
 		until := g.Until
 		if until == 0 {
@@ -522,21 +537,26 @@ func grantWithdrawSpec(g Grant, to []string) map[string]any {
 		if term == "" {
 			term = TermText(g.TermSecs)
 		}
-		text += fmt.Sprintf(" (term %s, until %s)", term, time.Unix(until, 0).UTC().Format("2006-01-02 15:04 UTC"))
+		text += trIn(lang, "term.until", term, time.Unix(until, 0).UTC().Format("2006-01-02 15:04 UTC"))
 	}
-	text += fmt.Sprintf(". Playbooks in the set (%d) of %s:%s: %s.", len(g.Items), g.Kind, g.Value, setSummary(g.Items))
-	text += " If it is withdrawn, the role loses the right at once; runs under it stand at the next mark and no new run starts until a person gives it again. If it is kept, the role keeps the right until the term ends."
+	text += trIn(lang, "grant.withdraw_set", len(g.Items), g.Kind, g.Value, setSummary(lang, g.Items))
+	text += trIn(lang, "grant.withdraw_effects")
 	part := map[string]any{
-		"title":   clipRunes("Withdraw the grant of role "+g.Role+" for "+g.Kind+":"+g.Value+"?", 300),
+		"title":   clipRunes(trIn(lang, "grant.withdraw_question", g.Role, g.Kind, g.Value), 300),
 		"text":    text,
-		"options": []string{"keep the grant", "withdraw the grant now"},
-		"explain": []string{"the role keeps the right until the term ends", "the role loses the right at once; runs under it stand at the next mark"},
+		"options": []string{trIn(lang, "grant.withdraw_keep"), trIn(lang, "grant.withdraw_now")},
+		"explain": []string{trIn(lang, "grant.withdraw_explain_keep"), trIn(lang, "grant.withdraw_explain_now")},
 		"rec":     1,
 	}
 	return map[string]any{"context": ctx, "parts": []any{part}, "to": to, "mention": to}
 }
 
 func grantWithdrawMatches(spec map[string]any, role, kind, value string, grantID int64) bool {
+	return grantWithdrawMatchesIn("en", spec, role, kind, value, grantID) ||
+		grantWithdrawMatchesIn("ru", spec, role, kind, value, grantID)
+}
+
+func grantWithdrawMatchesIn(lang string, spec map[string]any, role, kind, value string, grantID int64) bool {
 	if spec == nil || !strings.Contains(strProp(spec, "context"), withdrawGrantLine(role, kind, value, grantID)) {
 		return false
 	}
@@ -549,12 +569,12 @@ func grantWithdrawMatches(spec map[string]any, role, kind, value string, grantID
 		return false
 	}
 	labels := anyStrings(part["options"])
-	if len(labels) != 2 || labels[0] != "keep the grant" || labels[1] != "withdraw the grant now" {
+	if len(labels) != 2 || labels[0] != trIn(lang, "grant.withdraw_keep") || labels[1] != trIn(lang, "grant.withdraw_now") {
 		return false
 	}
 	es := anyStrings(part["explain"])
-	if len(es) != 2 || es[0] != "the role keeps the right until the term ends" ||
-		es[1] != "the role loses the right at once; runs under it stand at the next mark" {
+	if len(es) != 2 || es[0] != trIn(lang, "grant.withdraw_explain_keep") ||
+		es[1] != trIn(lang, "grant.withdraw_explain_now") {
 		return false
 	}
 	return numProp(part, "rec") == 1
@@ -568,7 +588,7 @@ func (p *Plugin) orderGrantWithdrawCard(g Grant, thread, channel string, ttl int
 	}
 	order := CardOrder{Channel: channel, Root: thread, TeamID: p.teamOf(channel), ID: newConfirmID(), To: to, Mention: to, TTL: ttl, Agreement: true}
 	order.Kind, order.Q = "ask", newAskQ()
-	order.Spec = grantWithdrawSpec(g, to)
+	order.Spec = grantWithdrawSpec(p.lang(), g, to)
 	card, err := p.orderer().Order(order)
 	if err != nil {
 		return "", refuse(http.StatusBadGateway, "the card could not be drawn: %s", err.Error())
@@ -779,7 +799,7 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 		if grantSetDigest(cur) != row.SetDigest {
 			_ = p.orderer().Close(card)
 			_ = p.store.DeleteGrantCard(card)
-			p.sayInThread(row.Channel, row.Thread, "The set of playbooks changed — order the card again.")
+			p.sayInThread(row.Channel, row.Thread, p.tr("grant.set_changed"))
 			return true
 		}
 		items = cur
@@ -880,7 +900,7 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 		p.grantCardOn(row, items, login, record, card, chosen, now)
 	} else if keep {
 		_ = p.store.DeleteGrantCard(card)
-		p.sayInThread(row.Channel, row.Thread, fmt.Sprintf("The right of role %s to run playbooks %s:%s (#%d) is kept by @%s.", row.Role, row.Kind, row.Value, row.GrantID, login))
+		p.sayInThread(row.Channel, row.Thread, p.tr("grant.kept", row.Role, row.Kind, row.Value, row.GrantID, login))
 	} else {
 		p.grantCardOff(row, login, now)
 	}
@@ -894,14 +914,14 @@ func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, ca
 	g := &Grant{Role: row.Role, Kind: row.Kind, Value: row.Value, GivenBy: login, GivenAt: now, Record: record, Card: card, TermSecs: chosen, Items: items}
 	switch err := p.store.AddGrant(g); {
 	case errors.Is(err, ErrGrantGiven):
-		p.sayInThread(row.Channel, row.Thread, "Nothing was changed: the role "+row.Role+" has a grant for "+row.Kind+":"+row.Value+" already.")
+		p.sayInThread(row.Channel, row.Thread, p.tr("grant.already", row.Role, row.Kind, row.Value))
 		return
 	case errors.Is(err, ErrRecordUsed):
-		p.sayInThread(row.Channel, row.Thread, "Nothing was changed: that press gave an act already.")
+		p.sayInThread(row.Channel, row.Thread, p.tr("press.act_already"))
 		return
 	case err != nil:
 		p.logf("grant: not stored: %v", err)
-		p.sayInThread(row.Channel, row.Thread, "The grant could not be stored.")
+		p.sayInThread(row.Channel, row.Thread, p.tr("grant.not_stored"))
 		return
 	}
 	ttl := maxCardTTL
@@ -911,7 +931,7 @@ func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, ca
 	wcard, bad := p.orderGrantWithdrawCard(*g, row.Thread, row.Channel, ttl)
 	if bad != nil {
 		p.logf("grant #%d: the withdraw card was not drawn: %s", g.ID, bad.msg)
-		p.sayInThread(row.Channel, row.Thread, "The card that withdraws the grant could not be drawn: "+bad.msg)
+		p.sayInThread(row.Channel, row.Thread, p.tr("grant.withdraw_not_drawn", bad.msg))
 	} else {
 		if err := p.store.SetGrantWithdrawCard(g.ID, wcard); err != nil {
 			p.logf("grant #%d: the withdraw card was not kept: %v", g.ID, err)
@@ -920,9 +940,9 @@ func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, ca
 			p.logf("grant #%d: the withdraw card row was not kept: %v", g.ID, err)
 		}
 	}
-	msg := fmt.Sprintf("The right of role %s to run playbooks %s:%s (#%d) is given by @%s", g.Role, row.Kind, row.Value, g.ID, login)
+	msg := p.tr("grant.given", g.Role, row.Kind, row.Value, g.ID, login)
 	if g.TermSecs > 0 {
-		msg += fmt.Sprintf(" (term %s, until %s)", g.Term, time.Unix(g.Until, 0).UTC().Format("2006-01-02 15:04 UTC"))
+		msg += p.tr("term.until", g.Term, time.Unix(g.Until, 0).UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	msg += "."
 	p.sayInThread(row.Channel, row.Thread, withLink(msg, p.grantLink(g.ID)))
@@ -934,20 +954,20 @@ func (p *Plugin) grantCardOff(row GrantCard, login string, now int64) {
 	p.closeGrantCards(row.Role, row.Kind, row.Value)
 	g, err := p.store.GrantByID(row.GrantID)
 	if err != nil {
-		p.sayInThread(row.Channel, row.Thread, "Nothing was changed: the grant was not found.")
+		p.sayInThread(row.Channel, row.Thread, p.tr("grant.not_found"))
 		return
 	}
 	if grantState(g, now) != "active" {
-		p.sayInThread(row.Channel, row.Thread, fmt.Sprintf("Nothing was changed: the right #%d is not active.", g.ID))
+		p.sayInThread(row.Channel, row.Thread, p.tr("grant.not_active", g.ID))
 		return
 	}
 	n, err := p.store.WithdrawGrant(g.ID, now, "withdrawn on the card of "+login)
 	if err != nil || n == 0 {
 		p.logf("grant #%d: not withdrawn: %v", g.ID, err)
-		p.sayInThread(row.Channel, row.Thread, fmt.Sprintf("The grant #%d could not be withdrawn.", g.ID))
+		p.sayInThread(row.Channel, row.Thread, p.tr("grant.could_not_withdraw", g.ID))
 		return
 	}
-	p.sayInThread(row.Channel, row.Thread, fmt.Sprintf("The right of role %s to run playbooks %s:%s (#%d) was withdrawn by @%s.", g.Role, g.Kind, g.Value, g.ID, login))
+	p.sayInThread(row.Channel, row.Thread, p.tr("grant.withdrawn", g.Role, g.Kind, g.Value, g.ID, login))
 }
 
 // grantView is what the grant's page and the list read: the grant, its snapshot items with links to the playbooks, and for

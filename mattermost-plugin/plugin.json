@@ -167,6 +167,13 @@
         "default": "",
         "secret": true,
         "help_text": "The secret of the repository's webhook (a push event to <server>/plugins/ai-playbooks/api/v1/hooks/git). GitHub signs the body with it, GitLab sends it as the secret token. Without it every call to the webhook is refused; the poll every 15 minutes still finds the merges."
+      },
+      {
+        "key": "Lang",
+        "display_name": "Language of the phrases in chat",
+        "type": "text",
+        "default": "en",
+        "help_text": "The language of the phrases the plugin puts into chat for people: `en` (default) or `ru`. Command lines, identifiers, logins, API errors, pages and this settings screen stay as they are."
       }
     ]
   }

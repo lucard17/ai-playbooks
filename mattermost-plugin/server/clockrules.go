@@ -47,7 +47,11 @@ type clockEnv struct {
 	now       int64
 	shown     func(who, sep string) string // how the performers of a step are written in a notice (actors.go, foldActors); nil: as written
 	iters     map[string]int               // loop condition -> pass, as the last reconcile read it
+	lang      string                       // the plugin setting Lang (D66): the language of the notices this clock env says
 }
+
+// tr is one phrase of the clock env in the configured language.
+func (e *clockEnv) tr(id string, args ...any) string { return trIn(e.lang, id, args...) }
 
 // clockEnvOf loads what a decision of the run reads; a plan that cannot be read is an error (the clocks of that run wait).
 func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
@@ -57,7 +61,7 @@ func (p *Plugin) clockEnvOf(run Run) (*clockEnv, error) {
 	}
 	owner, _ := p.store.Owner(run.Playbook) // the bots of her role are the ones that count (actors.go)
 	book := p.actorBookOf(owner)
-	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: foldActors}
+	e := &clockEnv{plan: plan, steps: plan.Steps, digest: digest, people: map[string][]string{}, set: p.clockSettings().forPlan(plan), now: p.now().Unix(), shown: foldActors, lang: p.lang()}
 	for _, s := range plan.Steps {
 		perfs, why := p.performersOf(book, asString(s["who"]))
 		if why != nil || len(perfs) == 0 {
@@ -256,15 +260,20 @@ func windowOf(s Step, evs []RunEvent, run Run, now int64) string {
 	return WindowState(nb, na, now, refDay(run))
 }
 
-// stand puts the run in the state `stood` for a cause (design.md, Decision 25): a mark, not an end.
-func (r *recon) stand(num, cause, why string) {
+// stand puts the run in the state `stood` for a cause (design.md, Decision 25): a mark, not an end. `why` is the reason the
+// journal keeps (English); `msgID` with msgArgs is the same reason as the thread reads it in the configured language.
+func (r *recon) stand(num, cause, why, msgID string, msgArgs ...any) {
 	if r.run.Phase == PhaseStood {
 		return
 	}
 	r.run.Phase, r.run.StoodAt = PhaseStood, r.e.now
 	r.dirty = true
 	r.emit(r.e.stamp("stood", num, cause, why))
-	msg := fmt.Sprintf("Run %s stands: %s.", r.run.ID, why)
+	shown := why
+	if msgID != "" {
+		shown = r.e.tr(msgID, msgArgs...)
+	}
+	msg := r.e.tr("run.stands", r.run.ID, shown)
 	if c := r.e.plan.Curator; c != "" {
 		msg = r.e.actors(c, " ") + " " + msg
 	}
@@ -290,7 +299,7 @@ func (r *recon) reconcile() {
 	if f.Status == "stopped" {
 		if c, maxN := fusedLoopNoElse(e.steps, f); c != "" && run.Phase == PhaseRunning {
 			why := fmt.Sprintf("the loop of step %s reached max: %d passes and waits for a person", stepCalledIn(e.steps, c), maxN)
-			r.stand(c, CauseLoop, why)
+			r.stand(c, CauseLoop, why, "stand.why_loop_reached", stepCalledIn(e.steps, c), maxN)
 		} else {
 			r.cancel = append(r.cancel, ClockCancel{})
 			return
@@ -339,7 +348,7 @@ func (r *recon) waiting(s Step, f Fold) {
 	case "after":
 		r.drop(ClockReadyWait, num)
 		if r.run.Phase == PhaseRunning {
-			r.stand(num, CauseWindow, fmt.Sprintf("the window of step %s passed", stepCalled(s)))
+			r.stand(num, CauseWindow, fmt.Sprintf("the window of step %s passed", stepCalled(s)), "stand.why_window_passed", stepCalled(s))
 		}
 		return
 	case "before":
@@ -425,9 +434,9 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 		}
 		label := num
 		if lp, ok := s["loop"].(string); ok && e.iters[lp] > 1 {
-			label = fmt.Sprintf("%s (iteration %d)", num, e.iters[lp])
+			label = num + e.tr("notice.iteration", e.iters[lp])
 		}
-		line := fmt.Sprintf("step %s — %s", label, e.actors(asString(s["who"]), " or "))
+		line := e.tr("step.line", label, e.actors(asString(s["who"]), e.tr("actors.or")))
 		if say := asString(s["say"]); say != "" {
 			line += ": " + say
 		}
@@ -436,7 +445,7 @@ func (e *clockEnv) readyNotice(run Run, nums []string) *Notice {
 	if len(lines) == 0 {
 		return nil
 	}
-	return &Notice{Way: "say", Msg: fmt.Sprintf("Run %s of %s — ready now:\n- %s\n%s", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHint(run))}
+	return &Notice{Way: "say", Msg: e.tr("clock.ready", run.ID, run.Playbook, strings.Join(lines, "\n- "), startHintIn(e.lang, run))}
 }
 
 var pluginRunID = regexp.MustCompile(`^run-[0-9a-f]{12}$`) // the id `newRunID` makes; the tool reads only this shape as a run of the plugin
@@ -444,11 +453,15 @@ var pluginRunID = regexp.MustCompile(`^run-[0-9a-f]{12}$`) // the id `newRunID` 
 // startHint is the command an actor starts a ready step with: a run the plugin made is marked by its id, a run the tool began and the
 // plugin adopted by the name of its playbook (its local id is no id the tool sends to the plugin).
 func startHint(run Run) string {
+	return startHintIn("en", run)
+}
+
+func startHintIn(lang string, run Run) string {
 	name := run.Playbook // a run the tool began keeps its local id: the tool reads that command by the name of the playbook
 	if pluginRunID.MatchString(run.ID) {
 		name = run.ID
 	}
-	return fmt.Sprintf("To start a step: `aipb playbook start %s <step>`.", name)
+	return trIn(lang, "start.hint", name)
 }
 
 func prefixAt(names []string) []string {
@@ -502,7 +515,7 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 		if row.N < maxChain && !e.set.lateForReminder(next, lapse) { // none in the last tenth of the card's life
 			r.ensure(Clock{Kind: ClockGoRemind, Performer: row.Performer, N: row.N + 1, DueAt: next})
 		}
-		return done(&Notice{Way: "say", Msg: fmt.Sprintf("%s — the go card of run %s of %s still waits for a press.", mentions(e.approvers), run.ID, run.Playbook)})
+		return done(&Notice{Way: "say", Msg: e.tr("clock.go_remind", mentions(e.approvers), run.ID, run.Playbook)})
 
 	case ClockGoLapse:
 		if run.Phase != PhaseRequested {
@@ -513,7 +526,7 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 		r.emit(e.stamp("go-lapsed", "", "", "nobody pressed the go in time"))
 		r.drop(ClockGoRemind, "")
 		return done(&Notice{Way: "lapsed", To: []string{run.StartedBy}, Card: run.GoCard,
-			Msg: fmt.Sprintf("Run %s of %s lapsed: nobody pressed its go within %s.", run.ID, run.Playbook, e.set.GoWithin)})
+			Msg: e.tr("clock.go_lapsed", run.ID, run.Playbook, e.set.GoWithin)})
 
 	case ClockWindow:
 		if !isIn(run.Phase, PhaseRunning, PhaseStood) || FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest).Marks[row.Step] != "wait" {
@@ -530,7 +543,7 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 		if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest)); end > 0 {
 			return ClockFiring{Hold: end}, nil
 		}
-		r.stand(row.Step, CauseWindow, fmt.Sprintf("the window of step %s passed", stepCalledIn(e.steps, row.Step)))
+		r.stand(row.Step, CauseWindow, fmt.Sprintf("the window of step %s passed", stepCalledIn(e.steps, row.Step)), "stand.why_window_passed", stepCalledIn(e.steps, row.Step))
 		return done(r.stood)
 
 	case ClockReadyWait, ClockHolderWait:
@@ -543,10 +556,10 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 		}
 		s := e.step(row.Step)
 		who := e.actors(f.Holder[row.Step].By, " ")
-		called := loopCalled(e.steps, f, row.Step)
+		called := loopCalled(e.lang, e.steps, f, row.Step)
 		r.emit(e.stamp("overdue", row.Step, row.Performer, fmt.Sprintf("step %s is past its within (%s)", called, asString(s["within"]))))
 		r.ensure(Clock{Kind: ClockHolderWait, Step: row.Step, Performer: row.Performer, N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})
-		msg := fmt.Sprintf("Run %s of %s: step %s is past its within (%s); %s holds it.", run.ID, run.Playbook, called, asString(s["within"]), who)
+		msg := e.tr("clock.overdue", run.ID, run.Playbook, called, asString(s["within"]), who)
 		if c := e.plan.Curator; c != "" {
 			return done(&Notice{Way: "say", Msg: e.actors(c, " ") + " " + msg})
 		}
@@ -571,11 +584,11 @@ func (e *clockEnv) holdStand(run Run, evs []RunEvent, f Fold) int64 {
 }
 
 // loopCalled is stepCalledIn with the pass when the step is of a loop body and the pass is above the first.
-func loopCalled(steps []Step, f Fold, num string) string {
+func loopCalled(lang string, steps []Step, f Fold, num string) string {
 	called := stepCalledIn(steps, num)
 	if s := stepByNum(steps, num); s != nil {
 		if lp, ok := s["loop"].(string); ok && f.Loops[lp].Iter > 1 {
-			called += fmt.Sprintf(" (iteration %d)", f.Loops[lp].Iter)
+			called += trIn(lang, "step.iteration", f.Loops[lp].Iter)
 		}
 	}
 	return called
@@ -607,11 +620,12 @@ func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 			return ClockFiring{Hold: end}, nil
 		}
 		why := fmt.Sprintf("nobody started step %s", called)
+		whyID := "stand.why_not_started"
 		cause := CauseReady
 		if holder {
-			why, cause = fmt.Sprintf("the holder of step %s did not answer", called), CauseHolder
+			why, whyID, cause = fmt.Sprintf("the holder of step %s did not answer", called), "stand.why_holder", CauseHolder
 		}
-		r.stand(row.Step, cause, why)
+		r.stand(row.Step, cause, why, whyID, called)
 		return ClockFiring{Transition: r.transition(), Notice: r.stood}, nil
 	}
 	if person {
@@ -626,15 +640,15 @@ func (e *clockEnv) chain(ctx ClockCtx, r *recon) (ClockFiring, error) {
 	switch {
 	case holder && person:
 		ev = "holder-nudged"
-		n = &Notice{Way: "tell", To: e.people[row.Step], Msg: fmt.Sprintf("Run %s still holds you on step %s: say where it stands (done, fail or stop).", run.ID, called)}
+		n = &Notice{Way: "tell", To: e.people[row.Step], Msg: e.tr("clock.nudge_holder_person", run.ID, called)}
 	case holder:
 		ev = "holder-nudged"
-		n = &Notice{Way: "say", Msg: fmt.Sprintf("%s — run %s still holds step %s: say where it stands (done, fail or stop).", e.actors(f.Holder[row.Step].By, " "), run.ID, called)}
+		n = &Notice{Way: "say", Msg: e.tr("clock.nudge_holder", e.actors(f.Holder[row.Step].By, " "), run.ID, called)}
 	case person:
-		n = &Notice{Way: "tell", To: e.people[row.Step], Msg: fmt.Sprintf("Run %s waits for you at step %s.", run.ID, called)}
+		n = &Notice{Way: "tell", To: e.people[row.Step], Msg: e.tr("clock.nudge_person", run.ID, called)}
 	default:
 		m := e.actors(asString(s["who"]), " ")
-		n = &Notice{Way: "say", Msg: fmt.Sprintf("Run %s still waits for %s to start step %s.", run.ID, m, called)}
+		n = &Notice{Way: "say", Msg: e.tr("clock.nudge", run.ID, m, called)}
 	}
 	r.emit(e.stamp(ev, row.Step, strconv.Itoa(row.N), ""))
 	return ClockFiring{Transition: r.transition(), Notice: n}, nil

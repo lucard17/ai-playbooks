@@ -315,7 +315,7 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 		owner, _ := p.store.Owner(run.Playbook)
 		actors = p.shownActorsOf(owner, who, " ")
 	}
-	err = p.post(run, secretHider(run.Values)(pingMessage(actors, u.Username, step, what, id)), 0)
+	err = p.post(run, secretHider(run.Values)(pingMessageIn(p.lang(), actors, u.Username, step, what, id)), 0)
 	if err != nil {
 		p.logf("run %s: the ping of %s was not delivered: %v", id, u.Username, err)
 		fail(w, http.StatusBadGateway, "the chat server did not take the ping: nothing is written, try again")
@@ -500,9 +500,13 @@ func (p *Plugin) viewerMayPing(uid string, run Run, d RunDetail) bool {
 
 // pingMessage is what a ping says: the actors of the step (as a person reads them, "" for a step with none) are mentioned and told who asks.
 func pingMessage(actors, login, step, what, run string) string {
+	return pingMessageIn("en", actors, login, step, what, run)
+}
+
+func pingMessageIn(lang, actors, login, step, what, run string) string {
 	head := ""
 	if strings.TrimSpace(actors) != "" {
 		head = actors + " — "
 	}
-	return fmt.Sprintf("%s@%s asks for step %s «%s» of run %s.", head, login, step, what, run) // the post carries the run's link (links.go)
+	return trIn(lang, "ping.msg", head, login, step, what, run) // the post carries the run's link (links.go)
 }

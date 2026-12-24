@@ -49,6 +49,7 @@ type settings struct {
 	// nowhere else, and no route, log or page shows them.
 	SourceKind, SourceBaseURL, SourceRepo, SourceRef, SourceRoot string
 	SourceToken, SourceHookSecret                                string
+	Lang                                                         string // the language of the phrases the plugin puts into chat (D66): "en" (default) or "ru"
 }
 
 func (p *Plugin) settings() settings {
@@ -60,6 +61,7 @@ func (p *Plugin) settings() settings {
 		c.PropsPrefix = defaultPropsPrefix
 	}
 	c.EdgeAccount = strings.TrimPrefix(strings.TrimSpace(c.EdgeAccount), "@")
+	c.Lang = normalizeLang(c.Lang)
 	return c
 }
 

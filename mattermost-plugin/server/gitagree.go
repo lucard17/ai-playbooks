@@ -14,29 +14,32 @@ import (
 // go card is, and gives the same agreement a press on a card a person's bot asked for gives.
 
 func agreeDo(name string, n int) string {
-	return fmt.Sprintf("agree to playbook %s, version %d", name, n)
+	return agreeDoLang("en", name, n)
+}
+
+func agreeDoLang(lang, name string, n int) string {
+	return trIn(lang, "agree.do", name, n)
 }
 
 func agreeTitled(rest, name string, n int) bool {
-	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+agreeDo(name, n)+"**"
+	return confirmTitled(rest, agreeDoLang("en", name, n), agreeDoLang("ru", name, n))
 }
 
 // agreeSpec is the description of the action the card asks for (ai-most's confirm_spec): the command block is the one line the press is
 // read against.
-func agreeSpec(name string, n int, sha, goal, line string) map[string]any {
-	why := fmt.Sprintf("Version %d of %s was read from git, commit %s. Read the playbook first: %s", n, name, short(sha), page(name))
+func agreeSpec(lang, name string, n int, sha, goal, line string) map[string]any {
+	why := trIn(lang, "agree.why", n, name, short(sha), page(name))
 	if goal != "" {
 		why = clip(why+" — "+goal, 300)
 	}
 	return map[string]any{
-		"do":  agreeDo(name, n),
+		"do":  agreeDoLang(lang, name, n),
 		"why": why,
-		"steps": []string{"Read the playbook on its page: every step with who does it, and every script in full.",
-			"Press ✅ if this version may run, ❌ if not.",
-			"The plugin checks your press on the server and records the agreement."},
-		"keeps":    "A run under way stays on the version it began on, and its marks are refused until the owner decides, because this version ends the agreement of the one before; nothing starts without a go card of its own.",
-		"rollback": "Merge a change that undoes this version in the repository: it becomes the next version and asks again.",
+		"steps": []string{trIn(lang, "agree.step1"),
+			trIn(lang, "agree.step2"),
+			trIn(lang, "agree.step3")},
+		"keeps":    trIn(lang, "agree.keeps"),
+		"rollback": trIn(lang, "agree.rollback"),
 		"commands": []string{line},
 	}
 }
@@ -87,12 +90,12 @@ func (p *Plugin) orderAgreement(name string, n int, sha string) error {
 		goal, life = plan.Goal, int(plan.AgreeLife()/time.Second) // the plan's own `Agree within:`; 0 — the CardTTLHours setting
 	}
 	head, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id,
-		Message: fmt.Sprintf("Playbook **%s**, version %d, was read from git (commit %s). Its page: %s", name, n, short(sha), page(name))})
+		Message: p.tr("agree.head_post", name, n, short(sha), page(name))})
 	if appErr != nil {
 		return errors.New(appErr.Error())
 	}
 	card, err := p.orderer().Order(CardOrder{Channel: ch.Id, Root: head.Id, TeamID: ch.TeamId, ID: newConfirmID(),
-		Spec: agreeSpec(name, n, sha, goal, agreementLine(name, n, digest)), To: to, Mention: to, TTL: life, Agreement: true})
+		Spec: agreeSpec(p.lang(), name, n, sha, goal, agreementLine(name, n, digest)), To: to, Mention: to, TTL: life, Agreement: true})
 	if err != nil {
 		return err
 	}
@@ -153,13 +156,13 @@ func (p *Plugin) agreePress(card, record string) bool {
 	}
 	if bad != nil {
 		if _, seen := p.pressSaid.LoadOrStore(record, true); !seen {
-			p.sayOn(card, "That press was not taken: "+bad.msg)
+			p.sayOn(card, p.tr("press.not_taken", bad.msg))
 		}
 		return true
 	}
 	if answer == "no" { // the first valid press decides a card, as on a go card: a version that an approver declined asks again with its next commit
 		if _, seen := p.pressSaid.LoadOrStore(record, true); !seen {
-			p.sayOn(card, fmt.Sprintf("Version %d of %s was declined by @%s. A later commit asks again.", n, name, login))
+			p.sayOn(card, p.tr("agree.declined", n, name, login))
 		}
 		return true
 	}
@@ -169,7 +172,7 @@ func (p *Plugin) agreePress(card, record string) bool {
 		AgreedAt: p.now().Unix(), Via: via, Record: record, Card: card, Requester: bot})
 	switch {
 	case err == nil:
-		p.sayOn(card, fmt.Sprintf("Version %d of %s is agreed by @%s.", n, name, login))
+		p.sayOn(card, p.tr("agree.agreed", n, name, login))
 		p.resumeWaiting(name) // a run that waited for this agreement asks for its go now
 	case errors.Is(err, ErrStale), errors.Is(err, ErrRecordUsed), errors.Is(err, ErrAlreadyAgreed):
 		// read before, or no longer the latest: nothing to add

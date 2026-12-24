@@ -297,8 +297,8 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 			run.Values = map[string]string{}
 		}
 	}
-	line, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, RootId: threadRoot, Message: p.withRun(run, fmt.Sprintf(
-		"▶ Run %s of %s, version %d — asked for by @%s (%s). Values: %s.", run.ID, name, latest.N, login, trigger, valuesLine(run.Values)))})
+	line, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, RootId: threadRoot, Message: p.withRun(run,
+		p.tr("run.requested_post", run.ID, name, latest.N, login, trigger, valuesLine(run.Values)))})
 	if appErr != nil || line == nil {
 		return Run{}, nil, refuse(http.StatusServiceUnavailable, "the chat server did not take the post of the run in the thread")
 	}
