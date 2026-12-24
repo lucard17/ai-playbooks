@@ -181,7 +181,7 @@ func TestRussianCardsPassAiMostLimits(t *testing.T) {
 	if got := goCard["commands"].([]string)[0]; got != "start run line of the card" {
 		t.Errorf("go card command line changed: %q", got)
 	}
-	if !strings.Contains(goCard["do"].(string), "запустить run") || !strings.Contains(goCard["keeps"].(string), "До нажатия") {
+	if !strings.Contains(goCard["do"].(string), "запустить run") || !strings.Contains(goCard["keeps"].(string), "До подтверждения") {
 		t.Errorf("go card is not Russian: %v", goCard)
 	}
 
@@ -532,12 +532,12 @@ func TestRussianGoCardReminderAndAnnounce(t *testing.T) {
 	if got := o.Spec["commands"].([]string)[0]; !strings.HasPrefix(got, "start run ") {
 		t.Errorf("the go card command line is not English: %q", got)
 	}
-	if !strings.Contains(o.Spec["steps"].([]string)[0], "Нажмите ✅") || !strings.Contains(o.Spec["keeps"].(string), "До нажатия") {
+	if !strings.Contains(o.Spec["steps"].([]string)[0], "Нажмите ✅") || !strings.Contains(o.Spec["keeps"].(string), "До подтверждения") {
 		t.Errorf("the go card fields are not Russian: %v", o.Spec)
 	}
 	c.advance(time.Hour)
 	c.tick()
-	if !c.said("карточка «добро»") || !c.said("всё ещё ждёт нажатия") {
+	if !c.said("карточка «добро»") || !c.said("всё ещё ждёт подтверждения") {
 		t.Errorf("the go reminder is not Russian: %v", c.srv.sent)
 	}
 	// The card lives in Russian; the setting changes to English and the press is still taken.

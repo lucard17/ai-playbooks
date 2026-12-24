@@ -87,7 +87,7 @@ T = {
     "ask.headsup": {"en": " Heads-up: ", "ru": " Внимание: "},
     "ask.approvers": {
         "en": " Approvers: %s (any one may press; a press by anyone else agrees nothing).",
-        "ru": " Согласующие: %s (достаточно нажатия любого из них; нажатие другого человека ничего не согласует)."},
+        "ru": " Согласующие: %s (достаточно подтверждения любого из них; подтверждение другого человека ничего не согласует)."},
     "ask.keeps": {
         "en": "anything not in the playbook still asks; any edit of the playbook withdraws the agreement",
         "ru": "всё, чего нет в playbook, по-прежнему спрашивает; любая правка playbook отзывает согласие"},
