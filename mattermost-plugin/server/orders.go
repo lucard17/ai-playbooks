@@ -292,7 +292,7 @@ func (p *Plugin) runCancelAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	life := p.cardTTL()
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
-		Spec: cancelSpec(run, login, why, p.runLink(run.ID)), To: to, Mention: to, TTL: life})
+		Spec: cancelSpecLang(p.lang(), run, login, why, p.runLink(run.ID)), To: to, Mention: to, TTL: life})
 	if err != nil {
 		fail(w, http.StatusBadGateway, "the card could not be drawn: "+err.Error())
 		return
@@ -316,14 +316,18 @@ func (p *Plugin) keepOrder(w http.ResponseWriter, o Order) {
 }
 
 func cancelSpec(run Run, login, why, link string) map[string]any {
-	text := fmt.Sprintf("@%s asks to cancel run %s of %s: %s", login, run.ID, run.Playbook, why)
+	return cancelSpecLang("en", run, login, why, link)
+}
+
+func cancelSpecLang(lang string, run Run, login, why, link string) map[string]any {
+	text := trIn(lang, "order.cancel_why", login, run.ID, run.Playbook, why)
 	return map[string]any{
-		"do":  cancelDo(run.ID),
-		"why": whyWithLink(text, link, "The run:"),
-		"steps": []string{"Press ✅ if this run must end now, ❌ if not.",
-			"The plugin checks your press on the server and puts the run in the final state cancelled, with your name and this reason."},
-		"keeps":    "The run's history, its marks and its page stay; a cancel is final.",
-		"rollback": "None: a cancelled run cannot be resumed; ask for a new run.",
+		"do":  cancelDoLang(lang, run.ID),
+		"why": whyWithLink(text, link, trIn(lang, "card.the_run")),
+		"steps": []string{trIn(lang, "order.cancel_step1"),
+			trIn(lang, "order.cancel_step2")},
+		"keeps":    trIn(lang, "order.cancel_keeps"),
+		"rollback": trIn(lang, "order.cancel_rollback"),
 		"commands": []string{cancelLine(run.ID, why)},
 	}
 }
@@ -410,15 +414,19 @@ func (p *Plugin) archiveAsk(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	head, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id, Message: withLink(fmt.Sprintf("@%s asks to %s the playbook **%s**.", login,
-		map[string]string{"on": "archive", "off": "bring back from the archive"}[req.State], name), p.playbookLink(name))})
+	what := "on"
+	if req.State == "off" {
+		what = "off"
+	}
+	head, appErr := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: ch.Id, Message: withLink(p.tr("order.archive_ask_post", login,
+		p.tr("order.archive_what_"+what), name), p.playbookLink(name))})
 	if appErr != nil || head == nil {
 		fail(w, http.StatusServiceUnavailable, "the chat server did not take the post of the card")
 		return
 	}
 	life := p.cardTTL()
 	card, err := p.orderer().Order(CardOrder{Channel: ch.Id, Root: head.Id, TeamID: ch.TeamId, ID: newConfirmID(),
-		Spec: archiveSpec(name, req.State, login, archiveLine(name, req.State, digest), p.playbookLink(name)), To: to, Mention: to, TTL: life})
+		Spec: archiveSpecLang(p.lang(), name, req.State, login, archiveLine(name, req.State, digest), p.playbookLink(name)), To: to, Mention: to, TTL: life})
 	if err != nil {
 		_ = p.API.DeletePost(head.Id)
 		fail(w, http.StatusBadGateway, "the card could not be drawn: "+err.Error())
@@ -428,19 +436,21 @@ func (p *Plugin) archiveAsk(w http.ResponseWriter, r *http.Request) {
 }
 
 func archiveSpec(name, state, login, line, link string) map[string]any {
-	what := "archive"
-	keeps := "The playbook's versions, runs, pages and history stay; it is only hidden from the list and takes no new run. There is no deletion."
-	rollback := "The same card with off brings it back."
+	return archiveSpecLang("en", name, state, login, line, link)
+}
+
+func archiveSpecLang(lang, name, state, login, line, link string) map[string]any {
+	side := "on"
 	if state == "off" {
-		what = "bring back from the archive"
-		keeps = "Nothing is lost: the playbook shows in the list again and takes new runs."
-		rollback = "Archive it again with a new card."
+		side = "off"
 	}
+	keeps := trIn(lang, "order.archive_keeps_"+side)
+	rollback := trIn(lang, "order.archive_rb_"+side)
 	return map[string]any{
-		"do":  archiveDo(name, state),
-		"why": whyWithLink(fmt.Sprintf("@%s asks to %s the playbook %s.", login, what, name), link, "The playbook:"),
-		"steps": []string{"Press ✅ if this must be done, ❌ if not.",
-			"The plugin checks your press on the server and changes the state of the playbook."},
+		"do":  archiveDoLang(lang, name, state),
+		"why": whyWithLink(trIn(lang, "order.archive_why", login, trIn(lang, "order.archive_what_"+side), name), link, trIn(lang, "card.the_playbook")),
+		"steps": []string{trIn(lang, "order.archive_step1"),
+			trIn(lang, "order.archive_step2")},
 		"keeps":    keeps,
 		"rollback": rollback,
 		"commands": []string{line},
@@ -471,7 +481,7 @@ func (p *Plugin) orderPress(card, record string) bool {
 	}
 	if answer == "no" { // a card is decided by the first valid press: after a ❌ no ✅ is taken from this card, so a new one must be asked for
 		_ = p.store.FinishOrder(card, p.now().Unix())
-		p.sayOn(card, "Declined: nothing was changed. Ask for a new card if it is still wanted.")
+		p.sayOn(card, p.tr("order.declined"))
 		return true
 	}
 	bot, err := p.botUserID()
@@ -498,34 +508,34 @@ func (p *Plugin) orderPress(card, record string) bool {
 	switch {
 	case rec.Code == http.StatusOK:
 		_ = p.store.FinishOrder(card, p.now().Unix())
-		p.sayOn(card, orderDone(o, out))
+		p.sayOn(card, p.orderDone(o, out))
 	case rec.Code == http.StatusConflict: // over already, in the state asked for already, or the card gave its act: nothing is left to do
 		_ = p.store.FinishOrder(card, p.now().Unix())
-		p.sayOn(card, "Nothing was changed: "+orderWhy(out))
+		p.sayOn(card, p.tr("order.nothing_changed", p.orderWhy(out)))
 	default: // refused: the card stays open for a press that is valid
-		p.sayOn(card, "That press was not taken: "+orderWhy(out))
+		p.sayOn(card, p.tr("press.not_taken", p.orderWhy(out)))
 	}
 	return true
 }
 
-func orderWhy(out map[string]any) string {
+func (p *Plugin) orderWhy(out map[string]any) string {
 	for _, k := range []string{"error", "reason", "message"} {
 		if s, ok := out[k].(string); ok && s != "" {
 			return s
 		}
 	}
-	return "the plugin did not take it"
+	return p.tr("order.why_default")
 }
 
-func orderDone(o Order, out map[string]any) string {
+func (p *Plugin) orderDone(o Order, out map[string]any) string {
 	by, _ := out["by"].(string)
 	switch o.Kind {
 	case OrderCancel:
-		return fmt.Sprintf("Run %s was cancelled by @%s.", o.Target, by)
+		return p.tr("order.done_cancel", o.Target, by)
 	case OrderArchive:
-		return fmt.Sprintf("Playbook %s was archived by @%s. Its history stays.", o.Target, by)
+		return p.tr("order.done_archive", o.Target, by)
 	}
-	return fmt.Sprintf("Playbook %s was brought back from the archive by @%s.", o.Target, by)
+	return p.tr("order.done_restore", o.Target, by)
 }
 
 // openCard is the card of the open order of the kind for the target, "" when there is none.

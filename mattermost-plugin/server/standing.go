@@ -17,15 +17,18 @@ func standingLine(name, state, digest string) string {
 }
 
 func standingDo(name, state string) string {
+	return standingDoLang("en", name, state)
+}
+
+func standingDoLang(lang, name, state string) string {
 	if state == "off" {
-		return "withdraw the standing agreement of playbook " + name
+		return trIn(lang, "standing.do_off", name)
 	}
-	return "give the standing agreement to playbook " + name
+	return trIn(lang, "standing.do_on", name)
 }
 
 func standingTitled(rest, name, state string) bool {
-	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+standingDo(name, state)+"**"
+	return confirmTitled(rest, standingDoLang("en", name, state), standingDoLang("ru", name, state))
 }
 
 // mayGive says whether the person who pressed may give an act of the playbook's approvers: she is on its `Approvers:` and on the

@@ -49,18 +49,23 @@ var termSteps = []struct {
 	{"12h", 43200}, {"1d", 86400}, {"2d", 172800}, {"3d", 259200}, {"7d", 604800},
 }
 
-// StandingTermOptions is plan_autorun.term_options: the options of the standing card's question for a term.
+// StandingTermOptions is plan_autorun.term_options: the options of the standing card's question for a term (English).
 func StandingTermOptions(secs int64, label string) []TermOption {
+	return standingTermOptionsIn("en", secs, label)
+}
+
+// standingTermOptionsIn is StandingTermOptions with the labels and meanings in `lang` (D66): the labels are durations in every language.
+func standingTermOptionsIn(lang string, secs int64, label string) []TermOption {
 	if secs <= 0 {
 		return nil
 	}
 	var out []TermOption
 	for _, s := range termSteps {
 		if s.secs < secs {
-			out = append(out, TermOption{Label: s.label, Secs: s.secs, Meaning: "ends by itself in " + s.label})
+			out = append(out, TermOption{Label: s.label, Secs: s.secs, Meaning: trIn(lang, "term.meaning_ends", s.label)})
 		}
 	}
-	return append(out, TermOption{Label: label, Secs: secs, Meaning: "the whole term in the playbook text"})
+	return append(out, TermOption{Label: label, Secs: secs, Meaning: trIn(lang, "term.meaning_whole")})
 }
 
 // TermText is a term in seconds as a label: days, hours or minutes, the largest that divides it; "" for none.

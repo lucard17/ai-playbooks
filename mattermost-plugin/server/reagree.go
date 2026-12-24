@@ -143,12 +143,15 @@ func (s *SQLStore) FinishReagree(card string, at int64) error {
 // ── the card ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 func reagreeDo(run, name string, n int) string {
-	return fmt.Sprintf("agree to run %s of %s, version %d", run, name, n)
+	return reagreeDoLang("en", run, name, n)
+}
+
+func reagreeDoLang(lang, run, name string, n int) string {
+	return trIn(lang, "reagree.do", run, name, n)
 }
 
 func reagreeTitled(rest, run, name string, n int) bool {
-	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+reagreeDo(run, name, n)+"**"
+	return confirmTitled(rest, reagreeDoLang("en", run, name, n), reagreeDoLang("ru", run, name, n))
 }
 
 // reagreeLine is the one line of the re-agreement card's command block: the run, the playbook, the new version and its digest.
@@ -188,29 +191,28 @@ func reagreeNames(ids []string, oldPlan, newPlan *Plan) []string {
 }
 
 func (p *Plugin) reagreeSpec(run Run, version int, kept, changed []string, oldPlan, newPlan *Plan, line string) map[string]any {
-	why := fmt.Sprintf("Version %d of %s is in force now. Run %s began on version %d; the steps done or in hand are the same (%s). Press ✅ to move the run to version %d.",
-		version, run.Playbook, run.ID, run.Version, strings.Join(kept, ", "), version)
-	keeps := "The marks of the steps whose fingerprint is the same stay; a Confirm step asks its go again; the run's go and its Lock stay."
-	third := "The plugin checks your press on the server and moves the run; its marks stay."
+	lang := p.lang()
+	why := trIn(lang, "reagree.why_same", version, run.Playbook, run.ID, run.Version, strings.Join(kept, ", "), version)
+	keeps := trIn(lang, "reagree.keeps")
+	third := trIn(lang, "reagree.step3")
 	if len(changed) > 0 {
 		var parts []string
 		if len(kept) > 0 {
-			parts = append(parts, "the steps "+strings.Join(reagreeNames(kept, oldPlan, newPlan), ", ")+" are the same and keep their marks")
+			parts = append(parts, trIn(lang, "reagree.part_kept", strings.Join(reagreeNames(kept, oldPlan, newPlan), ", ")))
 		}
-		parts = append(parts, "the changed steps "+strings.Join(reagreeNames(changed, oldPlan, newPlan), ", ")+" will be done again under version "+strconv.Itoa(version))
-		why = fmt.Sprintf("Version %d of %s is in force now. Run %s began on version %d; %s. Press ✅ to move the run to version %d.",
-			version, run.Playbook, run.ID, run.Version, strings.Join(parts, "; "), version)
-		keeps = "The marks of the same steps stay; a changed step returns to wait and is done again; a Confirm step asks its go again; the run's go and its Lock stay."
-		third = "The plugin checks your press on the server and moves the run; the marks of the same steps stay."
+		parts = append(parts, trIn(lang, "reagree.part_changed", strings.Join(reagreeNames(changed, oldPlan, newPlan), ", "), version))
+		why = trIn(lang, "reagree.why_mixed", version, run.Playbook, run.ID, run.Version, strings.Join(parts, "; "))
+		keeps = trIn(lang, "reagree.keeps_changed")
+		third = trIn(lang, "reagree.step3_changed")
 	}
 	return map[string]any{
-		"do":  reagreeDo(run.ID, run.Playbook, version),
-		"why": whyWithLink(why, p.runLink(run.ID), "Read what it does first:"),
-		"steps": []string{"Read version " + strconv.Itoa(version) + " of the playbook on its page.",
-			"Press ✅ if the run may move to this version, ❌ if not.",
+		"do":  reagreeDoLang(lang, run.ID, run.Playbook, version),
+		"why": whyWithLink(why, p.runLink(run.ID), trIn(lang, "card.read_first")),
+		"steps": []string{trIn(lang, "reagree.step1", version),
+			trIn(lang, "reagree.step2"),
 			third},
 		"keeps":    keeps,
-		"rollback": "❌, or no press, leaves the run on its version: it takes no marks and a new run is needed for the new version.",
+		"rollback": trIn(lang, "reagree.rollback"),
 		"commands": []string{line},
 	}
 }
@@ -334,8 +336,9 @@ func reagreeValue(v any) string {
 // whose content changed in the newer version, each with its say and the lines of its changed fields. It is bounded; the tail
 // names the page of the version.
 func (p *Plugin) reagreeDiffPost(run Run, version int, oldPlan, newPlan *Plan, changed []string) string {
+	lang := p.lang()
 	var b strings.Builder
-	fmt.Fprintf(&b, "Run %s of %s: version %d changes the steps done or in hand", run.ID, run.Playbook, version)
+	b.WriteString(trIn(lang, "reagree.diff_head", run.ID, run.Playbook, version))
 	for _, id := range changed {
 		os, ns := reagreeStep(oldPlan, id), reagreeStep(newPlan, id)
 		head := "`" + id + "`"
@@ -365,9 +368,9 @@ func (p *Plugin) reagreeDiffPost(run Run, version int, oldPlan, newPlan *Plan, c
 	msg := b.String()
 	const maxReagreePost = 6000
 	link := p.playbookLink(run.Playbook)
-	tail := fmt.Sprintf("\n… read version %d on its page.", version)
+	tail := trIn(lang, "reagree.diff_tail", version)
 	if link != "" {
-		tail = fmt.Sprintf("\n… read version %d on its page: %s", version, link)
+		tail = trIn(lang, "reagree.diff_tail_link", version, link)
 	}
 	if len(msg)+len(tail) > maxReagreePost {
 		msg = clip(msg, maxReagreePost-len(tail)) + tail
@@ -567,11 +570,11 @@ func (p *Plugin) reagreePress(card, record string) bool {
 		finish()
 		switch {
 		case run.Reagreed == row.Digest:
-			p.sayOn(card, fmt.Sprintf("Nothing to agree: run %s is already on version %d.", run.ID, run.Version))
+			p.sayOn(card, p.tr("reagree.already_digest", run.ID, run.Version))
 		case run.Version >= row.Version:
-			p.sayOn(card, fmt.Sprintf("Nothing to agree: run %s is on version %d already.", run.ID, run.Version))
+			p.sayOn(card, p.tr("reagree.already_version", run.ID, run.Version))
 		default:
-			p.sayOn(card, fmt.Sprintf("Nothing to agree: run %s is %s.", run.ID, run.Phase))
+			p.sayOn(card, p.tr("reagree.already_phase", run.ID, run.Phase))
 		}
 		return true
 	}
@@ -583,8 +586,7 @@ func (p *Plugin) reagreePress(card, record string) bool {
 	if len(vs) != row.Version {
 		latest := len(vs)
 		finish()
-		p.sayOn(card, fmt.Sprintf("Version %d of %s is in force now: this card was for version %d. The run stays on version %d.",
-			latest, run.Playbook, row.Version, run.Version))
+		p.sayOn(card, p.tr("reagree.force_now", latest, run.Playbook, row.Version, run.Version))
 		p.offerReagree(run)
 		return true
 	}
@@ -592,7 +594,7 @@ func (p *Plugin) reagreePress(card, record string) bool {
 	digest, err := p.VersionDigest(v)
 	if err != nil || digest != row.Digest {
 		finish()
-		p.sayOn(card, fmt.Sprintf("Nothing to agree: version %d of %s is not the content this card was for.", row.Version, run.Playbook))
+		p.sayOn(card, p.tr("reagree.not_content", row.Version, run.Playbook))
 		return true
 	}
 	owner, err := p.store.Owner(run.Playbook)
@@ -615,20 +617,19 @@ func (p *Plugin) reagreePress(card, record string) bool {
 		bad = p.mayGive(approvers, pid, login)
 	}
 	if bad != nil {
-		p.sayOn(card, "That press was not taken: "+bad.msg)
+		p.sayOn(card, p.tr("press.not_taken", bad.msg))
 		return true
 	}
 	if answer == "no" {
 		finish()
-		p.sayOn(card, fmt.Sprintf("Run %s stays on version %d: agreeing to move it to version %d was declined by @%s. A new run is needed for version %d.",
-			run.ID, run.Version, row.Version, login, row.Version))
+		p.sayOn(card, p.tr("reagree.declined", run.ID, run.Version, row.Version, login, row.Version))
 		return true
 	}
 	kept, changed, _, fitWhy, err := p.reagreeFit(run, row.Version)
 	if err != nil || fitWhy != "" {
 		finish()
 		p.logf("run %s: the re-agreement to version %d does not fit: %v %s", run.ID, row.Version, err, fitWhy)
-		p.sayOn(card, fmt.Sprintf("Nothing to agree: the run does not fit version %d: %s.", row.Version, fitWhy))
+		p.sayOn(card, p.tr("reagree.no_fit", row.Version, fitWhy))
 		return true
 	}
 	whyText := "same steps"
@@ -678,18 +679,18 @@ func (p *Plugin) reagreePress(card, record string) bool {
 		return true
 	}
 	finish()
-	p.sayOn(card, fmt.Sprintf("Run %s of %s moves to version %d, agreed by @%s.", run.ID, run.Playbook, row.Version, login))
+	p.sayOn(card, p.tr("reagree.moved", run.ID, run.Playbook, row.Version, login))
 	nextStep := ""
 	if evs, e := p.store.RunEvents(run.ID); e == nil {
 		nextStep = p.newRunReader().detail(got, evs).Current
 	}
-	msg := fmt.Sprintf("Run %s of %s was re-agreed to version %d by @%s: the steps done or in hand are the same", got.ID, got.Playbook, row.Version, login)
+	msg := p.tr("reagree.said_head", got.ID, got.Playbook, row.Version, login)
 	if len(changed) > 0 {
-		msg += "; the changed steps " + strings.Join(changed, ", ") + " are done again"
+		msg += p.tr("reagree.said_changed", strings.Join(changed, ", "))
 	}
-	msg += "; the run goes on"
+	msg += p.tr("reagree.said_goes")
 	if nextStep != "" {
-		msg += " from step " + nextStep
+		msg += p.tr("reagree.said_from", nextStep)
 	}
 	msg += "."
 	p.say(got, msg, p.runLink(got.ID))

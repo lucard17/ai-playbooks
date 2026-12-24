@@ -30,14 +30,14 @@ func newAskQ() string {
 	return "ask-" + hex.EncodeToString(b)
 }
 
-func standingSteps(noGo bool) []string {
+func standingSteps(lang string, noGo bool) []string {
 	s := []string{
-		"Read the concept on its page: its text, its includes, the files beside it and the bounds of its autorun block.",
-		"Press ✅ if a run inside those bounds may start on the go of an approver; press ❌ if not.",
-		"The plugin checks your press on the server and keeps the agreement until the concept, an include or a file changes.",
+		trIn(lang, "standing.step1"),
+		trIn(lang, "standing.step2"),
+		trIn(lang, "standing.step3"),
 	}
 	if noGo {
-		s[1] = "Press ✅ if a run inside those bounds may start without a go card (go: none); press ❌ if not."
+		s[1] = trIn(lang, "standing.step2_nogo")
 	}
 	return s
 }
@@ -45,53 +45,55 @@ func standingSteps(noGo bool) []string {
 // standingGives is the short human text of what the agreement gives, for the ask card.
 func (p *Plugin) standingGives(vi *verInfo) string {
 	by := strings.Join(vi.block.By, ", ")
-	text := "Roles that may ask for a run: " + by + "."
+	text := p.tr("standing.roles", by)
 	if vi.block.LimitLabel != "" {
-		text += " Limit: " + vi.block.LimitLabel + "."
+		text += p.tr("standing.limit", vi.block.LimitLabel)
 	}
 	if vi.block.Go == "none" {
-		text += " Runs start without a go card (go: none)."
+		text += p.tr("standing.gives_nogo")
 	} else {
-		text += " A run still waits for the go of an approver."
+		text += p.tr("standing.gives_go")
 	}
-	text += " A person's step still waits for the person; the agreement ends by itself when its term ends or when the concept, an include or a file changes, and a run then stands."
+	text += p.tr("standing.gives_tail")
 	return text
 }
 
 // standingConfirmSpec is the confirmation card's description (ai-most's confirm_spec), as the terminal tool used to build it.
 func (p *Plugin) standingConfirmSpec(name, state string, vi *verInfo, digest string) (map[string]any, string) {
+	lang := p.lang()
 	noGo := vi.block != nil && vi.block.Go == "none"
 	link := p.playbookLink(name)
 	page := link
 	if page == "" {
-		page = "the plugin's page"
+		page = p.tr("standing.plugin_page")
 	}
 	by := strings.Join(vi.block.By, ", ")
-	why := []string{"Read the concept first: " + page + ".", "Roles that may ask for a run: " + by + "."}
+	why := []string{p.tr("card.read_concept", page), p.tr("standing.roles", by)}
 	if vi.block.LimitLabel != "" {
-		why = append(why, "Limit: "+vi.block.LimitLabel+".")
+		why = append(why, strings.TrimSpace(p.tr("standing.limit", vi.block.LimitLabel)))
 	}
 	if vi.start != nil && len(vi.start.On) > 0 {
-		why = append(why, fmt.Sprintf("Starts on its own only when: %s — held for %s, seen within %s, and no other start on its own for %s.",
+		why = append(why, p.tr("standing.starts",
 			strings.Join(vi.start.On, "; "), vi.start.ForLabel, vi.start.WithinLabel, vi.start.RepeatLabel))
 	}
 	if noGo {
-		why = append(why, "no go card: the runs the standing agreement allows start on their own.")
+		why = append(why, p.tr("standing.confirm_nogo"))
 	}
-	keeps := "a run still waits for the go of an approver, and a person's step still waits for the person"
+	keeps := p.tr("standing.keeps")
 	if noGo {
-		keeps = "a run of an autorun role starts without a go card (go: none), and a person's step still waits for the person"
+		keeps = p.tr("standing.keeps_nogo")
 	}
-	rollback := "press the card that withdraws it (aipb playbook autorun-ask " + name + " off); an edit of the concept withdraws it by itself"
+	rollback := p.tr("standing.rollback", name)
+	do := standingDoLang(lang, name, state)
 	spec := map[string]any{
-		"do":       standingDo(name, state),
+		"do":       do,
 		"why":      clipRunes(strings.Join(why, " "), maxConfirmWhy),
-		"steps":    standingSteps(noGo),
+		"steps":    standingSteps(lang, noGo),
 		"keeps":    clipRunes(keeps, maxConfirmKeeps),
 		"rollback": clipRunes(rollback, maxConfirmRollback),
 		"commands": []string{standingLine(name, state, digest)},
 	}
-	if len([]rune(standingDo(name, state))) > maxConfirmDo || link != "" && !strings.Contains(spec["why"].(string), link) {
+	if len([]rune(do)) > maxConfirmDo || link != "" && !strings.Contains(spec["why"].(string), link) {
 		return nil, "the card of " + name + " does not fit ai-most's limits (the name or the page link is too long)"
 	}
 	return spec, ""
@@ -108,16 +110,21 @@ func clipRunes(s string, n int) string {
 // standingAskSpec is the ask card's description (ai-most's questions spec): one part that asks how long the agreement stands, with the
 // term ladder as its options and the full term recommended.
 func (p *Plugin) standingAskSpec(name, digest string, vi *verInfo, to []string, opts []TermOption) map[string]any {
-	ctx := standingLine(name, "on", digest) + "\nGive the standing agreement to " + name + "? Choose how long it stands."
+	lang := p.lang()
+	ctx := standingLine(name, "on", digest) + "\n" + p.tr("standing.ask_question", name)
 	if page := p.playbookLink(name); page != "" {
-		ctx += " Read the concept first: " + page + "."
+		ctx += " " + p.tr("card.read_concept", page)
 	}
 	labels, explain := make([]string, len(opts)), make([]string, len(opts))
 	for i, o := range opts {
-		labels[i], explain[i] = o.Label, o.Meaning
+		m := trIn(lang, "term.meaning_ends", o.Label)
+		if i == len(opts)-1 {
+			m = trIn(lang, "term.meaning_whole")
+		}
+		labels[i], explain[i] = o.Label, m
 	}
 	part := map[string]any{
-		"title":   clipRunes("For how long may "+name+" run on its own?", 300),
+		"title":   clipRunes(p.tr("standing.ask_title", name), 300),
 		"text":    p.standingGives(vi),
 		"options": labels,
 		"explain": explain,
@@ -129,34 +136,38 @@ func (p *Plugin) standingAskSpec(name, digest string, vi *verInfo, to []string, 
 // standingWithdrawSpec is the ask card that withdraws the standing agreement (D65): two words on its buttons, keep the agreement
 // (recommended) or withdraw it now, with what is given now in its text.
 func (p *Plugin) standingWithdrawSpec(name, digest string, cur *Standing, to []string) map[string]any {
-	ctx := standingLine(name, "off", digest) + "\nWithdraw the standing agreement of " + name + "?"
+	ctx := standingLine(name, "off", digest) + "\n" + p.tr("standing.withdraw_question", name)
 	var text string
 	if cur != nil {
-		text = fmt.Sprintf("The standing agreement of %s was given by @%s at %s", name, cur.GivenBy, time.Unix(cur.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC"))
+		text = p.tr("standing.withdraw_given", name, cur.GivenBy, time.Unix(cur.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC"))
 		if cur.TermSecs > 0 {
 			until := cur.Until
 			if until == 0 {
 				until = cur.GivenAt + cur.TermSecs
 			}
-			text += fmt.Sprintf(" (term %s, until %s)", TermText(cur.TermSecs), time.Unix(until, 0).UTC().Format("2006-01-02 15:04 UTC"))
+			text += p.tr("term.until", TermText(cur.TermSecs), time.Unix(until, 0).UTC().Format("2006-01-02 15:04 UTC"))
 		}
 		text += ". "
 	}
-	text += "If it is withdrawn, runs under it stand at the next mark and no new run starts until a person gives it again. If it is kept, it stays as given."
+	text += p.tr("standing.withdraw_effects")
 	if page := p.playbookLink(name); page != "" {
-		text += " Read the concept first: " + page + "."
+		text += " " + p.tr("card.read_concept", page)
 	}
 	part := map[string]any{
-		"title":   clipRunes("Withdraw the standing agreement of "+name+"?", 300),
+		"title":   clipRunes(p.tr("standing.withdraw_question", name), 300),
 		"text":    text,
-		"options": []string{"keep the agreement", "withdraw the agreement now"},
-		"explain": []string{"it stays as given; runs inside its bounds may start on their own", "runs under it stand at the next mark and no new run starts until a person gives it again"},
+		"options": []string{p.tr("standing.withdraw_keep"), p.tr("standing.withdraw_now")},
+		"explain": []string{p.tr("standing.withdraw_explain_keep"), p.tr("standing.withdraw_explain_now")},
 		"rec":     1,
 	}
 	return map[string]any{"context": ctx, "parts": []any{part}, "to": to, "mention": to}
 }
 
 func standingWithdrawMatches(spec map[string]any, name, digest string) bool {
+	return standingWithdrawMatchesIn("en", spec, name, digest) || standingWithdrawMatchesIn("ru", spec, name, digest)
+}
+
+func standingWithdrawMatchesIn(lang string, spec map[string]any, name, digest string) bool {
 	if spec == nil || !strings.Contains(strProp(spec, "context"), standingLine(name, "off", digest)) {
 		return false
 	}
@@ -169,12 +180,12 @@ func standingWithdrawMatches(spec map[string]any, name, digest string) bool {
 		return false
 	}
 	labels := anyStrings(part["options"])
-	if len(labels) != 2 || labels[0] != "keep the agreement" || labels[1] != "withdraw the agreement now" {
+	if len(labels) != 2 || labels[0] != trIn(lang, "standing.withdraw_keep") || labels[1] != trIn(lang, "standing.withdraw_now") {
 		return false
 	}
 	es := anyStrings(part["explain"])
-	if len(es) != 2 || es[0] != "it stays as given; runs inside its bounds may start on their own" ||
-		es[1] != "runs under it stand at the next mark and no new run starts until a person gives it again" {
+	if len(es) != 2 || es[0] != trIn(lang, "standing.withdraw_explain_keep") ||
+		es[1] != trIn(lang, "standing.withdraw_explain_now") {
 		return false
 	}
 	return numProp(part, "rec") == 1
@@ -384,7 +395,7 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 	if vi.conceptDigest != row.Digest || vi.block == nil {
 		_ = p.orderer().Close(card)
 		_ = p.store.DeleteStandingCard(card)
-		p.sayInThread(row.Channel, row.Thread, "The concept changed — order the card again.")
+		p.sayInThread(row.Channel, row.Thread, p.tr("standing.changed"))
 		return true
 	}
 	owner, err := p.store.Owner(row.Playbook)
@@ -481,7 +492,7 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 	case "off":
 		if keep {
 			_ = p.store.DeleteStandingCard(card)
-			p.sayInThread(row.Channel, row.Thread, "The standing agreement of "+row.Playbook+" is kept by @"+login+".")
+			p.sayInThread(row.Channel, row.Thread, p.tr("standing.kept", row.Playbook, login))
 			return true
 		}
 		p.standingCardOff(row, login, now)
@@ -504,7 +515,11 @@ func (p *Plugin) standingPresser(uid string, approvers map[string]bool) (string,
 // standingAskMatches checks the ask card the press came on: its question context names this concept and its single part's options
 // equal the ladder recomputed from the concept's own term (so a bot cannot smuggle in another term).
 func standingAskMatches(spec map[string]any, name, digest string, vi *verInfo) bool {
-	if spec == nil || !strings.Contains(strProp(spec, "context"), standingLine(name, "on", digest)) {
+	return standingAskMatchesIn("en", spec, name, digest, vi) || standingAskMatchesIn("ru", spec, name, digest, vi)
+}
+
+func standingAskMatchesIn(lang string, spec map[string]any, name, digest string, vi *verInfo) bool {
+	if spec == nil || vi == nil || vi.block == nil || !strings.Contains(strProp(spec, "context"), standingLine(name, "on", digest)) {
 		return false
 	}
 	parts, _ := spec["parts"].([]any)
@@ -515,7 +530,7 @@ func standingAskMatches(spec map[string]any, name, digest string, vi *verInfo) b
 	if part == nil {
 		return false
 	}
-	opts := StandingTermOptions(vi.block.TermSecs, vi.block.TermLabel)
+	opts := standingTermOptionsIn(lang, vi.block.TermSecs, vi.block.TermLabel)
 	labels := anyStrings(part["options"])
 	if len(opts) < 2 || len(labels) != len(opts) {
 		return false
@@ -562,14 +577,14 @@ func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, o
 	s := &Standing{Playbook: row.Playbook, Digest: row.Digest, GivenBy: login, GivenAt: now, Record: record, Card: card, TermSecs: chosen}
 	switch err := p.store.AddStanding(s); {
 	case errors.Is(err, ErrStandingGiven):
-		p.sayInThread(row.Channel, row.Thread, "Nothing was changed: the standing agreement of "+row.Playbook+" is given already.")
+		p.sayInThread(row.Channel, row.Thread, p.tr("standing.given_already", row.Playbook))
 		return
 	case errors.Is(err, ErrRecordUsed):
-		p.sayInThread(row.Channel, row.Thread, "Nothing was changed: that press gave an act already.")
+		p.sayInThread(row.Channel, row.Thread, p.tr("press.act_already"))
 		return
 	case err != nil:
 		p.logf("%s: the standing agreement was not stored: %v", row.Playbook, err)
-		p.sayInThread(row.Channel, row.Thread, "The standing agreement of "+row.Playbook+" could not be stored.")
+		p.sayInThread(row.Channel, row.Thread, p.tr("standing.not_stored", row.Playbook))
 		return
 	}
 	ttl := maxCardTTL
@@ -579,7 +594,7 @@ func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, o
 	wcard, bad := p.orderStandingCard(row.Playbook, "off", row.Digest, vi, latest, owner, row.Thread, row.Channel, ttl)
 	if bad != nil {
 		p.logf("%s: the withdraw card was not drawn: %s", row.Playbook, bad.msg)
-		p.sayInThread(row.Channel, row.Thread, "The card that withdraws the standing agreement could not be drawn: "+bad.msg)
+		p.sayInThread(row.Channel, row.Thread, p.tr("standing.withdraw_not_drawn", bad.msg))
 	} else {
 		if err := p.store.SetStandingWithdrawCard(s.ID, wcard); err != nil {
 			p.logf("%s: the withdraw card was not kept: %v", row.Playbook, err)
@@ -588,9 +603,9 @@ func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, o
 			p.logf("%s: the withdraw card row was not kept: %v", row.Playbook, err)
 		}
 	}
-	msg := fmt.Sprintf("The standing agreement #%d of %s is given by @%s", s.ID, row.Playbook, login)
+	msg := p.tr("standing.given", s.ID, row.Playbook, login)
 	if s.TermSecs > 0 {
-		msg += fmt.Sprintf(" (term %s, until %s)", TermText(s.TermSecs), time.Unix(s.Until, 0).UTC().Format("2006-01-02 15:04 UTC"))
+		msg += p.tr("term.until", TermText(s.TermSecs), time.Unix(s.Until, 0).UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	msg += "."
 	p.sayInThread(row.Channel, row.Thread, withLink(msg, p.permissionLink(s.ID)))
@@ -614,14 +629,14 @@ func (p *Plugin) standingCardOff(row StandingCard, login string, now int64) {
 		}
 	}
 	if !active {
-		p.sayInThread(row.Channel, row.Thread, "Nothing was changed: the standing agreement of "+row.Playbook+" is not active.")
+		p.sayInThread(row.Channel, row.Thread, p.tr("standing.not_active", row.Playbook))
 		return
 	}
 	if _, err := p.store.WithdrawStandings(row.Playbook, "", now, "withdrawn on the card of "+login); err != nil {
 		p.logf("%s: the standing agreement was not withdrawn: %v", row.Playbook, err)
 		return
 	}
-	p.sayInThread(row.Channel, row.Thread, fmt.Sprintf("The standing agreement of %s was withdrawn by @%s.", row.Playbook, login))
+	p.sayInThread(row.Channel, row.Thread, p.tr("standing.withdrawn", row.Playbook, login))
 }
 
 // standingEnded says whether the standing agreement of a concept is current at `now`; when it is not and its last row expired,

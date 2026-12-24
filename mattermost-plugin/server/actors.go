@@ -23,10 +23,7 @@ import (
 //  4. otherwise `name (no bot)`, its markdown control characters and at-signs made harmless.
 //
 // A name can only ever become the mention of a bot that exists, and never of a person it merely contains.
-const (
-	botPerPage = 200
-	noBotNote  = " (no bot)"
-)
+const botPerPage = 200
 
 // actorBook resolves the names of one notice (or one tick): the bots of the server are listed once, the accounts looked up once.
 type actorBook struct {
@@ -227,7 +224,7 @@ func (b *actorBook) resolve(name string) string {
 	if account != nil && !at {
 		return "@" + name
 	}
-	return harmless(name) + noBotNote
+	return harmless(name) + b.p.tr("actors.no_bot")
 }
 
 var mdMarks = regexp.MustCompile("([\\\\`*_<>\\[\\]|#~])")

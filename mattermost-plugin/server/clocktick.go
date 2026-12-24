@@ -61,7 +61,7 @@ func (p *Plugin) Tick() {
 				p.logf("run %s: clock %d (%s) could not say what it had to say for a day: given up", row.Run, row.ID, row.Kind)
 				_ = p.store.ClockPosted(row.ID, now)
 				if n := noticeOf(row); n != nil && n.Way == "gocard" { // a go card nobody could order in a day: the run does not wait for it for ever
-					p.lapseNow(row.Run, "its go card could not be ordered for a day")
+					p.lapseNow(row.Run, "its go card could not be ordered for a day", p.tr("lapse.no_card"))
 				}
 				continue
 			}
@@ -171,8 +171,9 @@ func (p *Plugin) tellAll(run Run, n Notice, key int64, retry bool) error {
 	return p.postTo(run, p.mention(pending)+n.Msg, key, to)
 }
 
-// lapseNow lapses a run that still waits for its go: the requester is told, the card closed.
-func (p *Plugin) lapseNow(runID, why string) {
+// lapseNow lapses a run that still waits for its go: the requester is told, the card closed. `why` is the journal's reason
+// (English), `whyText` what the thread reads in the configured language.
+func (p *Plugin) lapseNow(runID, why, whyText string) {
 	var card string
 	got, _, err := p.store.Transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		if ctx.Run.Phase != PhaseRequested {
@@ -189,7 +190,7 @@ func (p *Plugin) lapseNow(runID, why string) {
 	if card != "" {
 		_ = p.orderer().Close(card)
 	}
-	p.deliverNow(got, &Notice{Way: "tell", To: []string{got.StartedBy}, Msg: fmt.Sprintf("Run %s of %s lapsed: %s.", got.ID, got.Playbook, why)})
+	p.deliverNow(got, &Notice{Way: "tell", To: []string{got.StartedBy}, Msg: p.tr("run.lapsed_reason", got.ID, got.Playbook, whyText)})
 }
 
 // reader is who reads what is sent to an account: a bot has no one to read it, so its owner does (a run asked for by a role's bot is read by the
@@ -383,10 +384,21 @@ func fitCardTitle(s string) string {
 }
 
 func standDo(run, step, cause string, steps []Step) string {
-	if cause == CauseLoop {
-		return fitCardTitle(fmt.Sprintf("give loop %s of run %s more passes", stepCalledIn(steps, step), run))
+	return standDoLang("en", run, step, cause, steps)
+}
+
+func causeText(lang, cause string) string {
+	if _, ok := chatText["cause."+cause]; ok {
+		return trIn(lang, "cause."+cause)
 	}
-	return fitCardTitle(fmt.Sprintf("continue run %s at step %s after %s", run, stepCalledIn(steps, step), cause))
+	return cause
+}
+
+func standDoLang(lang, run, step, cause string, steps []Step) string {
+	if cause == CauseLoop {
+		return fitCardTitle(trIn(lang, "stand.do_loop", stepCalledIn(steps, step), run))
+	}
+	return fitCardTitle(trIn(lang, "stand.do_continue", run, stepCalledIn(steps, step), causeText(lang, cause)))
 }
 
 func standLine(run, step, cause string) string {
@@ -394,8 +406,7 @@ func standLine(run, step, cause string) string {
 }
 
 func standTitled(rest, run, step, cause string, steps []Step) bool {
-	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+standDo(run, step, cause, steps)+"**"
+	return confirmTitled(rest, standDoLang("en", run, step, cause, steps), standDoLang("ru", run, step, cause, steps))
 }
 
 // whyWithLink is the text of a card's `why`: cut to the card's limit with room kept for the link, which is its last word and never cut.
@@ -411,14 +422,17 @@ func whyWithLink(why, link string, label ...string) string {
 }
 
 func standSpec(run Run, step, cause, line, link string, planSteps []Step) map[string]any {
+	return standSpecLang("en", run, step, cause, line, link, planSteps)
+}
+
+func standSpecLang(lang string, run Run, step, cause, line, link string, planSteps []Step) map[string]any {
 	called := stepCalledIn(planSteps, step)
-	steps := []string{"Press ✅ to wait for the step once more, ❌ to stop the run.", "The plugin checks your press on the server."}
-	why := fmt.Sprintf("Run %s of %s stands at step %s: nobody answered.", run.ID, run.Playbook, called)
-	keeps := "Nothing moves before the press; the run keeps its lock while it stands."
+	steps := []string{trIn(lang, "stand.press_yes"), trIn(lang, "stand.checks")}
+	why := trIn(lang, "stand.why_ready", run.ID, run.Playbook, called)
+	keeps := trIn(lang, "stand.keeps")
 	if cause == CauseWindow {
-		steps = []string{"Press ✅ to run the step now, outside its window; ❌ to stop the run.",
-			"For a new window ask for a new run (a window never moves under a running playbook) and stop this one.", "The plugin checks your press on the server."}
-		why = fmt.Sprintf("Run %s of %s stands: the window of step %s passed. Run it now, set a new window (a new run) or stop it.", run.ID, run.Playbook, called)
+		steps = []string{trIn(lang, "stand.press_window"), trIn(lang, "stand.window_ask_new"), trIn(lang, "stand.checks")}
+		why = trIn(lang, "stand.why_window", run.ID, run.Playbook, called)
 	} else if cause == CauseLoop {
 		maxN := 0
 		if s := stepByNum(planSteps, step); s != nil {
@@ -426,11 +440,11 @@ func standSpec(run Run, step, cause, line, link string, planSteps []Step) map[st
 				maxN, _ = cfg["max"].(int)
 			}
 		}
-		steps = []string{"Press ✅ to give it more passes, ❌ to stop the run.", "The plugin checks your press on the server."}
-		why = fmt.Sprintf("Run %s of %s stands: the loop of step %s reached max: %d passes and waits for a person. Give it more passes or stop the run.", run.ID, run.Playbook, called, maxN)
+		steps = []string{trIn(lang, "stand.press_loop"), trIn(lang, "stand.checks")}
+		why = trIn(lang, "stand.why_loop", run.ID, run.Playbook, called, maxN)
 	}
-	return map[string]any{"do": standDo(run.ID, step, cause, planSteps), "why": whyWithLink(why, link), "steps": steps, "keeps": keeps,
-		"rollback": "A stopped run does not start again; ask for a new one.", "commands": []string{line}}
+	return map[string]any{"do": standDoLang(lang, run.ID, step, cause, planSteps), "why": whyWithLink(why, link), "steps": steps, "keeps": keeps,
+		"rollback": trIn(lang, "stand.rollback"), "commands": []string{line}}
 }
 
 // standTTL is how long the card of a run that stands can be pressed: a step's card — the step's own within when it has one, else the life of
@@ -458,14 +472,14 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 	}
 	to, bad := p.goAddressees(rc.version, rc.owner)
 	if bad != nil || len(to) == 0 {
-		return p.tellPerson(run, run.StartedBy, fmt.Sprintf("Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.", run.ID, run.Playbook))
+		return p.tellPerson(run, run.StartedBy, p.tr("stand.nobody", run.ID, run.Playbook))
 	}
 	team := ""
 	if ch, appErr := p.API.GetChannel(run.Channel); appErr == nil && ch != nil {
 		team = ch.TeamId
 	}
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(),
-		Spec: standSpec(run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID), rc.plan.Steps), To: to, Mention: to, TTL: p.standTTL(rc, step)})
+		Spec: standSpecLang(p.lang(), run, step, cause, standLine(run.ID, step, cause), p.runLink(run.ID), rc.plan.Steps), To: to, Mention: to, TTL: p.standTTL(rc, step)})
 	if err != nil {
 		return err
 	}
@@ -540,7 +554,7 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 				return
 			}
 		}
-		_ = p.post(run, "That press on the card was not taken: "+bad.msg, 0)
+		_ = p.post(run, p.tr("stand.press_refused", bad.msg), 0)
 		return
 	}
 	p.decideStand(run, card, step, cause, login, record, answer)
@@ -574,7 +588,7 @@ func (p *Plugin) decideStand(run Run, card, step, cause, login, record, answer s
 			}
 			evs = append(evs, stop)
 			next.Phase = "stopped"
-			told = fmt.Sprintf("Run %s was stopped by @%s from the card.", run.ID, login)
+			told = env.tr("stand.stopped", run.ID, login)
 		} else {
 			next.Phase = PhaseRunning
 			if cause == CauseWindow {
@@ -588,7 +602,7 @@ func (p *Plugin) decideStand(run Run, card, step, cause, login, record, answer s
 				evs = append(evs, sw)
 				cancel = append(cancel, ClockCancel{Kind: ClockReadyWait, Step: step, Fired: true}, ClockCancel{Kind: ClockHolderWait, Step: step, Fired: true})
 			}
-			told = fmt.Sprintf("Run %s goes on by the decision of @%s.", run.ID, login)
+			told = env.tr("stand.goes_on", run.ID, login)
 		}
 		r := env.recon(next, append(append([]RunEvent(nil), ctx.Events...), evs...), ctx.Clocks)
 		for _, c := range cancel {

@@ -24,15 +24,18 @@ func archiveLine(name, state, digest string) string {
 }
 
 func archiveDo(name, state string) string {
+	return archiveDoLang("en", name, state)
+}
+
+func archiveDoLang(lang, name, state string) string {
 	if state == "off" {
-		return "bring playbook " + name + " back from the archive"
+		return trIn(lang, "order.archive_do_off", name)
 	}
-	return "archive playbook " + name
+	return trIn(lang, "order.archive_do_on", name)
 }
 
 func archiveTitled(rest, name, state string) bool {
-	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+archiveDo(name, state)+"**"
+	return confirmTitled(rest, archiveDoLang("en", name, state), archiveDoLang("ru", name, state))
 }
 
 // whyHash is the part of the reason a card's command line carries: the press is of exactly this reason, the body cannot change it (16 hex
@@ -46,11 +49,12 @@ func cancelLine(run, why string) string {
 	return fmt.Sprintf("cancel run %s why %s", run, whyHash(why))
 }
 
-func cancelDo(run string) string { return "cancel run " + run }
+func cancelDo(run string) string { return cancelDoLang("en", run) }
+
+func cancelDoLang(lang, run string) string { return trIn(lang, "order.cancel_do", run) }
 
 func cancelTitled(rest, run string) bool {
-	title, _, _ := strings.Cut(rest, "\n")
-	return title == "🛡 **Confirm: "+cancelDo(run)+"**"
+	return confirmTitled(rest, cancelDoLang("en", run), cancelDoLang("ru", run))
 }
 
 // confirmed is the server's own limit on who may give an act: the Confirmers setting, when it names anyone.
@@ -351,9 +355,9 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 			_ = p.orderer().Close(c)
 		}
 	}
-	msg := fmt.Sprintf("Run %s was cancelled by @%s: %s", got.ID, login, req.Why)
+	msg := p.tr("run.cancelled", got.ID, login, req.Why)
 	if actors != "" {
-		msg += "\n" + actors + ": the run is over, stop what you are doing for it."
+		msg += p.tr("run.cancelled_actors", actors)
 	}
 	// one post in the thread: it mentions who asked and the actor of the step in hand (D41, D42)
 	p.tell(got, got.StartedBy, msg)
@@ -452,7 +456,7 @@ func (p *Plugin) runWithdraw(w http.ResponseWriter, r *http.Request) {
 	if standCard != "" {
 		_ = p.orderer().Close(standCard)
 	}
-	p.tell(got, got.StartedBy, fmt.Sprintf("Run %s was cancelled by @%s before its go: %s", got.ID, login, why))
+	p.tell(got, got.StartedBy, p.tr("run.withdrawn", got.ID, login, why))
 	p.promote(got.Lock) // a requested run holds no lock, so this is harmless; the lock is not touched
 	writeJSON(w, http.StatusOK, map[string]any{"run": got.ID, "state": PhaseCancelled, "by": login, "why": why})
 }
