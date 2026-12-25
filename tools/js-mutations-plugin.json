@@ -1153,12 +1153,6 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "if (st.status === \"mine\") return \"/runs?waits=me\";",
-  "new": "",
-  "why": "waiting for me asks the paged list"
- },
- {
-  "file": "mattermost-plugin/webapp/main.js",
   "old": "q.status === \"waiting\" ? \"mine\" : q.status",
   "new": "q.status",
   "why": "an old waiting link shows a wider list"
