@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 // The plugin's own parse of the plan text: a port of plan_format.parse and plan_blocks.parse_steps of the Python tool, so
@@ -182,8 +183,12 @@ func ParseApprovers(text string) []string {
 	return nil
 }
 
+// planParses counts the calls of ParsePlan: a test reads it to see that a request does not parse what it has parsed before.
+var planParses atomic.Int64
+
 // ParsePlan is plan_format.parse: the plan, or the errors that keep it from being read.
 func ParsePlan(text string) (*Plan, []string) {
+	planParses.Add(1)
 	var errs []string
 	lines := pySplitLines(text)
 	p := &Plan{Modes: map[string]string{}}

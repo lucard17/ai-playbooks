@@ -407,6 +407,18 @@
     const REFRESH_SECONDS = 20;
     // The page of a run asks again by itself only while the run goes on and the tab is seen.
     const shouldPoll = (state, visible) => !!visible && !isFinished(stateWord(state));
+    // What the viewer is asked for is read again only when the run has moved: a new line, a new state or a new step (D72). `prev` is {stamp, n}; `n`
+    // is the number the request of the waits carries, so a new number is a new request.
+    const waitsStamp = (run) => (run && typeof run === "object" ? [run.last_at, run.state, run.current_step, Array.isArray(run.events) ? run.events.length : run.events].map((x) => str(x)).join("|") : "");
+    const waitsForced = (prev) => ({stamp: prev.stamp, n: prev.n + 1});   // the Refresh button always asks
+    const waitsAfter = (prev, run) => {
+        const stamp = waitsStamp(run);
+        if (!stamp || stamp === prev.stamp) return prev;
+        return {stamp, n: prev.stamp ? prev.n + 1 : prev.n};   // the first look at the run is the request the page already made
+    };
+    // The one request of the front page that counts the runs of every tab: the header carries all four (D72).
+    const COUNTS_PATH = "/runs?limit=1&counts=1";
+    const countOf = (res, key) => (res && res.data && res.data.counts && Number.isInteger(res.data.counts[key]) ? res.data.counts[key] : "…");
 
     // The last line of the timeline that decided how a run ended, with the words a person reads it in; null while the run goes on or has no such line.
     const DECIDING = {fail: "failed", stop: "stopped", "go-lapsed": "nobody pressed the go in time", "go-declined": "the go was declined",
@@ -1347,7 +1359,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1534,11 +1546,13 @@
         const [, tickNow] = React.useState(0);
         const last = React.useRef(null), lastWaits = React.useRef(null);
         const fresh = useGet(`/runs/${encodeURIComponent(id)}?n=${again}`), clocks = useGet("/clocks");
-        const freshWaits = useGet(`/runs?waits=me&n=${again}`);   // what is asked of the viewer: read with each look at the run, so a card that was pressed stops being asked
+        const [waitsSeen, setWaitsSeen] = React.useState({stamp: "", n: 0});
+        const freshWaits = useGet(`/runs?waits=me&n=${waitsSeen.n}`);   // what is asked of the viewer: read again when the run has moved, so a card that was pressed stops being asked
+        React.useEffect(() => { setWaitsSeen((prev) => waitsAfter(prev, fresh.data)); }, [fresh.data]);
         if (fresh.data) last.current = fresh.data;
         if (freshWaits.data) lastWaits.current = freshWaits.data;
         const st = keepData(fresh, last.current);   // a refresh keeps the page as it is until the new answer comes
-        const refresh = () => setAgain((n) => n + 1);
+        const refresh = () => { setAgain((n) => n + 1); setWaitsSeen(waitsForced); };
         const lost = !!(fresh.error && !last.current);   // a run that cannot be loaded is not asked for again by the clock
         React.useEffect(() => { if (fresh.data) setRefreshedAt(nowSec()); }, [fresh.data]);
         const finished = !!(st.data && isFinished(stateWord(st.data.state)));
@@ -1665,15 +1679,14 @@
         useAccounts();
         const [again, setAgain] = React.useState(0);
         const ls = listState(location.search), st = useGet(playbooksPath(ls, again)), source = useGet("/source?n=" + again), waits = useGet("/runs?waits=me");
-        const active = useGet("/runs?limit=1&status=active", "page"), finished = useGet("/runs?limit=1&status=finished", "page");
+        const counts = useGet(COUNTS_PATH, "page");
         const [reimported, setReimported] = React.useState("");
         const reimport = () => postApi("/sources/import", {}).then(() => setAgain((x) => x + 1), (e) => setReimported(e.message || "the re-import failed"));
         const list = st.data || [];
-        const count = (r) => (r.data ? r.data.total : "…");
         const nWaits = Array.isArray(waits.data) ? waits.data.length : "…";
         const head = (text, n) => h("h3", {style: {margin: "24px 0 8px"}}, text, h("span", {style: S.muted}, ` · ${n}`));
         return frame(theme, "playbooks", [
-            h("div", {key: "ov", style: S.bar, "aria-label": "overview"}, [[nWaits + " waiting for you", nWaits !== 0 && nWaits !== "…" ? "wait" : "neutral", "runs?status=mine"], [count(active) + " active runs", "info", "runs?status=active"], [count(finished) + " finished", "ok", "runs?status=finished"],
+            h("div", {key: "ov", style: S.bar, "aria-label": "overview"}, [[nWaits + " waiting for you", nWaits !== 0 && nWaits !== "…" ? "wait" : "neutral", "runs?status=mine"], [countOf(counts, "active") + " active runs", "info", "runs?status=active"], [countOf(counts, "finished") + " finished", "ok", "runs?status=finished"],
                 [(st.data ? list.length : "…") + " playbooks", "neutral"]].map(([t, tone, rel]) => (rel ? h("span", {key: t}, Link(h, hrefOf(rel), t, () => go(rel), Object.assign({}, S.badge(tone), {textDecoration: "none"}))) : h("span", {key: t, style: S.badge(tone)}, t)))),
             head("Waits for you", nWaits), h(WaitsSection, {key: "w", waits}),
             head("Playbooks", st.data ? list.length : "…"), SourceView(h, source.data, {onReimport: reimport}),

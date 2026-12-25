@@ -20,6 +20,10 @@ type Plugin struct {
 	store Store
 	mux   *http.ServeMux
 
+	// what a request reads of a version, kept by the version's content (plancache.go)
+	planOnce  sync.Once
+	planCache *planCache
+
 	// the edge account's login as last resolved, and its id: the id is what the checks compare
 	edgeMu    sync.Mutex
 	edgeLogin string

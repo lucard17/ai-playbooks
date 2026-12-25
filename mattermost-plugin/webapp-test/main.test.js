@@ -1282,6 +1282,45 @@ test("keepData holds the last answer while the page reloads and when a reload fa
     assert.strictEqual(lib.keepData(fresh, last), fresh);
 });
 
+test("the front page counts the runs of every tab with one request", () => {
+    assert.strictEqual(lib.COUNTS_PATH, "/runs?limit=1&counts=1", "one request that carries the counts of all four tabs in its header");
+    const res = {data: {rows: [], total: 54, counts: {all: 54, active: 37, waiting: 11, finished: 17}}};
+    assert.strictEqual(lib.countOf(res, "active"), 37);
+    assert.strictEqual(lib.countOf(res, "finished"), 17);
+    assert.strictEqual(lib.countOf({data: {rows: [], total: 54}}, "active"), "…", "an answer without counts says nothing");
+    assert.strictEqual(lib.countOf({loading: true}, "finished"), "…");
+});
+
+test("the run page asks what waits for the viewer again only when the run has moved", () => {
+    const run = {last_at: 1000, state: "running", current_step: "0100-pre"};
+    let seen = {stamp: "", n: 0};
+    seen = lib.waitsAfter(seen, undefined);
+    assert.deepStrictEqual(seen, {stamp: "", n: 0}, "no answer yet, no request");
+    seen = lib.waitsAfter(seen, run);
+    assert.strictEqual(seen.n, 0, "the first look is the request the page already made");
+    for (let i = 0; i < 5; i++) seen = lib.waitsAfter(seen, Object.assign({}, run));   // the 20 s refresh brings the same run
+    assert.strictEqual(seen.n, 0, "the same last_at, the same state and step: no new request");
+    seen = lib.waitsAfter(seen, Object.assign({}, run, {last_at: 1010}));
+    assert.strictEqual(seen.n, 1, "a new line");
+    seen = lib.waitsAfter(seen, Object.assign({}, run, {last_at: 1010, state: "stood"}));
+    assert.strictEqual(seen.n, 2, "a new state");
+    seen = lib.waitsAfter(seen, Object.assign({}, run, {last_at: 1010, state: "stood", current_step: "0200-post"}));
+    assert.strictEqual(seen.n, 3, "a new step");
+});
+
+test("the run page asks again when a line was added or when the viewer presses Refresh", () => {
+    const run = {last_at: 1000, state: "running", current_step: "0100-pre", events: [{seq: 0}, {seq: 1}]};
+    let seen = lib.waitsAfter({stamp: "", n: 0}, run);
+    seen = lib.waitsAfter(seen, Object.assign({}, run, {events: [{seq: 0}, {seq: 1}, {seq: 2}]}));
+    assert.strictEqual(seen.n, 1, "a new line, though last_at and the state are the same");
+    seen = lib.waitsAfter(seen, Object.assign({}, run, {events: 5}));
+    assert.strictEqual(seen.n, 2, "the count of lines is read as a number too");
+    const forced = lib.waitsForced(seen);
+    assert.strictEqual(forced.n, 3, "Refresh always asks");
+    assert.strictEqual(forced.stamp, seen.stamp, "and the look at the run is not counted twice");
+    assert.strictEqual(lib.waitsAfter(forced, Object.assign({}, run, {events: 5})).n, 3);
+});
+
 test("the page refreshes by itself only while the run goes on and the tab is shown", () => {
     assert.strictEqual(lib.shouldPoll("running", true), true);
     assert.strictEqual(lib.shouldPoll("requested", true), true);
