@@ -1308,6 +1308,19 @@ test("the run page asks what waits for the viewer again only when the run has mo
     assert.strictEqual(seen.n, 3, "a new step");
 });
 
+test("the run page asks again when a line was added or when the viewer presses Refresh", () => {
+    const run = {last_at: 1000, state: "running", current_step: "0100-pre", events: [{seq: 0}, {seq: 1}]};
+    let seen = lib.waitsAfter({stamp: "", n: 0}, run);
+    seen = lib.waitsAfter(seen, Object.assign({}, run, {events: [{seq: 0}, {seq: 1}, {seq: 2}]}));
+    assert.strictEqual(seen.n, 1, "a new line, though last_at and the state are the same");
+    seen = lib.waitsAfter(seen, Object.assign({}, run, {events: 5}));
+    assert.strictEqual(seen.n, 2, "the count of lines is read as a number too");
+    const forced = lib.waitsForced(seen);
+    assert.strictEqual(forced.n, 3, "Refresh always asks");
+    assert.strictEqual(forced.stamp, seen.stamp, "and the look at the run is not counted twice");
+    assert.strictEqual(lib.waitsAfter(forced, Object.assign({}, run, {events: 5})).n, 3);
+});
+
 test("the page refreshes by itself only while the run goes on and the tab is shown", () => {
     assert.strictEqual(lib.shouldPoll("running", true), true);
     assert.strictEqual(lib.shouldPoll("requested", true), true);

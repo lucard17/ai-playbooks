@@ -232,8 +232,12 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	agreed := rr.agreedFor(run)
 	steps := rp.steps
 	if run.Values != nil { // a run asked for with values reads the plan its values make
-		if s, _, err := rr.p.runPlan(run); err == nil {
+		s, _, err := rr.p.runPlan(run)
+		switch {
+		case err == nil:
 			steps = s
+		case !errors.Is(err, errUnreadablePlan): // the store failed: the steps are the plan's without the values, and no fold made of them is kept
+			rr.failed = true
 		}
 	}
 	d := derive(run, steps, evs, rp.digest, agreed)

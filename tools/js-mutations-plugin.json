@@ -1027,6 +1027,18 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
+  "old": ", Array.isArray(run.events) ? run.events.length : run.events]",
+  "new": "]",
+  "why": "a line added to a run that keeps its last_at and state is not asked about"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "({stamp: prev.stamp, n: prev.n + 1})",
+  "new": "({stamp: prev.stamp, n: prev.n})",
+  "why": "the Refresh button does not ask what waits for the viewer"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
   "old": "const POST_ID = /^[a-z0-9]{26}$/;",
   "new": "const POST_ID = /^.*$/;",
   "why": "any text is taken as a post id and reaches a link"

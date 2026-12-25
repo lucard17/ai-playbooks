@@ -72,11 +72,11 @@ func versionKey(v Version) string {
 	h := sha256.New()
 	h.Write([]byte(strconv.Itoa(len(v.Text)) + ":" + v.Text))
 	for _, f := range v.Files {
-		x := "x"
+		x := "-"
 		if f.Exec {
-			x = "-"
+			x = "x"
 		}
-		h.Write([]byte("\n" + strconv.Itoa(len(f.Key)) + ":" + f.Key + "\t" + strconv.Itoa(len(f.Path)) + ":" + f.Path + "\t" + x + "\t" + f.SHA256))
+		h.Write([]byte("\n" + strconv.Itoa(len(f.Key)) + ":" + f.Key + "\t" + strconv.Itoa(len(f.Path)) + ":" + f.Path + "\t" + x + "\t" + strconv.Itoa(len(f.SHA256)) + ":" + f.SHA256))
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

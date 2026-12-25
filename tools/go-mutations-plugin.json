@@ -4215,9 +4215,15 @@
  },
  {
   "file": "mattermost-plugin/server/plancache.go",
-  "old": "+ \"\\t\" + f.SHA256))",
+  "old": "+ \"\\t\" + strconv.Itoa(len(f.SHA256)) + \":\" + f.SHA256))",
   "new": "))",
   "why": "the key of a version does not hold the copies its files name, so two versions of one text read alike"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "case !errors.Is(err, errUnreadablePlan):",
+  "new": "case false:",
+  "why": "a run whose plan could not be read for a failing store has its fold kept as good"
  },
  {
   "file": "mattermost-plugin/server/plancache.go",

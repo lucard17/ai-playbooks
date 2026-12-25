@@ -409,7 +409,8 @@
     const shouldPoll = (state, visible) => !!visible && !isFinished(stateWord(state));
     // What the viewer is asked for is read again only when the run has moved: a new line, a new state or a new step (D72). `prev` is {stamp, n}; `n`
     // is the number the request of the waits carries, so a new number is a new request.
-    const waitsStamp = (run) => (run && typeof run === "object" ? [run.last_at, run.state, run.current_step].map((x) => str(x)).join("|") : "");
+    const waitsStamp = (run) => (run && typeof run === "object" ? [run.last_at, run.state, run.current_step, Array.isArray(run.events) ? run.events.length : run.events].map((x) => str(x)).join("|") : "");
+    const waitsForced = (prev) => ({stamp: prev.stamp, n: prev.n + 1});   // the Refresh button always asks
     const waitsAfter = (prev, run) => {
         const stamp = waitsStamp(run);
         if (!stamp || stamp === prev.stamp) return prev;
@@ -1358,7 +1359,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1551,7 +1552,7 @@
         if (fresh.data) last.current = fresh.data;
         if (freshWaits.data) lastWaits.current = freshWaits.data;
         const st = keepData(fresh, last.current);   // a refresh keeps the page as it is until the new answer comes
-        const refresh = () => setAgain((n) => n + 1);
+        const refresh = () => { setAgain((n) => n + 1); setWaitsSeen(waitsForced); };
         const lost = !!(fresh.error && !last.current);   // a run that cannot be loaded is not asked for again by the clock
         React.useEffect(() => { if (fresh.data) setRefreshedAt(nowSec()); }, [fresh.data]);
         const finished = !!(st.data && isFinished(stateWord(st.data.state)));

@@ -335,3 +335,39 @@ func TestTwoVersionsOfOneTextThatDifferInAFileAreKeptApart(t *testing.T) {
 		t.Fatalf("a run on version 2 is read against the digest of version 2, not the kept one of version 1: %v", m["status"])
 	}
 }
+
+// failingBlobs is a store whose copies cannot be read once `broken` is set.
+type failingBlobs struct {
+	Store
+	broken bool
+}
+
+func (f *failingBlobs) Blob(sha string) ([]byte, error) {
+	if f.broken {
+		return nil, fmt.Errorf("the store cannot be read")
+	}
+	return f.Store.Blob(sha)
+}
+
+func TestARunReadWhileTheStoreFailsKeepsNoFold(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "Go: none")
+	id := e.requested("bot-alice", okValues) // a run asked for with values: its plan is read from the concept and the values
+	fb := &failingBlobs{Store: e.p.store}
+	e.p.store = fb
+	if w := e.do("GET", "/api/v1/runs?limit=50&status=all&counts=1", "bob", nil); w.Code != http.StatusOK { // the version is read and kept
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	m := fb.Store.(*MemoryStore)
+	m.mu.Lock()
+	m.folds = nil // no fold is kept
+	m.mu.Unlock()
+	fb.broken = true
+	e.do("GET", "/api/v1/runs?waits=me", "alice", nil)
+	e.do("GET", "/api/v1/runs?limit=50&status=all&counts=1", "bob", nil)
+	fb.broken = false
+	folds, _ := fb.Store.RunFolds("")
+	if f, ok := folds[id]; ok {
+		t.Fatalf("a fold made while the plan of the run could not be read is kept as good: %+v", f)
+	}
+}
