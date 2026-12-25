@@ -296,7 +296,7 @@ func goSpec(run Run, name, requesterLogin, goal, line, link string) map[string]a
 }
 
 func goSpecLang(lang string, run Run, name, requesterLogin, goal, line, link string) map[string]any {
-	why := trIn(lang, "go.why", requesterLogin, run.ID, name, run.Trigger)
+	why := trIn(lang, "go.why", requesterLogin, run.ID, name, triggerWord(lang, run.Trigger))
 	if goal != "" {
 		why += " — " + goal
 	}
@@ -1003,4 +1003,12 @@ func queuePlace(queue []Run) int64 {
 		}
 	}
 	return at
+}
+
+// triggerWord is how a run's trigger reads in a phrase: a known trigger in the language of the setting, any other as it is.
+func triggerWord(lang, trigger string) string {
+	if _, ok := chatText["trigger."+trigger]; ok {
+		return trIn(lang, "trigger."+trigger)
+	}
+	return trigger
 }

@@ -292,8 +292,12 @@
     }
 
     // The archive of a playbook on its page: a badge and the words when it is archived, and always the exact command that orders the card that changes it.
-    function ArchiveView(h, note) {
+    // With the button beside it (`withButton`) the note says what the button does and nothing else; without it the note names the command of a session.
+    const BUTTON_NOTE = "The button orders a card to the approvers; nothing changes until a person confirms it on the card.";
+    function ArchiveView(h, note, withButton) {
         if (!note) return null;
+        if (withButton) return h("div", {key: "ar", style: note.archived ? S.callout : S.muted, role: "note"},
+            note.archived ? h("strong", {}, "archived ") : null, note.text, " ", BUTTON_NOTE);
         return h("div", {key: "ar", style: note.archived ? S.callout : S.muted, role: "note"},
             note.archived ? h("strong", {}, "archived ") : null, note.text, " ", note.archived ? "To bring it back, a session orders a card that a person presses: " : "To archive it, a session orders a card that a person presses: ",
             h("code", {}, note.command), ". This page has no button that archives.");
@@ -1089,7 +1093,7 @@
                 h("span", {style: S.muted}, x.finished ? "This run is finished; the page does not refresh by itself." : `The page refreshes every ${REFRESH_SECONDS} s while this run goes on and the tab is shown.`),
                 o.refreshFailed ? h("span", {style: S.warn}, "could not refresh: " + str(o.refreshFailed) + " — retry with Refresh") : null,
                 o.refreshedAt ? h("span", {style: S.muted, title: when(o.refreshedAt)}, "updated " + (now === undefined ? when(o.refreshedAt) : agoWords(o.refreshedAt, now, true) || "just now")) : null),
-            cancelHint(d) && o.ask ? h("div", {key: "ak"}, o.ask) : null,
+            cancelHint(d) && o.ask ? h("div", {key: "ak"}, o.ask, h("div", {style: S.muted}, BUTTON_NOTE)) : null,
             AskedView(h, o.asked, d, o),
             EndingView(h, endingOf(d), d, o),
             !x.finished && (x.actor || x.step) ? h("div", {key: "s", style: S.callout},
@@ -1117,7 +1121,7 @@
             h("div", {key: "k", style: S.muted}, d.authority === "plugin"
                 ? "This run is kept by the plugin: its journal is here, and its go is pressed on the card in its thread. This page has no button that decides."
                 : "This is a mirror of the journal on the machine where the playbook runs; that journal decides. This page has no button that changes anything."),
-            cancelHint(d) ? h("div", {key: "cx", style: S.muted}, "To cancel this run, a session orders a card that a person presses: ", h("code", {}, cancelHint(d)), ". This page has no button that cancels.") : null,
+            cancelHint(d) && !o.ask ? h("div", {key: "cx", style: S.muted}, "To cancel this run, a session orders a card that a person presses: ", h("code", {}, cancelHint(d)), ". This page has no button that cancels.") : null,
             d.prev_run || d.next_run ? h("div", {key: "pn", style: S.bar, "aria-label": "runs of this playbook"}, joinDot([near(d.prev_run, "← the run before this one"), near(d.next_run, "the run after this one →")])) : null,
         ]);
     }
@@ -1629,7 +1633,7 @@
         return box([
             h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, name),
             h("div", {key: "m", style: S.muted}, v ? `Version ${v.n} · shared by ${account(v.shared_by)} · ${when(v.shared_at)}` : ""),
-            ArchiveView(h, archiveNote(name, arch.data)),
+            ArchiveView(h, archiveNote(name, arch.data), arch.data && typeof arch.data.archived === "boolean"),
             arch.data && typeof arch.data.archived === "boolean" ? h(AskBox, {key: "ask:archive:" + name, kind: "archive", target: name, state: arch.data.archived ? "off" : "on", card: arch.data.ask_card, onDone: () => setArchAgain((n) => n + 1)}) : null,
             one.error ? Note(h, one.error, true) : null,
             agr.error ? Note(h, agr.error, true) : h("div", {key: "ag"}, h("h2", {style: S.h2}, "Agreement"), AgreementView(h, agr.data)),

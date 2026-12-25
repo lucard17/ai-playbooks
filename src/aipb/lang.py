@@ -36,7 +36,7 @@ T = {
     # --- the playbook as a markdown post (plan_md) ---
     "md.playbook": {"en": "Playbook", "ru": "Playbook"},
     "md.goal": {"en": "Goal", "ru": "Цель"},
-    "md.values": {"en": "Values of this run:", "ru": "Значения этого запуска:"},
+    "md.values": {"en": "Values of this run:", "ru": "Значения этого run:"},
     "md.empty": {"en": "(empty)", "ru": "(пусто)"},
     "md.unset": {"en": "(not set)", "ru": "(не задано)"},
     "md.step": {"en": "Step", "ru": "Шаг"},

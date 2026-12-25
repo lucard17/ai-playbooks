@@ -629,8 +629,8 @@ func grantWithdrawMatchesIn(lang string, spec map[string]any, role, kind, value 
 		return false
 	}
 	es := anyStrings(part["explain"])
-	if len(es) != 2 || es[0] != trIn(lang, "grant.withdraw_explain_keep") ||
-		es[1] != trIn(lang, "grant.withdraw_explain_now") {
+	if len(es) != 2 || !chatTextIs(lang, "grant.withdraw_explain_keep", es[0]) ||
+		!chatTextIs(lang, "grant.withdraw_explain_now", es[1]) {
 		return false
 	}
 	return numProp(part, "rec") == 1

@@ -1429,8 +1429,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "cancelHint(d) && o.ask ? h(\"div\", {key: \"ak\"}, o.ask) : null",
-  "new": "o.ask ? h(\"div\", {key: \"ak\"}, o.ask) : null",
+  "old": "cancelHint(d) && o.ask ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
+  "new": "o.ask ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
   "why": "the run page offers a cancel request for a finished run"
  },
  {
@@ -1606,5 +1606,23 @@
   "old": "Link(h, href(\"grant/\" + encodeURIComponent(d.grant_id)), \"grant #\" + str(d.grant_id), () => nav(\"grant/\" + encodeURIComponent(d.grant_id)))) : null,",
   "new": "null) : null,",
   "why": "the run page does not link its grant"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "cancelHint(d) && !o.ask ? h(\"div\", {key: \"cx\"",
+  "new": "cancelHint(d) ? h(\"div\", {key: \"cx\"",
+  "why": "the run page tells that it has no cancel button beside the very button that orders the card"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (withButton) return h(\"div\"",
+  "new": "if (false) return h(\"div\"",
+  "why": "the playbook page tells that it has no archive button beside the very button that orders the card"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "cancelHint(d) && o.ask ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
+  "new": "cancelHint(d) && o.ask ? h(\"div\", {key: \"ak\"}, o.ask) : null",
+  "why": "the button that orders a card on the run page has no sentence saying a person must confirm the card"
  }
 ]

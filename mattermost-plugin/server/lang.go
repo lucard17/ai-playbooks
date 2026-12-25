@@ -19,7 +19,7 @@ var chatText = map[string]struct{ en, ru string }{
 	// --- shared phrases ---
 	"card.read_first":   {"Read what it does first:", "Сначала прочитайте, что он делает:"},
 	"card.read_concept": {"Read the concept first: %s.", "Сначала прочитайте концепт: %s."},
-	"card.the_run":      {"The run:", "Запуск:"},
+	"card.the_run":      {"The run:", "Run:"},
 	"card.the_playbook": {"The playbook:", "Playbook:"},
 	"press.not_taken":   {"That press was not taken: %s", "Подтверждение не принято: %s"},
 	"press.act_already": {"Nothing was changed: that press gave an act already.", "Ничего не изменено: это подтверждение уже дало действие."},
@@ -32,20 +32,22 @@ var chatText = map[string]struct{ en, ru string }{
 	"start.hint":        {"To start a step: `aipb playbook start %s <step>`.", "Запустить шаг: `aipb playbook start %s <step>`."},
 
 	// --- the go card (gocard.go) ---
-	"go.do":       {"start run %s of %s, version %d", "запустить run %s из %s, версия %d"},
-	"go.why":      {"@%s asks for run %s of %s (%s).", "@%s просит запустить run %s из %s (%s)."},
-	"go.step1":    {"Press ✅ if this run may start now, ❌ if not.", "Нажмите ✅, если запуск можно начинать сейчас, ❌ — если нет."},
-	"go.step2":    {"The plugin checks your press on the server and starts the run, or declines it.", "Плагин проверит подтверждение на сервере и запустит run или отклонит его."},
-	"go.step3":    {"The first actor is mentioned in this thread when the run starts.", "Первого исполнителя упомянут в этом треде, когда run начнётся."},
-	"go.keeps":    {"Nothing starts before the press; a newer version of the playbook before it makes this card stale and no run starts from it.", "До подтверждения ничего не начнётся; более новая версия playbook до него сделает карточку устаревшей, и запуск из неё не начнётся."},
-	"go.rollback": {"Nothing to undo before the start; once started the run stops at any step with its stop verb.", "До запуска откатывать нечего; после начала run можно остановить на любом шаге командой stop."},
+	"go.do":           {"start run %s of %s, version %d", "запустить run %s из %s, версия %d"},
+	"go.why":          {"@%s asks for run %s of %s (%s).", "@%s просит запустить run %s из %s (%s)."},
+	"trigger.autorun": {"autorun", "автозапуск"},
+	"trigger.button":  {"button", "кнопка"},
+	"go.step1":        {"Press ✅ if this run may start now, ❌ if not.", "Нажмите ✅, если этот run можно начинать сейчас, ❌ — если нет."},
+	"go.step2":        {"The plugin checks your press on the server and starts the run, or declines it.", "Плагин проверит подтверждение на сервере и запустит run или отклонит его."},
+	"go.step3":        {"The first actor is mentioned in this thread when the run starts.", "Первого исполнителя упомянут в этом треде, когда run начнётся."},
+	"go.keeps":        {"Nothing starts before the press; a newer version of the playbook before it makes this card stale and no run starts from it.", "До подтверждения ничего не начнётся; более новая версия playbook до него сделает карточку устаревшей, и run из неё не начнётся."},
+	"go.rollback":     {"Nothing to undo before the start; once started the run stops at any step with its stop verb.", "До начала откатывать нечего; после начала run можно остановить на любом шаге командой stop."},
 
 	"go.nobody":           {"Run %s of %s waits for a go, but nobody can press its card: the approvers are not among the confirmers of this server.", "Run %s из %s ждёт «добро», но никто не может нажать кнопку на его карточке: согласующие не входят в подтверждающих этого сервера."},
-	"go.not_drawn":        {"The go card could not be drawn: %s. Nothing starts; ask for the run again.", "Карточку «добро» не удалось нарисовать: %s. Ничего не начнётся; попросите запуск снова."},
+	"go.not_drawn":        {"The go card could not be drawn: %s. Nothing starts; ask for the run again.", "Карточку «добро» не удалось нарисовать: %s. Ничего не начнётся; попросите run снова."},
 	"go.press_refused":    {"A press on the go card of run %s was refused (%s). No more cards are ordered for it.", "Подтверждение на карточке «добро» run %s отклонено (%s). Новые карточки для него не заказываются."},
-	"run.queued":          {"Run %s waits for the lock %s: it starts when the run before it is final.", "Run %s ждёт блокировку %s: он начнётся, когда запуск перед ним станет финальным."},
+	"run.queued":          {"Run %s waits for the lock %s: it starts when the run before it is final.", "Run %s ждёт блокировку %s: он начнётся, когда run перед ним станет финальным."},
 	"run.declined":        {"Run %s of %s was declined by @%s.", "Run %s из %s отклонён @%s."},
-	"go.archived":         {"Run %s was not started: %s is archived and its runs do not begin. Cancel the run (aipb playbook cancel %s --why \"…\"), or bring the playbook back (aipb playbook archive %s off) and its go is asked for again.", "Run %s не запущен: %s в архиве, и его запуски не начинаются. Отмените запуск (aipb playbook cancel %s --why \"…\") или верните playbook (aipb playbook archive %s off), и «добро» спросят снова."},
+	"go.archived":         {"Run %s was not started: %s is archived and its runs do not begin. Cancel the run: open the run page and press \"Request cancel…\"; or bring the playbook back: open the playbook page and press \"Request restore\", and its go is asked for again. A session: aipb playbook cancel %s --why \"…\" or aipb playbook archive %s off.", "Run %s не запущен: %s в архиве, и новые run в нём не начинаются. Отмените run: откройте страницу run и нажмите «Request cancel…»; или верните playbook: откройте страницу playbook и нажмите «Request restore», и «добро» спросят снова. Из сессии: aipb playbook cancel %s --why \"…\" или aipb playbook archive %s off."},
 	"go.stale":            {"Run %s was not started: version %d of %s is in force now, and the agreement it was asked for under is not. Nothing started.", "Run %s не запущен: сейчас действует версия %d из %s, а соглашение, под которым его просили, не действует. Ничего не началось."},
 	"go.waits_agreement":  {"Run %s of %s waits for agreement since the request; no go card is ordered until it is current. %s: the person agrees to %s", "Run %s из %s ждёт соглашения с момента запроса; карточка «добро» не заказана, пока соглашение не станет действующим. %s: человек согласует %s"},
 	"waits.agreement":     {"the agreement of %s, version %d: %s", "соглашение playbook %s версии %d: %s"},
@@ -53,7 +55,7 @@ var chatText = map[string]struct{ en, ru string }{
 	"run.started":         {"Run %s of %s started.", "Run %s из %s запущен."},
 	"run.started_go":      {"Run %s of %s started on the go of @%s.", "Run %s из %s запущен по «добро» @%s."},
 	"run.ready_head":      {" Ready now:\n- ", " Готовы сейчас:\n- "},
-	"promote.archived":    {"Run %s waited for the lock %s, but %s is archived and its runs do not begin: it waits. Cancel it (aipb playbook cancel %s --why \"…\"), or bring the playbook back (aipb playbook archive %s off).", "Run %s ждал блокировку %s, но %s в архиве, и его запуски не начинаются: он ждёт. Отмените его (aipb playbook cancel %s --why \"…\") или верните playbook (aipb playbook archive %s off)."},
+	"promote.archived":    {"Run %s waited for the lock %s, but %s is archived and its runs do not begin: it waits. Cancel it: open the run page and press \"Request cancel…\"; or bring the playbook back: open the playbook page and press \"Request restore\". A session: aipb playbook cancel %s --why \"…\" or aipb playbook archive %s off.", "Run %s ждал блокировку %s, но %s в архиве, и новые run в нём не начинаются: он ждёт. Отмените его: откройте страницу run и нажмите «Request cancel…»; или верните playbook: откройте страницу playbook и нажмите «Request restore». Из сессии: aipb playbook cancel %s --why \"…\" или aipb playbook archive %s off."},
 	"promote.stale":       {"Run %s waited for the lock %s, but its agreement is no longer current: it waits for agreement again.", "Run %s ждал блокировку %s, но его соглашение больше не действует: он снова ждёт соглашения."},
 	"run.declined_reason": {"Run %s of %s was declined: %s", "Run %s из %s отклонён: %s"},
 	"go.quiet":            {"Run %s waits for the morning: its go card is held until the end of the quiet hours, %s (nobody is woken at night; a playbook that allows it says `Night: go`).", "Run %s ждёт утра: карточка «добро» отложена до конца тихих часов, %s (ночью никого не будят; playbook, которому это можно, пишет `Night: go`)."},
@@ -75,12 +77,12 @@ var chatText = map[string]struct{ en, ru string }{
 	// --- the re-agreement card (reagree.go) ---
 	"reagree.do":              {"agree to run %s of %s, version %d", "согласовать run %s из %s, версию %d"},
 	"reagree.why_same":        {"Version %d of %s is in force now. Run %s began on version %d; the steps done or in hand are the same (%s). Press ✅ to move the run to version %d.", "Сейчас действует версия %d из %s. Run %s начался на версии %d; выполненные и текущие шаги те же (%s). Нажмите ✅, чтобы перевести run на версию %d."},
-	"reagree.keeps":           {"The marks of the steps whose fingerprint is the same stay; a Confirm step asks its go again; the run's go and its Lock stay.", "Отметки шагов с тем же отпечатком остаются; шаг Confirm снова спросит «добро»; «добро» run и его Lock остаются."},
+	"reagree.keeps":           {"The marks of the steps whose fingerprint is the same stay; a Confirm step asks its go again; the run's go and its Lock stay.", "Отметки шагов с тем же отпечатком остаются; шаг Confirm снова спросит «добро»; «добро» run и его блокировка остаются."},
 	"reagree.step3":           {"The plugin checks your press on the server and moves the run; its marks stay.", "Плагин проверит подтверждение на сервере и переведёт run; его отметки остаются."},
 	"reagree.part_kept":       {"the steps %s are the same and keep their marks", "шаги %s те же и сохраняют отметки"},
 	"reagree.part_changed":    {"the changed steps %s will be done again under version %d", "изменённые шаги %s будут сделаны заново на версии %d"},
 	"reagree.why_mixed":       {"Version %d of %s is in force now. Run %s began on version %d; %s. Press ✅ to move the run to version %d.", "Сейчас действует версия %d из %s. Run %s начался на версии %d; %s. Нажмите ✅, чтобы перевести run на версию %d."},
-	"reagree.keeps_changed":   {"The marks of the same steps stay; a changed step returns to wait and is done again; a Confirm step asks its go again; the run's go and its Lock stay.", "Отметки тех же шагов остаются; изменённый шаг снова ждёт и делается заново; шаг Confirm снова спросит «добро»; «добро» run и его Lock остаются."},
+	"reagree.keeps_changed":   {"The marks of the same steps stay; a changed step returns to wait and is done again; a Confirm step asks its go again; the run's go and its Lock stay.", "Отметки тех же шагов остаются; изменённый шаг снова ждёт и делается заново; шаг Confirm снова спросит «добро»; «добро» run и его блокировка остаются."},
 	"reagree.step3_changed":   {"The plugin checks your press on the server and moves the run; the marks of the same steps stay.", "Плагин проверит подтверждение на сервере и переведёт run; отметки тех же шагов остаются."},
 	"reagree.step1":           {"Read version %d of the playbook on its page.", "Прочитайте версию %d playbook на его странице."},
 	"reagree.step2":           {"Press ✅ if the run may move to this version, ❌ if not.", "Нажмите ✅, если run можно перевести на эту версию, ❌ — если нет."},
@@ -105,29 +107,29 @@ var chatText = map[string]struct{ en, ru string }{
 	"standing.do_on":                 {"give the standing agreement to playbook %s", "выдать постоянное согласие playbook %s"},
 	"standing.do_off":                {"withdraw the standing agreement of playbook %s", "отозвать постоянное согласие playbook %s"},
 	"standing.step1":                 {"Read the concept on its page: its text, its includes, the files beside it and the bounds of its autorun block.", "Прочитайте концепт на его странице: текст, включаемые файлы, файлы рядом и границы блока autorun."},
-	"standing.step2":                 {"Press ✅ if a run inside those bounds may start on the go of an approver; press ❌ if not.", "Нажмите ✅, если запуск в этих границах может начаться по «добро» согласующего; ❌ — если нет."},
-	"standing.step2_nogo":            {"Press ✅ if a run inside those bounds may start without a go card (go: none); press ❌ if not.", "Нажмите ✅, если запуск в этих границах может начаться без карточки «добро» (go: none); ❌ — если нет."},
+	"standing.step2":                 {"Press ✅ if a run inside those bounds may start on the go of an approver; press ❌ if not.", "Нажмите ✅, если run в этих границах может начаться по «добро» согласующего; ❌ — если нет."},
+	"standing.step2_nogo":            {"Press ✅ if a run inside those bounds may start without a go card (go: none); press ❌ if not.", "Нажмите ✅, если run в этих границах может начаться без карточки «добро» (go: none); ❌ — если нет."},
 	"standing.step3":                 {"The plugin checks your press on the server and keeps the agreement until the concept, an include or a file changes.", "Плагин проверит подтверждение на сервере и сохранит согласие, пока не изменится концепт, включаемый файл или файл рядом."},
-	"standing.roles":                 {"Roles that may ask for a run: %s.", "Роли, которые могут просить запуск: %s."},
+	"standing.roles":                 {"Roles that may ask for a run: %s.", "Роли, которые могут просить run: %s."},
 	"standing.limit":                 {" Limit: %s.", " Предел: %s."},
-	"standing.gives_nogo":            {" Runs start without a go card (go: none).", " Запуски начинаются без карточки «добро» (go: none)."},
-	"standing.gives_go":              {" A run still waits for the go of an approver.", " Запуск по-прежнему ждёт «добро» согласующего."},
+	"standing.gives_nogo":            {" Runs start without a go card (go: none).", " Run начинается без карточки «добро» (go: none)."},
+	"standing.gives_go":              {" A run still waits for the go of an approver.", " Run по-прежнему ждёт «добро» согласующего."},
 	"standing.gives_tail":            {" A person's step still waits for the person; the agreement ends by itself when its term ends or when the concept, an include or a file changes, and a run then stands.", " Шаг человека по-прежнему ждёт человека; согласие заканчивается само по истечении срока или при изменении концепта, включаемого файла или файла рядом, и run тогда встаёт."},
-	"standing.starts":                {"Starts on its own only when: %s — held for %s, seen within %s, and no other start on its own for %s.", "Начинается сам, только когда: %s — удерживается %s, замечено в пределах %s, и других самостоятельных запусков %s."},
-	"standing.confirm_nogo":          {"no go card: the runs the standing agreement allows start on their own.", "без карточки «добро»: запуски, которые позволяет постоянное согласие, начинаются сами."},
-	"standing.keeps":                 {"a run still waits for the go of an approver, and a person's step still waits for the person", "запуск по-прежнему ждёт «добро» согласующего, а шаг человека — человека"},
-	"standing.keeps_nogo":            {"a run of an autorun role starts without a go card (go: none), and a person's step still waits for the person", "запуск роли из autorun начинается без карточки «добро» (go: none), а шаг человека по-прежнему ждёт человека"},
-	"standing.rollback":              {"press the card that withdraws it (aipb playbook autorun-ask %s off); an edit of the concept withdraws it by itself", "нажмите «отозвать согласие сейчас» на карточке отзыва (aipb playbook autorun-ask %s off); правка концепта отзывает его сама"},
+	"standing.starts":                {"Starts on its own only when: %s — held for %s, seen within %s, and no other start on its own for %s.", "Начинается сам, только когда: %s — удерживается %s, замечено в пределах %s, и без других самостоятельных стартов %s."},
+	"standing.confirm_nogo":          {"no go card: the runs the standing agreement allows start on their own.", "без карточки «добро»: run, который позволяет постоянное согласие, начинается сам."},
+	"standing.keeps":                 {"a run still waits for the go of an approver, and a person's step still waits for the person", "run по-прежнему ждёт «добро» согласующего, а шаг человека — человека"},
+	"standing.keeps_nogo":            {"a run of an autorun role starts without a go card (go: none), and a person's step still waits for the person", "run роли из autorun начинается без карточки «добро» (go: none), а шаг человека по-прежнему ждёт человека"},
+	"standing.rollback":              {"press the card that withdraws it (a session: aipb playbook autorun-ask %s off); an edit of the concept withdraws it by itself", "нажмите «отозвать согласие сейчас» на карточке отзыва (из сессии: aipb playbook autorun-ask %s off); правка концепта отзывает его сама"},
 	"standing.plugin_page":           {"the plugin's page", "страница плагина"},
 	"standing.ask_question":          {"Give the standing agreement to %s? Choose how long it stands.", "Выдать постоянное согласие playbook %s? Выберите, сколько оно действует."},
 	"standing.ask_title":             {"For how long may %s run on its own?", "На сколько playbook %s может запускаться сам?"},
 	"standing.withdraw_question":     {"Withdraw the standing agreement of %s?", "Отозвать постоянное согласие playbook %s?"},
 	"standing.withdraw_given":        {"The standing agreement of %s was given by @%s at %s", "Постоянное согласие playbook %s выдал @%s, время %s"},
-	"standing.withdraw_effects":      {"If it is withdrawn, runs under it stand at the next mark and no new run starts until a person gives it again. If it is kept, it stays as given.", "Если его отозвать — запуски под ним встанут на следующей отметке, и новый запуск не начнётся, пока человек не выдаст согласие снова. Если оставить — оно остаётся как выдано."},
+	"standing.withdraw_effects":      {"If it is withdrawn, runs under it stand at the next mark and no new run starts until a person gives it again. If it is kept, it stays as given.", "Если его отозвать — run под ним встанет на следующей отметке, и новый run не начнётся, пока человек не выдаст согласие снова. Если оставить — оно остаётся как выдано."},
 	"standing.withdraw_keep":         {"keep the agreement", "оставить согласие"},
 	"standing.withdraw_now":          {"withdraw the agreement now", "отозвать согласие сейчас"},
-	"standing.withdraw_explain_keep": {"it stays as given; runs inside its bounds may start on their own", "остаётся как выдано; запуски в его границах могут начинаться сами"},
-	"standing.withdraw_explain_now":  {"runs under it stand at the next mark and no new run starts until a person gives it again", "запуски под ним встанут на следующей отметке, и новый запуск не начнётся, пока человек не выдаст согласие снова"},
+	"standing.withdraw_explain_keep": {"it stays as given; runs inside its bounds may start on their own", "остаётся как выдано; run в его границах может начаться сам"},
+	"standing.withdraw_explain_now":  {"runs under it stand at the next mark and no new run starts until a person gives it again", "run под ним встанет на следующей отметке, и новый run не начнётся, пока человек не выдаст согласие снова"},
 	"standing.changed":               {"The concept changed — order the card again.", "Концепт изменился — закажите карточку снова."},
 	"standing.kept":                  {"The standing agreement of %s is kept by @%s.", "Постоянное согласие playbook %s оставлено @%s."},
 	"standing.given_already":         {"Nothing was changed: the standing agreement of %s is given already.", "Ничего не изменено: постоянное согласие playbook %s уже выдано."},
@@ -147,18 +149,18 @@ var chatText = map[string]struct{ en, ru string }{
 	"grant.step1":                 {"Read the playbooks of the set first: press ✅ if role %s may run them on its own for %s; press ❌ if not.", "Сначала прочитайте playbook набора: нажмите ✅, если роль %s может запускать их сама на срок %s; ❌ — если нет."},
 	"grant.step2":                 {"The plugin checks your press on the server and keeps the right for the term; a withdraw card follows in the same thread.", "Плагин проверит подтверждение на сервере и сохранит право на срок; в этом же треде придёт карточка отзыва."},
 	"grant.step3":                 {"The right ends by itself when its term ends, and a run then stands; an edit of a playbook takes it out of the set.", "Право заканчивается само по истечении срока, и run тогда встаёт; правка playbook исключает его из набора."},
-	"grant.keeps":                 {"a run still waits for the go of an approver unless its playbook says go: none (then the right is the mandate); a person's step still waits for the person", "запуск по-прежнему ждёт «добро» согласующего, если его playbook не говорит go: none (тогда право и есть мандат); шаг человека всё так же ждёт человека"},
+	"grant.keeps":                 {"a run still waits for the go of an approver unless its playbook says go: none (then the right is the mandate); a person's step still waits for the person", "run по-прежнему ждёт «добро» согласующего, если его playbook не говорит go: none (тогда право и есть мандат); шаг человека всё так же ждёт человека"},
 	"grant.rollback":              {"press the withdraw card in the same thread; the right also ends by itself when its term ends", "нажмите «отозвать право сейчас» на карточке отзыва в этом же треде; право также заканчивается само по истечении срока"},
 	"grant.ask_question":          {"Give role %s the right to run playbooks %s:%s? Choose how long it stands.", "Дать роли %s право запускать playbook %s:%s? Выберите срок."},
 	"grant.ask_title":             {"For how long may role %s run the playbooks of %s:%s on its own?", "На сколько роль %s может сама запускать playbook из %s:%s?"},
 	"grant.withdraw_question":     {"Withdraw the grant of role %s for %s:%s?", "Отозвать право роли %s для %s:%s?"},
 	"grant.withdraw_given":        {"Role %s was given the right by @%s at %s", "Роль %s получила право от @%s, время %s"},
 	"grant.withdraw_set":          {". Playbooks in the set (%d) of %s:%s: %s.", ". Playbook в наборе (%d) для %s:%s: %s."},
-	"grant.withdraw_effects":      {" If it is withdrawn, the role loses the right at once; runs under it stand at the next mark and no new run starts until a person gives it again. If it is kept, the role keeps the right until the term ends.", " Если его отозвать — роль теряет право сразу; запуски под ним встанут на следующей отметке, и новый запуск не начнётся, пока человек не выдаст право снова. Если оставить — роль сохраняет право до конца срока."},
+	"grant.withdraw_effects":      {" If it is withdrawn, the role loses the right at once; runs under it stand at the next mark and no new run starts until a person gives it again. If it is kept, the role keeps the right until the term ends.", " Если его отозвать — роль теряет право сразу; run под ним встанет на следующей отметке, и новый run не начнётся, пока человек не выдаст право снова. Если оставить — роль сохраняет право до конца срока."},
 	"grant.withdraw_keep":         {"keep the grant", "оставить право"},
 	"grant.withdraw_now":          {"withdraw the grant now", "отозвать право сейчас"},
 	"grant.withdraw_explain_keep": {"the role keeps the right until the term ends", "роль сохраняет право до конца срока"},
-	"grant.withdraw_explain_now":  {"the role loses the right at once; runs under it stand at the next mark", "роль теряет право сразу; запуски под ним встанут на следующей отметке"},
+	"grant.withdraw_explain_now":  {"the role loses the right at once; runs under it stand at the next mark", "роль теряет право сразу; run под ним встанет на следующей отметке"},
 	"grant.set_changed":           {"The set of playbooks changed — order the card again.", "Набор playbook изменился — закажите карточку снова."},
 	"grant.kept":                  {"The right of role %s to run playbooks %s:%s (#%d) is kept by @%s.", "Право роли %s запускать playbook %s:%s (#%d) оставлено @%s."},
 	"grant.already":               {"Nothing was changed: the role %s has a grant for %s:%s already.", "Ничего не изменено: у роли %s уже есть право на %s:%s."},
@@ -186,7 +188,7 @@ var chatText = map[string]struct{ en, ru string }{
 	"stand.window_ask_new":      {"For a new window ask for a new run (a window never moves under a running playbook) and stop this one.", "Для нового окна попросите новый run (окно никогда не сдвигается у идущего playbook) и остановите этот."},
 	"stand.why_ready":           {"Run %s of %s stands at step %s: nobody answered.", "Run %s из %s встал на шаге %s: никто не ответил."},
 	"stand.why_window":          {"Run %s of %s stands: the window of step %s passed. Run it now, set a new window (a new run) or stop it.", "Run %s из %s встал: окно шага %s прошло. Запустите его сейчас, назначьте новое окно (новый run) или остановите."},
-	"stand.why_loop":            {"Run %s of %s stands: the loop of step %s reached max: %d passes and waits for a person. Give it more passes or stop the run.", "Run %s из %s встал: цикл шага %s достиг max: %d проходов и ждёт человека. Дайте ещё проходов или остановите run."},
+	"stand.why_loop":            {"Run %s of %s stands: the loop of step %s reached max: %d passes and waits for a person. Give it more passes or stop the run.", "Run %s из %s встал: цикл шага %s достиг предела: %d проходов и ждёт человека. Дайте ещё проходов или остановите run."},
 	"stand.keeps":               {"Nothing moves before the press; the run keeps its lock while it stands.", "До подтверждения ничего не двигается; run сохраняет блокировку, пока стоит."},
 	"stand.rollback":            {"A stopped run does not start again; ask for a new one.", "Остановленный run больше не начинается; попросите новый."},
 	"stand.nobody":              {"Run %s of %s stands, but nobody can press its card: the approvers are not among the confirmers of this server.", "Run %s из %s встал, но никто не может нажать кнопку на его карточке: согласующие не входят в подтверждающих этого сервера."},
@@ -195,12 +197,12 @@ var chatText = map[string]struct{ en, ru string }{
 	"stand.goes_on":             {"Run %s goes on by the decision of @%s.", "Run %s продолжается по решению @%s."},
 	"run.stands":                {"Run %s stands: %s.", "Run %s встал: %s."},
 	"stand.why_window_passed":   {"the window of step %s passed", "окно шага %s прошло"},
-	"stand.why_loop_reached":    {"the loop of step %s reached max: %d passes and waits for a person", "цикл шага %s достиг max: %d проходов и ждёт человека"},
+	"stand.why_loop_reached":    {"the loop of step %s reached max: %d passes and waits for a person", "цикл шага %s достиг предела: %d проходов и ждёт человека"},
 	"stand.why_not_started":     {"nobody started step %s", "никто не начал шаг %s"},
 	"stand.why_holder":          {"the holder of step %s did not answer", "держатель шага %s не ответил"},
 	"clock.go_remind":           {"%s — the go card of run %s of %s still waits for a press.", "%s — карточка «добро» run %s из %s всё ещё ждёт подтверждения."},
 	"clock.go_lapsed":           {"Run %s of %s lapsed: nobody pressed its go within %s.", "Run %s из %s истёк: никто не подтвердил «добро» за %s."},
-	"clock.overdue":             {"Run %s of %s: step %s is past its within (%s); %s holds it.", "Run %s из %s: шаг %s вышел за within (%s); им держит %s."},
+	"clock.overdue":             {"Run %s of %s: step %s is past its within (%s); %s holds it.", "Run %s из %s: шаг %s вышел за срок (%s); его держит %s."},
 	"clock.nudge_holder_person": {"Run %s still holds you on step %s: say where it stands (done, fail or stop).", "Run %s всё ещё держит вас на шаге %s: скажите, где он (done, fail или stop)."},
 	"clock.nudge_holder":        {"%s — run %s still holds step %s: say where it stands (done, fail or stop).", "%s — run %s всё ещё держит шаг %s: скажите, где он (done, fail или stop)."},
 	"clock.nudge_person":        {"Run %s waits for you at step %s.", "Run %s ждёт вас на шаге %s."},
@@ -222,9 +224,9 @@ var chatText = map[string]struct{ en, ru string }{
 	"order.archive_why":       {"@%s asks to %s the playbook %s.", "@%s просит %s playbook %s."},
 	"order.archive_step1":     {"Press ✅ if this must be done, ❌ if not.", "Нажмите ✅, если это нужно сделать, ❌ — если нет."},
 	"order.archive_step2":     {"The plugin checks your press on the server and changes the state of the playbook.", "Плагин проверит подтверждение на сервере и изменит состояние playbook."},
-	"order.archive_keeps_on":  {"The playbook's versions, runs, pages and history stay; it is only hidden from the list and takes no new run. There is no deletion.", "Версии playbook, запуски, страницы и история остаются; он лишь скрыт из списка и не берёт новые запуски. Удаления нет."},
+	"order.archive_keeps_on":  {"The playbook's versions, runs, pages and history stay; it is only hidden from the list and takes no new run. There is no deletion.", "Версии playbook, его run, страницы и история остаются; он лишь скрыт из списка и не берёт новый run. Удаления нет."},
 	"order.archive_rb_on":     {"The same card with off brings it back.", "Та же карточка с off вернёт его."},
-	"order.archive_keeps_off": {"Nothing is lost: the playbook shows in the list again and takes new runs.", "Ничего не потеряно: playbook снова виден в списке и берёт новые запуски."},
+	"order.archive_keeps_off": {"Nothing is lost: the playbook shows in the list again and takes new runs.", "Ничего не потеряно: playbook снова виден в списке и берёт новый run."},
 	"order.archive_rb_off":    {"Archive it again with a new card.", "Архивируйте его снова новой карточкой."},
 	"order.declined":          {"Declined: nothing was changed. Ask for a new card if it is still wanted.", "Отклонено: ничего не изменено. Попросите новую карточку, если она ещё нужна."},
 	"order.nothing_changed":   {"Nothing was changed: %s", "Ничего не изменено: %s"},
@@ -284,6 +286,30 @@ func confirmTitled(rest string, dos ...string) bool {
 	title, _, _ := strings.Cut(rest, "\n")
 	for _, do := range dos {
 		if title == "🛡 **Confirm: "+do+"**" {
+			return true
+		}
+	}
+	return false
+}
+
+// legacyChatText holds the earlier Russian wording of the phrases a press is read against, so a card posted before a rewording is still
+// accepted (D66, D71): id -> the texts it had before.
+var legacyChatText = map[string][]string{
+	"standing.withdraw_explain_keep": {"остаётся как выдано; запуски в его границах могут начинаться сами"},
+	"standing.withdraw_explain_now":  {"запуски под ним встанут на следующей отметке, и новый запуск не начнётся, пока человек не выдаст согласие снова"},
+	"grant.withdraw_explain_now":     {"роль теряет право сразу; запуски под ним встанут на следующей отметке"},
+}
+
+// chatTextIs says whether a text read from a card is the phrase of the id in the language, or its earlier Russian wording.
+func chatTextIs(lang, id, got string) bool {
+	if got == trIn(lang, id) {
+		return true
+	}
+	if normalizeLang(lang) != "ru" {
+		return false
+	}
+	for _, old := range legacyChatText[id] {
+		if got == old {
 			return true
 		}
 	}
