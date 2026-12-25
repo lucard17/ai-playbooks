@@ -681,3 +681,11 @@ Numbers (the test store: 10 playbooks, 20 versions, 54 mirror runs; counted by `
 | `waits=me`, 12 runs not ended, 3 of them not begun | events of 12 runs, 2 parses | events of 3 runs, 0 parses (the first look reads 12 and keeps the folds) |
 
 Tests: `mattermost-plugin/server/runs_speed_test.go` (TestTheRunsListDoesNotParseWhatItParsedBefore, TestANewVersionIsReadFreshWhileTheOldOneStaysKept, TestAConsentThatChangesShowsInTheListAtOnce, TestAStandingAgreementThatIsWithdrawnShowsInTheListAtOnce, TestTwoVersionsOfOneTextThatDifferInAFileAreKeptApart, TestTheWaitsOfTheViewerReadTheEventsOfTheRunsThatMayWaitOnly, TestTheWaitsFollowARunThatMovedAfterItsFoldWasKept, TestTheWaitsFindARunThatStandsFromTheKeptFold), `mattermost-plugin/webapp-test/main.test.js` (the front page counts the runs of every tab with one request, the run page asks what waits for the viewer again only when the run has moved); the mutation lists `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`.
+
+## D73. A grep after the playbook may quote its pattern and read the playbook's own log — 2026-12-25
+
+**Defect.** D69 allowed `grep -A/-B/-C N <one plain word>` reading stdin. A real deployment wrapper — `ssh host-a "cd … && ansible-playbook … > <dir>/d-1.log 2>&1; echo rc=$?; grep -A12 'PLAY RECAP' <dir>/d-1.log"` — was refused: the pattern is two words in quotes and the log is named as the file.
+
+**Decision.** D73 follows D69. After the ansible segment `grep [-A N|-B N|-C N]... <pattern> [<file>]` is covered when the pattern is one plain word (as before) or one single-quoted string of `[A-Za-z0-9 _.:=-]` that does not begin with `-`, and the file, when given, is exactly the log path of the segment's own `> <path>.log` redirect. No other grep flag, no `$`, backslash, glob, brace, other quote or semicolon inside the pattern, no second file. In a double-quoted ssh wrapper the single quotes are read as the inner shell reads them; a single-quoted wrapper cannot hold a nested single quote and stays refused. `tail [-n N] <own log>` is unchanged.
+
+Tests: `mattermost-plugin/server/mandate_test.go` (TestMandateCoversTheStepsCommandAndMark, TestMandateRefusesWhatRidesAlongTheStepsCommand); the mutants in `tools/go-mutations-plugin.json` on `mandate_shell.go`.
