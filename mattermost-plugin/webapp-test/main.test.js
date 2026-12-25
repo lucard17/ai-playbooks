@@ -1713,6 +1713,22 @@ test("the command that cancels a run is shown for a run of the plugin that has n
     assert.ok(!propNames(page).includes("onCancel"));
 });
 
+test("where the button that orders a card is shown, the run page and the playbook page do not say they have no such button", () => {
+    const run = {id: "run-4589978166e80297", authority: "plugin", state: "running"};
+    const ask = h("button", {key: "b"}, "Request cancel…");
+    const page = lib.RunPageView(h, Object.assign({}, DETAIL, run), {account: (id) => id, nav() {}, href: (r) => "/" + r, ask});
+    const all = texts(page).join("|");
+    assert.ok(!all.includes("has no button that cancels"), all);
+    assert.ok(!all.includes("aipb playbook cancel"), "the command of a session is not repeated beside the button");
+    assert.ok(all.includes("The button orders a card to the approvers; nothing changes until a person confirms it on the card."), all);
+    const on = lib.archiveNote("old-one", {archived: true, archived_by: "carol"});
+    for (const note of [on, lib.archiveNote("old-one", {archived: false})]) {
+        const view = texts(lib.ArchiveView(h, note, true)).join("|");
+        assert.ok(!view.includes("has no button") && !view.includes("aipb playbook"), view);
+        assert.ok(view.includes("The button orders a card to the approvers; nothing changes until a person confirms it on the card."), view);
+    }
+});
+
 test("the archived filter is in the address, and the list asks the server for the archived ones only when it is on", () => {
     assert.strictEqual(lib.listState("?archived=1").archived, true);
     for (const v of ["0", "yes", "", "true"]) assert.strictEqual(lib.listState("?archived=" + v).archived, false, v);

@@ -184,8 +184,8 @@ func standingWithdrawMatchesIn(lang string, spec map[string]any, name, digest st
 		return false
 	}
 	es := anyStrings(part["explain"])
-	if len(es) != 2 || es[0] != trIn(lang, "standing.withdraw_explain_keep") ||
-		es[1] != trIn(lang, "standing.withdraw_explain_now") {
+	if len(es) != 2 || !chatTextIs(lang, "standing.withdraw_explain_keep", es[0]) ||
+		!chatTextIs(lang, "standing.withdraw_explain_now", es[1]) {
 		return false
 	}
 	return numProp(part, "rec") == 1

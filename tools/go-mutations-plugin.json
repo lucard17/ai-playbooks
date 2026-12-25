@@ -5969,6 +5969,18 @@
   "why": "a standing ask card in Russian is refused when the language is English"
  },
  {
+  "file": "mattermost-plugin/server/lang.go",
+  "old": "\t\tif got == old {",
+  "new": "\t\tif got == old && got == \"\" {",
+  "why": "a withdraw card posted with the earlier Russian wording is refused after the rewording"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if _, ok := chatText[\"trigger.\"+trigger]; ok {",
+  "new": "if false {",
+  "why": "the go card names the raw trigger in a Russian phrase"
+ },
+ {
   "file": "mattermost-plugin/server/mandate_shell.go",
   "old": "return limit || !doLimit",
   "new": "return limit || !doLimit || true",

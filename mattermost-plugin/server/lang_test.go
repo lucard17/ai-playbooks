@@ -16,7 +16,7 @@ var placeholderRe = regexp.MustCompile(`%[-+ #0]*\d*(?:\.\d+)?[sdr]`)
 var cyrillicRe = regexp.MustCompile(`[а-яА-Я]`)
 
 // latinWords stay Latin in Russian (the domain word "playbook" itself).
-var latinWords = map[string]bool{"card.the_playbook": true}
+var latinWords = map[string]bool{"card.the_playbook": true, "card.the_run": true}
 
 func TestChatTextTableHasBothLanguagesWithTheSamePlaceholders(t *testing.T) {
 	if len(chatText) < 100 {
@@ -640,5 +640,56 @@ func TestRussianCommandStringsStayEnglish(t *testing.T) {
 		if got := cases[name]; got != want {
 			t.Errorf("%s: got %q, want %q", name, got, want)
 		}
+	}
+}
+
+// A run is "run" in every Russian phrase (D43, D71): the noun "запуск" in any case is not used for it; the verbs "запустить",
+// "запускать", "запущен" mean starting and stay.
+var runNounRe = regexp.MustCompile(`(?i)(?:^|[^а-яё])запуск(?:[аеуо]|ом|и|ов|ами|ах)?(?:[^а-яё]|$)`)
+
+func TestNoRussianPhraseCallsARunALaunchNoun(t *testing.T) {
+	for id, row := range chatText {
+		if m := runNounRe.FindString(row.ru); m != "" {
+			t.Errorf("%s: the Russian phrase says %q for a run; use \"run\": %q", id, m, row.ru)
+		}
+	}
+	if !runNounRe.MatchString("Запуск: x") || !runNounRe.MatchString("до запуска") || runNounRe.MatchString("автозапуск") || runNounRe.MatchString("запустить run, запускать, запущен") {
+		t.Error("the pattern does not tell the noun from the verbs")
+	}
+}
+
+func TestArchivedPhrasesNameThePageButtonAndKeepTheCommandForASession(t *testing.T) {
+	for _, lang := range []string{"en", "ru"} {
+		for _, id := range []string{"go.archived", "promote.archived"} {
+			got := trIn(lang, id, "run-1", "roll", "run-1", "roll")
+			if id == "promote.archived" {
+				got = trIn(lang, id, "run-1", "prod", "roll", "run-1", "roll")
+			}
+			if !strings.Contains(got, `"Request cancel…"`) && !strings.Contains(got, "«Request cancel…»") ||
+				!strings.Contains(got, "Request restore") || !strings.Contains(got, "aipb playbook cancel run-1 --why") {
+				t.Errorf("%s/%s: %q", lang, id, got)
+			}
+		}
+	}
+}
+
+func TestGoCardWhyNamesTheTriggerInWords(t *testing.T) {
+	ru := trIn("ru", "go.why", "alice", "run-1", "roll", triggerWord("ru", "autorun"))
+	if !strings.Contains(ru, "(автозапуск)") || strings.Contains(ru, "(autorun)") {
+		t.Errorf("ru: %q", ru)
+	}
+	if got := triggerWord("en", "autorun"); got != "autorun" {
+		t.Errorf("en: %q", got)
+	}
+	if got := triggerWord("ru", "odd"); got != "odd" {
+		t.Errorf("an unknown trigger stays as it is: %q", got)
+	}
+}
+
+func TestEarlierRussianWithdrawExplainTextsStayAccepted(t *testing.T) {
+	if !chatTextIs("ru", "grant.withdraw_explain_now", "роль теряет право сразу; запуски под ним встанут на следующей отметке") ||
+		!chatTextIs("ru", "grant.withdraw_explain_now", trIn("ru", "grant.withdraw_explain_now")) ||
+		chatTextIs("ru", "grant.withdraw_explain_now", "иное") || chatTextIs("en", "grant.withdraw_explain_now", "роль теряет право сразу; запуски под ним встанут на следующей отметке") {
+		t.Error("the earlier wording is accepted in Russian only, and nothing else")
 	}
 }
