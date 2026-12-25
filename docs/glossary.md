@@ -65,3 +65,61 @@ Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.
 The person's one agreement to a concept as "may run without me", inside the bounds its `autorun:` block names; a run created by a listed bot within them is agreed by it, and any edit of the concept or of the files beside it withdraws it.
 The block may say `go: none` (runs a listed role starts begin at once without a go card; a person's Start still gets one) and `limit: none` (no limit on runs or drafts).
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
+## Kinds of consent
+
+A person consents in several ways; each is a press on a card, except where the table says nobody presses.
+The [agreement](#agreement) and the [standing agreement](#standing-agreement) are defined above; the rest are here, and the table after them puts every kind side by side.
+
+### approver
+A person on the playbook's `Approvers:` line, or the person the playbook's name belongs to when it has no such line; only an approver's press agrees, goes, re-agrees or cancels for that playbook.
+Decisions: D25, D42.
+
+### confirmer
+A person whose login is on the plugin setting `Confirmers`; where the setting is set, a press counts only if the person is also an approver, so a bot that writes an `Approvers:` line cannot widen the circle (a grant has no approvers, so its card goes to the confirmers alone).
+Decisions: D25, D64.
+
+### press record
+The record that ai-most's edge keeps of a person's press on a card; the plugin reads it on the server and checks the card, the command line and the person before it stores an act, and one record gives one act.
+Decisions: D25.
+
+### go
+The approver's press on the go card of a run, which lets the run begin; the card lives for the playbook's `Go within:` (30 minutes by default) and a run nobody pressed for lapses.
+The go of a step marked `Confirm: yes` is a second, separate press, asked at that step's start and bound to the run's digest.
+Decisions: D50, D56.
+
+### mandate
+What a go, a [standing agreement](#standing-agreement) or a [grant](#grant) lends to the commands of a run's steps, so that ai-most's confirm guard does not ask a card of its own for each command; nobody presses for it, the plugin reads it and answers yes or no with the reason, and a go lends it for two hours from the press.
+Decisions: D50, D63, D64.
+
+### grant
+The right of one role to run a set of playbooks — a folder, a tag or a list of names — for a term of at most seven days, given by one card to the server's confirmers; while it is current a run the role asks needs no go card when the concept says `go: none`.
+Decisions: D64.
+
+### re-agreement
+The approver's press on a card in a run's thread that moves a run under way to a newer version of its playbook, when every step the run touched is still there with the same id; the marks of unchanged steps stay and a changed step is done again.
+Decisions: D57, D60.
+
+### withdraw card
+The card ordered with a standing agreement or a grant that takes it back; it is an ask card with two buttons named by their words (`keep …` first, `withdraw … now` second), so a press of ✅ made from habit cannot withdraw by accident.
+Decisions: D65.
+
+### cancel and archive cards
+Two cards a person presses to end something as a whole: cancelling a run, and archiving or bringing back a playbook; the page may only order them, the press is the act, and a card gives one act for the state it was ordered in.
+A run still waiting for its go is withdrawn by the bot that asked for it, with no card.
+Decisions: D42, D46, D52.
+
+Every kind side by side:
+
+| kind | who presses | what it covers | how long it lives | how it ends | decisions |
+| ---- | ---- | ---- | ---- | ---- | ---- |
+| agreement | approver and confirmer, on the card in the playbook's thread; for a local playbook, the person's own prompt | the exact content of one version, as its digest | until the content changes; the card can be pressed for `Agree within:` (2 hours by default) | any edit or a new version | D25, D15 |
+| go card | approver and confirmer | the start of one run | the card for `Go within:` (30 minutes by default) | the run lapses with no press, or is cancelled | D50 |
+| go of a Confirm step | approver and confirmer | one start of that step, under the run's digest | until the step is started again after a take, or the run is moved to another version | a take, or a re-agreement, asks it again | D56, D15 |
+| standing agreement | approver and confirmer | runs of one concept that a listed role asks, inside the `autorun:` bounds | its `term:` (at most 7 days; the card offers shorter steps) | the term, the withdraw card, or any edit of the concept or its files | D24, D63, D65 |
+| `go: none` | nobody | runs a listed role asks start at once without a go card (a person's Start still gets one) | as long as the standing agreement or grant behind it | the end of that right | D51, D63, D64 |
+| grant | confirmer only | a set of playbooks for one role | its term (at most 7 days) | the term, the withdraw card, or an edit that takes a playbook out of the set | D64, D65 |
+| re-agreement | approver and confirmer | one run under way, moved to a newer version | the card, for `Agree within:` (2 hours by default) | the press moves the run; ❌ or no press leaves it on its version | D57, D60 |
+| mandate | nobody presses; the plugin reads it | the commands of the steps of one run | two hours from the go; with `go: none`, as long as the standing agreement or grant | it ends with the go's two hours, or with the right behind it | D50, D63, D64 |
+| cancel or archive card | approver and confirmer; for a cancel also the person who asked for the run, and for a playbook the person its name belongs to | one act: cancel a run, or archive or restore a playbook | the card, and only while the state it was ordered for stands | the act is done once; a stale card is refused | D42, D46 |
+| withdraw card | as the right it takes back: approver and confirmer for a standing agreement, confirmer for a grant | taking back that one right | the shorter of its term and a week | `keep` changes nothing, `withdraw now` ends the right | D65 |
