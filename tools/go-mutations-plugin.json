@@ -5940,7 +5940,7 @@
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": "if i != 0 || len(w) != 2 || w[0] != \"cd\" || !mandatePathWord.MatchString(w[1]) {",
+  "old": "if i != 0 || len(w) != 2 || w[0] != \"cd\" || !mandatePathWord.MatchString(w[1]) || !inList(mandateTokens(do), w[1]) {",
   "new": "if false {",
   "why": "a command before the playbook rides along"
  },
@@ -5967,5 +5967,41 @@
   "old": "([A-Za-z0-9_./-]+\\.log)\\s+2>&1$",
   "new": "([A-Za-z0-9_./-]+)\\s+2>&1$",
   "why": "a redirect to a file that is no log passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": " && !inList(strings.Split(val, \",\"), \"never\")",
+  "new": "",
+  "why": "the never tag passes as a narrowing tag"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": " || !inList(mandateTokens(do), w[1]) {",
+  "new": " {",
+  "why": "a cd to a path the step does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if !inList(mandateTokens(do), m[1]) {",
+  "new": "if false {",
+  "why": "an ssh host the step does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if words[0] != \"ansible-playbook\" && !inList(doTokens, words[0]) {",
+  "new": "if false {",
+  "why": "a program path the step does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if !mandateLogDirOK(m[2], do) {",
+  "new": "if false {",
+  "why": "a log in a directory the step does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if len(t) > 3 && !inList(doTokens, t) {",
+  "new": "if false {",
+  "why": "a three-v verbosity is free"
  }
 ]

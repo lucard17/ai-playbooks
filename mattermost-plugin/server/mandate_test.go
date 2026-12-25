@@ -29,7 +29,7 @@ Approvers: alice
 step 0100-deploy
   who:     deployer
   say:     Deploy the release
-  do       ansible-playbook deploy-sl-main.yml -e app_repo_version=${PIN}
+  do       on host-a in /srv/ansible/src with logs in /var/log/ run: ansible-playbook deploy-sl-main.yml -e app_repo_version=${PIN}
   ensure   the deploy exits 0
   else     run 0900-rollback
 
@@ -69,7 +69,7 @@ step 0600-backups
   who:     deployer
   after:   0500-check
   say:     Check the backups
-  do       ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752
+  do       on host-a in /srv/ansible/src with logs in /var/log/ run: ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752
   ensure   the backup check exits 0
   else     stop
 
@@ -310,6 +310,34 @@ func TestMandateRefusesWhatRidesAlongTheStepsCommand(t *testing.T) {
 		{"a tail of another file", `ssh host-a '` + ans + ` > /var/log/d.log 2>&1; tail -n 5 /etc/shadow'`},
 		{"a tail with no log of the playbook", `ssh host-a '` + ans + `; tail -n 5 /var/log/d.log'`},
 		{"an env prefix", "FOO=1 " + ans},
+		{"a brace that expands to an extra var", ans + " -t {x,-e,@/tmp/v.yml}"},
+		{"a brace that expands to a file", ans + " -t {x,/tmp/evil.yml}"},
+		{"a brace that expands to a become user", ans + " -t {x,--become-user=root}"},
+		{"a brace that expands to a glued limit", ans + " -t {x,-lall}"},
+		{"a glob tag", ans + " -t *"},
+		{"a question mark", ans + " -t x?"},
+		{"a bracket", ans + " -t [a]"},
+		{"a tilde", ans + " --skip-tags ~"},
+		{"the never tag", ans + " -t never"},
+		{"the never tag in a list", ans + " -t x,never"},
+		{"the never tag with an equals sign", ans + " --tags=never"},
+		{"a tag with a space", ans + ` -t "a b"`},
+		{"a cd to a path the step does not name", `ssh host-a 'cd /etc && ` + ans + `'`},
+		{"an ssh host the step does not name", `ssh prod '` + ans + `'`},
+		{"an ssh user the step does not name", `ssh root@host-a '` + ans + `'`},
+		{"a program path the step does not name", "/tmp/evil/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"},
+		{"a program in the current folder", "./ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"},
+		{"a program path of the system", "/usr/bin/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"},
+		{"a no-break space", strings.Replace(ans, " ", "\u00a0", 1)},
+		{"an ideographic space", strings.Replace(ans, " -e ", "\u3000-e ", 1)},
+		{"a zero-width space", ans + "\u200b -t x"},
+		{"a control character", ans + " -t x\x01"},
+		{"a nul", ans + "\x00"},
+		{"a log in a directory the step does not name", `ssh host-a '` + ans + ` > /var/lib/auth.log 2>&1'`},
+		{"a log with no directory", `ssh host-a '` + ans + ` > auth.log 2>&1'`},
+		{"three v", ans + " -vvv"},
+		{"a diff", ans + " --diff"},
+		{"a short diff", ans + " -D"},
 		{"a second playbook", ans + " && " + ans},
 		{"an extra positional word", ans + " host-a"},
 	}
@@ -346,7 +374,7 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 	m.newRun(bk, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"), doneEv("0200-roll"), doneEv("0300-web"), doneEv("0400-mark"), doneEv("0500-check"))
 	wrappedBackups := `ssh host-a 'cd /srv/ansible/src && ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752 > /var/log/d-1219-1156-backups.log 2>&1; echo rc=$?; grep -A6 backups'`
 	wrappedMain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -t app-repo -t cli -e app_repo_version=3ec003bbc > /var/log/d-1219-1345-main.log 2>&1; echo rc=$?; grep -A6 main'`
-	logged := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml --check --diff -vv -t app-repo --skip-tags slow -e app_repo_version=3ec003bbc > /var/log/d-1.log 2>&1; echo rc=$?; tail -n 20 /var/log/d-1.log"`
+	logged := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml --check -vv -t app-repo,cli --skip-tags slow -e app_repo_version=3ec003bbc > /var/log/d-1.log 2>&1; echo rc=$?; tail -n 20 /var/log/d-1.log"`
 
 	mandateSays := map[string]string{"0100-deploy": "Deploy the release", "0200-roll": "Roll the instances", "0300-web": "Restart the web service",
 		"0600-backups": "Check the backups", "0900-rollback": "Roll the release back"}
@@ -354,7 +382,8 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 		name, run, cmd, step, what string
 	}{
 		{"the step's command", dep, mandateDeployCmd, "0100-deploy", "step's command"},
-		{"the path base of the program", dep, "/usr/bin/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
+		{"a read-only flag", dep, "ansible-playbook deploy-sl-main.yml --syntax-check --list-tasks -e app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
+		{"a log in /tmp", dep, "ssh host-a 'ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc > /tmp/d-1.log 2>&1; tail /tmp/d-1.log'", "0100-deploy", "step's command"},
 		{"whitespace is collapsed", dep, "  ansible-playbook\t\t deploy-sl-main.yml   -e  app_repo_version=3ec003bbc ", "0100-deploy", "step's command"},
 		{"a wrapped command with a log and rc", dep, wrappedMain, "0100-deploy", "step's command"},
 		{"a double-quoted wrapper, narrowing flags and a tail of the same log", dep, logged, "0100-deploy", "step's command"},

@@ -94,5 +94,6 @@ Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red b
 - [x] 11.1 `mandateDoCovers` reads an ansible command as a shell structure (`mandate_shell.go`): the ssh wrapper, segments on `&&` and `;`, one ansible segment, only `cd`, `echo rc=$?`, `grep` and `tail` of its own log besides, the log redirect in one form.
 - [x] 11.2 The ansible flags are a closed set: narrowing flags are free, `-i`, `-l`/`--limit` and `-e` must stand in `do` as flag and value, a `do` limit needs the same limit in the command.
 - [x] 11.3 Tests first (red on the old code): `TestMandateRefusesWhatRidesAlongTheStepsCommand`; the "compound command" case is now refused; the new mutants on `mandate_shell.go` in `tools/go-mutations-plugin.json`.
+- [x] 11.4 Blind-review fixes: no brace, glob or `$` in a word; plain tags and never `never`; the `cd` path, ssh host, program path and log directory must be named by the step's `do`; ASCII space and tab only; `--diff`, `-D` and `-vvv` only when `do` holds them; read-only list flags are free.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Mandate'` and `mattermost-plugin/build.sh` — red before, green after.

@@ -19,7 +19,8 @@ var (
 	mandateGrepAttached = regexp.MustCompile(`^-[ABC][0-9]{1,4}$`)
 	mandateNumber       = regexp.MustCompile(`^[0-9]{1,6}$`)
 	mandatePlainWord    = regexp.MustCompile(`^[A-Za-z0-9_.:=/@+,][A-Za-z0-9_.:=/@+,-]*$`)
-	mandatePathWord     = regexp.MustCompile(`^[A-Za-z0-9_./~-]+$`)
+	mandatePathWord     = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
+	mandateTagValue     = regexp.MustCompile(`^[A-Za-z0-9_.-]+(,[A-Za-z0-9_.-]+)*$`)
 )
 
 // mandateSplit splits the inner command of a line into segments on `&&` and `;` outside quotes, and refuses a pipe, a
@@ -94,12 +95,14 @@ func mandateWords(s string) ([]string, bool) {
 		case c == '\'' || c == '"':
 			q = c
 			has = true
-		case unicode.IsSpace(c):
+		case c == ' ' || c == '\t':
 			if has {
 				out = append(out, cur.String())
 				cur.Reset()
 				has = false
 			}
+		case strings.ContainsRune("{}*?[]~", c):
+			return nil, false
 		default:
 			cur.WriteRune(c)
 			has = true
@@ -152,6 +155,10 @@ func mandateDoPairs(do string) (map[string]bool, bool) {
 
 // mandateAnsibleSegment judges one ansible-playbook segment (the redirect to a log already cut off) against the `do`.
 func mandateAnsibleSegment(words []string, do string) bool {
+	doTokens := mandateTokens(do)
+	if words[0] != "ansible-playbook" && !inList(doTokens, words[0]) {
+		return false
+	}
 	pairs, doLimit := mandateDoPairs(do)
 	var files []string
 	limit := false
@@ -161,7 +168,7 @@ func mandateAnsibleSegment(words []string, do string) bool {
 		}
 		switch flag {
 		case "-t", "--tags", "--skip-tags":
-			return true
+			return mandateTagValue.MatchString(val) && !inList(strings.Split(val, ","), "never")
 		}
 		b := mandateBinding(flag)
 		if b == "" || !pairs[b+"\x00"+val] {
@@ -186,10 +193,18 @@ func mandateAnsibleSegment(words []string, do string) bool {
 			continue
 		}
 		switch t {
-		case "--check", "-C", "--diff", "-D":
+		case "--check", "-C", "--syntax-check", "--list-hosts", "--list-tasks", "--list-tags":
+			continue
+		case "--diff", "-D":
+			if !inList(doTokens, t) {
+				return false
+			}
 			continue
 		}
 		if mandateVerbose.MatchString(t) {
+			if len(t) > 3 && !inList(doTokens, t) {
+				return false
+			}
 			continue
 		}
 		if i+1 >= len(words) || !value(t, words[i+1]) {
@@ -205,6 +220,31 @@ func mandateAnsibleSegment(words []string, do string) bool {
 		return false
 	}
 	return limit || !doLimit
+}
+
+func inList(list []string, s string) bool {
+	for _, t := range list {
+		if t == s {
+			return true
+		}
+	}
+	return false
+}
+
+// mandateLogDirOK says whether the log's directory is /tmp or one the step's text names (a word that is the directory
+// or a prefix of it).
+func mandateLogDirOK(logPath, do string) bool {
+	dir := path.Dir(logPath)
+	if dir == "/tmp" || strings.HasPrefix(dir, "/tmp/") {
+		return true
+	}
+	for _, t := range mandateTokens(do) {
+		t = strings.TrimRight(t, "/")
+		if strings.HasPrefix(t, "/") && (dir == t || strings.HasPrefix(dir, t+"/")) {
+			return true
+		}
+	}
+	return false
 }
 
 func mandateGrepOK(w []string) bool {
@@ -240,11 +280,19 @@ func mandateTailOK(w []string, log string) bool {
 // mandateAnsibleCovers says whether the whole line is the step's ansible command and nothing besides it: at most a
 // leading `cd <path>`, and after the playbook `echo rc=$?`, a `grep` with context options or a `tail` of its own log.
 func mandateAnsibleCovers(raw, do string) bool {
+	for _, c := range raw {
+		if unicode.IsControl(c) && c != '\t' && c != '\n' || unicode.IsSpace(c) && c != ' ' && c != '\t' && c != '\n' {
+			return false
+		}
+	}
 	s := strings.TrimSpace(raw)
 	inner := s
 	for _, re := range []*regexp.Regexp{mandateSSHSingle, mandateSSHDouble} {
 		if m := re.FindStringSubmatch(s); m != nil {
 			inner = m[2]
+			if !inList(mandateTokens(do), m[1]) {
+				return false
+			}
 			break
 		}
 	}
@@ -270,6 +318,9 @@ func mandateAnsibleCovers(raw, do string) bool {
 		case i == at:
 			head := sg
 			if m := mandateRedirect.FindStringSubmatch(sg); m != nil && !strings.Contains(m[2], "..") {
+				if !mandateLogDirOK(m[2], do) {
+					return false
+				}
 				head, log = m[1], m[2]
 			}
 			if strings.ContainsAny(head, "<>$") {
@@ -280,7 +331,7 @@ func mandateAnsibleCovers(raw, do string) bool {
 				return false
 			}
 		case i < at:
-			if i != 0 || len(w) != 2 || w[0] != "cd" || !mandatePathWord.MatchString(w[1]) {
+			if i != 0 || len(w) != 2 || w[0] != "cd" || !mandatePathWord.MatchString(w[1]) || !inList(mandateTokens(do), w[1]) {
 				return false
 			}
 		case strings.Join(w, " ") == "echo rc=$?":
