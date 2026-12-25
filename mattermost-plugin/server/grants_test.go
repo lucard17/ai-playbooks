@@ -758,3 +758,72 @@ func TestGrantWithdrawStaysOpenToAnyConfirmer(t *testing.T) {
 		t.Fatalf("a confirmer who is not an approver withdrew it: %+v", gs[0])
 	}
 }
+
+// shareNoApprovers shares a playbook tagged incident whose concept has no Approvers: line at all.
+func (e *trigEnv) shareNoApprovers(name string) {
+	e.t.Helper()
+	concept := strings.Replace(fmt.Sprintf(rollConcept, "tags: incident", ""), "Approvers: alice, carol\n", "", 1)
+	if strings.Contains(concept, "Approvers:") {
+		e.t.Fatal("the concept still has an Approvers line")
+	}
+	e.shareGrantRaw(name, concept, "HOST=host-a\nTAG=v1\n")
+}
+
+func TestGrantWithoutApproversTheOwnersPersonIsTheApprover(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareNoApprovers("roll") // shared by bot-alice: its person is alice
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	cardID := decode(t, w)["card"].(string)
+	if to := strings.Join(e.cards.orders[cardID].To, ","); to != "alice" {
+		t.Fatalf("only the owner's person may give it: %q", to)
+	}
+	e.answerGrantCard(cardID, "carol", 2)
+	if gs, _ := e.p.store.Grants("alice-builder"); len(gs) != 0 {
+		t.Fatalf("another confirmer gave a grant on a playbook with no approvers: %+v", gs)
+	}
+	e.answerGrantCard(cardID, "alice", 2)
+	if gs, _ := e.p.store.Grants("alice-builder"); len(gs) != 1 || gs[0].GivenBy != "alice" {
+		t.Fatalf("the owner's person gave it: %+v", gs)
+	}
+}
+
+func TestGrantOfAGitPlaybookWithoutApproversHasNoGiverAndIs409(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareNoApprovers("roll")
+	bot, err := e.p.botUserID()
+	if err != nil || bot == "" {
+		t.Fatalf("bot: %q %v", bot, err)
+	}
+	e.p.store.(*MemoryStore).owners["roll"] = bot // read from git: owned by the plugin's own bot, no person to fall back on
+	n := len(e.cards.order)
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "nobody may give this right: no confirmer approves every playbook of tag:incident") {
+		t.Fatalf("nobody: %d %s", w.Code, w.Body.String())
+	}
+	if len(e.cards.order) != n {
+		t.Fatalf("no card is ordered: %v", e.cards.order)
+	}
+}
+
+func TestGrantApproversAreComparedInLowerCase(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareApprovedBy("roll", "Alice")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	cardID := decode(t, w)["card"].(string)
+	if to := strings.Join(e.cards.orders[cardID].To, ","); to != "alice" {
+		t.Fatalf("addressees: %q", to)
+	}
+	e.answerGrantCard(cardID, "alice", 2)
+	if gs, _ := e.p.store.Grants("alice-builder"); len(gs) != 1 || gs[0].GivenBy != "alice" {
+		t.Fatalf("Approvers: Alice lets alice give it: %+v", gs)
+	}
+}

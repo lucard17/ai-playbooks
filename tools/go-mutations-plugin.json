@@ -5867,6 +5867,24 @@
   "why": "the withdraw card goes only to the approvers of the whole set"
  },
  {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\t\tout[strings.ToLower(a)] = true\n\t}\n\tif len(out) == 0 {",
+  "new": "\t\tout[a] = true\n\t}\n\tif len(out) == 0 {",
+  "why": "an Approvers line with capitals names nobody who can press"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\t\tif u, appErr := p.API.GetUser(p.principal(owner)); appErr == nil && u != nil {\n\t\t\tout[strings.ToLower(u.Username)] = true",
+  "new": "\t\tif u, appErr := p.API.GetUser(p.principal(owner)); appErr == nil && u != nil && false {\n\t\t\tout[strings.ToLower(u.Username)] = true",
+  "why": "a playbook with no Approvers line has no approver, not its owner's person"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "if bot, _ := p.botUserID(); bot != \"\" && owner == bot {",
+  "new": "if bot, _ := p.botUserID(); bot != \"\" && owner == bot && false {",
+  "why": "a playbook from git with no Approvers line falls back to a person"
+ },
+ {
   "file": "mattermost-plugin/server/grants.go",
   "old": "\t\tif grantCurrent(gs, run.RequestedBy, run.Playbook, vi.conceptDigest, now) != nil {",
   "new": "\t\tif false && grantCurrent(gs, run.RequestedBy, run.Playbook, vi.conceptDigest, now) != nil {",

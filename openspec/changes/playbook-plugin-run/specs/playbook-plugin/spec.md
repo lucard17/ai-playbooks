@@ -282,7 +282,7 @@ Test: mattermost-plugin/server/grants_test.go TestGrantCardByTagGivesTheRightOrd
 #### Scenario: only the role's bot asks and only a Confirmer presses
 - **WHEN** another bot orders the card, a stranger or a bot presses it, or the ask card's options or question differ from the ladder of the term
 - **THEN** the request is refused with 403 or a 400/409, a refused press changes nothing, and a short term under 30m is asked on a confirmation card
-Test: mattermost-plugin/server/grants_test.go TestGrantConfirmCardForAShortTermAndOnlyARoleBotAsksAndOnlyAConfirmerPresses, TestGrantCardPressNeedsAnUnchangedAskCardAndTheRightConfirmer, TestGrantPressCountsOnlyFromAnApproverOfEveryPlaybookOfTheSet, TestGrantConfirmCardPressNeedsAnApproverOfEveryPlaybookToo, TestGrantCardAddressesAreTheConfirmersApprovingEverythingAndNobodyIs409, TestGrantWithdrawStaysOpenToAnyConfirmer
+Test: mattermost-plugin/server/grants_test.go TestGrantConfirmCardForAShortTermAndOnlyARoleBotAsksAndOnlyAConfirmerPresses, TestGrantCardPressNeedsAnUnchangedAskCardAndTheRightConfirmer, TestGrantPressCountsOnlyFromAnApproverOfEveryPlaybookOfTheSet, TestGrantConfirmCardPressNeedsAnApproverOfEveryPlaybookToo, TestGrantCardAddressesAreTheConfirmersApprovingEverythingAndNobodyIs409, TestGrantWithdrawStaysOpenToAnyConfirmer, TestGrantWithoutApproversTheOwnersPersonIsTheApprover, TestGrantOfAGitPlaybookWithoutApproversHasNoGiverAndIs409, TestGrantApproversAreComparedInLowerCase
 
 #### Scenario: an edit takes a playbook out of the set and a changed set closes the card
 - **WHEN** a playbook of the set is edited after the card was ordered and a person presses the card
