@@ -95,6 +95,7 @@ Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red b
 - [x] 11.2 The ansible flags are a closed set: narrowing flags are free, `-i`, `-l`/`--limit` and `-e` must stand in `do` as flag and value, a `do` limit needs the same limit in the command.
 - [x] 11.3 Tests first (red on the old code): `TestMandateRefusesWhatRidesAlongTheStepsCommand`; the "compound command" case is now refused; the new mutants on `mandate_shell.go` in `tools/go-mutations-plugin.json`.
 - [x] 11.4 Blind-review fixes: no brace, glob or `$` in a word; plain tags and never `never`; the `cd` path, ssh host, program path and log directory must be named by the step's `do`; ASCII space and tab only; `--diff`, `-D` and `-vvv` only when `do` holds them; read-only list flags are free.
+- [x] 11.5 A `grep` after the playbook may take a single-quoted pattern of plain characters and the segment's own log as its file (`grep -A12 'PLAY RECAP' <log>`, Decision 73); tests first (red on the old code) and three new mutants on `mandate_shell.go`.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Mandate'` and `mattermost-plugin/build.sh` — red before, green after.
 ## 12. A right on a set is given only by an approver of every playbook in it (Decision 70)

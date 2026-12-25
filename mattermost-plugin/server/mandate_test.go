@@ -307,6 +307,21 @@ func TestMandateRefusesWhatRidesAlongTheStepsCommand(t *testing.T) {
 		{"a grep with another option", `ssh host-a '` + ans + `; grep -r secret /etc'`},
 		{"a grep with no pattern", `ssh host-a '` + ans + `; grep -A6'`},
 		{"a grep with two words", `ssh host-a '` + ans + `; grep -A6 main /etc/shadow'`},
+		{"a grep of another file", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep -A12 'PLAY RECAP' /etc/shadow"`},
+		{"a grep of a file with no log of the playbook", `ssh host-a "` + ans + `; grep -A12 'PLAY RECAP' /var/log/d.log"`},
+		{"a grep of the own log and an extra file", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep 'PLAY RECAP' /var/log/d.log /etc/shadow"`},
+		{"a recursive grep", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep -r 'PLAY RECAP' /var/log/d.log"`},
+		{"a grep with a pattern file", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep -f x /var/log/d.log"`},
+		{"a quoted pattern with a command substitution", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep '$(id)' /var/log/d.log"`},
+		{"a quoted pattern with a variable", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep '$HOME' /var/log/d.log"`},
+		{"a quoted pattern with a star", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep 'a*' /var/log/d.log"`},
+		{"a quoted pattern with a brace", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep 'a{1}' /var/log/d.log"`},
+		{"a quoted pattern with a semicolon", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep 'a;b' /var/log/d.log"`},
+		{"a quoted pattern that is an option", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep '-r' /var/log/d.log"`},
+		{"an empty quoted pattern", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep '' /var/log/d.log"`},
+		{"a quote in the middle of a pattern", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep 'a'b' /var/log/d.log"`},
+		{"two quoted patterns glued", `ssh host-a "` + ans + ` > /var/log/d.log 2>&1; grep 'a''b' /var/log/d.log"`},
+		{"a nested single quote in a single-quoted wrapper", `ssh host-a '` + ans + ` > /var/log/d.log 2>&1; grep 'PLAY RECAP' /var/log/d.log'`},
 		{"a tail of another file", `ssh host-a '` + ans + ` > /var/log/d.log 2>&1; tail -n 5 /etc/shadow'`},
 		{"a tail with no log of the playbook", `ssh host-a '` + ans + `; tail -n 5 /var/log/d.log'`},
 		{"an env prefix", "FOO=1 " + ans},
@@ -374,6 +389,9 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 	m.newRun(bk, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"), doneEv("0200-roll"), doneEv("0300-web"), doneEv("0400-mark"), doneEv("0500-check"))
 	wrappedBackups := `ssh host-a 'cd /srv/ansible/src && ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752 > /var/log/d-1219-1156-backups.log 2>&1; echo rc=$?; grep -A6 backups'`
 	wrappedMain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -t app-repo -t cli -e app_repo_version=3ec003bbc > /var/log/d-1219-1345-main.log 2>&1; echo rc=$?; grep -A6 main'`
+	recap := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc > /var/log/d-1-predprod.log 2>&1; echo rc=$?; grep -A12 'PLAY RECAP' /var/log/d-1-predprod.log"`
+	recapNoFile := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc > /var/log/d-1-predprod.log 2>&1; echo rc=$?; grep -A12 'PLAY RECAP'"`
+	recapPlain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc > /var/log/d-1.log 2>&1; grep -B2 -C 3 failed=0 /var/log/d-1.log'`
 	logged := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml --check -vv -t app-repo,cli --skip-tags slow -e app_repo_version=3ec003bbc > /var/log/d-1.log 2>&1; echo rc=$?; tail -n 20 /var/log/d-1.log"`
 
 	mandateSays := map[string]string{"0100-deploy": "Deploy the release", "0200-roll": "Roll the instances", "0300-web": "Restart the web service",
@@ -387,6 +405,9 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 		{"whitespace is collapsed", dep, "  ansible-playbook\t\t deploy-sl-main.yml   -e  app_repo_version=3ec003bbc ", "0100-deploy", "step's command"},
 		{"a wrapped command with a log and rc", dep, wrappedMain, "0100-deploy", "step's command"},
 		{"a double-quoted wrapper, narrowing flags and a tail of the same log", dep, logged, "0100-deploy", "step's command"},
+		{"a grep of a quoted pattern in the playbook's own log", dep, recap, "0100-deploy", "step's command"},
+		{"a grep of a quoted pattern with no file", dep, recapNoFile, "0100-deploy", "step's command"},
+		{"a grep of a plain word in the playbook's own log", dep, recapPlain, "0100-deploy", "step's command"},
 		{"the long form of the extra vars", dep, "ansible-playbook deploy-sl-main.yml --extra-vars app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
 		{"the short form of the limit", roll, "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini -l predprod -e app_repo_version=3ec003bbc", "0200-roll", "step's command"},
 		{"the limit and the inventory with an equals sign", roll, "ansible-playbook deploy-sl-instances-v2.yml --inventory=inventories/sl-n.ini --limit=predprod --extra-vars=app_repo_version=3ec003bbc", "0200-roll", "step's command"},

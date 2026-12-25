@@ -6060,8 +6060,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": "return pattern == 1",
-  "new": "return pattern >= 0",
+  "old": "\tcase 1:\n\t\treturn true",
+  "new": "\tcase 0, 1:\n\t\treturn true",
   "why": "a grep with no pattern or with several words passes"
  },
  {
@@ -6105,5 +6105,23 @@
   "old": "if len(t) > 3 && !inList(doTokens, t) {",
   "new": "if false {",
   "why": "a three-v verbosity is free"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if !mandateQuotedPattern.MatchString(w[i]) || strings.HasPrefix(w[i], \"-\") {",
+  "new": "if strings.HasPrefix(w[i], \"-\") {",
+  "why": "a quoted grep pattern with a dollar, a star or a semicolon passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if !mandateQuotedPattern.MatchString(w[i]) || strings.HasPrefix(w[i], \"-\") {",
+  "new": "if !mandateQuotedPattern.MatchString(w[i]) {",
+  "why": "a quoted pattern that is a grep option passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "return log != \"\" && !quoted[len(w)-1] && pos[1] == log",
+  "new": "return log != \"\" && !quoted[len(w)-1]",
+  "why": "a grep of a file that is not the playbook's own log passes"
  }
 ]

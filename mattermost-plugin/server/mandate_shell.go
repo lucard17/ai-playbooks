@@ -12,15 +12,16 @@ import (
 // and every other piece of the line is refused unless it is one of the few harmless ones named here.
 
 var (
-	mandateSSHSingle    = regexp.MustCompile(`^ssh\s+([A-Za-z0-9_][A-Za-z0-9_.@-]*)\s+'([^']*)'$`)
-	mandateSSHDouble    = regexp.MustCompile(`^ssh\s+([A-Za-z0-9_][A-Za-z0-9_.@-]*)\s+"([^"]*)"$`)
-	mandateRedirect     = regexp.MustCompile(`^([^>]*?)\s*>\s*([A-Za-z0-9_./-]+\.log)\s+2>&1$`)
-	mandateVerbose      = regexp.MustCompile(`^-v+$`)
-	mandateGrepAttached = regexp.MustCompile(`^-[ABC][0-9]{1,4}$`)
-	mandateNumber       = regexp.MustCompile(`^[0-9]{1,6}$`)
-	mandatePlainWord    = regexp.MustCompile(`^[A-Za-z0-9_.:=/@+,][A-Za-z0-9_.:=/@+,-]*$`)
-	mandatePathWord     = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
-	mandateTagValue     = regexp.MustCompile(`^[A-Za-z0-9_.-]+(,[A-Za-z0-9_.-]+)*$`)
+	mandateSSHSingle     = regexp.MustCompile(`^ssh\s+([A-Za-z0-9_][A-Za-z0-9_.@-]*)\s+'([^']*)'$`)
+	mandateSSHDouble     = regexp.MustCompile(`^ssh\s+([A-Za-z0-9_][A-Za-z0-9_.@-]*)\s+"([^"]*)"$`)
+	mandateRedirect      = regexp.MustCompile(`^([^>]*?)\s*>\s*([A-Za-z0-9_./-]+\.log)\s+2>&1$`)
+	mandateVerbose       = regexp.MustCompile(`^-v+$`)
+	mandateGrepAttached  = regexp.MustCompile(`^-[ABC][0-9]{1,4}$`)
+	mandateNumber        = regexp.MustCompile(`^[0-9]{1,6}$`)
+	mandatePlainWord     = regexp.MustCompile(`^[A-Za-z0-9_.:=/@+,][A-Za-z0-9_.:=/@+,-]*$`)
+	mandateQuotedPattern = regexp.MustCompile(`^[A-Za-z0-9 _.:=-]+$`)
+	mandatePathWord      = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
+	mandateTagValue      = regexp.MustCompile(`^[A-Za-z0-9_.-]+(,[A-Za-z0-9_.-]+)*$`)
 )
 
 // mandateSplit splits the inner command of a line into segments on `&&` and `;` outside quotes, and refuses a pipe, a
@@ -247,23 +248,76 @@ func mandateLogDirOK(logPath, do string) bool {
 	return false
 }
 
-func mandateGrepOK(w []string) bool {
-	pattern := 0
+// mandateGrepWords splits a grep segment on spaces and tabs; a word is either plain or one single-quoted span of the
+// plain pattern characters. Any other quote, a quote inside a word, an empty or an unclosed span refuses the segment.
+func mandateGrepWords(s string) (words []string, quoted []bool, ok bool) {
+	rs := []rune(s)
+	for i := 0; i < len(rs); {
+		if rs[i] == ' ' || rs[i] == '\t' {
+			i++
+			continue
+		}
+		j := i
+		if rs[i] == '\'' {
+			j = i + 1
+			for j < len(rs) && rs[j] != '\'' {
+				j++
+			}
+			if j >= len(rs) || (j+1 < len(rs) && rs[j+1] != ' ' && rs[j+1] != '\t') {
+				return nil, nil, false
+			}
+			words = append(words, string(rs[i+1:j]))
+			quoted = append(quoted, true)
+			i = j + 1
+			continue
+		}
+		for j < len(rs) && rs[j] != ' ' && rs[j] != '\t' {
+			if rs[j] == '\'' || rs[j] == '"' {
+				return nil, nil, false
+			}
+			j++
+		}
+		words = append(words, string(rs[i:j]))
+		quoted = append(quoted, false)
+		i = j
+	}
+	return words, quoted, true
+}
+
+// mandateGrepOK allows `grep [-A N|-B N|-C N]... <pattern> [<the playbook's own log>]`: the pattern is one plain word or
+// one single-quoted string of plain characters, the file, when given, is exactly the log of the segment's own redirect.
+func mandateGrepOK(seg, log string) bool {
+	w, quoted, ok := mandateGrepWords(seg)
+	if !ok || len(w) == 0 || w[0] != "grep" || quoted[0] {
+		return false
+	}
+	var pos []string
 	for i := 1; i < len(w); i++ {
 		switch {
+		case quoted[i]:
+			if !mandateQuotedPattern.MatchString(w[i]) || strings.HasPrefix(w[i], "-") {
+				return false
+			}
+			pos = append(pos, w[i])
 		case w[i] == "-A" || w[i] == "-B" || w[i] == "-C":
-			if i+1 >= len(w) || !mandateNumber.MatchString(w[i+1]) {
+			if i+1 >= len(w) || quoted[i+1] || !mandateNumber.MatchString(w[i+1]) {
 				return false
 			}
 			i++
 		case mandateGrepAttached.MatchString(w[i]):
 		case mandatePlainWord.MatchString(w[i]):
-			pattern++
+			pos = append(pos, w[i])
 		default:
 			return false
 		}
 	}
-	return pattern == 1
+	switch len(pos) {
+	case 1:
+		return true
+	case 2:
+		return log != "" && !quoted[len(w)-1] && pos[1] == log
+	}
+	return false
 }
 
 func mandateTailOK(w []string, log string) bool {
@@ -278,7 +332,7 @@ func mandateTailOK(w []string, log string) bool {
 }
 
 // mandateAnsibleCovers says whether the whole line is the step's ansible command and nothing besides it: at most a
-// leading `cd <path>`, and after the playbook `echo rc=$?`, a `grep` with context options or a `tail` of its own log.
+// leading `cd <path>`, and after the playbook `echo rc=$?`, a `grep` with context options, a pattern and maybe its own log, or a `tail` of its own log.
 func mandateAnsibleCovers(raw, do string) bool {
 	for _, c := range raw {
 		if unicode.IsControl(c) && c != '\t' && c != '\n' || unicode.IsSpace(c) && c != ' ' && c != '\t' && c != '\n' {
@@ -336,7 +390,7 @@ func mandateAnsibleCovers(raw, do string) bool {
 			}
 		case strings.Join(w, " ") == "echo rc=$?":
 		case w[0] == "grep":
-			if !mandateGrepOK(w) {
+			if !mandateGrepOK(sg, log) {
 				return false
 			}
 		case w[0] == "tail":
