@@ -97,3 +97,9 @@ Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red b
 - [x] 11.4 Blind-review fixes: no brace, glob or `$` in a word; plain tags and never `never`; the `cd` path, ssh host, program path and log directory must be named by the step's `do`; ASCII space and tab only; `--diff`, `-D` and `-vvv` only when `do` holds them; read-only list flags are free.
 Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
 -run 'Mandate'` and `mattermost-plugin/build.sh` — red before, green after.
+## 12. A right on a set is given only by an approver of every playbook in it (Decision 70)
+- [x] 12.1 The press of a grant's consent card counts only from a Confirmer on the `Approvers:` line of every playbook in the snapshot; the refusal names the first missing playbook (`grants.go` `grantGiver`).
+- [x] 12.2 The consent card goes to the confirmers who approve the whole set, none is 409; the withdraw card stays open to every Confirmer.
+- [x] 12.3 Spec, glossary (kinds of consent), README and skill say who presses; the grant mutants guard the check.
+Verify: `mattermost-plugin/build.sh` and `go test -run Grant ./...`
+— red before, green after.

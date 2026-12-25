@@ -5838,6 +5838,36 @@
  },
  {
   "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif n := grantMissingApprover(approvers, login); n != \"\" {\n\t\treturn \"\", refuse(http.StatusForbidden,",
+  "new": "\tif n := grantMissingApprover(approvers, login); n != \"\" && false {\n\t\treturn \"\", refuse(http.StatusForbidden,",
+  "why": "a confirmer who approves only some playbooks of the set presses the grant's ask card"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "if why = p.confirmed(pid, who); why != nil || grantMissingApprover(approvers, who) != \"\" {",
+  "new": "if why = p.confirmed(pid, who); why != nil {",
+  "why": "a confirmer who is not an approver of every playbook presses the grant's confirmation card"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif grantMissingApprover(approvers, l) == \"\" {\n\t\t\tout = append(out, l)",
+  "new": "\t\tif grantMissingApprover(approvers, l) == \"\" || true {\n\t\t\tout = append(out, l)",
+  "why": "the consent card goes to confirmers who do not approve the whole set"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif len(out) == 0 {\n\t\treturn nil, refuse(http.StatusConflict, \"nobody may give",
+  "new": "\tif false {\n\t\treturn nil, refuse(http.StatusConflict, \"nobody may give",
+  "why": "a card is drawn although no confirmer approves every playbook of the set"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "func (p *Plugin) orderGrantWithdrawCard(g Grant, thread, channel string, ttl int) (string, *refusal) {\n\tto, bad := p.grantAddressees()",
+  "new": "func (p *Plugin) orderGrantWithdrawCard(g Grant, thread, channel string, ttl int) (string, *refusal) {\n\tto, bad := p.grantGivers(g.Kind, g.Value, g.Items)",
+  "why": "the withdraw card goes only to the approvers of the whole set"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
   "old": "\t\tif grantCurrent(gs, run.RequestedBy, run.Playbook, vi.conceptDigest, now) != nil {",
   "new": "\t\tif false && grantCurrent(gs, run.RequestedBy, run.Playbook, vi.conceptDigest, now) != nil {",
   "why": "a mark ignores the grant of its role"

@@ -652,3 +652,109 @@ func TestGrantWithdrawAskCardRefusesATamperedSpec(t *testing.T) {
 		})
 	}
 }
+
+// D70: the right to run a whole set is given only by a person who approves every playbook of it, and is a confirmer.
+
+// shareApprovedBy shares a playbook tagged incident whose Approvers: line is exactly the given one.
+func (e *trigEnv) shareApprovedBy(name, approvers string) {
+	e.t.Helper()
+	concept := strings.Replace(fmt.Sprintf(rollConcept, "tags: incident", ""), "Approvers: alice, carol", "Approvers: "+approvers, 1)
+	e.shareGrantRaw(name, concept, "HOST=host-a\nTAG=v1\n")
+}
+
+func TestGrantPressCountsOnlyFromAnApproverOfEveryPlaybookOfTheSet(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareApprovedBy("roll", "alice, carol")
+	e.shareApprovedBy("deploy", "alice")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	cardID := decode(t, w)["card"].(string)
+	if to := strings.Join(e.cards.orders[cardID].To, ","); to != "alice" {
+		t.Fatalf("the card goes to the confirmers who approve every playbook: %q", to)
+	}
+	// carol is a confirmer and approves roll, not deploy: the refusal names the first missing playbook, nothing is given
+	if _, why := e.p.grantGiver("carol", map[string]map[string]bool{"roll": {"alice": true, "carol": true}, "deploy": {"alice": true}}); why == nil ||
+		why.code != http.StatusForbidden || why.msg != "carol is not among the approvers of playbook deploy" {
+		t.Fatalf("the refusal: %+v", why)
+	}
+	e.answerGrantCard(cardID, "carol", 2)
+	if gs, _ := e.p.store.Grants("alice-builder"); len(gs) != 0 {
+		t.Fatalf("a confirmer who is not an approver of deploy gave a grant: %+v", gs)
+	}
+	e.answerGrantCard(cardID, "alice", 2)
+	if gs, _ := e.p.store.Grants("alice-builder"); len(gs) != 1 || gs[0].GivenBy != "alice" || len(gs[0].Items) != 2 {
+		t.Fatalf("the approver of every playbook gave the grant: %+v", gs)
+	}
+}
+
+func TestGrantConfirmCardPressNeedsAnApproverOfEveryPlaybookToo(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareApprovedBy("roll", "alice, carol")
+	e.shareApprovedBy("deploy", "alice")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "30m", "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	cardID := decode(t, w)["card"].(string)
+	e.pressGrantConfirm(cardID, "carol")
+	if gs, _ := e.p.store.Grants("alice-builder"); len(gs) != 0 {
+		t.Fatalf("a non-approver gave a grant on the confirmation card: %+v", gs)
+	}
+	e.pressGrantConfirm(cardID, "alice")
+	if gs, _ := e.p.store.Grants("alice-builder"); len(gs) != 1 || gs[0].GivenBy != "alice" {
+		t.Fatalf("the approver gave it: %+v", gs)
+	}
+}
+
+func TestGrantCardAddressesAreTheConfirmersApprovingEverythingAndNobodyIs409(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareApprovedBy("roll", "alice, carol, mallory")
+	e.shareApprovedBy("deploy", "alice, carol")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	if to := strings.Join(e.cards.orders[decode(t, w)["card"].(string)].To, ","); to != "alice,carol" {
+		t.Fatalf("the intersection, sorted, without a non-confirmer approver: %q", to)
+	}
+	// a third playbook that no confirmer approves: nobody may give the right
+	e.shareApprovedBy("zeta", "mallory")
+	n := len(e.cards.order)
+	w = e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "nobody may give this right: no confirmer approves every playbook of tag:incident") {
+		t.Fatalf("nobody: %d %s", w.Code, w.Body.String())
+	}
+	if len(e.cards.order) != n {
+		t.Fatalf("no card is ordered: %v", e.cards.order)
+	}
+}
+
+func TestGrantWithdrawStaysOpenToAnyConfirmer(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareApprovedBy("roll", "alice, carol")
+	e.shareApprovedBy("deploy", "alice")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	e.answerGrantCard(decode(t, w)["card"].(string), "alice", 2)
+	gs, _ := e.p.store.Grants("alice-builder")
+	if len(gs) != 1 {
+		t.Fatalf("grant: %+v", gs)
+	}
+	wid := e.cards.order[1]
+	if to := strings.Join(e.cards.orders[wid].To, ","); to != "alice,carol" {
+		t.Fatalf("the withdraw card goes to every confirmer: %q", to)
+	}
+	e.answerGrantCard(wid, "carol", 2)
+	gs, _ = e.p.store.Grants("alice-builder")
+	if gs[0].WithdrawnAt == 0 || gs[0].WithdrawnWhy != "withdrawn on the card of carol" {
+		t.Fatalf("a confirmer who is not an approver withdrew it: %+v", gs[0])
+	}
+}

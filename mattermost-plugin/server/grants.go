@@ -469,7 +469,8 @@ func grantAskMatchesIn(lang string, spec map[string]any, role, kind, value, term
 	return numProp(part, "rec") == int64(len(opts))
 }
 
-// grantAddressees is everyone who may press a grant's card: the Confirmers of the server, sorted.
+// grantAddressees is everyone who may press a withdraw card of a grant: the Confirmers of the server, sorted (withdrawing is the
+// safe direction, D70).
 func (p *Plugin) grantAddressees() ([]string, *refusal) {
 	ids, set, why := p.confirmerIDs()
 	if why != nil {
@@ -490,6 +491,61 @@ func (p *Plugin) grantAddressees() ([]string, *refusal) {
 	return out, nil
 }
 
+// grantApprovers reads the approvers of every playbook of a grant's set (the latest version, as the snapshot took it), by name.
+func (p *Plugin) grantApprovers(items []GrantItem) (map[string]map[string]bool, *refusal) {
+	out := map[string]map[string]bool{}
+	for _, it := range items {
+		vs, err := p.store.Versions(it.Playbook)
+		if err != nil || len(vs) == 0 {
+			return nil, refuse(http.StatusConflict, "the playbook %s could not be read", it.Playbook)
+		}
+		owner, err := p.store.Owner(it.Playbook)
+		if err != nil {
+			return nil, refuse(http.StatusConflict, "the playbook %s could not be read", it.Playbook)
+		}
+		out[it.Playbook] = p.approvers(vs[len(vs)-1], owner)
+	}
+	return out, nil
+}
+
+// grantMissingApprover names the first playbook of the set (by name) whose approvers do not include the login, or "".
+func grantMissingApprover(approvers map[string]map[string]bool, login string) string {
+	names := make([]string, 0, len(approvers))
+	for n := range approvers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if !approvers[n][strings.ToLower(login)] {
+			return n
+		}
+	}
+	return ""
+}
+
+// grantGivers is everyone who may press the consent card of a grant (D70): the confirmers who are approvers of every playbook of
+// the set, sorted.
+func (p *Plugin) grantGivers(kind, value string, items []GrantItem) ([]string, *refusal) {
+	all, bad := p.grantAddressees()
+	if bad != nil {
+		return nil, bad
+	}
+	approvers, bad := p.grantApprovers(items)
+	if bad != nil {
+		return nil, bad
+	}
+	out := []string{}
+	for _, l := range all {
+		if grantMissingApprover(approvers, l) == "" {
+			out = append(out, l)
+		}
+	}
+	if len(out) == 0 {
+		return nil, refuse(http.StatusConflict, "nobody may give this right: no confirmer approves every playbook of %s:%s", kind, value)
+	}
+	return out, nil
+}
+
 func (p *Plugin) teamOf(channel string) string {
 	if ch, appErr := p.API.GetChannel(channel); appErr == nil && ch != nil {
 		return ch.TeamId
@@ -500,7 +556,7 @@ func (p *Plugin) teamOf(channel string) string {
 // orderGrantConsentCard orders the consent card of a grant in the thread: an ask card with the term ladder when it has at least
 // two options, else a confirmation card naming the term.
 func (p *Plugin) orderGrantConsentCard(role, kind, value, term string, termSecs int64, setDigest string, items []GrantItem, thread, channel string) (string, *refusal) {
-	to, bad := p.grantAddressees()
+	to, bad := p.grantGivers(kind, value, items)
 	if bad != nil {
 		return "", bad
 	}
@@ -742,7 +798,7 @@ func (p *Plugin) closeGrantCards(role, kind, value string) {
 	}
 }
 
-// grantPresser checks the presser of a grant's answer: a person who is a confirmer of this server.
+// grantPresser checks the presser of a grant's answer: a person who is a confirmer of this server. The answer of a withdraw card needs no more (D70).
 func (p *Plugin) grantPresser(uid string) (string, *refusal) {
 	u, appErr := p.API.GetUser(uid)
 	if uid == "" || appErr != nil || u == nil || u.IsBot || p.botOwner(uid) != "" {
@@ -752,6 +808,18 @@ func (p *Plugin) grantPresser(uid string) (string, *refusal) {
 		return "", refuse(why.code, "%s", why.msg)
 	}
 	return u.Username, nil
+}
+
+// grantGiver checks the presser of a consent card (D70): a confirmer who is on the `Approvers:` line of every playbook of the set.
+func (p *Plugin) grantGiver(uid string, approvers map[string]map[string]bool) (string, *refusal) {
+	login, why := p.grantPresser(uid)
+	if why != nil {
+		return "", why
+	}
+	if n := grantMissingApprover(approvers, login); n != "" {
+		return "", refuse(http.StatusForbidden, "%s is not among the approvers of playbook %s", login, n)
+	}
+	return login, nil
 }
 
 // grantCardPress reads a press on a grant's card: the consent card (confirm or ask with the term ladder), or the withdraw
@@ -803,6 +871,10 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 			return true
 		}
 		items = cur
+		approvers, bad := p.grantApprovers(cur)
+		if bad != nil {
+			return true
+		}
 		ask := len(StandingTermOptions(row.TermSecs, row.Term)) >= 2
 		if ask {
 			if strProp(press, "kind") != "answer" || strProp(press, "part") != "1" {
@@ -825,7 +897,7 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 				return true
 			}
 			chosen = opts[n-1].Secs
-			who, why := p.grantPresser(strProp(press, "user_id"))
+			who, why := p.grantGiver(strProp(press, "user_id"), approvers)
 			if why != nil {
 				return true
 			}
@@ -841,11 +913,13 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 				titled:      func(rest string) bool { return grantTitled(rest, row.Role, row.Kind, row.Value, row.Term) },
 				titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+grantDo(row.Role, row.Kind, row.Value, row.Term)+"**"),
 				requesterOK: func(id string) bool { return id == bot },
-				eligible:    func(id, l string) bool { return p.confirmed(id, l) == nil }})
+				eligible: func(id, l string) bool {
+					return p.confirmed(id, l) == nil && grantMissingApprover(approvers, l) == ""
+				}})
 			if why != nil {
 				return true
 			}
-			if why = p.confirmed(pid, who); why != nil {
+			if why = p.confirmed(pid, who); why != nil || grantMissingApprover(approvers, who) != "" {
 				return true
 			}
 			login = who
