@@ -512,8 +512,10 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 			return
 		}
 	}
+	mayCancel := p.cancelRule(userID(req))
 	for i := range out {
 		p.withQueue(&out[i]) // the place in a queue, for the rows that are shown
+		out[i].MayCancel = mayCancel(out[i].Run)
 	}
 	if out == nil {
 		out = []RunView{}
@@ -566,6 +568,7 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	rr := p.newRunReader()
 	d := rr.detail(run, evs)
 	p.withQueue(&d.RunView)
+	d.MayCancel = p.cancelRule(userID(r))(run)
 	hide := secretHider(run.Values)
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide, rr.plan(run.Playbook, run.Version).steps)

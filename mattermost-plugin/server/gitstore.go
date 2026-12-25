@@ -137,6 +137,17 @@ type GitStore interface {
 	// SetVersionCard keeps the agreement card ordered for a version; VersionOfCard reads it back (ErrNotFound for any other post).
 	SetVersionCard(playbook string, n int, card string) error
 	VersionOfCard(card string) (playbook string, n int, err error)
+	// OpenAgreeCards lists the agreement cards of versions from git that wait for a press: the latest version of a playbook that has a card
+	// and no agreement yet, oldest first.
+	OpenAgreeCards() ([]OpenAgree, error)
+}
+
+// OpenAgree is the agreement card of a version from git that nobody has pressed yet.
+type OpenAgree struct {
+	Playbook string
+	N        int
+	Card     string
+	At       int64 // when the version was imported
 }
 
 // archiveMark is the MemoryStore's archive mark of a playbook.
@@ -307,6 +318,34 @@ func (m *MemoryStore) SetVersionCard(playbook string, n int, card string) error 
 	}
 	vs[n-1].SourceCard = card
 	return nil
+}
+
+func (m *MemoryStore) OpenAgreeCards() ([]OpenAgree, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []OpenAgree
+	for name, vs := range m.versions {
+		if len(vs) == 0 {
+			continue
+		}
+		v := vs[len(vs)-1]
+		if v.SourceCard == "" {
+			continue
+		}
+		agreed := false
+		for _, a := range m.agreed[name] {
+			if a.Version == v.N {
+				agreed = true
+			}
+		}
+		if !agreed {
+			out = append(out, OpenAgree{Playbook: name, N: v.N, Card: v.SourceCard, At: v.SharedAt})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].At < out[j].At || (out[i].At == out[j].At && out[i].Playbook < out[j].Playbook)
+	})
+	return out, nil
 }
 
 func (m *MemoryStore) VersionOfCard(card string) (string, int, error) {
@@ -581,6 +620,26 @@ func (s *SQLStore) SetVersionCard(playbook string, n int, card string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *SQLStore) OpenAgreeCards() ([]OpenAgree, error) {
+	rows, err := s.db.Query(`SELECT v.playbook, v.n, v.source_card, v.shared_at FROM aipb_version v
+		WHERE v.source_card <> '' AND v.n = (SELECT max(n) FROM aipb_version WHERE playbook = v.playbook)
+		AND NOT EXISTS (SELECT 1 FROM aipb_agreement a WHERE a.playbook = v.playbook AND a.version = v.n)
+		ORDER BY v.shared_at, v.playbook`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OpenAgree{}
+	for rows.Next() {
+		var c OpenAgree
+		if err := rows.Scan(&c.Playbook, &c.N, &c.Card, &c.At); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 func (s *SQLStore) VersionOfCard(card string) (string, int, error) {

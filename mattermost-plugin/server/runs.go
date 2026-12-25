@@ -799,6 +799,8 @@ type RunView struct {
 	CurrentWho   string  `json:"current_who,omitempty"` // who the plan names for the step
 	CurrentBy    string  `json:"current_by,omitempty"`  // who holds it when it runs
 	WaitingSince float64 `json:"waiting_since,omitempty"`
+	// MayCancel says the viewer may ask for the card that cancels this run (D74); the page shows "Request cancel…" only then.
+	MayCancel bool `json:"may_cancel"`
 	// QueuePosition and QueueLength say "position 2 of 3 for <lock>" of a run that waits for its lock (design.md, Decision 21).
 	QueuePosition int `json:"queue_position,omitempty"`
 	QueueLength   int `json:"queue_length,omitempty"`

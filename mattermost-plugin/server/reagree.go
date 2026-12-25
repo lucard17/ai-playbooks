@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +39,8 @@ type ReagreeStore interface {
 	AddReagree(r Reagree) error
 	// OpenReagree is the open re-agreement card of the run at `now`, or ErrNotFound.
 	OpenReagree(run string, now int64) (Reagree, error)
+	// OpenReagrees lists every re-agreement card that can still be pressed at `now`, oldest first.
+	OpenReagrees(now int64) ([]Reagree, error)
 	// ReagreeOfCard is the re-agreement card the card post was drawn for (finished ones too), or ErrNotFound.
 	ReagreeOfCard(card string) (Reagree, error)
 	// FinishReagree marks the card as carried out, declined or stale for good: it is not open any more.
@@ -67,6 +70,19 @@ func (m *MemoryStore) OpenReagree(run string, now int64) (Reagree, error) {
 		}
 	}
 	return Reagree{}, ErrNotFound
+}
+
+func (m *MemoryStore) OpenReagrees(now int64) ([]Reagree, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Reagree
+	for _, x := range m.reagrees {
+		if x.open(now) {
+			out = append(out, x)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
+	return out, nil
 }
 
 func (m *MemoryStore) ReagreeOfCard(card string) (Reagree, error) {
@@ -126,6 +142,23 @@ func (s *SQLStore) AddReagree(r Reagree) error {
 
 func (s *SQLStore) OpenReagree(run string, now int64) (Reagree, error) {
 	return scanReagree(s.db.QueryRow("SELECT "+reagreeColumns+" FROM aipb_reagree WHERE run = $1 AND done_at = 0 AND expires_at > $2 ORDER BY at DESC LIMIT 1", run, now))
+}
+
+func (s *SQLStore) OpenReagrees(now int64) ([]Reagree, error) {
+	rows, err := s.db.Query("SELECT "+reagreeColumns+" FROM aipb_reagree WHERE done_at = 0 AND expires_at > $1 ORDER BY at", now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Reagree{}
+	for rows.Next() {
+		r, err := scanReagree(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 func (s *SQLStore) ReagreeOfCard(card string) (Reagree, error) {

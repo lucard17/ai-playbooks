@@ -961,6 +961,9 @@ func reagreeStoreContract(t *testing.T, s Store) {
 	if o, _ := s.ReagreeOfCard("card-1"); o.DoneAt != 160 {
 		t.Fatalf("done_at: %+v", o)
 	}
+	if open, err := s.OpenReagrees(165); err != nil || len(open) != 0 {
+		t.Fatalf("a finished card is not open: %+v %v", open, err)
+	}
 	third := row
 	third.Card, third.Version, third.Digest, third.At, third.ExpiresAt = "card-3", 3, "d3", 160, 300
 	if err := s.AddReagree(third); err != nil {
@@ -968,5 +971,8 @@ func reagreeStoreContract(t *testing.T, s Store) {
 	}
 	if o, err := s.OpenReagree("run-1", 170); err != nil || o.Card != "card-3" {
 		t.Fatalf("the new open card: %+v %v", o, err)
+	}
+	if open, err := s.OpenReagrees(170); err != nil || len(open) != 1 || open[0].Card != "card-3" {
+		t.Fatalf("the open cards: %+v %v", open, err)
 	}
 }

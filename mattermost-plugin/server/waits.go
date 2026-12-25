@@ -16,11 +16,18 @@ import (
 // asks and decides nothing, and the timeline of a run that merges its marks with the plugin's own events. Nothing here decides: a press that
 // decides stays a card of the edge.
 
-// The kinds of a wait: a go card to press, the card of a run that stands, a step to start or to say where it stands.
+// The kinds of a wait: a go card to press, the card of a run that stands, a step to start or to say where it stands; then the cards that belong
+// to no step (D74): the re-agreement of a run, a card that orders a cancel or an archive, a standing agreement, a grant, and the agreement of a
+// version from git. A card of these waits for an account when it is among the card's addressees.
 const (
-	ExpectGo   = "go"
-	ExpectCard = "card"
-	ExpectStep = "step"
+	ExpectGo       = "go"
+	ExpectCard     = "card"
+	ExpectStep     = "step"
+	ExpectReagree  = "reagree"
+	ExpectOrder    = "order"
+	ExpectStanding = "standing"
+	ExpectGrant    = "grant"
+	ExpectAgree    = "agree"
 )
 
 // WaitView is a run that waits for the viewer, with what is expected of her and since when (design.md, Decision 28).
@@ -29,6 +36,10 @@ type WaitView struct {
 	Expects string  `json:"expects"`
 	Step    string  `json:"expects_step,omitempty"`
 	Since   float64 `json:"expects_since"`
+	// Card is the post of the card that waits for the viewer, for the kinds that are a card; What says which act the card orders (cancel, archive,
+	// restore, on, off, or a grant's role and set); Playbook of the embedded run is the card's playbook when it has no run.
+	Card string `json:"card,omitempty"`
+	What string `json:"expects_what,omitempty"`
 }
 
 // waitsOf answers `GET runs?waits=me`: the runs of the plugin that wait for the viewer, the longest wait first. A run waits for an account when
@@ -74,6 +85,15 @@ func (p *Plugin) waitsOf(w http.ResponseWriter, uid string) {
 	}
 	fresh := map[string]RunFold{}
 	addressed := map[string]bool{} // "name@version" -> the viewer is among the addressees of its go card
+	toMeOf := func(name string, n int) bool {
+		key := name + "@" + strconv.Itoa(n)
+		v, ok := addressed[key]
+		if !ok {
+			v = p.addressedTo(name, n, login)
+			addressed[key] = v
+		}
+		return v
+	}
 	out := []WaitView{}
 	for _, run := range cand {
 		d := rr.detail(run, evs[run.ID])
@@ -86,15 +106,7 @@ func (p *Plugin) waitsOf(w http.ResponseWriter, uid string) {
 			continue
 		}
 		wv := WaitView{RunView: d.RunView}
-		toMe := func() bool {
-			key := run.Playbook + "@" + strconv.Itoa(run.Version)
-			v, ok := addressed[key]
-			if !ok {
-				v = p.addressedTo(run, login)
-				addressed[key] = v
-			}
-			return v
-		}
+		toMe := func() bool { return toMeOf(run.Playbook, run.Version) }
 		switch {
 		case run.Phase == PhaseRequested:
 			if run.GoCard == "" || !toMe() {
@@ -115,6 +127,12 @@ func (p *Plugin) waitsOf(w http.ResponseWriter, uid string) {
 		}
 		out = append(out, wv)
 	}
+	more, err := p.cardWaits(login, all, rr, evs, toMeOf)
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	out = append(out, more...)
 	if len(fresh) > 0 && !rr.failed {
 		if err := p.store.SaveRunFolds(fresh); err != nil {
 			p.logf("ai-playbooks: the folds of the waits could not be kept: %v", err)
@@ -124,13 +142,13 @@ func (p *Plugin) waitsOf(w http.ResponseWriter, uid string) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// addressedTo says whether the go card of the run's version is addressed to the login: the approvers the server's confirmers allow.
-func (p *Plugin) addressedTo(run Run, login string) bool {
-	v, err := p.store.Version(run.Playbook, run.Version)
+// addressedTo says whether the go card of a version is addressed to the login: the approvers the server's confirmers allow.
+func (p *Plugin) addressedTo(playbook string, n int, login string) bool {
+	v, err := p.store.Version(playbook, n)
 	if err != nil {
 		return false
 	}
-	owner, err := p.store.Owner(run.Playbook)
+	owner, err := p.store.Owner(playbook)
 	if err != nil {
 		return false
 	}
@@ -140,6 +158,126 @@ func (p *Plugin) addressedTo(run Run, login string) bool {
 	}
 	for _, a := range to {
 		if strings.EqualFold(a, login) {
+			return true
+		}
+	}
+	return false
+}
+
+// cardWaits are the waits that are cards of the stored rows (D74): the open re-agreement card of a run, the open card that orders a cancel of a
+// run or an archive of a playbook, the cards of a standing agreement and of a grant, and the agreement card of a version from git, each when the
+// login is among the addressees the card was drawn for (the same lists the cards were addressed by). Nothing is read that is not stored.
+func (p *Plugin) cardWaits(login string, all []Run, rr *runReader, evs map[string][]RunEvent, toMeOf func(string, int) bool) ([]WaitView, error) {
+	now := p.now().Unix()
+	byID := map[string]Run{}
+	for _, r := range all {
+		byID[r.ID] = r
+	}
+	reagrees, err := p.store.OpenReagrees(now)
+	if err != nil {
+		return nil, err
+	}
+	orders, err := p.store.OpenOrders(now)
+	if err != nil {
+		return nil, err
+	}
+	var out []WaitView
+	// the runs the cards are of: the events of those not read yet are read in one step
+	var need []string
+	for _, x := range reagrees {
+		if _, ok := evs[x.Run]; !ok {
+			need = append(need, x.Run)
+		}
+	}
+	for _, o := range orders {
+		if _, ok := evs[o.Target]; o.Kind == OrderCancel && !ok {
+			need = append(need, o.Target)
+		}
+	}
+	more := map[string][]RunEvent{}
+	if len(need) > 0 {
+		if more, err = p.store.EventsOfRuns(need); err != nil {
+			return nil, err
+		}
+	}
+	viewOf := func(id string) (RunView, bool) {
+		run, ok := byID[id]
+		if !ok || run.Authority != AuthorityPlugin {
+			return RunView{}, false
+		}
+		list, read := evs[id]
+		if !read {
+			list = more[id]
+		}
+		d := rr.detail(run, list)
+		return d.RunView, !isIn(d.State, "done", "stopped", "failed")
+	}
+	for _, x := range reagrees {
+		if !toMeOf(byID[x.Run].Playbook, x.Version) {
+			continue
+		}
+		if v, ok := viewOf(x.Run); ok {
+			out = append(out, WaitView{RunView: v, Expects: ExpectReagree, Since: float64(x.At), Card: x.Card})
+		}
+	}
+	for _, o := range orders {
+		switch o.Kind {
+		case OrderCancel:
+			run := byID[o.Target]
+			if !strings.EqualFold(o.By, login) && !toMeOf(run.Playbook, run.Version) {
+				continue
+			}
+			if v, ok := viewOf(o.Target); ok {
+				out = append(out, WaitView{RunView: v, Expects: ExpectOrder, Since: float64(o.At), Card: o.Card, What: OrderCancel})
+			}
+		case OrderArchive, OrderRestore:
+			vs, err := p.store.Versions(o.Target)
+			if err != nil || len(vs) == 0 {
+				continue
+			}
+			if strings.EqualFold(o.By, login) || toMeOf(o.Target, vs[len(vs)-1].N) {
+				out = append(out, WaitView{RunView: RunView{Run: Run{Playbook: o.Target}}, Expects: ExpectOrder, Since: float64(o.At), Card: o.Card, What: o.Kind})
+			}
+		}
+	}
+	standing, err := p.store.StandingCards("")
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range standing {
+		vs, err := p.store.Versions(c.Playbook)
+		if err != nil || len(vs) == 0 || !toMeOf(c.Playbook, vs[len(vs)-1].N) {
+			continue
+		}
+		out = append(out, WaitView{RunView: RunView{Run: Run{Playbook: c.Playbook}}, Expects: ExpectStanding, Since: float64(c.At), Card: c.Card, What: c.State})
+	}
+	grants, err := p.store.GrantCards("", "", "")
+	if err != nil {
+		return nil, err
+	}
+	if len(grants) > 0 {
+		to, bad := p.grantAddressees()
+		if bad == nil && hasLogin(to, login) {
+			for _, c := range grants {
+				out = append(out, WaitView{Expects: ExpectGrant, Since: float64(c.At), Card: c.Card, What: c.State + " " + c.Role + " " + c.Kind + ":" + c.Value})
+			}
+		}
+	}
+	agrees, err := p.store.OpenAgreeCards()
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range agrees {
+		if toMeOf(a.Playbook, a.N) {
+			out = append(out, WaitView{RunView: RunView{Run: Run{Playbook: a.Playbook, Version: a.N}}, Expects: ExpectAgree, Since: float64(a.At), Card: a.Card})
+		}
+	}
+	return out, nil
+}
+
+func hasLogin(list []string, login string) bool {
+	for _, x := range list {
+		if strings.EqualFold(x, login) {
 			return true
 		}
 	}

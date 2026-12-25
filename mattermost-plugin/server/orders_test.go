@@ -458,6 +458,12 @@ func orderContract(t *testing.T, m OrderStore) {
 	if _, err := m.OpenOrder(OrderCancel, "run-1", 301); err != ErrNotFound {
 		t.Fatalf("finished: %v", err)
 	}
+	if open, err := m.OpenOrders(100); err != nil || len(open) != 2 || open[0].Card != "c1" || open[1].Card != "c3" {
+		t.Fatalf("the open orders at 100: %+v %v", open, err)
+	}
+	if open, err := m.OpenOrders(301); err != nil || len(open) != 0 {
+		t.Fatalf("none open after they ended: %+v %v", open, err)
+	}
 	if got, err := m.OrderOfCard("c4"); err != nil || got.DoneAt != 300 {
 		t.Fatalf("of card: %+v %v", got, err)
 	}
