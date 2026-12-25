@@ -5919,5 +5919,89 @@
   "old": "return standingAskMatchesIn(\"en\", spec, name, digest, vi) || standingAskMatchesIn(\"ru\", spec, name, digest, vi)",
   "new": "return standingAskMatchesIn(\"en\", spec, name, digest, vi)",
   "why": "a standing ask card in Russian is refused when the language is English"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "return limit || !doLimit",
+  "new": "return limit || !doLimit || true",
+  "why": "a command with no limit covers a step whose do holds a limit"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if b == \"\" || !pairs[b+\"\\x00\"+val] {",
+  "new": "if b == \"\" || (!pairs[b+\"\\x00\"+val] && false) {",
+  "why": "a binding flag with a value the step does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "\t\tdefault:\n\t\t\treturn false\n\t\t}\n\t}\n\treturn true",
+  "new": "\t\tdefault:\n\t\t}\n\t}\n\treturn true",
+  "why": "a command after the playbook rides along"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if i != 0 || len(w) != 2 || w[0] != \"cd\" || !mandatePathWord.MatchString(w[1]) || !inList(mandateTokens(do), w[1]) {",
+  "new": "if false {",
+  "why": "a command before the playbook rides along"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "len(rest) == 1 && rest[0] == log",
+  "new": "len(rest) == 1",
+  "why": "a tail of another file rides along"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "inner = m[2]",
+  "new": "inner = s",
+  "why": "an ssh wrapper is not unwrapped"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "return pattern == 1",
+  "new": "return pattern >= 0",
+  "why": "a grep with no pattern or with several words passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "([A-Za-z0-9_./-]+\\.log)\\s+2>&1$",
+  "new": "([A-Za-z0-9_./-]+)\\s+2>&1$",
+  "why": "a redirect to a file that is no log passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": " && !inList(strings.Split(val, \",\"), \"never\")",
+  "new": "",
+  "why": "the never tag passes as a narrowing tag"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": " || !inList(mandateTokens(do), w[1]) {",
+  "new": " {",
+  "why": "a cd to a path the step does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if !inList(mandateTokens(do), m[1]) {",
+  "new": "if false {",
+  "why": "an ssh host the step does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if words[0] != \"ansible-playbook\" && !inList(doTokens, words[0]) {",
+  "new": "if false {",
+  "why": "a program path the step does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if !mandateLogDirOK(m[2], do) {",
+  "new": "if false {",
+  "why": "a log in a directory the step does not name passes"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if len(t) > 3 && !inList(doTokens, t) {",
+  "new": "if false {",
+  "why": "a three-v verbosity is free"
  }
 ]

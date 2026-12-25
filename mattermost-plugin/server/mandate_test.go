@@ -29,7 +29,7 @@ Approvers: alice
 step 0100-deploy
   who:     deployer
   say:     Deploy the release
-  do       ansible-playbook deploy-sl-main.yml -e app_repo_version=${PIN}
+  do       on host-a in /srv/ansible/src with logs in /var/log/ run: ansible-playbook deploy-sl-main.yml -e app_repo_version=${PIN}
   ensure   the deploy exits 0
   else     run 0900-rollback
 
@@ -69,7 +69,7 @@ step 0600-backups
   who:     deployer
   after:   0500-check
   say:     Check the backups
-  do       ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752
+  do       on host-a in /srv/ansible/src with logs in /var/log/ run: ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752
   ensure   the backup check exits 0
   else     stop
 
@@ -266,6 +266,98 @@ func TestMandateRefusesCommandsOutsideTheStepsDo(t *testing.T) {
 	}
 }
 
+// the mandate covers only the step's own command: nothing else may ride along in the same shell line (Decision 69)
+func TestMandateRefusesWhatRidesAlongTheStepsCommand(t *testing.T) {
+	m := newMandateEnv(t)
+	id := "run-0000000000b3"
+	m.newRun(id, PhaseRunning, "alice", mandateNow)
+	want := "the command is not of step 0100-deploy of run " + id
+	ans := "ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"
+	cases := []struct {
+		name, cmd string
+	}{
+		{"a command before the playbook in ssh", `ssh prod 'rm -rf /data; ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc'`},
+		{"a command before the playbook with &&", "rm -rf / && " + ans},
+		{"an echo before the playbook", "echo hi; " + ans},
+		{"a command after the playbook", ans + " && curl http://host-x/a"},
+		{"a limit of all", ans + " -l all"},
+		{"a limit of all with an equals sign", ans + " --limit=all"},
+		{"another inventory", ans + " -i other.ini"},
+		{"another extra var", ans + " -e foo=bar"},
+		{"an extra vars file with an equals sign", ans + " --extra-vars=@x.yml"},
+		{"another user", ans + " -u root"},
+		{"another become user", ans + " --become-user root"},
+		{"an unknown flag", ans + " --connection local"},
+		{"a flag glued to its value", ans + " -lall"},
+		{"a segment that pipes to a shell", ans + " | sh"},
+		{"a piped segment", ans + " && echo x | sh"},
+		{"a background control", ans + " & curl http://host-x/a"},
+		{"an or-list", ans + " || curl http://host-x/a"},
+		{"a redirect to a file that is no log", ans + " > /tmp/x 2>&1"},
+		{"a redirect of the input", ans + " < /etc/passwd"},
+		{"a redirect with no 2>&1", ans + " > /var/log/d.log"},
+		{"cd and another command", "cd /x && curl http://host-x/a"},
+		{"cd after the playbook", ans + " && cd /x"},
+		{"a command substitution", ans + " -t $(id)"},
+		{"a variable", ans + " -t $HOME"},
+		{"a backtick", ans + " -t `id`"},
+		{"a newline", ans + "\nrm -rf /"},
+		{"an ssh option", `ssh -o ProxyCommand=x host-a '` + ans + `'`},
+		{"an ssh wrapper with a trailing command", `ssh host-a '` + ans + `'; rm -rf /`},
+		{"a grep with another option", `ssh host-a '` + ans + `; grep -r secret /etc'`},
+		{"a grep with no pattern", `ssh host-a '` + ans + `; grep -A6'`},
+		{"a grep with two words", `ssh host-a '` + ans + `; grep -A6 main /etc/shadow'`},
+		{"a tail of another file", `ssh host-a '` + ans + ` > /var/log/d.log 2>&1; tail -n 5 /etc/shadow'`},
+		{"a tail with no log of the playbook", `ssh host-a '` + ans + `; tail -n 5 /var/log/d.log'`},
+		{"an env prefix", "FOO=1 " + ans},
+		{"a brace that expands to an extra var", ans + " -t {x,-e,@/tmp/v.yml}"},
+		{"a brace that expands to a file", ans + " -t {x,/tmp/evil.yml}"},
+		{"a brace that expands to a become user", ans + " -t {x,--become-user=root}"},
+		{"a brace that expands to a glued limit", ans + " -t {x,-lall}"},
+		{"a glob tag", ans + " -t *"},
+		{"a question mark", ans + " -t x?"},
+		{"a bracket", ans + " -t [a]"},
+		{"a tilde", ans + " --skip-tags ~"},
+		{"the never tag", ans + " -t never"},
+		{"the never tag in a list", ans + " -t x,never"},
+		{"the never tag with an equals sign", ans + " --tags=never"},
+		{"a tag with a space", ans + ` -t "a b"`},
+		{"a cd to a path the step does not name", `ssh host-a 'cd /etc && ` + ans + `'`},
+		{"an ssh host the step does not name", `ssh prod '` + ans + `'`},
+		{"an ssh user the step does not name", `ssh root@host-a '` + ans + `'`},
+		{"a program path the step does not name", "/tmp/evil/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"},
+		{"a program in the current folder", "./ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"},
+		{"a program path of the system", "/usr/bin/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"},
+		{"a no-break space", strings.Replace(ans, " ", "\u00a0", 1)},
+		{"an ideographic space", strings.Replace(ans, " -e ", "\u3000-e ", 1)},
+		{"a zero-width space", ans + "\u200b -t x"},
+		{"a control character", ans + " -t x\x01"},
+		{"a nul", ans + "\x00"},
+		{"a log in a directory the step does not name", `ssh host-a '` + ans + ` > /var/lib/auth.log 2>&1'`},
+		{"a log with no directory", `ssh host-a '` + ans + ` > auth.log 2>&1'`},
+		{"three v", ans + " -vvv"},
+		{"a diff", ans + " --diff"},
+		{"a short diff", ans + " -D"},
+		{"a second playbook", ans + " && " + ans},
+		{"an extra positional word", ans + " host-a"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w, got := m.get("deployer", c.cmd, id)
+			if w.Code != http.StatusOK || got["ok"] != false || got["why"] != want || got["run"] != id || got["step"] != "0100-deploy" {
+				t.Fatalf("got %d %v, want ok=false why=%q", w.Code, got, want)
+			}
+		})
+	}
+	// a step whose do holds a limit is not covered by a command with none
+	roll := "run-0000000000b4"
+	m.newRun(roll, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"))
+	w, got := m.get("deployer", "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini -e app_repo_version=3ec003bbc", roll)
+	if got["ok"] != false || got["why"] != "the command is not of step 0200-roll of run "+roll {
+		t.Fatalf("a command with no limit: %d %v", w.Code, got)
+	}
+}
+
 func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 	m := newMandateEnv(t)
 	dep := "run-0000000000a1"
@@ -282,7 +374,7 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 	m.newRun(bk, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"), doneEv("0200-roll"), doneEv("0300-web"), doneEv("0400-mark"), doneEv("0500-check"))
 	wrappedBackups := `ssh host-a 'cd /srv/ansible/src && ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752 > /var/log/d-1219-1156-backups.log 2>&1; echo rc=$?; grep -A6 backups'`
 	wrappedMain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -t app-repo -t cli -e app_repo_version=3ec003bbc > /var/log/d-1219-1345-main.log 2>&1; echo rc=$?; grep -A6 main'`
-	compound := "echo hi; ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"
+	logged := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml --check -vv -t app-repo,cli --skip-tags slow -e app_repo_version=3ec003bbc > /var/log/d-1.log 2>&1; echo rc=$?; tail -n 20 /var/log/d-1.log"`
 
 	mandateSays := map[string]string{"0100-deploy": "Deploy the release", "0200-roll": "Roll the instances", "0300-web": "Restart the web service",
 		"0600-backups": "Check the backups", "0900-rollback": "Roll the release back"}
@@ -290,10 +382,14 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 		name, run, cmd, step, what string
 	}{
 		{"the step's command", dep, mandateDeployCmd, "0100-deploy", "step's command"},
-		{"the path base of the program", dep, "/usr/bin/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
+		{"a read-only flag", dep, "ansible-playbook deploy-sl-main.yml --syntax-check --list-tasks -e app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
+		{"a log in /tmp", dep, "ssh host-a 'ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc > /tmp/d-1.log 2>&1; tail /tmp/d-1.log'", "0100-deploy", "step's command"},
 		{"whitespace is collapsed", dep, "  ansible-playbook\t\t deploy-sl-main.yml   -e  app_repo_version=3ec003bbc ", "0100-deploy", "step's command"},
 		{"a wrapped command with a log and rc", dep, wrappedMain, "0100-deploy", "step's command"},
-		{"a compound command", dep, compound, "0100-deploy", "step's command"},
+		{"a double-quoted wrapper, narrowing flags and a tail of the same log", dep, logged, "0100-deploy", "step's command"},
+		{"the long form of the extra vars", dep, "ansible-playbook deploy-sl-main.yml --extra-vars app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
+		{"the short form of the limit", roll, "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini -l predprod -e app_repo_version=3ec003bbc", "0200-roll", "step's command"},
+		{"the limit and the inventory with an equals sign", roll, "ansible-playbook deploy-sl-instances-v2.yml --inventory=inventories/sl-n.ini --limit=predprod --extra-vars=app_repo_version=3ec003bbc", "0200-roll", "step's command"},
 		{"a mark start", dep, "aipb playbook start {RUN} 0100-deploy", "0100-deploy", "step's mark"},
 		{"a mark done", dep, `aipb playbook done {RUN} 0100-deploy --proof "rolled"`, "0100-deploy", "step's mark"},
 		{"a mark wait", dep, `aipb playbook wait {RUN} 0100-deploy --why "require: host-b is not up"`, "0100-deploy", "step's mark"},
