@@ -89,3 +89,10 @@ Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red b
 - [x] 10.3 (D47) The product page is gone; `/plug/ai-playbooks` in the centre is the only door (app-bar icon and channel-header button), old `/aipb` addresses redirect there, the page sizes itself to the centre column beside an open thread panel and its table turns into lines by a container query.
   On Mattermost 12.1 a plugin route has no channel list beside it.
 Verify: `mattermost-plugin/jstest.sh` and `mattermost-plugin/build.sh` — red before, green after.
+
+## 11. Mandate covers only the step's command (Decision 69)
+- [x] 11.1 `mandateDoCovers` reads an ansible command as a shell structure (`mandate_shell.go`): the ssh wrapper, segments on `&&` and `;`, one ansible segment, only `cd`, `echo rc=$?`, `grep` and `tail` of its own log besides, the log redirect in one form.
+- [x] 11.2 The ansible flags are a closed set: narrowing flags are free, `-i`, `-l`/`--limit` and `-e` must stand in `do` as flag and value, a `do` limit needs the same limit in the command.
+- [x] 11.3 Tests first (red on the old code): `TestMandateRefusesWhatRidesAlongTheStepsCommand`; the "compound command" case is now refused; the new mutants on `mandate_shell.go` in `tools/go-mutations-plugin.json`.
+Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:<pinned> go test ./...
+-run 'Mandate'` and `mattermost-plugin/build.sh` — red before, green after.

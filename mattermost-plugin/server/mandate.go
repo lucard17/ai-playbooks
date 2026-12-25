@@ -24,7 +24,6 @@ var (
 	mandateMarkRe     = regexp.MustCompile(`^aipb\s+playbook\s+(start|done|fail|wait|stop|decide)\s+(run-[0-9a-f]{12})\s+(\S+)(\s+.*)?$`)
 	mandateFileToken  = regexp.MustCompile(`^[A-Za-z0-9_./-]+\.(?:ya?ml|sh|py)$`)
 	mandateFileInDo   = regexp.MustCompile(`[A-Za-z0-9_./-]+\.(?:ya?ml|sh|py)`)
-	mandatePinToken   = regexp.MustCompile(`^app_repo_version=\S+$`)
 	mandateWhitespace = regexp.MustCompile(`\s+`)
 )
 
@@ -384,7 +383,8 @@ func mandateTokensIn(do string, list []string) bool {
 	return true
 }
 
-// mandateDoCovers says whether the command is the command of the step as its rendered `do` names it.
+// mandateDoCovers says whether the command is the command of the step as its rendered `do` names it (Decision 69): an
+// ansible command is read as a shell structure, anything else must be a whole-token span of the `do`.
 func mandateDoCovers(raw, cmd, do string) bool {
 	if do == "" {
 		return false
@@ -395,7 +395,7 @@ func mandateDoCovers(raw, cmd, do string) bool {
 	}
 	ansible := false
 	for _, tok := range tokens {
-		if p := strings.ToLower(path.Base(tok)); p == "ansible-playbook" || p == "ansible" {
+		if strings.ToLower(path.Base(tok)) == "ansible-playbook" {
 			ansible = true
 			break
 		}
@@ -403,31 +403,5 @@ func mandateDoCovers(raw, cmd, do string) bool {
 	if !ansible {
 		return wordIn(do, cmd)
 	}
-	var files, pins []string
-	limit := ""
-	for i, tok := range tokens {
-		if tok == "--limit" && i+1 < len(tokens) {
-			limit = tokens[i+1]
-		}
-		if mandateFileToken.MatchString(tok) {
-			files = append(files, tok)
-		}
-		if mandatePinToken.MatchString(tok) {
-			pins = append(pins, tok)
-		}
-	}
-	if mandateFileInDo.MatchString(do) {
-		if len(files) == 0 {
-			return false
-		}
-		if !mandateTokensIn(do, files) {
-			return false
-		}
-	} else if !wordIn(do, "ansible-playbook") {
-		return false
-	}
-	if limit != "" && wordIn(do, "--limit") && !wordIn(do, limit) {
-		return false
-	}
-	return mandateTokensIn(do, pins)
+	return mandateAnsibleCovers(raw, do)
 }

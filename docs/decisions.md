@@ -627,3 +627,18 @@ After D66 and D67 made the plugin's chat phrases Russian, the maintainer found t
 **Decision.** In the Russian phrases of the plugin (`mattermost-plugin/server/lang.go`) and of the CLI (`src/aipb/lang.py`) the noun «нажатие» / «нажатия» becomes «подтверждение» / «подтверждения»; the related clumsy turns are put plainly: «нажать кнопку на его карточке» instead of «нажать его карточку», «нажмите «отозвать согласие сейчас» на карточке отзыва» and «нажмите «отозвать право сейчас» на карточке отзыва» instead of «нажмите карточку», and «никто не подтвердил «добро»» instead of «никто не нажал «добро»». Verbs for buttons («Нажмите ✅», «Нажмите ❌», «нажмите кнопку …») stay. The English strings, the table, the placeholders, the limits and the behaviour do not change.
 
 Tests: `mattermost-plugin/server/lang_test.go` (TestRussianCardsPassAiMostLimits, TestRussianGoCardReminderAndAnnounce), `tests/test_lang.py` (Table.test_every_id_has_both_languages_with_the_same_placeholders, Ru); the mutation list `tools/go-mutations-plugin.json`.
+
+## D69. The mandate covers only the step's own command — 2026-12-25
+
+**Defect.** D50 matched an ansible command by a bag of tokens: its file, its `--limit` (only when the `do` had one) and its `app_repo_version=` pins were compared with the step's `do`, and everything else rode along. `ssh prod 'rm -rf /data; ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc'` and `echo hi; ansible-playbook …` were covered, and so were `-l all`, `--limit=all`, another `-i`, `-e`, `--extra-vars`, `-u` and `--become-user`.
+
+**Decision.** D69 narrows the `do` match of D50 (D50 stays as written). A command that holds `ansible-playbook` is read as a shell structure:
+- an optional wrapper `ssh <host> '<inner>'` (or `"<inner>"`), one host word and no ssh options; otherwise the whole command is the inner; the inner is split on `&&` and `;` outside quotes, and a pipe, a lone `&`, `<`, a backtick, `$(`, a backslash and a newline refuse it;
+- exactly one segment is the ansible one; the others are only a leading `cd <path>` and, after it, `echo rc=$?`, `grep` with `-A/-B/-C N` and one pattern word, or `tail [-n N] <the playbook's own log>`;
+- the ansible segment may end with `> <path>.log 2>&1` (that exact form); the program is first (no env prefix) and its words are a closed set: file words that the `do` names (the `do` names one, or else the word `ansible-playbook`); narrowing flags `-t/--tags`, `--skip-tags`, `--check`, `-C`, `--diff`, `-D`, `-v…`; binding flags `-i/--inventory`, `-l/--limit`, `-e/--extra-vars` (also `--flag=value`), whose flag and value both stand in the `do` as a pair (`-l` and `--limit` are one flag); a `do` that holds a limit needs the same limit in the command; any other flag or word refuses;
+- any other command keeps the D50 rule: the whole normalized command is a whole-token span of the `do` (so a shell control rides along only when that exact span is in the `do`).
+The refusal is the same: "the command is not of step <id> of run <run-id>". A mark still refuses every shell control.
+
+Not decided here: shell variables and globs in a command (any `$` outside `echo rc=$?` refuses; a glob is a plain word that must match the `do` if it is a binding value); `ssh` with options or without quotes around an ansible command (refused).
+
+Tests: `mattermost-plugin/server/mandate_test.go` (TestMandateRefusesWhatRidesAlongTheStepsCommand, TestMandateCoversTheStepsCommandAndMark); the mutants in `tools/go-mutations-plugin.json` on `mandate_shell.go`.

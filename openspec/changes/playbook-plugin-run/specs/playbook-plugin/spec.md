@@ -924,3 +924,13 @@ A thread note or a reminder SHALL be in the language `Lang` has when it is poste
 - **WHEN** a Russian card is built, including with a long playbook name or a long goal
 - **THEN** its fields obey ai-most's limits as the English card does, and a card whose Russian `do` does not fit is refused
 Test: `mattermost-plugin/server/lang_test.go` (TestChatTextTableHasBothLanguagesWithTheSamePlaceholders, TestTrInFallsBackToEnglishAndNeverFails, TestSettingsNormalizeLang, TestRussianCardsPassAiMostLimits, TestStandingAndGrantAskCardsMatchBothLanguages, TestCardTitlesAreAcceptedInBothLanguages, TestRussianStandingCardsThreadNotesAndPressAcrossLanguages, TestRussianTermAskCardIsAcceptedAfterTheLanguageChanges, TestRussianGrantCardsThreadNotesAndPressAcrossLanguages, TestRussianGoCardReminderAndAnnounce, TestRussianAnnounceAndReadyNotice, TestUnknownLangIsRussianCard, TestEnglishLangSettingGivesEnglishCard, TestPluginWithoutLangSettingSpeaksRussian, TestRussianCommandStringsStayEnglish); `tools/go-mutations-plugin.json`
+
+### Requirement: The mandate covers only the step's own command
+A command that holds `ansible-playbook` SHALL be covered by the mandate of a run only when the whole line is the step's own command: an optional `ssh <host> '<inner>'` wrapper, segments split on `&&` and `;`, exactly one ansible segment whose file words and binding flags (`-i`, `-l`/`--limit`, `-e`/`--extra-vars`, with their values) stand in the step's `do` and whose other flags are only `-t/--tags`, `--skip-tags`, `--check`, `-C`, `--diff`, `-D`, `-v…`, and besides it only a leading `cd <path>`, `echo rc=$?`, `grep` with context options and one pattern word, or `tail` of the playbook's own log; the segment may end with `> <path>.log 2>&1`; a pipe, a lone `&`, `<`, a backtick, `$(`, a backslash, a newline or any other flag, word or segment refuses it.
+Any other command SHALL be a whole-token span of the step's `do`.
+
+#### Scenario: nothing rides along the step's command
+- **WHEN** the command is the step's ansible command with `echo hi;` or `rm -rf / &&` before it, `-l all`, `--limit=all`, another `-i` or `-e`, `-u root`, a `| sh` segment or a redirect to a file that is no `.log`
+- **THEN** the mandate answers `ok: false` with "the command is not of step <id> of run <run-id>", and the ssh-wrapped command with a `.log` redirect, `echo rc=$?`
+  and a `grep` is covered
+Test: mattermost-plugin/server/mandate_test.go TestMandateRefusesWhatRidesAlongTheStepsCommand, TestMandateCoversTheStepsCommandAndMark
