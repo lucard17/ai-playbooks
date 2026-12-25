@@ -45,21 +45,21 @@ type WaitView struct {
 // waitsOf answers `GET runs?waits=me`: the runs of the plugin that wait for the viewer, the longest wait first. A run waits for an account when
 // its go card is addressed to her, when it stands and the card that asks what to do is addressed to her, or when the step in hand is one she
 // is named for; a mirror run, a run that has not begun or has ended waits for no one here.
-func (p *Plugin) waitsOf(w http.ResponseWriter, uid string) {
+func (p *Plugin) waitsOf(w http.ResponseWriter, uid, playbook string) {
 	u, appErr := p.API.GetUser(uid)
 	if appErr != nil || u == nil {
 		fail(w, http.StatusForbidden, "unknown account")
 		return
 	}
 	login := strings.ToLower(u.Username)
-	all, err := p.store.Runs("", 0)
+	all, err := p.store.Runs(playbook, 0) // one playbook's runs when asked for (the page of a playbook), else all
 	if err != nil {
 		storeErr(w, err)
 		return
 	}
 	// the fold the runs list kept of each run says which runs can wait for the viewer: only those, and the runs that have no fold of the
 	// state they are in now, have their events read
-	folds, err := p.store.RunFolds("")
+	folds, err := p.store.RunFolds(playbook)
 	if err != nil {
 		storeErr(w, err)
 		return
@@ -127,7 +127,7 @@ func (p *Plugin) waitsOf(w http.ResponseWriter, uid string) {
 		}
 		out = append(out, wv)
 	}
-	more, err := p.cardWaits(login, all, rr, evs, toMeOf)
+	more, err := p.cardWaits(login, playbook, all, rr, evs, toMeOf)
 	if err != nil {
 		storeErr(w, err)
 		return
@@ -166,8 +166,10 @@ func (p *Plugin) addressedTo(playbook string, n int, login string) bool {
 
 // cardWaits are the waits that are cards of the stored rows (D74): the open re-agreement card of a run, the open card that orders a cancel of a
 // run or an archive of a playbook, the cards of a standing agreement and of a grant, and the agreement card of a version from git, each when the
-// login is among the addressees the card was drawn for (the same lists the cards were addressed by). Nothing is read that is not stored.
-func (p *Plugin) cardWaits(login string, all []Run, rr *runReader, evs map[string][]RunEvent, toMeOf func(string, int) bool) ([]WaitView, error) {
+// login is among the addressees the card was drawn for (the same lists the cards were addressed by) and the card can still be pressed: a card
+// that lapsed is not waited for. A card of a standing agreement or a grant has no expiry stored, so it is worked out from its time and the life
+// it was ordered with. `playbook`, when not empty, keeps only the cards of that playbook. Nothing is read that is not stored.
+func (p *Plugin) cardWaits(login, playbook string, all []Run, rr *runReader, evs map[string][]RunEvent, toMeOf func(string, int) bool) ([]WaitView, error) {
 	now := p.now().Unix()
 	byID := map[string]Run{}
 	for _, r := range all {
@@ -212,8 +214,29 @@ func (p *Plugin) cardWaits(login string, all []Run, rr *runReader, evs map[strin
 		d := rr.detail(run, list)
 		return d.RunView, !isIn(d.State, "done", "stopped", "failed")
 	}
+	// the number of the latest version of a playbook, from one read of the numbers (no text of any version is loaded)
+	var latest map[string]int
+	latestN := func(name string) int {
+		if latest == nil {
+			latest, err = p.store.LatestVersions()
+			if err != nil {
+				latest = map[string]int{}
+			}
+		}
+		return latest[name]
+	}
+	archived := map[string]bool{}
+	isArchived := func(name string) bool {
+		a, ok := archived[name]
+		if !ok {
+			a = p.archivedNow(name)
+			archived[name] = a
+		}
+		return a
+	}
+	of := func(name string) bool { return playbook == "" || name == playbook }
 	for _, x := range reagrees {
-		if !toMeOf(byID[x.Run].Playbook, x.Version) {
+		if !of(byID[x.Run].Playbook) || !toMeOf(byID[x.Run].Playbook, x.Version) {
 			continue
 		}
 		if v, ok := viewOf(x.Run); ok {
@@ -224,18 +247,18 @@ func (p *Plugin) cardWaits(login string, all []Run, rr *runReader, evs map[strin
 		switch o.Kind {
 		case OrderCancel:
 			run := byID[o.Target]
-			if !strings.EqualFold(o.By, login) && !toMeOf(run.Playbook, run.Version) {
+			if !of(run.Playbook) || (!strings.EqualFold(o.By, login) && !toMeOf(run.Playbook, run.Version)) {
 				continue
 			}
 			if v, ok := viewOf(o.Target); ok {
 				out = append(out, WaitView{RunView: v, Expects: ExpectOrder, Since: float64(o.At), Card: o.Card, What: OrderCancel})
 			}
 		case OrderArchive, OrderRestore:
-			vs, err := p.store.Versions(o.Target)
-			if err != nil || len(vs) == 0 {
+			n := latestN(o.Target)
+			if !of(o.Target) || n == 0 {
 				continue
 			}
-			if strings.EqualFold(o.By, login) || toMeOf(o.Target, vs[len(vs)-1].N) {
+			if strings.EqualFold(o.By, login) || toMeOf(o.Target, n) {
 				out = append(out, WaitView{RunView: RunView{Run: Run{Playbook: o.Target}}, Expects: ExpectOrder, Since: float64(o.At), Card: o.Card, What: o.Kind})
 			}
 		}
@@ -245,34 +268,104 @@ func (p *Plugin) cardWaits(login string, all []Run, rr *runReader, evs map[strin
 		return nil, err
 	}
 	for _, c := range standing {
-		vs, err := p.store.Versions(c.Playbook)
-		if err != nil || len(vs) == 0 || !toMeOf(c.Playbook, vs[len(vs)-1].N) {
+		if !of(c.Playbook) || now >= p.standingCardEnds(c) || isArchived(c.Playbook) {
+			continue
+		}
+		if n := latestN(c.Playbook); n == 0 || !toMeOf(c.Playbook, n) {
 			continue
 		}
 		out = append(out, WaitView{RunView: RunView{Run: Run{Playbook: c.Playbook}}, Expects: ExpectStanding, Since: float64(c.At), Card: c.Card, What: c.State})
 	}
-	grants, err := p.store.GrantCards("", "", "")
-	if err != nil {
-		return nil, err
+	grants := []GrantCard{}
+	if playbook == "" { // a grant card is of a set of playbooks, not of one
+		if grants, err = p.store.GrantCards("", "", ""); err != nil {
+			return nil, err
+		}
 	}
-	if len(grants) > 0 {
-		to, bad := p.grantAddressees()
-		if bad == nil && hasLogin(to, login) {
-			for _, c := range grants {
-				out = append(out, WaitView{Expects: ExpectGrant, Since: float64(c.At), Card: c.Card, What: c.State + " " + c.Role + " " + c.Kind + ":" + c.Value})
+	var confirmers []string
+	confirmersRead := false
+	for _, c := range grants {
+		if now >= p.grantCardEnds(c) {
+			continue
+		}
+		if !confirmersRead {
+			to, bad := p.grantAddressees()
+			if bad == nil {
+				confirmers = to
+			}
+			confirmersRead = true
+		}
+		if !hasLogin(confirmers, login) {
+			continue
+		}
+		if c.State != "off" { // the consent card goes only to the confirmers who approve every playbook of the set
+			items, err := p.grantSnapshot(c.Kind, c.Value)
+			if err != nil {
+				return nil, err
+			}
+			if len(items) == 0 {
+				continue // the set is gone: nobody may give it
+			}
+			givers, bad := p.grantGivers(c.Kind, c.Value, items)
+			if bad != nil || !hasLogin(givers, login) {
+				continue
 			}
 		}
+		out = append(out, WaitView{Expects: ExpectGrant, Since: float64(c.At), Card: c.Card, What: c.State + " " + c.Role + " " + c.Kind + ":" + c.Value})
 	}
 	agrees, err := p.store.OpenAgreeCards()
 	if err != nil {
 		return nil, err
 	}
 	for _, a := range agrees {
-		if toMeOf(a.Playbook, a.N) {
-			out = append(out, WaitView{RunView: RunView{Run: Run{Playbook: a.Playbook, Version: a.N}}, Expects: ExpectAgree, Since: float64(a.At), Card: a.Card})
+		if !of(a.Playbook) || isArchived(a.Playbook) || now >= p.agreeCardEnds(a) || !toMeOf(a.Playbook, a.N) {
+			continue
 		}
+		out = append(out, WaitView{RunView: RunView{Run: Run{Playbook: a.Playbook, Version: a.N}}, Expects: ExpectAgree, Since: float64(a.At), Card: a.Card})
 	}
 	return out, nil
+}
+
+// The cards of a standing agreement, a grant and a version from git keep no expiry; it is the time of the card and the life it was ordered with
+// (gocard.go: an agreement card's life is the setting's, a withdraw card lives as long as the term it withdraws, none more than a week).
+
+// standingCardEnds is when the card of a standing agreement can no longer be pressed.
+func (p *Plugin) standingCardEnds(c StandingCard) int64 {
+	life := int64(p.cardTTL())
+	if c.State == "off" {
+		life = int64(maxCardTTL)
+		if list, err := p.store.Standings(c.Playbook); err == nil {
+			for _, s := range list {
+				if s.Digest == c.Digest && s.TermSecs > 0 && s.TermSecs < life {
+					life = s.TermSecs
+				}
+			}
+		}
+	}
+	return c.At + life
+}
+
+// grantCardEnds is when the card of a grant can no longer be pressed.
+func (p *Plugin) grantCardEnds(c GrantCard) int64 {
+	life := int64(p.cardTTL())
+	if c.State == "off" {
+		life = int64(maxCardTTL)
+		if g, err := p.store.GrantByID(c.GrantID); err == nil && g.TermSecs > 0 && g.TermSecs < life {
+			life = g.TermSecs
+		}
+	}
+	return c.At + life
+}
+
+// agreeCardEnds is when the agreement card of a version from git can no longer be pressed: the plan's own `Agree within:`, else the setting's.
+func (p *Plugin) agreeCardEnds(a OpenAgree) int64 {
+	life := int64(p.cardTTL())
+	if v, err := p.store.Version(a.Playbook, a.N); err == nil {
+		if plan, _ := ParsePlan(v.Text); plan != nil && plan.AgreeLife() > 0 {
+			life = min(int64(plan.AgreeLife()/time.Second), int64(maxCardTTL))
+		}
+	}
+	return a.At + life
 }
 
 func hasLogin(list []string, login string) bool {

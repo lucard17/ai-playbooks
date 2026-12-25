@@ -2896,32 +2896,68 @@
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "if !toMeOf(byID[x.Run].Playbook, x.Version) {",
-  "new": "if false {",
+  "old": "if !of(byID[x.Run].Playbook) || !toMeOf(byID[x.Run].Playbook, x.Version) {",
+  "new": "if !of(byID[x.Run].Playbook) {",
   "why": "a re-agreement card waits for every account, not for its addressees"
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "if !strings.EqualFold(o.By, login) && !toMeOf(run.Playbook, run.Version) {",
-  "new": "if !strings.EqualFold(o.By, login) && !(toMeOf(run.Playbook, run.Version) && false) {",
+  "old": "if !of(run.Playbook) || (!strings.EqualFold(o.By, login) && !toMeOf(run.Playbook, run.Version)) {",
+  "new": "if !of(run.Playbook) || (!strings.EqualFold(o.By, login) && !(toMeOf(run.Playbook, run.Version) && false)) {",
   "why": "the approvers do not wait for the card of a cancel that someone else asked for"
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "len(vs) == 0 || !toMeOf(c.Playbook, vs[len(vs)-1].N) {",
-  "new": "len(vs) == 0 {",
+  "old": "if n := latestN(c.Playbook); n == 0 || !toMeOf(c.Playbook, n) {",
+  "new": "if n := latestN(c.Playbook); n == 0 {",
   "why": "a standing agreement card waits for every account"
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "if bad == nil && hasLogin(to, login) {",
-  "new": "if bad == nil && (hasLogin(to, login) || true) {",
+  "old": "if !of(c.Playbook) || now >= p.standingCardEnds(c) || isArchived(c.Playbook) {",
+  "new": "if !of(c.Playbook) || isArchived(c.Playbook) {",
+  "why": "a standing agreement card that lapsed is still waited for"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if !of(c.Playbook) || now >= p.standingCardEnds(c) || isArchived(c.Playbook) {",
+  "new": "if !of(c.Playbook) || now >= p.standingCardEnds(c) {",
+  "why": "a standing agreement card of an archived playbook is still waited for"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if !of(a.Playbook) || isArchived(a.Playbook) || now >= p.agreeCardEnds(a) || !toMeOf(a.Playbook, a.N) {",
+  "new": "if !of(a.Playbook) || isArchived(a.Playbook) || !toMeOf(a.Playbook, a.N) {",
+  "why": "an agreement card of a version from git that lapsed is still waited for"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if !hasLogin(confirmers, login) {",
+  "new": "if !hasLogin(confirmers, login) && false {",
   "why": "a grant card waits for every account, not for the confirmers"
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "if toMeOf(a.Playbook, a.N) {",
-  "new": "if true {",
+  "old": "if now >= p.grantCardEnds(c) {",
+  "new": "if false {",
+  "why": "a grant card that lapsed is still waited for"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if c.State != \"off\" { // the consent card",
+  "new": "if false { // the consent card",
+  "why": "the consent card of a grant waits for every confirmer, not for who may give it"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "of := func(name string) bool { return playbook == \"\" || name == playbook }",
+  "new": "of := func(name string) bool { return true }",
+  "why": "the waits of one playbook list the cards of every playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "|| !toMeOf(a.Playbook, a.N) {",
+  "new": "|| false {",
   "why": "the agreement card of a version from git waits for every account"
  },
  {

@@ -247,6 +247,24 @@ func (s *SQLStore) Versions(playbook string) ([]Version, error) {
 	return out, nil
 }
 
+func (s *SQLStore) LatestVersions() (map[string]int, error) {
+	rows, err := s.db.Query("SELECT playbook, max(n) FROM aipb_version GROUP BY playbook")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var name string
+		var n int
+		if err := rows.Scan(&name, &n); err != nil {
+			return nil, err
+		}
+		out[name] = n
+	}
+	return out, rows.Err()
+}
+
 func (s *SQLStore) Playbooks() ([]string, error) {
 	rows, err := s.db.Query("SELECT DISTINCT playbook FROM aipb_version ORDER BY playbook")
 	if err != nil {

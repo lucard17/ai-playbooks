@@ -583,6 +583,18 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
+  "old": "(waits) ? waits.filter((r) => r && typeof r === \"object\" && r.id === id) : []",
+  "new": "(waits) ? waits.filter((r) => r && typeof r === \"object\" && r.id === id).slice(0, 1) : []",
+  "why": "the run page shows only the first wait of the run"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "? \"/runs?waits=me&playbook=\" + encodeURIComponent(name) : \"\"",
+  "new": "? \"/runs?waits=me\" : \"\"",
+  "why": "the page of a playbook fetches the waits of the whole server"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
   "old": "if (r.expects === \"step\") return `take step ${lab.id}${lab.text ? \": \" + lab.text : \"\"}`;",
   "new": "if (true) return `take step ${lab.id}${lab.text ? \": \" + lab.text : \"\"}`;",
   "why": "every wait is said as a step"

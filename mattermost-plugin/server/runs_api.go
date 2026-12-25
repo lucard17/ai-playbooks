@@ -534,7 +534,15 @@ func (p *Plugin) allRuns(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusForbidden, "unknown account")
 			return
 		}
-		p.waitsOf(w, userID(r))
+		pb := ""
+		if has := r.URL.Query()["playbook"]; len(has) > 0 {
+			if len(has) != 1 || !nameRe.MatchString(has[0]) {
+				fail(w, http.StatusBadRequest, "bad playbook name")
+				return
+			}
+			pb = has[0]
+		}
+		p.waitsOf(w, userID(r), pb)
 		return
 	}
 	p.writeRuns(w, r, "")

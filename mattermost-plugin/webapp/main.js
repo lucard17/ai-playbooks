@@ -464,6 +464,12 @@
         return WAIT_WORDS[str(r.expects)] || "something is expected of you";
     }
     // The row of the waits list that is this run's ("" asked of the viewer when none).
+    // Every row of the waits list that is this run's: a run may wait for the viewer on more than one card (its go, and a card that orders its cancel).
+    const askedAll = (waits, id) => (Array.isArray(waits) ? waits.filter((r) => r && typeof r === "object" && r.id === id) : []);
+    // What the count of the waits counts: cards (and steps), each one a wait, so a run that waits on two cards counts twice.
+    const waitsLabel = (n) => n + (n === 1 ? " card waits for you" : " cards wait for you");
+    // The path of the waits of the viewer, those of one playbook when it is named: the server filters, the page does not fetch the whole server's list.
+    const waitsPath = (name) => (name ? "/runs?waits=me&playbook=" + encodeURIComponent(name) : "");
     const askedOf = (waits, id) => (Array.isArray(waits) ? waits.find((r) => r && typeof r === "object" && r.id === id) || null : null);
 
     // The title of the browser's tab for a run's page.
@@ -944,7 +950,7 @@
         const counts = o.counts || {};
         const hot = (key) => key === "mine" && counts.mine > 0;   // what waits for the viewer is marked when there is something
         return h("nav", {"aria-label": "which runs", style: S.tabs}, RUN_TABS.map(([key, text]) => h("span", {key}, Link(h, o.tabHref ? o.tabHref({status: key}) : queryString("", {status: key}) || "?", [text, Number.isFinite(counts[key]) ? h("span", {key: "n", style: hot(key) ? S.countHot : S.count}, String(counts[key])) : null].filter((x) => x !== null),
-            () => o.go({status: key}), key === current ? S.tabOn : hot(key) ? S.tabHot : S.tab, key === current ? "page" : "", undefined, hot(key) ? "something waits for you" : undefined))));
+            () => o.go({status: key}), key === current ? S.tabOn : hot(key) ? S.tabHot : S.tab, key === current ? "page" : "", undefined, key === "mine" && Number.isFinite(counts.mine) ? waitsLabel(counts.mine) : undefined))));
     }
 
     // The filters in force as tokens ("playbook = delivery" with a ✕ that removes it): what the address carries, each one removable on its own.
@@ -1165,7 +1171,7 @@
                 o.refreshFailed ? h("span", {style: S.warn}, "could not refresh: " + str(o.refreshFailed) + " — retry with Refresh") : null,
                 o.refreshedAt ? h("span", {style: S.muted, title: when(o.refreshedAt)}, "updated " + (now === undefined ? when(o.refreshedAt) : agoWords(o.refreshedAt, now, true) || "just now")) : null),
             cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h("div", {key: "ak"}, o.ask, h("div", {style: S.muted}, BUTTON_NOTE)) : null,
-            AskedView(h, o.asked, d, o),
+            Array.isArray(o.asked) ? o.asked.map((row, i) => h("div", {key: "asked" + i}, AskedView(h, row, d, o))) : AskedView(h, o.asked, d, o),
             EndingView(h, endingOf(d), d, o),
             !x.finished && (x.actor || x.step) ? h("div", {key: "s", style: S.callout},
                 x.stepId ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
@@ -1461,7 +1467,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedAll, waitsLabel, waitsPath, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1682,7 +1688,7 @@
         const box = (children) => frame(theme, "runs", children, ClocksView(h, clocks.data), false);
         if (st.loading) return box(Note(h, "loading…"));
         if (st.error) return box([RunCrumbs(h, {playbook: "", short: shortId(id)}, {href: hrefOf, nav: go}), Note(h, st.error === "not found" ? "No run with this id has been mirrored." : "Could not load: " + st.error, true)]);
-        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText, href: hrefOf, nav: go, root: root(), refreshedAt, refreshFailed: fresh.error && last.current ? fresh.error : "", search: location.search, onToggleEvents: (open) => navigate({events: open ? 1 : ""}, true), asked: askedOf(lastWaits.current, id), onRefresh: refresh,
+        return box([RunPageView(h, st.data, {account, openPlaybook, ping, onPing, now: nowSec(), copy: copyText, href: hrefOf, nav: go, root: root(), refreshedAt, refreshFailed: fresh.error && last.current ? fresh.error : "", search: location.search, onToggleEvents: (open) => navigate({events: open ? 1 : ""}, true), asked: askedAll(lastWaits.current, id), onRefresh: refresh,
             ask: h(AskBox, {key: "ask:cancel:" + id, kind: "cancel", target: id, card: st.data.cancel_card, onDone: refresh})}), ClocksLine(h, clocks.data, nowSec())]);
     }
 
@@ -1752,7 +1758,7 @@
         const cmp = from || (n > 1 ? n - 1 : 0);
         const agr = useGet(name ? `/playbooks/${encodeURIComponent(name)}/agreement` : "");
         const stand = useGet(name ? `/playbooks/${encodeURIComponent(name)}/standing` : "");
-        const waits = useGet(name ? "/runs?waits=me" : "");
+        const waits = useGet(waitsPath(name));
         const [archAgain, setArchAgain] = React.useState(0);
         const arch = useGet(name ? `/playbooks/${encodeURIComponent(name)}/archive?n=${archAgain}` : "");
         const diff = useGet(name && n && cmp && cmp !== n && (open.includes("changes") || from) ? `/playbooks/${encodeURIComponent(name)}/diff?from=${cmp}&to=${n}` : "");   // read only when it is to be seen
@@ -1787,7 +1793,7 @@
         const nWaits = Array.isArray(waits.data) ? waits.data.length : "…";
         const head = (text, n) => h("h3", {style: {margin: "24px 0 8px"}}, text, h("span", {style: S.muted}, ` · ${n}`));
         return frame(theme, "playbooks", [
-            h("div", {key: "ov", style: S.bar, "aria-label": "overview"}, [[nWaits + " waiting for you", nWaits !== 0 && nWaits !== "…" ? "wait" : "neutral", "runs?status=mine"], [countOf(counts, "active") + " active runs", "info", "runs?status=active"], [countOf(counts, "finished") + " finished", "ok", "runs?status=finished"],
+            h("div", {key: "ov", style: S.bar, "aria-label": "overview"}, [[(nWaits === "…" ? "…" : waitsLabel(nWaits)), nWaits !== 0 && nWaits !== "…" ? "wait" : "neutral", "runs?status=mine"], [countOf(counts, "active") + " active runs", "info", "runs?status=active"], [countOf(counts, "finished") + " finished", "ok", "runs?status=finished"],
                 [(st.data ? list.length : "…") + " playbooks", "neutral"]].map(([t, tone, rel]) => (rel ? h("span", {key: t}, Link(h, hrefOf(rel), t, () => go(rel), Object.assign({}, S.badge(tone), {textDecoration: "none"}))) : h("span", {key: t, style: S.badge(tone)}, t)))),
             head("Waits for you", nWaits), h(WaitsSection, {key: "w", waits}),
             head("Playbooks", st.data ? list.length : "…"), SourceView(h, source.data, {onReimport: reimport}),

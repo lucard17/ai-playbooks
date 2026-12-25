@@ -2240,7 +2240,7 @@ test("the tab of what waits for the viewer is first, and is marked when somethin
     assert.deepStrictEqual(lib.RUN_TABS.map((t) => t[1]), ["Waiting for me", "All", "Active", "Waiting for anyone", "Finished"]);
     const tab = (current, mine) => { let out = null; walk(lib.RunTabs(h, current, {go() {}, counts: {mine}}), (n) => { if (n && n.type === "a" && texts(n).join("").startsWith("Waiting for me")) out = n; }); return out; };
     assert.strictEqual(tab("all", 3).props.style, lib.S.tabHot);
-    assert.strictEqual(tab("all", 3).props.title, "something waits for you");
+    assert.strictEqual(tab("all", 3).props.title, "3 cards wait for you");
     assert.strictEqual(tab("all", 0).props.style, lib.S.tab, "nothing waits: no mark");
     assert.strictEqual(tab("mine", 3).props.style, lib.S.tabOn, "the open tab is the open tab");
     let hot = null; walk(tab("all", 3), (n) => { if (n && n.type === "span" && n.props.style === lib.S.countHot) hot = n; });
@@ -2471,4 +2471,25 @@ test("PermissionView shows the agreement, its term and state, and its runs with 
     assert.ok(texts(ended).join("|").includes("withdrawn on the card of carol"));
     assert.ok(texts(ended).join("|").includes("No runs were begun"));
     assert.ok(texts(lib.PermissionView(h, null, o)).join("|").includes("loading…"));
+});
+
+test("the run page shows every wait of the run, and the waiting count says cards", () => {
+    const rows = [{id: "run-abcdef12", expects: "go", expects_since: NOW - 60}, {id: "other", expects: "go"}, {id: "run-abcdef12", expects: "order", expects_what: "cancel", card: "k".repeat(26), expects_since: NOW - 30}];
+    assert.deepStrictEqual(lib.askedAll(rows, "run-abcdef12").map((r) => r.expects), ["go", "order"]);
+    assert.deepStrictEqual(lib.askedAll(null, "run-abcdef12"), []);
+    assert.deepStrictEqual(lib.askedAll({id: "run-abcdef12"}, "run-abcdef12"), []);
+    const o = {account: (id) => id, now: NOW, root: "/chat", nav() {}, href: (r) => "/" + r, asked: lib.askedAll(rows, "run-abcdef12")};
+    const page = texts(lib.RunPageView(h, DETAIL, o)).join("|");
+    assert.ok(page.includes("press the go on the card of this run") && page.includes("press the card that cancels this run"), page);
+    assert.strictEqual(lib.waitsLabel(1), "1 card waits for you");
+    assert.strictEqual(lib.waitsLabel(3), "3 cards wait for you");
+    assert.strictEqual(lib.waitsLabel(0), "0 cards wait for you");
+    let title = null; walk(lib.RunTabs(h, "all", {go() {}, counts: {mine: 3}}), (n) => { if (n && n.type === "a" && texts(n).join("").startsWith("Waiting for me")) title = n.props.title; });
+    assert.strictEqual(title, "3 cards wait for you");
+});
+
+test("the page of a playbook asks only for the waits of that playbook", () => {
+    assert.strictEqual(lib.waitsPath("roll"), "/runs?waits=me&playbook=roll");
+    assert.strictEqual(lib.waitsPath(""), "");
+    assert.strictEqual(lib.waitsPath("a/b"), "/runs?waits=me&playbook=a%2Fb");
 });
