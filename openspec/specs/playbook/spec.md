@@ -1068,7 +1068,8 @@ Test: `tests/test_plan_concept_names.py` (ConceptNames, Vectors, OrdinaryPlayboo
 The plugin's Runs tab SHALL list the runs as a table, one row for each run, newest first by default (the page asks for a pure order of time unless a sort is chosen): the status (a glyph and a word) with the duration and how long ago the run last moved; the run's title with chips (the step in hand, the version, who has it); who started it; a strip with one segment for each step, shaped and written by its state; and a cell kept for a person's actions, empty for now.
 A run that is over SHALL be drawn quieter, not folded away.
 Grouping by playbook SHALL exist only for `?group=playbook` and never on a playbook's own page.
-The tabs (all, active, waiting, waiting for me, finished) carry their counts, which come with the list in one answer under the same filters as the table, and the filters are tokens in one bar; every choice stays in the address.
+The top of the tab SHALL be two rows: the tabs (waiting for me first, and marked when something waits and it is not the open tab; all, active, waiting for anyone, finished), which carry their counts that come with the list in one answer under the same filters as the table, and the one bar of the filters as tokens with the button "Group by playbook"; there is no heading over the table.
+The order is a click on a head of the table (the status with the marks of duration and last activity, the playbook, the start; a second click turns it round); every choice stays in the address (`rsort`, `order`).
 The list answer of a run SHALL carry its strip as ids and states only, and the strip SHALL be computed from the run's events on each answer, so a kept fold never gives a stale one.
 
 #### Scenario: a plain address
@@ -1086,7 +1087,11 @@ The list answer of a run SHALL carry its strip as ids and states only, and the s
 #### Scenario: the strip
 - **WHEN** a run has a step done, a step in hand and a step that comes later
 - **THEN** its row has three segments whose labels say "step <id>: done", "running" or "waiting", and "pending"
-Test: `mattermost-plugin/webapp-test/main.test.js` (the list is flat; the strip of a run; a row of the list); `mattermost-plugin/server/runs_strip_test.go` (the strip, a cancelled run, the counts); `tools/js-mutations-plugin.json`, `tools/go-mutations-plugin.json`
+
+#### Scenario: the order is a click
+- **WHEN** the head of the Status column is clicked, and again
+- **THEN** the address carries `rsort=status`, then `rsort=status&order=desc`, and the head says which way it is sorted
+Test: `mattermost-plugin/webapp-test/main.test.js` (the top of the runs is two rows with no heading; a click on a head of the table sorts by it; the tab of what waits for the viewer is first; the runs panel has the tabs with their counts); `mattermost-plugin/server/runs_strip_test.go` (the strip, a cancelled run, the counts); `tools/js-mutations-plugin.json`, `tools/go-mutations-plugin.json`
 
 ### Requirement: A run's page is a pipeline of jobs with the log of one, and decides nothing
 A run's page SHALL show its steps as a left-to-right chain of boxes (the state word, the step id, its text, who and how long), each box a link that puts `?step=<id>` in the address and the chosen one marked by `aria-current`; no edge is made up.
@@ -1103,6 +1108,35 @@ There SHALL be one bar of tabs on every page, and no button that agrees, starts,
 - **WHEN** any page of the plugin is drawn
 - **THEN** its Playbooks and Runs tabs appear once
 Test: `mattermost-plugin/webapp-test/main.test.js` (a job of the pipeline; the step in view; the log of a step; every page has the tabs once; the run page has the pipeline before the log); `tools/js-mutations-plugin.json`
+
+### Requirement: A playbook's page puts what matters first, and the folds are in the address
+A playbook's page SHALL show, from the top: its name with badges (agreed to a version or not agreed, archived, a standing agreement and its end); what waits for the viewer on this playbook, when anything does; its five latest runs with a link to all of them (the Runs tab filtered by the playbook); the start; the steps; the README; then the folds of the playbook text, the files, the changes, the versions, the agreement, the standing agreement and the archive, and what the agreement does not protect against.
+A fold SHALL be shut unless the address names it in `?open=` (a comma list of `text`, `files`, `changes`, `versions`, `agreement`, `threats`; another name is ignored), and the press on its summary SHALL change the address.
+The diff with the version before SHALL be read only when the fold of the changes is open or `?from=` names a version.
+
+#### Scenario: the order of a page
+- **WHEN** a playbook's page is drawn with no `?open=`
+- **THEN** its runs and its start come before its steps, and the text, the files and the threats paragraph are not shown
+
+#### Scenario: an open fold
+- **WHEN** the address says `?open=text,threats`
+- **THEN** the playbook text and the threats paragraph are shown, the other folds are shut
+Test: `mattermost-plugin/webapp-test/main.test.js` (the page of a playbook goes from the top; the folds that are open are in the address; what a playbook is, at its top)
+
+### Requirement: What waits for the viewer lists every card addressed to her, and a run is cancelled only by who may order it
+`GET /api/v1/runs?waits=me` SHALL list, besides a go card, a stand card and a step, the cards of the stored rows whose addressees include the viewer, each as a wait whose `expects` is its kind and whose `card` is its post: `reagree` (the open re-agreement card of a run), `order` (the open card of a cancel, an archive or a restore, `expects_what` saying which), `standing` (the card of a standing agreement), `grant` (the card of a grant, for the Confirmers of the server) and `agree` (the agreement card of the latest version from git that nobody has agreed).
+A card SHALL be listed for no account that is not among the addressees it was drawn for, and a wait that is of no run SHALL have an empty `id`.
+The run page SHALL link the open re-agreement card (`reagree_card`).
+Every run of a list and of a run's page SHALL carry `may_cancel`, true only for a person who may order the card of its cancel (an approver of the playbook, the person it belongs to or, for a button, the person who asked for the run; a Confirmer when the server names any) on a run of the plugin that is not over and has a thread; the page SHALL show "Request cancel…" only then, or when a card is open already, and the server SHALL refuse a request it should not take as before.
+
+#### Scenario: a card for its addressees
+- **WHEN** a re-agreement card is open for a run, and an approver of the playbook and a stranger read their waits
+- **THEN** the approver's list has a wait `reagree` with that card, and the stranger's has none
+
+#### Scenario: who may cancel
+- **WHEN** an approver, a stranger and a bot read a run that goes on
+- **THEN** `may_cancel` is true for the approver and false for the others, and false for anyone once the run is over
+Test: `mattermost-plugin/server/waits_cards_test.go` (TestWaitsMeAReagreementCardWaitsForTheAddresseesOfItsVersionOnly, TestWaitsMeACancelOrderWaitsForTheApproversAndTheAskerAndAnArchiveOrderForTheApprovers, TestWaitsMeAStandingCardWaitsForTheApproversOfThePlaybook, TestWaitsMeAGrantCardWaitsForTheConfirmersOfTheServer, TestWaitsMeTheAgreementOfAVersionFromGitWaitsForItsApprovers, TestMayCancelIsTrueOnlyForWhoMayOrderTheCard); `mattermost-plugin/webapp-test/main.test.js` (what waits for the viewer lists the cards that are of no run; the run page links the re-agreement card; the request to cancel is drawn only for a viewer who may); `tools/js-mutations-plugin.json`, `tools/go-mutations-plugin.json`
 
 ### Requirement: A page may order the card of a cancel or an archive, and the press is the act
 The page SHALL carry, for a run of the plugin that is not finished, "Request cancel…" (on the run page and in the actions cell of the row) and, on a playbook's page, "Request archive" or "Request restore"; the button SHALL only ask the plugin to order the card, and SHALL change no state.

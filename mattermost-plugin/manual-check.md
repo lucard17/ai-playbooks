@@ -151,9 +151,10 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 
 ## The runs as GitLab's pipelines (D44)
 
-1. Open `/plug/ai-playbooks/runs`: expect a flat table, newest first, with Status, Run, Started by, Steps columns, tabs with counts, one filter bar and no heading for a playbook; finished runs quieter but present.
+1. Open `/plug/ai-playbooks/runs`: expect a flat table, newest first, with Status, Run, Started by, Steps columns, two rows above it (the tabs, "Waiting for me" first and marked when something waits, "Waiting for anyone" among them; then one filter bar with "Group by playbook") and no heading; finished runs quieter but present.
+   Click the head "Status": expect `?rsort=status` and an arrow; click it again: `&order=desc`.
 2. Type `by=alice` in the bar and press Enter: expect a token "started by = alice" with a ✕, the address `?by=alice`; remove it with the ✕.
-3. Press "Group: by playbook": expect the address `?group=playbook` and a heading for each playbook; press "Group: none" to go back.
+3. Press "Group by playbook": expect the address `?group=playbook` and a heading for each playbook; press it again to go back.
 4. Open a run: expect the tabs once (no second Playbooks/Runs line), a chain of boxes, the log of the step in hand below, "All events" folded; press a box and expect `?step=<id>` and its log; no button that agrees, starts, stops or cancels.
 5. Look at both in the light and the dark theme and at a narrow window (about 480 px): the table turns into lines and the boxes wrap.
 
@@ -201,3 +202,11 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 4. Order a card while `Lang` is `ru`, then set `Lang` to `en` and press it (and the reverse: order in `en`, switch to `ru`, press).
    Expect: both presses are taken; a card drawn in the other language is not refused.
 5. With `Lang` = `ru`, put a long playbook name into a standing or grant card: expect a refusal that the card does not fit ai-most's limits (not an over-long card), as with English.
+
+## What matters is on top (D74)
+
+1. Open a playbook's page: expect its name with badges (agreed vN, archived, standing agreement until …), then "Waiting for you on this playbook" when a card waits for you, "Runs" with at most five runs and "all runs of this playbook", "Start", "Steps", the README, and shut folds.
+   Open "Playbook text": expect `?open=text` in the address; reload: it is still open.
+2. Ask for the cancel of a run and, before it is pressed, open the Playbooks tab as an approver: expect the card in "Waits for you" with its link to the chat; as a stranger: not there.
+3. Change a playbook under a run that is going on so that a re-agreement card is drawn: expect on the run page "Open the re-agreement card" and, for an approver, the same card in "Waits for you".
+4. As a person who is not an approver and did not ask for a run, open its page and the Runs tab: expect no "Request cancel…".

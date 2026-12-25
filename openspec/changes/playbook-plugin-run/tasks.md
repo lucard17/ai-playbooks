@@ -110,3 +110,10 @@ Verify: `mattermost-plugin/build.sh` and `go test -run Grant ./...`
 - [x] 13.3 `waits=me` reads the events only of the runs whose kept fold may wait for the viewer or is not fresh; the run page asks it again only when the run has moved.
 - [x] 13.4 `runs_speed_test.go` counts the reads of a list page, the counters and the waits, and holds them; new Go and JS mutants guard the key of the cache, the bypass and the candidates of the waits.
 Verify: `mattermost-plugin/build.sh`, `mattermost-plugin/pgtest.sh` and `mattermost-plugin/jstest.sh` — red before (the counting test), green after.
+## 14. What matters is on top (Decision 74)
+- [x] 14.1 The top of the Runs tab is two rows (the tabs with "Waiting for me" first and marked, the filter with the group button); the order is a click on a head of the table, in the address.
+- [x] 14.2 A playbook's page: title with badges, what waits for you here, five latest runs and the way to all, the start, the steps, the README, then folds kept in `?open=`.
+- [x] 14.3 `waits=me` lists the cards of a re-agreement, an order, a standing agreement, a grant and a version from git where the viewer is an addressee; the run page links the re-agreement card.
+- [x] 14.4 `may_cancel` in every run; the button "Request cancel…" only where it is true.
+- [x] 14.5 Go and JS tests for each kind and for `may_cancel`; new mutants next to the related ones; the mutants the moved code broke are re-pointed.
+Verify: `mattermost-plugin/build.sh`, `mattermost-plugin/pgtest.sh` and `mattermost-plugin/jstest.sh` — red before, green after.
