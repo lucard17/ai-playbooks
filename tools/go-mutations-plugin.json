@@ -4214,6 +4214,42 @@
   "why": "a stood phase floats a run that ended"
  },
  {
+  "file": "mattermost-plugin/server/plancache.go",
+  "old": "+ \"\\t\" + f.SHA256))",
+  "new": "))",
+  "why": "the key of a version does not hold the copies its files name, so two versions of one text read alike"
+ },
+ {
+  "file": "mattermost-plugin/server/plancache.go",
+  "old": "return hex.EncodeToString(h.Sum(nil))",
+  "new": "return hex.EncodeToString(h.Sum(nil)[:0])",
+  "why": "every version has the same key, so a new version reads as the one kept before"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "if c, ok := rr.p.plans().get(ck); ok {",
+  "new": "if c, ok := rr.p.plans().get(ck); ok && false {",
+  "why": "the list reads every version again on every request"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if f, ok := folds[r.ID]; ok && f.Key == keys[r.ID] && !mayWaitFor(f, login) {",
+  "new": "if f, ok := folds[r.ID]; ok && !mayWaitFor(f, login) {",
+  "why": "the waits trust the fold of a run that has moved since it was kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "if isIn(f.State, PhaseRequested, PhaseStood) {",
+  "new": "if false {",
+  "why": "the waits skip a run that has not begun or that stands when its fold is kept"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "if !f.Waiting && v.Current != \"\" {",
+  "new": "if false {",
+  "why": "the waits skip a run whose step is in hand when its fold is kept"
+ },
+ {
   "file": "mattermost-plugin/server/store.go",
   "old": "older := func(r *Run) bool { return r.StartedAt < at || (r.StartedAt == at && r.ID > id) }",
   "new": "older := func(r *Run) bool { return r.StartedAt < at }",

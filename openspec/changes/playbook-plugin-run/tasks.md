@@ -103,3 +103,9 @@ Verify: `docker run --rm -v "$PWD/mattermost-plugin:/src" -w /src/server golang:
 - [x] 12.3 Spec, glossary (kinds of consent), README and skill say who presses; the grant mutants guard the check.
 Verify: `mattermost-plugin/build.sh` and `go test -run Grant ./...`
 — red before, green after.
+## 13. The runs list and the pages do not read the same version twice (Decision 72)
+- [x] 13.1 What a request reads of a version (steps, digest, standing digest) is kept in the process by the content of the version (`plancache.go`); the plan and the digest are read once together; consent and time are never kept.
+- [x] 13.2 The front page makes one `counts=1` request for its counters.
+- [x] 13.3 `waits=me` reads the events only of the runs whose kept fold may wait for the viewer or is not fresh; the run page asks it again only when the run has moved.
+- [x] 13.4 `runs_speed_test.go` counts the reads of a list page, the counters and the waits, and holds them; new Go and JS mutants guard the key of the cache, the bypass and the candidates of the waits.
+Verify: `mattermost-plugin/build.sh`, `mattermost-plugin/pgtest.sh` and `mattermost-plugin/jstest.sh` — red before (the counting test), green after.

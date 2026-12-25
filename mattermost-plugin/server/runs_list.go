@@ -18,9 +18,10 @@ type RunFold struct {
 }
 
 // foldKey changes whenever a line is added to the run, its phase moves, its last line changes or the agreement it is read against changes
-// (`agreed` is that digest: an agreement that comes after the marks, or a standing agreement that is withdrawn, moves it).
+// (`agreed` is that digest: an agreement that comes after the marks, or a standing agreement that is withdrawn, moves it). The "f2" says what
+// the fold holds: a fold kept before D72 lacks who a held step names, so its key never matches and it is made again.
 func foldKey(r Run, agreed string) string {
-	return strconv.Itoa(r.Events) + "|" + r.Phase + "|" + strconv.FormatInt(r.LastAt, 10) + "|" + agreed
+	return "f2|" + strconv.Itoa(r.Events) + "|" + r.Phase + "|" + strconv.FormatInt(r.LastAt, 10) + "|" + agreed
 }
 
 // foldOf is what the list keeps of a derived run.
@@ -35,7 +36,24 @@ func foldOf(r Run, v RunView) RunFold {
 	case v.State == "running" && v.CurrentBy == "" && v.CurrentWho != "":
 		f.Waiting, f.Awaits = true, v.CurrentWho // who is awaited is only said of a run that waits; a step that is held awaits nobody
 	}
+	if !f.Waiting && v.Current != "" {
+		f.Awaits = v.CurrentWho // a step that is held awaits nobody in a list, but its performers are still asked to say where it stands (waits.go)
+	}
 	return f
+}
+
+// mayWaitFor says a fold can belong to a run that waits for the login in the waits of the viewer (waits.go): a run that has not begun or that
+// stands is asked of the approvers, a step in hand is asked of the performers the plan names; anything else waits for no one.
+func mayWaitFor(f RunFold, login string) bool {
+	if isIn(f.State, PhaseRequested, PhaseStood) {
+		return true
+	}
+	for _, n := range strings.Split(f.Awaits, ",") {
+		if strings.EqualFold(strings.TrimSpace(n), login) {
+			return true
+		}
+	}
+	return false
 }
 
 // awaits says the run waits for the one named: a step may name several performers ("alice, bob"), and any one of them is awaited.

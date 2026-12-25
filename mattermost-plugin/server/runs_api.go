@@ -141,12 +141,23 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 		rr.failed = true
 	}
 	if err == nil {
-		if plan, _ := ParsePlan(v.Text); plan != nil {
-			rp.steps = plan.Steps
-		}
-		rp.digest, _ = rr.p.VersionDigest(v)
-		if vi, err := rr.p.verInfo(v); err == nil && vi.hasBlock {
-			rp.byStanding, rp.conceptDigest = true, vi.conceptDigest
+		ck := versionKey(v)
+		if c, ok := rr.p.plans().get(ck); ok {
+			*rp = c
+		} else if vi, verr := rr.p.verInfo(v); verr == nil { // verInfo reads the digest and parses the plan once for all that is read of a version
+			if vi.plan != nil {
+				rp.steps = vi.plan.Steps
+			}
+			rp.digest = vi.digest
+			if vi.hasBlock {
+				rp.byStanding, rp.conceptDigest = true, vi.conceptDigest
+			}
+			rr.p.plans().put(ck, *rp)
+		} else { // a copy that cannot be read: what can be read is read, and nothing is kept
+			if plan, _ := ParsePlan(v.Text); plan != nil {
+				rp.steps = plan.Steps
+			}
+			rp.digest, _ = rr.p.VersionDigest(v)
 		}
 	}
 	rr.plans[key] = rp

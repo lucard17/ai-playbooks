@@ -1009,6 +1009,24 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
+  "old": "const COUNTS_PATH = \"/runs?limit=1&counts=1\";",
+  "new": "const COUNTS_PATH = \"/runs?limit=1\";",
+  "why": "the front page asks for the runs without their counts, so the tabs say nothing"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!stamp || stamp === prev.stamp) return prev;",
+  "new": "if (!stamp) return prev;",
+  "why": "the run page asks what waits for the viewer at every refresh, though the run has not moved"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "n: prev.stamp ? prev.n + 1 : prev.n",
+  "new": "n: prev.n",
+  "why": "a run that moved is not asked about again"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
   "old": "const POST_ID = /^[a-z0-9]{26}$/;",
   "new": "const POST_ID = /^.*$/;",
   "why": "any text is taken as a post id and reaches a link"

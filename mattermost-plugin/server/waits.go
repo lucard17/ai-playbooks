@@ -46,23 +46,42 @@ func (p *Plugin) waitsOf(w http.ResponseWriter, uid string) {
 		storeErr(w, err)
 		return
 	}
+	// the fold the runs list kept of each run says which runs can wait for the viewer: only those, and the runs that have no fold of the
+	// state they are in now, have their events read
+	folds, err := p.store.RunFolds("")
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	rr := p.newRunReader()
+	keys := map[string]string{}
 	var cand []Run
 	var ids []string
 	for _, r := range all {
-		if r.Authority == AuthorityPlugin && isIn(r.Phase, PhaseRequested, PhaseRunning, PhaseStood) {
-			cand, ids = append(cand, r), append(ids, r.ID)
+		if r.Authority != AuthorityPlugin || !isIn(r.Phase, PhaseRequested, PhaseRunning, PhaseStood) {
+			continue
 		}
+		keys[r.ID] = foldKey(r, rr.agreedFor(r))
+		if f, ok := folds[r.ID]; ok && f.Key == keys[r.ID] && !mayWaitFor(f, login) {
+			continue
+		}
+		cand, ids = append(cand, r), append(ids, r.ID)
 	}
 	evs, err := p.store.EventsOfRuns(ids)
 	if err != nil {
 		storeErr(w, err)
 		return
 	}
-	rr := p.newRunReader()
+	fresh := map[string]RunFold{}
 	addressed := map[string]bool{} // "name@version" -> the viewer is among the addressees of its go card
 	out := []WaitView{}
 	for _, run := range cand {
 		d := rr.detail(run, evs[run.ID])
+		if f, ok := folds[run.ID]; !ok || f.Key != keys[run.ID] { // read in full: keep its fold, as the list does
+			nf := foldOf(run, d.RunView)
+			nf.Key = keys[run.ID]
+			fresh[run.ID] = nf
+		}
 		if isIn(d.State, "done", "stopped", "failed") {
 			continue
 		}
@@ -95,6 +114,11 @@ func (p *Plugin) waitsOf(w http.ResponseWriter, uid string) {
 			continue
 		}
 		out = append(out, wv)
+	}
+	if len(fresh) > 0 && !rr.failed {
+		if err := p.store.SaveRunFolds(fresh); err != nil {
+			p.logf("ai-playbooks: the folds of the waits could not be kept: %v", err)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Since < out[j].Since })
 	writeJSON(w, http.StatusOK, out)
