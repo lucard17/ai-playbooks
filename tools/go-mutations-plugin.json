@@ -2872,8 +2872,8 @@
  },
  {
   "file": "mattermost-plugin/server/waits.go",
-  "old": "if r.Authority == AuthorityPlugin && isIn(r.Phase, PhaseRequested, PhaseRunning, PhaseStood) {",
-  "new": "if true {",
+  "old": "if r.Authority != AuthorityPlugin || !isIn(r.Phase, PhaseRequested, PhaseRunning, PhaseStood) {",
+  "new": "if false {",
   "why": "a mirror run, and a run that has not begun or ended, is listed as waiting"
  },
  {
@@ -4167,8 +4167,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs_list.go",
-  "old": "return strconv.Itoa(r.Events) + \"|\" + r.Phase",
-  "new": "return \"|\" + r.Phase",
+  "old": "\"f2|\" + strconv.Itoa(r.Events) + \"|\" + r.Phase",
+  "new": "\"f2|\" + \"|\" + r.Phase",
   "why": "the key does not move when a line is added"
  },
  {
