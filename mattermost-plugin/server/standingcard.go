@@ -314,7 +314,14 @@ func (p *Plugin) standingCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, bad.code, bad.msg)
 		return
 	}
-	card, bad := p.orderStandingCard(name, req.State, vi.conceptDigest, vi, latest, owner, root, channel, 0)
+	ttl := 0                // the agreement card's life (the setting's)
+	if req.State == "off" { // the withdraw card lives as long as the term it withdraws, none more than a week (as the waits list reads it)
+		ttl = maxCardTTL
+		if cur.TermSecs > 0 && int(cur.TermSecs) < ttl {
+			ttl = int(cur.TermSecs)
+		}
+	}
+	card, bad := p.orderStandingCard(name, req.State, vi.conceptDigest, vi, latest, owner, root, channel, ttl)
 	if bad != nil {
 		fail(w, bad.code, bad.msg)
 		return
@@ -323,6 +330,11 @@ func (p *Plugin) standingCard(w http.ResponseWriter, r *http.Request) {
 		_ = p.orderer().Close(card)
 		storeErr(w, err)
 		return
+	}
+	if req.State == "off" { // the card that withdraws the agreement now is the one the agreement keeps
+		if err := p.store.SetStandingWithdrawCard(cur.ID, card); err != nil {
+			p.logf("%s: the withdraw card was not kept: %v", name, err)
+		}
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"playbook": name, "state": req.State, "card": card, "link": p.permalink(card),
 		"digest": vi.conceptDigest, "term_secs": vi.block.TermSecs, "term": vi.block.TermLabel})
@@ -463,8 +475,8 @@ func anyStrings(v any) []string {
 	return nil
 }
 
-// standingCardOn carries out a yes on a consent card: stores the standing agreement with the chosen term, orders the withdraw card
-// in the same thread and says in the thread that the agreement is given.
+// standingCardOn carries out a yes on a consent card: stores the standing agreement with the chosen term and says in the thread that
+// the agreement is given, to the roles it is for and how to withdraw it (D82); no withdraw card is ordered until it is asked for.
 func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, owner, login, record, card string, chosen, now int64) bool {
 	s := &Standing{Playbook: row.Playbook, Digest: row.Digest, GivenBy: login, GivenAt: now, Record: record, Card: card, TermSecs: chosen}
 	err := p.store.AddStanding(s)
@@ -482,27 +494,12 @@ func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, o
 		p.sayInThread(row.Channel, row.Thread, p.tr("press.act_already"))
 		return true
 	}
-	ttl := maxCardTTL
-	if s.TermSecs > 0 && int(s.TermSecs) < ttl {
-		ttl = int(s.TermSecs)
-	}
-	wcard, bad := p.orderStandingCard(row.Playbook, "off", row.Digest, vi, latest, owner, row.Thread, row.Channel, ttl)
-	if bad != nil {
-		p.logf("%s: the withdraw card was not drawn: %s", row.Playbook, bad.msg)
-		p.sayInThread(row.Channel, row.Thread, p.tr("standing.withdraw_not_drawn", bad.msg))
-	} else {
-		if err := p.store.SetStandingWithdrawCard(s.ID, wcard); err != nil {
-			p.logf("%s: the withdraw card was not kept: %v", row.Playbook, err)
-		}
-		if err := p.store.AddStandingCard(StandingCard{Card: wcard, Playbook: row.Playbook, Digest: row.Digest, State: "off", Thread: row.Thread, Channel: row.Channel, At: now}); err != nil {
-			p.logf("%s: the withdraw card row was not kept: %v", row.Playbook, err)
-		}
-	}
-	msg := p.tr("standing.given", s.ID, row.Playbook, login)
+	msg := p.standingMayLine("standing.may_now", owner, vi, row.Playbook)
+	msg += p.tr("standing.given", s.ID, row.Playbook, login)
 	if s.TermSecs > 0 {
 		msg += p.tr("term.until", TermText(s.TermSecs), time.Unix(s.Until, 0).UTC().Format("2006-01-02 15:04 UTC"))
 	}
-	msg += "."
+	msg += "." + p.tr("standing.how_withdraw", row.Playbook)
 	p.sayInThread(row.Channel, row.Thread, withLink(msg, p.permissionLink(s.ID)))
 	p.resumeWaiting(row.Playbook)
 	return true
@@ -510,7 +507,7 @@ func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, o
 
 // standingCardOff carries out a yes on the withdraw card: withdraws the active standing agreements of the playbook, closes the other
 // cards of its standing agreement and says in the thread that it was withdrawn.
-func (p *Plugin) standingCardOff(row StandingCard, login string, now int64) bool {
+func (p *Plugin) standingCardOff(row StandingCard, vi *verInfo, owner, login string, now int64) bool {
 	st, err := p.store.Standings(row.Playbook)
 	if err != nil {
 		p.logf("%s: the standing agreement was not read: %v", row.Playbook, err)
@@ -533,7 +530,7 @@ func (p *Plugin) standingCardOff(row StandingCard, login string, now int64) bool
 		return false // the cards stay, and the press is read again
 	}
 	p.closeStandingCards(row.Playbook, "")
-	p.sayInThread(row.Channel, row.Thread, p.tr("standing.withdrawn", row.Playbook, login))
+	p.sayInThread(row.Channel, row.Thread, p.standingMayLine("standing.may_not", owner, vi, row.Playbook)+p.tr("standing.withdrawn", row.Playbook, login))
 	return true
 }
 

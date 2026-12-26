@@ -784,6 +784,9 @@ func (p *Plugin) grantCard(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
+		if err := p.store.SetGrantWithdrawCard(g.ID, card); err != nil {
+			p.logf("grant #%d: the withdraw card was not kept: %v", g.ID, err)
+		}
 		writeJSON(w, http.StatusCreated, map[string]any{"card": card, "link": p.permalink(card), "grant": g.ID, "role": g.Role, "kind": g.Kind, "value": g.Value, "state": "off"})
 	}
 }
@@ -825,8 +828,8 @@ func (p *Plugin) grantGiver(uid string, approvers map[string]map[string]bool) (s
 	return login, nil
 }
 
-// grantCardOn carries out a yes on a consent card: stores the grant with its snapshot, orders the withdraw card in the same
-// thread and says in the thread that the grant is given.
+// grantCardOn carries out a yes on a consent card: stores the grant with its snapshot and says in the thread that the grant is given,
+// to the role and how to withdraw it (D82); no withdraw card is ordered until it is asked for.
 func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, card string, chosen, now int64) bool {
 	g := &Grant{Role: row.Role, Kind: row.Kind, Value: row.Value, GivenBy: login, GivenAt: now, Record: record, Card: card, TermSecs: chosen, Items: items}
 	err := p.store.AddGrant(g)
@@ -850,27 +853,12 @@ func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, ca
 			return true
 		}
 	}
-	ttl := maxCardTTL
-	if g.TermSecs > 0 && int(g.TermSecs) < ttl {
-		ttl = int(g.TermSecs)
-	}
-	wcard, bad := p.orderGrantWithdrawCard(*g, row.Thread, row.Channel, ttl)
-	if bad != nil {
-		p.logf("grant #%d: the withdraw card was not drawn: %s", g.ID, bad.msg)
-		p.sayInThread(row.Channel, row.Thread, p.tr("grant.withdraw_not_drawn", bad.msg))
-	} else {
-		if err := p.store.SetGrantWithdrawCard(g.ID, wcard); err != nil {
-			p.logf("grant #%d: the withdraw card was not kept: %v", g.ID, err)
-		}
-		if err := p.store.AddGrantCard(GrantCard{Card: wcard, GrantID: g.ID, Role: g.Role, Kind: g.Kind, Value: g.Value, State: "off", TermSecs: g.TermSecs, Term: g.Term, Thread: row.Thread, Channel: row.Channel, At: now}); err != nil {
-			p.logf("grant #%d: the withdraw card row was not kept: %v", g.ID, err)
-		}
-	}
-	msg := p.tr("grant.given", g.Role, row.Kind, row.Value, g.ID, login)
+	msg := p.mayLine("grant.may_now", p.roleMentions("", []string{g.Role}), row.Kind, row.Value)
+	msg += p.tr("grant.given", g.Role, row.Kind, row.Value, g.ID, login)
 	if g.TermSecs > 0 {
 		msg += p.tr("term.until", g.Term, time.Unix(g.Until, 0).UTC().Format("2006-01-02 15:04 UTC"))
 	}
-	msg += "."
+	msg += "." + p.tr("grant.how_withdraw", g.ID)
 	p.sayInThread(row.Channel, row.Thread, withLink(msg, p.grantLink(g.ID)))
 	return true
 }
@@ -905,7 +893,7 @@ func (p *Plugin) grantCardOff(row GrantCard, login string, now int64) bool {
 		return true
 	}
 	p.closeGrantCards(row.Role, row.Kind, row.Value)
-	p.sayInThread(row.Channel, row.Thread, p.tr("grant.withdrawn", g.Role, g.Kind, g.Value, g.ID, login))
+	p.sayInThread(row.Channel, row.Thread, p.mayLine("grant.may_not", p.roleMentions("", []string{g.Role}), g.Kind, g.Value)+p.tr("grant.withdrawn", g.Role, g.Kind, g.Value, g.ID, login))
 	return true
 }
 
@@ -1234,6 +1222,6 @@ func (p *Plugin) withdrawGrantByEdit(g Grant, name, channel, thread string) bool
 		p.logf("grant #%d: withdrawn by an edit of %s, but no thread was found to say so", g.ID, name)
 		return true
 	}
-	p.sayInThread(channel, thread, p.tr("grant.withdrawn_by_edit", g.Role, g.Kind, g.Value, g.ID, name))
+	p.sayInThread(channel, thread, p.mayLine("grant.may_not", p.roleMentions("", []string{g.Role}), g.Kind, g.Value)+p.tr("grant.withdrawn_by_edit", g.Role, g.Kind, g.Value, g.ID, name))
 	return true
 }

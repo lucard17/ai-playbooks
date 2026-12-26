@@ -130,10 +130,10 @@ func TestGrantCardByTagGivesTheRightOrdersWithdrawAndARunStartsUnderIt(t *testin
 		t.Fatalf("grant: %+v", gs)
 	}
 	sid := gs[0].ID
-	if len(e.cards.order) != 2 {
-		t.Fatalf("a withdraw card follows: %v", e.cards.order)
+	if len(e.cards.order) != 1 {
+		t.Fatalf("no withdraw card follows (D82): %v", e.cards.order)
 	}
-	wid := e.cards.order[1]
+	wid := e.askGrantWithdrawCard(sid) // asked for, as `aipb playbook grant-ask --off` does
 	wo := e.cards.orders[wid]
 	if wo.Kind != "ask" || !strings.HasPrefix(wo.Q, "ask-") || len(wo.Q) > 40 {
 		t.Fatalf("the withdraw card is an ask card: %+v", wo)
@@ -530,10 +530,7 @@ func TestGrantWithdrawAskCardKeepsTheGrantOnOptionOne(t *testing.T) {
 		t.Fatalf("grant: %+v", gs)
 	}
 	sid := gs[0].ID
-	if len(e.cards.order) != 2 {
-		t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
-	}
-	wid := e.cards.order[1]
+	wid := e.askGrantWithdrawCard(sid)
 	// a stranger and a bot cannot answer the withdraw card
 	e.answerGrantCard(wid, "mallory", 1)
 	rec := e.press(e.srv.posts[wid], pressOpts{user: "bot-alice", kind: "answer", part: "1", option: 1, requester: "pbot"})
@@ -630,10 +627,8 @@ func TestGrantWithdrawAskCardRefusesATamperedSpec(t *testing.T) {
 				t.Fatalf("order: %d %s", w.Code, w.Body.String())
 			}
 			e.answerGrantCard(decode(t, w)["card"].(string), "alice", 3) // 2h
-			if len(e.cards.order) != 2 {
-				t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
-			}
-			wid := e.cards.order[1]
+			gs, _ := e.p.store.Grants("alice-builder")
+			wid := e.askGrantWithdrawCard(gs[0].ID)
 			card := e.srv.posts[wid]
 			spec, _ := card.GetProp("aimost_ask").(map[string]any)
 			part := spec["parts"].([]any)[0].(map[string]any)
@@ -641,7 +636,7 @@ func TestGrantWithdrawAskCardRefusesATamperedSpec(t *testing.T) {
 			for _, who := range []string{"mallory", "carol"} {
 				e.answerGrantCard(wid, who, 2)
 			}
-			gs, _ := e.p.store.Grants("alice-builder")
+			gs, _ = e.p.store.Grants("alice-builder")
 			if len(gs) != 1 || gs[0].WithdrawnAt != 0 {
 				t.Fatalf("a tampered withdraw card withdrew the grant: %+v", gs)
 			}
@@ -747,7 +742,7 @@ func TestGrantWithdrawStaysOpenToAnyConfirmer(t *testing.T) {
 	if len(gs) != 1 {
 		t.Fatalf("grant: %+v", gs)
 	}
-	wid := e.cards.order[1]
+	wid := e.askGrantWithdrawCard(gs[0].ID)
 	if to := strings.Join(e.cards.orders[wid].To, ","); to != "alice,carol" {
 		t.Fatalf("the withdraw card goes to every confirmer: %q", to)
 	}

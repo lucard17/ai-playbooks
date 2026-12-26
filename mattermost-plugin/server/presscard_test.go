@@ -283,7 +283,7 @@ var pressKinds = []pressKind{
 		e := c.trigEnv
 		e.shareConcept("", "")
 		e.pressStandingCard(decode(t, e.orderStandingCard("on"))["card"].(string), "alice")
-		r.attach(e.cards.order[len(e.cards.order)-1])
+		r.attach(e.askStandingWithdrawCard())
 		r.option = 2
 		r.user = "carol"
 		r.state = func() string { return pressStandingState(e) }
@@ -300,6 +300,7 @@ var pressKinds = []pressKind{
 		e.shareConcept("", "")
 		digest := e.conceptDigest()
 		e.pressStandingCard(decode(t, e.orderStandingCard("on"))["card"].(string), "alice")
+		e.askStandingWithdrawCard() // the withdraw card that stands beside the old confirmation card
 		vs, _ := e.p.store.Versions("roll")
 		latest := vs[len(vs)-1]
 		vi, err := e.p.verInfo(latest)
@@ -360,7 +361,7 @@ var pressKinds = []pressKind{
 		e := c.trigEnv
 		e.shareGrantConcept("roll", "tags: incident")
 		e.answerGrantCard(decode(t, e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread}))["card"].(string), "alice", 3)
-		r.attach(e.cards.order[len(e.cards.order)-1])
+		r.attach(e.askGrantWithdrawCard(1))
 		r.option = 2
 		r.user = "carol"
 		r.state = func() string { return pressGrantsState(e) }
@@ -374,6 +375,7 @@ var pressKinds = []pressKind{
 		e.answerGrantCard(decode(t, e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "12h", "thread": starterThread}))["card"].(string), "alice", 3)
 		gs, _ := e.p.store.Grants("alice-builder")
 		g := gs[0]
+		e.askGrantWithdrawCard(g.ID) // the withdraw card that stands beside the old confirmation card
 		spec := map[string]any{
 			"do":       withdrawGrantDo(g.Role, g.Kind, g.Value, g.ID),
 			"why":      "The right of role alice-builder to run playbooks tag:incident was given for term 2h. Press the button to withdraw it now; press the other to keep it.",

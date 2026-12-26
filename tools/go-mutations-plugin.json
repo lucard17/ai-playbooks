@@ -6073,7 +6073,7 @@
  },
  {
   "file": "mattermost-plugin/server/presscard.go",
-  "old": "return p.standingCardOff(row, r.login, now)",
+  "old": "return p.standingCardOff(row, vi, owner, r.login, now)",
   "new": "return true",
   "why": "withdrawing the standing agreement now leaves it in force"
  },
@@ -6613,7 +6613,7 @@
  },
  {
   "file": "mattermost-plugin/server/grants.go",
-  "old": "\tp.sayInThread(channel, thread, p.tr(\"grant.withdrawn_by_edit\", g.Role, g.Kind, g.Value, g.ID, name))\n\treturn true",
+  "old": "\tp.sayInThread(channel, thread, p.mayLine(\"grant.may_not\", p.roleMentions(\"\", []string{g.Role}), g.Kind, g.Value)+p.tr(\"grant.withdrawn_by_edit\", g.Role, g.Kind, g.Value, g.ID, name))\n\treturn true",
   "new": "\treturn true",
   "why": "the thread of a grant withdrawn by an edit is not told"
  },
@@ -6688,5 +6688,77 @@
   "old": "got, _, err := p.transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {",
   "new": "got, _, err := p.store.Transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {",
   "why": "a go press begins a run on grants read without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tmsg := p.standingMayLine(\"standing.may_now\", owner, vi, row.Playbook)\n",
+  "new": "\tmsg := \"\"\n",
+  "why": "the give post of a standing agreement does not tell its roles that they may ask for runs"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "p.sayInThread(row.Channel, row.Thread, p.standingMayLine(\"standing.may_not\", owner, vi, row.Playbook)+p.tr(\"standing.withdrawn\", row.Playbook, login))",
+  "new": "p.sayInThread(row.Channel, row.Thread, p.tr(\"standing.withdrawn\", row.Playbook, login))",
+  "why": "the withdraw post of a standing agreement does not tell its roles"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "msg += \".\" + p.tr(\"standing.how_withdraw\", row.Playbook)",
+  "new": "msg += \".\"",
+  "why": "the give post does not say how to withdraw the standing agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tmsg := p.mayLine(\"grant.may_now\", p.roleMentions(\"\", []string{g.Role}), row.Kind, row.Value)\n",
+  "new": "\tmsg := \"\"\n",
+  "why": "the give post of a grant does not tell its role that it may ask for runs"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "p.sayInThread(row.Channel, row.Thread, p.mayLine(\"grant.may_not\", p.roleMentions(\"\", []string{g.Role}), g.Kind, g.Value)+p.tr(\"grant.withdrawn\", g.Role, g.Kind, g.Value, g.ID, login))",
+  "new": "p.sayInThread(row.Channel, row.Thread, p.tr(\"grant.withdrawn\", g.Role, g.Kind, g.Value, g.ID, login))",
+  "why": "the withdraw post of a grant does not tell its role"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tp.sayInThread(channel, thread, p.mayLine(\"grant.may_not\", p.roleMentions(\"\", []string{g.Role}), g.Kind, g.Value)+p.tr(\"grant.withdrawn_by_edit\", g.Role, g.Kind, g.Value, g.ID, name))\n\treturn true",
+  "new": "\tp.sayInThread(channel, thread, p.tr(\"grant.withdrawn_by_edit\", g.Role, g.Kind, g.Value, g.ID, name))\n\treturn true",
+  "why": "the edit withdrawal of a grant does not tell its role"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "p.mayLine(\"standing.may_not\", p.roleMentions(owner, roles), name) + p.tr(\"standing.withdrawn_by_edit\", name, n)",
+  "new": "p.mayLine(\"standing.may_not\", p.roleMentions(owner, roles[:0]), name) + p.tr(\"standing.withdrawn_by_edit\", name, n)",
+  "why": "the edit withdrawal of a standing agreement does not tell its roles"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tif got > 0 && len(ended) > 0 {",
+  "new": "\tif got < 0 && len(ended) > 0 {",
+  "why": "an edit that withdraws a standing agreement says nothing in its thread"
+ },
+ {
+  "file": "mattermost-plugin/server/notify.go",
+  "old": "\t\tif !seen[m] {\n\t\t\tseen[m] = true\n\t\t\tout = append(out, m)\n\t\t}",
+  "new": "\t\tif !seen[m] || true {\n\t\t\tseen[m] = true\n\t\t\tout = append(out, m)\n\t\t}",
+  "why": "a role listed twice is mentioned twice"
+ },
+ {
+  "file": "mattermost-plugin/server/notify.go",
+  "old": "\tcase \"all\", \"channel\", \"here\":\n\t\treturn harmless(strings.TrimPrefix(s, \"@\"))\n\t}\n",
+  "new": "\t}\n",
+  "why": "a role named like everyone calls everyone"
+ },
+ {
+  "file": "mattermost-plugin/server/notify.go",
+  "old": "\ts := strings.TrimSuffix(b.resolve(name), b.p.tr(\"actors.no_bot\"))",
+  "new": "\ts := b.resolve(name)",
+  "why": "a role with no bot is named with the no-bot note in the mention line"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tttl = maxCardTTL\n\t\tif cur.TermSecs > 0 && int(cur.TermSecs) < ttl {\n\t\t\tttl = int(cur.TermSecs)\n\t\t}",
+  "new": "\t\tttl = maxCardTTL",
+  "why": "the withdraw card asked for lives a week whatever the term"
  }
 ]

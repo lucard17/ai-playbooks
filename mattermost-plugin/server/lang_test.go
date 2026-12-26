@@ -418,10 +418,10 @@ func TestRussianStandingCardsThreadNotesAndPressAcrossLanguages(t *testing.T) {
 	if !e.said("Постоянное согласие #1 playbook roll выдано @alice") {
 		t.Errorf("the thread note is not Russian: %v", e.srv.sent)
 	}
-	if len(e.cards.order) != 2 {
-		t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
+	if len(e.cards.order) != 1 {
+		t.Fatalf("no withdraw card is ordered after the give (D82): %v", e.cards.order)
 	}
-	wid := e.cards.order[1]
+	wid := e.askStandingWithdrawCard()
 	wo := e.cards.orders[wid]
 	part := wo.Spec["parts"].([]any)[0].(map[string]any)
 	if part["title"] != "Отозвать постоянное согласие playbook roll?" {
@@ -497,10 +497,10 @@ func TestRussianGrantCardsThreadNotesAndPressAcrossLanguages(t *testing.T) {
 	if !e.said("Право роли alice-builder запускать playbook tag:incident (#") || !e.said("выдано @alice") {
 		t.Errorf("grant note is not Russian: %v", e.srv.sent)
 	}
-	if len(e.cards.order) != 2 {
-		t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
+	if len(e.cards.order) != 1 {
+		t.Fatalf("no withdraw card is ordered after the give (D82): %v", e.cards.order)
 	}
-	wid := e.cards.order[1]
+	wid := e.askGrantWithdrawCard(gs[0].ID)
 	wo := e.cards.orders[wid]
 	wpart := wo.Spec["parts"].([]any)[0].(map[string]any)
 	if wpart["title"] != "Отозвать право роли alice-builder для tag:incident?" {

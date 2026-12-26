@@ -536,9 +536,67 @@ func (p *Plugin) withdrawStanding(name string, n int) {
 		p.logf("%s: the standing agreement was not looked at after version %d: %v", name, n, err)
 		return
 	}
-	if _, err := p.store.WithdrawStandings(name, vi.conceptDigest, p.now().Unix(), fmt.Sprintf("version %d changed the concept, an include or a file", n)); err != nil {
+	now := p.now().Unix()
+	ended := p.standingsEndedBy(name, vi.conceptDigest, now)
+	cards, _ := p.store.StandingCards(name)
+	got, err := p.store.WithdrawStandings(name, vi.conceptDigest, now, fmt.Sprintf("version %d changed the concept, an include or a file", n))
+	if err != nil {
 		p.logf("%s: the standing agreement was not withdrawn: %v", name, err)
 		return
 	}
 	p.closeStandingCards(name, vi.conceptDigest)
+	if got > 0 && len(ended) > 0 {
+		p.tellStandingWithdrawnByEdit(name, n, ended, cards)
+	}
+}
+
+// standingsEndedBy is the active standing agreements of a playbook that a version of another digest ends.
+func (p *Plugin) standingsEndedBy(name, keep string, now int64) []Standing {
+	st, err := p.store.Standings(name)
+	if err != nil {
+		return nil
+	}
+	var out []Standing
+	for _, s := range st {
+		if s.Digest != keep && standingState(s, now) == "active" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// tellStandingWithdrawnByEdit says in the thread of the withdrawn agreement (its cards' thread, else the thread of the post of its
+// consent or withdraw card) that an edit withdrew it, to the roles it was for: the roles the agreement's own version listed (D82).
+func (p *Plugin) tellStandingWithdrawnByEdit(name string, n int, ended []Standing, cards []StandingCard) {
+	channel, thread := "", ""
+	for _, c := range cards {
+		if c.Thread != "" {
+			channel, thread = c.Channel, c.Thread
+			break
+		}
+	}
+	for i := 0; thread == "" && i < len(ended) && p.API != nil; i++ {
+		for _, id := range []string{ended[i].Card, ended[i].WithdrawCard} {
+			if post, appErr := p.API.GetPost(id); id != "" && appErr == nil && post != nil {
+				channel, thread = post.ChannelId, post.RootId
+				if thread == "" {
+					thread = post.Id
+				}
+				break
+			}
+		}
+	}
+	if thread == "" {
+		p.logf("%s: the standing agreement was withdrawn by version %d, but no thread was found to say so", name, n)
+		return
+	}
+	var roles []string
+	if n > 1 {
+		if old, err := p.versionInfoOf(name, n-1); err == nil && old.block != nil {
+			roles = old.block.By
+		}
+	}
+	owner, _ := p.store.Owner(name)
+	msg := p.mayLine("standing.may_not", p.roleMentions(owner, roles), name) + p.tr("standing.withdrawn_by_edit", name, n)
+	p.sayInThread(channel, thread, msg)
 }

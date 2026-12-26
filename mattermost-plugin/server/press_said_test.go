@@ -304,7 +304,8 @@ func (e *trigEnv) givenGrantWithdrawCard() string {
 	e.shareGrantConcept("roll", "tags: incident")
 	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "30m", "thread": starterThread})
 	e.pressGrantConfirm(decode(e.t, w)["card"].(string), "carol")
-	return e.cards.order[len(e.cards.order)-1]
+	gs, _ := e.p.store.Grants("alice-builder")
+	return e.askGrantWithdrawCard(gs[0].ID)
 }
 
 func TestAGrantTakenMeanwhileClosesItsCardsAtAWithdrawPress(t *testing.T) {
