@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -48,6 +49,8 @@ type OrderStore interface {
 	AddOrder(o Order) error
 	// OpenOrder is the open order of the kind for the target at `now`, or ErrNotFound.
 	OpenOrder(kind, target string, now int64) (Order, error)
+	// OpenOrders lists every open order at `now`, oldest first.
+	OpenOrders(now int64) ([]Order, error)
 	// OrderOfCard is the order the card was drawn for (finished ones too), or ErrNotFound.
 	OrderOfCard(card string) (Order, error)
 	// FinishOrder marks the order of the card as carried out or refused for good: it is not open any more.
@@ -77,6 +80,19 @@ func (m *MemoryStore) OpenOrder(kind, target string, now int64) (Order, error) {
 		}
 	}
 	return Order{}, ErrNotFound
+}
+
+func (m *MemoryStore) OpenOrders(now int64) ([]Order, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Order
+	for _, x := range m.orders {
+		if x.open(now) {
+			out = append(out, x)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
+	return out, nil
 }
 
 func (m *MemoryStore) OrderOfCard(card string) (Order, error) {
@@ -136,6 +152,23 @@ func (s *SQLStore) AddOrder(o Order) error {
 
 func (s *SQLStore) OpenOrder(kind, target string, now int64) (Order, error) {
 	return scanOrder(s.db.QueryRow("SELECT "+orderColumns+" FROM aipb_order WHERE kind = $1 AND target = $2 AND done_at = 0 AND expires_at > $3 ORDER BY at DESC LIMIT 1", kind, target, now))
+}
+
+func (s *SQLStore) OpenOrders(now int64) ([]Order, error) {
+	rows, err := s.db.Query("SELECT "+orderColumns+" FROM aipb_order WHERE done_at = 0 AND expires_at > $1 ORDER BY at", now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Order{}
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
 }
 
 func (s *SQLStore) OrderOfCard(card string) (Order, error) {
@@ -261,9 +294,7 @@ func (p *Plugin) runCancelAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	login := u.Username
-	person := p.ownerLogin(owner)
-	if !p.approvers(v, owner)[strings.ToLower(login)] && !(person != "" && strings.EqualFold(login, person)) &&
-		!(run.Trigger == "button" && run.RequestedBy != "" && strings.EqualFold(login, run.RequestedBy)) {
+	if !mayOrderCancel(login, run, p.approvers(v, owner), p.ownerLogin(owner)) {
 		fail(w, http.StatusForbidden, login+" is neither among the approvers of "+run.Playbook+", nor the person it belongs to, nor the person who asked for this run: a card from this account would be refused when pressed")
 		return
 	}
@@ -299,6 +330,48 @@ func (p *Plugin) runCancelAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	o := Order{Card: card, Kind: OrderCancel, Target: id, Why: why, By: login, At: now, ExpiresAt: now + int64(life)}
 	p.keepOrder(w, o)
+}
+
+// mayOrderCancel is the rule of who may ask for the card that cancels a run (D46): an approver of the playbook, the person it belongs to, or the person
+// who asked for the run by a button.
+func mayOrderCancel(login string, run Run, approvers map[string]bool, person string) bool {
+	return approvers[strings.ToLower(login)] || (person != "" && strings.EqualFold(login, person)) ||
+		(run.Trigger == "button" && run.RequestedBy != "" && strings.EqualFold(login, run.RequestedBy))
+}
+
+// cancelRule answers, for the viewer, whether the page may offer "Request cancel" on a run (D74): the run is the plugin's, is not over, has a thread to
+// draw the card in, and the viewer is a person (not a bot) among the confirmers who may order it by the rule of runCancelAsk. The server still refuses
+// an ask it should not take; this only keeps the button from a person who would be refused.
+func (p *Plugin) cancelRule(uid string) func(Run) bool {
+	var login string
+	ok := false
+	if p.API != nil {
+		if u, appErr := p.API.GetUser(uid); appErr == nil && u != nil && !u.IsBot && p.botOwner(uid) == "" && p.confirmed(uid, u.Username) == nil {
+			login, ok = u.Username, true
+		}
+	}
+	type who struct {
+		approvers map[string]bool
+		person    string
+		known     bool
+	}
+	cache := map[string]who{}
+	return func(run Run) bool {
+		if !ok || run.Authority != AuthorityPlugin || runOver(run.Phase) || run.Channel == "" || run.Thread == "" {
+			return false
+		}
+		key := run.Playbook + "@" + fmt.Sprint(run.Version)
+		w, seen := cache[key]
+		if !seen {
+			owner, err := p.store.Owner(run.Playbook)
+			v, verr := p.store.Version(run.Playbook, run.Version)
+			if err == nil && verr == nil {
+				w = who{p.approvers(v, owner), p.ownerLogin(owner), true}
+			}
+			cache[key] = w
+		}
+		return w.known && mayOrderCancel(login, run, w.approvers, w.person)
+	}
 }
 
 // keepOrder stores an order whose card is drawn and answers the request; an order that lost to another request at once has its card closed.

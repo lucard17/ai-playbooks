@@ -1021,18 +1021,18 @@ test("the runs panel has the tabs with their counts, the one filter bar, the gro
     for (const want of ["page 2 of 4", "runs 21–40 of 63", "← Previous", "Next →"]) assert.ok(all.includes(want), want + " in " + all);
     // the tabs are links with the count of each; the chosen one is marked by aria-current
     const tabs = []; walk(view, (n) => { if (n && n.type === "nav" && n.props["aria-label"] === "which runs") walk(n, (a) => { if (a.type === "a") tabs.push(a); }); });
-    assert.deepStrictEqual(tabs.map((a) => [texts(a).join(""), a.props["aria-current"], a.props.href]), [["All63", undefined, "/plug/ai-playbooks/runs"], ["Active40", "page", "/plug/ai-playbooks/runs?status=active"],
-        ["Waiting5", undefined, "/plug/ai-playbooks/runs?status=waits"], ["Waiting for me2", undefined, "/plug/ai-playbooks/runs?status=mine"], ["Finished23", undefined, "/plug/ai-playbooks/runs?status=finished"]]);
+    assert.deepStrictEqual(tabs.map((a) => [texts(a).join(""), a.props["aria-current"], a.props.href]), [["Waiting for me2", undefined, "/plug/ai-playbooks/runs?status=mine"], ["All63", undefined, "/plug/ai-playbooks/runs"],
+        ["Active40", "page", "/plug/ai-playbooks/runs?status=active"], ["Waiting for anyone5", undefined, "/plug/ai-playbooks/runs?status=waits"], ["Finished23", undefined, "/plug/ai-playbooks/runs?status=finished"]]);
     tabs[4].props.onClick({button: 0, preventDefault() {}});
     assert.deepStrictEqual(calls[0], {status: "finished"});
     // a tab with no count known says no number
     const nocount = []; walk(lib.RunsPanel(h, st({}), {rows: [], total: 0}, Object.assign({}, o, {counts: {}})), (n) => { if (n && n.type === "a") nocount.push(texts(n).join("")); });
     assert.ok(nocount.includes("All") && nocount.includes("Finished"));
-    // the group switch is a pair of chips; the default is none
+    // the group switch is one button beside the filter; the default is none
     const chips = [];
     walk(view, (n) => { if (n && n.type === "button" && n.props["aria-pressed"] !== undefined) chips.push(n); });
-    assert.deepStrictEqual(chips.map((c) => [texts(c).join(""), c.props["aria-pressed"]]), [["Group: none", true], ["Group: by playbook", false]]);
-    chips[1].props.onClick();
+    assert.deepStrictEqual(chips.map((c) => [texts(c).join(""), c.props["aria-pressed"]]), [["Group by playbook", false]]);
+    chips[0].props.onClick();
     assert.deepStrictEqual(calls[1], {group: "playbook"});
     // the playbook filter is typed in the one bar
     const form = []; walk(view, (n) => { if (n && n.type === "form") form.push(n); });
@@ -1138,12 +1138,14 @@ test("a page past the last goes to the last, and the line and the rows agree", (
     assert.deepStrictEqual(lib.waitsPage(rows, {playbook: "", page: 99}, 20).rows.map((r) => r.id), rows.slice(40).map((r) => r.id));
 });
 
-test("the heading of the runs says how many match the filter", () => {
-    const o = {now: NOW, open() {}, openPlaybook() {}, go() {}, heading: "Runs"};
-    const head = (st, total) => { const hs = []; walk(lib.RunsPanel(h, st, {rows: RUNS60.slice(0, 2), total}, o), (n) => { if (n && n.type === "h3") hs.push(texts(n).join("")); }); return hs; };
-    assert.deepStrictEqual(head({status: "all", playbook: "", page: 1}, 69), ["Runs · 69"]);
-    assert.deepStrictEqual(head({status: "finished", playbook: "delivery", page: 1}, 12), ["Runs · 12"], "the total of the current query, not of all runs");
-    assert.deepStrictEqual(lib.RunsPanel(h, {status: "all", playbook: "", page: 1}, {rows: [], total: 0}, Object.assign({}, o, {heading: ""})).children.filter((c) => c && c.type === "h3"), []);
+test("the top of the runs is two rows with no heading: the tabs, then the filter with the group switch; the count is on the tab", () => {
+    const o = {now: NOW, open() {}, openPlaybook() {}, go() {}, heading: "Runs", counts: {all: 69}};
+    const view = lib.RunsPanel(h, {status: "all", playbook: "", page: 1}, {rows: RUNS60.slice(0, 2), total: 69}, o);
+    const hs = []; walk(view, (n) => { if (n && (n.type === "h3" || n.type === "h2" || n.type === "h1")) hs.push(texts(n).join("")); });
+    assert.deepStrictEqual(hs, [], "no heading over the table, whatever the caller passes");
+    assert.ok(!texts(view).join("|").includes("Runs · 69"));
+    assert.deepStrictEqual(view.children.slice(0, 2).map((c) => [c.type, c.props["aria-label"] || (c.children[0] && c.children[0].props && c.children[0].props["aria-label"])]), [["nav", "which runs"], ["div", "filter the runs"]]);
+    assert.ok(texts(view.children[0]).join("|").includes("All|69"), "the count of all runs is on the All tab");
 });
 
 const MANY = Array.from({length: 17}, (_, i) => ({name: "pb-" + String(i).padStart(2, "0"), title: "Title " + i, goal: "g", version: 1, shared_by: "u", shared_at: 1790000000 + i, runs: i}));
@@ -1626,13 +1628,9 @@ test("the filter bar holds the filters as removable tokens, takes a typed one on
     // the bar says what the form's input is for, and the error stays on screen
     const withErr = lib.RunsPanel(h, st, {rows: [], total: 0}, Object.assign({}, o, {filterError: "A day is written YYYY-MM-DD."}));
     assert.ok(texts(withErr).join("|").includes("A day is written YYYY-MM-DD."));
-    // the sort and the order
-    const sel = {}; walk(view, (n) => { if (n && n.type === "select") sel[n.props["aria-label"]] = n; });
-    assert.ok(sel["sort the runs"] && sel["order of the runs"] && !sel.playbook);
-    sel["sort the runs"].props.onChange({target: {value: "activity"}});
-    assert.deepStrictEqual(calls[calls.length - 1], {rsort: "activity"});
-    const opts = []; walk(sel["sort the runs"], (n) => { if (n && n.type === "option") opts.push(texts(n).join("")); });
-    assert.deepStrictEqual(opts, ["start (newest first)", "last activity", "status", "duration", "playbook"]);
+    // the sort and the order are not selects any more: a click on a head of the table sorts (see the test of the heads)
+    const sel = []; walk(view, (n) => { if (n && n.type === "select") sel.push(n); });
+    assert.strictEqual(sel.length, 0);
     // a plain address has no token and no clear-all
     const plain = []; walk(lib.RunsPanel(h, lib.listState(""), {rows: RUNS60.slice(0, 3), total: 3}, o), (n) => { if (n && n.type === "button" && n.props.style === lib.S.tokenX) plain.push(n); });
     assert.strictEqual(plain.length, 0, "nothing to clear");
@@ -1753,7 +1751,7 @@ test("the command that cancels a run is shown for a run of the plugin that has n
 });
 
 test("where the button that orders a card is shown, the run page and the playbook page do not say they have no such button", () => {
-    const run = {id: "run-4589978166e80297", authority: "plugin", state: "running"};
+    const run = {id: "run-4589978166e80297", authority: "plugin", state: "running", may_cancel: true};
     const ask = h("button", {key: "b"}, "Request cancel…");
     const page = lib.RunPageView(h, Object.assign({}, DETAIL, run), {account: (id) => id, nav() {}, href: (r) => "/" + r, ask});
     const all = texts(page).join("|");
@@ -2045,9 +2043,9 @@ test("a run that is not finished says who must do what, as the page's callout", 
 
 test("a tab without a way to make addresses still links to its status, and a list has keys", () => {
     const tabs = []; walk(lib.RunTabs(h, "all", {go() {}}), (n) => { if (n && n.type === "a") tabs.push(n.props.href); });
-    assert.deepStrictEqual(tabs, ["?", "?status=active", "?status=waits", "?status=mine", "?status=finished"]);
+    assert.deepStrictEqual(tabs, ["?status=mine", "?", "?status=active", "?status=waits", "?status=finished"]);
     const withCount = []; walk(lib.RunTabs(h, "all", {go() {}, counts: {all: 3}}), (n) => { if (n && n.type === "a") withCount.push(n.children.map((c) => (typeof c === "string" ? c : c.props.key))); });
-    assert.deepStrictEqual(withCount[0], ["All", "n"], "the count has a key beside the word");
+    assert.deepStrictEqual(withCount[1], ["All", "n"], "the count has a key beside the word");
 });
 
 // ── the Share button ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -2162,7 +2160,7 @@ test("an archive request is one button that orders the card, named for the state
 test("the run page and the row of a run that is not finished carry the request; a finished run, a mirror and a page without it do not", () => {
     const ask = h("div", {className: "the-ask"}, "ASK");
     const has = (v) => { let n = 0; walk(v, (x) => { if (x && x.props && x.props.className === "the-ask") n++; }); return n; };
-    const live = Object.assign({}, DETAIL, {authority: "plugin", state: "running"});
+    const live = Object.assign({}, DETAIL, {authority: "plugin", state: "running", may_cancel: true});
     assert.strictEqual(has(lib.RunPageView(h, live, {account: (id) => id, now: NOW, ask})), 1);
     assert.strictEqual(has(lib.RunPageView(h, Object.assign({}, live, {state: "done"}), {account: (id) => id, now: NOW, ask})), 0, "a finished run has nothing to cancel");
     assert.strictEqual(has(lib.RunPageView(h, Object.assign({}, live, {authority: "mirror"}), {account: (id) => id, now: NOW, ask})), 0, "the tool keeps a mirror");
@@ -2170,9 +2168,9 @@ test("the run page and the row of a run that is not finished carry the request; 
     const row = (r, o) => lib.RunRowView(h, r, Object.assign({now: NOW, open() {}, account: (id) => id}, o));
     const asked = [];
     const mk = (r) => { asked.push(r.id); return ask; };
-    assert.strictEqual(has(row(Object.assign({}, RUNS60[0], {authority: "plugin", state: "running"}), {ask: mk})), 1);
-    assert.strictEqual(has(row(Object.assign({}, RUNS60[0], {authority: "plugin", state: "done"}), {ask: mk})), 0);
-    assert.strictEqual(has(row(Object.assign({}, RUNS60[0], {authority: "mirror", state: "running"}), {ask: mk})), 0);
+    assert.strictEqual(has(row(Object.assign({}, RUNS60[0], {authority: "plugin", state: "running", may_cancel: true}), {ask: mk})), 1);
+    assert.strictEqual(has(row(Object.assign({}, RUNS60[0], {authority: "plugin", state: "done", may_cancel: true}), {ask: mk})), 0);
+    assert.strictEqual(has(row(Object.assign({}, RUNS60[0], {authority: "mirror", state: "running", may_cancel: true}), {ask: mk})), 0);
     assert.strictEqual(asked.length, 1);
 });
 
@@ -2184,13 +2182,168 @@ test("the only routes the page posts to are the start, the ping and the two requ
 });
 
 test("the runs panel hands the request to the rows of its table, so a run that is not finished has it in its actions cell", () => {
-    const rows = [Object.assign({}, RUNS60[0], {authority: "plugin", state: "running"}), Object.assign({}, RUNS60[1], {authority: "plugin", state: "done"})];
+    const rows = [Object.assign({}, RUNS60[0], {authority: "plugin", state: "running", may_cancel: true}), Object.assign({}, RUNS60[1], {authority: "plugin", state: "done"})];
     const seen = [];
     const o = {now: NOW, open() {}, openPlaybook() {}, go() {}, href: (r) => "/x/" + r, nav() {}, ask: (r) => { seen.push(r.id); return h("div", {className: "the-ask"}, "ASK"); }};
     const panel = lib.RunsPanel(h, lib.listState(""), {rows, total: 2}, o);
     let n = 0; walk(panel, (x) => { if (x && x.props && x.props.className === "the-ask") n++; });
     assert.strictEqual(n, 1);
     assert.deepStrictEqual(seen, [rows[0].id]);
+});
+
+test("the request to cancel is drawn only for a viewer who may (may_cancel), on the run page and in the row; an open card is still shown to anyone", () => {
+    const ask = h("div", {className: "the-ask"}, "ASK");
+    const has = (v) => { let n = 0; walk(v, (x) => { if (x && x.props && x.props.className === "the-ask") n++; }); return n; };
+    const live = Object.assign({}, DETAIL, {authority: "plugin", state: "running"});
+    const page = (extra) => lib.RunPageView(h, Object.assign({}, live, extra), {account: (id) => id, now: NOW, ask});
+    assert.strictEqual(has(page({may_cancel: true})), 1);
+    assert.strictEqual(has(page({may_cancel: false})), 0, "a viewer who would be refused sees no button");
+    assert.strictEqual(has(page({})), 0, "only a true is a yes");
+    assert.strictEqual(has(page({may_cancel: "yes"})), 0);
+    assert.strictEqual(has(page({may_cancel: false, cancel_card: "c".repeat(26)})), 1, "the card that is open is shown to whoever looks");
+    assert.ok(texts(page({may_cancel: false})).join("|").includes("This page has no button that cancels"), "a viewer who may not is told how a card is ordered");
+    const row = (r) => lib.RunRowView(h, Object.assign({}, RUNS60[0], {authority: "plugin", state: "running"}, r), {now: NOW, open() {}, account: (id) => id, ask: () => ask});
+    assert.strictEqual(has(row({may_cancel: true})), 1);
+    assert.strictEqual(has(row({may_cancel: false})), 0);
+    assert.strictEqual(has(row({})), 0);
+});
+
+test("a click on a head of the table sorts by it: the first click takes the server's own order, the next turns it round, and both are in the address", () => {
+    const base = lib.listState("");
+    assert.deepStrictEqual(lib.sortOf(base), {key: "start", order: "desc"});
+    assert.deepStrictEqual(lib.sortOf(lib.listState("?rsort=playbook")), {key: "playbook", order: "asc"});
+    assert.deepStrictEqual(lib.sortOf(lib.listState("?rsort=playbook&order=desc")), {key: "playbook", order: "desc"});
+    assert.deepStrictEqual(lib.sortClick(base, "status"), {rsort: "status", order: ""});
+    assert.deepStrictEqual(lib.sortClick(lib.listState("?rsort=status"), "status"), {rsort: "status", order: "desc"});
+    assert.deepStrictEqual(lib.sortClick(lib.listState("?rsort=status&order=desc"), "status"), {rsort: "status", order: "asc"});
+    assert.deepStrictEqual(lib.sortClick(base, "start"), {rsort: "start", order: "asc"}, "newest first is the default, so the click turns it");
+    assert.deepStrictEqual(lib.sortClick(lib.listState("?rsort=start&order=asc"), "start"), {rsort: "", order: ""}, "and back to the plain address");
+    assert.strictEqual(lib.queryString("?status=active", lib.sortClick(base, "duration")), "?status=active&rsort=duration");
+    assert.strictEqual(lib.queryString("?status=active&rsort=duration", lib.sortClick(lib.listState("?rsort=duration"), "duration")), "?status=active&rsort=duration&order=asc");
+    // the table: a head is a link with the sort of the address as aria-sort, and a click goes through `go`
+    const calls = [];
+    const sort = {state: lib.sortOf(lib.listState("?rsort=status")), at: (k) => "/runs" + lib.queryString("", lib.sortClick(lib.listState("?rsort=status"), k)), go: (k) => calls.push(k)};
+    const table = lib.RunsView(h, RUNS60.slice(0, 2), {now: NOW, open() {}, sort});
+    const ths = []; walk(table, (n) => { if (n && n.type === "th" && n.props["aria-sort"]) ths.push(n); });
+    assert.deepStrictEqual(ths.map((t) => [texts(t).join(""), t.props["aria-sort"]]), [["Status ▲ ◷ ▦", "ascending"], ["Run", "none"], ["Started by", "none"]]);
+    const links = []; walk(table, (n) => { if (n && n.type === "a" && n.props.title && n.props.title.startsWith("sort by")) links.push(n); });
+    assert.deepStrictEqual(links.map((a) => a.props.title), ["sort by status", "sort by duration", "sort by last activity", "sort by playbook", "sort by the time the run began"]);
+    assert.strictEqual(links[0].props.href, "/runs?rsort=status&order=desc");
+    links[1].props.onClick({button: 0, preventDefault() {}});
+    assert.deepStrictEqual(calls, ["duration"]);
+    // a table with no sort (a group of the grouped view, the list of a playbook) has plain heads
+    const plain = []; walk(lib.RunsView(h, RUNS60.slice(0, 1), {now: NOW, open() {}}), (n) => { if (n && n.type === "th" && n.props["aria-sort"]) plain.push(n); });
+    assert.strictEqual(plain.length, 0);
+});
+
+test("the tab of what waits for the viewer is first, and is marked when something waits and the tab is not the one open", () => {
+    assert.deepStrictEqual(lib.RUN_TABS.map((t) => t[1]), ["Waiting for me", "All", "Active", "Waiting for anyone", "Finished"]);
+    const tab = (current, mine) => { let out = null; walk(lib.RunTabs(h, current, {go() {}, counts: {mine}}), (n) => { if (n && n.type === "a" && texts(n).join("").startsWith("Waiting for me")) out = n; }); return out; };
+    assert.strictEqual(tab("all", 3).props.style, lib.S.tabHot);
+    assert.strictEqual(tab("all", 3).props.title, "3 cards wait for you");
+    assert.strictEqual(tab("all", 0).props.style, lib.S.tab, "nothing waits: no mark");
+    assert.strictEqual(tab("mine", 3).props.style, lib.S.tabOn, "the open tab is the open tab");
+    let hot = null; walk(tab("all", 3), (n) => { if (n && n.type === "span" && n.props.style === lib.S.countHot) hot = n; });
+    assert.ok(hot, "the count of a tab that is marked is marked too");
+});
+
+test("what waits for the viewer lists the cards that are of no run, with their words and their card", () => {
+    const CARD = "d".repeat(26);
+    const rows = [{id: "", playbook: "roll", version: 0, expects: "standing", expects_what: "on", expects_since: NOW - 600, card: CARD},
+        {id: "", playbook: "", expects: "grant", expects_what: "off builder folder:ops", expects_since: NOW - 300, card: CARD},
+        {id: "", playbook: "roll", version: 3, expects: "agree", expects_since: NOW - 120, card: CARD},
+        {id: "", playbook: "roll", expects: "order", expects_what: "archive", expects_since: NOW - 60, card: CARD},
+        Object.assign({}, WAITS[0], {expects: "reagree", card: CARD}), Object.assign({}, WAITS[0], {expects: "order", expects_what: "cancel", card: "e".repeat(26)})];
+    const view = lib.WaitsView(h, rows, {now: NOW, open() {}, openPlaybook() {}, root: "/chat"});
+    const all = texts(view).join("|");
+    for (const want of ["press the card that gives the standing agreement of this playbook", "press the card of the grant: off builder folder:ops", "press the card that agrees the latest version",
+        "press the card that archives this playbook", "press the re-agreement card", "press the card that cancels this run", "version 3"]) assert.ok(all.includes(want), want + " in " + all);
+    const hrefs = []; walk(view, (n) => { if (n && n.type === "a" && n.props.target === "_blank") hrefs.push(n.props.href); });
+    assert.strictEqual(hrefs.length, 6, "each wait has its card in chat");
+    assert.strictEqual(hrefs[0], "/chat/_redirect/pl/" + CARD);
+    // the two rows of one run keep their own keys
+    const keys = view.children.map((c) => c.props.key);
+    assert.strictEqual(new Set(keys).size, keys.length, keys.join());
+    // the card of a run's row is its own card, before the run's go card
+    assert.strictEqual(lib.cardLink({state: "requested", go_card: "a".repeat(26), card: CARD}, "").href, "/_redirect/pl/" + CARD);
+    // a kind the page does not know is still a sentence, and a card that is not a post id is no link
+    assert.ok(texts(lib.WaitsView(h, [{id: "", expects: "other", expects_since: NOW, card: "<b>"}], {now: NOW, open() {}, openPlaybook() {}})).join("|").includes("something is expected of you"));
+});
+
+test("the run page links the re-agreement card when the server gives one", () => {
+    const REAGREE = "r".repeat(26);
+    const o = {account: (id) => id, now: NOW, root: "/chat", nav() {}, href: (r) => "/" + r};
+    const links = (d) => { const out = []; walk(lib.RunPageView(h, d, o), (n) => { if (n && n.type === "a" && n.props.target === "_blank") out.push([texts(n).join(""), n.props.href]); }); return out; };
+    assert.ok(links(Object.assign({}, DETAIL, {reagree_card: REAGREE})).some(([t, href]) => t === "Open the re-agreement card" && href === "/chat/_redirect/pl/" + REAGREE));
+    assert.ok(!links(DETAIL).some(([t]) => t.includes("re-agreement")), "no card, no link");
+    assert.ok(!links(Object.assign({}, DETAIL, {reagree_card: "<script>"})).some(([t]) => t.includes("re-agreement")), "only a post id is a card");
+    // and a viewer who is asked for it is told on the run page
+    const asked = lib.AskedView(h, {id: DETAIL.id, expects: "reagree", expects_since: NOW - 30, card: REAGREE}, DETAIL, o);
+    assert.ok(texts(asked).join("|").includes("press the re-agreement card"));
+    let hit = null; walk(asked, (n) => { if (n && n.type === "a") hit = n.props.href; });
+    assert.strictEqual(hit, "/chat/_redirect/pl/" + REAGREE);
+});
+
+test("the page of a playbook goes from the top: title with badges, what waits for you, runs, start, steps, README, then the folds, shut unless the address opens them", () => {
+    const PLAN = {title: "t", goal: "g", steps: [{num: 1, who: "builder", what: "do it"}]};
+    const d = {name: "roll", version: {n: 3, shared_by: "u", shared_at: 1790000000, plan: PLAN, text: "TEXT-OF-THE-PLAYBOOK", files: []}, versions: [{n: 1, files: 1, shared_by: "u", shared_at: 1}, {n: 3, files: 1, shared_by: "u", shared_at: 2}],
+        cmp: 1, agreement: {approvers: ["alice"], edge_set: true, agreement: {version: 3, agreed_by_name: "alice", agreed_at: 1790000000, digest: "d".repeat(64)}},
+        standing: {has_block: true, status: "active", until: 1796000000, history: []}, archive: {archived: true},
+        waits: [Object.assign({}, WAITS[0], {playbook: "roll"}), Object.assign({}, WAITS[1], {playbook: "other"})]};
+    const marks = {};
+    const o = (open) => ({open, account: (id) => id, href: (r) => "/" + r, nav() {}, now: NOW, openPlaybook() {}, runs: h("div", {className: "x-runs"}, "RUNS"), start: h("div", {className: "x-start"}, "START"),
+        readme: h("div", {className: "x-readme"}, "README"), files: [h("div", {className: "x-file"}, "FILE")], archiveAsk: h("div", {className: "x-arch"}, "ARCH"), onFold: (k, on) => { marks[k] = on; }, onPick() {}, onCompare() {}});
+    const order = (view) => { const out = []; walk(view, (n) => {
+        if (n && n.type === "h1") out.push("h1:" + texts(n).join(""));
+        else if (n && n.type === "h2" && n.props.style === lib.S.h2) out.push("h2:" + texts(n).join(""));
+        else if (n && n.type === "summary") out.push("fold:" + texts(n).join(""));
+        else if (n && n.props && typeof n.props.className === "string" && n.props.className.startsWith("x-")) out.push(n.props.className);
+    }); return out; };
+    const page = (dd, open) => h("div", {}, lib.PlaybookPageView(h, dd, o(open)));
+    const closed = page(d, []);
+    assert.deepStrictEqual(order(closed), ["h1:roll", "h2:Waiting for you on this playbook", "h2:Runs", "x-runs", "h2:Start", "x-start", "h2:Steps", "h2:README", "x-readme",
+        "fold:Playbook text", "fold:Files", "fold:Changes", "fold:Versions", "fold:Agreement, standing agreement and archive", "fold:What the agreement does not protect against"]);
+    const all = texts(closed).join("|");
+    for (const word of ["agreed v3", "archived", "standing agreement until"]) assert.ok(all.includes(word), word + " in " + all);
+    assert.ok(!all.includes("TEXT-OF-THE-PLAYBOOK") && !all.includes("What this does not protect against: a press") && !all.includes("FILE"), "shut folds hold nothing");
+    // only this playbook's waits are listed
+    assert.ok(all.includes("roll") && texts(closed).filter((t) => t === "other").length === 0);
+    // an open fold shows its content, and a press on its summary goes to the address
+    const opened = page(d, ["text", "threats", "files"]);
+    const oall = texts(opened).join("|");
+    assert.ok(oall.includes("TEXT-OF-THE-PLAYBOOK") && oall.includes("What this does not protect against: a press") && oall.includes("FILE"));
+    const details = []; walk(opened, (n) => { if (n && n.type === "details") details.push([n.props.id, n.props.open === true]); });
+    assert.deepStrictEqual(details, [["sec-text", true], ["sec-files", true], ["sec-changes", false], ["sec-versions", false], ["sec-agreement", false], ["sec-threats", true]]);
+    const det = []; walk(closed, (n) => { if (n && n.type === "details" && n.props.id === "sec-text") det.push(n); });
+    det[0].props.onToggle({target: {open: true}});
+    assert.deepStrictEqual(marks, {text: true});
+    det[0].props.onToggle({target: {open: false}});   // a toggle that changes nothing is not a move
+    assert.deepStrictEqual(marks, {text: true});
+    // no waits, no section; not agreed, not archived, no standing: the badges say so
+    const quiet = page(Object.assign({}, d, {waits: [], agreement: {approvers: [], edge_set: true, line: "l"}, standing: {has_block: false}, archive: {archived: false}}), []);
+    const qall = texts(quiet).join("|");
+    assert.ok(!qall.includes("Waiting for you on this playbook") && qall.includes("not agreed") && !qall.includes("standing agreement until"));
+    assert.deepStrictEqual(lib.playbookBadges(null, null, null), []);
+});
+
+test("the folds that are open are in the address (?open=), only the known ones, in a fixed order", () => {
+    assert.deepStrictEqual(lib.openSections(""), []);
+    assert.deepStrictEqual(lib.openSections("?open=files,text"), ["text", "files"]);
+    assert.deepStrictEqual(lib.openSections("?open=text,bogus,__proto__,threats,text"), ["text", "threats"]);
+    assert.strictEqual(lib.openAfter("?open=text", "files", true), "text,files");
+    assert.strictEqual(lib.openAfter("?open=text,files", "text", false), "files");
+    assert.strictEqual(lib.openAfter("", "text", false), "");
+    assert.strictEqual(lib.queryString("?v=2&open=text", {open: lib.openAfter("?v=2&open=text", "versions", true)}), "?v=2&open=text%2Cversions");
+    assert.strictEqual(lib.queryString("?v=2&open=text", {open: lib.openAfter("?v=2&open=text", "text", false)}), "?v=2", "the last fold shut leaves no ?open=");
+});
+
+test("what a playbook is, at its top: agreed to a version or not agreed, archived, standing agreement with its end", () => {
+    assert.deepStrictEqual(lib.playbookBadges({agreement: {version: 4}}, {status: "none"}, {archived: false}), [{tone: "ok", word: "agreed v4"}]);
+    assert.deepStrictEqual(lib.playbookBadges({agreement: null}, {status: "expired"}, {archived: true}), [{tone: "wait", word: "not agreed"}, {tone: "neutral", word: "archived"}]);
+    const b = lib.playbookBadges({agreement: {version: 1}}, {status: "active", until: 1796000000}, null);
+    assert.strictEqual(b[1].tone, "info");
+    assert.ok(b[1].word.startsWith("standing agreement until "));
+    assert.strictEqual(lib.playbookBadges({agreement: {version: 1}}, {status: "active"}, null)[1].word, "standing agreement", "a standing agreement with no term has no end to say");
 });
 
 test("what the request posts: the route of each kind, the reason trimmed, the state of an archive; the words of its button; the card a refusal names", () => {
@@ -2318,4 +2471,25 @@ test("PermissionView shows the agreement, its term and state, and its runs with 
     assert.ok(texts(ended).join("|").includes("withdrawn on the card of carol"));
     assert.ok(texts(ended).join("|").includes("No runs were begun"));
     assert.ok(texts(lib.PermissionView(h, null, o)).join("|").includes("loading…"));
+});
+
+test("the run page shows every wait of the run, and the waiting count says cards", () => {
+    const rows = [{id: "run-abcdef12", expects: "go", expects_since: NOW - 60}, {id: "other", expects: "go"}, {id: "run-abcdef12", expects: "order", expects_what: "cancel", card: "k".repeat(26), expects_since: NOW - 30}];
+    assert.deepStrictEqual(lib.askedAll(rows, "run-abcdef12").map((r) => r.expects), ["go", "order"]);
+    assert.deepStrictEqual(lib.askedAll(null, "run-abcdef12"), []);
+    assert.deepStrictEqual(lib.askedAll({id: "run-abcdef12"}, "run-abcdef12"), []);
+    const o = {account: (id) => id, now: NOW, root: "/chat", nav() {}, href: (r) => "/" + r, asked: lib.askedAll(rows, "run-abcdef12")};
+    const page = texts(lib.RunPageView(h, DETAIL, o)).join("|");
+    assert.ok(page.includes("press the go on the card of this run") && page.includes("press the card that cancels this run"), page);
+    assert.strictEqual(lib.waitsLabel(1), "1 card waits for you");
+    assert.strictEqual(lib.waitsLabel(3), "3 cards wait for you");
+    assert.strictEqual(lib.waitsLabel(0), "0 cards wait for you");
+    let title = null; walk(lib.RunTabs(h, "all", {go() {}, counts: {mine: 3}}), (n) => { if (n && n.type === "a" && texts(n).join("").startsWith("Waiting for me")) title = n.props.title; });
+    assert.strictEqual(title, "3 cards wait for you");
+});
+
+test("the page of a playbook asks only for the waits of that playbook", () => {
+    assert.strictEqual(lib.waitsPath("roll"), "/runs?waits=me&playbook=roll");
+    assert.strictEqual(lib.waitsPath(""), "");
+    assert.strictEqual(lib.waitsPath("a/b"), "/runs?waits=me&playbook=a%2Fb");
 });

@@ -465,6 +465,22 @@ func TestSQLStoreImportKeepsTheContractOfTheMemoryStore(t *testing.T) {
 	importContract(t, NewSQLStore(db))
 }
 
+func TestSQLStoreLatestVersions(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	latestContract(t, NewSQLStore(db))
+}
+
+func TestSQLStoreOpenAgreeCards(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	openAgreeContract(t, NewSQLStore(db))
+}
+
 func TestSQLStoreArchive(t *testing.T) {
 	db := openPG(t)
 	if err := Migrate(db); err != nil {

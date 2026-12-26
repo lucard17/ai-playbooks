@@ -2896,6 +2896,79 @@
  },
  {
   "file": "mattermost-plugin/server/waits.go",
+  "old": "if !of(byID[x.Run].Playbook) || !toMeOf(byID[x.Run].Playbook, x.Version) {",
+  "new": "if !of(byID[x.Run].Playbook) {",
+  "why": "a re-agreement card waits for every account, not for its addressees"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if !of(run.Playbook) || (!strings.EqualFold(o.By, login) && !toMeOf(run.Playbook, run.Version)) {",
+  "new": "if !of(run.Playbook) || (!strings.EqualFold(o.By, login) && !(toMeOf(run.Playbook, run.Version) && false)) {",
+  "why": "the approvers do not wait for the card of a cancel that someone else asked for"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if n := latestN(c.Playbook); n == 0 || !toMeOf(c.Playbook, n) {",
+  "new": "if n := latestN(c.Playbook); n == 0 {",
+  "why": "a standing agreement card waits for every account"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if !of(c.Playbook) || now >= p.standingCardEnds(c) || isArchived(c.Playbook) {",
+  "new": "if !of(c.Playbook) || isArchived(c.Playbook) {",
+  "why": "a standing agreement card that lapsed is still waited for"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if !of(c.Playbook) || now >= p.standingCardEnds(c) || isArchived(c.Playbook) {",
+  "new": "if !of(c.Playbook) || now >= p.standingCardEnds(c) {",
+  "why": "a standing agreement card of an archived playbook is still waited for"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if !of(a.Playbook) || isArchived(a.Playbook) || now >= p.agreeCardEnds(a) || !toMeOf(a.Playbook, a.N) {",
+  "new": "if !of(a.Playbook) || isArchived(a.Playbook) || !toMeOf(a.Playbook, a.N) {",
+  "why": "an agreement card of a version from git that lapsed is still waited for"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if !hasLogin(confirmers, login) {",
+  "new": "if !hasLogin(confirmers, login) && false {",
+  "why": "a grant card waits for every account, not for the confirmers"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if now >= p.grantCardEnds(c) {",
+  "new": "if false {",
+  "why": "a grant card that lapsed is still waited for"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "if c.State != \"off\" { // the consent card",
+  "new": "if false { // the consent card",
+  "why": "the consent card of a grant waits for every confirmer, not for who may give it"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "of := func(name string) bool { return playbook == \"\" || name == playbook }",
+  "new": "of := func(name string) bool { return true }",
+  "why": "the waits of one playbook list the cards of every playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "|| !toMeOf(a.Playbook, a.N) {",
+  "new": "|| false {",
+  "why": "the agreement card of a version from git waits for every account"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "AND NOT EXISTS (SELECT 1 FROM aipb_agreement a WHERE a.playbook = v.playbook AND a.version = v.n)",
+  "new": "AND true",
+  "why": "an agreed version still has its agreement card listed as waiting",
+  "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
   "old": "case d.Current != \"\" && named(d.CurrentWho, login):",
   "new": "case d.Current != \"\":",
   "why": "a step waits for every account"
@@ -5250,8 +5323,8 @@
  },
  {
   "file": "mattermost-plugin/server/orders.go",
-  "old": "!(run.Trigger == \"button\" && run.RequestedBy != \"\" && strings.EqualFold(login, run.RequestedBy)) {",
-  "new": "!(run.RequestedBy != \"\" && strings.EqualFold(login, run.RequestedBy)) {",
+  "old": "(run.Trigger == \"button\" && run.RequestedBy != \"\" && strings.EqualFold(login, run.RequestedBy))",
+  "new": "(run.RequestedBy != \"\" && strings.EqualFold(login, run.RequestedBy))",
   "why": "a role that asked for the run may order its cancel card"
  },
  {
@@ -5271,6 +5344,18 @@
   "old": "if appErr != nil || u == nil || u.IsBot || p.botOwner(uid) != \"\" {\n\t\tfail(w, http.StatusForbidden, \"a card to cancel a run",
   "new": "if appErr != nil || u == nil {\n\t\tfail(w, http.StatusForbidden, \"a card to cancel a run",
   "why": "a bot may ask for a cancel card"
+ },
+ {
+  "file": "mattermost-plugin/server/orders.go",
+  "old": "return w.known && mayOrderCancel(login, run, w.approvers, w.person)",
+  "new": "return w.known && (mayOrderCancel(login, run, w.approvers, w.person) || true)",
+  "why": "every account may cancel, by the page"
+ },
+ {
+  "file": "mattermost-plugin/server/orders.go",
+  "old": "if !ok || run.Authority != AuthorityPlugin || runOver(run.Phase) ||",
+  "new": "if !ok || run.Authority != AuthorityPlugin ||",
+  "why": "a run that is over may be cancelled, by the page"
  },
  {
   "file": "mattermost-plugin/server/orders.go",

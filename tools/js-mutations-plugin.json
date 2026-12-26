@@ -577,8 +577,26 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "return r.expects === \"step\" ? `take step ${lab.id}${lab.text ? \": \" + lab.text : \"\"}` : WAIT_WORDS[str(r.expects)] || \"something is expected of you\";",
-  "new": "return true ? `take step ${lab.id}${lab.text ? \": \" + lab.text : \"\"}` : WAIT_WORDS[str(r.expects)] || \"something is expected of you\";",
+  "old": "reagree ? a(reagree, \"Open the re-agreement card\") : null",
+  "new": "null",
+  "why": "the run page has no way to the re-agreement card"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "(waits) ? waits.filter((r) => r && typeof r === \"object\" && r.id === id) : []",
+  "new": "(waits) ? waits.filter((r) => r && typeof r === \"object\" && r.id === id).slice(0, 1) : []",
+  "why": "the run page shows only the first wait of the run"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "? \"/runs?waits=me&playbook=\" + encodeURIComponent(name) : \"\"",
+  "new": "? \"/runs?waits=me\" : \"\"",
+  "why": "the page of a playbook fetches the waits of the whole server"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (r.expects === \"step\") return `take step ${lab.id}${lab.text ? \": \" + lab.text : \"\"}`;",
+  "new": "if (true) return `take step ${lab.id}${lab.text ? \": \" + lab.text : \"\"}`;",
   "why": "every wait is said as a step"
  },
  {
@@ -907,6 +925,18 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
+  "old": "const RUN_TABS = [[\"mine\", \"Waiting for me\"], [\"all\", \"All\"],",
+  "new": "const RUN_TABS = [[\"all\", \"All\"], [\"mine\", \"Waiting for me\"],",
+  "why": "the tab of what waits for the viewer is not the first"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const hot = (key) => key === \"mine\" && counts.mine > 0;",
+  "new": "const hot = (key) => false;",
+  "why": "the tab of what waits for the viewer is not marked when something waits"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
   "old": "const scopeState = (st, fixed) => (fixed ? Object.assign({}, st, {playbook: fixed}) : st);",
   "new": "const scopeState = (st, fixed) => st;",
   "why": "a playbook page does not scope its tabs"
@@ -958,12 +988,6 @@
   "old": "replace(/[-_\\s]+/g, \" \")",
   "new": "replace(/[_\\s]+/g, \" \")",
   "why": "a dash is not a space for the title check"
- },
- {
-  "file": "mattermost-plugin/webapp/main.js",
-  "old": "o.heading ? h(\"h3\", {style: {margin: \"24px 0 8px\"}}, o.heading, h(\"span\", {style: S.muted}, ` · ${data.total}`)) : null",
-  "new": "o.heading ? h(\"h3\", {style: {margin: \"24px 0 8px\"}}, o.heading) : null",
-  "why": "the heading of the runs has no count"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
@@ -1117,15 +1141,15 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "by: WHO.test(str(q.by)) ? q.by : \"\"",
-  "new": "by: str(q.by)",
-  "why": "any text is sent as who started"
+  "old": "return OPEN_KEYS.filter((k) => want.includes(k));",
+  "new": "return want;",
+  "why": "a fold the page does not know is taken from the address"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "if (st.status === \"mine\") return \"/runs?waits=me\";",
-  "new": "",
-  "why": "waiting for me asks the paged list"
+  "old": "by: WHO.test(str(q.by)) ? q.by : \"\"",
+  "new": "by: str(q.by)",
+  "why": "any text is sent as who started"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
@@ -1375,6 +1399,12 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
+  "old": "const turned = now.order === \"asc\" ? \"desc\" : \"asc\";",
+  "new": "const turned = now.order;",
+  "why": "a second click on a head does not turn the order round"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
   "old": "Object.keys(out).length === 4 ? {counts: out} : {}",
   "new": "{counts: out}",
   "why": "a partial counts header is taken"
@@ -1447,26 +1477,32 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "typeof o.ask === \"function\" && r.authority === \"plugin\" && !x.finished ? o.ask(r) : null",
-  "new": "typeof o.ask === \"function\" && !x.finished ? o.ask(r) : null",
+  "old": "typeof o.ask === \"function\" && r.authority === \"plugin\" && r.may_cancel === true && !x.finished ? o.ask(r) : null",
+  "new": "typeof o.ask === \"function\" && r.may_cancel === true && !x.finished ? o.ask(r) : null",
   "why": "a mirror run gets a cancel request"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "typeof o.ask === \"function\" && r.authority === \"plugin\" && !x.finished ? o.ask(r) : null",
-  "new": "typeof o.ask === \"function\" && r.authority === \"plugin\" ? o.ask(r) : null",
+  "old": "typeof o.ask === \"function\" && r.authority === \"plugin\" && r.may_cancel === true && !x.finished ? o.ask(r) : null",
+  "new": "typeof o.ask === \"function\" && r.authority === \"plugin\" && r.may_cancel === true ? o.ask(r) : null",
   "why": "a finished run gets a cancel request"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "cancelHint(d) && o.ask ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
-  "new": "o.ask ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
+  "old": "typeof o.ask === \"function\" && r.authority === \"plugin\" && r.may_cancel === true && !x.finished ? o.ask(r) : null",
+  "new": "typeof o.ask === \"function\" && r.authority === \"plugin\" && !x.finished ? o.ask(r) : null",
+  "why": "a run that the viewer may not cancel gets a cancel request"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
+  "new": "o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
   "why": "the run page offers a cancel request for a finished run"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "account: o.account, ask: o.ask};",
-  "new": "account: o.account};",
+  "old": "account: o.account, ask: o.ask, root: o.root,",
+  "new": "account: o.account, root: o.root,",
   "why": "the runs panel does not hand the request to its rows"
  },
  {
@@ -1639,7 +1675,7 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "cancelHint(d) && !o.ask ? h(\"div\", {key: \"cx\"",
+  "old": "cancelHint(d) && !(o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card)))) ? h(\"div\", {key: \"cx\"",
   "new": "cancelHint(d) ? h(\"div\", {key: \"cx\"",
   "why": "the run page tells that it has no cancel button beside the very button that orders the card"
  },
@@ -1651,8 +1687,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "cancelHint(d) && o.ask ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
-  "new": "cancelHint(d) && o.ask ? h(\"div\", {key: \"ak\"}, o.ask) : null",
+  "old": "cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
+  "new": "cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask) : null",
   "why": "the button that orders a card on the run page has no sentence saying a person must confirm the card"
  }
 ]

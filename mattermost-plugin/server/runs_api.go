@@ -512,8 +512,10 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 			return
 		}
 	}
+	mayCancel := p.cancelRule(userID(req))
 	for i := range out {
 		p.withQueue(&out[i]) // the place in a queue, for the rows that are shown
+		out[i].MayCancel = mayCancel(out[i].Run)
 	}
 	if out == nil {
 		out = []RunView{}
@@ -532,7 +534,15 @@ func (p *Plugin) allRuns(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusForbidden, "unknown account")
 			return
 		}
-		p.waitsOf(w, userID(r))
+		pb := ""
+		if has := r.URL.Query()["playbook"]; len(has) > 0 {
+			if len(has) != 1 || !nameRe.MatchString(has[0]) {
+				fail(w, http.StatusBadRequest, "bad playbook name")
+				return
+			}
+			pb = has[0]
+		}
+		p.waitsOf(w, userID(r), pb)
 		return
 	}
 	p.writeRuns(w, r, "")
@@ -566,6 +576,7 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	rr := p.newRunReader()
 	d := rr.detail(run, evs)
 	p.withQueue(&d.RunView)
+	d.MayCancel = p.cancelRule(userID(r))(run)
 	hide := secretHider(run.Values)
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide, rr.plan(run.Playbook, run.Version).steps)

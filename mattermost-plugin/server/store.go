@@ -249,6 +249,8 @@ type Store interface {
 	// Versions lists the versions of a playbook, oldest first.
 	Versions(playbook string) ([]Version, error)
 	Playbooks() ([]string, error)
+	// LatestVersions is the number of the latest version of every playbook, in one read that loads no text.
+	LatestVersions() (map[string]int, error)
 	// AddAgreement stores a as the agreement of its version in one step with the checks that must not race: the version is the
 	// latest (ErrStale), the version has no agreement yet (ErrAlreadyAgreed) and the record gave none before, for any playbook
 	// (ErrRecordUsed).
@@ -531,6 +533,18 @@ func (m *MemoryStore) Versions(playbook string) ([]Version, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]Version(nil), m.versions[playbook]...), nil
+}
+
+func (m *MemoryStore) LatestVersions() (map[string]int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]int, len(m.versions))
+	for name, vs := range m.versions {
+		if len(vs) > 0 {
+			out[name] = vs[len(vs)-1].N
+		}
+	}
+	return out, nil
 }
 
 func (m *MemoryStore) Playbooks() ([]string, error) {

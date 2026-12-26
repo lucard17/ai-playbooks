@@ -1606,6 +1606,28 @@ func TestImportBackoffDoublesToItsLimit(t *testing.T) {
 
 func TestImportTheStoreKeepsTheContractOnBothStores(t *testing.T) {
 	importContract(t, NewMemoryStore())
+	openAgreeContract(t, NewMemoryStore())
+}
+
+// openAgreeContract: the agreement card of the latest version of a playbook waits for a press until the version is agreed.
+func openAgreeContract(t *testing.T, s Store) {
+	t.Helper()
+	// a latest version that is agreed waits for no press, whatever card it holds
+	if _, _, err := s.AddVersion(Version{Playbook: "agreed-one", Text: "t", TextSHA: "x", SharedBy: "u"}, anyone); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetVersionCard("agreed-one", 1, "card-agreed"); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := s.OpenAgreeCards(); err != nil || len(open) != 1 || open[0].Playbook != "agreed-one" || open[0].N != 1 || open[0].Card != "card-agreed" {
+		t.Fatalf("the card of a version nobody agreed yet waits: %+v %v", open, err)
+	}
+	if err := s.AddAgreement(Agreement{Playbook: "agreed-one", Version: 1, Digest: "d", Record: "r-agreed", Card: "card-agreed", AgreedBy: "u", AgreedByName: "alice", Via: "edge-card", TextSHA: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := s.OpenAgreeCards(); err != nil || len(open) != 0 {
+		t.Fatalf("a version that is agreed waits for no press: %+v %v", open, err)
+	}
 }
 
 // importContract is what ImportCommit, the marks and the cards must do, whichever store is under them.
@@ -1668,6 +1690,9 @@ func importContract(t *testing.T, s Store) {
 	}
 	if name, n, err := s.VersionOfCard("card-2"); err != nil || name != "backend" || n != 2 {
 		t.Fatalf("%s %d %v", name, n, err)
+	}
+	if open, err := s.OpenAgreeCards(); err != nil || len(open) != 1 || open[0].Playbook != "backend" || open[0].N != 2 || open[0].Card != "card-2" {
+		t.Fatalf("the card of the latest version that nobody agreed waits: %+v %v", open, err)
 	}
 	if _, _, err := s.VersionOfCard("card-x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("%v", err)
