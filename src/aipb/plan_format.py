@@ -374,6 +374,12 @@ def channel_problems(value: Optional[str], allowed: object = None) -> List[str]:
     return out
 
 
+def within_warnings(plan: dict) -> List[str]:
+    """Not refusals: a step with no `within:` is asked about by the plugin's watchdog only after StepStaleAfter (D83)."""
+    return ["step %s has no within: — the watchdog will ask after StepStaleAfter (24h by default)" % s["num"]
+            for s in (plan or {}).get("steps") or [] if s.get("kind") != "recovery" and not s.get("within")]
+
+
 def check(plan: dict, known: Iterable[str], people: Iterable[str], words: Iterable[str],
           channels: object = None) -> List[str]:
     """Problems that keep the plan from being agreed (plan spec: "A plan is checked before it can be agreed")."""

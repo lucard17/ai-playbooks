@@ -1283,6 +1283,9 @@ def _main(argv: list, cfg: dict) -> int:
                     print("aipb playbook: " + w, file=sys.stderr)
         for note in heads_up(cfg, rest[0], known):
             print("aipb playbook: warning: " + note, file=sys.stderr)
+        if plan_store.valid(rest[0]):
+            for note in plan_format.within_warnings(plan_store.read(rest[0])[1]):
+                print("aipb playbook: warning: " + note, file=sys.stderr)
         if not out:
             print("aipb playbook: %s can be agreed — the person: aipb playbook ask %s (chat unavailable: /playbook agree %s)"
                   % (rest[0], rest[0], rest[0]))

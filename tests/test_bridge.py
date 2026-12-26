@@ -32,7 +32,8 @@ class Known(PlanWorld):
         return {a: role() for a in ACTORS}
 
     def check(self):
-        return pb("check", "delivery")
+        rc, out, err = pb("check", "delivery")  # the watchdog's warnings of a step with no within: (D83) are not what these tests are about
+        return rc, out, "".join(l + "\n" for l in err.splitlines() if "has no within:" not in l)
 
     def test_exit_0_every_actor_wakes_closed_no_warning(self):
         self.aimost(known=self.all_wake())

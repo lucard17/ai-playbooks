@@ -71,6 +71,7 @@ func (p *Plugin) Tick() {
 		p.fireRow(row, now)
 	}
 	p.sweepEvery(now)
+	p.watchAll(now)
 	if p.pollDue() { // the poll of the repository: it waits on the network, so it does not hold the tick
 		p.run(p.pollSource)
 	}

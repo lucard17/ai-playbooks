@@ -183,6 +183,9 @@ func TestLinksTheStandCardAndItsNoticeCarryTheLink(t *testing.T) {
 	run := c.run(ids[1])
 	_, o := func() (string, CardOrder) {
 		for _, id := range c.cards.order {
+			if o := c.cards.orders[id]; o.Kind == "ask" {
+				continue // an ask card (the watchdog's) is no stand card
+			}
 			if o := c.cards.orders[id]; strings.Contains(o.Spec["do"].(string), run.ID) && strings.Contains(o.Spec["do"].(string), "continue") || strings.Contains(o.Spec["commands"].([]string)[0], "continue run "+run.ID) {
 				return id, o
 			}
@@ -206,7 +209,7 @@ func TestLinksNoSiteNoLinkAtAll(t *testing.T) {
 		}
 	}
 	for _, id := range c.cards.order {
-		why := c.cards.orders[id].Spec["why"].(string)
+		why, _ := c.cards.orders[id].Spec["why"].(string) // an ask card (the watchdog's) keeps its words in its part
 		if strings.Contains(why, "/plug/") || strings.HasSuffix(why, ":") {
 			t.Errorf("a card's text names a page without a site: %q", why)
 		}

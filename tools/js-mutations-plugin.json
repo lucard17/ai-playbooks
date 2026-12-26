@@ -1714,5 +1714,29 @@
   "old": "cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
   "new": "cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask) : null",
   "why": "the button that orders a card on the run page has no sentence saying a person must confirm the card"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "x.abandoned ? \"abandoned\" : \"stale\")",
+  "new": "\"stale\")",
+  "why": "run watchdog (D83): the badge of a mirror run that is stale does not say abandoned"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "abandoned: r.abandoned === true && r.stale === true && !isFinished(state),",
+  "new": "abandoned: false,",
+  "why": "run watchdog (D83): a row never reads the abandoned flag"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "abandoned: r.abandoned === true && r.stale === true && !isFinished(state),",
+  "new": "abandoned: r.stale === true,",
+  "why": "run watchdog (D83): every stale row is abandoned"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "        watchdog: \"answer the watchdog",
+  "new": "        watchdogX: \"answer the watchdog",
+  "why": "run watchdog (D83): the waits list has no words for the watchdog card"
  }
 ]

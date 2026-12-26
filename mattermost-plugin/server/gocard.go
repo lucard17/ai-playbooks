@@ -955,6 +955,9 @@ func (p *Plugin) MessageHasBeenPosted(_ *plugin.Context, post *model.Post) {
 // cardPress reads a press on a card of a run: the go card, the card of a run that stands, a card of a playbook's standing
 // agreement (D63) or a card of a grant of a set of playbooks (D64).
 func (p *Plugin) cardPress(card, record string) {
+	if p.watchdogPress(card, record) {
+		return
+	}
 	if p.agreePress(card, record) || p.reagreePress(card, record) || p.orderPress(card, record) {
 		return
 	}

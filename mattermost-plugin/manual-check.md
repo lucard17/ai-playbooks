@@ -221,3 +221,12 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 3. Press ✅ as an approver: expect every run cancelled with your name and the reason, one post in the thread that names them, the card closed.
    Cancel one run another way before pressing: expect it skipped and named in the post.
 4. Press ✅ as a person who may not cancel every run, and ❌ as an approver: expect nothing cancelled (the first leaves the card open, the second ends it).
+
+## The run watchdog (D83)
+
+1. Start a run of a playbook whose first step has `within: 1h`, take the step and leave it: at the hour expect, on the next tick, one post in the thread that mentions you, the step's actor and the approvers, and one card to the approvers with seven buttons (keep waiting, five postpones, end the run); the card is in "Waiting for me" as the watchdog's. More ticks add nothing.
+   Set `StepStaleAfter` to `soon`: expect 24h and one line in the log.
+2. Press "keep waiting": expect the card closed and the question again after another hour. Press "postpone for 1h" instead: the same after an hour.
+3. Press "end the run" as a person who is not in `Confirmers`: expect nothing to change; as a confirmer: the run is cancelled with "ended by @… on the watchdog card".
+4. Mark the step done while the card is open: expect the card closed and one line in the thread that the run moved on.
+5. Leave a mirror run with no line for `StaleAfter`: expect the badge "abandoned" and no card.

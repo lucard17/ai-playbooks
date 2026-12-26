@@ -275,7 +275,11 @@ func TestLoopWithinCountsEachPassFromItsStart(t *testing.T) {
 	if overdues() != before+1 {
 		t.Fatalf("the second pass is overdue after 20m: %v", c.evs(id))
 	}
-	if !strings.Contains(c.lastPost(id), "(iteration 2)") {
+	named := false // the watchdog (D83) asks at the same tick, so the overdue notice is not the last post: look for it
+	for _, p := range c.srv.sent {
+		named = named || strings.Contains(p.Message, "past its within") && strings.Contains(p.Message, "(iteration 2)")
+	}
+	if !named {
 		t.Fatalf("the overdue of the second pass names its pass: %q", c.lastPost(id))
 	}
 }

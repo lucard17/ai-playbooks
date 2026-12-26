@@ -31,6 +31,23 @@ var chatText = map[string]struct{ en, ru string }{
 	"notice.iteration":  {" (iteration %d)", " (итерация %d)"},
 	"start.hint":        {"To start a step: `aipb playbook start %s <step>`.", "Запустить шаг: `aipb playbook start %s <step>`."},
 
+	// --- the run watchdog (watchdog.go, D83) ---
+	"watchdog.post":              {"Run %s of %s: step %s has had no mark since %s; its deadline (%s) passed %s ago. The approvers are asked on the card below: keep waiting, postpone the question or end the run.", "Run %s из %s: шаг %s без отметки с %s; срок (%s) вышел %s назад. Согласующим задан вопрос на карточке ниже: ждать дальше, отложить вопрос или завершить run."},
+	"watchdog.title":             {"Run %s: step %s has gone stale. What now?", "Run %s: шаг %s завис. Что делаем?"},
+	"watchdog.text":              {"The step has had no mark for longer than its deadline (%s), passed %s ago. Only a person ends a run: choose to keep waiting, to postpone the question, or to end the run.", "У шага нет отметки дольше срока (%s), срок вышел %s назад. Завершить run может только человек: ждать дальше, отложить вопрос или завершить run."},
+	"watchdog.question":          {"Run %s, step %s: keep waiting, postpone or end the run?", "Run %s, шаг %s: ждать, отложить или завершить run?"},
+	"watchdog.opt_keep":          {"keep waiting", "ждать дальше"},
+	"watchdog.opt_postpone":      {"postpone for %s", "отложить на %s"},
+	"watchdog.opt_end":           {"end the run", "завершить run"},
+	"watchdog.explain_keep":      {"a new deadline of the same span from now; the question comes back after it", "новый срок той же длины от сейчас; вопрос вернётся после него"},
+	"watchdog.explain_postpone":  {"no question for %s; it comes back after that if nothing moved", "без вопроса %s; он вернётся после, если ничего не сдвинется"},
+	"watchdog.explain_end":       {"cancels the run, as a person's cancel does", "отменяет run, как отмена человеком"},
+	"watchdog.moved_on":          {"The run moved on: the question about step %s is closed.", "Run сдвинулся: вопрос про шаг %s закрыт."},
+	"watchdog.kept":              {"@%s keeps waiting at step %s: the question comes back after %s (%s).", "@%s ждёт дальше на шаге %s: вопрос вернётся через %s (%s)."},
+	"watchdog.postponed":         {"@%s postponed the question about step %s for %s (until %s).", "@%s отложил вопрос про шаг %s на %s (до %s)."},
+	"watchdog.loud":              {"Run %s of %s has had no mark at step %s for %s, and %d questions to the approvers had no answer. A person must decide: keep waiting, postpone or end the run.", "У run %s из %s нет отметки на шаге %s уже %s, вопросы согласующим остались без ответа (%d). Нужно решение человека: ждать, отложить или завершить run."},
+	"watchdog.press_refused_who": {"%s may not confirm this card: %s", "%s не может подтвердить эту карточку: %s"},
+
 	// --- the go card (gocard.go) ---
 	"go.do":           {"start run %s of %s, version %d", "запустить run %s из %s, версия %d"},
 	"go.why":          {"@%s asks for run %s of %s (%s).", "@%s просит запустить run %s из %s (%s)."},

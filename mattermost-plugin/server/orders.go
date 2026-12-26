@@ -52,6 +52,8 @@ type OrderStore interface {
 	OpenOrder(kind, target string, now int64) (Order, error)
 	// OpenOrders lists every open order at `now`, oldest first.
 	OpenOrders(now int64) ([]Order, error)
+	// OrdersOf lists the orders of the kind for the target, finished and lapsed ones too, oldest first.
+	OrdersOf(kind, target string) ([]Order, error)
 	// OrderOfCard is the order the card was drawn for (finished ones too), or ErrNotFound.
 	OrderOfCard(card string) (Order, error)
 	// FinishOrder marks the order of the card as carried out or refused for good: it is not open any more.
@@ -89,6 +91,19 @@ func (m *MemoryStore) OpenOrders(now int64) ([]Order, error) {
 	var out []Order
 	for _, x := range m.orders {
 		if x.open(now) {
+			out = append(out, x)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
+	return out, nil
+}
+
+func (m *MemoryStore) OrdersOf(kind, target string) ([]Order, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Order
+	for _, x := range m.orders {
+		if x.Kind == kind && x.Target == target {
 			out = append(out, x)
 		}
 	}
@@ -157,6 +172,23 @@ func (s *SQLStore) OpenOrder(kind, target string, now int64) (Order, error) {
 
 func (s *SQLStore) OpenOrders(now int64) ([]Order, error) {
 	rows, err := s.db.Query("SELECT "+orderColumns+" FROM aipb_order WHERE done_at = 0 AND expires_at > $1 ORDER BY at", now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Order{}
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLStore) OrdersOf(kind, target string) ([]Order, error) {
+	rows, err := s.db.Query("SELECT "+orderColumns+" FROM aipb_order WHERE kind = $1 AND target = $2 ORDER BY at, card", kind, target)
 	if err != nil {
 		return nil, err
 	}
