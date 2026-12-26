@@ -5,8 +5,12 @@ Install: link this file into `<config>/plugins/playbooks.py` (`~/.config/aimost/
 `playbooks` in `PLUGINS` of the connection the role runs under; ai-most's core must accept the `grant` kind and ask
 the grants from its guard. The call goes as the role's own bot to `GET /plugins/ai-playbooks/api/v1/mandate`.
 
-Fail closed: any error, a non-2xx answer, an unreadable body or an `ok` that is not true abstains (returns None) and
-never raises.
+Fail closed: any error, a non-2xx answer or an unreadable body abstains (returns None) and never raises.
+
+A refused mandate says why (D85): when `ok` is not true and the answer holds a `why`, the grant returns ai-most's
+`confirm.NoGrant("ai-playbooks: <why>")` — a falsy object that carries the reason to the role, so the role reads that its
+command holds a backslash instead of "needs a button". An ai-most without `NoGrant` gets None, as before. The grant is
+not a refusal hook of its own: ai-most's `grant_refusal` is not registered here.
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ import json
 import urllib.parse
 
 NAME = "playbooks"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 KINDS = ("grant",)
 
 
@@ -32,11 +36,17 @@ def grant(role, command, hook_input):
         if isinstance(body, (bytes, bytearray)):
             body = body.decode("utf-8")
         data = json.loads(body)
-        if not isinstance(data, dict) or data.get("ok") is not True:
+        if not isinstance(data, dict):
             return None
         why = data.get("why")
         if not isinstance(why, str) or not why.strip():
             return None
+        if data.get("ok") is not True:
+            from aimost import confirm
+            no_grant = getattr(confirm, "NoGrant", None)
+            if no_grant is None:
+                return None
+            return no_grant("ai-playbooks: " + " ".join(why.split())[:300])
         return "ai-playbooks: " + why
     except Exception:
         return None

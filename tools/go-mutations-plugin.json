@@ -6976,5 +6976,59 @@
   "old": "d = append(d, fmt.Sprintf(\"%s (%s → %s)\", k, quoteValue(was), quoteValue(run.Values[k])))",
   "new": "d = append(d, fmt.Sprintf(\"%s (%s → %s)\", k, was, run.Values[k]))",
   "why": "the differing values are not quoted"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "{\"\\\\\", \"a backslash\"}",
+  "new": "{\"\\\\\", \"a newline\"}",
+  "why": "a refusal for a backslash names another cause"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "{\"`\", \"a backtick\"}",
+  "new": "{\"`\", \"a backslash\"}",
+  "why": "a refusal for a backtick names another cause"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if strings.Contains(s, bad.has) {\n\t\t\treturn nil, mandateEscapeWhy(bad.name), false",
+  "new": "if strings.Contains(s, bad.has) {\n\t\t\treturn nil, \"\", false",
+  "why": "a refusal for an escape gives no reason"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "return false, \"the ssh host \" + mandateCut(m[1], 60) + \" is not one the step's command names\"",
+  "new": "return false, \"the ssh host is not one the step's command names\"",
+  "why": "a refusal for an ssh host does not name the host"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if b == \"extra\" {",
+  "new": "if false {",
+  "why": "a refusal for a wrong extra-vars value echoes the value"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "return false, \"the playbook file \" + mandateCut(f, 60) + \" is not the step's\"",
+  "new": "return false, \"the playbook file \" + mandateCut(do, 400) + \" is not the step's\"",
+  "why": "a refusal for a playbook file echoes the step's own command"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if what != \"\" {\n\t\t\twhy += \": \" + what\n\t\t}",
+  "new": "if false {\n\t\t\twhy += \": \" + what\n\t\t}",
+  "why": "a refusal does not carry its reason up to the answer"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if len(r) > n {",
+  "new": "if false {",
+  "why": "a piece of the role's words in a refusal is not cut"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if unicode.IsControl(c) {\n\t\t\tc = ' '",
+  "new": "if false {\n\t\t\tc = ' '",
+  "why": "a control character of the role's words stays in a refusal"
  }
 ]

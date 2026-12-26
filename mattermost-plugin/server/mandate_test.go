@@ -219,11 +219,11 @@ func TestMandateRefusals(t *testing.T) {
 		{name: "a mark with a redirection", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
 			cmd: "aipb playbook start {RUN} 0100-deploy > /tmp/x", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 		{name: "another file", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
-			cmd: "ansible-playbook deploy-other.yml", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+			cmd: "ansible-playbook deploy-other.yml", why: "the command is not of step 0100-deploy of run {RUN}: the playbook file deploy-other.yml is not the step's", step: "0100-deploy"},
 		{name: "another program", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
 			cmd: "ssh host-a docker restart web", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 		{name: "another pin", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
-			cmd: "ansible-playbook deploy-main.yml -e app_version=deadbeef", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+			cmd: "ansible-playbook deploy-main.yml -e app_version=deadbeef", why: "the command is not of step 0100-deploy of run {RUN}: the value of -e is not the step's", step: "0100-deploy"},
 	}
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -259,7 +259,8 @@ func TestMandateRefusesCommandsOutsideTheStepsDo(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			w, got := m.get("deployer", c.cmd, id)
-			if w.Code != http.StatusOK || got["ok"] != false || got["why"] != want || got["run"] != id || got["step"] != "0200-roll" {
+			why, _ := got["why"].(string)
+			if w.Code != http.StatusOK || got["ok"] != false || !strings.HasPrefix(why, want) || got["run"] != id || got["step"] != "0200-roll" {
 				t.Fatalf("got %d %v, want ok=false why=%q", w.Code, got, want)
 			}
 		})
@@ -359,7 +360,8 @@ func TestMandateRefusesWhatRidesAlongTheStepsCommand(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			w, got := m.get("deployer", c.cmd, id)
-			if w.Code != http.StatusOK || got["ok"] != false || got["why"] != want || got["run"] != id || got["step"] != "0100-deploy" {
+			why, _ := got["why"].(string)
+			if w.Code != http.StatusOK || got["ok"] != false || !strings.HasPrefix(why, want) || got["run"] != id || got["step"] != "0100-deploy" {
 				t.Fatalf("got %d %v, want ok=false why=%q", w.Code, got, want)
 			}
 		})
@@ -368,7 +370,7 @@ func TestMandateRefusesWhatRidesAlongTheStepsCommand(t *testing.T) {
 	roll := "run-0000000000b4"
 	m.newRun(roll, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"))
 	w, got := m.get("deployer", "ansible-playbook deploy-instances.yml -i inventories/hosts.ini -e app_version=3ec003bbc", roll)
-	if got["ok"] != false || got["why"] != "the command is not of step 0200-roll of run "+roll {
+	if got["ok"] != false || got["why"] != "the command is not of step 0200-roll of run "+roll+": the step's command limits the hosts with --limit; the command does not" {
 		t.Fatalf("a command with no limit: %d %v", w.Code, got)
 	}
 }
@@ -608,5 +610,82 @@ func TestMandateFromTheStandingAgreementOfAGoNoneRun(t *testing.T) {
 	w, got = m.get("deployer", mandateDeployCmd, id3)
 	if w.Code != http.StatusOK || got["ok"] != false || got["why"] != "the standing agreement of retire was withdrawn" {
 		t.Fatalf("withdrawn: %d %v", w.Code, got)
+	}
+}
+
+// the refusal of a command says why, in one short line, with the way out; a refusal stays a refusal (D50, D69)
+func TestMandateRefusalSaysWhy(t *testing.T) {
+	m := newMandateEnv(t)
+	id := "run-0000000000c1"
+	m.newRun(id, PhaseRunning, "alice", mandateNow)
+	pre := "the command is not of step 0100-deploy of run " + id + ": "
+	hint := "; the mandate does not read escapes — write the remote part in single quotes without escaping (ssh host 'cd …; ansible-playbook …; echo rc=$?')"
+	inner := "cd /srv/ansible/src && ansible-playbook deploy-main.yml -e app_version=3ec003bbc > /var/log/d.log 2>&1; echo rc=%s"
+	cases := []struct{ name, cmd, why string }{
+		{"a backslash in double quotes", `ssh host-a "` + fmt.Sprintf(inner, `\$?`) + `"`, pre + "the command holds a backslash" + hint},
+		{"a backtick", "ssh host-a '" + fmt.Sprintf(inner, "`id`") + "'", pre + "the command holds a backtick" + hint},
+		{"a command substitution", "ssh host-a '" + fmt.Sprintf(inner, "$(id)") + "'", pre + "the command holds a command substitution $(" + hint},
+		{"a newline", "ssh host-a '" + fmt.Sprintf(inner, "0") + "\nid'", pre + "the command holds a newline" + hint},
+		{"another host", "ssh host-z '" + fmt.Sprintf(inner, "0") + "'", pre + "the ssh host host-z is not one the step's command names"},
+		{"another file", "ansible-playbook deploy-other.yml", pre + "the playbook file deploy-other.yml is not the step's"},
+		{"another pin", "ansible-playbook deploy-main.yml -e app_version=deadbeef", pre + "the value of -e is not the step's"},
+		{"another program", "ssh host-a docker restart web", "the command is not of step 0100-deploy of run " + id},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w, got := m.get("deployer", c.cmd, id)
+			why, _ := got["why"].(string)
+			if w.Code != http.StatusOK || got["ok"] != false || why != c.why || got["step"] != "0100-deploy" {
+				t.Fatalf("got %d %v, want ok=false why=%q", w.Code, got, c.why)
+			}
+			if len([]rune(why)) > 300 || strings.ContainsAny(why, "\n\r\t") {
+				t.Fatalf("the reason is not one short line: %q", why)
+			}
+		})
+	}
+	// the covered command answers as before
+	w, got := m.get("deployer", "ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-main.yml -e app_version=3ec003bbc > /var/log/d.log 2>&1; echo rc=$?'", id)
+	if w.Code != http.StatusOK || got["ok"] != true || !strings.Contains(got["why"].(string), "covers the command: step's command") {
+		t.Fatalf("got %d %v", w.Code, got)
+	}
+}
+
+// a refusal names only what the role sent: a value of the run (the pin of the step's own command) is never in it
+func TestMandateRefusalKeepsTheRunsValuesOut(t *testing.T) {
+	m := newMandateEnv(t)
+	id := "run-0000000000c2"
+	m.newRun(id, PhaseRunning, "alice", mandateNow)
+	for _, cmd := range []string{
+		"ansible-playbook deploy-main.yml -e app_version=deadbeef",
+		"ansible-playbook deploy-main.yml -l prod -e app_version=3ec003bbc",
+		"ssh host-z 'ansible-playbook deploy-main.yml -e app_version=3ec003bbc'",
+		"ansible-playbook deploy-other.yml -e app_version=3ec003bbc",
+	} {
+		w, got := m.get("deployer", cmd, id)
+		why, _ := got["why"].(string)
+		if w.Code != http.StatusOK || got["ok"] != false || why == "" {
+			t.Fatalf("%q: got %d %v", cmd, w.Code, got)
+		}
+		if strings.Contains(why, "3ec003bbc") && !strings.Contains(cmd, "3ec003bbc") {
+			t.Fatalf("%q: the reason holds a value the role did not send: %q", cmd, why)
+		}
+	}
+	// the value of the step's own pin is not echoed back even when the role's wrong one is close
+	_, got := m.get("deployer", "ansible-playbook deploy-main.yml -e app_version=deadbeef", id)
+	if strings.Contains(got["why"].(string), "deadbeef") || strings.Contains(got["why"].(string), "3ec003bbc") {
+		t.Fatalf("the reason names a pin: %v", got["why"])
+	}
+}
+
+// a piece of the role's words in a reason is one short line: no control character, cut with an ellipsis
+func TestMandateCutMakesOneShortLine(t *testing.T) {
+	if got := mandateCut("a\nb\tc\x00d", 40); got != "a b c d" {
+		t.Fatalf("got %q", got)
+	}
+	if got := mandateCut(strings.Repeat("é", 50), 10); got != strings.Repeat("é", 10)+"…" {
+		t.Fatalf("got %q", got)
+	}
+	if got := mandateCut("  short  ", 10); got != "short" {
+		t.Fatalf("got %q", got)
 	}
 }

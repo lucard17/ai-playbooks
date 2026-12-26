@@ -779,3 +779,15 @@ The maintainer's answer to the gap D76 left: after a reboot (the shown digest li
 **Limits.** The shown digest is the user's, kept in the state directory, not a session's: showing it in full by any session of the user satisfies the rule. The strong form is `digest <12 hex>`: the person types what they read.
 
 Tests: `tests/test_plan_hook.py` (AgreeBindsWhatWasRead); the mutants in `tools/mutations-playbook-cli.json`.
+
+## D85. A refused mandate says why, and the bridge plugin passes the reason on — 2026-12-26
+
+A role ran a step's ansible command under a run's go; the mandate refused it because the ssh part held `\$?` inside double quotes, and the refusal was the generic "the command is not of step <id> of run <run-id>". The bridge plugin then dropped even that (`ok` not true returned None), so the role saw only "needs a button" and lost its window.
+
+**Decision** (maintainer, 26.12). The mandate does not learn to parse escapes and ai-most's guard is not weakened; only the refusal becomes understandable. D50 and D69 stand: every command refused before is refused still, and a covered command answers as before.
+The route's `why` of a refused command is "the command is not of step <id> of run <run-id>" and, when the cause is known, ": <reason>": a backslash, a newline, a backtick or `$(` ("the command holds <a backslash|a newline|a backtick|a command substitution $(>; the mandate does not read escapes — write the remote part in single quotes without escaping (ssh host 'cd …; ansible-playbook …; echo rc=$?')"); an ssh host the step's command does not name; a playbook file, an inventory or limit value, a flag or a word of the segment that is not the step's. A reason names only the role's own words, cut to 40 characters, and never a value of the run: for `-e` the flag only. The whole `why` is one line of at most 300 characters; the run named is always the role's run (the one step in hand).
+`contrib/aimost/playbooks.py` (0.2.0), when `ok` is not true and `why` is not empty, returns ai-most's `confirm.NoGrant("ai-playbooks: <why>")` — a falsy object that carries the reason, so ai-most tells the role why; without `NoGrant` in an older ai-most it abstains (None) as before. The plugin does not register ai-most's `grant_refusal`.
+
+**Limits.** A command whose cause is not one of the above keeps the generic text. The reason is a hint, not a second judge: the same function decides and explains.
+
+Tests: `mattermost-plugin/server/mandate_test.go` (MandateRefusalSaysWhy, MandateRefusalKeepsTheRunsValuesOut), `tests/test_aimost_plugin_playbooks.py`; the mutants in `tools/go-mutations-plugin.json` and `tools/mutations-playbook-aimost.json`.
