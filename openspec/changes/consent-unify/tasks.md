@@ -10,9 +10,9 @@ In every group the existing test files stay unchanged (design, decision 5): `git
 Verify: `mattermost-plugin/build.sh && mattermost-plugin/pgtest.sh` — green on today's code.
 
 ## 2. One reader for the two rights
-- [ ] 2.1 `presscard.go`: `readPress` with the six shared steps (design, decision 4).
-- [ ] 2.2 The kind `permission` replaces `standingCardPress` and `grantCardPress` over the old tables; its per-origin parts come from the table of decision 1.
-- [ ] 2.3 Mutants: one per shared check and per claim/release.
+- [x] 2.1 `presscard.go`: `readPress` with the six shared steps (design, decision 4).
+- [x] 2.2 The kind `permission` replaces `standingCardPress` and `grantCardPress` over the old tables; its per-origin parts come from the table of decision 1.
+- [x] 2.3 Mutants: one per shared check and per claim/release.
 Verify: `mattermost-plugin/build.sh`, the empty `git diff` and `python3 tools/mutate_go.py tools/go-mutations-plugin.json` (under a memory limit) — every new mutant killed.
 
 ## 3. The other readers
