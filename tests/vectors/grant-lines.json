@@ -13,11 +13,11 @@
   "kind": "grant",
   "role": "dev",
   "selector": "folder",
-  "value": "playbooks/wb-*",
+  "value": "playbooks/web-*",
   "term": "2d",
   "set_digest": "0123456789abcdef",
   "name": "grant by folder",
-  "line": "grant playbooks to dev folder:playbooks/wb-* term 2d set 0123456789ab"
+  "line": "grant playbooks to dev folder:playbooks/web-* term 2d set 0123456789ab"
  },
  {
   "kind": "grant",

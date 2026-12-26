@@ -224,7 +224,7 @@
  {
   "name": "when-and-list-for-loop",
   "plan": "app",
-  "concept": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, predprod) and ON=yes\n  ensure   a exits 0\n  else     stop\n\nfor gw in gw-1, gw-2:\n  step 0200-gw\n    who:     builder\n    say:     does the work\n    when:    TIER in (main, predprod)\n    after:   0100-a\n    do       roll ${gw}\n    ensure   ${gw} exits 0\n    else     stop\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0200-gw\n  ensure   c exits 0\n  else     stop\n```\n",
+  "concept": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  when:    TIER in (main, staging) and ON=yes\n  ensure   a exits 0\n  else     stop\n\nfor gw in gw-1, gw-2:\n  step 0200-gw\n    who:     builder\n    say:     does the work\n    when:    TIER in (main, staging)\n    after:   0100-a\n    do       roll ${gw}\n    ensure   ${gw} exits 0\n    else     stop\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0200-gw\n  ensure   c exits 0\n  else     stop\n```\n",
   "values": "TIER=main\nON=yes\n",
   "includes": {},
   "text": "# Playbook: t\nGoal: g\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     does the work\n  ensure   a exits 0\n  else     stop\n\nfor gw in gw-1, gw-2:\n  step 0200-gw\n    who:     builder\n    say:     does the work\n    after:   0100-a\n    do       roll ${gw}\n    ensure   ${gw} exits 0\n    else     stop\n\nstep 0300-c\n  who:     builder\n  say:     does the work\n  after:   0200-gw\n  ensure   c exits 0\n  else     stop\n```\n",

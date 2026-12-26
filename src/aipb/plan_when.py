@@ -2,8 +2,8 @@
 values of a case").
 
   when: ROLL_MAIN=yes
-  when: TIER in (main, predprod)
-  when: ROLL_MAIN=yes and TIER in (main, predprod)
+  when: TIER in (main, staging)
+  when: ROLL_MAIN=yes and TIER in (main, staging)
 
 One line; forms `NAME=value` and `NAME in (a, b, c)`; terms joined by `and` (lower case, ASCII). NAME is an upper case value
 name of the case, written literally — values are not substituted into `when:`, and a placeholder `${…}` is refused. A literal

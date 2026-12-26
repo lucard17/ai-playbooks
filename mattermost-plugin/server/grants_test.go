@@ -272,68 +272,68 @@ func TestGrantSelectorsFolderTagAndNamesAndTheSnapshotFollowsAnEdit(t *testing.T
 	e := newTrigEnv(t)
 	e.srv.settings["Confirmers"] = "alice,carol"
 	share := e.shareGrantConcept
-	d1 := share("wb-1", "")
-	share("wb-2", "")
+	d1 := share("web-1", "")
+	share("web-2", "")
 	share("other-1", "")
-	setSourcePath(e, "wb-1", "playbooks/wb-1")
-	setSourcePath(e, "wb-2", "playbooks/wb-2")
+	setSourcePath(e, "web-1", "playbooks/web-1")
+	setSourcePath(e, "web-2", "playbooks/web-2")
 	setSourcePath(e, "other-1", "elsewhere/other-1")
 	// a playbook without an autorun: block is not part of any set
-	if w := e.do("POST", "/api/v1/playbooks/wb-3/versions", "bot-alice", map[string]any{"text": planOf("roll the release"), "structure": "{}",
+	if w := e.do("POST", "/api/v1/playbooks/web-3/versions", "bot-alice", map[string]any{"text": planOf("roll the release"), "structure": "{}",
 		"files": []map[string]any{file("plan", "plan.md", planOf("roll the release"))}}); w.Code != http.StatusCreated && w.Code != http.StatusOK {
-		t.Fatalf("share wb-3: %d %s", w.Code, w.Body.String())
+		t.Fatalf("share web-3: %d %s", w.Code, w.Body.String())
 	}
-	setSourcePath(e, "wb-3", "playbooks/wb-3")
+	setSourcePath(e, "web-3", "playbooks/web-3")
 	// folder glob
-	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "folder", "value": "playbooks/wb-*", "term": "1h", "thread": starterThread})
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "folder", "value": "playbooks/web-*", "term": "1h", "thread": starterThread})
 	if w.Code != http.StatusCreated {
 		t.Fatalf("folder order: %d %s", w.Code, w.Body.String())
 	}
 	m := decode(t, w)
 	items := m["items"].([]any)
-	if len(items) != 2 || items[0].(map[string]any)["playbook"] != "wb-1" || items[1].(map[string]any)["playbook"] != "wb-2" {
+	if len(items) != 2 || items[0].(map[string]any)["playbook"] != "web-1" || items[1].(map[string]any)["playbook"] != "web-2" {
 		t.Fatalf("folder set: %v", m["items"])
 	}
 	// cancel that card without consenting: order another selector instead (cards of another selector do not close it)
 	cardID := m["card"].(string)
 	e.answerGrantCard(cardID, "alice", 2) // 1h -> full term (options 30m, 1h)
 	gs, _ := e.p.store.Grants("alice-builder")
-	if len(gs) != 1 || gs[0].Kind != "folder" || gs[0].Value != "playbooks/wb-*" {
+	if len(gs) != 1 || gs[0].Kind != "folder" || gs[0].Value != "playbooks/web-*" {
 		t.Fatalf("folder grant: %+v", gs)
 	}
 	// names: canonical list (sorted), only the named playbooks
-	w = e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "names", "value": "other-1, wb-1", "term": "1h", "thread": starterThread})
+	w = e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "names", "value": "other-1, web-1", "term": "1h", "thread": starterThread})
 	if w.Code != http.StatusCreated {
 		t.Fatalf("names order: %d %s", w.Code, w.Body.String())
 	}
 	m = decode(t, w)
-	if m["value"] != "other-1,wb-1" || len(m["items"].([]any)) != 2 {
+	if m["value"] != "other-1,web-1" || len(m["items"].([]any)) != 2 {
 		t.Fatalf("names set: %v", m)
 	}
-	if w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "names", "value": "wb-1,,wb-2", "term": "1h", "thread": starterThread}); w.Code != http.StatusBadRequest {
+	if w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "names", "value": "web-1,,web-2", "term": "1h", "thread": starterThread}); w.Code != http.StatusBadRequest {
 		t.Fatalf("an empty name: %d %s", w.Code, w.Body.String())
 	}
 	// the snapshot: an edit of a concept takes that playbook out of the set; the other stays covered
 	concept := fmt.Sprintf(rollConcept, "", "") + "\nA note.\n"
-	text, _ := Assemble(concept, "HOST=host-a\nTAG=v1\n", nil, "wb-1")
-	if w := e.do("POST", "/api/v1/playbooks/wb-1/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
-		"files": []map[string]any{file("concept", "plans/wb-1/playbook.md", concept), file("values", "runs/v.env", "HOST=host-a\nTAG=v1\n")}}); w.Code != http.StatusCreated && w.Code != http.StatusOK {
-		t.Fatalf("edit wb-1: %d %s", w.Code, w.Body.String())
+	text, _ := Assemble(concept, "HOST=host-a\nTAG=v1\n", nil, "web-1")
+	if w := e.do("POST", "/api/v1/playbooks/web-1/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+		"files": []map[string]any{file("concept", "plans/web-1/playbook.md", concept), file("values", "runs/v.env", "HOST=host-a\nTAG=v1\n")}}); w.Code != http.StatusCreated && w.Code != http.StatusOK {
+		t.Fatalf("edit web-1: %d %s", w.Code, w.Body.String())
 	}
-	// a request for wb-1 (edited) is refused, for wb-2 still covered
+	// a request for web-1 (edited) is refused, for web-2 still covered
 	old := e.name
-	e.name = "wb-1"
+	e.name = "web-1"
 	if w := e.request("bot-alice", okValues); w.Code != http.StatusConflict {
 		t.Fatalf("edited playbook still covered: %d %s", w.Code, w.Body.String())
 	}
-	e.name = "wb-2"
+	e.name = "web-2"
 	if w := e.request("bot-alice", okValues); w.Code != http.StatusCreated {
 		t.Fatalf("the other playbook of the set: %d %s", w.Code, w.Body.String())
 	}
 	// a new playbook appearing after the grant is not covered
-	share("wb-4", "")
-	setSourcePath(e, "wb-4", "playbooks/wb-4")
-	e.name = "wb-4"
+	share("web-4", "")
+	setSourcePath(e, "web-4", "playbooks/web-4")
+	e.name = "web-4"
 	if w := e.request("bot-alice", okValues); w.Code != http.StatusConflict {
 		t.Fatalf("a playbook that appeared after the grant is covered: %d %s", w.Code, w.Body.String())
 	}

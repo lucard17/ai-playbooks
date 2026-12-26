@@ -223,10 +223,10 @@ class Block(PlanWorld):
             self.assertTrue(all(o["secs"] < secs for o in opts[:-1]), (secs, label, opts))
 
     def test_a_tag_not_lowercase_is_refused(self):
-        plan, errors = plan_format.parse(CONCEPT.replace("autorun:", "tags: WB\n\nautorun:"))
+        plan, errors = plan_format.parse(CONCEPT.replace("autorun:", "tags: WEB\n\nautorun:"))
         self.assertEqual(errors, [])
         out = plan_format.check(plan, ["devops", "builder"], [], [])
-        self.assertTrue(any("tags: 'WB' is not a tag name" in x for x in out), out)
+        self.assertTrue(any("tags: 'WEB' is not a tag name" in x for x in out), out)
 
 
 class Check(Autorun):

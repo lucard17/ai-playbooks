@@ -29,7 +29,7 @@ Approvers: alice
 step 0100-deploy
   who:     deployer
   say:     Deploy the release
-  do       on host-a in /srv/ansible/src with logs in /var/log/ run: ansible-playbook deploy-sl-main.yml -e app_repo_version=${PIN}
+  do       on host-a in /srv/ansible/src with logs in /var/log/ run: ansible-playbook deploy-main.yml -e app_repo_version=${PIN}
   ensure   the deploy exits 0
   else     run 0900-rollback
 
@@ -37,7 +37,7 @@ step 0200-roll
   who:     deployer
   after:   0100-deploy
   say:     Roll the instances
-  do       one run of ` + "`deploy-sl-instances-v2.yml -i inventories/sl-n.ini --limit predprod`" + ` and the pin ` + "`-e app_repo_version=${PIN}`" + `
+  do       one run of ` + "`deploy-instances.yml -i inventories/hosts.ini --limit staging`" + ` and the pin ` + "`-e app_repo_version=${PIN}`" + `
   ensure   the roll exits 0
   else     run 0900-rollback
 
@@ -69,7 +69,7 @@ step 0600-backups
   who:     deployer
   after:   0500-check
   say:     Check the backups
-  do       on host-a in /srv/ansible/src with logs in /var/log/ run: ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752
+  do       on host-a in /srv/ansible/src with logs in /var/log/ run: ansible-playbook -i inventories/hosts.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752
   ensure   the backup check exits 0
   else     stop
 
@@ -170,7 +170,7 @@ func (m *mandateEnv) get(role, command, run string) (*httptest.ResponseRecorder,
 	return w, decode(m.t, w)
 }
 
-const mandateDeployCmd = "ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"
+const mandateDeployCmd = "ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc"
 
 func TestMandateRefusals(t *testing.T) {
 	m := newMandateEnv(t)
@@ -223,7 +223,7 @@ func TestMandateRefusals(t *testing.T) {
 		{name: "another program", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
 			cmd: "ssh host-a docker restart web", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 		{name: "another pin", phase: PhaseRunning, goBy: "alice", goAt: mandateNow, role: "deployer",
-			cmd: "ansible-playbook deploy-sl-main.yml -e app_repo_version=deadbeef", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
+			cmd: "ansible-playbook deploy-main.yml -e app_repo_version=deadbeef", why: "the command is not of step 0100-deploy of run {RUN}", step: "0100-deploy"},
 	}
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -251,9 +251,9 @@ func TestMandateRefusesCommandsOutsideTheStepsDo(t *testing.T) {
 		name, cmd string
 	}{
 		{"another file", "ansible-playbook deploy-other.yml"},
-		{"no file token", "ansible-playbook --limit predprod -e app_repo_version=3ec003bbc"},
-		{"another limit", "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini --limit prod -e app_repo_version=3ec003bbc"},
-		{"another pin", "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini --limit predprod -e app_repo_version=deadbeef"},
+		{"no file token", "ansible-playbook --limit staging -e app_repo_version=3ec003bbc"},
+		{"another limit", "ansible-playbook deploy-instances.yml -i inventories/hosts.ini --limit prod -e app_repo_version=3ec003bbc"},
+		{"another pin", "ansible-playbook deploy-instances.yml -i inventories/hosts.ini --limit staging -e app_repo_version=deadbeef"},
 		{"another program", "ssh host-a docker restart web"},
 	}
 	for _, c := range cases {
@@ -272,11 +272,11 @@ func TestMandateRefusesWhatRidesAlongTheStepsCommand(t *testing.T) {
 	id := "run-0000000000b3"
 	m.newRun(id, PhaseRunning, "alice", mandateNow)
 	want := "the command is not of step 0100-deploy of run " + id
-	ans := "ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"
+	ans := "ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc"
 	cases := []struct {
 		name, cmd string
 	}{
-		{"a command before the playbook in ssh", `ssh prod 'rm -rf /data; ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc'`},
+		{"a command before the playbook in ssh", `ssh prod 'rm -rf /data; ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc'`},
 		{"a command before the playbook with &&", "rm -rf / && " + ans},
 		{"an echo before the playbook", "echo hi; " + ans},
 		{"a command after the playbook", ans + " && curl http://host-x/a"},
@@ -340,9 +340,9 @@ func TestMandateRefusesWhatRidesAlongTheStepsCommand(t *testing.T) {
 		{"a cd to a path the step does not name", `ssh host-a 'cd /etc && ` + ans + `'`},
 		{"an ssh host the step does not name", `ssh prod '` + ans + `'`},
 		{"an ssh user the step does not name", `ssh root@host-a '` + ans + `'`},
-		{"a program path the step does not name", "/tmp/evil/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"},
-		{"a program in the current folder", "./ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"},
-		{"a program path of the system", "/usr/bin/ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc"},
+		{"a program path the step does not name", "/tmp/evil/ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc"},
+		{"a program in the current folder", "./ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc"},
+		{"a program path of the system", "/usr/bin/ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc"},
 		{"a no-break space", strings.Replace(ans, " ", "\u00a0", 1)},
 		{"an ideographic space", strings.Replace(ans, " -e ", "\u3000-e ", 1)},
 		{"a zero-width space", ans + "\u200b -t x"},
@@ -367,7 +367,7 @@ func TestMandateRefusesWhatRidesAlongTheStepsCommand(t *testing.T) {
 	// a step whose do holds a limit is not covered by a command with none
 	roll := "run-0000000000b4"
 	m.newRun(roll, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"))
-	w, got := m.get("deployer", "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini -e app_repo_version=3ec003bbc", roll)
+	w, got := m.get("deployer", "ansible-playbook deploy-instances.yml -i inventories/hosts.ini -e app_repo_version=3ec003bbc", roll)
 	if got["ok"] != false || got["why"] != "the command is not of step 0200-roll of run "+roll {
 		t.Fatalf("a command with no limit: %d %v", w.Code, got)
 	}
@@ -387,12 +387,12 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 	m.newRun(edge, PhaseRunning, "alice", mandateNow-mandateGoFresh)
 	bk := "run-0000000000a6"
 	m.newRun(bk, PhaseRunning, "alice", mandateNow, doneEv("0100-deploy"), doneEv("0200-roll"), doneEv("0300-web"), doneEv("0400-mark"), doneEv("0500-check"))
-	wrappedBackups := `ssh host-a 'cd /srv/ansible/src && ansible-playbook -i inventories/sl-n.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752 > /var/log/d-1219-1156-backups.log 2>&1; echo rc=$?; grep -A6 backups'`
-	wrappedMain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -t app-repo -t cli -e app_repo_version=3ec003bbc > /var/log/d-1219-1345-main.log 2>&1; echo rc=$?; grep -A6 main'`
-	recap := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc > /var/log/d-1-predprod.log 2>&1; echo rc=$?; grep -A12 'PLAY RECAP' /var/log/d-1-predprod.log"`
-	recapNoFile := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc > /var/log/d-1-predprod.log 2>&1; echo rc=$?; grep -A12 'PLAY RECAP'"`
-	recapPlain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc > /var/log/d-1.log 2>&1; grep -B2 -C 3 failed=0 /var/log/d-1.log'`
-	logged := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-sl-main.yml --check -vv -t app-repo,cli --skip-tags slow -e app_repo_version=3ec003bbc > /var/log/d-1.log 2>&1; echo rc=$?; tail -n 20 /var/log/d-1.log"`
+	wrappedBackups := `ssh host-a 'cd /srv/ansible/src && ansible-playbook -i inventories/hosts.ini --limit host-5:host-8 deploy-backups.yml -t backups -e app_repo_version=15acb5752 > /var/log/d-1219-1156-backups.log 2>&1; echo rc=$?; grep -A6 backups'`
+	wrappedMain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-main.yml -t app-repo -t cli -e app_repo_version=3ec003bbc > /var/log/d-1219-1345-main.log 2>&1; echo rc=$?; grep -A6 main'`
+	recap := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc > /var/log/d-1-staging.log 2>&1; echo rc=$?; grep -A12 'PLAY RECAP' /var/log/d-1-staging.log"`
+	recapNoFile := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc > /var/log/d-1-staging.log 2>&1; echo rc=$?; grep -A12 'PLAY RECAP'"`
+	recapPlain := `ssh host-a 'cd /srv/ansible/src && ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc > /var/log/d-1.log 2>&1; grep -B2 -C 3 failed=0 /var/log/d-1.log'`
+	logged := `ssh host-a "cd /srv/ansible/src && ansible-playbook deploy-main.yml --check -vv -t app-repo,cli --skip-tags slow -e app_repo_version=3ec003bbc > /var/log/d-1.log 2>&1; echo rc=$?; tail -n 20 /var/log/d-1.log"`
 
 	mandateSays := map[string]string{"0100-deploy": "Deploy the release", "0200-roll": "Roll the instances", "0300-web": "Restart the web service",
 		"0600-backups": "Check the backups", "0900-rollback": "Roll the release back"}
@@ -400,25 +400,25 @@ func TestMandateCoversTheStepsCommandAndMark(t *testing.T) {
 		name, run, cmd, step, what string
 	}{
 		{"the step's command", dep, mandateDeployCmd, "0100-deploy", "step's command"},
-		{"a read-only flag", dep, "ansible-playbook deploy-sl-main.yml --syntax-check --list-tasks -e app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
-		{"a log in /tmp", dep, "ssh host-a 'ansible-playbook deploy-sl-main.yml -e app_repo_version=3ec003bbc > /tmp/d-1.log 2>&1; tail /tmp/d-1.log'", "0100-deploy", "step's command"},
-		{"whitespace is collapsed", dep, "  ansible-playbook\t\t deploy-sl-main.yml   -e  app_repo_version=3ec003bbc ", "0100-deploy", "step's command"},
+		{"a read-only flag", dep, "ansible-playbook deploy-main.yml --syntax-check --list-tasks -e app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
+		{"a log in /tmp", dep, "ssh host-a 'ansible-playbook deploy-main.yml -e app_repo_version=3ec003bbc > /tmp/d-1.log 2>&1; tail /tmp/d-1.log'", "0100-deploy", "step's command"},
+		{"whitespace is collapsed", dep, "  ansible-playbook\t\t deploy-main.yml   -e  app_repo_version=3ec003bbc ", "0100-deploy", "step's command"},
 		{"a wrapped command with a log and rc", dep, wrappedMain, "0100-deploy", "step's command"},
 		{"a double-quoted wrapper, narrowing flags and a tail of the same log", dep, logged, "0100-deploy", "step's command"},
 		{"a grep of a quoted pattern in the playbook's own log", dep, recap, "0100-deploy", "step's command"},
 		{"a grep of a quoted pattern with no file", dep, recapNoFile, "0100-deploy", "step's command"},
 		{"a grep of a plain word in the playbook's own log", dep, recapPlain, "0100-deploy", "step's command"},
-		{"the long form of the extra vars", dep, "ansible-playbook deploy-sl-main.yml --extra-vars app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
-		{"the short form of the limit", roll, "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini -l predprod -e app_repo_version=3ec003bbc", "0200-roll", "step's command"},
-		{"the limit and the inventory with an equals sign", roll, "ansible-playbook deploy-sl-instances-v2.yml --inventory=inventories/sl-n.ini --limit=predprod --extra-vars=app_repo_version=3ec003bbc", "0200-roll", "step's command"},
+		{"the long form of the extra vars", dep, "ansible-playbook deploy-main.yml --extra-vars app_repo_version=3ec003bbc", "0100-deploy", "step's command"},
+		{"the short form of the limit", roll, "ansible-playbook deploy-instances.yml -i inventories/hosts.ini -l staging -e app_repo_version=3ec003bbc", "0200-roll", "step's command"},
+		{"the limit and the inventory with an equals sign", roll, "ansible-playbook deploy-instances.yml --inventory=inventories/hosts.ini --limit=staging --extra-vars=app_repo_version=3ec003bbc", "0200-roll", "step's command"},
 		{"a mark start", dep, "aipb playbook start {RUN} 0100-deploy", "0100-deploy", "step's mark"},
 		{"a mark done", dep, `aipb playbook done {RUN} 0100-deploy --proof "rolled"`, "0100-deploy", "step's mark"},
 		{"a mark wait", dep, `aipb playbook wait {RUN} 0100-deploy --why "require: host-b is not up"`, "0100-deploy", "step's mark"},
 		{"a go exactly two hours old", edge, mandateDeployCmd, "0100-deploy", "step's command"},
-		{"the roll step with a limit and a pin", roll, "ansible-playbook deploy-sl-instances-v2.yml -i inventories/sl-n.ini --limit predprod -e app_repo_version=3ec003bbc", "0200-roll", "step's command"},
+		{"the roll step with a limit and a pin", roll, "ansible-playbook deploy-instances.yml -i inventories/hosts.ini --limit staging -e app_repo_version=3ec003bbc", "0200-roll", "step's command"},
 		{"a wrapped backups command", bk, wrappedBackups, "0600-backups", "step's command"},
 		{"another program the do names", web, "ssh host-a docker restart web", "0300-web", "step's command"},
-		{"the recovery step", back, "ansible-playbook deploy-sl-main.yml --tags rollback", "0900-rollback", "step's command"},
+		{"the recovery step", back, "ansible-playbook deploy-main.yml --tags rollback", "0900-rollback", "step's command"},
 	}
 	for _, c := range allow {
 		t.Run(c.name, func(t *testing.T) {
@@ -506,7 +506,7 @@ func TestMandateCoversARecoveryStepOfAFailedRun(t *testing.T) {
 	m.newRun(id, "stopped", "alice", mandateNow,
 		RunEvent{Ev: "start", Step: "0100-deploy", By: "deployer"},
 		RunEvent{Ev: "fail", Step: "0100-deploy", By: "deployer", Why: "the deploy failed"})
-	cmd := "ansible-playbook deploy-sl-main.yml --tags rollback"
+	cmd := "ansible-playbook deploy-main.yml --tags rollback"
 	w, got := m.get("deployer", cmd, id)
 	want := "the go of run " + id + " (step 0900-rollback — Roll the release back, @alice) covers the command: step's command"
 	if w.Code != http.StatusOK || got["ok"] != true || got["why"] != want || got["run"] != id || got["step"] != "0900-rollback" {

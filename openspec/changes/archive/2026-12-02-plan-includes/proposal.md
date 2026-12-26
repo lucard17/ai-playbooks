@@ -25,7 +25,7 @@ Requested by the maintainer's devops session, on l17's decision of 01.12 (the mo
 
 - Fragment-level parameters of their own, conditionals, dedup of repeated steps.
 - The digest of a whole case folder as one tree hash (harness-lead's adjacent proposal — separate).
-- The mp-workspace side (the fragment file, `# include:` lines in two concepts, rebuilding the cases) — the applicant's.
+- The applicant's side (the fragment file, `# include:` lines in two concepts, rebuilding the cases) — the applicant's.
 
 ## Impact
 
