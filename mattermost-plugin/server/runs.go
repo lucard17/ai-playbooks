@@ -801,6 +801,8 @@ type RunView struct {
 	WaitingSince float64 `json:"waiting_since,omitempty"`
 	// MayCancel says the viewer may ask for the card that cancels this run (D74); the page shows "Request cancel…" only then.
 	MayCancel bool `json:"may_cancel"`
+	// Stale says the run is not over and has had no line for the StaleAfter setting (D75): a view for the lists, the run's state is unchanged.
+	Stale bool `json:"stale,omitempty"`
 	// QueuePosition and QueueLength say "position 2 of 3 for <lock>" of a run that waits for its lock (design.md, Decision 21).
 	QueuePosition int `json:"queue_position,omitempty"`
 	QueueLength   int `json:"queue_length,omitempty"`

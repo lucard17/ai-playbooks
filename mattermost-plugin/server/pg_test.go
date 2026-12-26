@@ -621,6 +621,14 @@ func TestSQLStoreOrders(t *testing.T) {
 	orderContract(t, NewSQLStore(db))
 }
 
+func TestSQLStoreStaleReadsWhatTheRowsKeep(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	staleContract(t, NewSQLStore(db))
+}
+
 func TestSQLStoreTwoRequestsAtOnceKeepOneOpenOrder(t *testing.T) {
 	db := openPG(t)
 	if err := Migrate(db); err != nil {

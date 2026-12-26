@@ -76,6 +76,13 @@
         "help_text": "How long the agreement card of a version read from git can be pressed, in whole hours from 1 to 168 (a week is the most ai-most allows); another value gives 2. A playbook's own `Agree within:` line wins. The card carries its life to the edge."
       },
       {
+        "key": "StaleAfter",
+        "display_name": "Runs: stale after (hours or days)",
+        "type": "text",
+        "default": "7d",
+        "help_text": "A run that is not over and has had no line for this long is shown as stale: it gets a \"stale\" badge and the Stale tab of the runs list, and it is not counted in Active or Waiting for anyone. Whole hours or days from 1h to 90d (for example 12h or 7d); anything else gives 7d. Nothing ends a run by itself: a person cancels the runs shown on the Stale tab with one card."
+      },
+      {
         "key": "TickSeconds",
         "display_name": "Clocks: tick every (seconds)",
         "type": "text",

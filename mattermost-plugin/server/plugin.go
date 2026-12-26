@@ -62,6 +62,7 @@ type Plugin struct {
 
 	// the presses on an agreement card that were refused and answered already (a card's list is read again at each press)
 	pressSaid sync.Map
+	staleSaid sync.Map // the bad values of the StaleAfter setting already named in the log
 
 	// the last look for runs that have no clocks (see sweepEvery)
 	sweepMu sync.Mutex

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The vectors of tests/vectors/run-fold.json are run by Python's tests/test_vectors.py too: the fold of a run's events here must be
@@ -1066,6 +1067,7 @@ func (e *env) seedRunList(t *testing.T) (sha string) {
 
 func TestRunListFiltersAndSorts(t *testing.T) {
 	e := newEnv(t)
+	e.p.clock = func() time.Time { return time.Unix(10000, 0) } // the seeds are of the first hours of the epoch: none of them is a week old
 	sha := e.seedRunList(t)
 	osha := e.digest("other", 1)
 	done := func(s string) []map[string]any {

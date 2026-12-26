@@ -1138,6 +1138,44 @@ Every run of a list and of a run's page SHALL carry `may_cancel`, true only for 
 - **THEN** `may_cancel` is true for the approver and false for the others, and false for anyone once the run is over
 Test: `mattermost-plugin/server/waits_cards_test.go` (TestWaitsMeAReagreementCardWaitsForTheAddresseesOfItsVersionOnly, TestWaitsMeACancelOrderWaitsForTheApproversAndTheAskerAndAnArchiveOrderForTheApprovers, TestWaitsMeAStandingCardWaitsForTheApproversOfThePlaybook, TestWaitsMeACardThatLapsedWaitsForNoOne, TestWaitsMeAConsentCardOfAGrantIsOnlyForWhoMayGiveItAndTheWithdrawCardForEveryConfirmer, TestWaitsMeTheCardsOfAnArchivedPlaybookAreNotWaitedFor, TestWaitsMeOnlyOfThePlaybookAskedFor, TestWaitsMeAGrantCardWaitsForTheConfirmersOfTheServer, TestWaitsMeTheAgreementOfAVersionFromGitWaitsForItsApprovers, TestMayCancelIsTrueOnlyForWhoMayOrderTheCard); `mattermost-plugin/webapp-test/main.test.js` (what waits for the viewer lists the cards that are of no run; the run page links the re-agreement card; the request to cancel is drawn only for a viewer who may); `tools/js-mutations-plugin.json`, `tools/go-mutations-plugin.json`
 
+### Requirement: A run that has been silent for long is stale, and stale is only a view
+A run that is not over and has had no line for the plugin setting `StaleAfter` SHALL be stale; the setting is a whole number of hours or days (`^[0-9]+[hd]$`) from 1h to 90d, 7d by default, and any other value SHALL give 7d and a line in the log.
+The age SHALL count from the run's last line, or from its start when it has none; a run that is over SHALL never be stale, and a line that arrives SHALL end it.
+The run's JSON SHALL carry `stale: true`; the list SHALL take `status=stale`, and its counts SHALL carry `stale`; a stale run SHALL be counted in neither the active nor the waiting runs, and SHALL stay in all of them.
+The Runs tab SHALL have a tab "Stale" after Finished, with its count and its place in the address, and a row of a stale run SHALL carry a badge "stale".
+Nothing SHALL end a run because it is stale.
+
+#### Scenario: the age
+- **WHEN** a run that goes on has had no line for the setting's age, and another has had a line a day ago
+- **THEN** the first is in the Stale tab with `stale: true`, the second is in Active, and both are in All
+
+#### Scenario: a run that is over
+- **WHEN** a run that is finished or cancelled is as old as the setting says
+- **THEN** it is not stale
+
+Test: `mattermost-plugin/server/stale_test.go` (TestParseStaleAfterTakesWholeHoursOrDaysFromOneHourToNinetyDays, TestStaleAfterSettingDefaultsToSevenDaysAndNamesABadValueOnceInTheLog, TestStaleIsAnAgeWithNoLineAndNeverOfARunThatIsOver, TestStaleRunsAreInTheirOwnTabAndInNeitherActiveNorWaiting, TestStaleOverTheApiMarksTheRunCountsItAndKeepsItOutOfActive, the store contract); `mattermost-plugin/webapp-test/main.test.js` (the Stale tab is in the address; a stale run carries a badge); `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`
+
+### Requirement: The Stale tab may order one card that cancels the shown runs, and the press is the act
+The Stale tab SHALL carry "Request cancel of the shown runs…" only when the viewer may order the card of the cancel of each shown plugin run; the mirror runs shown SHALL be left out of the batch and the page SHALL say so, and the button SHALL only ask the plugin to order one card and SHALL change no state.
+The plugin SHALL accept `POST /api/v1/runs/cancel-batch/card` with 1 to 50 distinct run ids, a reason of one line of 1 to 200 characters and the post of a thread, from a person who may order the card of the cancel of every run (as for one run), refuse a run that is over or that the tool keeps, and refuse a second request while a card for the same runs is open.
+It SHALL draw one card by its own bot in the thread named, addressed to the people who may confirm a cancel of every run of the batch, taken per run as the single cancel card takes them and then intersected (409 when there is none), from an asker who is a member of the channel of the thread (403 otherwise), and refuse a run that has no thread, with the command line `cancel runs <ids> batch <digest>` over the sorted ids and the reason.
+A press SHALL be read like the press of a single cancel: the edge's record of the plugin's own bot's card, for exactly these runs and this reason, by a person who may cancel each run; it SHALL cancel each run that is not over and is still stale, tell each run's own thread as a single cancel does, skip a run that ended since or has had a line since the card was ordered and name it, finish the card and sum up in one post of the card's thread.
+A press that is refused SHALL change nothing and leave the card open; no page SHALL be able to post to the route that carries out the cancel.
+
+#### Scenario: a request changes nothing
+- **WHEN** an approver asks for the card of three stale runs
+- **THEN** the answer is 202 with the card, the card is in the thread given and names the runs, and the runs are as they were
+
+#### Scenario: the press is the act
+- **WHEN** an approver presses ✅ on that card, and one run had ended meanwhile
+- **THEN** the other runs are cancelled with that person and reason on their lines, the one that ended is untouched, and one post names who cancelled which and which were skipped
+
+#### Scenario: a press that is not valid
+- **WHEN** a person who may not cancel every run presses ✅, or a record made for other runs or another reason is sent
+- **THEN** nothing is cancelled
+
+Test: `mattermost-plugin/server/cancelbatch_test.go` (the order, its refusals, the addressees, one open card, the press, the wrong presser, the record of another card, a run that ended meanwhile); `mattermost-plugin/webapp-test/main.test.js` (the Stale tab offers the button only when the viewer may cancel each; what the button posts); `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`
+
 ### Requirement: A page may order the card of a cancel or an archive, and the press is the act
 The page SHALL carry, for a run of the plugin that is not finished, "Request cancel…" (on the run page and in the actions cell of the row) and, on a playbook's page, "Request archive" or "Request restore"; the button SHALL only ask the plugin to order the card, and SHALL change no state.
 The plugin SHALL accept the request only from a person who may press the card (an approver of the playbook, the person it belongs to, for a run also the person who asked for it, and a Confirmer when the server names any), refuse a run that is over, a run the tool keeps, a playbook already in the state asked for and a second request while a card for the same run and kind is open, read one JSON object with no unknown field, and take a reason of one line of 1 to 200 characters.
