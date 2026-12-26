@@ -38,7 +38,7 @@ class Fake:
 
 class PlaybooksPlugin(unittest.TestCase):
     def setUp(self):
-        self._saved = {k: sys.modules.get(k) for k in ("aimost", "aimost.cli_api")}
+        self._saved = {k: sys.modules.get(k) for k in ("aimost", "aimost.cli_api", "aimost.confirm")}
         self.plugin = load_plugin()
         self.fake = None
 
@@ -49,16 +49,22 @@ class PlaybooksPlugin(unittest.TestCase):
             else:
                 sys.modules[k] = v
 
-    def install(self, **kw):
+    def install(self, no_grant=None, **kw):
         self.fake = Fake(**kw)
         aimost = types.ModuleType("aimost")
         aimost.cli_api = self.fake
         sys.modules["aimost"] = aimost
         sys.modules["aimost.cli_api"] = self.fake
+        # the confirm module of an ai-most that has `NoGrant` (a falsy object that carries the reason) or of one that has not
+        confirm = types.ModuleType("aimost.confirm")
+        if no_grant is not None:
+            confirm.NoGrant = no_grant
+        aimost.confirm = confirm
+        sys.modules["aimost.confirm"] = confirm
 
     def test_name_version_and_kinds(self):
         self.assertEqual(self.plugin.NAME, "playbooks")
-        self.assertEqual(self.plugin.VERSION, "0.1.0")
+        self.assertEqual(self.plugin.VERSION, "0.3.0")
         self.assertEqual(tuple(self.plugin.KINDS), ("grant",))
 
     def test_register_registers_the_grant(self):
@@ -96,6 +102,65 @@ class PlaybooksPlugin(unittest.TestCase):
 
     def test_ok_false_abstains(self):
         self.install(status=200, body=json.dumps({"ok": False, "why": "the run has no go", "run": "r", "step": ""}).encode())
+        self.assertIsNone(self.plugin.grant("deployer", "echo hi", {}))
+
+    def test_ok_false_with_a_why_returns_a_no_grant_that_carries_the_reason(self):
+        class NoGrant:
+            def __init__(self, why):
+                self.why = why
+
+            def __bool__(self):
+                return False
+
+        why = "the command is not of step 0100 of run run-1: the command holds a backslash"
+        self.install(no_grant=NoGrant, status=200, body=json.dumps({"ok": False, "kind": "command", "why": why, "run": "run-1", "step": "0100"}).encode())
+        got = self.plugin.grant("deployer", "echo hi", {})
+        self.assertIsInstance(got, NoGrant)
+        self.assertFalse(got)
+        self.assertEqual(got.why, why)
+
+    def test_the_reason_of_a_no_grant_is_cut_to_300_characters(self):
+        class NoGrant:
+            def __init__(self, why):
+                self.why = why
+
+        self.install(no_grant=NoGrant, status=200, body=json.dumps({"ok": False, "kind": "command", "why": "x" * 900}).encode())
+        self.assertEqual(self.plugin.grant("deployer", "echo hi", {}).why, "x" * 300)
+
+    def test_the_reason_of_a_no_grant_is_one_line(self):
+        self.install(no_grant=lambda why: why, status=200, body=json.dumps({"ok": False, "kind": "command", "why": "first\nsecond\t third e\u202en\u200bd\x00x"}).encode())
+        self.assertEqual(self.plugin.grant("deployer", "echo hi", {}), "first second third end x")
+
+    def test_a_general_refusal_abstains_even_with_no_grant(self):
+        # no kind: "no running run waits for role X", "the run has no go", "several running runs wait" — silence, no noise
+        for why in ("no running run waits for role deployer", "the run has no go", "several running runs wait for deployer: run-1, run-2"):
+            self.install(no_grant=lambda why: ("no", why), status=200, body=json.dumps({"ok": False, "why": why, "run": "run-1"}).encode())
+            self.assertIsNone(self.plugin.grant("deployer", "echo hi", {}), why)
+        self.install(no_grant=lambda why: ("no", why), status=200, body=json.dumps({"ok": False, "kind": "other", "why": "x"}).encode())
+        self.assertIsNone(self.plugin.grant("deployer", "echo hi", {}))
+
+    def test_ok_false_without_no_grant_in_ai_most_abstains(self):
+        self.install(status=200, body=json.dumps({"ok": False, "kind": "command", "why": "the command is not of step 0100"}).encode())
+        self.assertIsNone(self.plugin.grant("deployer", "echo hi", {}))
+
+    def test_ok_false_without_a_why_abstains_even_with_no_grant(self):
+        for body in ({"ok": False, "kind": "command"}, {"ok": False, "kind": "command", "why": "  "}, {"ok": False, "kind": "command", "why": 7}):
+            self.install(no_grant=lambda why: ("no", why), status=200, body=json.dumps(body).encode())
+            self.assertIsNone(self.plugin.grant("deployer", "echo hi", {}), body)
+
+    def test_a_failing_no_grant_abstains(self):
+        def broken(why):
+            raise ValueError("no")
+
+        self.install(no_grant=broken, status=200, body=json.dumps({"ok": False, "kind": "command", "why": "a reason"}).encode())
+        self.assertIsNone(self.plugin.grant("deployer", "echo hi", {}))
+
+    def test_ok_true_is_not_a_no_grant(self):
+        self.install(no_grant=lambda why: ("no", why), status=200, body=json.dumps({"ok": True, "why": "covered"}).encode())
+        self.assertEqual(self.plugin.grant("deployer", "echo hi", {}), "ai-playbooks: covered")
+
+    def test_a_non_2xx_answer_with_a_why_stays_silent(self):
+        self.install(no_grant=lambda why: ("no", why), status=500, body=json.dumps({"ok": False, "kind": "command", "why": "a reason"}).encode())
         self.assertIsNone(self.plugin.grant("deployer", "echo hi", {}))
 
     def test_ok_true_without_a_why_abstains(self):
