@@ -29,15 +29,22 @@ type capEnv struct {
 func newCapEnv(t *testing.T) *capEnv { return newCapEnvTerm(t, 7*86400) }
 
 // newCapEnvTerm is newCapEnv with the term of the standing agreement given in seconds.
-func newCapEnvTerm(t *testing.T, term int64) *capEnv {
+func newCapEnvTerm(t *testing.T, term int64) *capEnv { return newCapEnvOn(t, term, mandatePlan) }
+
+// newCapEnvOn is newCapEnvTerm over another plan (the edits of the steps of mandatePlan do not match elsewhere).
+func newCapEnvOn(t *testing.T, term int64, plan string) *capEnv {
 	m := newMandateEnv(t)
-	concept := strings.Replace(mandatePlan, "## Proposal",
+	concept := strings.Replace(plan, "## Proposal",
 		"autorun:\n  by:     deployer\n  values: PIN matches /[0-9a-f]+/\n  limit:  3 per 1d\n  go:     none\n  term:   7d\n\n## Proposal", 1)
 	concept = strings.Replace(concept, "step 0100-deploy\n  who:     deployer\n", "step 0100-deploy\n  who:     deployer\n  within:  30m\n", 1)
 	concept = strings.Replace(concept, "step 0400-mark\n  who:     deployer\n", "step 0400-mark\n  who:     deployer\n  within:  10d\n", 1)
 	concept = strings.Replace(concept, "ensure   the roll exits 0\n  else     run 0900-rollback", "ensure   the roll exits 0\n  else     rollback (undo the roll)", 1)
 	concept = strings.Replace(concept, "ensure   the service answers\n  else     stop", "ensure   the service answers\n  else     fix 2", 1)
 	values := map[string]string{"PIN": "3ec003bbc"}
+	if plan != mandatePlan { // a plan that does not use the pin
+		values = map[string]string{}
+		concept = strings.Replace(concept, "  values: PIN matches /[0-9a-f]+/\n", "", 1)
+	}
 	text, ok := Assemble(concept, valuesEnv(values), nil, m.name)
 	if !ok {
 		t.Fatal("the concept does not assemble")
@@ -374,5 +381,36 @@ func TestMandateGoCardRunIsNotCapped(t *testing.T) {
 	m.newRun(id, PhaseRunning, "alice", mandateNow, RunEvent{Ev: "start", Step: "0100-deploy", TS: float64(mandateNow - 3*3600)})
 	if _, got := m.get("deployer", "ansible-playbook deploy-main.yml -e app_version=3ec003bbc", id); got["ok"] != true || strings.Contains(got["why"].(string), "the step's mandate ends") {
 		t.Fatalf("a go-card run, step taken 3h ago, go fresh: %v", got)
+	}
+}
+
+// a pass of a loop opens a new round for its body: the decision "yes" is the moment the body step became the current step.
+func TestMandateCapOfALoopBodyIsCountedFromTheLatestPass(t *testing.T) {
+	e := newCapEnvOn(t, 7*86400, loopRoll)
+	move := func(id string, evs ...RunEvent) map[string]any {
+		e.run(id, false, evs...)
+		_, got := e.get("alice-builder", "move", id)
+		return got
+	}
+	// the first pass began 10 minutes ago: the body step is ready from the decision, not from the start of the run 20 days ago
+	decided := e.at(10 * 60)
+	got := move("run-00000000ca20", RunEvent{Ev: "decide", Step: "0100-more", Value: "yes", Proof: "jobs", TS: decided})
+	if got["ok"] != true || got["step"] != "0200-move" || !strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(decided+2*3600)+" (within 2h)") {
+		t.Fatalf("the first pass, 10 minutes in: %v", got)
+	}
+	// the first pass is 5 hours old and the body step was started in it: the count holds from that start
+	pass1 := RunEvent{Ev: "decide", Step: "0100-more", Value: "yes", Proof: "jobs", TS: e.at(5 * 3600)}
+	started := e.at(4 * 3600)
+	got = move("run-00000000ca21", pass1, RunEvent{Ev: "start", Step: "0200-move", TS: started})
+	want := "the mandate of step 0200-move ended at " + utc(started+2*3600) + " (within 2h from its start at " + utc(started) + ")"
+	if got["ok"] != false || got["why"] != want {
+		t.Fatalf("the first pass, 4 hours after the start: %v, want %q", got, want)
+	}
+	// the body was done and the condition decided yes again 10 minutes ago: a new pass, a fresh count, the old start does not hold
+	decided = e.at(10 * 60)
+	got = move("run-00000000ca22", pass1, RunEvent{Ev: "start", Step: "0200-move", TS: e.at(290 * 60)}, RunEvent{Ev: "done", Step: "0200-move", TS: e.at(280 * 60), Proof: "ok"},
+		RunEvent{Ev: "decide", Step: "0100-more", Value: "yes", Proof: "more", TS: decided})
+	if got["ok"] != true || got["step"] != "0200-move" || !strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(decided+2*3600)+" (within 2h)") {
+		t.Fatalf("the second pass, 10 minutes in: %v", got)
 	}
 }

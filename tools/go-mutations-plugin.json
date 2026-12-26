@@ -6778,5 +6778,17 @@
   "old": "open, from := float64(run.StartedAt), \"the moment it was ready\"",
   "new": "open, from := float64(0), \"the moment it was ready\"",
   "why": "a step ready since the run's start is counted from nothing"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "r.Ev == \"decide\" && r.Value == \"yes\" && r.TS > open:",
+  "new": "r.Ev == \"decide\" && r.Value == \"no\" && r.TS > open:",
+  "why": "a pass of a loop does not open a new round for the body step"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "r.Ev == \"decide\" && r.Value == \"yes\" && r.TS > open:",
+  "new": "r.Ev == \"decide\" && r.Value == \"yes\" && open == float64(run.StartedAt):",
+  "why": "only the first pass of a loop opens a round; a later pass keeps the old start"
  }
 ]
