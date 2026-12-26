@@ -1677,13 +1677,15 @@ def handle_prompt(data: dict) -> Optional[str]:
 
 def _read_changed(name: str, given: str) -> str:
     """Why the terminal agreement is not of what the person read: "" — nothing in the way (the text now is the one shown, or
-    the one the person named by its digest; a playbook never shown has no digest to hold it to)."""
+    the one the person named by its digest; a playbook never shown and given no digest is refused, D79)."""
     try:
         now = load(name)[2][:12]
     except ValueError:
         return ""  # the agreement itself says what is wrong
     seen = given or _shown(name)
-    if seen and seen != now:
+    if not seen:
+        return "playbook %s was not shown in this session: show it first (`/playbook show %s`) or agree with `digest <12 hex>` of what you read" % (name, name)
+    if seen != now:
         return "playbook %s changed since you read it (shown %s, now %s): read it again" % (name, seen, now)
     return ""
 

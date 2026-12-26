@@ -49,6 +49,12 @@ The mode is a property of the conversation the skill was invoked into — the to
 
 Test: `tests/test_plan_hook.py`
 
+#### Scenario: a playbook never shown is not agreed in the terminal
+- **WHEN** the person types `/playbook agree delivery` and no digest was shown for it (never shown, or the shown digest is lost) and no `digest <12 hex>` is given
+- **THEN** the agreement is refused with a line saying to show it first or to agree with `digest <12 hex>`, and nothing is journaled; with the right `digest`, or after `show` with the text unchanged, it is agreed; a wrong digest or a changed text is refused as changed since read
+
+Test: `tests/test_plan_hook.py` (AgreeBindsWhatWasRead)
+
 #### Scenario: a project's own bare command wins
 - **WHEN** the project has its own `playbook` command or skill and the person types `/playbook agree delivery`
 - **THEN** the hook does not apply it; the prefixed `/ai-playbooks:playbook agree delivery` is still the plugin's

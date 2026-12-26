@@ -20,7 +20,7 @@ about the mode is stored: it lives in this conversation only.
 
 ## The person's command (relay, do nothing else)
 The ordinary way a person agrees is the card in the chat (`aipb playbook ask <playbook>`, below). The terminal is the
-fallback for an emergency, only when the chat is unavailable: `/playbook agree <playbook>` is applied by the plugin's
+fallback for an emergency, only when the chat is unavailable: `/playbook agree <playbook>` (after it was shown to the person, or with `digest <12 hex>` of what they read; else refused) is applied by the plugin's
 `UserPromptSubmit` hook, from the person's own prompt: its result is in this turn's context as a line starting with
 `⚙️ /playbook agree:`. **Relay that line in one or two lines and do nothing else** —
 do not call tools, do not start steps yourself: the tool tells the next actor (you too, if the step is yours). No such

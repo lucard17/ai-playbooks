@@ -1,6 +1,7 @@
 """plan spec — agreed plans: format and check (task 1), store (task 2), CLI (task 3), the person's commands (task 4)."""
 
 import hashlib
+from unittest import mock
 import unittest
 
 from helpers import Isolated  # noqa: F401  (later tasks)
@@ -249,8 +250,19 @@ ROLES = {"worker-7": "devops"}  # a session that is a copy of a role
 
 
 class PlanWorld(Isolated):
+    SHOWN_REAL = False  # D79: the terminal agree needs a shown digest; the tests that only set a playbook up as agreed read it now
+
     def setUp(self):
         super().setUp()
+        if not self.SHOWN_REAL:
+            def read_now(name):
+                try:
+                    return cli.load(name)[2][:12]
+                except ValueError:
+                    return ""
+            patcher = mock.patch.object(cli, "_shown", read_now)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.config({"playbook": {"people": ["alice"], "actors": ["builder", "ai-most", "devops"]}}, user=True)
         for name, sid in SIDS.items():
             self.named(sid, name)

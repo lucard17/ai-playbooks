@@ -21,7 +21,7 @@ class Prompt(PlanWorld):
         return [(r.get("ev"), r.get("by"), r.get("via"), r.get("sha")) for r in ps.journal(name) if r.get("ev") == "approve"]
 
     def test_person_agrees_under_the_new_name(self):
-        out = self.prompt("/playbook agree delivery")
+        out = self.prompt("/playbook agree delivery digest " + cli.load("delivery")[2][:12])  # D79: the text read, named
         self.assertIsNotNone(out)
         self.assertTrue(out.startswith("⚙️ /playbook agree: agreed delivery @"), out)
         self.assertEqual(self.agree_records(), [("approve", "alice", "terminal", cli.load("delivery")[2])])
@@ -43,6 +43,8 @@ class Prompt(PlanWorld):
 
 class AgreeBindsWhatWasRead(Prompt):
     """D76: the terminal agreement is of the text the person read — `show` prints its digest and `agree` checks it."""
+
+    SHOWN_REAL = True
 
     def shown(self):
         import io
@@ -93,6 +95,32 @@ class AgreeBindsWhatWasRead(Prompt):
         self.edit()
         self.shown()
         self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery"))
+
+
+    # D79: a playbook never shown (in this session's runtime dir) and agreed without a digest is refused.
+    NOT_SHOWN = "playbook delivery was not shown in this session: show it first (`/playbook show delivery`) or agree with `digest <12 hex>` of what you read"
+
+    def test_never_shown_bare_agree_is_refused_and_records_nothing(self):
+        self.assertIn(self.NOT_SHOWN, self.prompt("/playbook agree delivery"))
+        self.assertEqual(self.agree_records(), [])
+
+    def test_never_shown_with_the_right_digest_is_agreed(self):
+        now = cli.load("delivery")[2][:12]
+        self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery digest " + now))
+
+    def test_never_shown_with_a_wrong_digest_is_refused_as_changed(self):
+        out = self.prompt("/playbook agree delivery digest abcdefabcdef")
+        self.assertIn("changed since you read it (shown abcdefabcdef, now ", out)
+        self.assertNotIn("was not shown", out)
+        self.assertEqual(self.agree_records(), [])
+
+    def test_the_shown_digest_lost_is_the_same_as_never_shown(self):
+        import shutil
+        from aipb import state
+        self.shown()
+        shutil.rmtree(state.state_dir("shown"))  # the runtime dir emptied (a reboot)
+        self.assertIn(self.NOT_SHOWN, self.prompt("/playbook agree delivery"))
+        self.assertEqual(self.agree_records(), [])
 
 
 class Blocks(Prompt):

@@ -271,7 +271,7 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if seen and seen != now:\n",
+  "old": "    if seen != now:\n",
   "new": "    if False:\n",
   "why": "the terminal agreement records a text that changed after the person read it"
  },
@@ -280,5 +280,17 @@
   "old": "    seen = given or _shown(name)\n",
   "new": "    seen = _shown(name)\n",
   "why": "a digest the person names in the terminal agreement is ignored"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if not seen:\n        return \"playbook %s was not shown",
+  "new": "    if False:\n        return \"playbook %s was not shown",
+  "why": "a playbook never shown is agreed in the terminal unread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    seen = given or _shown(name)\n    if not seen:",
+  "new": "    seen = _shown(name) or given\n    if not seen:",
+  "why": "the shown digest outranks the digest the person names"
  }
 ]
