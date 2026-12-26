@@ -7231,7 +7231,7 @@
  },
  {
   "file": "mattermost-plugin/server/standingcard.go",
-  "old": "\treturn effectiveGo(\"autorun\", plan, vi) == \"none\"",
+  "old": "\treturn effectiveGo(\"autorun\", plan, vi, nil) == \"none\"",
   "new": "\treturn vi.block != nil && vi.block.Go == \"none\" && plan != nil",
   "why": "the card follows the block's go only and forgets the plan's Go header"
  },

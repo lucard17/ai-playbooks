@@ -49,7 +49,7 @@ func standingNoGo(vi *verInfo) bool {
 	if plan == nil {
 		plan = &Plan{}
 	}
-	return effectiveGo("autorun", plan, vi) == "none"
+	return effectiveGo("autorun", plan, vi, nil) == "none"
 }
 
 // limitWords is the limit of the autorun block as a sentence: "up to 4 runs in 7 days", "no limit".
