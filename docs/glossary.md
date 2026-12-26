@@ -24,6 +24,11 @@ Its file is `playbook.md` (`plan.md`, the old name, is still accepted; two playb
 A commit that renames the file is a new version: agree again.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
+### template
+A shared [concept](#concept) with no values: a concept with the placeholders left as written, shared once; every run of it brings its own values, and a run asked for without all of them is refused.
+The agreement of a template is the agreement of that text.
+Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
+
 ### curator
 The session a playbook names to receive every mark, every stop and every overdue notice, and to bring the person the options when the work stops.
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
