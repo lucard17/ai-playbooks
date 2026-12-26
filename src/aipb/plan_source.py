@@ -83,7 +83,7 @@ def raw_source(plans_dir: str) -> Optional[dict]:
             data = json.load(f)
     except (OSError, ValueError):
         return None
-    return data if isinstance(data, dict) and (data.get("case") or (data.get("concept") and data.get("values"))) else None
+    return data if isinstance(data, dict) and (data.get("case") or (data.get("concept") and "values" in data)) else None
 
 
 def resolved(data: dict, cfg: Optional[dict] = None) -> dict:
@@ -134,7 +134,7 @@ def write_source(plans_dir: str, concept, values: str, cfg: Optional[dict] = Non
         if data.get("case"):
             data["case"] = _ref(data["case"], root)
     else:
-        data = {"concept": _ref(concept, root), "values": _ref(values, root)}
+        data = {"concept": _ref(concept, root), "values": _ref(values, root) if values else ""}  # no values: a template
     with open(p + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
         f.write("\n")
@@ -856,6 +856,8 @@ def build(src: dict, name: str = "", preloaded: Optional[Dict[str, str]] = None)
         except OSError:
             return None, ["%s %s is missing" % (k, src[k])], []
     texts["concept"], iproblems = splice(texts["concept"], src["concept"], reader(src, preloaded))
+    if "values" not in texts:  # a template: the concept as written, its placeholders left for the values of each run
+        return texts["concept"], [], iproblems + folder_problems(src) + folder_problems(src, CONCEPT_FILE)
     values, verr = parse_values(texts["values"])
     verr += ["values: %s is built in (the name of the run) — do not set it" % k for k in BUILTIN if k in values]
     builtin = {"PLAN": name} if name else {}

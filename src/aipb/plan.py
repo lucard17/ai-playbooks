@@ -1,8 +1,17 @@
 """Playbooks — agreed playbooks (playbook spec): one agreement by the person, then the steps run without questions.
 
-  aipb playbook new <name> [--from <file>]        a new playbook (a template, or the file's content)
+A run lives in the plugin (the template is shared once; each run brings its own values):
+  aipb playbook new <name> --concept <f>          a template: a concept with no values — read in place, shared once
+  aipb playbook share <name>                      publish the playbook and its files to the Mattermost plugin (through `aimost api`)
+                                             and mark the playbook shared; the page link is printed
+  aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] --thread <id|link> [--on <n> --since <dur> --seen <dur>] [--json]   ask the plugin for a run
+                                             of a shared playbook, no run folder; a person's Start on its page takes values too
+  aipb playbook ask <name> [n]                    ask the person in the chat (the ai-most bridge): the agreement; with
+                                             n — the ok of a person's step, or the yes/no of a person's condition
+On this machine (a playbook never shared, or a plugin that cannot be reached; a shared playbook needs `--local "<why>"` on `new --run` and on `aipb playbook case`):
+  aipb playbook new <name> [--from <file>]        a new playbook (a template, or the file's content; a file with `# include:` lines is a concept)
   aipb playbook new <name> --concept <f> --values <f>   a playbook of a concept and the values of one run — read in place
-  aipb playbook new [<name>] --run <dir> [--on <n> --since <dur> --seen <dur>] [--json]
+  aipb playbook new [<name>] --run <dir> [--local "<why>"] [--on <n> --since <dur> --seen <dur>] [--json]
                                              a run folder: values.env (+ its concept) and README.md, read in place;
                                              a concept with an `autorun:` block: a bot of its `by:` role inside the bounds
                                              gets the run agreed by the standing agreement — exit 0 agreed, 3 a
@@ -15,9 +24,8 @@
                                              (a tag, a folder glob or names) for a term — the Confirmers press it
   aipb playbook grant-ask --off <id> --thread <id|link>   a role's own bot: the card that withdraws its grant #<id>
   aipb playbook grants [--role <role>]             the grants of playbooks held on the server, newest first
-  aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [NAME=value …]   write a run folder
+  aipb playbook case <dir> --concept <f> [--values-json <f>|-] [--force] [--local "<why>"] [NAME=value …]   write a run folder
                                              (values.env with its concept line, README.md) — no state, no chat; then `new --run`
-  aipb playbook run <playbook> [NAME=value …] [--values-json <f>|-] --thread <id|link> [--on <n> --since <dur> --seen <dur>] [--json]   ask the plugin for a run of a shared playbook, no run folder
   aipb playbook concepts                          the concepts with an `autorun:` block and their standing agreement
   aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
@@ -29,8 +37,6 @@
   aipb playbook relocate <name> (--run <dir> | --concept <f> --values <f>) [--dry-run]   the files moved: re-point the
                                              registration (only to files that are what the agreement holds; a journal line, the carry-over record, is appended when the digest changes)
   aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
-  aipb playbook share <name>                      publish the playbook and its files to the Mattermost plugin (through `aimost api`)
-                                             and mark the playbook shared; the page link is printed
   aipb playbook show <name> [--full] | ls [--all]          the table with the marks and the agreement / all playbooks (--all: the archived ones too)
   aipb playbook archive <name> [off]               a shared playbook: the person's card that archives it (hidden from the Playbooks tab, no new
                                              runs, history kept) or, with `off`, brings it back
@@ -46,8 +52,6 @@
   aipb playbook stop <name> <n> --why "<…>"       stop the playbook at this step and ask the person
   aipb playbook wait <name> <n> --why "<…>"       the step's require does not hold yet: it waits; repeat start when it does
   aipb playbook skip <name> <n> --why "<…>"       the step is not needed: it is skipped, the next step goes on
-  aipb playbook ask <name> [n]                    ask the person in the chat (the ai-most bridge): the agreement; with
-                                             n — the ok of a person's step, or the yes/no of a person's condition
   aipb playbook watch                             one pass: steps running longer than their Within → the curator
   aipb playbook adopt <name>                      a shared playbook's local run becomes the plugin's when the plugin's fold of its lines
                                              equals the local one (else: the first step that differs); its marks then go through the plugin
@@ -305,6 +309,8 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     known = known or known_actors(cfg)
     known._ask(session_actors(cfg, plan))  # one question to ai-most for all of them
     out = plan_format.check(plan, known, people(cfg), words, channels(cfg))
+    if is_template(name):  # the placeholders are what a run gives its values to
+        out = [x for x in out if "unexpanded ${" not in x]
     from . import plan_share
     if plan_share.is_shared(name):  # who may press is the server's answer (the line, else the name's owner), not this machine's list
         out = [x for x in out if not x.startswith("Approvers:")]
@@ -1093,8 +1099,21 @@ def _clash(concept: str) -> str:
     return plan_source.name_clash(os.path.dirname(os.path.abspath(concept))) if plan_source.is_concept_name(concept) else ""
 
 
+def _no_values(concept: str, values: str) -> bool:
+    """A values file that holds no value, for a concept whose text asks for some: the concept is shared as a template."""
+    from . import plan_source
+    try:
+        with open(values, encoding="utf-8", newline="") as f:
+            given, errors = plan_source.parse_values(f.read())
+        with open(concept, encoding="utf-8", newline="") as f:
+            text, _ = plan_source.splice(f.read(), concept)
+    except (OSError, UnicodeDecodeError):
+        return False
+    return not given and not errors and any(n != "PLAN" for n in plan_source.PLACEHOLDER.findall(text))
+
+
 def new(name: str, src: str, concept: str = "", values: str = "", case: str = "", as_json: bool = False, thread: str = "",
-        start: Optional[dict] = None) -> int:
+        start: Optional[dict] = None, local: str = "") -> int:
     from . import plan_request
     if case:
         from . import plan_autorun, plan_source
@@ -1114,20 +1133,26 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
                 print(json.dumps({"outcome": "refused", "name": name, "reason": "playbook %r exists" % name}))
                 return 1
             return _fail("playbook %r exists" % name)
-        if csrc.get("concept") and plan_autorun.eligible(config.load(), csrc["concept"]):
+        by_role = bool(csrc.get("concept")) and not local and plan_autorun.eligible(config.load(), csrc["concept"])
+        if by_role:
             asked = plan_request.new_case(config.load(), case, as_json, thread, start)  # a concept the plugin holds: the plugin makes the run
             if asked is not None:
                 return asked
-            if start:
-                return _fail(plan_request.START_NEEDS_PLUGIN, 2)
-            return _new_autorun(name, case, as_json)
         if start:
-            return _fail(plan_request.START_NEEDS_PLUGIN, 2)
+            return _fail(plan_request.LOCAL_NO_CONDITIONS if local else plan_request.START_NEEDS_PLUGIN, 2)
+        if csrc.get("concept"):
+            gate = plan_request.local_gate(config.load(), csrc["concept"], local, "run " + name)  # the plugin is the default place of a run (D80)
+            if gate is not None:
+                return gate
+        if by_role:
+            return _new_autorun(name, case, as_json)
         if csrc.get("concept"):
             body, hard, bproblems = plan_source.build(csrc, name)
             if "every step is skipped by the values" in (hard + bproblems):
                 return _fail("not created — every step is skipped by the values")
         plan_source.write_source(plan_store.path(name), {"case": csrc["case"]}, "")
+        if local:
+            plan_store.append(name, {"ev": "local", "why": local})  # the first line of the run's journal: why it is not the plugin's
         print("aipb playbook: %s = run %s (values.env, README.md and the concept it names — read in place) — then: "
               "aipb playbook check %s; aipb playbook show %s" % (name, csrc["case"], name, name))
         return 0
@@ -1143,18 +1168,34 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         from . import plan_source
         concept = plan_source.concept_of(values) or ""
     if concept or values:
-        if not (concept and values):
-            return _fail("a pair needs both: --concept <file> --values <file>", 2)
+        if not concept:
+            return _fail("a values file needs its concept: --concept <file>", 2)
         for f in (concept, values):
-            if not os.path.isfile(f):
+            if f and not os.path.isfile(f):
                 return _fail("no file %s" % f, 2)
         if _clash(concept):
             return _fail("not created — " + _clash(concept))
         from . import plan_source
+        if values and _no_values(concept, values):
+            values = ""  # a values file with no value in it, for a concept that asks for values: a template
         plan_source.write_source(plan_store.path(name), concept, values)
+        if not values:
+            print("aipb playbook: %s = the template %s (read in place, not copied; every run brings its own values) — then: aipb playbook check %s; "
+                  "aipb playbook share %s; a run: aipb playbook run %s NAME=value … --thread <post>" % (name, os.path.abspath(concept), name, name, name))
+            return 0
         print("aipb playbook: %s = %s + %s (read in place, not copied) — then: aipb playbook check %s; aipb playbook show %s"
               % (name, os.path.abspath(concept), os.path.abspath(values), name, name))
         return 0
+    if src:
+        from . import plan_source
+        try:
+            with open(src, encoding="utf-8", newline="") as f:
+                has_include = plan_source.INCLUDE_LINE.search(f.read())
+        except (OSError, UnicodeDecodeError):
+            has_include = None  # the read below says why
+        if has_include:
+            return _fail("%s has `# include:` lines: a concept is made with `aipb playbook new %s --concept %s` (values per run, or `--values <file>`)"
+                         % (src, name, src), 2)
     text = TEMPLATE
     if src:
         try:
@@ -1195,6 +1236,39 @@ def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
             return rest[i + 1], rest[:i] + rest[i + 2:]
         return "", rest[:i]
     return "", rest
+
+
+TEMPLATE_VERBS = ("start", "done", "fail", "decide", "take", "stop", "wait", "skip", "pause")
+
+
+def is_template(name: str) -> bool:
+    """A playbook of a concept with no values: a run of it has values of its own, and lives in the plugin."""
+    from . import plan_source
+    data = plan_source.raw_source(plan_store.path(name))
+    if not (data and not data.get("case") and data.get("concept") and not data.get("values")):
+        return False
+    return bool(placeholders_of(name))
+
+
+def placeholders_of(name: str) -> List[str]:
+    """The names a template's text asks the values of a run for (the built-in PLAN is the run's own); a concept that asks for none
+    is an ordinary playbook."""
+    from . import plan_source
+    text = plan_store.read(name)[0] or ""
+    return sorted(set(n for n in plan_source.PLACEHOLDER.findall(text) if n != "PLAN"))
+
+
+TEMPLATE_LINE = "playbook %s is a template: its runs live in the plugin (`aipb playbook run %s NAME=… --thread <post>` or Start on its page)"
+
+
+def _opt_local(rest: List[str]) -> Tuple[str, List[str]]:
+    """`--local "<why>"`: a run made on this machine although the plugin could take it. The reason is required."""
+    if "--local" not in rest:
+        return "", rest
+    why, rest = _opt(rest, "--local")
+    if len(why.strip()) < 10 or why.startswith("--"):
+        raise _Usage('--local needs a reason of at least 10 characters: --local "<why the plugin is not used>"')
+    return why.strip(), rest
 
 
 def _start_flags(rest: List[str]) -> Tuple[dict, List[str]]:
@@ -1254,6 +1328,8 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd in ("adopt", "thread") and rest and not plan_store.valid(rest[0]):  # a name that is no playbook's makes no folder, no traceback
         print("aipb playbook %s: %r is no playbook name (a-z, 0-9, '-')" % (cmd, rest[0]), file=sys.stderr)
         return 2
+    if (cmd in TEMPLATE_VERBS or (cmd == "ask" and len(rest) >= 2)) and rest and plan_store.valid(rest[0]) and is_template(rest[0]):
+        return _fail(TEMPLATE_LINE % (rest[0], rest[0]))
     if cmd == "ls" and rest in ([], ["--all"]):
         return ls("--all" in rest, cfg)
     if cmd == "new" and rest:
@@ -1263,15 +1339,18 @@ def _main(argv: list, cfg: dict) -> int:
         thread, rest = _opt(rest, "--thread")
         start_args, rest = _start_flags(rest)
         case, rest = _opt_run(rest)
+        local, rest = _opt_local(rest)
         as_json = "--json" in rest
         rest = [a for a in rest if a != "--json"]
         if len(rest) == 1 or (case and not rest):
-            return new(rest[0] if rest else "", src, concept, values, case, as_json, thread, start_args)
+            return new(rest[0] if rest else "", src, concept, values, case, as_json, thread, start_args, local)
     if cmd == "check" and len(rest) == 1:
         known = known_actors(cfg)
         out = problems(cfg, rest[0], known)
         for p in out:
             print("aipb playbook: " + p, file=sys.stderr)
+        if plan_store.valid(rest[0]) and is_template(rest[0]):
+            print("aipb playbook: template: every run brings values for %s" % (", ".join(placeholders_of(rest[0])) or "nothing"))
         if plan_store.valid(rest[0]):
             from . import plan_source
             for w in plan_source.warnings(plan_store.source(rest[0])):
@@ -1330,8 +1409,13 @@ def _main(argv: list, cfg: dict) -> int:
         concept, rest = _opt(rest, "--concept")
         vjson, rest = _opt(rest, "--values-json")
         force = "--force" in rest
-        from . import plan_case
-        return plan_case.main([a for a in rest if a != "--force"], concept, vjson, force)
+        local, rest = _opt_local(rest)
+        from . import plan_case, plan_request
+        if concept:
+            gate = plan_request.local_gate(cfg, os.path.abspath(concept), local, "run folder " + os.path.basename(os.path.abspath(rest[0]) if rest else ""))
+            if gate is not None:
+                return gate
+        return plan_case.main([a for a in rest if a != "--force"], concept, vjson, force, local)
     if cmd == "run":
         vjson, rest = _opt(rest, "--values-json")
         thread, rest = _opt(rest, "--thread")
@@ -1511,6 +1595,8 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str, read: Optional[st
     if plan_share.is_shared(name):
         return False, ("%s is shared: its agreement is a person's press on the card in its thread, checked by the plugin on the "
                        "server — the terminal does not agree it. Ask for the card: aipb playbook ask %s" % (name, name))
+    if is_template(name):  # its text still has its placeholders: it is agreed in the plugin, where it is shared
+        return False, "not agreed — " + TEMPLATE_LINE % (name, name)
     out = problems(cfg, name)
     if out:
         return False, "not agreed — %s cannot be agreed yet:\n- %s" % (name, "\n- ".join(out))
@@ -1564,6 +1650,8 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str, read: Optional[st
 @_refusals(True)
 def person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = "") -> Tuple[bool, str]:
     """The person's "ok" for a person's step (or the go of a Confirm step)."""
+    if is_template(name):
+        return False, TEMPLATE_LINE % (name, name)
     with plan_store.locked(name):  # the check and the write are one step, also when the write adopts the run
         ok, msg, wrote = _person_ok(cfg, name, n, via, by, record)
     if wrote:

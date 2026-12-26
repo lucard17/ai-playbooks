@@ -13,7 +13,7 @@ import sys
 import urllib.parse
 from typing import Optional, Tuple
 
-from . import bridge, plan_autorun, plan_handover, plan_links, plan_share, plan_source
+from . import bridge, plan_autorun, plan_handover, plan_links, plan_share, plan_source, plan_store, state
 
 ROUTE = "/api/v1/playbooks/%s/runs"
 STANDING = "/api/v1/playbooks/%s/standing"
@@ -23,6 +23,7 @@ GRANT_CARD = "/api/v1/grants/card"
 
 POST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 DURATION = re.compile(r"^([0-9]+)([mhd])$", re.ASCII)
+LOCAL_NO_CONDITIONS = "--local runs are the person's agreement path; conditions are the plugin's (--on, --since and --seen name a start: condition of a playbook the plugin holds)"
 START_NEEDS_PLUGIN = "--on, --since and --seen are for a run the plugin starts on its own: share the playbook (aipb playbook share)"
 
 
@@ -83,6 +84,141 @@ def shared_name(concept: str) -> str:
     not a shared one: its runs are local, as before."""
     name = plan_autorun.name_of(concept)
     return name if name and plan_share.is_shared(name) else ""
+
+
+def shared_name_quiet(concept: str) -> str:
+    """`shared_name` for a machine that holds no shared playbook: it writes nothing and asks nothing (no state folder is made for it)."""
+    base = os.path.join(os.environ.get("AIPB_DATA_DIR") or state.state_home(), "playbooks")
+    try:
+        held = [n for n in os.listdir(base) if os.path.isfile(os.path.join(base, n, plan_share.MARKER))]
+    except OSError:
+        return ""
+    return shared_name(concept) if held else ""
+
+
+def twin_of(concept: str, name: str = "") -> str:
+    """The name of a playbook shared from here whose concept (the file, its includes and the files beside it) is the same as this one's.
+    The plugin has no lookup by digest, so every shared marker on this machine is compared. "" — none."""
+    base = os.path.join(os.environ.get("AIPB_DATA_DIR") or state.state_home(), "playbooks")
+    try:
+        held = [n for n in os.listdir(base) if n != name and os.path.isfile(os.path.join(base, n, plan_share.MARKER))]
+    except OSError:
+        return ""
+    if not held:
+        return ""
+    try:
+        mine = _content(concept)
+        for n in held:
+            src = plan_store.source(n)
+            if src and src.get("concept") and not src.get("case") and _content(src["concept"]) == mine:
+                return n
+    except (OSError, ValueError):
+        return ""
+    return ""
+
+
+def _content(concept: str) -> str:
+    """What the concept says, whatever the paths are: its text and the texts of its includes, in the order of their lines."""
+    import hashlib
+    src = plan_source.concept_src(concept)
+    texts = plan_source.texts(src)
+    return hashlib.sha256(json.dumps([texts.get(k) for k in plan_source.keys(src) if not k.startswith(plan_source.BYTE_KEYS)]).encode()).hexdigest()
+
+
+def _in_plugin(cfg: dict, name: str, concept: str = "") -> Tuple[str, str]:
+    """Is there a playbook `name` in the plugin, and is it this concept's? ("shared", "") — yes; ("other", "") — a playbook of that name
+    made of another concept; ("unknown", "") — the plugin answers and has none; ("unreachable", why) — it cannot be asked. With a
+    concept the playbook's concept digest (the standing route) is compared with this concept's; without one, the name is enough."""
+    res = bridge.api(cfg, "GET", (STANDING if concept else plan_share.AGREEMENT) % name)
+    if res.ok:
+        data = res.json()
+        if concept:
+            if isinstance(data, dict) and isinstance(data.get("digest"), str):
+                try:
+                    same = data["digest"] == plan_source.concept_digest(concept)
+                except (OSError, ValueError):
+                    same = False
+                return ("shared" if same else "other"), ""
+        elif isinstance(data, dict) and "agreed" in data and isinstance(data.get("digest"), str):
+            return "shared", ""
+        return "unreachable", "its answer is not understood"
+    if res.kind == "client":
+        return "unknown", ""
+    return "unreachable", res.reason()
+
+
+MAX_REASON = 300
+
+
+def one_line(reason: str) -> str:
+    """A reason as one line the chat shows as text: no line break, no mention of a group, no markup, at most 300 characters."""
+    s = " ".join(str(reason).split()).replace("`", "'")
+    s = re.sub(r"@(channel|all|here)\b", r"\1", s, flags=re.I)
+    return s[:MAX_REASON]
+
+
+def tell_local(cfg: dict, playbook: str, local: str, what: str) -> None:
+    """The reason of a local run of a playbook the plugin holds goes into that playbook's thread, so that people see it; when no thread is
+    known here, the tool says that it was not posted."""
+    if not playbook or not local:
+        return
+    root = plan_handover.thread_of(playbook)
+    done = bool(root) and (lambda p: p is not None and p.returncode == 0)(
+        bridge.post(cfg, "A local run, not the plugin's: %s of playbook %s — `%s`" % (what, playbook, one_line(local)), thread=root))
+    if not done:
+        print("aipb playbook: note: the reason was not posted: no thread of playbook %s is known here" % playbook, file=sys.stderr)
+
+
+def twin_refusal(twin: str) -> str:
+    return ("aipb playbook: playbook %s is in the plugin, and this is the same concept as playbook %s: ask for a run there (`aipb playbook run %s … "
+            "--thread <post>` or Start on its page); a local one needs `--local \"<why>\"`" % (twin, twin, twin))
+
+
+def find_in_plugin(cfg: dict, concept: str) -> Tuple[str, str, str]:
+    """(the playbook of this concept that the plugin holds, "") — by the marker of a playbook shared from here, by a playbook shared
+    from here whose concept is the same, or by the concept's name when the plugin's playbook of that name is made of this concept;
+    ("", note) — it holds none, with what to say of it."""
+    held = shared_name_quiet(concept)
+    if held:
+        state_, why = _in_plugin(cfg, held)
+        if state_ == "unreachable":
+            return "", "unreachable", why
+        return held, "shared", ""
+    twin = twin_of(concept)
+    if twin:
+        return twin, "twin", ""
+    asked = plan_autorun.concept_name(concept)
+    if not asked:
+        return "", "unknown", ""
+    state_, why = _in_plugin(cfg, asked, concept)
+    return (asked, "shared", "") if state_ == "shared" else ("", state_, why)
+
+
+def local_gate(cfg: dict, concept: str, local: str = "", what: str = "run") -> Optional[int]:
+    """The plugin is the place of a run (D80): a run folder of a concept whose playbook the plugin holds is not made here unless
+    `--local "<why>"` says why. None — go on locally; an int — the exit code of a refusal. The reason of a local run is told in the
+    playbook's thread. A concept the plugin does not hold (or holds another one under that name), or a plugin that cannot be asked,
+    goes on locally with one line that says the plugin is the default and why it was not taken."""
+    name, how, why = find_in_plugin(cfg, concept)
+    if name:
+        if local:
+            tell_local(cfg, name, local, what)
+            return None
+        print(twin_refusal(name) if how == "twin" else
+              "aipb playbook: playbook %s is in the plugin: ask for a run there (`aipb playbook run %s … --thread <post>` or Start on its page); "
+              "a local run needs `--local \"<why>\"`" % (name, name), file=sys.stderr)
+        return 1
+    if local:
+        return None
+    if how == "unreachable":
+        print("aipb playbook: note: runs live in the plugin by default; this one is local because the plugin cannot be asked (%s)" % why, file=sys.stderr)
+    elif how == "other":
+        print("aipb playbook: note: runs live in the plugin by default; this one is local because the plugin's playbook of that name is another playbook "
+              "(another concept)", file=sys.stderr)
+    else:
+        print("aipb playbook: note: runs live in the plugin by default; this one is local because its concept was never shared "
+              "(aipb playbook new <name> --concept <file>, then aipb playbook share <name>)", file=sys.stderr)
+    return None
 
 
 def ask(cfg: dict, playbook: str, values: dict, thread: str, start: Optional[dict] = None) -> Tuple[Optional[dict], str]:

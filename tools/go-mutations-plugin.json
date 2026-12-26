@@ -463,8 +463,8 @@
  },
  {
   "file": "mattermost-plugin/server/assemble.go",
-  "old": "b, found := includes[path.Clean(rel)]",
-  "new": "b, found := includes[path.Base(rel)]",
+  "old": "b, found := includes[path.Clean(rel)]\n\t\treturn b, found\n\t}, room)\n\tif big {",
+  "new": "b, found := includes[path.Base(rel)]\n\t\treturn b, found\n\t}, room)\n\tif big {",
   "why": "an include is looked up by its file name only"
  },
  {
@@ -547,8 +547,8 @@
  },
  {
   "file": "mattermost-plugin/server/assemble.go",
-  "old": "if strings.HasPrefix(rel, \"/\") {",
-  "new": "if false {",
+  "old": "if strings.HasPrefix(rel, \"/\") { // not a path",
+  "new": "if false { // not a path",
   "why": "an include named with a leading slash is found"
  },
  {
@@ -1670,8 +1670,8 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "if len(values) > 64 {",
-  "new": "if false {",
+  "old": "return vi.plan, vi.v.Text, \"\"\n\t}\n\tif len(values) > 64 {",
+  "new": "return vi.plan, vi.v.Text, \"\"\n\t}\n\tif false {",
   "why": "any number of values is taken"
  },
  {
@@ -1772,8 +1772,8 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "\tif vi.block != nil {\n\t\trun.Values = req.Values",
-  "new": "\tif false {\n\t\trun.Values = req.Values",
+  "old": "if vi.block != nil || trigger == \"button\" && vi.concept != \"\" && (vi.template || len(req.Values) > 0) {",
+  "new": "if false {",
   "why": "the values of a request are not kept with the run"
  },
  {
@@ -2156,8 +2156,8 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "if reHeaderLine.MatchString(l) && strings.Contains(l, \"${\") {",
-  "new": "if false {",
+  "old": "return vi.plan, vi.v.Text, \"\"\n\t}\n\tif len(values) > 64 {\n\t\treturn nil, \"\", \"too many values\"\n\t}\n\tlines, _ := outsideFence(vi.concept)\n\tfor _, l := range lines { // who may press, how many runs at once and whether a go is asked are never a value's to say\n\t\tif reHeaderLine.MatchString(l) && strings.Contains(l, \"${\") {",
+  "new": "return vi.plan, vi.v.Text, \"\"\n\t}\n\tif len(values) > 64 {\n\t\treturn nil, \"\", \"too many values\"\n\t}\n\tlines, _ := outsideFence(vi.concept)\n\tfor _, l := range lines { // who may press, how many runs at once and whether a go is asked are never a value's to say\n\t\tif false {",
   "why": "a value stands in a header"
  },
  {
@@ -6802,6 +6802,180 @@
   "old": "isIn(m.Ev, \"done\", \"decide\", \"skip\")",
   "new": "isIn(m.Ev, \"done\", \"decide\")",
   "why": "a skipped predecessor does not make the step ready"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if len(missing) > 0 {\n\t\tif vi.template {",
+  "new": "if len(missing) > 0 && !vi.template {\n\t\tif vi.template {",
+  "why": "a Start of a template with a value missing is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\tif !v { // a template: the concept as written",
+  "new": "\tif !v && false { // a template: the concept as written",
+  "why": "a concept shared with no values is refused as before"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if vi.block != nil || trigger == \"button\" && vi.concept != \"\" && (vi.template || len(req.Values) > 0) {",
+  "new": "if vi.block != nil {",
+  "why": "the values of a person's Start are dropped: the run and its go card carry none"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "lines = append(lines, k+\"=\"+quoteValue(masked[k]))",
+  "new": "lines = append(lines, k)",
+  "why": "the go card does not name the values"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\tif msg := skeletonProblems(base, plan); msg != \"\" {",
+  "new": "\tif msg := skeletonProblems(base, plan); msg != \"\" && false {",
+  "why": "a value of a Start that changes who does a step is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif !isIn(k, names...) {",
+  "new": "\t\tif false {",
+  "why": "a Start names a value the concept has no placeholder for"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif IsSecret(k) {\n\t\t\treturn nil, \"\", \"out of bounds: \" + k + \" looks like a secret",
+  "new": "\t\tif false {\n\t\t\treturn nil, \"\", \"out of bounds: \" + k + \" looks like a secret",
+  "why": "a secret's value goes through a Start with no bound"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "unicode.IsControl(r) || r == 0x2028 || r == 0x2029 }) {",
+  "new": "false && (unicode.IsControl(r) || r == 0x2028 || r == 0x2029) }) {",
+  "why": "a value with a line break is taken by a Start"
+ },
+ {
+  "file": "mattermost-plugin/server/standing.go",
+  "old": "out.HasConcept, out.Template, out.Names = true, vi.template, vi.placeholders()",
+  "new": "out.HasConcept, out.Template, out.Names = true, false, nil",
+  "why": "the Start form is not told that a version is a template or what it asks for"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "return trigger == \"button\" && (len(values) > 0 || vi != nil && vi.template)",
+  "new": "return false",
+  "why": "a Start with values on a plan that says Go: none begins with no card"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if unicode.Is(unicode.Cf, r) {",
+  "new": "if false {",
+  "why": "a value with a bidi override or a zero-width mark is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if total > maxStartValues {",
+  "new": "if false {",
+  "why": "the values of a Start have no limit together"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "lines = append(lines, k+\"=\"+quoteValue(masked[k]))",
+  "new": "lines = append(lines, k+\"=\"+masked[k])",
+  "why": "a value on the go card is not quoted: a quote or a comma fakes another pair"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if !ran[StepNum(s)] && s[\"kind\"] != \"if\" {",
+  "new": "if false {",
+  "why": "the go card does not name the steps the values leave out"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if was, had := rc.vi.firstValues[k]; !had || was != run.Values[k] {",
+  "new": "if was, had := rc.vi.firstValues[k]; (!had || was != run.Values[k]) && false {",
+  "why": "the go card does not say which values differ from the agreed ones"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if size+len(l)+1 > len(line)+maxEffectChars {",
+  "new": "if false {",
+  "why": "the go card block grows with the steps with no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif vi.template {\n\t\t\treturn nil, \"\", \"the template \"",
+  "new": "\t\tif true {\n\t\t\treturn nil, \"\", \"the template \"",
+  "why": "a concept with values does not say that it takes the whole set or none"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "b, ok := vi.includes[path.Clean(rel)]",
+  "new": "b, ok := vi.includes[rel+path.Clean(\"x\")[:0]]",
+  "why": "an include named by an unclean path is not found for the placeholders"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "bad != \"\" && !isTemplateVersion(v) {",
+  "new": "bad != \"\" {",
+  "why": "a template with a when: line cannot be agreed"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "s = strings.Join(strings.Fields(hide(s)), \" \")",
+  "new": "s = strings.Join(strings.Fields(s), \" \") + hide(\"\")",
+  "why": "the value of a secret stands in a rendered step on the go card"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "s = strings.Join(strings.Fields(hide(s)), \" \")",
+  "new": "s = strings.Join(strings.Fields(hide(\"\")+s), \" \")",
+  "why": "a step is cut before a secret is hidden, so a part of the secret stays on the go card"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "goal = plainText(secretHider(run.Values)(goal))",
+  "new": "goal = plainText(goal)",
+  "why": "the goal on the go card carries a secret value"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "goal = plainText(secretHider(run.Values)(goal))",
+  "new": "goal = secretHider(run.Values)(goal)",
+  "why": "the goal on the go card carries a mention or markup from a value"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "len(values) > 0 || vi != nil && vi.template",
+  "new": "values != nil || vi != nil && vi.template",
+  "why": "a Start with no values of a block concept is forced to a go card"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "&& len(vi.placeholders()) > 0\n",
+  "new": "\n",
+  "why": "a concept with no placeholder is taken as a template"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "more := append(append(left, diff...), did...)",
+  "new": "more := append(append(did, diff...), left...)",
+  "why": "the steps that run come before the steps the values leave out and the fold drops the wrong ones"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || r == 0x3164 || r == 0xFFA0 || r == 0x2800 {",
+  "new": "if false {",
+  "why": "an invisible or combining character is taken in a value"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "case unicode.IsPrint(r) && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Me, r) && !unicode.Is(unicode.Cf, r):",
+  "new": "case unicode.IsPrint(r) && r < 128 && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Me, r) && !unicode.Is(unicode.Cf, r):",
+  "why": "a value on the card escapes every letter that is not ASCII"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "d = append(d, fmt.Sprintf(\"%s (%s → %s)\", k, quoteValue(was), quoteValue(run.Values[k])))",
+  "new": "d = append(d, fmt.Sprintf(\"%s (%s → %s)\", k, was, run.Values[k]))",
+  "why": "the differing values are not quoted"
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",
