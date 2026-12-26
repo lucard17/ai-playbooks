@@ -2175,10 +2175,10 @@ test("the run page and the row of a run that is not finished carry the request; 
     assert.strictEqual(asked.length, 1);
 });
 
-test("the only routes the page posts to are the start, the ping and the three requests; none of them is a route that carries out an act", () => {
+test("the only routes the page posts to are the start, the ping and the five requests (D82 adds the two that order a withdraw card); none of them is a route that carries out an act", () => {
     const src = require("node:fs").readFileSync(require.resolve("../webapp/main.js"), "utf8");
     const routes = [...src.matchAll(/(?:postApi\(|\{path: )`([^`]+)`/g)].map((m) => m[1].replace(/\$\{[^}]*\}/g, "{}")).sort();
-    assert.deepStrictEqual(routes, ["/playbooks/{}/archive-request", "/playbooks/{}/runs", "/runs/cancel-batch/card", "/runs/{}/cancel-request", "/runs/{}/ping"]);
+    assert.deepStrictEqual(routes, ["/grants/{}/withdraw-request", "/permissions/{}/withdraw-request", "/playbooks/{}/archive-request", "/playbooks/{}/runs", "/runs/cancel-batch/card", "/runs/{}/cancel-request", "/runs/{}/ping"]);
     assert.ok(src.includes('postApi("/sources/import"'), "the re-import is the one other post");
 });
 
@@ -2436,6 +2436,34 @@ test("the run page names the grant it began under and links its page", () => {
     walk(view, (n) => { if (n && n.type === "a" && texts(n).join("") === "grant #7") link = n; });
     assert.ok(link && link.props.href === "/plug/ai-playbooks/grant/7");
     assert.ok(!texts(lib.RunPageView(h, Object.assign({}, DETAIL, {grant_id: 0}), o)).join("|").includes("grant #"));
+});
+
+test("the request for a withdraw card posts to the page's own route and says what it does (D82)", () => {
+    assert.deepStrictEqual(lib.askRequest("withdraw-standing", 9, "", ""), {path: "/permissions/9/withdraw-request", body: {}});
+    assert.deepStrictEqual(lib.askRequest("withdraw-grant", "5", "", ""), {path: "/grants/5/withdraw-request", body: {}});
+    assert.strictEqual(lib.askRequest("withdraw-grant", "a/b", "", "").path, "/grants/a%2Fb/withdraw-request");
+    assert.strictEqual(lib.askLabel("withdraw-standing", ""), "Request withdraw");
+    assert.strictEqual(lib.askLabel("withdraw-grant", ""), "Request withdraw");
+    // the card says who presses it: the Confirmers, as the post of the thread does (D82)
+    const sent = texts(lib.AskView(h, {card: "c1"}, {key: "k", label: "Request withdraw", title: "t", field: "", root: "/chat", who: "Confirmers"})).join("|");
+    assert.ok(sent.includes("sent to the Confirmers") && sent.includes("one of the Confirmers presses"), sent);
+    assert.ok(texts(lib.AskView(h, {card: "c1"}, {key: "k", label: "Request cancel…", title: "t", field: "Reason", root: "/chat"})).join("|").includes("sent to the approvers"));
+    assert.ok(/withdraw card/.test(lib.askTitle("withdraw-grant", "")) && /nothing changes|only when/i.test(lib.askTitle("withdraw-grant", "")));
+});
+
+test("the page of a standing agreement and of a grant offers the request only to who may and only while it stands (D82)", () => {
+    const o = {href: (rel) => "/plug/ai-playbooks/" + rel, nav() {}};
+    const btn = h("button", {key: "w"}, "Request withdraw");
+    const sd = {id: 9, playbook: "roll", given_by: "alice", given_at: 1796000000, state: "active", may_withdraw: true, runs: []};
+    assert.ok(texts(lib.PermissionView(h, sd, Object.assign({withdrawAsk: btn}, o))).includes("Request withdraw"));
+    const noButton = texts(lib.PermissionView(h, Object.assign({}, sd, {may_withdraw: false}), Object.assign({withdrawAsk: btn}, o))).join("|");
+    assert.ok(!noButton.includes("Request withdraw") && noButton.includes("aipb playbook autorun-ask roll off"), noButton);
+    assert.ok(!texts(lib.PermissionView(h, Object.assign({}, sd, {state: "withdrawn", withdrawn_at: 1}), Object.assign({withdrawAsk: btn}, o))).join("|").includes("Request withdraw"));
+    const gd = {id: 5, role: "deployer", kind: "tag", value: "incident", given_by: "alice", given_at: 1796000000, state: "active", may_withdraw: true, items: [], runs: []};
+    assert.ok(texts(lib.GrantView(h, gd, Object.assign({withdrawAsk: btn}, o))).includes("Request withdraw"));
+    const gNo = texts(lib.GrantView(h, Object.assign({}, gd, {may_withdraw: false}), Object.assign({withdrawAsk: btn}, o))).join("|");
+    assert.ok(!gNo.includes("Request withdraw") && gNo.includes("grant-ask --off 5"), gNo);
+    assert.ok(!texts(lib.GrantView(h, Object.assign({}, gd, {state: "expired"}), Object.assign({withdrawAsk: btn}, o))).join("|").includes("Request withdraw"));
 });
 
 test("GrantView shows the grant, its set with playbook links and its runs", () => {

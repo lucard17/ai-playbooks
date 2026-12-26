@@ -59,7 +59,7 @@ func (e *trigEnv) answerStandingCard(id, user string, option int) {
 	}
 }
 
-func TestStandingCardConfirmGivesTheAgreementOrdersTheWithdrawCardAndItWithdraws(t *testing.T) {
+func TestStandingCardConfirmGivesTheAgreementTheWithdrawCardIsOrderedOnRequestAndItWithdraws(t *testing.T) {
 	e := newTrigEnv(t)
 	e.srv.siteURL = "https://chat.example.test"
 	e.shareConcept("", "")
@@ -88,10 +88,10 @@ func TestStandingCardConfirmGivesTheAgreementOrdersTheWithdrawCardAndItWithdraws
 	if len(st) != 1 || st[0].GivenBy != "alice" || st[0].WithdrawnAt != 0 || st[0].TermSecs != 0 || st[0].ID == 0 {
 		t.Fatalf("standing: %+v", st)
 	}
-	if len(e.cards.order) != 2 {
-		t.Fatalf("a withdraw card is ordered after the consent: %v", e.cards.order)
+	if len(e.cards.order) != 1 {
+		t.Fatalf("no withdraw card is ordered after the consent (D82): %v", e.cards.order)
 	}
-	wid := e.cards.order[1]
+	wid := e.askStandingWithdrawCard() // asked for, as `aipb playbook autorun-ask roll off` does
 	wo := e.cards.orders[wid]
 	if wo.Kind != "ask" || !strings.HasPrefix(wo.Q, "ask-") || len(wo.Q) > 40 {
 		t.Fatalf("the withdraw card is an ask card: %+v", wo)
@@ -114,9 +114,6 @@ func TestStandingCardConfirmGivesTheAgreementOrdersTheWithdrawCardAndItWithdraws
 	}
 	if wo.Spec["ttl"] != maxCardTTL && wo.Spec["ttl"] != int64(maxCardTTL) {
 		t.Fatalf("withdraw card ttl: %v, want %d", wo.Spec["ttl"], maxCardTTL)
-	}
-	if st[0].WithdrawCard != wid {
-		t.Fatalf("the withdraw card is kept on the standing agreement: %q vs %q", st[0].WithdrawCard, wid)
 	}
 	cards, _ := e.p.store.StandingCards("roll")
 	if len(cards) != 1 || cards[0].Card != wid || cards[0].State != "off" {
@@ -170,7 +167,10 @@ func TestStandingCardAskChoosesTheTermFromTheLadderAndTheWithdrawCardLivesThatLo
 	if len(st) != 1 || st[0].TermSecs != 7200 || st[0].GivenBy != "alice" {
 		t.Fatalf("standing: %+v", st)
 	}
-	wo := e.cards.orders[e.cards.order[len(e.cards.order)-1]]
+	if len(e.cards.order) != 1 {
+		t.Fatalf("no withdraw card is ordered after the consent (D82): %v", e.cards.order)
+	}
+	wo := e.cards.orders[e.askStandingWithdrawCard()]
 	if wo.Spec["ttl"] != 7200 && wo.Spec["ttl"] != int64(7200) {
 		t.Fatalf("the withdraw card lives as long as the term: %v", wo.Spec["ttl"])
 	}
@@ -253,6 +253,7 @@ func TestStandingATermEndsByItselfAndTheAgreementIsGivenAgainOnANewCard(t *testi
 	if len(hist) != 1 || hist[0].(map[string]any)["state"] != "active" || hist[0].(map[string]any)["id"] == nil {
 		t.Fatalf("history: %v", v["history"])
 	}
+	wid := e.askStandingWithdrawCard() // asked for while it stands
 	// after the term ends the agreement is expired: no request passes it
 	base = base.Add(2*time.Hour + time.Second)
 	v = decode(t, e.do("GET", "/api/v1/playbooks/roll/standing", "bob", nil))
@@ -263,7 +264,6 @@ func TestStandingATermEndsByItselfAndTheAgreementIsGivenAgainOnANewCard(t *testi
 		t.Fatalf("an expired agreement does not allow a request: %d %s", w.Code, w.Body.String())
 	}
 	// the withdraw card of the expired agreement changes nothing
-	wid := e.cards.order[len(e.cards.order)-1]
 	e.answerStandingCard(wid, "carol", 2)
 	if !e.said("is not active") {
 		t.Fatalf("nothing changed was said: %v", e.srv.sent)
@@ -415,10 +415,7 @@ func TestStandingWithdrawAskCardKeepsTheAgreementOnOptionOne(t *testing.T) {
 		t.Fatalf("order: %d %s", w.Code, w.Body.String())
 	}
 	e.pressStandingCard(decode(t, w)["card"].(string), "alice")
-	if len(e.cards.order) != 2 {
-		t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
-	}
-	wid := e.cards.order[1]
+	wid := e.askStandingWithdrawCard()
 	// a stranger cannot answer the withdraw card
 	for _, who := range []string{"mallory", "bot-bob"} {
 		e.answerStandingCard(wid, who, 1)
@@ -520,10 +517,7 @@ func TestStandingWithdrawAskCardRefusesATamperedSpec(t *testing.T) {
 				t.Fatalf("order: %d %s", w.Code, w.Body.String())
 			}
 			e.pressStandingCard(decode(t, w)["card"].(string), "alice")
-			if len(e.cards.order) != 2 {
-				t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
-			}
-			wid := e.cards.order[1]
+			wid := e.askStandingWithdrawCard()
 			card := e.srv.posts[wid]
 			spec, _ := card.GetProp("aimost_ask").(map[string]any)
 			part := spec["parts"].([]any)[0].(map[string]any)

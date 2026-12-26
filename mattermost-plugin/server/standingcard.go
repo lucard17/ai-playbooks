@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -41,14 +42,68 @@ func standingSteps(lang string, noGo bool) []string {
 	return s
 }
 
+// standingNoGo says whether the runs a role asks under the agreement begin with no go card: the go the request path gives them. That path
+// assembles a run from the concept (`valuesPlan`), not from the text uploaded with the version, and no value may stand in a header, so the
+// plan read here is the concept with its placeholders in place; the go is the block's `go: none`, else that plan's `Go:` header.
+func standingNoGo(vi *verInfo) (bool, error) {
+	spliced, _, _ := splice(vi.concept, vi.includeAt, -1)
+	plan, errs := ParsePlan(spliced)
+	if plan == nil {
+		return false, fmt.Errorf("the concept does not parse with its placeholders in place: %s", strings.Join(errs, "; "))
+	}
+	return effectiveGo("autorun", plan, vi, nil) == "none", nil
+}
+
+// limitSentence is the limit of the block as a sentence of the card: " Limit: up to 4 runs in 7 days." or " No limit.".
+func (p *Plugin) limitSentence(lang string, b *Autorun) string {
+	if b.Limit <= 0 || b.LimitSecs <= 0 {
+		return trIn(lang, "standing.limit_none")
+	}
+	return trIn(lang, "standing.limit", limitWords(lang, b))
+}
+
+// limitWords is the limit of the autorun block as a sentence: "up to 4 runs in 7 days", "no limit".
+func limitWords(lang string, b *Autorun) string {
+	secs := int64(b.LimitSecs)
+	var n int64
+	var en, ru [3]string // the words for one, for two to four and for five and more (English: one and many)
+	switch {
+	case secs%86400 == 0:
+		n, en, ru = secs/86400, [3]string{"day", "days", "days"}, [3]string{"день", "дня", "дней"}
+	case secs%3600 == 0:
+		n, en, ru = secs/3600, [3]string{"hour", "hours", "hours"}, [3]string{"час", "часа", "часов"}
+	case secs%60 == 0:
+		n, en, ru = secs/60, [3]string{"minute", "minutes", "minutes"}, [3]string{"минута", "минуты", "минут"}
+	default:
+		n, en, ru = secs, [3]string{"second", "seconds", "seconds"}, [3]string{"секунда", "секунды", "секунд"}
+	}
+	if normalizeLang(lang) != "ru" {
+		runs, per := "runs", en[1]
+		if b.Limit == 1 {
+			runs = "run"
+		}
+		if n == 1 {
+			per = en[0]
+		}
+		return fmt.Sprintf("up to %d %s in %d %s", b.Limit, runs, n, per)
+	}
+	form := 2
+	switch {
+	case n%100 >= 11 && n%100 <= 14:
+	case n%10 == 1:
+		form = 0
+	case n%10 >= 2 && n%10 <= 4:
+		form = 1
+	}
+	return fmt.Sprintf("не больше %d run за %d %s", b.Limit, n, ru[form])
+}
+
 // standingGives is the short human text of what the agreement gives, for the ask card.
 func (p *Plugin) standingGives(vi *verInfo) string {
 	by := strings.Join(vi.block.By, ", ")
 	text := p.tr("standing.roles", by)
-	if vi.block.LimitLabel != "" {
-		text += p.tr("standing.limit", vi.block.LimitLabel)
-	}
-	if vi.block.Go == "none" {
+	text += p.limitSentence(p.lang(), vi.block)
+	if noGo, _ := standingNoGo(vi); noGo { // a concept that cannot be read has no card (orderStandingCard)
 		text += p.tr("standing.gives_nogo")
 	} else {
 		text += p.tr("standing.gives_go")
@@ -60,7 +115,13 @@ func (p *Plugin) standingGives(vi *verInfo) string {
 // standingConfirmSpec is the confirmation card's description (ai-most's confirm_spec), as the terminal tool used to build it.
 func (p *Plugin) standingConfirmSpec(name, state string, vi *verInfo, digest string) (map[string]any, string) {
 	lang := p.lang()
-	noGo := vi.block != nil && vi.block.Go == "none"
+	noGo := false
+	if vi.block != nil {
+		var err error
+		if noGo, err = standingNoGo(vi); err != nil {
+			return nil, err.Error()
+		}
+	}
 	link := p.playbookLink(name)
 	page := link
 	if page == "" {
@@ -68,19 +129,16 @@ func (p *Plugin) standingConfirmSpec(name, state string, vi *verInfo, digest str
 	}
 	by := strings.Join(vi.block.By, ", ")
 	why := []string{p.tr("card.read_concept", page), p.tr("standing.roles", by)}
-	if vi.block.LimitLabel != "" {
-		why = append(why, strings.TrimSpace(p.tr("standing.limit", vi.block.LimitLabel)))
-	}
+	why = append(why, strings.TrimSpace(p.limitSentence(lang, vi.block)))
 	if vi.start != nil && len(vi.start.On) > 0 {
 		why = append(why, p.tr("standing.starts",
 			strings.Join(vi.start.On, "; "), vi.start.ForLabel, vi.start.WithinLabel, vi.start.RepeatLabel))
 	}
-	if noGo {
-		why = append(why, p.tr("standing.confirm_nogo"))
-	}
 	keeps := p.tr("standing.keeps")
-	if noGo {
-		keeps = p.tr("standing.keeps_nogo")
+	if noGo && len(vi.block.By) > 1 {
+		keeps = p.tr("standing.keeps_nogo_many", by)
+	} else if noGo {
+		keeps = p.tr("standing.keeps_nogo", by)
 	}
 	rollback := p.tr("standing.rollback", name)
 	do := standingDoLang(lang, name, state)
@@ -212,6 +270,11 @@ func (p *Plugin) orderStandingCard(name, state, digest string, vi *verInfo, late
 		team = ch.TeamId
 	}
 	order := CardOrder{Channel: channel, Root: thread, TeamID: team, ID: newConfirmID(), To: to, Mention: to, TTL: ttl, Agreement: true}
+	if state == "on" && vi.block != nil {
+		if _, err := standingNoGo(vi); err != nil { // the card says whether a go card is kept: with the concept unread it cannot say it
+			return "", refuse(http.StatusConflict, "%s", err.Error())
+		}
+	}
 	if state == "on" && vi.block != nil && vi.block.TermSecs > 0 {
 		if opts := StandingTermOptions(vi.block.TermSecs, vi.block.TermLabel); len(opts) >= 2 {
 			order.Kind, order.Q = "ask", newAskQ()
@@ -314,7 +377,11 @@ func (p *Plugin) standingCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, bad.code, bad.msg)
 		return
 	}
-	card, bad := p.orderStandingCard(name, req.State, vi.conceptDigest, vi, latest, owner, root, channel, 0)
+	ttl := 0 // the agreement card's life (the setting's)
+	if req.State == "off" {
+		ttl = withdrawTTL(cur.Until, now) // what is left of the term, none more than a week (as the waits list reads it)
+	}
+	card, bad := p.orderStandingCard(name, req.State, vi.conceptDigest, vi, latest, owner, root, channel, ttl)
 	if bad != nil {
 		fail(w, bad.code, bad.msg)
 		return
@@ -323,6 +390,11 @@ func (p *Plugin) standingCard(w http.ResponseWriter, r *http.Request) {
 		_ = p.orderer().Close(card)
 		storeErr(w, err)
 		return
+	}
+	if req.State == "off" { // the card that withdraws the agreement now is the one the agreement keeps
+		if err := p.store.SetStandingWithdrawCard(cur.ID, card); err != nil {
+			p.logf("%s: the withdraw card was not kept: %v", name, err)
+		}
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"playbook": name, "state": req.State, "card": card, "link": p.permalink(card),
 		"digest": vi.conceptDigest, "term_secs": vi.block.TermSecs, "term": vi.block.TermLabel})
@@ -463,8 +535,8 @@ func anyStrings(v any) []string {
 	return nil
 }
 
-// standingCardOn carries out a yes on a consent card: stores the standing agreement with the chosen term, orders the withdraw card
-// in the same thread and says in the thread that the agreement is given.
+// standingCardOn carries out a yes on a consent card: stores the standing agreement with the chosen term and says in the thread that
+// the agreement is given, to the roles it is for and how to withdraw it (D82); no withdraw card is ordered until it is asked for.
 func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, owner, login, record, card string, chosen, now int64) bool {
 	s := &Standing{Playbook: row.Playbook, Digest: row.Digest, GivenBy: login, GivenAt: now, Record: record, Card: card, TermSecs: chosen}
 	err := p.store.AddStanding(s)
@@ -482,27 +554,12 @@ func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, o
 		p.sayInThread(row.Channel, row.Thread, p.tr("press.act_already"))
 		return true
 	}
-	ttl := maxCardTTL
-	if s.TermSecs > 0 && int(s.TermSecs) < ttl {
-		ttl = int(s.TermSecs)
-	}
-	wcard, bad := p.orderStandingCard(row.Playbook, "off", row.Digest, vi, latest, owner, row.Thread, row.Channel, ttl)
-	if bad != nil {
-		p.logf("%s: the withdraw card was not drawn: %s", row.Playbook, bad.msg)
-		p.sayInThread(row.Channel, row.Thread, p.tr("standing.withdraw_not_drawn", bad.msg))
-	} else {
-		if err := p.store.SetStandingWithdrawCard(s.ID, wcard); err != nil {
-			p.logf("%s: the withdraw card was not kept: %v", row.Playbook, err)
-		}
-		if err := p.store.AddStandingCard(StandingCard{Card: wcard, Playbook: row.Playbook, Digest: row.Digest, State: "off", Thread: row.Thread, Channel: row.Channel, At: now}); err != nil {
-			p.logf("%s: the withdraw card row was not kept: %v", row.Playbook, err)
-		}
-	}
-	msg := p.tr("standing.given", s.ID, row.Playbook, login)
+	msg := p.standingMayLine("standing.may_now", owner, vi, row.Playbook)
+	msg += p.tr("standing.given", s.ID, row.Playbook, login)
 	if s.TermSecs > 0 {
 		msg += p.tr("term.until", TermText(s.TermSecs), time.Unix(s.Until, 0).UTC().Format("2006-01-02 15:04 UTC"))
 	}
-	msg += "."
+	msg += "." + p.tr("standing.how_withdraw", row.Playbook)
 	p.sayInThread(row.Channel, row.Thread, withLink(msg, p.permissionLink(s.ID)))
 	p.resumeWaiting(row.Playbook)
 	return true
@@ -510,7 +567,7 @@ func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, o
 
 // standingCardOff carries out a yes on the withdraw card: withdraws the active standing agreements of the playbook, closes the other
 // cards of its standing agreement and says in the thread that it was withdrawn.
-func (p *Plugin) standingCardOff(row StandingCard, login string, now int64) bool {
+func (p *Plugin) standingCardOff(row StandingCard, vi *verInfo, owner, login string, now int64) bool {
 	st, err := p.store.Standings(row.Playbook)
 	if err != nil {
 		p.logf("%s: the standing agreement was not read: %v", row.Playbook, err)
@@ -533,7 +590,7 @@ func (p *Plugin) standingCardOff(row StandingCard, login string, now int64) bool
 		return false // the cards stay, and the press is read again
 	}
 	p.closeStandingCards(row.Playbook, "")
-	p.sayInThread(row.Channel, row.Thread, p.tr("standing.withdrawn", row.Playbook, login))
+	p.sayInThread(row.Channel, row.Thread, p.standingMayLine("standing.may_not", owner, vi, row.Playbook)+p.tr("standing.withdrawn", row.Playbook, login))
 	return true
 }
 

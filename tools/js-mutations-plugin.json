@@ -1489,8 +1489,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "const card = str(st.card || o.card), href = card ? permalink(o.root === undefined ? \"\" : o.root, card) : \"\";\n        if (card) {",
-  "new": "const card = str(st.card), href = card ? permalink(o.root === undefined ? \"\" : o.root, card) : \"\";\n        if (card) {",
+  "old": "const card = str(st.card || o.card), href = card ? permalink(o.root === undefined ? \"\" : o.root, card) : \"\";\n        const who = o.who || \"approvers\";   // who presses the card: the approvers, or for a withdrawal the Confirmers (D82)\n        if (card) {",
+  "new": "const card = str(st.card), href = card ? permalink(o.root === undefined ? \"\" : o.root, card) : \"\";\n        const who = o.who || \"approvers\";   // who presses the card: the approvers, or for a withdrawal the Confirmers (D82)\n        if (card) {",
   "why": "a reload loses the card the server holds"
  },
  {
@@ -1738,5 +1738,41 @@
   "old": "return \"\";   // a concept with values: an empty box",
   "new": "return names.map((n) => n + \"=\\n\").join(\"\");   // a concept with values: an empty box",
   "why": "the Start box of a concept with values is filled and runs a changed set by default"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (kind === \"withdraw-standing\") return {path: `/permissions/${encodeURIComponent(target)}/withdraw-request`, body: {}};",
+  "new": "if (kind === \"withdraw-standing\") return {path: `/permissions/${encodeURIComponent(target)}/withdraw-request`, body: {state: \"off\"}};",
+  "why": "the request for the withdraw card of a standing agreement carries a decision in its body"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (kind === \"withdraw-grant\") return {path: `/grants/${encodeURIComponent(target)}/withdraw-request`, body: {}};",
+  "new": "if (kind === \"withdraw-grant\") return {path: `/grants/${encodeURIComponent(target)}/withdraw-request`, body: {withdraw: true}};",
+  "why": "the request for the withdraw card of a grant carries a decision in its body"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!d || d.state !== \"active\") return null;",
+  "new": "if (!d) return null;",
+  "why": "the withdraw part of the page is drawn for an agreement that is over"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (d.may_withdraw === true && o.withdrawAsk) return",
+  "new": "if (o.withdrawAsk) return",
+  "why": "the withdraw button is drawn for a viewer who may not press the card"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const who = o.who || \"approvers\";",
+  "new": "const who = \"approvers\";",
+  "why": "the card of a withdrawal is said to be sent to the approvers"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return \"Request withdraw\"; return kind",
+  "new": "return \"Request withdraw…\"; return kind",
+  "why": "the withdraw button says it opens a form"
  }
 ]
