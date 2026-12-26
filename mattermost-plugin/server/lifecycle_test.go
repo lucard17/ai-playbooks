@@ -921,7 +921,7 @@ func TestCancelThePersonWhoAskedForTheRunMayPressItsCard(t *testing.T) {
 		id := "run-asked-" + trigger
 		run := Run{ID: id, Playbook: "roll", Version: 1, StartedAt: 100, StartedBy: "mallory", Phase: PhaseRequested, Trigger: trigger, RequestedBy: "mallory",
 			Digest: e.digest, Thread: "post1", Channel: "chan-runs", Authority: AuthorityPlugin}
-		if err := e.p.store.CreateRequest(run, stamp("run-requested", "mallory", trigger, "", "", "mallory"), RequestLimit{}); err != nil {
+		if err := e.p.store.CreateRequest(run, stamp(time.Now(), "run-requested", "mallory", trigger, "", "", "mallory"), RequestLimit{}); err != nil {
 			t.Fatal(err)
 		}
 		if w := e.cancel(id, "mallory", "yes", "mine", "mine", "bot-alice"); w.Code != want {
@@ -985,7 +985,7 @@ func TestCancelARunOfAPlaybookFromGitIsPressedByAnApproverOrTheRequester(t *test
 	mk := func(id, trigger, by string) {
 		run := Run{ID: id, Playbook: "backend", Version: 1, StartedAt: 100, StartedBy: by, Phase: PhaseRequested, Trigger: trigger, RequestedBy: by,
 			Digest: e.latestDigest(), Thread: "post1", Channel: "chan-runs", Authority: AuthorityPlugin}
-		if err := e.p.store.CreateRequest(run, stamp("run-requested", by, trigger, "", "", by), RequestLimit{}); err != nil {
+		if err := e.p.store.CreateRequest(run, stamp(time.Now(), "run-requested", by, trigger, "", "", by), RequestLimit{}); err != nil {
 			t.Fatal(err)
 		}
 	}

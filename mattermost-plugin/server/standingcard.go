@@ -335,6 +335,25 @@ func (p *Plugin) sayInThread(channel, root, msg string) {
 	}
 }
 
+// strangerPressed answers a press by a person who may not give the card (D76): one short reply in the card's thread, once per press
+// record; the card stays open, it is still the right person's card. A press that is no person's (a bot's) is not answered.
+func (p *Plugin) strangerPressed(msgID, channel, thread, record, uid string, code int, why string) {
+	// only "this person may not give it" is told: a configuration or a transient error is not the presser's, and does not quote the setting
+	at := strings.Index(why, "not among the ")
+	if code != http.StatusForbidden || at < 0 {
+		return
+	}
+	why, _, _ = strings.Cut(why[at:], " (")
+	u, appErr := p.API.GetUser(uid)
+	if uid == "" || appErr != nil || u == nil || u.IsBot || p.botOwner(uid) != "" {
+		return
+	}
+	if !p.pressSaid.claim("stranger:"+record, p.now()) {
+		return
+	}
+	p.sayInThread(channel, thread, p.tr(msgID, u.Username, why))
+}
+
 // closeStandingCards closes and forgets the cards of the standing agreement of a playbook, except those of keepDigest ("" closes
 // all of them).
 func (p *Plugin) closeStandingCards(name, keepDigest string) {
@@ -434,6 +453,7 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 		pressID = strProp(press, "user_id")
 		who, why := p.standingPresser(pressID, approvers)
 		if why != nil {
+			p.strangerPressed("standing.press_refused_who", row.Channel, row.Thread, record, pressID, why.code, why.msg)
 			return true
 		}
 		login = who
@@ -457,6 +477,7 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 		pressID = strProp(press, "user_id")
 		who, why := p.standingPresser(pressID, approvers)
 		if why != nil {
+			p.strangerPressed("standing.press_refused_who", row.Channel, row.Thread, record, pressID, why.code, why.msg)
 			return true
 		}
 		login = who
@@ -478,24 +499,29 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 			return true
 		}
 		if why = p.mayGive(approvers, pressID, login); why != nil {
+			p.strangerPressed("standing.press_refused_who", row.Channel, row.Thread, record, pressID, why.code, why.msg)
 			return true
 		}
 		chosen = 0
 	}
-	if _, seen := p.pressSaid.LoadOrStore(record, true); seen {
+	if !p.pressSaid.claim(record, p.now()) {
 		return true
 	}
 	now := p.now().Unix()
+	done := true
 	switch row.State {
 	case "on":
-		p.standingCardOn(row, vi, latest, owner, login, record, card, chosen, now)
+		done = p.standingCardOn(row, vi, latest, owner, login, record, card, chosen, now)
 	case "off":
 		if keep {
 			_ = p.store.DeleteStandingCard(card)
 			p.sayInThread(row.Channel, row.Thread, p.tr("standing.kept", row.Playbook, login))
 			return true
 		}
-		p.standingCardOff(row, login, now)
+		done = p.standingCardOff(row, login, now)
+	}
+	if !done { // the write failed: the same press is read again with the next event
+		p.pressSaid.release(record)
 	}
 	return true
 }
@@ -572,20 +598,22 @@ func anyStrings(v any) []string {
 
 // standingCardOn carries out a yes on a consent card: stores the standing agreement with the chosen term, orders the withdraw card
 // in the same thread and says in the thread that the agreement is given.
-func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, owner, login, record, card string, chosen, now int64) {
-	p.closeStandingCards(row.Playbook, "")
+func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, owner, login, record, card string, chosen, now int64) bool {
 	s := &Standing{Playbook: row.Playbook, Digest: row.Digest, GivenBy: login, GivenAt: now, Record: record, Card: card, TermSecs: chosen}
-	switch err := p.store.AddStanding(s); {
-	case errors.Is(err, ErrStandingGiven):
-		p.sayInThread(row.Channel, row.Thread, p.tr("standing.given_already", row.Playbook))
-		return
-	case errors.Is(err, ErrRecordUsed):
-		p.sayInThread(row.Channel, row.Thread, p.tr("press.act_already"))
-		return
-	case err != nil:
+	err := p.store.AddStanding(s)
+	if err != nil && !errors.Is(err, ErrStandingGiven) && !errors.Is(err, ErrRecordUsed) { // not stored: the cards stay for the press to be read again
 		p.logf("%s: the standing agreement was not stored: %v", row.Playbook, err)
 		p.sayInThread(row.Channel, row.Thread, p.tr("standing.not_stored", row.Playbook))
-		return
+		return false
+	}
+	p.closeStandingCards(row.Playbook, "")
+	switch {
+	case errors.Is(err, ErrStandingGiven):
+		p.sayInThread(row.Channel, row.Thread, p.tr("standing.given_already", row.Playbook))
+		return true
+	case errors.Is(err, ErrRecordUsed):
+		p.sayInThread(row.Channel, row.Thread, p.tr("press.act_already"))
+		return true
 	}
 	ttl := maxCardTTL
 	if s.TermSecs > 0 && int(s.TermSecs) < ttl {
@@ -610,16 +638,16 @@ func (p *Plugin) standingCardOn(row StandingCard, vi *verInfo, latest Version, o
 	msg += "."
 	p.sayInThread(row.Channel, row.Thread, withLink(msg, p.permissionLink(s.ID)))
 	p.resumeWaiting(row.Playbook)
+	return true
 }
 
 // standingCardOff carries out a yes on the withdraw card: withdraws the active standing agreements of the playbook, closes the other
 // cards of its standing agreement and says in the thread that it was withdrawn.
-func (p *Plugin) standingCardOff(row StandingCard, login string, now int64) {
-	p.closeStandingCards(row.Playbook, "")
+func (p *Plugin) standingCardOff(row StandingCard, login string, now int64) bool {
 	st, err := p.store.Standings(row.Playbook)
 	if err != nil {
 		p.logf("%s: the standing agreement was not read: %v", row.Playbook, err)
-		return
+		return false
 	}
 	active := false
 	for i := range st {
@@ -629,14 +657,17 @@ func (p *Plugin) standingCardOff(row StandingCard, login string, now int64) {
 		}
 	}
 	if !active {
+		p.closeStandingCards(row.Playbook, "")
 		p.sayInThread(row.Channel, row.Thread, p.tr("standing.not_active", row.Playbook))
-		return
+		return true
 	}
 	if _, err := p.store.WithdrawStandings(row.Playbook, "", now, "withdrawn on the card of "+login); err != nil {
 		p.logf("%s: the standing agreement was not withdrawn: %v", row.Playbook, err)
-		return
+		return false // the cards stay, and the press is read again
 	}
+	p.closeStandingCards(row.Playbook, "")
 	p.sayInThread(row.Channel, row.Thread, p.tr("standing.withdrawn", row.Playbook, login))
+	return true
 }
 
 // standingEnded says whether the standing agreement of a concept is current at `now`; when it is not and its last row expired,

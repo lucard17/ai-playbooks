@@ -483,3 +483,31 @@ func TestBatchAPersonCannotCancelByCallingTheRoute(t *testing.T) {
 		t.Fatal("nothing changed")
 	}
 }
+
+// a store that cannot write the cancel of one run
+type transitFails struct {
+	Store
+	id string
+}
+
+func (t *transitFails) Transit(id, lock string, at int64, decide func(TransitCtx) (Transition, error)) (Run, []RunEvent, error) {
+	if id == t.id {
+		return Run{}, nil, fmt.Errorf("store down")
+	}
+	return t.Store.Transit(id, lock, at, decide)
+}
+
+func TestBatchPressThatFailsHalfWayNamesTheRunsCancelledBeforeTheError(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	runs := e.batchRuns(3)
+	card := e.cardOf(e.askBatch("carol", runs, "abandoned", starterThread))
+	e.p.store = &transitFails{Store: e.p.store, id: runs[1]}
+	e.pressOrdered(card, "alice", "yes")
+	if !e.said("storage error after cancelling "+runs[0]) || e.said("storage error after cancelling "+runs[0]+", "+runs[1]) {
+		t.Fatalf("the card says what was cancelled before the error: %v", e.srv.sent)
+	}
+	if e.said(runs[2] + " was cancelled") {
+		t.Fatalf("nothing after the failure was cancelled")
+	}
+}

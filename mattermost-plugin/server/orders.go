@@ -571,11 +571,17 @@ func (p *Plugin) orderPress(card, record string) bool {
 	if bad != nil || strProp(press, "post") != card || (answer != "yes" && answer != "no") {
 		return true
 	}
-	if _, seen := p.pressSaid.LoadOrStore(record, true); seen {
+	if !p.pressSaid.claim(record, p.now()) {
 		return true
 	}
+	finish := func() { // the press is handled once its order is written as done; a failed write leaves it to be read again
+		if err := p.store.FinishOrder(card, p.now().Unix()); err != nil {
+			p.logf("order %s: not finished: %v", card, err)
+			p.pressSaid.release(record)
+		}
+	}
 	if answer == "no" { // a card is decided by the first valid press: after a ❌ no ✅ is taken from this card, so a new one must be asked for
-		_ = p.store.FinishOrder(card, p.now().Unix())
+		finish()
 		p.sayOn(card, p.tr("order.declined"))
 		return true
 	}
@@ -604,11 +610,14 @@ func (p *Plugin) orderPress(card, record string) bool {
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	switch {
 	case rec.Code == http.StatusOK:
-		_ = p.store.FinishOrder(card, p.now().Unix())
+		finish()
 		p.sayOn(card, p.orderDone(o, out))
 	case rec.Code == http.StatusConflict: // over already, in the state asked for already, or the card gave its act: nothing is left to do
-		_ = p.store.FinishOrder(card, p.now().Unix())
+		finish()
 		p.sayOn(card, p.tr("order.nothing_changed", p.orderWhy(out)))
+	case rec.Code >= http.StatusInternalServerError: // the act was not done (a store that failed): the press is read again
+		p.pressSaid.release(record)
+		p.sayOn(card, p.tr("press.not_taken", p.orderWhy(out)))
 	default: // refused: the card stays open for a press that is valid
 		p.sayOn(card, p.tr("press.not_taken", p.orderWhy(out)))
 	}

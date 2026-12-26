@@ -8,8 +8,8 @@ import (
 
 // `when:` on a block step or recovery (plan_when.py of the tool): a condition on the values of a case, written
 // `NAME=value` or `NAME in (a, b)` with terms joined by `and` (lower case), evaluated when the case is expanded. A false
-// step is removed whole from the text; a kept step carries no `when:` line; `after:` references to a skipped step are
-// dropped. The shared vectors tests/vectors/assemble.json keep this the same as plan_source.expand of the tool.
+// step is removed whole from the text; a kept step carries no `when:` line; an `after:` reference to a skipped step is
+// replaced, transitively, by the skipped step's own `after:`. The shared vectors tests/vectors/assemble.json keep this the same as plan_source.expand of the tool.
 
 var (
 	reWhenName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)

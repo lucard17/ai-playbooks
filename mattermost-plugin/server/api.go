@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // The limits of one share: the same as the local ones (plan_source.MAX_FILES, MAX_BYTES).
@@ -180,7 +179,7 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 	tsha := sha256.Sum256([]byte(req.Text))
 	n, created, err := p.store.AddVersion(Version{
 		Playbook: name, Text: req.Text, TextSHA: hex.EncodeToString(tsha[:]), Structure: req.Structure,
-		SharedBy: uid, SharedAt: time.Now().Unix(), Files: refs,
+		SharedBy: uid, SharedAt: p.now().Unix(), Files: refs,
 	}, func(owner string) bool { return p.mayPublish(uid, owner) })
 	if errors.Is(err, ErrFromGit) {
 		fail(w, http.StatusConflict, fromGit(name))
@@ -537,7 +536,7 @@ func (p *Plugin) withdrawStanding(name string, n int) {
 		p.logf("%s: the standing agreement was not looked at after version %d: %v", name, n, err)
 		return
 	}
-	if _, err := p.store.WithdrawStandings(name, vi.conceptDigest, time.Now().Unix(), fmt.Sprintf("version %d changed the concept, an include or a file", n)); err != nil {
+	if _, err := p.store.WithdrawStandings(name, vi.conceptDigest, p.now().Unix(), fmt.Sprintf("version %d changed the concept, an include or a file", n)); err != nil {
 		p.logf("%s: the standing agreement was not withdrawn: %v", name, err)
 		return
 	}

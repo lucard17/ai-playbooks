@@ -58,8 +58,12 @@ func (c *clkEnv) ping(id, user, step string) *httptest.ResponseRecorder {
 func TestWaitsMeTheGoCardWaitsForTheApproversAndForNoOneElse(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
+	c.advance(1500 * time.Millisecond) // the request is kept in whole seconds, the card's line in fractions: they differ
 	id := c.asked()
 	ordered := c.eventOf(id, "go-ordered")
+	if ordered.TS == float64(c.run(id).StartedAt) {
+		t.Fatalf("the test needs the card ordered at another time than the request: %v", ordered.TS)
+	}
 	c.advance(7 * time.Minute)
 	for _, user := range []string{"alice", "carol"} {
 		list := c.waits(user)

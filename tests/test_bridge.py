@@ -114,6 +114,7 @@ class Known(PlanWorld):
         self.assertEqual(pb("ask", "delivery")[0], 0)  # the chat button carries it in the question
         self.assertIn("Heads-up: devops will not be woken when closed", self.sent())
         ps.write("delivery", EXAMPLE + "\n")  # a new text: not agreed any more
+        pb("show", "delivery")  # the person reads the new text
         out = cli_plan.handle_prompt({"session_id": "h", "prompt": "/playbook agree delivery", "cwd": self.project})
         self.assertIn("Heads-up: devops will not be woken when closed", out)
 

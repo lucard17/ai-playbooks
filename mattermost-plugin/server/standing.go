@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 )
 
 // The standing agreement of a concept (design.md, Decision 30; playbook-mattermost stage 2, task 2.6): a person's press on an edge card
@@ -110,7 +109,7 @@ func (p *Plugin) standing(w http.ResponseWriter, r *http.Request) {
 		why.write(w)
 		return
 	}
-	now := time.Now().Unix()
+	now := p.now().Unix()
 	if req.State == "off" {
 		n, err := p.store.WithdrawStandings(name, "", now, "withdrawn on the card of "+login)
 		if err != nil {

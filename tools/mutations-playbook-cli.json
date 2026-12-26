@@ -268,5 +268,17 @@
   "old": "    if s.get(\"kind\") == \"while\":\n        info = (st.get(\"loops\") or {}).get(s[\"num\"])\n        if not info or info.get(\"phase\") != \"check\":",
   "new": "    if False:\n        info = (st.get(\"loops\") or {}).get(s[\"num\"])\n        if not info or info.get(\"phase\") != \"check\":",
   "why": "a while condition is decided outside its check phase"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if seen and seen != now:\n",
+  "new": "    if False:\n",
+  "why": "the terminal agreement records a text that changed after the person read it"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    seen = given or _shown(name)\n",
+  "new": "    seen = _shown(name)\n",
+  "why": "a digest the person names in the terminal agreement is ignored"
  }
 ]

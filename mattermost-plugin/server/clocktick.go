@@ -181,7 +181,7 @@ func (p *Plugin) lapseNow(runID, why, whyText string) {
 		}
 		next := ctx.Run
 		next.Phase, card = PhaseLapsed, ctx.Run.GoCard
-		return Transition{Events: []RunEvent{stamp("go-lapsed", "ai-playbooks", "", why, "", "")}, Next: &next,
+		return Transition{Events: []RunEvent{stamp(p.now(), "go-lapsed", "ai-playbooks", "", why, "", "")}, Next: &next,
 			Cancel: []ClockCancel{{Kind: ClockGoRemind}, {Kind: ClockGoLapse}, {Kind: ClockGoCard}}}, nil
 	})
 	if err != nil {
@@ -491,7 +491,7 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 		}
 		next := ctx.Run
 		next.StandCard = card
-		return Transition{Events: []RunEvent{stamp("stand-card", "ai-playbooks", card, "", "", "")}, Next: &next}, nil
+		return Transition{Events: []RunEvent{stamp(p.now(), "stand-card", "ai-playbooks", card, "", "", "")}, Next: &next}, nil
 	})
 	if err != nil || lost {
 		_ = p.orderer().Close(card)

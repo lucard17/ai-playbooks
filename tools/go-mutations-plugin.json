@@ -787,8 +787,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "uid, time.Now().Unix(), req.Events)",
-  "new": "\"\", time.Now().Unix(), req.Events)",
+  "old": "uid, p.now().Unix(), req.Events)",
+  "new": "\"\", p.now().Unix(), req.Events)",
   "why": "the account that began a run is not kept"
  },
  {
@@ -4571,8 +4571,8 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "\t\tev := stamp(\"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
-  "new": "\t\tev := stamp(\"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
+  "old": "\t\tev := stamp(p.now(), \"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
+  "new": "\t\tev := stamp(p.now(), \"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
   "why": "the clocks of a cancelled run stay"
  },
  {
@@ -5731,8 +5731,8 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "\t\tev := stamp(\"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
-  "new": "\t\tev := stamp(\"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
+  "old": "\t\tev := stamp(p.now(), \"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
+  "new": "\t\tev := stamp(p.now(), \"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
   "why": "the clocks of a withdrawn run stay"
  },
  {
@@ -6049,9 +6049,9 @@
  },
  {
   "file": "mattermost-plugin/server/grants.go",
-  "old": "if why = p.confirmed(pid, who); why != nil || grantMissingApprover(approvers, who) != \"\" {",
-  "new": "if why = p.confirmed(pid, who); why != nil {",
-  "why": "a confirmer who is not an approver of every playbook presses the grant's confirmation card"
+  "old": "\t\tif !approvers[n][strings.ToLower(login)] {\n\t\t\treturn n",
+  "new": "\t\tif false {\n\t\t\treturn n",
+  "why": "any confirmer counts as an approver of every playbook of a grant's set (both checks of the confirmation card and the ask card)"
  },
  {
   "file": "mattermost-plugin/server/grants.go",
@@ -6109,8 +6109,8 @@
  },
  {
   "file": "mattermost-plugin/server/standingcard.go",
-  "old": "\t\tp.standingCardOff(row, login, now)\n\t}",
-  "new": "\t\tif false {\n\t\t\tp.standingCardOff(row, login, now)\n\t\t}\n\t}",
+  "old": "\t\tdone = p.standingCardOff(row, login, now)\n\t}",
+  "new": "\t\tdone = true\n\t}",
   "why": "withdrawing the standing agreement now leaves it in force"
  },
  {
@@ -6286,5 +6286,53 @@
   "old": "return log != \"\" && !quoted[len(w)-1] && pos[1] == log",
   "new": "return log != \"\" && !quoted[len(w)-1]",
   "why": "a grep of a file that is not the playbook's own log passes"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif !p.pressSaid.claim(\"stranger:\"+record, p.now()) {\n\t\treturn\n\t}",
+  "new": "\tif false {\n\t\treturn\n\t}",
+  "why": "a stranger's press is answered again at each press event"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif !done { // the write failed: the same press is read again with the next event\n\t\tp.pressSaid.release(record)\n\t}",
+  "new": "\tif !done {\n\t}",
+  "why": "a press whose standing agreement was not stored is never read again"
+ },
+ {
+  "file": "mattermost-plugin/server/orders.go",
+  "old": "\t\t\tp.logf(\"order %s: not finished: %v\", card, err)\n\t\t\tp.pressSaid.release(record)",
+  "new": "\t\t\tp.logf(\"order %s: not finished: %v\", card, err)",
+  "why": "a press whose order was not finished is never read again"
+ },
+ {
+  "file": "mattermost-plugin/server/presslog.go",
+  "old": "\tif len(l.at) >= pressLogMax {\n\t\tl.trim(now)\n\t}",
+  "new": "\tif false {\n\t\tl.trim(now)\n\t}",
+  "why": "the record of handled presses grows without a bound"
+ },
+ {
+  "file": "mattermost-plugin/server/standing.go",
+  "old": "\tnow := p.now().Unix()\n\tif req.State == \"off\" {",
+  "new": "\tnow := p.now().Unix() + 1\n\tif req.State == \"off\" {",
+  "why": "a standing agreement is given at a time that is not the plugin's"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif code != http.StatusForbidden || at < 0 {",
+  "new": "\tif code != http.StatusForbidden {",
+  "why": "a configuration refusal that names no such reason is told to the presser as if they were a stranger"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tp.closeGrantCards(row.Role, row.Kind, row.Value) // a grant taken meanwhile is done: its cards are of no use\n",
+  "new": "",
+  "why": "the cards of a grant taken meanwhile stay open"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "\t\t\t\tmsg += \" after cancelling \" + strings.Join(cancelled, \", \")",
+  "new": "\t\t\t\tmsg += \"\"",
+  "why": "a batch that fails half way does not say which runs were cancelled"
  }
 ]

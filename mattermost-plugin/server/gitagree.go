@@ -155,13 +155,13 @@ func (p *Plugin) agreePress(card, record string) bool {
 		bad = p.mayGive(approvers, pid, login)
 	}
 	if bad != nil {
-		if _, seen := p.pressSaid.LoadOrStore(record, true); !seen {
+		if p.pressSaid.claim(record, p.now()) {
 			p.sayOn(card, p.tr("press.not_taken", bad.msg))
 		}
 		return true
 	}
 	if answer == "no" { // the first valid press decides a card, as on a go card: a version that an approver declined asks again with its next commit
-		if _, seen := p.pressSaid.LoadOrStore(record, true); !seen {
+		if p.pressSaid.claim(record, p.now()) {
 			p.sayOn(card, p.tr("agree.declined", n, name, login))
 		}
 		return true

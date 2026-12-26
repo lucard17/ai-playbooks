@@ -150,7 +150,7 @@ class OldTitleWarning(unittest.TestCase):
 
 class Docs(unittest.TestCase):
     def test_the_examples_and_the_readme_use_the_new_form(self):
-        for rel in ("docs/examples/backend-rollout/plan.md", "README.md"):
+        for rel in ("docs/examples/backend-rollout/playbook.md", "README.md"):
             if not os.path.isfile(os.path.join(ROOT, rel)):
                 continue  # a mutation run copies only some texts (tools/mutate.py)
             with open(os.path.join(ROOT, rel), encoding="utf-8") as f:

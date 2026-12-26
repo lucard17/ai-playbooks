@@ -41,6 +41,60 @@ class Prompt(PlanWorld):
         self.assertIsNone(self.prompt("please /playbook agree delivery"))  # a prompt that is not the command
 
 
+class AgreeBindsWhatWasRead(Prompt):
+    """D76: the terminal agreement is of the text the person read — `show` prints its digest and `agree` checks it."""
+
+    def shown(self):
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            cli.show("delivery")
+        line = [l for l in buf.getvalue().splitlines() if l.startswith("digest ")]
+        self.assertEqual(len(line), 1, buf.getvalue())
+        return line[0].split()[1]
+
+    def edit(self):
+        text = ps.read("delivery")[0]
+        ps.write("delivery", text.replace("Goal:", "Goal: (edited)", 1))
+
+    def test_show_prints_the_first_12_hex_of_the_digest(self):
+        self.assertEqual(self.shown(), cli.load("delivery")[2][:12])
+
+    def test_agree_after_the_text_changed_is_refused(self):
+        d1 = self.shown()
+        self.edit()
+        d2 = cli.load("delivery")[2][:12]
+        out = self.prompt("/playbook agree delivery")
+        self.assertIn("playbook delivery changed since you read it (shown %s, now %s): read it again" % (d1, d2), out)
+        self.assertEqual(self.agree_records(), [])
+
+    def test_agree_of_what_was_shown_goes_through(self):
+        self.shown()
+        self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery"))
+
+    def test_the_digest_given_must_match_the_current_text(self):
+        d = self.shown()
+        self.edit()
+        now = cli.load("delivery")[2][:12]
+        self.assertIn("changed since you read it", self.prompt("/playbook agree delivery digest " + d))
+        self.assertEqual(self.agree_records(), [])
+        self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery digest " + now))
+
+    def test_a_bare_token_is_a_step_id_never_a_digest(self):
+        m = cli.PROMPT.match("/playbook agree delivery abcdefabcdef")
+        self.assertEqual((m.group(4), m.group(6)), ("abcdefabcdef", None))
+        m = cli.PROMPT.match("/playbook agree delivery digest abcdefabcdef")
+        self.assertEqual((m.group(4), m.group(6)), (None, "abcdefabcdef"))
+        self.assertIsNone(cli.PROMPT.match("/playbook agree delivery digest abc"))
+
+    def test_show_again_after_the_edit_lets_agree_through(self):
+        self.shown()
+        self.edit()
+        self.shown()
+        self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery"))
+
+
 class Blocks(Prompt):
     """A person's step and a person's condition under the new name (the block format)."""
 

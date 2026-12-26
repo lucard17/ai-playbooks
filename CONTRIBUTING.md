@@ -40,6 +40,16 @@ To run one test, add `-k <part of its name>` and `-v`:
 PYTHONPATH=src python3 -m unittest discover -s tests -t tests -k test_exit_1 -v
 ```
 
+The plugin has its own tests, none of which needs Go on the host (each script runs Go in a pinned Docker image):
+
+```bash
+mattermost-plugin/build.sh      # gofmt, the Go tests, the linux builds and the tarball
+mattermost-plugin/pgtest.sh     # the store contracts against a real PostgreSQL
+mattermost-plugin/jstest.sh     # the tests of the pages (JavaScript)
+```
+
+A change to the server or the pages runs the scripts that touch it; heavy runs go one at a time.
+
 A change to a guard also runs its mutation list: `python3 tools/mutate.py tools/mutations-<name>.json -p "<pattern>"` (the pattern is the list's entry in `tools/mutation-tests.json`); every mutation must be killed.
 `tools/mutation_select.py --files <changed files>` names the lists a diff touches; a pull request runs those, the nightly run covers all.
 

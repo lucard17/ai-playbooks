@@ -302,7 +302,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if appErr != nil || line == nil {
 		return Run{}, nil, refuse(http.StatusServiceUnavailable, "the chat server did not take the post of the run in the thread")
 	}
-	first := stamp("run-requested", login, trigger, "", "", uid)
+	first := stamp(p.now(), "run-requested", login, trigger, "", "", uid)
 	first.SHA, first.What = vi.digest, "values "+valuesHash(run.Values)
 	if trigger == "autorun" && vi.start != nil {
 		first.Why = fmt.Sprintf("start condition %d: %s (held %s, seen %s ago)", *req.On, vi.start.On[*req.On-1], durText(*req.Since), durText(*req.Seen))

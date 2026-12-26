@@ -1598,10 +1598,10 @@ func TestGoTheSamePressDeliveredTwiceIsAnsweredOnce(t *testing.T) {
 
 func TestQueuePlaceKeepsTheOrderOfPressesInOneMillisecond(t *testing.T) {
 	far := time.Now().UnixMilli() + 600000
-	if got := queuePlace([]Run{{QueuedAt: far}}); got != far+1 {
+	if got := queuePlace([]Run{{QueuedAt: far}}, time.Now()); got != far+1 {
 		t.Fatalf("%d", got)
 	}
-	if got := queuePlace(nil); got < time.Now().UnixMilli()-1000 {
+	if got := queuePlace(nil, time.Now()); got < time.Now().UnixMilli()-1000 {
 		t.Fatalf("%d", got)
 	}
 }

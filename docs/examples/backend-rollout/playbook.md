@@ -12,7 +12,7 @@ autorun:
 
 ## Proposal
 **Why.** The back-end is released in the window the team agreed, with an owner awake to press the go.
-**What changes.** The release of the case runs on staging, then on prod, and each is smoke-checked.
+**What changes.** The release of the run happens on staging, then on prod, and each is smoke-checked.
 **What does not change.** The data, the configuration and the other services.
 **Risks.** A failed smoke check on prod; the plan rolls prod back by itself to the tag it had.
 **Rollback.** `0900-rollback` puts prod back on the previous tag and checks it.
