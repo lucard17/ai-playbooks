@@ -766,7 +766,7 @@ A person pressed a standing-agreement card at 09:24 and the plugin posted "stand
 
 Tests: `mattermost-plugin/server/standing_notify_test.go`, `mattermost-plugin/webapp-test/main.test.js` (the request routes, the withdraw view); the pins `mattermost-plugin/server/testdata/presscard-oracle.json` (ten entries: the give and withdraw posts and the cards no longer ordered) and `consent-answers.json` (the two page views that carry `may_withdraw` and `withdraw_open_card`); the mutants in `tools/go-mutations-plugin.json` and `tools/js-mutations-plugin.json`.
 
-## D83. The consent card says in plain words what it gives, and "Stays the same" follows the go the runs really get — 2026-12-26
+## D84. The consent card says in plain words what it gives, and "Stays the same" follows the go the runs really get — 2026-12-26
 
 The maintainer could not understand the card of a standing agreement. Its "Stays the same" always said that a run still waits for the go of an approver, even when the runs it allows begin with no go card; "Limit: none" and a raw limit label stood in the text.
 
