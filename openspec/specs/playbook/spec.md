@@ -1530,6 +1530,11 @@ A bot still asks only through an `autorun:` block, and a version with no concept
 - **WHEN** a concept with `${HOST}` and `${TAG}` is shared with no values, a person agrees it, and an approver presses Start with HOST and TAG
 - **THEN** the run is made from the concept with those values and its go card names `HOST=… TAG=…`; a Start with TAG missing is refused with `the template <name> needs values: TAG`
 
+A run whose values came from a person's Start always gets a go card on the edge, whatever `Go:` says.
+The values may not hold Unicode format characters and are at most 4000 characters together; the command block of the go card holds the line with the hash, one quoted value to a line, and what the values do (the steps that run with their rendered `do`, the steps left out, the values that differ from the agreed ones), folded to a link when it is long.
+A concept with values takes the whole set or none; a template is never run locally by name, and `check` lists its placeholders.
+The reason of `--local` has at least 10 characters and is told in the playbook's thread; the plugin is asked by the concept's name, and a concept equal to a shared one counts as that one.
+
 #### Scenario: a local run of a shared playbook says why
 - **WHEN** `aipb playbook new --run <dir>` names a concept whose playbook is shared and the plugin answers
 - **THEN** it is refused unless `--local "<why>"` is given, and the reason is the first line of the run's journal
