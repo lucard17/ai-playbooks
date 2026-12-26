@@ -899,6 +899,7 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 			chosen = opts[n-1].Secs
 			who, why := p.grantGiver(strProp(press, "user_id"), approvers)
 			if why != nil {
+				p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, strProp(press, "user_id"), why.msg)
 				return true
 			}
 			login = who
@@ -919,7 +920,8 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 			if why != nil {
 				return true
 			}
-			if why = p.confirmed(pid, who); why != nil || grantMissingApprover(approvers, who) != "" {
+			if _, why := p.grantGiver(pid, approvers); why != nil {
+				p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, pid, why.msg)
 				return true
 			}
 			login = who
@@ -944,6 +946,7 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 		keep = n == 1
 		who, why := p.grantPresser(strProp(press, "user_id"))
 		if why != nil {
+			p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, strProp(press, "user_id"), why.msg)
 			return true
 		}
 		login = who
@@ -963,40 +966,47 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 			return true
 		}
 		if why = p.confirmed(pid, who); why != nil {
+			p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, pid, why.msg)
 			return true
 		}
 		login = who
 	}
-	if _, seen := p.pressSaid.LoadOrStore(record, true); seen {
+	if !p.pressSaid.claim(record, p.now()) {
 		return true
 	}
+	done := true
 	if row.State == "on" {
-		p.grantCardOn(row, items, login, record, card, chosen, now)
+		done = p.grantCardOn(row, items, login, record, card, chosen, now)
 	} else if keep {
 		_ = p.store.DeleteGrantCard(card)
 		p.sayInThread(row.Channel, row.Thread, p.tr("grant.kept", row.Role, row.Kind, row.Value, row.GrantID, login))
 	} else {
-		p.grantCardOff(row, login, now)
+		done = p.grantCardOff(row, login, now)
+	}
+	if !done { // the write failed: the same press is read again with the next event
+		p.pressSaid.release(record)
 	}
 	return true
 }
 
 // grantCardOn carries out a yes on a consent card: stores the grant with its snapshot, orders the withdraw card in the same
 // thread and says in the thread that the grant is given.
-func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, card string, chosen, now int64) {
-	p.closeGrantCards(row.Role, row.Kind, row.Value)
+func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, card string, chosen, now int64) bool {
 	g := &Grant{Role: row.Role, Kind: row.Kind, Value: row.Value, GivenBy: login, GivenAt: now, Record: record, Card: card, TermSecs: chosen, Items: items}
-	switch err := p.store.AddGrant(g); {
-	case errors.Is(err, ErrGrantGiven):
-		p.sayInThread(row.Channel, row.Thread, p.tr("grant.already", row.Role, row.Kind, row.Value))
-		return
-	case errors.Is(err, ErrRecordUsed):
-		p.sayInThread(row.Channel, row.Thread, p.tr("press.act_already"))
-		return
-	case err != nil:
+	err := p.store.AddGrant(g)
+	if err != nil && !errors.Is(err, ErrGrantGiven) && !errors.Is(err, ErrRecordUsed) { // not stored: the cards stay for the press to be read again
 		p.logf("grant: not stored: %v", err)
 		p.sayInThread(row.Channel, row.Thread, p.tr("grant.not_stored"))
-		return
+		return false
+	}
+	p.closeGrantCards(row.Role, row.Kind, row.Value)
+	switch {
+	case errors.Is(err, ErrGrantGiven):
+		p.sayInThread(row.Channel, row.Thread, p.tr("grant.already", row.Role, row.Kind, row.Value))
+		return true
+	case errors.Is(err, ErrRecordUsed):
+		p.sayInThread(row.Channel, row.Thread, p.tr("press.act_already"))
+		return true
 	}
 	ttl := maxCardTTL
 	if g.TermSecs > 0 && int(g.TermSecs) < ttl {
@@ -1020,28 +1030,35 @@ func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, ca
 	}
 	msg += "."
 	p.sayInThread(row.Channel, row.Thread, withLink(msg, p.grantLink(g.ID)))
+	return true
 }
 
 // grantCardOff carries out a yes on a withdraw card: withdraws the grant, closes the selector's cards and says in the thread
 // that it was withdrawn.
-func (p *Plugin) grantCardOff(row GrantCard, login string, now int64) {
-	p.closeGrantCards(row.Role, row.Kind, row.Value)
+func (p *Plugin) grantCardOff(row GrantCard, login string, now int64) bool {
 	g, err := p.store.GrantByID(row.GrantID)
 	if err != nil {
 		p.sayInThread(row.Channel, row.Thread, p.tr("grant.not_found"))
-		return
+		if errors.Is(err, ErrNotFound) {
+			p.closeGrantCards(row.Role, row.Kind, row.Value)
+			return true
+		}
+		return false // a read that failed is read again
 	}
 	if grantState(g, now) != "active" {
+		p.closeGrantCards(row.Role, row.Kind, row.Value)
 		p.sayInThread(row.Channel, row.Thread, p.tr("grant.not_active", g.ID))
-		return
+		return true
 	}
 	n, err := p.store.WithdrawGrant(g.ID, now, "withdrawn on the card of "+login)
 	if err != nil || n == 0 {
 		p.logf("grant #%d: not withdrawn: %v", g.ID, err)
 		p.sayInThread(row.Channel, row.Thread, p.tr("grant.could_not_withdraw", g.ID))
-		return
+		return n != 0 || err == nil // a store that failed is read again; a grant taken meanwhile is done
 	}
+	p.closeGrantCards(row.Role, row.Kind, row.Value)
 	p.sayInThread(row.Channel, row.Thread, p.tr("grant.withdrawn", g.Role, g.Kind, g.Value, g.ID, login))
+	return true
 }
 
 // grantView is what the grant's page and the list read: the grant, its snapshot items with links to the playbooks, and for

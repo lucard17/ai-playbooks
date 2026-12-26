@@ -262,8 +262,8 @@ func newConfirmID() string {
 }
 
 // stamp is a journal line of the plugin's own: a run-level event (it names no step, so no fold reads it).
-func stamp(ev, by, value, why, record string, sentBy string) RunEvent {
-	now := float64(time.Now().UnixMilli()) / 1000
+func stamp(at time.Time, ev, by, value, why, record string, sentBy string) RunEvent {
+	now := float64(at.UnixMilli()) / 1000
 	return RunEvent{T: time.Unix(int64(now), 0).Format("2006-01-02T15:04:05-0700"), TS: now, Ev: ev, By: by, Value: value, Why: clip(why, maxRunLong),
 		Record: record, Via: "plugin", Origin: OriginPlugin, SentBy: sentBy}
 }
@@ -398,7 +398,7 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 		set, now := p.clockSettings().forPlan(rc.plan), p.now().Unix()
 		clocks := []Clock{{Kind: ClockGoRemind, Performer: card, N: 1, DueAt: now + int64(set.RemindEvery/time.Second)},
 			{Kind: ClockGoLapse, DueAt: now + int64(set.GoWithin/time.Second)}}
-		return Transition{Events: []RunEvent{stamp("go-ordered", "ai-playbooks", card, "", "", "")}, Next: &next, Clocks: clocks}, nil
+		return Transition{Events: []RunEvent{stamp(p.now(), "go-ordered", "ai-playbooks", card, "", "", "")}, Next: &next, Clocks: clocks}, nil
 	})
 	if err != nil || lost {
 		_ = p.orderer().Close(card)
@@ -490,7 +490,7 @@ func (p *Plugin) goRefused(run Run, record, why string) {
 		if fresh {
 			next.GoCard = ""
 		}
-		return Transition{Events: []RunEvent{stamp("go-refused", "ai-playbooks", run.GoCard, why, record, "")}, Next: &next,
+		return Transition{Events: []RunEvent{stamp(p.now(), "go-refused", "ai-playbooks", run.GoCard, why, record, "")}, Next: &next,
 			Cancel: []ClockCancel{{Kind: ClockGoRemind}}}, nil
 	})
 	if err != nil {
@@ -549,7 +549,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 			}
 		}
 		next := r
-		pressed := stamp("go-pressed", how.by, how.card, how.answer, how.record, "")
+		pressed := stamp(p.now(), "go-pressed", how.by, how.card, how.answer, how.record, "")
 		goClocks := []ClockCancel{{Kind: ClockGoRemind}, {Kind: ClockGoLapse}} // a press, a decline and a lapse end the clocks of the card
 		if how.answer == "no" {
 			next.Phase, next.GoBy, next.GoAt = PhaseDeclined, how.by, p.now().Unix()
@@ -560,13 +560,13 @@ func (p *Plugin) begin(runID string, how beginHow) {
 		if archived { // the playbook was archived after the run was asked for (Decision 42): the go is refused, the run waits to be cancelled or for the return
 			staleCard, outcome = r.GoCard, "archived"
 			next.GoCard = ""
-			return Transition{Events: []RunEvent{stamp("go-refused", how.by, r.GoCard, "the playbook is archived: its runs do not begin", how.record, "")}, Next: &next, Cancel: goClocks}, nil
+			return Transition{Events: []RunEvent{stamp(p.now(), "go-refused", how.by, r.GoCard, "the playbook is archived: its runs do not begin", how.record, "")}, Next: &next, Cancel: goClocks}, nil
 		}
 		if !(r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix())) {
 			// the agreement moved between the request and the go (a press, or the plan's own Go: none): nothing started
 			staleCard, outcome = r.GoCard, "stale"
 			next.GoCard = ""
-			ev := stamp("go-stale", how.by, r.GoCard, fmt.Sprintf("version %d is in force, the run was pinned to %d", latest, r.Version), how.record, "")
+			ev := stamp(p.now(), "go-stale", how.by, r.GoCard, fmt.Sprintf("version %d is in force, the run was pinned to %d", latest, r.Version), how.record, "")
 			if newest != nil {
 				if plan, _, bad := newest.valuesPlan(r.Playbook, r.Trigger, r.Values); bad != "" || plan == nil || planProblems(plan) != "" {
 					next.Phase = PhaseDeclined
@@ -611,12 +611,12 @@ func (p *Plugin) begin(runID string, how beginHow) {
 		}
 		tr := Transition{Cancel: goClocks}
 		if r.Lock != "" && (len(ctx.Holders) > 0 || len(ctx.Queue) > 0) {
-			next.Phase, next.QueuedAt = PhaseQueued, queuePlace(ctx.Queue)
-			evs = append(evs, stamp("run-queued", "ai-playbooks", fmt.Sprint(len(ctx.Holders)+len(ctx.Queue)+1), "the lock "+r.Lock+" is held", "", ""))
+			next.Phase, next.QueuedAt = PhaseQueued, queuePlace(ctx.Queue, p.now())
+			evs = append(evs, stamp(p.now(), "run-queued", "ai-playbooks", fmt.Sprint(len(ctx.Holders)+len(ctx.Queue)+1), "the lock "+r.Lock+" is held", "", ""))
 			outcome = "queued"
 		} else {
 			next.Phase = PhaseRunning
-			evs = append(evs, stamp("run-started", "ai-playbooks", how.by, "", "", ""))
+			evs = append(evs, stamp(p.now(), "run-started", "ai-playbooks", how.by, "", "", ""))
 			outcome = "started"
 			if env != nil { // the rows the steps need, the steps that are ready, a window that has passed
 				rc := env.recon(next, append(append([]RunEvent(nil), ctx.Events...), evs...), ctx.Clocks)
@@ -795,7 +795,7 @@ func (p *Plugin) promote(lock string) {
 			if !archived && r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {
 				next.Phase, next.QueuedAt = PhaseRunning, 0
 				started = true
-				evs := []RunEvent{stamp("run-started", "ai-playbooks", r.GoBy, "the lock "+lock+" is free", "", "")}
+				evs := []RunEvent{stamp(p.now(), "run-started", "ai-playbooks", r.GoBy, "the lock "+lock+" is free", "", "")}
 				tr := Transition{}
 				if env != nil {
 					rc := env.recon(next, append(append([]RunEvent(nil), ctx.Events...), evs...), ctx.Clocks)
@@ -812,7 +812,7 @@ func (p *Plugin) promote(lock string) {
 			if archived {
 				why = "the playbook is archived: its runs do not begin"
 			}
-			return Transition{Events: []RunEvent{stamp("run-unqueued", "ai-playbooks", "", why, "", "")}, Next: &next}, nil
+			return Transition{Events: []RunEvent{stamp(p.now(), "run-unqueued", "ai-playbooks", "", why, "", "")}, Next: &next}, nil
 		})
 		var dup MarkDup
 		if errors.As(err, &dup) {
@@ -880,12 +880,12 @@ func (p *Plugin) repinAndOpen(runID string) {
 		if bad != "" {
 			next.Phase = PhaseDeclined
 			declined = true
-			return Transition{Events: []RunEvent{stamp("go-declined", "ai-playbooks", "", "the values of the run are outside the bounds of version "+fmt.Sprint(newest.v.N)+": "+bad, "", "")}, Next: &next,
+			return Transition{Events: []RunEvent{stamp(p.now(), "go-declined", "ai-playbooks", "", "the values of the run are outside the bounds of version "+fmt.Sprint(newest.v.N)+": "+bad, "", "")}, Next: &next,
 				Cancel: []ClockCancel{{Kind: ClockGoRemind}, {Kind: ClockGoLapse}}}, nil
 		}
 		repinned = true
 		next.Version, next.Digest, next.Lock = newest.v.N, newest.digest, plan.Lock
-		return Transition{Events: []RunEvent{stamp("run-pinned", "ai-playbooks", fmt.Sprint(newest.v.N), "", "", "")}, Next: &next}, nil
+		return Transition{Events: []RunEvent{stamp(p.now(), "run-pinned", "ai-playbooks", fmt.Sprint(newest.v.N), "", "", "")}, Next: &next}, nil
 	})
 	if err != nil {
 		return
@@ -930,7 +930,7 @@ func (p *Plugin) openGo(runID string) {
 				return Transition{}, MarkDup{}
 			}
 			held = true
-			ev := stamp("go-held", "ai-playbooks", strconv.FormatInt(end, 10), "the go card waits for the end of the quiet hours", "", "")
+			ev := stamp(p.now(), "go-held", "ai-playbooks", strconv.FormatInt(end, 10), "the go card waits for the end of the quiet hours", "", "")
 			return Transition{Events: []RunEvent{ev}, Clocks: []Clock{{Kind: ClockGoCard, DueAt: end}}}, nil
 		})
 		if err == nil && held {
@@ -995,8 +995,8 @@ func (p *Plugin) MessageHasBeenUpdated(_ *plugin.Context, post, _ *model.Post) {
 
 // queuePlace is the place a run takes in the queue: the time of its press in milliseconds, and always after every run that is queued
 // already, so that two presses in one millisecond keep the order they came in.
-func queuePlace(queue []Run) int64 {
-	at := time.Now().UnixMilli()
+func queuePlace(queue []Run, now time.Time) int64 {
+	at := now.UnixMilli()
 	for _, q := range queue {
 		if q.QueuedAt >= at {
 			at = q.QueuedAt + 1

@@ -141,7 +141,7 @@ func (p *Plugin) runPause(w http.ResponseWriter, r *http.Request) {
 			phase = ctx.Run.Phase
 			return Transition{}, errPauseNotRunning
 		}
-		ev := stamp("nudges-paused", actor.by, strconv.FormatInt(until, 10), why, "", uid)
+		ev := stamp(p.now(), "nudges-paused", actor.by, strconv.FormatInt(until, 10), why, "", uid)
 		ev.Step, ev.SHA = num, ctx.Run.Digest
 		return Transition{Events: []RunEvent{ev}}, nil
 	})

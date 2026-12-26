@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/mattermost/mattermost/server/public/model"
 )
@@ -446,7 +445,7 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	entries := make([]FileRef, len(v.Files))
 	copy(entries, v.Files)
 	return Agreement{Playbook: name, Version: n, Digest: digest, Entries: entries, TextSHA: v.TextSHA, AgreedBy: presserID,
-		AgreedByName: presser.Username, AgreedAt: time.Now().Unix(), Via: via, Record: record, Card: card.Id, Requester: requester}, nil
+		AgreedByName: presser.Username, AgreedAt: p.now().Unix(), Via: via, Record: record, Card: card.Id, Requester: requester}, nil
 }
 
 // otherPress is another press on the same card, whichever shape the edge wrote it in.

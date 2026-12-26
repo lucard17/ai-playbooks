@@ -133,6 +133,8 @@ var chatText = map[string]struct{ en, ru string }{
 	"standing.changed":               {"The concept changed — order the card again.", "Концепт изменился — закажите карточку снова."},
 	"standing.kept":                  {"The standing agreement of %s is kept by @%s.", "Постоянное согласие playbook %s оставлено @%s."},
 	"standing.given_already":         {"Nothing was changed: the standing agreement of %s is given already.", "Ничего не изменено: постоянное согласие playbook %s уже выдано."},
+	"standing.press_refused_who":     {"%s may not confirm this card: %s", "%s не может подтвердить эту карточку: %s"},
+	"grant.press_refused_who":        {"%s may not confirm this card: %s", "%s не может подтвердить эту карточку: %s"},
 	"standing.not_stored":            {"The standing agreement of %s could not be stored.", "Не удалось сохранить постоянное согласие playbook %s."},
 	"standing.withdraw_not_drawn":    {"The card that withdraws the standing agreement could not be drawn: %s", "Карточку отзыва постоянного согласия не удалось нарисовать: %s"},
 	"standing.not_active":            {"Nothing was changed: the standing agreement of %s is not active.", "Ничего не изменено: постоянное согласие playbook %s не действует."},

@@ -152,7 +152,7 @@ func (e *trigEnv) seedStale(id string, back int64) {
 	e.t.Helper()
 	run := Run{ID: id, Playbook: "roll", Version: 1, StartedAt: e.p.now().Unix() - back, StartedBy: "mallory", Phase: PhaseRunning, Trigger: "button", RequestedBy: "mallory",
 		Digest: e.digest, Thread: starterThread, Channel: starterChannel, Authority: AuthorityPlugin}
-	if err := e.p.store.CreateRequest(run, stamp("run-requested", "mallory", "button", "", "", "mallory"), RequestLimit{}); err != nil {
+	if err := e.p.store.CreateRequest(run, stamp(time.Now(), "run-requested", "mallory", "button", "", "", "mallory"), RequestLimit{}); err != nil {
 		e.t.Fatal(err)
 	}
 	if ms, ok := e.p.store.(*MemoryStore); ok {

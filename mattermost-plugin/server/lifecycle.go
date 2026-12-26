@@ -374,7 +374,7 @@ func (p *Plugin) cancelNow(run Run, login, why, record, uid string) (Run, error)
 			next.StoodTotal += now - next.StoodAt
 		}
 		next.Phase, next.StoodAt, next.GoCard, next.StandCard = PhaseCancelled, 0, "", ""
-		ev := stamp("cancelled", login, "", why, record, uid)
+		ev := stamp(p.now(), "cancelled", login, "", why, record, uid)
 		ev.Via, ev.SHA = via, ctx.Run.Digest
 		return Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil
 	})
@@ -460,7 +460,7 @@ func (p *Plugin) runWithdraw(w http.ResponseWriter, r *http.Request) {
 		next := ctx.Run
 		goCard, standCard = next.GoCard, next.StandCard
 		next.Phase, next.GoCard, next.StandCard = PhaseCancelled, "", ""
-		ev := stamp("cancelled", login, "", why, "", uid)
+		ev := stamp(p.now(), "cancelled", login, "", why, "", uid)
 		return Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil
 	})
 	switch {

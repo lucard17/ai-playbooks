@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // The routes of runs (design.md, Decision 14). A write is allowed to exactly who may publish the playbook's name; a read, to any
@@ -83,7 +82,7 @@ func (p *Plugin) runEvents(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "the version is not a published version of "+name)
 		return
 	}
-	next, err := p.store.AddRunEvents(name, id, req.Version, uid, time.Now().Unix(), req.Events)
+	next, err := p.store.AddRunEvents(name, id, req.Version, uid, p.now().Unix(), req.Events)
 	var gap RunGap
 	var conflict RunConflict
 	switch {

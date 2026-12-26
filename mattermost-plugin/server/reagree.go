@@ -589,11 +589,16 @@ func (p *Plugin) reagreePress(card, record string) bool {
 	if answer != "yes" && answer != "no" {
 		return true
 	}
-	if _, seen := p.pressSaid.LoadOrStore(record, true); seen {
+	if !p.pressSaid.claim(record, p.now()) {
 		return true
 	}
 	now := p.now().Unix()
-	finish := func() { _ = p.store.FinishReagree(card, now) }
+	finish := func() { // a card whose end could not be written is read again with the next press event
+		if err := p.store.FinishReagree(card, now); err != nil {
+			p.logf("run %s: the re-agreement card was not finished: %v", row.Run, err)
+			p.pressSaid.release(record)
+		}
+	}
 	run, err := p.store.Run(row.Run)
 	if err != nil {
 		finish()
@@ -614,6 +619,7 @@ func (p *Plugin) reagreePress(card, record string) bool {
 	vs, err := p.store.Versions(run.Playbook)
 	if err != nil {
 		p.logf("run %s: the re-agreement press was not read: %v", run.ID, err)
+		p.pressSaid.release(record)
 		return true
 	}
 	if len(vs) != row.Version {
@@ -633,10 +639,12 @@ func (p *Plugin) reagreePress(card, record string) bool {
 	owner, err := p.store.Owner(run.Playbook)
 	if err != nil {
 		p.logf("run %s: the re-agreement press was not read: %v", run.ID, err)
+		p.pressSaid.release(record)
 		return true
 	}
 	bot, err := p.botUserID()
 	if err != nil {
+		p.pressSaid.release(record)
 		return true
 	}
 	approvers := p.approvers(v, owner)
@@ -689,7 +697,7 @@ func (p *Plugin) reagreePress(card, record string) bool {
 		}
 		next := tc.Run
 		next.Version, next.Digest, next.Reagreed = row.Version, row.Digest, row.Digest
-		ev := stamp("reagreed", login, strconv.Itoa(row.Version), whyText, record, "")
+		ev := stamp(p.now(), "reagreed", login, strconv.Itoa(row.Version), whyText, record, "")
 		ev.SHA, ev.Via = row.Digest, via
 		tr := Transition{Events: []RunEvent{ev}}
 		if env != nil {
@@ -709,6 +717,7 @@ func (p *Plugin) reagreePress(card, record string) bool {
 	}
 	if err != nil {
 		p.logf("run %s: the re-agreement could not be written: %v", run.ID, err)
+		p.pressSaid.release(record)
 		return true
 	}
 	finish()

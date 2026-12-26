@@ -100,7 +100,7 @@ func TestOrderCancelTheAskerIsAnApproverTheOwnerOrWhoStartedTheRun(t *testing.T)
 		id := "run-asked-" + trigger
 		run := Run{ID: id, Playbook: "roll", Version: 1, StartedAt: 100, StartedBy: "mallory", Phase: PhaseRequested, Trigger: trigger, RequestedBy: "mallory",
 			Digest: e.digest, Thread: "post1", Channel: "chan-runs", Authority: AuthorityPlugin}
-		if err := e.p.store.CreateRequest(run, stamp("run-requested", "mallory", trigger, "", "", "mallory"), RequestLimit{}); err != nil {
+		if err := e.p.store.CreateRequest(run, stamp(time.Now(), "run-requested", "mallory", trigger, "", "", "mallory"), RequestLimit{}); err != nil {
 			t.Fatal(err)
 		}
 		if w := e.askCancel("mallory", id, "mine"); w.Code != want {
@@ -119,7 +119,7 @@ func TestOrderCancelTheCardIsAddressedToTheAskerWhoStartedTheRunAndNeedsAThread(
 	mk := func(id, thread string) {
 		run := Run{ID: id, Playbook: "roll", Version: 1, StartedAt: 100, StartedBy: "mallory", Phase: PhaseRequested, Trigger: "button", RequestedBy: "mallory",
 			Digest: e.digest, Thread: thread, Channel: "chan-runs", Authority: AuthorityPlugin}
-		if err := e.p.store.CreateRequest(run, stamp("run-requested", "mallory", "button", "", "", "mallory"), RequestLimit{}); err != nil {
+		if err := e.p.store.CreateRequest(run, stamp(time.Now(), "run-requested", "mallory", "button", "", "", "mallory"), RequestLimit{}); err != nil {
 			t.Fatal(err)
 		}
 	}
