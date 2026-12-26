@@ -306,3 +306,31 @@ class NoLocalAgreement(PluginDefault):
         self.assertFalse(ok)
         self.assertIn("its runs live in the plugin", msg)
         self.assertEqual([r for r in ps.journal("move") if r.get("ev") == "approve"], [])
+
+
+class TemplateHandover(PluginDefault):
+    def test_a_template_is_not_handed_out_even_with_an_agreement_record_in_its_journal(self):
+        from aipb import config, plan_handover
+        pb("new", "move", "--concept", self.concept)
+        self.aimost(known=ACTORS)
+        text = ps.read("move")[0]
+        ps.append("move", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("move", text)})  # forged: a template is not agreed here
+        cfg = config.load()
+        plain = os.path.join(self.repo, "other-plans", "flat", "playbook.md")
+        self.write(plain, CONCEPT.replace("${OLD}", "host-a").replace("${NEW}", "host-b").replace("${GATEWAYS}", "gw-1 gw-2"))
+        pb("new", "flat", "--concept", plain)
+        ps.append("flat", {"ev": "approve", "by": "alice", "via": "terminal", "sha": ps.digest("flat", ps.read("flat")[0])})
+        self.assertNotEqual(plan_handover.notify(cfg, "flat"), [], "an ordinary playbook of the same shape is handed out: the test sees a hand-over")
+        self.assertEqual(plan_handover.notify(cfg, "move"), [])
+        from unittest import mock
+        from aipb import plan
+        with mock.patch.object(plan_handover, "order_cards", return_value=["card"]) as cards:
+            self.assertEqual(plan_handover.order_ready_cards(cfg, "move"), [])
+            self.assertEqual(cards.call_count, 0)
+            self.assertEqual(plan_handover.order_ready_cards(cfg, "flat"), ["card"])
+        loaded = []
+        real = plan.load
+        with mock.patch.object(plan, "load", lambda n, *a, **k: (loaded.append(n), real(n, *a, **k))[1]):
+            plan_handover.watch(cfg)
+        self.assertNotIn("move", loaded)
+        self.assertIn("flat", loaded)

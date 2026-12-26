@@ -124,5 +124,23 @@
   "old": "return s[:MAX_REASON]",
   "new": "return s",
   "why": "the reason of a local run has no length limit"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    if plan.is_template(name):  # a template has no run here",
+  "new": "    if False:  # a template has no run here",
+  "why": "a template is announced to its actors"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    \"\"\"The cards of the person's steps that are ready right after a mark, so the person is not left to the next timer pass.\"\"\"\n    if plan.is_template(name):",
+  "new": "    \"\"\"The cards of the person's steps that are ready right after a mark, so the person is not left to the next timer pass.\"\"\"\n    if False:",
+  "why": "a template gets the cards of its person's steps"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    for name in plan_store.names():\n        if plan.is_template(name):\n            continue",
+  "new": "    for name in plan_store.names():\n        if False:\n            continue",
+  "why": "the watch hands a template out"
  }
 ]

@@ -1729,7 +1729,11 @@ func TestGoACardAnotherBotAskedForIsNotTheGoCardEvenWhenTheRunNamesIt(t *testing
 	goodConcept(e, "")
 	id := e.requested("bot-alice", okValues)
 	run := e.run(id)
-	line := goLine(id, "roll", 1, run.Digest, run.Values)
+	rc, rerr := e.p.runCtxOf(run)
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	line := goBlock(run, rc) // the very block the plugin's own card would carry: only the asker is wrong
 	forged := e.card(cardOpts{requester: "bot-alice", block: line, text: e.headed("bot-alice", nil, "🛡 **Confirm: "+goDo(id, "roll", 1)+"**\n\n**Commands:**\n```\n"+line+"\n```")})
 	if _, _, err := e.p.store.Transit(id, "", 1, func(ctx TransitCtx) (Transition, error) {
 		next := ctx.Run

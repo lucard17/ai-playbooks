@@ -463,8 +463,8 @@
  },
  {
   "file": "mattermost-plugin/server/assemble.go",
-  "old": "b, found := includes[path.Clean(rel)]",
-  "new": "b, found := includes[path.Base(rel)]",
+  "old": "b, found := includes[path.Clean(rel)]\n\t\treturn b, found\n\t}, room)\n\tif big {",
+  "new": "b, found := includes[path.Base(rel)]\n\t\treturn b, found\n\t}, room)\n\tif big {",
   "why": "an include is looked up by its file name only"
  },
  {
@@ -547,8 +547,8 @@
  },
  {
   "file": "mattermost-plugin/server/assemble.go",
-  "old": "if strings.HasPrefix(rel, \"/\") {",
-  "new": "if false {",
+  "old": "if strings.HasPrefix(rel, \"/\") { // not a path",
+  "new": "if false { // not a path",
   "why": "an include named with a leading slash is found"
  },
  {
@@ -1670,8 +1670,8 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "if len(values) > 64 {",
-  "new": "if false {",
+  "old": "return vi.plan, vi.v.Text, \"\"\n\t}\n\tif len(values) > 64 {",
+  "new": "return vi.plan, vi.v.Text, \"\"\n\t}\n\tif false {",
   "why": "any number of values is taken"
  },
  {
@@ -1772,8 +1772,8 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "\tif vi.block != nil {\n\t\trun.Values = req.Values",
-  "new": "\tif false {\n\t\trun.Values = req.Values",
+  "old": "if vi.block != nil || trigger == \"button\" && vi.concept != \"\" && (vi.template || len(req.Values) > 0) {",
+  "new": "if false {",
   "why": "the values of a request are not kept with the run"
  },
  {
@@ -2156,8 +2156,8 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "if reHeaderLine.MatchString(l) && strings.Contains(l, \"${\") {",
-  "new": "if false {",
+  "old": "return vi.plan, vi.v.Text, \"\"\n\t}\n\tif len(values) > 64 {\n\t\treturn nil, \"\", \"too many values\"\n\t}\n\tlines, _ := outsideFence(vi.concept)\n\tfor _, l := range lines { // who may press, how many runs at once and whether a go is asked are never a value's to say\n\t\tif reHeaderLine.MatchString(l) && strings.Contains(l, \"${\") {",
+  "new": "return vi.plan, vi.v.Text, \"\"\n\t}\n\tif len(values) > 64 {\n\t\treturn nil, \"\", \"too many values\"\n\t}\n\tlines, _ := outsideFence(vi.concept)\n\tfor _, l := range lines { // who may press, how many runs at once and whether a go is asked are never a value's to say\n\t\tif false {",
   "why": "a value stands in a header"
  },
  {
@@ -6691,8 +6691,8 @@
  },
  {
   "file": "mattermost-plugin/server/trigger.go",
-  "old": "\t\tif len(missing) > 0 {\n\t\t\treturn nil, \"\", \"the template \"",
-  "new": "\t\tif false {\n\t\t\treturn nil, \"\", \"the template \"",
+  "old": "if len(missing) > 0 {\n\t\tif vi.template {",
+  "new": "if len(missing) > 0 && !vi.template {\n\t\tif vi.template {",
   "why": "a Start of a template with a value missing is taken"
  },
  {
@@ -6709,8 +6709,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "valuesHash(values), valuesLine(maskSecrets(values)))",
-  "new": "valuesHash(values), \"\")",
+  "old": "lines = append(lines, k+\"=\"+quoteValue(masked[k]))",
+  "new": "lines = append(lines, k)",
   "why": "the go card does not name the values"
  },
  {
@@ -6745,8 +6745,8 @@
  },
  {
   "file": "mattermost-plugin/server/request.go",
-  "old": "if trigger == \"button\" && startValues {",
-  "new": "if false {",
+  "old": "return trigger == \"button\" && (len(values) > 0 || vi != nil && vi.template)",
+  "new": "return false",
   "why": "a Start with values on a plan that says Go: none begins with no card"
  },
  {
@@ -6763,7 +6763,7 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "lines = append(lines, k+\"=\"+strconv.Quote(masked[k]))",
+  "old": "lines = append(lines, k+\"=\"+quoteValue(masked[k]))",
   "new": "lines = append(lines, k+\"=\"+masked[k])",
   "why": "a value on the go card is not quoted: a quote or a comma fakes another pair"
  },
@@ -6805,8 +6805,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "more[i] = hide(more[i])",
-  "new": "more[i] = more[i] + hide(\"\")",
+  "old": "s = strings.Join(strings.Fields(hide(s)), \" \")",
+  "new": "s = strings.Join(strings.Fields(s), \" \") + hide(\"\")",
   "why": "the value of a secret stands in a rendered step on the go card"
  },
  {

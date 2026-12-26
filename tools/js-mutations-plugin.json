@@ -457,8 +457,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "st.hasBlock ? h(\"div\", {}, h(\"div\", {style: S.muted}, \"Values, one NAME=value",
-  "new": "true ? h(\"div\", {}, h(\"div\", {style: S.muted}, \"Values, one NAME=value",
+  "old": "st.hasBlock || st.hasConcept ? h(\"div\", {}, h(\"div\", {style: S.muted}, st.hasBlock ? \"Values",
+  "new": "true ? h(\"div\", {}, h(\"div\", {style: S.muted}, st.hasBlock ? \"Values",
   "why": "a plan with no autorun block shows a values form"
  },
  {
