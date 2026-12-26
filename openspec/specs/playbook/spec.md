@@ -1532,7 +1532,8 @@ A bot still asks only through an `autorun:` block, and a version with no concept
 
 A run whose values came from a person's Start always gets a go card on the edge, whatever `Go:` says.
 The values may not hold Unicode format characters and are at most 4000 characters together; the command block of the go card holds the line with the hash, one quoted value to a line, and what the values do (the steps that run with their rendered `do`, the steps left out, the values that differ from the agreed ones), folded to a link when it is long.
-A concept with values takes the whole set or none; a template is never run locally by name, and `check` lists its placeholders.
+A concept with values takes the whole set or none; a template (a concept with a placeholder and no values) is never run, agreed or handed out locally, and `check` lists its placeholders; a concept with no placeholder is an ordinary playbook.
+The card hides the secret values before any text is cut, puts the steps left out first and folds the steps that run last, and keeps the link to the full text outside the code block; values hold no invisible or combining character.
 The reason of `--local` has at least 10 characters and is told in the playbook's thread; the plugin is asked by the concept's name, and a concept equal to a shared one counts as that one.
 
 #### Scenario: a local run of a shared playbook says why
