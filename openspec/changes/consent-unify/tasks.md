@@ -4,9 +4,9 @@ Code starts only after the maintainer's answers to the open questions of the des
 In every group the existing test files stay unchanged (design, decision 5): `git diff --exit-code <base> -- <the list>` is empty.
 
 ## 1. Pin today's behaviour (tests only)
-- [ ] 1.1 `server/testdata/authority-oracle.json` and the Go test that writes it from today's `runCurrent`, `authorityEnded`, the mandate and `makeRequest`, and reads it back.
-- [ ] 1.2 `presscard_test.go`: every card kind against the same tampered presses, with today's outcome.
-- [ ] 1.3 The seeding helper of a version-17 database for `migration18_test.go`, and the API answers it pins (`GET standing`, `GET permissions/{id}`, `GET grants`, `GET grants/{id}`, `waits=me`, the mandate).
+- [x] 1.1 `server/testdata/authority-oracle.json` and the Go test that writes it from today's `runCurrent`, `authorityEnded`, the mandate and `makeRequest`, and reads it back.
+- [x] 1.2 `presscard_test.go`: every card kind against the same tampered presses, with today's outcome.
+- [x] 1.3 The seeding helper of a version-17 database for `migration18_test.go`, and the API answers it pins (`GET standing`, `GET permissions/{id}`, `GET grants`, `GET grants/{id}`, `waits=me`, the mandate).
 Verify: `mattermost-plugin/build.sh && mattermost-plugin/pgtest.sh` — green on today's code.
 
 ## 2. One reader for the two rights
