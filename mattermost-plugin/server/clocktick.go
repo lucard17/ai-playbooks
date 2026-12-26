@@ -175,7 +175,7 @@ func (p *Plugin) tellAll(run Run, n Notice, key int64, retry bool) error {
 // (English), `whyText` what the thread reads in the configured language.
 func (p *Plugin) lapseNow(runID, why, whyText string) {
 	var card string
-	got, _, err := p.store.Transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
+	got, _, err := p.transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		if ctx.Run.Phase != PhaseRequested {
 			return Transition{}, MarkDup{}
 		}
@@ -232,7 +232,7 @@ func (p *Plugin) sweepRun(run Run) {
 	}
 	var readied []string
 	var stood *Notice
-	got, _, err := p.store.Transit(run.ID, "", env.now, func(ctx TransitCtx) (Transition, error) {
+	got, _, err := p.transit(run.ID, "", env.now, func(ctx TransitCtx) (Transition, error) {
 		for _, c := range ctx.Clocks {
 			if c.FiredAt == 0 {
 				return Transition{}, MarkDup{}
@@ -484,7 +484,7 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 		return err
 	}
 	lost := false
-	_, _, err = p.store.Transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
+	_, _, err = p.transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		if ctx.Run.Phase != PhaseStood || ctx.Run.StandCard != "" {
 			lost = true
 			return Transition{}, nil
@@ -562,7 +562,7 @@ func (p *Plugin) decideStand(run Run, card, step, cause, login, record, answer s
 	}
 	var readied *Notice
 	var told string
-	got, _, err := p.store.Transit(run.ID, run.Lock, env.now, func(ctx TransitCtx) (Transition, error) {
+	got, _, err := p.transit(run.ID, run.Lock, env.now, func(ctx TransitCtx) (Transition, error) {
 		if ctx.Run.Phase != PhaseStood || ctx.Run.StandCard != card {
 			return Transition{}, MarkDup{}
 		}

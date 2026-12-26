@@ -1855,42 +1855,6 @@
   "why": "the queue does not look at the agreement again"
  },
  {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "if p.API == nil || p.botOwner(uid) == \"\" {",
-  "new": "if p.API == nil {",
-  "why": "a person sends a standing agreement herself"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "if !p.mayPublish(uid, owner) {\n\t\tfail(w, http.StatusForbidden, notYours(name))\n\t\treturn\n\t}\n\tvs, err := p.store.Versions(name)",
-  "new": "if false {\n\t\tfail(w, http.StatusForbidden, notYours(name))\n\t\treturn\n\t}\n\tvs, err := p.store.Versions(name)",
-  "why": "a bot of another person gives a standing agreement"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "if !vi.hasBlock || vi.block == nil {",
-  "new": "if false {",
-  "why": "a standing agreement is given to a plan with no block"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "\tif why == nil {\n\t\twhy = p.mayGive(approvers, pid, login)\n\t}",
-  "new": "\tif false {\n\t\twhy = p.mayGive(approvers, pid, login)\n\t}",
-  "why": "a press of a person who is not an approver gives a standing agreement"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "(req.State != \"on\" && req.State != \"off\")",
-  "new": "false",
-  "why": "any word is a state"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "\t\tp.resumeWaiting(name)\n\t\twriteJSON(w, http.StatusCreated, map[string]any{\"playbook\": name, \"standing\"",
-  "new": "\t\twriteJSON(w, http.StatusCreated, map[string]any{\"playbook\": name, \"standing\"",
-  "why": "a run that waited for the standing agreement is not asked for its go"
- },
- {
   "file": "mattermost-plugin/server/authority.go",
   "old": "\tif notStarted(run.Phase) { // a run that was asked for",
   "new": "\tif false { // a run that was asked for",
@@ -6414,12 +6378,6 @@
   "why": "the record of handled presses grows without a bound"
  },
  {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "\tnow := p.now().Unix()\n\tif req.State == \"off\" {",
-  "new": "\tnow := p.now().Unix() + 1\n\tif req.State == \"off\" {",
-  "why": "a standing agreement is given at a time that is not the plugin's"
- },
- {
   "file": "mattermost-plugin/server/standingcard.go",
   "old": "\tif code != http.StatusForbidden || at < 0 {",
   "new": "\tif code != http.StatusForbidden {",
@@ -6544,5 +6502,191 @@
   "old": "if bad.earlier != \"\" && follow {",
   "new": "if bad.earlier != \"\" {",
   "why": "an earlier press is followed without end"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\"withdrawn by an edit of \"+name",
+  "new": "\"withdrawn on the card of \"+name",
+  "why": "a grant withdrawn by an edit names no edit"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "if state == \"off\" && len(p.confirmerLogins()) > 0 {",
+  "new": "if false {",
+  "why": "the withdraw card of a standing agreement goes to the approvers only"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\treturn p.grantPresser(uid)\n\t}\n\treturn p.standingPresser(uid, approvers)",
+  "new": "\t\treturn p.standingPresser(uid, approvers)\n\t}\n\treturn p.standingPresser(uid, approvers)",
+  "why": "a confirmer who is not an approver withdraws a standing agreement on the ask card"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if row.State == \"off\" { // any confirmer withdraws (D77)",
+  "new": "if false {",
+  "why": "the ask card of a standing withdrawal is pressed by approvers only"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "\t\t\t\tif state == \"off\" { // any confirmer withdraws (D77)",
+  "new": "\t\t\t\tif false {",
+  "why": "the confirmation card of a standing withdrawal is pressed by approvers only"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tm.HandleFunc(\"GET /api/v1/playbooks/{name}/standing\", p.standingState)",
+  "new": "\tm.HandleFunc(\"GET /api/v1/playbooks/{name}/standing\", p.standingState)\n\tm.HandleFunc(\"POST /api/v1/playbooks/{name}/standing\", p.standingState)",
+  "why": "the old standing route answers again"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\t\tif d != it.Digest {\n\t\t\t\treturn it.Playbook",
+  "new": "\t\t\tif d != it.Digest && false {\n\t\t\t\treturn it.Playbook",
+  "why": "an edited playbook does not end its grant"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "func (p *Plugin) grantsOf(role string) ([]Grant, error) {\n\tp.sweepGrants()",
+  "new": "func (p *Plugin) grantsOf(role string) ([]Grant, error) {\n",
+  "why": "a grant is read without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "func (p *Plugin) grantByID(id int64) (Grant, error) {\n\tp.sweepGrants()",
+  "new": "func (p *Plugin) grantByID(id int64) (Grant, error) {\n",
+  "why": "a grant is read by id without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "at int64, decide func(TransitCtx) (Transition, error)) (Run, []RunEvent, error) {\n\tp.sweepGrants()",
+  "new": "at int64, decide func(TransitCtx) (Transition, error)) (Run, []RunEvent, error) {\n",
+  "why": "a decision on a run reads grants that an edit ended"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "for _, id := range []string{g.Card, g.WithdrawCard} {",
+  "new": "for _, id := range []string{} {",
+  "why": "a grant without card rows tells no thread"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tp.closeGrantCards(g.Role, g.Kind, g.Value)\n\tif thread == \"\" {",
+  "new": "\tif thread == \"\" {",
+  "why": "the cards of a grant withdrawn by an edit stay open"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\t\tp.withdrawStanding(c.Name, c.N)\n",
+  "new": "",
+  "why": "a version read from git withdraws nothing"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tcase edited != \"\":\n\t\t\tif p.withdrawGrantByEdit",
+  "new": "\t\tcase edited != \"\" && false:\n\t\t\tif p.withdrawGrantByEdit",
+  "why": "the sweep withdraws nothing"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "case it.N > 0 && v.N <= it.N:",
+  "new": "case it.N > 0 && v.N <= it.N+1:",
+  "why": "the first version after the snapshot is not looked at, so an edit and a revert in one second revive the grant"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "case it.N == 0 && v.N != ln && v.SharedAt <= g.GivenAt:",
+  "new": "case it.N == 0 && v.N != ln:",
+  "why": "a grant without the snapshot number looks at the latest version only"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "if ln == 0 || seen >= ln ||",
+  "new": "if ln == 0 || seen > ln ||",
+  "why": "the versions already looked at are read again at every pass"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "if gp, err := p.newGrantPass(); err == nil {",
+  "new": "if gp, err := p.newGrantPass(); err == nil && false {",
+  "why": "a grant given on a stale snapshot stands"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tp.sayInThread(channel, thread, p.tr(\"grant.withdrawn_by_edit\", g.Role, g.Kind, g.Value, g.ID, name))\n\treturn true",
+  "new": "\treturn true",
+  "why": "the thread of a grant withdrawn by an edit is not told"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tp.withdrawGrantsByEdit() // each step on its own: a failed look at the standing agreement does not keep a grant alive\n",
+  "new": "",
+  "why": "a new version does not withdraw the grants an edit ended"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\t\tp.grantUnchecked.Store(g.ID, unchecked)",
+  "new": "\t\t\t_ = unchecked",
+  "why": "a grant that cannot be checked authorizes"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\t\t\tp.grantUnchecked.Store(g.ID, \"withdrawn by an edit of \"+edited)",
+  "new": "\t\t\t\t_ = edited",
+  "why": "a grant ended by an edit whose withdrawal could not be written authorizes"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\treturn p.markUnchecked(gs), err",
+  "new": "\treturn gs, err",
+  "why": "grantsOf does not mark an unchecked grant"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tg = p.markUnchecked([]Grant{g})[0]\n",
+  "new": "",
+  "why": "grantByID does not mark an unchecked grant"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tctx.Grants = p.markUnchecked(ctx.Grants)\n",
+  "new": "",
+  "why": "a run transition reads an unchecked grant as it is"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "gs, err := p.grantsOf(run.RequestedBy)",
+  "new": "gs, err := p.store.Grants(run.RequestedBy)",
+  "why": "the mandate reads grants without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "gs, err := rr.p.grantsOf(role)",
+  "new": "gs, err := rr.p.store.Grants(role)",
+  "why": "the runs list reads grants without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "gs, err := p.grantsOf(login)",
+  "new": "gs, err := p.store.Grants(login)",
+  "why": "a request reads grants without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "gs, err := p.grantsOf(role)\n\tif err != nil {\n\t\tstoreErr(w, err)",
+  "new": "gs, err := p.store.Grants(role)\n\tif err != nil {\n\t\tstoreErr(w, err)",
+  "why": "the grant list reads grants without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tgs, err := p.grantsOf(role)\n\t\tif err != nil {\n\t\t\tstoreErr(w, err)",
+  "new": "\t\tgs, err := p.store.Grants(role)\n\t\tif err != nil {\n\t\t\tstoreErr(w, err)",
+  "why": "the card order reads grants without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "got, _, err := p.transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {",
+  "new": "got, _, err := p.store.Transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {",
+  "why": "a go press begins a run on grants read without the sweep"
  }
 ]

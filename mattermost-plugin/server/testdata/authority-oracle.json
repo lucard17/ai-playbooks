@@ -1412,31 +1412,31 @@
     "probes": {
       "autorun/alice-builder/standing=0/grant=0": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
       "autorun/alice-builder/standing=0/grant=1": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
       "autorun/alice-builder/standing=0/grant=2": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
       "autorun/alice-builder/standing=1/grant=0": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
       "autorun/alice-builder/standing=2/grant=0": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
@@ -1467,10 +1467,10 @@
     },
     "runs": {
       "r1": {
-        "authority_ok": true,
-        "authority_why": "",
+        "authority_ok": false,
+        "authority_why": "the standing agreement of the concept of version 1 is withdrawn: a person gives it again",
         "current_newest": false,
-        "current_pinned": true,
+        "current_pinned": false,
         "mandate": {
           "body": {
             "ok": false,
@@ -1491,60 +1491,10 @@
         },
         "mark_start": {
           "body": {
-            "dup": false,
-            "event": {
-              "as": "",
-              "by": "alice-builder",
-              "client_at": 0,
-              "ev": "start",
-              "how": "",
-              "late": false,
-              "origin": "plugin",
-              "proof": "",
-              "record": "",
-              "sent_by": "bot-alice",
-              "seq": 3,
-              "sfp": "5878d9e585a72bbfaded956bd76ad2035d9568d3418def42cd5b82f56a13f16e",
-              "sha": "56c1c393a8432ad7c092659fc87774fb442367a2ac0f67583075edf4558bd45a",
-              "sid": "s-r1",
-              "step": "0100-roll",
-              "t": "2026-12-20T10:00:00+0000",
-              "ts": 1797760800,
-              "value": "",
-              "via": "api",
-              "what": "",
-              "why": ""
-            },
-            "fold": {
-              "agreed": true,
-              "agreed_sha": "56c1c393a8432ad7c092659fc87774fb442367a2ac0f67583075edf4558bd45a",
-              "current": true,
-              "decided": {},
-              "holder": {
-                "0100-roll": {
-                  "as": "",
-                  "by": "alice-builder"
-                }
-              },
-              "marks": {
-                "0100-roll": "run"
-              },
-              "rounds": {
-                "0100-roll": 0
-              },
-              "started": {
-                "0100-roll": 1797760800
-              },
-              "status": "running",
-              "why": {
-                "0100-roll": ""
-              }
-            },
-            "page": "/plug/ai-playbooks/run/r1",
-            "run": "r1",
-            "seq": 3
+            "error": "the standing agreement of the concept of version 1 is withdrawn: a person gives it again — a card to agree version 2 for this run is in its thread: press it, then repeat the mark",
+            "reason": "agreement-ended"
           },
-          "code": 200
+          "code": 409
         },
         "phase": "running"
       }
@@ -3234,24 +3184,9 @@
       {
         "answer": {
           "body": {
-            "go": "none",
-            "lock": "",
-            "message": "no go is asked for (autorun go: none): running",
-            "page": "/plug/ai-playbooks/run/r2",
-            "run": "r2",
-            "state": "running",
-            "waiting": ""
+            "error": "no current standing agreement for roll: the person gives it on a card (`aipb playbook autorun-ask roll` orders it; its command block is standing playbook roll on digest 9879638639e6811806dbf7efcda781bd4c529054213d836188641785f71f9f8f) — or a grant for a set of playbooks (`aipb playbook grant-ask --role alice-builder ...`)"
           },
-          "code": 201,
-          "run": {
-            "go_card": false,
-            "grant_id": 1,
-            "label": "r2",
-            "phase": "running",
-            "requested_by": "alice-builder",
-            "standing_id": 0,
-            "trigger": "autorun"
-          }
+          "code": 409
         },
         "step": "request bot"
       }
@@ -3259,34 +3194,34 @@
     "now": 1797760800,
     "probes": {
       "autorun/alice-builder/standing=0/grant=0": {
-        "authority_ok": true,
-        "authority_why": "",
-        "current_newest": true,
-        "current_pinned": true
+        "authority_ok": false,
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
+        "current_newest": false,
+        "current_pinned": false
       },
       "autorun/alice-builder/standing=0/grant=1": {
-        "authority_ok": true,
-        "authority_why": "",
-        "current_newest": true,
-        "current_pinned": true
+        "authority_ok": false,
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
+        "current_newest": false,
+        "current_pinned": false
       },
       "autorun/alice-builder/standing=0/grant=2": {
-        "authority_ok": true,
-        "authority_why": "",
-        "current_newest": true,
-        "current_pinned": true
+        "authority_ok": false,
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
+        "current_newest": false,
+        "current_pinned": false
       },
       "autorun/alice-builder/standing=1/grant=0": {
-        "authority_ok": true,
-        "authority_why": "",
-        "current_newest": true,
-        "current_pinned": true
+        "authority_ok": false,
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
+        "current_newest": false,
+        "current_pinned": false
       },
       "autorun/alice-builder/standing=2/grant=0": {
-        "authority_ok": true,
-        "authority_why": "",
-        "current_newest": true,
-        "current_pinned": true
+        "authority_ok": false,
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
+        "current_newest": false,
+        "current_pinned": false
       },
       "autorun/alice-ops/standing=0/grant=0": {
         "authority_ok": false,
@@ -3315,16 +3250,16 @@
     },
     "runs": {
       "r1": {
-        "authority_ok": true,
-        "authority_why": "",
-        "current_newest": true,
-        "current_pinned": true,
+        "authority_ok": false,
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
+        "current_newest": false,
+        "current_pinned": false,
         "mandate": {
           "body": {
-            "ok": true,
+            "ok": false,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark"
+            "why": "the grant #1 for role alice-builder was withdrawn"
           },
           "code": 200
         },
@@ -3333,148 +3268,16 @@
             "ok": false,
             "run": "r1",
             "step": "0100-roll",
-            "why": "step 0100-roll is alice-builder's, not alice-ops's"
+            "why": "the grant #1 for role alice-builder was withdrawn"
           },
           "code": 200
         },
         "mark_start": {
           "body": {
-            "dup": false,
-            "event": {
-              "as": "",
-              "by": "alice-builder",
-              "client_at": 0,
-              "ev": "start",
-              "how": "",
-              "late": false,
-              "origin": "plugin",
-              "proof": "",
-              "record": "",
-              "sent_by": "bot-alice",
-              "seq": 3,
-              "sfp": "5878d9e585a72bbfaded956bd76ad2035d9568d3418def42cd5b82f56a13f16e",
-              "sha": "56c1c393a8432ad7c092659fc87774fb442367a2ac0f67583075edf4558bd45a",
-              "sid": "s-r1",
-              "step": "0100-roll",
-              "t": "2026-12-20T10:00:00+0000",
-              "ts": 1797760800,
-              "value": "",
-              "via": "api",
-              "what": "",
-              "why": ""
-            },
-            "fold": {
-              "agreed": true,
-              "agreed_sha": "56c1c393a8432ad7c092659fc87774fb442367a2ac0f67583075edf4558bd45a",
-              "current": true,
-              "decided": {},
-              "holder": {
-                "0100-roll": {
-                  "as": "",
-                  "by": "alice-builder"
-                }
-              },
-              "marks": {
-                "0100-roll": "run"
-              },
-              "rounds": {
-                "0100-roll": 0
-              },
-              "started": {
-                "0100-roll": 1797760800
-              },
-              "status": "running",
-              "why": {
-                "0100-roll": ""
-              }
-            },
-            "page": "/plug/ai-playbooks/run/r1",
-            "run": "r1",
-            "seq": 3
+            "error": "the grant #1 for role alice-builder was withdrawn: a person gives it again — a card to agree version 3 for this run is in its thread: press it, then repeat the mark",
+            "reason": "agreement-ended"
           },
-          "code": 200
-        },
-        "phase": "running"
-      },
-      "r2": {
-        "authority_ok": true,
-        "authority_why": "",
-        "current_newest": true,
-        "current_pinned": true,
-        "mandate": {
-          "body": {
-            "ok": true,
-            "run": "r2",
-            "step": "0100-roll",
-            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark"
-          },
-          "code": 200
-        },
-        "mandate_other_role": {
-          "body": {
-            "ok": false,
-            "run": "r2",
-            "step": "0100-roll",
-            "why": "step 0100-roll is alice-builder's, not alice-ops's"
-          },
-          "code": 200
-        },
-        "mark_start": {
-          "body": {
-            "dup": false,
-            "event": {
-              "as": "",
-              "by": "alice-builder",
-              "client_at": 0,
-              "ev": "start",
-              "how": "",
-              "late": false,
-              "origin": "plugin",
-              "proof": "",
-              "record": "",
-              "sent_by": "bot-alice",
-              "seq": 3,
-              "sfp": "5878d9e585a72bbfaded956bd76ad2035d9568d3418def42cd5b82f56a13f16e",
-              "sha": "56c1c393a8432ad7c092659fc87774fb442367a2ac0f67583075edf4558bd45a",
-              "sid": "s-r2",
-              "step": "0100-roll",
-              "t": "2026-12-20T10:00:00+0000",
-              "ts": 1797760800,
-              "value": "",
-              "via": "api",
-              "what": "",
-              "why": ""
-            },
-            "fold": {
-              "agreed": true,
-              "agreed_sha": "56c1c393a8432ad7c092659fc87774fb442367a2ac0f67583075edf4558bd45a",
-              "current": true,
-              "decided": {},
-              "holder": {
-                "0100-roll": {
-                  "as": "",
-                  "by": "alice-builder"
-                }
-              },
-              "marks": {
-                "0100-roll": "run"
-              },
-              "rounds": {
-                "0100-roll": 0
-              },
-              "started": {
-                "0100-roll": 1797760800
-              },
-              "status": "running",
-              "why": {
-                "0100-roll": ""
-              }
-            },
-            "page": "/plug/ai-playbooks/run/r2",
-            "run": "r2",
-            "seq": 3
-          },
-          "code": 200
+          "code": 409
         },
         "phase": "running"
       }
@@ -3529,31 +3332,31 @@
     "probes": {
       "autorun/alice-builder/standing=0/grant=0": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
       "autorun/alice-builder/standing=0/grant=1": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
       "autorun/alice-builder/standing=0/grant=2": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
       "autorun/alice-builder/standing=1/grant=0": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
       "autorun/alice-builder/standing=2/grant=0": {
         "authority_ok": false,
-        "authority_why": "the grant #1 for role alice-builder no longer covers roll: a person gives it again",
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
         "current_pinned": false
       },
@@ -3584,16 +3387,16 @@
     },
     "runs": {
       "r1": {
-        "authority_ok": true,
-        "authority_why": "",
+        "authority_ok": false,
+        "authority_why": "the grant #1 for role alice-builder was withdrawn: a person gives it again",
         "current_newest": false,
-        "current_pinned": true,
+        "current_pinned": false,
         "mandate": {
           "body": {
-            "ok": true,
+            "ok": false,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark"
+            "why": "the grant #1 for role alice-builder was withdrawn"
           },
           "code": 200
         },
@@ -3602,66 +3405,16 @@
             "ok": false,
             "run": "r1",
             "step": "0100-roll",
-            "why": "step 0100-roll is alice-builder's, not alice-ops's"
+            "why": "the grant #1 for role alice-builder was withdrawn"
           },
           "code": 200
         },
         "mark_start": {
           "body": {
-            "dup": false,
-            "event": {
-              "as": "",
-              "by": "alice-builder",
-              "client_at": 0,
-              "ev": "start",
-              "how": "",
-              "late": false,
-              "origin": "plugin",
-              "proof": "",
-              "record": "",
-              "sent_by": "bot-alice",
-              "seq": 3,
-              "sfp": "5878d9e585a72bbfaded956bd76ad2035d9568d3418def42cd5b82f56a13f16e",
-              "sha": "56c1c393a8432ad7c092659fc87774fb442367a2ac0f67583075edf4558bd45a",
-              "sid": "s-r1",
-              "step": "0100-roll",
-              "t": "2026-12-20T10:00:00+0000",
-              "ts": 1797760800,
-              "value": "",
-              "via": "api",
-              "what": "",
-              "why": ""
-            },
-            "fold": {
-              "agreed": true,
-              "agreed_sha": "56c1c393a8432ad7c092659fc87774fb442367a2ac0f67583075edf4558bd45a",
-              "current": true,
-              "decided": {},
-              "holder": {
-                "0100-roll": {
-                  "as": "",
-                  "by": "alice-builder"
-                }
-              },
-              "marks": {
-                "0100-roll": "run"
-              },
-              "rounds": {
-                "0100-roll": 0
-              },
-              "started": {
-                "0100-roll": 1797760800
-              },
-              "status": "running",
-              "why": {
-                "0100-roll": ""
-              }
-            },
-            "page": "/plug/ai-playbooks/run/r1",
-            "run": "r1",
-            "seq": 3
+            "error": "the grant #1 for role alice-builder was withdrawn: a person gives it again — a card to agree version 2 for this run is in its thread: press it, then repeat the mark",
+            "reason": "agreement-ended"
           },
-          "code": 200
+          "code": 409
         },
         "phase": "running"
       }

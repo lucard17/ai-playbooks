@@ -216,7 +216,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if err != nil {
 		return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")
 	}
-	gs, err := p.store.Grants(login)
+	gs, err := p.grantsOf(login)
 	if err != nil {
 		return Run{}, nil, refuse(http.StatusInternalServerError, "storage error")
 	}

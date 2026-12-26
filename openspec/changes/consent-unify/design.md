@@ -18,13 +18,13 @@ What differs is one table of origin rules in `permission.go`, read by every call
 | ---- | ---- | ---- | ---- |
 | role | empty: every role the agreed `by:` lists, and a person's Start on the concept | one role, and only its autorun runs | `by:` is inside the digest, so the agreed text already names the roles; a person's Start on a concept with a block waits for it today (`vi.current`) |
 | who gives it | an approver of every item and a confirmer | the same (D70) | one function `givers(items)`; for one item it is today's `mayGive` |
-| who withdraws it | an approver and a confirmer | any confirmer (D70) | withdrawal of a set is the safe direction; open question 2 |
+| who withdraws it | any confirmer (D77) | any confirmer (D70) | withdrawal is the safe direction; answer 2 |
 | term | the `term:` of the text and its ladder; none means until an edit | the order's term, required, at most 7 days | the source differs, the stored seconds are the same |
-| an edit of the concept | withdraws the row, so a revert to the old digest does not revive it | the row stays, the item stops matching | a new version withdraws the standing agreement today; open question 1 |
+| an edit of the concept | withdraws the row, so a revert to the old digest does not revive it | withdraws the row the same way (D77) | answer 1 |
 | a run under both | wins: the run keeps `standing_id` | second | D64 |
 | ids, texts, lines | "standing agreement #N", `/permission/N`, `standingLine` | "grant #N", `/grant/N`, `grantLine` | a card in flight is checked against its text and line |
 | the mandate | the run's `standing_id` is the current one and its giver still an approver | the run's `grant_id`, its role and item | as `mandateFor` has it |
-| the old route | `POST /playbooks/{name}/standing` with a record, for a concept without `term:` | none | open question 3 |
+| the old route | retired (D77) | none | answer 3 |
 
 What is the same for both and so is no rule: the bounds are the concept's (`by:`, `values:`, `limit:`, `go: none`, `start:`, `tags:`), the term ladder (`standing-terms.json`), the withdraw card's two words (D65), the stranger's answer (D76), expiry read at a mark, and `agreement-ended` on a mark after the end.
 The review's form, the role taken from `by:`, would make one row per listed role, one press giving several rights with several withdraw cards, and leave a person's Start uncovered; so the role of a standing permission is empty and means "whoever the agreed `by:` lists".
@@ -113,11 +113,13 @@ Slices 2 and 3 are the press reader, 4 to 6 the model; 3 can follow 4 to 6 if th
 - Texts: per-origin texts stay, because a card in flight is checked against its own; the lang tests hold them.
 - The two stores drifting: the contract tests run on both.
 
-## Open Questions
+## Answers (2026-12-26)
 
-1. On an edit, is a grant withdrawn like a standing agreement (a revert no longer re-covers it), or does today's difference stay?
-2. Who withdraws a standing agreement: an approver and a confirmer as today, or any confirmer as for a grant?
-3. The old route `POST /playbooks/{name}/standing` with a record: keep it, or retire it in this change?
-4. Mixed versions: keep the old tables written for one release (this design), or drop them in migration 18 and support one node and no downgrade?
-5. Slice 3, the other five readers: in this change, or a follow-up?
-6. The role of a standing permission: empty, meaning every role of the agreed `by:` and a person's Start (this design), or one row per `by:` role as the review proposed?
+1. On an edit of a playbook in a grant's set the grant is withdrawn for good, like a standing agreement; a revert does not revive it.
+2. A standing agreement is withdrawn by any confirmer, like a grant.
+3. The old route `POST /playbooks/{name}/standing` is retired.
+4. Mixed versions: the old tables are written for one release, as decision 3 has it; migration 19 follows on the maintainer's word.
+5. The other five readers are in this change (slice 3, done).
+6. The role of a standing permission is one row for all roles (empty: every role of the agreed `by:` and a person's Start), as decision 1 has it.
+
+Answers 1 to 3 are behaviour and are done (D77); the table of decision 1 below states them as the rules.

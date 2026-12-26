@@ -159,6 +159,9 @@ type GrantItem struct {
 	Playbook string `json:"playbook"`
 	Digest   string `json:"digest"`
 	Title    string `json:"title"`
+	// N is the number of the version the digest was read from; 0 for a grant given before it was kept (and for the SQL store, which keeps no
+	// column for it until a migration adds one).
+	N int `json:"n,omitempty"`
 }
 
 // GrantCard is a card the plugin ordered for a grant: a consent card (`on`) or a withdrawal card (`off`), in a thread. The
