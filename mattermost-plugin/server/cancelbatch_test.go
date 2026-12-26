@@ -11,7 +11,14 @@ import (
 
 // The one card that cancels a batch of runs (Decision 75): ordered from a page, decided by the press.
 
+// askBatch asks as `user`, who is a member of the channel of the thread (as the people who press are); askBatchOutside asks as one who is not.
 func (e *trigEnv) askBatch(user string, runs []string, why, thread string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	e.srv.members[starterChannel][user] = true
+	return e.askBatchOutside(user, runs, why, thread)
+}
+
+func (e *trigEnv) askBatchOutside(user string, runs []string, why, thread string) *httptest.ResponseRecorder {
 	e.t.Helper()
 	return e.do("POST", "/api/v1/runs/cancel-batch/card", user, map[string]any{"runs": runs, "why": why, "thread": thread})
 }
@@ -49,8 +56,8 @@ func TestBatchCardOrderDrawsOneCardInTheGivenThreadNamingTheRunsAndChangesNothin
 	if o.Channel != starterChannel || o.Root != starterThread || o.Spec["do"] != cancelBatchDoLang("en", runs, "abandoned") || o.TTL != e.p.cardTTL() {
 		t.Fatalf("the card is in the thread given: %+v", o)
 	}
-	if strings.Join(o.To, ",") != "alice,carol" {
-		t.Fatalf("addressed to the people who may confirm a cancel of every run: %v", o.To)
+	if strings.Join(o.To, ",") != "alice,carol,mallory" {
+		t.Fatalf("addressed to the approvers and the one who asked for the runs by a button: %v", o.To)
 	}
 	for _, id := range runs {
 		if !strings.Contains(strings.Join(o.Spec["steps"].([]string), "|"), id+" (roll, 9d)") {
@@ -160,11 +167,11 @@ func TestBatchCardOrderRefusalsDrawNoCard(t *testing.T) {
 	}
 }
 
-func TestBatchCardIsAddressedToThePeopleWhoMayConfirmEveryRunAndNoneIsAConflict(t *testing.T) {
+func TestBatchCardIsAddressedToThePeopleWhoMayConfirmEveryRunAsTheSingleCardIsPerRun(t *testing.T) {
 	e := newTrigEnv(t)
 	goodConcept(e, "")
-	first := e.batchRuns(1)[0]
-	// version 2 of the playbook is approved by someone else: no one confirms a cancel of runs of both versions
+	first := e.batchRuns(1)[0] // asked for by mallory's button, approvers alice and carol, the name is alice's
+	// version 2 of the playbook is approved by someone else
 	concept := strings.Replace(rollConcept, "Approvers: alice, carol", "Approvers: dave", 1)
 	e.shareConceptText(fmt.Sprintf(concept, "", ""), "HOST=host-a\nTAG=v1\n")
 	if e.n != 2 {
@@ -172,13 +179,81 @@ func TestBatchCardIsAddressedToThePeopleWhoMayConfirmEveryRunAndNoneIsAConflict(
 	}
 	e.seedStale("run-batch-v2", 9*secDay)
 	e.p.store.(*MemoryStore).runs["run-batch-v2"].Version = 2
-	n := len(e.cards.order)
-	// alice owns the name: she may order a card for both; carol and dave share no run
-	if w := e.askBatch("alice", []string{first, "run-batch-v2"}, "why", starterThread); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no one may confirm") || len(e.cards.order) != n {
-		t.Fatalf("no one may confirm both: %d %s", w.Code, w.Body.String())
+	both := []string{first, "run-batch-v2"}
+	// the one who asked for both runs by a button may press a card for each, so the batch is asked for as the single cards are
+	card := e.cardOf(e.askBatch("mallory", both, "why", starterThread))
+	if got := strings.Join(e.cards.orders[card].To, ","); got != "alice,mallory" {
+		t.Fatalf("per run: approvers, the person the name belongs to, who asked by a button, the asker; then the intersection: %s", got)
 	}
-	if card := e.cardOf(e.askBatch("alice", []string{first}, "why", starterThread)); strings.Join(e.cards.orders[card].To, ",") != "alice,carol" {
+	e.advance(time.Duration(e.p.cardTTL()+1) * time.Second)
+	if card := e.cardOf(e.askBatch("alice", both, "why", starterThread)); strings.Join(e.cards.orders[card].To, ",") != "alice,mallory" {
+		t.Fatalf("the owner: %v", e.cards.orders[card].To)
+	}
+	e.advance(time.Duration(e.p.cardTTL()+1) * time.Second)
+	if card := e.cardOf(e.askBatch("alice", []string{first}, "why", starterThread)); strings.Join(e.cards.orders[card].To, ",") != "alice,carol,mallory" {
 		t.Fatalf("each batch on its own: %v", e.cards.orders[card].To)
+	}
+	// the Confirmers of the server bound the people the card is addressed to
+	e.advance(time.Duration(e.p.cardTTL()+1) * time.Second)
+	e.srv.settings["Confirmers"] = "alice"
+	if card := e.cardOf(e.askBatch("alice", []string{first}, "why", starterThread)); strings.Join(e.cards.orders[card].To, ",") != "alice" {
+		t.Fatalf("only the confirmers: %v", e.cards.orders[card].To)
+	}
+}
+
+func TestBatchCardTheAskerMustBeInTheChannelOfTheThread(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	runs := e.batchRuns(2)
+	n := len(e.cards.order)
+	if w := e.askBatchOutside("carol", runs, "why", starterThread); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "not a member of the channel") || len(e.cards.order) != n {
+		t.Fatalf("not in the channel: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.askBatch("carol", runs, "why", starterThread); w.Code != http.StatusAccepted {
+		t.Fatalf("a member: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestBatchCardRefusesARunWithNoThreadAsTheSingleCardDoes(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	runs := e.batchRuns(2)
+	e.p.store.(*MemoryStore).runs[runs[1]].Thread = ""
+	n := len(e.cards.order)
+	if w := e.askBatch("carol", runs, "why", starterThread); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), runs[1]) || !strings.Contains(w.Body.String(), "no thread") || len(e.cards.order) != n {
+		t.Fatalf("a run with no thread: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestBatchPressSkipsARunThatIsNotStaleAnyMoreAndNamesIt(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	runs := e.batchRuns(3)
+	card := e.cardOf(e.askBatch("carol", runs, "abandoned", starterThread))
+	e.p.store.(*MemoryStore).runs[runs[1]].LastAt = e.p.now().Unix() // a line came in after the card was ordered
+	e.pressOrdered(card, "alice", "yes")
+	if e.run(runs[0]).Phase != PhaseCancelled || e.run(runs[2]).Phase != PhaseCancelled || e.run(runs[1]).Phase != PhaseRunning {
+		t.Fatalf("the run that lives again is left alone: %s %s %s", e.run(runs[0]).Phase, e.run(runs[1]).Phase, e.run(runs[2]).Phase)
+	}
+	if !e.said("Cancelled by @alice: 2 runs ("+runs[0]+", "+runs[2]+").") || !e.said("Skipped, they were over already or moving again: "+runs[1]+".") {
+		t.Fatalf("the summary names it: %v", e.srv.sent[len(e.srv.sent)-1].Message)
+	}
+}
+
+func TestBatchPressTellsEachRunsOwnThreadAsTheSingleCancelDoes(t *testing.T) {
+	e := newTrigEnv(t)
+	goodConcept(e, "")
+	runs := e.batchRuns(2)
+	card := e.cardOf(e.askBatch("carol", runs, "abandoned", starterThread))
+	before := len(e.srv.sent)
+	e.pressOrdered(card, "alice", "yes")
+	for _, id := range runs {
+		if !e.said("Run " + id + " was cancelled by @alice: abandoned") {
+			t.Errorf("no post in the thread of %s", id)
+		}
+	}
+	if len(e.srv.sent) != before+3 {
+		t.Fatalf("one post for each run and the summary: %d -> %d", before, len(e.srv.sent))
 	}
 }
 
@@ -232,14 +307,14 @@ func TestBatchPressByAnApproverCancelsEachRunClosesTheCardAndSumsUpInOnePost(t *
 			t.Fatalf("the line of %s: %+v", id, last)
 		}
 	}
-	if len(e.srv.sent) != said+1 || !e.said("Cancelled by @alice: 3 runs ("+strings.Join(runs, ", ")+").") {
-		t.Fatalf("one post sums it up: %d -> %d", said, len(e.srv.sent))
+	if len(e.srv.sent) != said+len(runs)+1 || !e.said("Cancelled by @alice: 3 runs ("+strings.Join(runs, ", ")+").") {
+		t.Fatalf("one post for each run and one that sums it up: %d -> %d", said, len(e.srv.sent))
 	}
 	if ord, _ := e.p.store.OrderOfCard(card); ord.DoneAt == 0 {
 		t.Fatal("the order is finished: the card is closed")
 	}
 	e.pressOrdered(card, "carol", "yes") // a card gives one act
-	if len(e.srv.sent) != said+1 || strings.Count(strings.Join(e.evs(runs[0]), ","), "cancelled") != 1 {
+	if len(e.srv.sent) != said+len(runs)+1 || strings.Count(strings.Join(e.evs(runs[0]), ","), "cancelled") != 1 {
 		t.Fatal("a second press does nothing")
 	}
 }
@@ -351,7 +426,7 @@ func TestBatchPressSkipsARunThatEndedMeanwhileAndNamesIt(t *testing.T) {
 	if got := e.evs(runs[1]); strings.Count(strings.Join(got, ","), "cancelled") != 1 || evs[len(evs)-1].Why != "other way" {
 		t.Fatalf("the run that ended keeps its own end: %v", got)
 	}
-	if !e.said("Cancelled by @alice: 2 runs ("+runs[0]+", "+runs[2]+").") || !e.said("Skipped, they were over already: "+runs[1]+".") {
+	if !e.said("Cancelled by @alice: 2 runs ("+runs[0]+", "+runs[2]+").") || !e.said("Skipped, they were over already or moving again: "+runs[1]+".") {
 		t.Fatalf("the post names the skipped run: %v", e.srv.sent[len(e.srv.sent)-1].Message)
 	}
 	if ord, _ := e.p.store.OrderOfCard(card); ord.DoneAt == 0 {

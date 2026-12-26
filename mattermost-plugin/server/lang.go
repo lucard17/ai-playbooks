@@ -225,7 +225,7 @@ var chatText = map[string]struct{ en, ru string }{
 	"order.cancel_batch_keeps":        {"The history, the marks and the page of each run stay; a cancel is final.", "История, отметки и страница каждого run остаются; отмена окончательна."},
 	"order.cancel_batch_rollback":     {"None: a cancelled run cannot be resumed; ask for new runs.", "Нет: отменённый run нельзя продолжить; попросите новые."},
 	"order.done_cancel_batch":         {"Cancelled by @%s: %d runs (%s).", "Отменил @%s: %d run (%s)."},
-	"order.done_cancel_batch_skipped": {" Skipped, they were over already: %s.", " Пропущены, они уже были окончены: %s."},
+	"order.done_cancel_batch_skipped": {" Skipped, they were over already or moving again: %s.", " Пропущены, они уже окончены или снова движутся: %s."},
 	"order.archive_do_on":             {"archive playbook %s", "архивировать playbook %s"},
 	"order.archive_do_off":            {"bring playbook %s back from the archive", "вернуть playbook %s из архива"},
 	"order.archive_what_on":           {"archive", "архивировать"},

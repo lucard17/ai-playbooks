@@ -123,4 +123,5 @@ Verify: `mattermost-plugin/build.sh`, `mattermost-plugin/pgtest.sh` and `matterm
 - [x] 15.2 `POST /api/v1/runs/cancel-batch/card` orders one card for 1 to 50 runs in a thread given; the press cancels each run that is not over, skips one that ended and sums up in one post (`cancelbatch.go`, `orderPress`).
 - [x] 15.3 The Stale tab offers "Request cancel of the shown runs…" only when the viewer may cancel each shown plugin run; mirror runs are listed and said to be left out.
 - [x] 15.4 Go tests (the view, the counts, the order rules, the press, both stores) and JS tests; new mutants next to the related ones.
+- [x] 15.5 After the blind review: the addressees are the single card's per run, then intersected; the asker is in the thread's channel; a run with no thread is refused; a run that lives again is skipped at the press; each cancelled run's own thread is told.
 Verify: `mattermost-plugin/build.sh`, `mattermost-plugin/pgtest.sh` and `mattermost-plugin/jstest.sh` — red before, green after.

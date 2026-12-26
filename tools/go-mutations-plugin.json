@@ -4600,6 +4600,36 @@
   "why": "the line of the batch card does not bind the reason, so a press can carry another"
  },
  {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "for _, l := range []string{p.ownerLogin(owner), map[bool]string{true: run.RequestedBy}[run.Trigger == \"button\"]} {",
+  "new": "for _, l := range []string{p.ownerLogin(owner)} {",
+  "why": "the batch card leaves out the person who asked for a run by a button, whom the single card of that run names"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "if m, appErr := p.API.GetChannelMember(channel, uid); appErr != nil || m == nil {",
+  "new": "if false {",
+  "why": "a person who is not in the channel of the thread orders a card there"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "if run.Channel == \"\" || run.Thread == \"\" {\n\t\t\tfail(w, http.StatusConflict, \"run \"+id+\" has no thread",
+  "new": "if false {\n\t\t\tfail(w, http.StatusConflict, \"run \"+id+\" has no thread",
+  "why": "a run with no thread is taken into a batch"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "if !p.stillStale(run.ID, now, after) {",
+  "new": "if false && !p.stillStale(run.ID, now, after) {",
+  "why": "a run that has had a line since the card was ordered is cancelled by its press"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "p.tell(got, got.StartedBy, p.cancelledPost(got, login, why, actors))\n",
+  "new": "_ = p.cancelledPost(got, login, why, actors)\n",
+  "why": "a run cancelled on a batch card is not told in its own thread"
+ },
+ {
   "file": "mattermost-plugin/server/lifecycle.go",
   "old": "\t\tif c != \"\" {\n\t\t\t_ = p.orderer().Close(c)\n\t\t}",
   "new": "\t\tif false {\n\t\t\t_ = p.orderer().Close(c)\n\t\t}",
@@ -4993,8 +5023,8 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "actors = p.shownActorsOf(owner, d.CurrentWho, \" \")",
-  "new": "actors = \"\"",
+  "old": "return p.shownActorsOf(owner, d.CurrentWho, \" \")",
+  "new": "_ = owner\n\t\t\treturn \"\"",
   "why": "the cancel does not mention the actor of the step in hand"
  },
  {
@@ -5005,8 +5035,8 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "actors = p.shownActorsOf(owner, d.CurrentWho, \" \")",
-  "new": "actors = p.shownActors(d.CurrentWho, \" \")",
+  "old": "return p.shownActorsOf(owner, d.CurrentWho, \" \")",
+  "new": "_ = owner\n\t\t\treturn p.shownActors(d.CurrentWho, \" \")",
   "why": "the actor of the step in hand is resolved among the bots of any owner"
  },
  {

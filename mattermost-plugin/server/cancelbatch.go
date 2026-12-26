@@ -168,6 +168,10 @@ func (p *Plugin) runCancelBatchAsk(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusConflict, "run "+id+" is over already ("+run.Phase+"): nothing is left to cancel")
 			return
 		}
+		if run.Channel == "" || run.Thread == "" {
+			fail(w, http.StatusConflict, "run "+id+" has no thread to draw the card in")
+			return
+		}
 		if !people.may(login, run) {
 			fail(w, http.StatusForbidden, login+" may not ask for a card that cancels run "+id+" ("+run.Playbook+"): a card from this account would be refused when pressed")
 			return
@@ -182,7 +186,7 @@ func (p *Plugin) runCancelBatchAsk(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
-		list, ref := p.goAddressees(v, owner)
+		list, ref := p.cancelAddressees(v, owner, run, login)
 		if ref != nil {
 			fail(w, ref.code, ref.msg)
 			return
@@ -200,24 +204,23 @@ func (p *Plugin) runCancelBatchAsk(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, "no one may confirm a cancel of every one of these runs: ask for them in smaller batches")
 		return
 	}
-	logins := make([]string, 0, len(to)+1)
-	asker := false
+	logins := make([]string, 0, len(to))
 	for l := range to {
 		logins = append(logins, l)
 	}
 	sortStrings(logins)
-	for i, l := range logins { // as logins in their own spelling: the approvers' lines keep the case the playbook wrote
+	for i, l := range logins { // the asker in her own spelling
 		if strings.EqualFold(l, login) {
-			asker, logins[i] = true, login
+			logins[i] = login
 		}
-	}
-	if !asker {
-		logins = append(logins, login) // she may press it: every run passed the rule above
-		sortStrings(logins)
 	}
 	root, channel, _, bad2 := p.runThread(thread)
 	if bad2 != nil {
 		fail(w, bad2.code, bad2.msg)
+		return
+	}
+	if m, appErr := p.API.GetChannelMember(channel, uid); appErr != nil || m == nil {
+		fail(w, http.StatusForbidden, login+" is not a member of the channel of that thread: ask from a thread you can read")
 		return
 	}
 	now := p.now().Unix()
@@ -235,6 +238,33 @@ func (p *Plugin) runCancelBatchAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.keepOrder(w, Order{Card: card, Kind: OrderCancelBatch, Target: target, Why: why, By: login, At: now, ExpiresAt: now + int64(life)})
+}
+
+// cancelAddressees are the logins a cancel card of one run is addressed to, as the card of a single cancel has them: the approvers the server's
+// Confirmers allow, the person the name belongs to, the one who asked for the run by a button (each of them a Confirmer when the server names any), and
+// the asker, who has been checked to be allowed to press it. A batch card goes to the people who are in all such lists.
+func (p *Plugin) cancelAddressees(v Version, owner string, run Run, asker string) ([]string, *refusal) {
+	list, bad := p.goAddressees(v, owner)
+	if bad != nil {
+		return nil, bad
+	}
+	ids, set, why := p.confirmerIDs()
+	if why != nil {
+		return nil, why
+	}
+	allowed := func(login string) bool {
+		if !set {
+			return true
+		}
+		u, appErr := p.API.GetUserByUsername(login)
+		return appErr == nil && u != nil && ids[u.Id]
+	}
+	for _, l := range []string{p.ownerLogin(owner), map[bool]string{true: run.RequestedBy}[run.Trigger == "button"]} {
+		if l != "" && allowed(l) {
+			list = append(list, l)
+		}
+	}
+	return append(list, asker), nil
 }
 
 // ageWord is how long ago a run's last line was, in the one unit that reads best: days, else hours.
@@ -364,7 +394,13 @@ func (p *Plugin) runCancelBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cancelled, skipped := []string{}, []string{}
+	after, now := p.staleAfter(), p.now().Unix()
 	for _, run := range runs {
+		if !p.stillStale(run.ID, now, after) { // a line came in since the card was ordered: the run lives again
+			skipped = append(skipped, run.ID)
+			continue
+		}
+		actors := p.cancelActors(run)
 		got, err := p.cancelNow(run, login, why, req.Record, uid)
 		switch {
 		case errors.Is(err, errCancelOver):
@@ -375,11 +411,12 @@ func (p *Plugin) runCancelBatch(w http.ResponseWriter, r *http.Request) {
 			return
 		default:
 			cancelled = append(cancelled, got.ID)
+			p.tell(got, got.StartedBy, p.cancelledPost(got, login, why, actors))
 			p.promote(got.Lock) // the lock it held, or waited for, is free for the run behind it
 		}
 	}
 	if len(cancelled) == 0 {
-		fail(w, http.StatusConflict, "all of these runs are over already: nothing is left to cancel")
+		fail(w, http.StatusConflict, "none of these runs is left to cancel: they are over already or have had a line since the card was ordered")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"cancelled": cancelled, "skipped": skipped, "by": login, "why": why})
@@ -404,4 +441,20 @@ func (p *Plugin) batchDone(out map[string]any, by string) string {
 		msg += p.tr("order.done_cancel_batch_skipped", strings.Join(skipped, ", "))
 	}
 	return msg
+}
+
+// stillStale says the run is not over and has still had no line for `after` seconds, read now (a run the store cannot read is not cancelled).
+func (p *Plugin) stillStale(id string, now, after int64) bool {
+	run, err := p.store.Run(id)
+	if err != nil {
+		return false
+	}
+	if runOver(run.Phase) {
+		return true // cancelNow finds it over and says so
+	}
+	evs, err := p.store.RunEvents(id)
+	if err != nil {
+		return false
+	}
+	return runStale(run, p.newRunReader().detail(run, evs).State, now, after)
 }
