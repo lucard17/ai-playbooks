@@ -6703,8 +6703,14 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "started := int64(d.WaitingSince)",
-  "new": "started := run.StartedAt",
+  "old": "from, started := \"its start\", int64(d.WaitingSince)",
+  "new": "from, started := \"its start\", run.StartedAt",
   "why": "the mandate of a go-none step is counted from the start of the run, not from the moment the step was taken"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "from = \"the moment it was ready\"",
+  "new": "from = \"the moment it was ready\"\n\t\t\tstarted = int64(d.WaitingSince) + 7*86400",
+  "why": "the mandate of a go-none step not taken yet is counted from a later moment than the one it became the current step"
  }
 ]

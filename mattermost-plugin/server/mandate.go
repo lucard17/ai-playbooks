@@ -283,19 +283,23 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		do = normalizeCommand(asString(cur["do"]))
 	}
 	// D78: a run without a go card has no go to grow stale; its mandate lives as long as the step in hand — the step's own
-	// `within`, else two hours — counted from the moment the step was taken. A step not taken yet has no start to count from.
+	// `within`, else two hours — counted from the moment the step was taken, and for a step not taken yet from the moment
+	// it became the current step (d.WaitingSince: its last wait mark, else its predecessors done, else the run's start).
 	capEnd := ""
-	if standingRun && stepTaken(d, d.Current) && d.WaitingSince > 0 {
+	if standingRun && cur != nil && d.WaitingSince > 0 {
 		within := asString(cur["within"])
 		limit, label := durationSecs(within), within
 		if limit <= 0 {
 			limit, label = mandateGoFresh, "2h"
 		}
-		started := int64(d.WaitingSince)
+		from, started := "its start", int64(d.WaitingSince)
+		if !stepTaken(d, d.Current) {
+			from = "the moment it was ready"
+		}
+		at := time.Unix(started, 0).UTC().Format("2006-01-02 15:04 UTC")
 		end := time.Unix(started+limit, 0).UTC().Format("2006-01-02 15:04 UTC")
 		if p.now().Unix()-started > limit {
-			return no(fmt.Sprintf("the mandate of step %s ended at %s (within %s from its start at %s)",
-				d.Current, end, label, time.Unix(started, 0).UTC().Format("2006-01-02 15:04 UTC")), d.Current)
+			return no(fmt.Sprintf("the mandate of step %s ended at %s (within %s from %s at %s)", d.Current, end, label, from, at), d.Current)
 		}
 		capEnd = fmt.Sprintf("; the step's mandate ends at %s (within %s)", end, label)
 	}
@@ -319,7 +323,7 @@ func standingTermLabel(vi *verInfo, s *Standing) string {
 	return "no term"
 }
 
-// stepTaken says the step is marked run or rollback: somebody took it, and its start is d.WaitingSince.
+// stepTaken says the step is marked run or rollback: somebody took it.
 func stepTaken(d RunDetail, num string) bool {
 	for _, st := range d.Steps {
 		if st.Num == num {

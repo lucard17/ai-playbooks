@@ -293,10 +293,10 @@
   },
   "GET mandate r1 for alice-builder": {
     "body": {
-      "ok": true,
+      "ok": false,
       "run": "r1",
       "step": "0100-roll",
-      "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
+      "why": "the mandate of step 0100-roll ended at 2026-12-20 12:00 UTC (within 2h from the moment it was ready at 2026-12-20 10:00 UTC)"
     },
     "code": 200
   },
@@ -347,10 +347,10 @@
   },
   "GET mandate r4 for alice-builder": {
     "body": {
-      "ok": true,
+      "ok": false,
       "run": "r4",
       "step": "0100-roll",
-      "why": "the grant #1 to role alice-builder given by @carol at 2026-12-20 10:00 UTC (term 7d, until 2026-12-27 10:00 UTC) covers the command: step's mark"
+      "why": "the mandate of step 0100-roll ended at 2026-12-20 12:00 UTC (within 2h from the moment it was ready at 2026-12-20 10:00 UTC)"
     },
     "code": 200
   },

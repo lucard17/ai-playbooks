@@ -744,11 +744,11 @@ Tests: `mattermost-plugin/server/consent_answers_test.go`; the mutants in `tools
 
 A run begun without a go card (`go: none`, under a standing agreement or a grant) had no freshness: its mandate held as long as the agreement or the grant, up to days.
 
-**Decision** (maintainer, 26.12). The mandate of such a run covers a command only within the current step's own `within`, counted from the moment the step was taken (its `run` or `rollback` mark; taken again, the count restarts); a step without `within` gets two hours from that moment, the same as `mandateGoFresh`. Past it the answer is `ok: false`: "the mandate of step <step> ended at <UTC> (within <within> from its start at <UTC>)"; inside it the covered text ends with "; the step's mandate ends at <UTC> (within <within>)". The go-card branch is unchanged (two hours from the go).
+**Decision** (maintainer, 26.12). The mandate of such a run covers a command only within the current step's own `within`, counted from the moment the step was taken (its `run` or `rollback` mark; taken again, the count restarts); a step without `within` gets two hours from that moment, the same as `mandateGoFresh`. A step not taken yet is counted from the moment it became the current step (`WaitingSince`: its last wait mark, else its predecessors done or decided, else the run's start). Past it the answer is `ok: false`: "the mandate of step <step> ended at <UTC> (within <within> from its start at <UTC>)", or "… from the moment it was ready at <UTC>)" for a step not taken; inside it the covered text ends with "; the step's mandate ends at <UTC> (within <within>)". The go-card branch is unchanged (two hours from the go).
 
-**Limits.** A step not taken yet has no start to count from and stays covered by the agreement or the grant alone, as before. The cap sits on top of the agreement's and the grant's own term, not instead of it.
+**Limits.** A step ready for days and never taken is not covered: that was the week-long pass. The cap sits on top of the agreement's and the grant's own term, not instead of it.
 
-Tests: `mattermost-plugin/server/mandate_cap_test.go`; the mutants in `tools/go-mutations-plugin.json`.
+Tests: `mattermost-plugin/server/mandate_cap_test.go`; the pinned answers `testdata/authority-oracle.json` and `testdata/consent-answers.json` were rewritten for the longer `why` and two runs whose step had been ready for days; the mutants in `tools/go-mutations-plugin.json`.
 
 ## D79. A playbook never shown is not agreed in the terminal — 2026-12-26
 

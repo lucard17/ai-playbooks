@@ -167,11 +167,34 @@ func TestMandateCapCountsFromTheLatestTake(t *testing.T) {
 	}
 }
 
-func TestMandateOfAStepNotYetTakenIsAsItWas(t *testing.T) {
+func TestMandateOfAStepNotYetTakenIsCountedFromWhenItWasReady(t *testing.T) {
 	e := newCapEnv(t)
+	// 0100-deploy has within 30m; it never began, and the run began 3 days ago: ready since the run's start
 	e.run("run-00000000ca09", false)
-	if _, got := e.get("deployer", mandateDeployCmd, "run-00000000ca09"); got["ok"] != true || got["step"] != "0100-deploy" {
-		t.Fatalf("a step not taken yet: %v", got)
+	_, got := e.get("deployer", mandateDeployCmd, "run-00000000ca09")
+	ready := float64(e.now.Unix() - 3*86400)
+	want := "the mandate of step 0100-deploy ended at " + utc(ready+30*60) + " (within 30m from the moment it was ready at " + utc(ready) + ")"
+	if got["ok"] != false || got["why"] != want {
+		t.Fatalf("a step ready for 3 days, never taken: %v, want %q", got, want)
+	}
+	// 0200-roll has no within: ready since 0100 was done
+	roll := "ansible-playbook deploy-instances.yml -i inventories/hosts.ini --limit staging -e app_version=3ec003bbc"
+	e.run("run-00000000ca0b", false, RunEvent{Ev: "done", Step: "0100-deploy", TS: e.at(3 * 3600)})
+	ready = e.at(3 * 3600)
+	_, got = e.get("deployer", roll, "run-00000000ca0b")
+	want = "the mandate of step 0200-roll ended at " + utc(ready+2*3600) + " (within 2h from the moment it was ready at " + utc(ready) + ")"
+	if got["ok"] != false || got["why"] != want {
+		t.Fatalf("a step ready 3h ago, never taken: %v, want %q", got, want)
+	}
+	e.run("run-00000000ca0c", false, RunEvent{Ev: "done", Step: "0100-deploy", TS: e.at(3600)})
+	_, got = e.get("deployer", roll, "run-00000000ca0c")
+	if got["ok"] != true || got["step"] != "0200-roll" || !strings.Contains(got["why"].(string), "; the step's mandate ends at "+utc(e.at(3600)+2*3600)+" (within 2h)") {
+		t.Fatalf("a step ready 1h ago, never taken: %v", got)
+	}
+	// a wait mark moves the start: waited again 10 minutes ago, 0100 within 30m
+	e.run("run-00000000ca0d", false, RunEvent{Ev: "wait", Step: "0100-deploy", TS: e.at(10 * 60), Why: "not now"})
+	if _, got := e.get("deployer", mandateDeployCmd, "run-00000000ca0d"); got["ok"] != true {
+		t.Fatalf("waited 10 min ago: %v", got)
 	}
 }
 
