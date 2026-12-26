@@ -6733,20 +6733,20 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "ok && m.TS > open && isIn(m.Ev, \"done\", \"decide\") {",
-  "new": "ok && m.TS > open && isIn(m.Ev, \"decide\") {",
+  "old": "ok && m.TS > open && isIn(m.Ev, \"done\", \"decide\", \"skip\") {",
+  "new": "ok && m.TS > open && isIn(m.Ev, \"decide\", \"skip\") {",
   "why": "a step ready since its predecessors were done is counted from the start of the run"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "(ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open:",
-  "new": "(ifNot == \"rollback\") && r.TS > open:",
+  "old": "if held && (ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open {",
+  "new": "if held && (ifNot == \"rollback\") && r.TS > open {",
   "why": "a retry round after a failure does not start a new count"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "(ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open:",
-  "new": "(ifNot == \"fix\") && r.TS > open:",
+  "old": "if held && (ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open {",
+  "new": "if held && (ifNot == \"fix\") && r.TS > open {",
   "why": "a rollback does not start a new count at the rollback mark"
  },
  {
@@ -6757,21 +6757,21 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if sentHere > open {",
-  "new": "if false {",
+  "old": "if prev == \"off\" && now != \"off\" && recs[i].TS > open {",
+  "new": "if prev == \"off\" && now != \"off\" && recs[i].TS > open && false {",
   "why": "a recovery step is counted from the start of the run, not from the failure that sent the run to it"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if isIn(f.Marks[num], \"run\", \"rollback\") {",
-  "new": "if false {",
-  "why": "a step that was taken is counted from the moment it was ready, not from its first start"
+  "old": "if held && (ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open {",
+  "new": "if (held || true) && (ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open {",
+  "why": "a fail of a step that was never taken in the round opens a new round and renews the count"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if r.Ev == \"start\" && r.Step == num && r.TS >= open {",
-  "new": "if r.Ev == \"start\" && r.Step == num && r.TS >= open && r.TS == f.Started[num] {",
-  "why": "a wait and a second start restart the step's own clock"
+  "old": "held = true",
+  "new": "held = false",
+  "why": "a start does not hold the step: a later failure of it opens no new round"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
@@ -6790,5 +6790,17 @@
   "old": "r.Ev == \"decide\" && r.Value == \"yes\" && r.TS > open:",
   "new": "r.Ev == \"decide\" && r.Value == \"yes\" && open == float64(run.StartedAt):",
   "why": "only the first pass of a loop opens a round; a later pass keeps the old start"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "limit, label = mandateCapMax, \"7d (at most)\"",
+  "new": "limit, label = mandateCapMax, label",
+  "why": "the text names the raw within of a cap cut to seven days"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "isIn(m.Ev, \"done\", \"decide\", \"skip\")",
+  "new": "isIn(m.Ev, \"done\", \"decide\")",
+  "why": "a skipped predecessor does not make the step ready"
  }
 ]

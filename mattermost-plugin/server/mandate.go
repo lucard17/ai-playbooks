@@ -304,7 +304,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 			limit, label = mandateGoFresh, "2h"
 		}
 		if limit > mandateCapMax {
-			limit = mandateCapMax
+			limit, label = mandateCapMax, "7d (at most)"
 		}
 		started := int64(start)
 		end := started + limit
@@ -325,11 +325,13 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 // mandateCapMax bounds the cap of a step's mandate: a `within` of weeks does not lend a mandate of weeks (D78).
 const mandateCapMax = 7 * 86400
 
-// mandateStepStart is the moment the cap of step num is counted from, and how the text names it. It is the start of the step's
-// round, and no mark of the step's own moves it — not a wait, not a take, not a second start (the role would restart its own
-// clock): the first start of the round when the step was taken, else the moment the round opened. A round opens when the step
-// became the current step: its predecessors done (the run's start without any), a pass of its loop, a failure that sent the run
-// to it (a recovery step), the failure of its own `else fix` or `else rollback`. 0 means the start is unknown.
+// mandateStepStart is the moment the cap of step num is counted from, and how the text names it: the moment the step became the
+// current step in its current round, never the moment somebody took it (a start delayed to the end of the window would double
+// it) and never moved by a mark of the step's own — not a wait, not a take, not a start again (the role would restart its own
+// clock). A round opens when the step became the current step: its predecessors done, decided or skipped (the run's start
+// without any), a pass of its loop, the moment a failure or the end of its loop sent the run to a recovery step, the failure of
+// its own `else fix` or `else rollback` when the step was taken (held by a start): a new round, a new count. The loop may renew
+// the count at most `max` passes — the playbook's own bound, agreed by the person. 0 means the start is unknown.
 func mandateStepStart(steps []Step, recs []RunEvent, digest, num string, run Run) (float64, string) {
 	cur := stepByNum(steps, num)
 	if cur == nil {
@@ -339,41 +341,41 @@ func mandateStepStart(steps []Step, recs []RunEvent, digest, num string, run Run
 	open, from := float64(run.StartedAt), "the moment it was ready"
 	if after, ok := cur["after"].([]any); ok {
 		for _, a := range after {
-			if m, ok := f.Marked[anyStr(a)]; ok && m.TS > open && isIn(m.Ev, "done", "decide") {
+			if m, ok := f.Marked[anyStr(a)]; ok && m.TS > open && isIn(m.Ev, "done", "decide", "skip") {
 				open = m.TS
 			}
 		}
 	}
 	cond, inLoop := cur["loop"].(string)
-	kind := asString(cur["kind"])
 	ifNot := asString(stepMap(cur, "if_not")["kind"])
-	sentHere := 0.0 // the first failure that sent the run to this recovery step
+	held := false // the step was started and not yet waited, done, stopped or skipped in the records read so far
 	for _, r := range recs {
 		switch {
 		case inLoop && r.Step == cond && r.Ev == "decide" && r.Value == "yes" && r.TS > open:
 			open = r.TS
-		case r.Ev == "fail" && r.Step == num && (ifNot == "fix" || ifNot == "rollback") && r.TS > open:
-			open = r.TS
-			if ifNot == "rollback" {
-				from = "the rollback mark"
+		case r.Step == num && r.Ev == "start":
+			held = true
+		case r.Step == num && isIn(r.Ev, "wait", "done", "stop", "skip", "rolled-back"):
+			held = false
+		case r.Step == num && r.Ev == "fail":
+			if held && (ifNot == "fix" || ifNot == "rollback") && r.TS > open {
+				open = r.TS
+				if ifNot == "rollback" {
+					from = "the rollback mark"
+				}
 			}
-		case kind == "recovery" && r.Ev == "fail" && r.Step != num && sentHere == 0:
-			if t := stepByNum(steps, r.Step); t != nil && asString(stepMap(t, "if_not")["kind"]) == "run" && anyStr(stepMap(t, "if_not")["run"]) == num && r.TS >= open {
-				sentHere = r.TS
-			}
+			held = false
 		}
 	}
-	if sentHere > open {
-		open = sentHere
-	}
-	if isIn(f.Marks[num], "run", "rollback") {
-		for _, r := range recs {
-			if r.Ev == "start" && r.Step == num && r.TS >= open {
-				return r.TS, "its start"
+	if asString(cur["kind"]) == "recovery" {
+		// the moment the fold turned the step on: a failure or the end of a loop sent the run to it, as many times as a pass reset it
+		prev := "off"
+		for i := range recs {
+			now := FoldRun(steps, recs[:i+1], digest).Marks[num]
+			if prev == "off" && now != "off" && recs[i].TS > open {
+				open = recs[i].TS
 			}
-		}
-		if f.Marks[num] == "rollback" {
-			return open, from
+			prev = now
 		}
 	}
 	return open, from

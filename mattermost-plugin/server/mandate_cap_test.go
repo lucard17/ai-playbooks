@@ -24,6 +24,8 @@ type capEnv struct {
 	grantID int64
 	// noStart makes the next run begin at time 0, as a run whose start was lost does.
 	noStart bool
+	// age is how long ago the next runs began (capRunAge when 0); a step with nothing before it is ready from the run's start.
+	age int64
 }
 
 func newCapEnv(t *testing.T) *capEnv { return newCapEnvTerm(t, 7*86400) }
@@ -83,7 +85,7 @@ func newCapEnvOn(t *testing.T, term int64, plan string) *capEnv {
 func (e *capEnv) run(id string, grant bool, evs ...RunEvent) {
 	e.t.Helper()
 	now := e.now.Unix()
-	r := Run{ID: id, Playbook: e.name, Version: e.latest.N, StartedAt: now - capRunAge, StartedBy: "bot-alice", Phase: PhaseRunning, Trigger: "autorun",
+	r := Run{ID: id, Playbook: e.name, Version: e.latest.N, StartedAt: now - e.runAge(), StartedBy: "bot-alice", Phase: PhaseRunning, Trigger: "autorun",
 		RequestedBy: "bot-alice", Values: e.values, Digest: e.digest, Thread: "thread1", Channel: "chan1", StandingID: e.standID}
 	if e.noStart {
 		r.StartedAt = 0
@@ -105,43 +107,52 @@ func (e *capEnv) run(id string, grant bool, evs ...RunEvent) {
 	}
 }
 
+func (e *capEnv) runAge() int64 {
+	if e.age > 0 {
+		return e.age
+	}
+	return capRunAge
+}
+
 func (e *capEnv) at(ago int64) float64 { return float64(e.now.Unix() - ago) }
 
 func utc(ts float64) string { return time.Unix(int64(ts), 0).UTC().Format("2006-01-02 15:04 UTC") }
 
 func TestMandateOfAGoNoneRunLivesAsLongAsTheStep(t *testing.T) {
+	roll := "ansible-playbook deploy-instances.yml -i inventories/hosts.ini --limit staging -e app_version=3ec003bbc"
 	for _, grant := range []bool{false, true} {
 		kind := map[bool]string{false: "standing", true: "grant"}[grant]
 		t.Run(kind, func(t *testing.T) {
 			e := newCapEnv(t)
-			id := "run-00000000ca01"
-			// within 30m: 29 minutes after the step was taken
-			e.run(id, grant, RunEvent{Ev: "start", Step: "0100-deploy", TS: e.at(29 * 60)})
-			w, got := e.get("deployer", mandateDeployCmd, id)
-			if w.Code != http.StatusOK || got["ok"] != true || got["step"] != "0100-deploy" {
+			// within 30m: the step has been ready 29 minutes
+			e.age = 29 * 60
+			e.run("run-00000000ca01", grant)
+			w, got := e.get("deployer", mandateDeployCmd, "run-00000000ca01")
+			if w.Code != http.StatusOK || got["ok"] != true || got["step"] != "0100-deploy" ||
+				!strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(e.at(29*60)+30*60)+" (within 30m)") {
 				t.Fatalf("%s: 29 min into a 30m step: %d %v", kind, w.Code, got)
 			}
 			// 31 minutes
-			id2 := "run-00000000ca02"
-			started := e.at(31 * 60)
-			e.run(id2, grant, RunEvent{Ev: "start", Step: "0100-deploy", TS: started})
-			w, got = e.get("deployer", mandateDeployCmd, id2)
-			want := "the mandate of step 0100-deploy ended at " + utc(started+30*60) + " (within 30m from its start at " + utc(started) + ")"
-			if w.Code != http.StatusOK || got["ok"] != false || got["why"] != want || got["step"] != "0100-deploy" || got["run"] != id2 {
+			e.age = 31 * 60
+			e.run("run-00000000ca02", grant)
+			ready := e.at(31 * 60)
+			w, got = e.get("deployer", mandateDeployCmd, "run-00000000ca02")
+			want := "the mandate of step 0100-deploy ended at " + utc(ready+30*60) + " (within 30m from the moment it was ready at " + utc(ready) + ")"
+			if w.Code != http.StatusOK || got["ok"] != false || got["why"] != want || got["step"] != "0100-deploy" || got["run"] != "run-00000000ca02" {
 				t.Fatalf("%s: 31 min into a 30m step: %d %v, want %q", kind, w.Code, got, want)
 			}
-			// a step without within: two hours
-			id3 := "run-00000000ca03"
-			e.run(id3, grant, RunEvent{Ev: "done", Step: "0100-deploy", TS: e.at(5 * 3600)}, RunEvent{Ev: "start", Step: "0200-roll", TS: e.at(2*3600 - 60)})
-			w, got = e.get("deployer", "ansible-playbook deploy-instances.yml -i inventories/hosts.ini --limit staging -e app_version=3ec003bbc", id3)
-			if w.Code != http.StatusOK || got["ok"] != true || got["step"] != "0200-roll" {
+			// a step without within: two hours from the moment its predecessor was done
+			e.age = capRunAge
+			e.run("run-00000000ca03", grant, RunEvent{Ev: "done", Step: "0100-deploy", TS: e.at(2*3600 - 60)})
+			w, got = e.get("deployer", roll, "run-00000000ca03")
+			if w.Code != http.StatusOK || got["ok"] != true || got["step"] != "0200-roll" ||
+				!strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(e.at(2*3600-60)+2*3600)+" (within 2h)") {
 				t.Fatalf("%s: 1h59 into a step without within: %d %v", kind, w.Code, got)
 			}
-			id4 := "run-00000000ca04"
-			started = e.at(2*3600 + 60)
-			e.run(id4, grant, RunEvent{Ev: "done", Step: "0100-deploy", TS: e.at(5 * 3600)}, RunEvent{Ev: "start", Step: "0200-roll", TS: started})
-			w, got = e.get("deployer", "ansible-playbook deploy-instances.yml -i inventories/hosts.ini --limit staging -e app_version=3ec003bbc", id4)
-			want = "the mandate of step 0200-roll ended at " + utc(started+2*3600) + " (within 2h from its start at " + utc(started) + ")"
+			ready = e.at(2*3600 + 60)
+			e.run("run-00000000ca04", grant, RunEvent{Ev: "done", Step: "0100-deploy", TS: ready})
+			w, got = e.get("deployer", roll, "run-00000000ca04")
+			want = "the mandate of step 0200-roll ended at " + utc(ready+2*3600) + " (within 2h from the moment it was ready at " + utc(ready) + ")"
 			if w.Code != http.StatusOK || got["ok"] != false || got["why"] != want || got["step"] != "0200-roll" {
 				t.Fatalf("%s: 2h01 into a step without within: %d %v, want %q", kind, w.Code, got, want)
 			}
@@ -149,12 +160,28 @@ func TestMandateOfAGoNoneRunLivesAsLongAsTheStep(t *testing.T) {
 	}
 }
 
+// the count is from the moment the step became ready, not from a start delayed to the end of the window.
+func TestMandateCapIsNotDoubledByADelayedStart(t *testing.T) {
+	e := newCapEnv(t)
+	roll := "ansible-playbook deploy-instances.yml -i inventories/hosts.ini --limit staging -e app_version=3ec003bbc"
+	ready := e.at(2*3600 - 30)
+	e.run("run-00000000ca30", false, RunEvent{Ev: "done", Step: "0100-deploy", TS: ready}, RunEvent{Ev: "start", Step: "0200-roll", TS: e.at(0)})
+	if _, got := e.get("deployer", roll, "run-00000000ca30"); got["ok"] != true {
+		t.Fatalf("ready 1h59m30s ago, started now: %v", got)
+	}
+	e.now = e.now.Add(31 * time.Second)
+	want := "the mandate of step 0200-roll ended at " + utc(ready+2*3600) + " (within 2h from the moment it was ready at " + utc(ready) + ")"
+	if _, got := e.get("deployer", roll, "run-00000000ca30"); got["ok"] != false || got["why"] != want {
+		t.Fatalf("31 seconds later: %v, want %q", got, want)
+	}
+}
+
 func TestMandateCoveredTextNamesTheEndOfTheCap(t *testing.T) {
 	e := newCapEnv(t)
-	started := e.at(10 * 60)
-	e.run("run-00000000ca05", false, RunEvent{Ev: "start", Step: "0100-deploy", TS: started})
+	e.age = 10 * 60
+	e.run("run-00000000ca05", false)
 	_, got := e.get("deployer", mandateDeployCmd, "run-00000000ca05")
-	tail := "; the step's mandate ends at " + utc(started+30*60) + " (within 30m)"
+	tail := "; the step's mandate ends at " + utc(e.at(10*60)+30*60) + " (within 30m)"
 	if why, _ := got["why"].(string); got["ok"] != true || !strings.HasSuffix(why, ": step's command"+tail) {
 		t.Fatalf("the cap's end in the covered text: %v, want the suffix %q", got, tail)
 	}
@@ -162,19 +189,25 @@ func TestMandateCoveredTextNamesTheEndOfTheCap(t *testing.T) {
 
 func TestMandateCapOfARecoveryStep(t *testing.T) {
 	e := newCapEnv(t)
-	fail := []RunEvent{{Ev: "start", Step: "0100-deploy", TS: e.at(4 * 3600)}, {Ev: "fail", Step: "0100-deploy", TS: e.at(3 * 3600), Why: "the deploy failed"}}
 	cmd := "ansible-playbook deploy-main.yml --tags rollback"
-	e.run("run-00000000ca06", false, append(fail, RunEvent{Ev: "start", Step: "0900-rollback", TS: e.at(119 * 60)})...)
-	if _, got := e.get("deployer", cmd, "run-00000000ca06"); got["ok"] != true || got["step"] != "0900-rollback" ||
-		!strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(e.at(119*60)+2*3600)+" (within 2h)") {
-		t.Fatalf("a recovery step taken 119 min ago: %v", got)
-	}
-	started := e.at(121 * 60)
-	e.run("run-00000000ca07", false, append(fail, RunEvent{Ev: "start", Step: "0900-rollback", TS: started})...)
-	_, got := e.get("deployer", cmd, "run-00000000ca07")
-	want := "the mandate of step 0900-rollback ended at " + utc(started+2*3600) + " (within 2h from its start at " + utc(started) + ")"
-	if got["ok"] != false || got["why"] != want {
-		t.Fatalf("a recovery step taken 121 min ago: %v, want %q", got, want)
+	for _, c := range []struct {
+		id     string
+		failed int64
+		ok     bool
+	}{{"run-00000000ca06", 119 * 60, true}, {"run-00000000ca07", 121 * 60, false}} {
+		failed := e.at(c.failed)
+		// the recovery step was taken late (a start 10 minutes ago does not move its count)
+		e.run(c.id, false, RunEvent{Ev: "start", Step: "0100-deploy", TS: e.at(4 * 3600)}, RunEvent{Ev: "fail", Step: "0100-deploy", TS: failed, Why: "the deploy failed"},
+			RunEvent{Ev: "start", Step: "0900-rollback", TS: e.at(10 * 60)})
+		_, got := e.get("deployer", cmd, c.id)
+		want := "the mandate of step 0900-rollback ended at " + utc(failed+2*3600) + " (within 2h from the moment it was ready at " + utc(failed) + ")"
+		if c.ok {
+			if got["ok"] != true || got["step"] != "0900-rollback" || !strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(failed+2*3600)+" (within 2h)") {
+				t.Fatalf("a recovery step sent %d s ago: %v", c.failed, got)
+			}
+		} else if got["ok"] != false || got["why"] != want {
+			t.Fatalf("a recovery step sent %d s ago: %v, want %q", c.failed, got, want)
+		}
 	}
 }
 
@@ -197,18 +230,20 @@ func TestMandateCapOfARecoveryStepNotTakenIsCountedFromTheFailure(t *testing.T) 
 	}
 }
 
-// no mark of the step's own moves the start: not a wait and a start again, not a take, not a start twice.
+// no mark of the step's own moves the count: not a wait and a start again, not a take, not a start twice.
 func TestMandateCapIsNotRestartedByTheStepsOwnMarks(t *testing.T) {
 	for _, grant := range []bool{false, true} {
 		e := newCapEnv(t)
-		first := e.at(3 * 3600)
-		want := "the mandate of step 0100-deploy ended at " + utc(first+30*60) + " (within 30m from its start at " + utc(first) + ")"
+		e.age = 3 * 3600
+		ready := e.at(3 * 3600)
+		want := "the mandate of step 0100-deploy ended at " + utc(ready+30*60) + " (within 30m from the moment it was ready at " + utc(ready) + ")"
 		n := 0
 		for name, evs := range map[string][]RunEvent{
-			"wait and start": {{Ev: "start", Step: "0100-deploy", TS: first}, {Ev: "wait", Step: "0100-deploy", TS: e.at(2 * 3600), Why: "not now"}, {Ev: "start", Step: "0100-deploy", TS: e.at(10 * 60)}},
-			"wait on wait":   {{Ev: "start", Step: "0100-deploy", TS: first}, {Ev: "wait", Step: "0100-deploy", TS: e.at(2 * 3600), Why: "a"}, {Ev: "wait", Step: "0100-deploy", TS: e.at(60), Why: "b"}, {Ev: "start", Step: "0100-deploy", TS: e.at(30)}},
-			"a take":         {{Ev: "start", Step: "0100-deploy", TS: first}, {Ev: "take", Step: "0100-deploy", TS: e.at(10 * 60), By: "builder"}},
-			"a second start": {{Ev: "start", Step: "0100-deploy", TS: first}, {Ev: "start", Step: "0100-deploy", TS: e.at(10 * 60)}},
+			"wait and start": {{Ev: "start", Step: "0100-deploy", TS: e.at(3000)}, {Ev: "wait", Step: "0100-deploy", TS: e.at(2 * 3600), Why: "not now"}, {Ev: "start", Step: "0100-deploy", TS: e.at(10 * 60)}},
+			"wait on wait":   {{Ev: "wait", Step: "0100-deploy", TS: e.at(2 * 3600), Why: "a"}, {Ev: "wait", Step: "0100-deploy", TS: e.at(60), Why: "b"}, {Ev: "start", Step: "0100-deploy", TS: e.at(30)}},
+			"a take":         {{Ev: "start", Step: "0100-deploy", TS: e.at(3000)}, {Ev: "take", Step: "0100-deploy", TS: e.at(10 * 60), By: "builder"}},
+			"a second start": {{Ev: "start", Step: "0100-deploy", TS: e.at(3000)}, {Ev: "start", Step: "0100-deploy", TS: e.at(10 * 60)}},
+			"a wait alone":   {{Ev: "start", Step: "0100-deploy", TS: e.at(3000)}, {Ev: "wait", Step: "0100-deploy", TS: e.at(60), Why: "not now"}},
 		} {
 			n++
 			id := fmt.Sprintf("run-%012x", 0xe00+n*2+map[bool]int{false: 0, true: 1}[grant])
@@ -218,15 +253,9 @@ func TestMandateCapIsNotRestartedByTheStepsOwnMarks(t *testing.T) {
 			}
 		}
 	}
-	// a wait alone: the step is not taken and counts from when it was first ready (the run's start), not from the wait
-	e := newCapEnv(t)
-	e.run("run-00000000ca10", false, RunEvent{Ev: "start", Step: "0100-deploy", TS: e.at(3 * 3600)}, RunEvent{Ev: "wait", Step: "0100-deploy", TS: e.at(60), Why: "not now"})
-	if _, got := e.get("deployer", mandateDeployCmd, "run-00000000ca10"); got["ok"] != false || !strings.Contains(got["why"].(string), "from the moment it was ready at "+utc(float64(e.now.Unix()-capRunAge))) {
-		t.Fatalf("a wait does not make the step ready again: %v", got)
-	}
 }
 
-// a new round — the retry that `else fix` sends — starts a new count.
+// a new round — the retry that `else fix` sends after a failure of the taken step — starts a new count.
 func TestMandateCapOfANewRoundAfterAFailureIsFresh(t *testing.T) {
 	e := newCapEnv(t)
 	cmd := "ssh host-a docker restart web"
@@ -234,22 +263,41 @@ func TestMandateCapOfANewRoundAfterAFailureIsFresh(t *testing.T) {
 	// the first round is long past its cap: refused
 	e.run("run-00000000ca11", false, prior...)
 	if _, got := e.get("deployer", cmd, "run-00000000ca11"); got["ok"] != false || got["step"] != "0300-web" {
-		t.Fatalf("the first round, 6 hours in: %v", got)
+		t.Fatalf("the first round, 7 hours in: %v", got)
 	}
-	// it failed 20 minutes ago and the fix round began: ready now, its count starts at the failure
+	// it was taken, failed 20 minutes ago and the fix round began: its count starts at the failure
 	failed := e.at(20 * 60)
 	e.run("run-00000000ca12", false, append(prior, RunEvent{Ev: "fail", Step: "0300-web", TS: failed, Why: "no answer"})...)
 	_, got := e.get("deployer", cmd, "run-00000000ca12")
 	if got["ok"] != true || got["step"] != "0300-web" || !strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(failed+2*3600)+" (within 2h)") {
 		t.Fatalf("a new round 20 minutes in: %v", got)
 	}
-	// started in the new round, and past its cap: the first start of that round counts
-	started := e.at(3 * 3600)
-	e.run("run-00000000ca13", false, append(prior, RunEvent{Ev: "fail", Step: "0300-web", TS: e.at(4 * 3600), Why: "no answer"}, RunEvent{Ev: "start", Step: "0300-web", TS: started})...)
+	// the new round is past its cap too
+	failed = e.at(3 * 3600)
+	e.run("run-00000000ca13", false, append(prior, RunEvent{Ev: "fail", Step: "0300-web", TS: failed, Why: "no answer"}, RunEvent{Ev: "start", Step: "0300-web", TS: e.at(60)})...)
 	_, got = e.get("deployer", cmd, "run-00000000ca13")
-	want := "the mandate of step 0300-web ended at " + utc(started+2*3600) + " (within 2h from its start at " + utc(started) + ")"
+	want := "the mandate of step 0300-web ended at " + utc(failed+2*3600) + " (within 2h from the moment it was ready at " + utc(failed) + ")"
 	if got["ok"] != false || got["why"] != want {
-		t.Fatalf("the second round, started 3 hours ago: %v, want %q", got, want)
+		t.Fatalf("the second round, failed 3 hours ago: %v, want %q", got, want)
+	}
+}
+
+// a `fail` of a step that was never taken in this round (it waited) is no new round: it would renew the count for free.
+func TestMandateCapIsNotRenewedByAFailOfAStepNotTaken(t *testing.T) {
+	e := newCapEnv(t)
+	cmd := "ssh host-a docker restart web"
+	ready := e.at(7 * 3600)
+	prior := []RunEvent{{Ev: "done", Step: "0100-deploy", TS: e.at(8 * 3600)}, {Ev: "done", Step: "0200-roll", TS: ready}}
+	e.run("run-00000000ca31", false, append(prior, RunEvent{Ev: "fail", Step: "0300-web", TS: e.at(20 * 60), Why: "no answer"})...)
+	want := "the mandate of step 0300-web ended at " + utc(ready+2*3600) + " (within 2h from the moment it was ready at " + utc(ready) + ")"
+	if _, got := e.get("deployer", cmd, "run-00000000ca31"); got["ok"] != false || got["why"] != want {
+		t.Fatalf("a fail without a start: %v, want %q", got, want)
+	}
+	// started, waited, then failed: the step was not held when it failed
+	e.run("run-00000000ca32", false, append(prior, RunEvent{Ev: "start", Step: "0300-web", TS: e.at(6 * 3600)}, RunEvent{Ev: "wait", Step: "0300-web", TS: e.at(5 * 3600), Why: "not now"},
+		RunEvent{Ev: "fail", Step: "0300-web", TS: e.at(20 * 60), Why: "no answer"})...)
+	if _, got := e.get("deployer", cmd, "run-00000000ca32"); got["ok"] != false || got["why"] != want {
+		t.Fatalf("a fail after a wait: %v, want %q", got, want)
 	}
 }
 
@@ -272,6 +320,17 @@ func TestMandateCapOfARollbackStartsAtTheRollbackMark(t *testing.T) {
 	}
 }
 
+// a predecessor that was skipped makes the step ready as a done one does.
+func TestMandateCapCountsASkippedPredecessorAsReady(t *testing.T) {
+	e := newCapEnv(t)
+	roll := "ansible-playbook deploy-instances.yml -i inventories/hosts.ini --limit staging -e app_version=3ec003bbc"
+	skipped := e.at(3600)
+	e.run("run-00000000ca33", false, RunEvent{Ev: "skip", Step: "0100-deploy", TS: skipped, Why: "not needed"})
+	if _, got := e.get("deployer", roll, "run-00000000ca33"); got["ok"] != true || got["step"] != "0200-roll" || !strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(skipped+2*3600)+" (within 2h)") {
+		t.Fatalf("a predecessor skipped an hour ago: %v", got)
+	}
+}
+
 // the start of a step that cannot be told is no mandate.
 func TestMandateCapRefusesWhenTheStartIsUnknown(t *testing.T) {
 	e := newCapEnv(t)
@@ -291,15 +350,16 @@ func TestMandateCapRefusesWhenTheStartIsUnknown(t *testing.T) {
 // the exact moment the cap ends is already refused, and the text names that moment.
 func TestMandateCapEndsAtTheExactMoment(t *testing.T) {
 	e := newCapEnv(t)
-	started := e.at(30 * 60)
-	e.run("run-00000000ca17", false, RunEvent{Ev: "start", Step: "0100-deploy", TS: started})
+	e.age = 30 * 60
+	e.run("run-00000000ca17", false)
 	_, got := e.get("deployer", mandateDeployCmd, "run-00000000ca17")
-	if got["ok"] != false || !strings.HasPrefix(got["why"].(string), "the mandate of step 0100-deploy ended at "+utc(started+30*60)) {
-		t.Fatalf("at start+cap: %v", got)
+	if got["ok"] != false || !strings.HasPrefix(got["why"].(string), "the mandate of step 0100-deploy ended at "+utc(e.at(30*60)+30*60)) {
+		t.Fatalf("at ready+cap: %v", got)
 	}
-	e.run("run-00000000ca18", false, RunEvent{Ev: "start", Step: "0100-deploy", TS: started + 1})
+	e.age = 30*60 - 1
+	e.run("run-00000000ca18", false)
 	if _, got := e.get("deployer", mandateDeployCmd, "run-00000000ca18"); got["ok"] != true {
-		t.Fatalf("one second before start+cap: %v", got)
+		t.Fatalf("one second before ready+cap: %v", got)
 	}
 }
 
@@ -307,11 +367,12 @@ func TestMandateCapEndsAtTheExactMoment(t *testing.T) {
 func TestMandateCapDoesNotRefuseTheRunsOwnMarks(t *testing.T) {
 	e := newCapEnv(t)
 	id := "run-00000000ca19"
-	e.run(id, false, RunEvent{Ev: "start", Step: "0100-deploy", TS: e.at(3 * 3600)})
+	e.age = 3 * 3600
+	e.run(id, false)
 	if _, got := e.get("deployer", mandateDeployCmd, id); got["ok"] != false {
 		t.Fatalf("the work command after the cap: %v", got)
 	}
-	for _, ev := range []string{"done", "fail", "wait", "stop"} {
+	for _, ev := range []string{"start", "done", "fail", "wait", "stop", "decide"} {
 		mark := "aipb playbook " + ev + " " + id + " 0100-deploy --why x"
 		w, got := e.get("deployer", mark, id)
 		if w.Code != http.StatusOK || got["ok"] != true || !strings.HasSuffix(got["why"].(string), "covers the command: step's mark") {
@@ -324,7 +385,8 @@ func TestMandateCapDoesNotRefuseTheRunsOwnMarks(t *testing.T) {
 func TestMandateCoveredTextNamesTheTermWhenItEndsFirst(t *testing.T) {
 	e := newCapEnvTerm(t, 20*60)
 	st, _ := e.p.store.StandingByID(e.standID)
-	e.run("run-00000000ca1a", false, RunEvent{Ev: "start", Step: "0100-deploy", TS: e.at(60)})
+	e.age = 60
+	e.run("run-00000000ca1a", false)
 	_, got := e.get("deployer", mandateDeployCmd, "run-00000000ca1a")
 	tail := "; the step's mandate ends at " + utc(float64(st.Until)) + " (the end of the term)"
 	if why, _ := got["why"].(string); got["ok"] != true || !strings.HasSuffix(why, tail) {
@@ -335,15 +397,17 @@ func TestMandateCoveredTextNamesTheTermWhenItEndsFirst(t *testing.T) {
 // a within of weeks does not lend a mandate of weeks: the cap is at most seven days.
 func TestMandateCapIsAtMostSevenDays(t *testing.T) {
 	e := newCapEnv(t)
-	prior := []RunEvent{{Ev: "done", Step: "0100-deploy", TS: e.at(9 * 86400)}, {Ev: "done", Step: "0200-roll", TS: e.at(9 * 86400)}, {Ev: "done", Step: "0300-web", TS: e.at(9 * 86400)}}
-	e.run("run-00000000ca1b", false, append(prior, RunEvent{Ev: "start", Step: "0400-mark", TS: e.at(6 * 86400)})...)
-	if _, got := e.get("deployer", "report the release", "run-00000000ca1b"); got["ok"] != true || !strings.HasSuffix(got["why"].(string), "(within 10d)") {
+	prior := func(ready float64) []RunEvent {
+		return []RunEvent{{Ev: "done", Step: "0100-deploy", TS: ready}, {Ev: "done", Step: "0200-roll", TS: ready}, {Ev: "done", Step: "0300-web", TS: ready}}
+	}
+	e.run("run-00000000ca1b", false, prior(e.at(6*86400))...)
+	if _, got := e.get("deployer", "report the release", "run-00000000ca1b"); got["ok"] != true || !strings.HasSuffix(got["why"].(string), "(within 7d (at most))") {
 		t.Fatalf("a 10d step, 6 days in: %v", got)
 	}
-	started := e.at(8 * 86400)
-	e.run("run-00000000ca1c", false, append(prior, RunEvent{Ev: "start", Step: "0400-mark", TS: started})...)
+	ready := e.at(8 * 86400)
+	e.run("run-00000000ca1c", false, prior(ready)...)
 	_, got := e.get("deployer", "report the release", "run-00000000ca1c")
-	want := "the mandate of step 0400-mark ended at " + utc(started+7*86400) + " (within 10d from its start at " + utc(started) + ")"
+	want := "the mandate of step 0400-mark ended at " + utc(ready+7*86400) + " (within 7d (at most) from the moment it was ready at " + utc(ready) + ")"
 	if got["ok"] != false || got["why"] != want {
 		t.Fatalf("a 10d step, 8 days in: %v, want %q", got, want)
 	}
@@ -385,6 +449,7 @@ func TestMandateGoCardRunIsNotCapped(t *testing.T) {
 }
 
 // a pass of a loop opens a new round for its body: the decision "yes" is the moment the body step became the current step.
+// The loop may renew the count at most `max` passes — the playbook's own bound.
 func TestMandateCapOfALoopBodyIsCountedFromTheLatestPass(t *testing.T) {
 	e := newCapEnvOn(t, 7*86400, loopRoll)
 	move := func(id string, evs ...RunEvent) map[string]any {
@@ -398,15 +463,14 @@ func TestMandateCapOfALoopBodyIsCountedFromTheLatestPass(t *testing.T) {
 	if got["ok"] != true || got["step"] != "0200-move" || !strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(decided+2*3600)+" (within 2h)") {
 		t.Fatalf("the first pass, 10 minutes in: %v", got)
 	}
-	// the first pass is 5 hours old and the body step was started in it: the count holds from that start
+	// the first pass is 5 hours old and the body step was started in it: the count holds from the decision
 	pass1 := RunEvent{Ev: "decide", Step: "0100-more", Value: "yes", Proof: "jobs", TS: e.at(5 * 3600)}
-	started := e.at(4 * 3600)
-	got = move("run-00000000ca21", pass1, RunEvent{Ev: "start", Step: "0200-move", TS: started})
-	want := "the mandate of step 0200-move ended at " + utc(started+2*3600) + " (within 2h from its start at " + utc(started) + ")"
+	got = move("run-00000000ca21", pass1, RunEvent{Ev: "start", Step: "0200-move", TS: e.at(60)})
+	want := "the mandate of step 0200-move ended at " + utc(pass1.TS+2*3600) + " (within 2h from the moment it was ready at " + utc(pass1.TS) + ")"
 	if got["ok"] != false || got["why"] != want {
-		t.Fatalf("the first pass, 4 hours after the start: %v, want %q", got, want)
+		t.Fatalf("the first pass, 5 hours after the decision: %v, want %q", got, want)
 	}
-	// the body was done and the condition decided yes again 10 minutes ago: a new pass, a fresh count, the old start does not hold
+	// the body was done and the condition decided yes again 10 minutes ago: a new pass, a fresh count
 	decided = e.at(10 * 60)
 	got = move("run-00000000ca22", pass1, RunEvent{Ev: "start", Step: "0200-move", TS: e.at(290 * 60)}, RunEvent{Ev: "done", Step: "0200-move", TS: e.at(280 * 60), Proof: "ok"},
 		RunEvent{Ev: "decide", Step: "0100-more", Value: "yes", Proof: "more", TS: decided})
@@ -414,3 +478,61 @@ func TestMandateCapOfALoopBodyIsCountedFromTheLatestPass(t *testing.T) {
 		t.Fatalf("the second pass, 10 minutes in: %v", got)
 	}
 }
+
+// the end of a loop that sends the run to a recovery step (`else run`) is the moment that step became the current step.
+func TestMandateCapOfARecoveryAfterALoopFuseIsCountedFromTheFuse(t *testing.T) {
+	e := newCapEnvOn(t, 7*86400, loopFuse)
+	fix := func(id string, fused float64) map[string]any {
+		e.run(id, false, RunEvent{Ev: "decide", Step: "0100-more", Value: "yes", Proof: "jobs", TS: e.at(5 * 3600)},
+			RunEvent{Ev: "start", Step: "0200-move", TS: e.at(290 * 60)}, RunEvent{Ev: "done", Step: "0200-move", TS: fused, Proof: "ok"})
+		_, got := e.get("alice-builder", "fix", id)
+		return got
+	}
+	fused := e.at(30 * 60)
+	got := fix("run-00000000ca34", fused)
+	if got["ok"] != true || got["step"] != "0900-fix" || !strings.HasSuffix(got["why"].(string), "; the step's mandate ends at "+utc(fused+2*3600)+" (within 2h)") {
+		t.Fatalf("a recovery after the loop ended half an hour ago: %v", got)
+	}
+	fused = e.at(3 * 3600)
+	got = fix("run-00000000ca35", fused)
+	want := "the mandate of step 0900-fix ended at " + utc(fused+2*3600) + " (within 2h from the moment it was ready at " + utc(fused) + ")"
+	if got["ok"] != false || got["why"] != want {
+		t.Fatalf("a recovery after the loop ended three hours ago: %v, want %q", got, want)
+	}
+}
+
+const loopFuse = `# Playbook: drain the jobs
+Goal: jobs move out in batches
+Approvers: alice, carol
+Curator: alice-ops
+
+## Proposal
+**Why.** jobs pile up.
+**What changes.** batches move out.
+**What does not change.** nothing.
+**Risks.** none.
+**Rollback.** stop the run.
+
+` + "```playbook" + `
+while 0100-more: ` + "`jobs`" + ` exits 0
+  who:     alice-builder
+  say:     Check for jobs
+  within:  30m
+  max:     1
+  else     run 0900-fix
+  body
+    step 0200-move
+      who:     alice-builder
+      say:     Move a batch
+      do       move
+      ensure   ` + "`check`" + ` exits 0
+      else     stop
+
+recovery 0900-fix
+  who:     alice-builder
+  say:     Fix the jobs
+  do       fix
+  ensure   ` + "`fixed`" + ` exits 0
+  else     stop
+` + "```" + `
+`
