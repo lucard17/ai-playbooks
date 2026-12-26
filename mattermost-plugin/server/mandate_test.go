@@ -619,7 +619,7 @@ func TestMandateRefusalSaysWhy(t *testing.T) {
 	id := "run-0000000000c1"
 	m.newRun(id, PhaseRunning, "alice", mandateNow)
 	pre := "the command is not of step 0100-deploy of run " + id + ": "
-	hint := "; the mandate does not read escapes — write the remote part in single quotes without escaping (ssh host 'cd …; ansible-playbook …; echo rc=$?')"
+	hint := "; escapes are not read — put the remote part in single quotes, unescaped (ssh host 'cd …; ansible-playbook …; echo rc=$?')"
 	inner := "cd /srv/ansible/src && ansible-playbook deploy-main.yml -e app_version=3ec003bbc > /var/log/d.log 2>&1; echo rc=%s"
 	cases := []struct{ name, cmd, why string }{
 		{"a backslash in double quotes", `ssh host-a "` + fmt.Sprintf(inner, `\$?`) + `"`, pre + "the command holds a backslash" + hint},
@@ -687,5 +687,105 @@ func TestMandateCutMakesOneShortLine(t *testing.T) {
 	}
 	if got := mandateCut("  short  ", 10); got != "short" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// the answer says `kind: command` only for a command that does not match the role's step in hand: the bridge speaks up for that one
+func TestMandateKindMarksOnlyACommandMismatch(t *testing.T) {
+	m := newMandateEnv(t)
+	id := "run-0000000000c3"
+	m.newRun(id, PhaseRunning, "alice", mandateNow)
+	for _, cmd := range []string{"ansible-playbook deploy-other.yml", "ssh host-a docker restart web", "aipb playbook start " + id + " 0200-roll", "ssh host-a 'echo \\$?'"} {
+		_, got := m.get("deployer", cmd, id)
+		if got["ok"] != false || got["kind"] != "command" {
+			t.Fatalf("%q: got %v", cmd, got)
+		}
+	}
+	_, got := m.get("deployer", mandateDeployCmd, id)
+	if got["ok"] != true || got["kind"] != nil {
+		t.Fatalf("a covered command: %v", got)
+	}
+	// general refusals carry no kind
+	_, got = m.get("builder", mandateDeployCmd, id)
+	if got["ok"] != false || got["kind"] != nil {
+		t.Fatalf("another role's step: %v", got)
+	}
+	nogo := "run-0000000000c4"
+	m.newRun(nogo, PhaseRunning, "", 0)
+	_, got = m.get("deployer", mandateDeployCmd, nogo)
+	if got["ok"] != false || got["kind"] != nil {
+		t.Fatalf("a run without a go: %v", got)
+	}
+	_, got = m.get("deployer", mandateDeployCmd, "run-0000000000ff")
+	if got["ok"] != false || got["kind"] != nil {
+		t.Fatalf("an unknown run: %v", got)
+	}
+}
+
+// the longest reason with a 30-character step and a 20-character run still holds its whole hint
+func TestMandateTheHintSurvivesTheCut(t *testing.T) {
+	why := "the command is not of step " + strings.Repeat("s", 30) + " of run " + strings.Repeat("r", 20) + ": " + mandateEscapeWhy("a command substitution $(")
+	got := mandateCut(why, mandateWhyMax)
+	if got != why || len([]rune(why)) > mandateWhyMax || !strings.HasSuffix(got, "echo rc=$?')") {
+		t.Fatalf("%d runes: %q", len([]rune(why)), got)
+	}
+}
+
+// the format characters (a right-to-left override) are dropped as the control characters are
+func TestMandateCutDropsFormatCharacters(t *testing.T) {
+	if got := mandateCut("a\u202eb\u200bc", 40); got != "abc" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// no value the step's `do` holds and the role did not send itself comes back in a refusal
+func TestMandateRefusalNeverEchoesTheStepsOwnValues(t *testing.T) {
+	m := newMandateEnv(t)
+	cases := []struct {
+		name   string
+		done   []RunEvent
+		values []string
+		cmds   []string
+	}{
+		{"deploy", nil, []string{"/srv/ansible/src", "3ec003bbc", "host-a", "/var/log/"}, []string{
+			"ansible-playbook deploy-other.yml",
+			"ansible-playbook deploy-main.yml -e app_version=deadbeef",
+			"ansible-playbook deploy-main.yml -e x=1 -l prod",
+			"ansible-playbook deploy-main.yml -u root",
+			"ansible-playbook deploy-main.yml host-b",
+			"ssh host-z 'cd /tmp && ansible-playbook deploy-main.yml'",
+			"ssh host-z \"cd /tmp; ansible-playbook deploy-main.yml; echo rc=\\$?\"",
+			"ssh host-z 'ansible-playbook deploy-main.yml `id`'",
+			"ssh host-z 'ansible-playbook deploy-main.yml $(id)'",
+			"ssh host-z 'ansible-playbook deploy-main.yml'\nid",
+			"ssh host-z 'cd /tmp && ansible-playbook deploy-main.yml'",
+			"ssh host-z docker restart web",
+		}},
+		{"roll", []RunEvent{doneEv("0100-deploy")}, []string{"inventories/hosts.ini", "staging", "3ec003bbc", "deploy-instances.yml"}, []string{
+			"ansible-playbook deploy-other.yml",
+			"ansible-playbook deploy-x.yml -i other.ini --limit prod -e app_version=deadbeef",
+			"ansible-playbook deploy-x.yml -i other.ini",
+			"ansible-playbook deploy-x.yml -l prod",
+			"ansible-playbook deploy-x.yml --limit=prod",
+			"ansible-playbook deploy-x.yml -e app_version=deadbeef",
+			"ansible-playbook deploy-x.yml --diff",
+			"ssh host-z 'ansible-playbook deploy-x.yml --limit prod'",
+		}},
+	}
+	for i, c := range cases {
+		id := fmt.Sprintf("run-0000000000d%d", i+1)
+		m.newRun(id, PhaseRunning, "alice", mandateNow, c.done...)
+		for _, cmd := range c.cmds {
+			_, got := m.get("deployer", cmd, id)
+			why, _ := got["why"].(string)
+			if got["ok"] != false || got["kind"] != "command" {
+				t.Fatalf("%s %q: got %v", c.name, cmd, got)
+			}
+			for _, v := range c.values {
+				if !strings.Contains(cmd, v) && strings.Contains(why, v) {
+					t.Fatalf("%s %q: the reason holds %q the role did not send: %q", c.name, cmd, v, why)
+				}
+			}
+		}
 	}
 }

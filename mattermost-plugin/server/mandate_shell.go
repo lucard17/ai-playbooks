@@ -84,13 +84,17 @@ func mandateSplit(s string) ([]string, string, bool) {
 
 // mandateEscapeWhy is the reason of a refusal for a character the mandate does not read, with the way out.
 func mandateEscapeWhy(what string) string {
-	return "the command holds " + what + "; the mandate does not read escapes — write the remote part in single quotes without escaping (ssh host 'cd …; ansible-playbook …; echo rc=$?')"
+	return "the command holds " + what + "; escapes are not read — put the remote part in single quotes, unescaped (ssh host 'cd …; ansible-playbook …; echo rc=$?')"
 }
 
-// mandateCut shortens a piece of the role's own command text for a reason: no control characters, at most n runes.
+// mandateCut shortens a piece of the role's own command text for a reason: a control character becomes a space, a format
+// character (a right-to-left override, a zero-width space) is dropped, at most n runes.
 func mandateCut(s string, n int) string {
 	var b strings.Builder
 	for _, c := range s {
+		if unicode.Is(unicode.Cf, c) {
+			continue
+		}
 		if unicode.IsControl(c) {
 			c = ' '
 		}

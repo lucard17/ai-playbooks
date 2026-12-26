@@ -7030,5 +7030,23 @@
   "old": "if unicode.IsControl(c) {\n\t\t\tc = ' '",
   "new": "if false {\n\t\t\tc = ' '",
   "why": "a control character of the role's words stays in a refusal"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "Step: d.Current, Kind: \"command\"}, nil",
+  "new": "Step: d.Current}, nil",
+  "why": "a command refusal does not say it is about the command"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if unicode.Is(unicode.Cf, c) {\n\t\t\tcontinue",
+  "new": "if false {\n\t\t\tcontinue",
+  "why": "a format character stays in a refusal"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "escapes are not read — put the remote part in single quotes, unescaped (ssh host 'cd …; ansible-playbook …; echo rc=$?')",
+  "new": "escapes are not read",
+  "why": "the hint of a refusal loses the way out"
  }
 ]

@@ -33,6 +33,8 @@ type mandateAnswer struct {
 	Why  string `json:"why"`
 	Run  string `json:"run"`
 	Step string `json:"step"`
+	// Kind is "command" only when the role's step in hand was found and the command did not match it (D85); a general refusal has none.
+	Kind string `json:"kind,omitempty"`
 }
 
 // mandate answers `GET /api/v1/mandate?role=<role>&command=<command>[&run=<id>]`.
@@ -292,7 +294,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		if what != "" {
 			why += ": " + what
 		}
-		return no(mandateCut(why, mandateWhyMax), d.Current)
+		return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: "command"}, nil
 	}
 	// D78: a run without a go card has no go to grow stale; its mandate for the step's work lives as long as the step's own
 	// `within` (at most mandateCapMax), else two hours, counted from the start of the step's round (mandateStepStart). The
@@ -475,15 +477,6 @@ func wordIn(text, tok string) bool {
 		off = i + 1
 	}
 	return false
-}
-
-func mandateTokensIn(do string, list []string) bool {
-	for _, t := range list {
-		if !wordIn(do, t) {
-			return false
-		}
-	}
-	return true
 }
 
 // mandateDoCovers says whether the command is the command of the step as its rendered `do` names it (Decision 69): an

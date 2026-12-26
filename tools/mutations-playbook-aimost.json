@@ -1,8 +1,8 @@
 [
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "if data.get(\"ok\") is not True:\n            from aimost import confirm",
-  "new": "if False:\n            from aimost import confirm",
+  "old": "if data.get(\"ok\") is not True:",
+  "new": "if False:",
   "why": "an answer that is not ok covers the command"
  },
  {
@@ -37,26 +37,32 @@
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "return no_grant(\"ai-playbooks: \" + \" \".join(why.split())[:300])",
-  "new": "return no_grant(\"ai-playbooks: \" + \" \".join(why.split()))",
+  "old": "return no_grant(_one_line(why)[:300])",
+  "new": "return no_grant(_one_line(why))",
   "why": "the reason of a refusal is not cut to 300 characters"
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "return no_grant(\"ai-playbooks: \" + \" \".join(why.split())[:300])",
-  "new": "return no_grant(\"ai-playbooks: \" + why[:300])",
-  "why": "the reason of a refusal keeps its line breaks"
+  "old": "return no_grant(_one_line(why)[:300])",
+  "new": "return no_grant(why[:300])",
+  "why": "the reason of a refusal keeps its line breaks and format characters"
  },
  {
   "file": "contrib/aimost/playbooks.py",
-  "old": "return no_grant(\"ai-playbooks: \" + \" \".join(why.split())[:300])",
-  "new": "return no_grant(\" \".join(why.split())[:300])",
-  "why": "the reason of a refusal does not say whose it is"
- },
- {
-  "file": "contrib/aimost/playbooks.py",
-  "old": "return no_grant(\"ai-playbooks: \" + \" \".join(why.split())[:300])",
+  "old": "return no_grant(_one_line(why)[:300])",
   "new": "return \"ai-playbooks: \" + why",
   "why": "a refusal comes back as a grant line instead of the falsy object that carries the reason"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "if data.get(\"kind\") != \"command\":\n                return None",
+  "new": "if False:\n                return None",
+  "why": "a general refusal speaks up with a reason"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "if cat == \"Cf\":\n            continue",
+  "new": "if False:\n            continue",
+  "why": "a format character stays in the reason"
  }
 ]
