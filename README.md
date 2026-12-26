@@ -116,7 +116,7 @@ The Step cell of a table playbook is judged by the same rule as a card's line: a
 ### A step chosen by the values of a run
 
 A `step` or `recovery` block may carry `when: <condition>`: a condition on the values of the run, evaluated when the playbook is expanded from its concept and values — no actor decides it, and it costs no `decide`.
-One line: `when: ROLL_MAIN=yes`, `when: TIER in (main, predprod)` or terms joined by `and` (`when: ROLL_MAIN=yes and TIER in (main, predprod)`; the keyword `and` is lower case).
+One line: `when: ROLL_MAIN=yes`, `when: TIER in (main, staging)` or terms joined by `and` (`when: ROLL_MAIN=yes and TIER in (main, staging)`; the keyword `and` is lower case).
 `NAME` is an upper case value name of the run, written literally; values are not substituted into `when:`, a placeholder `${…}` is refused, and so are `!`, `not` and `or`.
 A literal is a word of letters, digits and `._:/@+-` and is compared exactly with the value.
 A step whose condition is false is removed whole from the playbook text that is agreed, posted, rendered and executed; a kept step carries no `when:` line.
@@ -207,7 +207,7 @@ The plugin's own bot orders the card (`POST /api/v1/playbooks/{name}/standing/ca
 When the agreement is given the plugin orders a [withdraw card](docs/glossary.md#withdraw-card) (an ask card) in the same thread (it lives the shorter of the term and a week; without a term, a week): the presser chooses `keep the agreement` (recommended) or `withdraw the agreement now`.
 An agreement with a term shows in the history as `expired` once the term is over.
 The agreement has its own page `/plug/ai-playbooks/permission/<id>` (`GET /api/v1/permissions/{id}`): who gave it, its term, until when, its state, and its runs; the run page links the agreement it began under.
-A role may also be given a **[grant](docs/glossary.md#grant)** on a set of playbooks for a term: a folder (`--folder playbooks/wb-*`), a tag (`--tag <t>`, from the concept's `tags:`) or a list of names (`--name a,b,...`), at most 7 days.
+A role may also be given a **[grant](docs/glossary.md#grant)** on a set of playbooks for a term: a folder (`--folder playbooks/web-*`), a tag (`--tag <t>`, from the concept's `tags:`) or a list of names (`--name a,b,...`), at most 7 days.
 The role's own bot orders the card in a thread (`aipb playbook grant-ask --role <role> --tag <t> --term 12h --thread <post>`; `… --off <id> --thread <post>` orders the withdraw ask card, which a Confirmer answers with `keep the grant` or `withdraw the grant now`), and the plugin orders it only for the role's bot, to the Confirmers who are approvers of every playbook of the set (none is 409; the withdraw card goes to every Confirmer), with the same term ladder (ask card) or a confirmation card.
 The set is a snapshot of the latest digests at the time the card is ordered: an edit takes a playbook out of the set and a playbook that appears later is not covered; a changed set closes the card ("order the card again").
 A run a role asks under a grant carries `grant_id`, its marks pass while the grant is current and fail with 409 `agreement-ended` when it expires or is withdrawn, and a `go: none` run takes its mandate from the grant.

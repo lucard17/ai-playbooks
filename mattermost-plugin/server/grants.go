@@ -225,7 +225,7 @@ func normalizeGrantValue(kind, value string) (string, string) {
 	switch kind {
 	case grantKindFolder:
 		if value == "" || len(value) > maxGrantValue || strings.HasPrefix(value, "/") || strings.Contains(value, "..") || strings.Contains(value, `\`) {
-			return "", "folder: a path glob in the source, like playbooks/wb-*"
+			return "", "folder: a path glob in the source, like playbooks/web-*"
 		}
 		if _, err := path.Match(value, ""); err != nil {
 			return "", "folder: the glob cannot be read: " + err.Error()

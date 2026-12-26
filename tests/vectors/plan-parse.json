@@ -4803,7 +4803,7 @@
  },
  {
   "name": "table-tags",
-  "text": "# Playbook: t\nGoal: g\ntags: incident, wb-7_x\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | `x` | stop |\n",
+  "text": "# Playbook: t\nGoal: g\ntags: incident, web-7_x\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | a | builder | | `x` | stop |\n",
   "errors": [],
   "plan": {
    "title": "t",
@@ -4812,7 +4812,7 @@
    "approvers": [],
    "tags": [
     "incident",
-    "wb-7_x"
+    "web-7_x"
    ],
    "modes": {},
    "steps": [

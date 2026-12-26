@@ -36,7 +36,7 @@ GO_VALUES = ("approvers", "none")
 # `Night: go` — the plan allows its go to be asked at night (outside the quiet hours of the plugin); the one value `check` accepts
 NIGHT_VALUES = ("go",)
 LOCK_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-# `tags: incident, wb` — tags of the concept as a lowercase line of its own text (part of what is agreed); at most 16
+# `tags: incident, web` — tags of the concept as a lowercase line of its own text (part of what is agreed); at most 16
 TAG_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 MAX_TAGS = 16
 # `Go within:` / `Agree within:` — how long the go card of a run / the agreement card of a version can be pressed (30m, 2h, 1d); a step's

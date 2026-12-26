@@ -2440,13 +2440,13 @@ test("the run page names the grant it began under and links its page", () => {
 
 test("GrantView shows the grant, its set with playbook links and its runs", () => {
     const o = {href: (rel) => "/plug/ai-playbooks/" + rel, nav() {}};
-    const d = {id: 5, role: "deployer", kind: "folder", value: "playbooks/wb-*", given_by: "alice", given_at: 1796000000,
+    const d = {id: 5, role: "deployer", kind: "folder", value: "playbooks/web-*", given_by: "alice", given_at: 1796000000,
         term: "12h", term_secs: 43200, until: 1796043200, state: "active",
         items: [{playbook: "roll", digest: "0123456789abcdef", title: "roll a release"}],
         runs: [{id: "run-0000000000a1", state: "running", status: "running", started_at: 1796000100}]};
     const view = lib.GrantView(h, d, o);
     const text = texts(view).join("|");
-    for (const want of ["Grant #5 — role deployer", "folder:playbooks/wb-*", "given by @alice", "term 12h", "state active", "roll"]) assert.ok(text.includes(want), want + ": " + text);
+    for (const want of ["Grant #5 — role deployer", "folder:playbooks/web-*", "given by @alice", "term 12h", "state active", "roll"]) assert.ok(text.includes(want), want + ": " + text);
     const links = [];
     walk(view, (n) => { if (n && n.type === "a") links.push([texts(n).join(""), n.props.href]); });
     assert.ok(links.some(([t, href]) => t === "roll" && href === "/plug/ai-playbooks/roll"));

@@ -33,18 +33,18 @@ step 0100-main
   ensure   main exits 0
   else     fix 1
 
-step 0200-predprod
+step 0200-staging
   who:     builder
   say:     does the work
-  when:    TIER in (predprod, both)
-  do       roll predprod
-  ensure   predprod exits 0
+  when:    TIER in (staging, both)
+  do       roll staging
+  ensure   staging exits 0
   else     stop
 
 step 0300-report
   who:     builder
   say:     does the work
-  after:   0100-main, 0200-predprod
+  after:   0100-main, 0200-staging
   ensure   the report has 3 lines
   else     stop
 ```
@@ -70,9 +70,9 @@ class Condition(unittest.TestCase):
         text, problems = expanded(values={"ROLL_MAIN": "yes", "TIER": "main"})
         self.assertEqual(problems, [])
         self.assertEqual(list(steps_of(text)[1]), ["0100-main", "0300-report"])
-        text, problems = expanded(values={"ROLL_MAIN": "no", "TIER": "predprod"})
+        text, problems = expanded(values={"ROLL_MAIN": "no", "TIER": "staging"})
         self.assertEqual(problems, [])
-        self.assertEqual(list(steps_of(text)[1]), ["0200-predprod", "0300-report"])
+        self.assertEqual(list(steps_of(text)[1]), ["0200-staging", "0300-report"])
         text, problems = expanded(values={"ROLL_MAIN": "no", "TIER": "dt"})
         self.assertEqual(problems, [])
         self.assertEqual(list(steps_of(text)[1]), ["0300-report"])
@@ -93,8 +93,8 @@ class Condition(unittest.TestCase):
         text, problems = expanded(values={"ROLL_MAIN": "YES", "TIER": "main"})
         self.assertEqual(problems, [])
         self.assertNotIn("0100-main", steps_of(text)[1])
-        text, _ = expanded(values={"ROLL_MAIN": "yes", "TIER": "predprod"})
-        self.assertIn("0200-predprod", steps_of(text)[1])
+        text, _ = expanded(values={"ROLL_MAIN": "yes", "TIER": "staging"})
+        self.assertIn("0200-staging", steps_of(text)[1])
 
     def test_a_malformed_condition_is_refused_with_its_line(self):
         line = CONCEPT.splitlines().index("  when:    ROLL_MAIN=yes") + 1
@@ -179,25 +179,25 @@ class FilteredText(unittest.TestCase):
     """A skipped step is removed whole; a kept step appears as written without its `when:` line."""
 
     def test_a_kept_step_has_no_when_and_a_skipped_step_is_gone_whole(self):
-        text, problems = expanded(values={"ROLL_MAIN": "no", "TIER": "predprod"})
+        text, problems = expanded(values={"ROLL_MAIN": "no", "TIER": "staging"})
         self.assertEqual(problems, [])
         self.assertNotIn("when:", text)
         self.assertNotIn("0100-main", text)
         self.assertNotIn("roll main", text)
         self.assertNotIn("fix 1", text)
-        self.assertIn("step 0200-predprod\n  who:     builder\n  say:     does the work\n  do       roll predprod", text)
-        self.assertIn("roll predprod", text)
+        self.assertIn("step 0200-staging\n  who:     builder\n  say:     does the work\n  do       roll staging", text)
+        self.assertIn("roll staging", text)
         text, problems = expanded(values={"ROLL_MAIN": "yes", "TIER": "main"})
         self.assertEqual(problems, [])
         self.assertNotIn("when:", text)
         self.assertIn("step 0100-main\n  who:     builder\n  say:     does the work\n  do       roll main", text)
 
     def test_after_a_skipped_step_is_satisfied_and_ids_are_not_renumbered(self):
-        text, _ = expanded(values={"ROLL_MAIN": "no", "TIER": "predprod"})
+        text, _ = expanded(values={"ROLL_MAIN": "no", "TIER": "staging"})
         plan, steps = steps_of(text)
-        self.assertEqual(list(steps), ["0200-predprod", "0300-report"])
-        self.assertEqual(steps["0300-report"]["after"], ["0200-predprod"])
-        self.assertEqual([s["num"] for s in plan["steps"]], ["0200-predprod", "0300-report"])  # 0100 stays reserved
+        self.assertEqual(list(steps), ["0200-staging", "0300-report"])
+        self.assertEqual(steps["0300-report"]["after"], ["0200-staging"])
+        self.assertEqual([s["num"] for s in plan["steps"]], ["0200-staging", "0300-report"])  # 0100 stays reserved
         text, _ = expanded(values={"ROLL_MAIN": "no", "TIER": "dt"})
         plan, steps = steps_of(text)
         self.assertEqual(list(steps), ["0300-report"])
@@ -246,16 +246,16 @@ class FilteredText(unittest.TestCase):
         self.assertTrue(any("recovery 0900-rb is never run" in p and "needs the same when:" in p for p in out), out)
 
     def test_noreturn_a_skipped_step_is_refused(self):
-        concept = CONCEPT.replace("```playbook\n", "```playbook\nnoreturn 0200-predprod\n", 1)
+        concept = CONCEPT.replace("```playbook\n", "```playbook\nnoreturn 0200-staging\n", 1)
         _, problems = expanded(concept, {"ROLL_MAIN": "yes", "TIER": "main"})
-        self.assertTrue(any("noreturn 0200-predprod" in p and "skipped" in p for p in problems), problems)
-        text, problems = expanded(concept, {"ROLL_MAIN": "yes", "TIER": "predprod"})
+        self.assertTrue(any("noreturn 0200-staging" in p and "skipped" in p for p in problems), problems)
+        text, problems = expanded(concept, {"ROLL_MAIN": "yes", "TIER": "staging"})
         self.assertEqual(problems, [])
         plan, _ = steps_of(text)
-        self.assertEqual(plan["noreturn"], ["0200-predprod"])
+        self.assertEqual(plan["noreturn"], ["0200-staging"])
 
     def test_every_step_skipped_is_refused(self):
-        concept = CONCEPT.replace("when:    TIER in (predprod, both)", "when:    TIER=both").replace(
+        concept = CONCEPT.replace("when:    TIER in (staging, both)", "when:    TIER=both").replace(
             "step 0300-report\n  who:     builder\n  say:     does the work\n", "step 0300-report\n  who:     builder\n  say:     does the work\n  when:    TIER=dt\n", 1)
         text, problems = expanded(concept, {"ROLL_MAIN": "no", "TIER": "main"})
         self.assertIn("every step is skipped by the values", problems)
@@ -284,27 +284,27 @@ step 0100-main
   else     stop
 
 for gw in gw-1, gw-2:
-  step 0200-predprod
+  step 0200-staging
     who:     builder
     say:     does the work
-    when:    TIER in (predprod, both)
-    do       roll predprod on ${gw}
-    ensure   predprod on ${gw} exits 0
+    when:    TIER in (staging, both)
+    do       roll staging on ${gw}
+    ensure   staging on ${gw} exits 0
     else     stop
 
 step 0300-report
   who:     builder
   say:     does the work
-  after:   0100-main, 0200-predprod
+  after:   0100-main, 0200-staging
   ensure   the report has 3 lines
   else     stop
 ```
 """
-        text, problems = expanded(concept, {"ROLL_MAIN": "yes", "TIER": "predprod"})
+        text, problems = expanded(concept, {"ROLL_MAIN": "yes", "TIER": "staging"})
         self.assertEqual(problems, [])
         plan, steps = steps_of(text)
-        self.assertEqual(list(steps), ["0100-main", "0200-predprod[gw-1]", "0200-predprod[gw-2]", "0300-report"])
-        self.assertIn("roll predprod on gw-2", steps["0200-predprod[gw-2]"]["do"])
+        self.assertEqual(list(steps), ["0100-main", "0200-staging[gw-1]", "0200-staging[gw-2]", "0300-report"])
+        self.assertIn("roll staging on gw-2", steps["0200-staging[gw-2]"]["do"])
         text, problems = expanded(concept, {"ROLL_MAIN": "no", "TIER": "main"})
         self.assertEqual(problems, [])
         plan, steps = steps_of(text)
@@ -338,12 +338,12 @@ if 0150-carried: `test -f /tmp/x` exits 0
   say:     does the work
   after:   0100-main
   then
-    step 0200-predprod
+    step 0200-staging
       who:     builder
       say:     does the work
-      when:    TIER in (predprod, both)
-      do       roll predprod
-      ensure   predprod exits 0
+      when:    TIER in (staging, both)
+      do       roll staging
+      ensure   staging exits 0
       else     stop
 
 step 0300-report
@@ -539,7 +539,7 @@ class CaseFlow(PlanWorld):
         self.assertEqual(rc, 0, err)
         self.assertIn("0300-report", out)
         self.assertNotIn("0100-main", out)
-        self.assertNotIn("0200-predprod", out)
+        self.assertNotIn("0200-staging", out)
         self.assertNotIn("when:", out)
         rc, out, err = pb("render", "--concept", self.concept, "--values", self.values)
         self.assertEqual(rc, 0, err)
@@ -559,7 +559,7 @@ class CaseFlow(PlanWorld):
         whole = "\n".join(posts)
         self.assertIn("0100-main", whole)
         self.assertIn("0300-report", whole)
-        self.assertNotIn("0200-predprod", whole)
+        self.assertNotIn("0200-staging", whole)
 
     def test_a_missing_value_is_refused_by_check_and_render_with_line_and_name(self):
         concept = CONCEPT.replace("when:    ROLL_MAIN=yes", "when:    MISSING=yes", 1)
@@ -578,7 +578,7 @@ class CaseFlow(PlanWorld):
 
     def test_every_step_skipped_is_refused_by_new_check_and_render(self):
         concept = CONCEPT.replace("when:    ROLL_MAIN=yes", "when:    ROLL_MAIN=no").replace(
-            "when:    TIER in (predprod, both)", "when:    TIER=both").replace(
+            "when:    TIER in (staging, both)", "when:    TIER=both").replace(
             "step 0300-report\n  who:     builder\n  say:     does the work\n", "step 0300-report\n  who:     builder\n  say:     does the work\n  when:    TIER=dt\n", 1)
         self.write(self.concept, concept)
         # a case folder written by hand
@@ -608,7 +608,7 @@ class CaseFlow(PlanWorld):
         self.assertEqual(pb("check", "roll-case")[0], 0)
         out = pb("show", "roll-case")[1]
         self.assertIn("0100-main", out)
-        self.assertNotIn("0200-predprod", out)
+        self.assertNotIn("0200-staging", out)
         self.assertNotIn("when:", out)
         rc, out, err = pb("render", "--case", case)
         self.assertEqual(rc, 0, err)
@@ -687,7 +687,7 @@ Curator: builder
 
 autorun:
   by:     devops
-  values: ROLL_MAIN in (yes, no); TIER in (main, predprod)
+  values: ROLL_MAIN in (yes, no); TIER in (main, staging)
   limit:  2 per 1d
 
 ## Proposal
@@ -706,12 +706,12 @@ step 0100-main
   ensure   main exits 0
   else     stop
 
-step 0200-predprod
+step 0200-staging
   who:     builder
   say:     does the work
-  when:    TIER=predprod
-  do       roll predprod
-  ensure   predprod exits 0
+  when:    TIER=staging
+  do       roll staging
+  ensure   staging exits 0
   else     stop
 ```
 """
@@ -870,7 +870,7 @@ class AutorunWhen(PlanWorld):
         raw = AUTORUN_CONCEPT
         self.assertEqual(plan_autorun.concept_problems(self.cfg, raw, raw), [])
         self.assertEqual(plan_autorun.position_problems(raw), [])
-        unbounded = raw.replace("ROLL_MAIN in (yes, no); TIER in (main, predprod)", "TIER in (main, predprod)")
+        unbounded = raw.replace("ROLL_MAIN in (yes, no); TIER in (main, staging)", "TIER in (main, staging)")
         out = plan_autorun.concept_problems(self.cfg, unbounded, unbounded)
         self.assertTrue(any("ROLL_MAIN" in p and "not bounded" in p for p in out), out)
         outside = raw.replace("when:    ROLL_MAIN=yes", "when:    ROLL_MAIN=maybe")
@@ -880,7 +880,7 @@ class AutorunWhen(PlanWorld):
         self.assertEqual(len(hit), 1, out)
         self.assertIn("ROLL_MAIN=maybe", hit[0])
         self.assertIn("line %d" % line, hit[0])
-        outside_list = raw.replace("when:    TIER=predprod", "when:    TIER=dev")
+        outside_list = raw.replace("when:    TIER=staging", "when:    TIER=dev")
         out = plan_autorun.concept_problems(self.cfg, outside_list, outside_list)
         self.assertTrue(any("TIER=dev" in p and "out of bounds" in p for p in out), out)
         placeholder = raw.replace("when:    ROLL_MAIN=yes", "when:    ${ROLL_MAIN}=yes")
@@ -890,7 +890,7 @@ class AutorunWhen(PlanWorld):
         self.assertTrue(any("in when" in p for p in pos), pos)
 
     def test_bounds_header_of_a_case_checks_when_literals_too(self):
-        concept = "# Playbook: t\nGoal: g\nBounds: TIER in (main, predprod)\n\n```playbook\nstep 0100-x\n  who:     builder\n  say:     does the work\n  when:    TIER=dev\n  do       ${TIER}\n  ensure   x exits 0\n  else     stop\n```\n"
+        concept = "# Playbook: t\nGoal: g\nBounds: TIER in (main, staging)\n\n```playbook\nstep 0100-x\n  who:     builder\n  say:     does the work\n  when:    TIER=dev\n  do       ${TIER}\n  ensure   x exits 0\n  else     stop\n```\n"
         values = {"TIER": "main"}
         out = plan_values.bound_problems(concept, values)
         self.assertTrue(any("TIER=dev" in p and "out of bounds" in p for p in out), out)
@@ -900,10 +900,10 @@ class AutorunWhen(PlanWorld):
 
     def test_a_when_step_may_disappear_whole_and_the_skeleton_allows_it(self):
         self.standing()
-        res = self.create("ROLL_MAIN=no\nTIER=predprod\n")
+        res = self.create("ROLL_MAIN=no\nTIER=staging\n")
         self.assertEqual((res["outcome"], res["reason"]), ("agreed", ""))
         text, plan, sha, st = cli.load(res["name"])
-        self.assertEqual([s["num"] for s in plan["steps"]], ["0200-predprod"])
+        self.assertEqual([s["num"] for s in plan["steps"]], ["0200-staging"])
         self.assertNotIn("when:", text)
         self.assertTrue(st["current"])
 
@@ -922,8 +922,8 @@ class AutorunWhen(PlanWorld):
 
     def test_a_value_cannot_change_the_skeleton_of_a_kept_step(self):
         concept = AUTORUN_CONCEPT.replace("who:     builder", "who:     ${WHO}").replace(
-            "values: ROLL_MAIN in (yes, no); TIER in (main, predprod)",
-            "values: ROLL_MAIN in (yes, no); TIER in (main, predprod); WHO in (builder, ai-most)")
+            "values: ROLL_MAIN in (yes, no); TIER in (main, staging)",
+            "values: ROLL_MAIN in (yes, no); TIER in (main, staging); WHO in (builder, ai-most)")
         self.write(self.concept, concept)
         self.standing()
         real = plan_autorun.position_problems
@@ -937,12 +937,12 @@ class AutorunWhen(PlanWorld):
         self.standing()
         base, errors = plan_format.parse(AUTORUN_CONCEPT)
         self.assertEqual(errors, [])
-        text, problems = plan_source.assemble(AUTORUN_CONCEPT, "ROLL_MAIN=no\nTIER=predprod\n", {}, "rollout")
+        text, problems = plan_source.assemble(AUTORUN_CONCEPT, "ROLL_MAIN=no\nTIER=staging\n", {}, "rollout")
         self.assertEqual(problems, [])
         run, errors = plan_format.parse(text)
         self.assertEqual(errors, [])
         self.assertEqual(plan_autorun.skeleton_problems(AUTORUN_CONCEPT, run), [])
-        self.assertEqual([s["num"] for s in run["steps"]], ["0200-predprod"])
+        self.assertEqual([s["num"] for s in run["steps"]], ["0200-staging"])
         for change in (lambda p: p["steps"][0].__setitem__("who", "ai-most"),
                        lambda p: p["steps"][0].__setitem__("within", "5m"),
                        lambda p: p["steps"][0].__setitem__("confirm", "yes"),
@@ -954,16 +954,16 @@ class AutorunWhen(PlanWorld):
             bad = copy.deepcopy(run)
             change(bad)
             self.assertTrue(plan_autorun.skeleton_problems(AUTORUN_CONCEPT, bad), bad)
-        kept_text, _ = plan_source.assemble(AUTORUN_CONCEPT, "ROLL_MAIN=yes\nTIER=predprod\n", {}, "rollout")
+        kept_text, _ = plan_source.assemble(AUTORUN_CONCEPT, "ROLL_MAIN=yes\nTIER=staging\n", {}, "rollout")
         kept, _ = plan_format.parse(kept_text)
         self.assertEqual(plan_autorun.skeleton_problems(AUTORUN_CONCEPT, kept), [])
         reordered = copy.deepcopy(kept)
         reordered["steps"].reverse()
         self.assertTrue(plan_autorun.skeleton_problems(AUTORUN_CONCEPT, reordered))
         # a non-when step may not disappear
-        no_when = AUTORUN_CONCEPT.replace("  when:    TIER=predprod\n", "")
+        no_when = AUTORUN_CONCEPT.replace("  when:    TIER=staging\n", "")
         missing = copy.deepcopy(kept)
-        missing["steps"] = [s for s in missing["steps"] if s["num"] != "0200-predprod"]
+        missing["steps"] = [s for s in missing["steps"] if s["num"] != "0200-staging"]
         self.assertTrue(plan_autorun.skeleton_problems(no_when, missing))
 
 
@@ -991,12 +991,12 @@ while 0150-more: jobs remain
   say:     does the work
   max:     2
   body
-    step 0200-predprod
+    step 0200-staging
       who:     builder
       say:     does the work
-      when:    TIER in (predprod, both)
-      do       drain predprod
-      ensure   predprod exits 0
+      when:    TIER in (staging, both)
+      do       drain staging
+      ensure   staging exits 0
       else     stop
 
 step 0300-report
@@ -1017,9 +1017,9 @@ step 0300-report
         self.assertEqual(steps["0300-report"]["after"], [])
 
     def test_a_while_loop_with_a_kept_body_step_stays(self):
-        text, problems = expanded(self.CONCEPT, {"TIER": "predprod"})
+        text, problems = expanded(self.CONCEPT, {"TIER": "staging"})
         self.assertEqual(problems, [])
         plan, steps = steps_of(text)
-        self.assertEqual(list(steps), ["0150-more", "0200-predprod", "0300-report"])
-        self.assertEqual(steps["0200-predprod"]["loop"], "0150-more")
+        self.assertEqual(list(steps), ["0150-more", "0200-staging", "0300-report"])
+        self.assertEqual(steps["0200-staging"]["loop"], "0150-more")
         self.assertEqual(steps["0300-report"]["after"], ["0150-more"])

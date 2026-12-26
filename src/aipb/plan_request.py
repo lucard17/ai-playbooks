@@ -259,7 +259,7 @@ def _grant_value(kind: str, value: str) -> Tuple[str, str]:
             return "", "tag: a tag name: lowercase letters, digits, _ and -"
         return value, ""
     if not value or len(value) > 400 or value.startswith("/") or ".." in value or "\\" in value:
-        return "", "folder: a path glob in the source, like playbooks/wb-*"
+        return "", "folder: a path glob in the source, like playbooks/web-*"
     depth, i = 0, 0
     while i < len(value):
         c = value[i]

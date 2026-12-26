@@ -758,7 +758,7 @@ The autorun skeleton comparison SHALL allow a `when:` step to disappear whole (a
 The tool and the plugin SHALL read and evaluate `when:` alike (shared vectors and the mutation list `tools/mutations-playbook-when.json`). Test: `tests/test_plan_when.py`, `tests/test_vectors.py` (Assemble, ExpandedText, PlanParse), `mattermost-plugin/server/plan_when_test.go`
 
 #### Scenario: a step is kept and its branch is not
-- **WHEN** a step carries `when: ROLL_MAIN=yes` and `when: TIER in (main, predprod)` and a case has `ROLL_MAIN=no`, `TIER=main`
+- **WHEN** a step carries `when: ROLL_MAIN=yes` and `when: TIER in (main, staging)` and a case has `ROLL_MAIN=no`, `TIER=main`
 - **THEN** the first step is gone from the agreed, posted and rendered text, the second is there without its `when:` line, and its `after:` no longer names the skipped step
 Test: `tests/test_plan_when.py` (FilteredText, CaseFlow)
 
