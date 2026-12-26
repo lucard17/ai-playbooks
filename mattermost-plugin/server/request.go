@@ -128,7 +128,10 @@ func valuesLine(values map[string]string) string {
 
 // effectiveGo is the go a run asks for: the plan's `Go:` header, or `none` for a run a role asks under the standing agreement when
 // the concept's `autorun:` block says `go: none`. A person's Start still gets the go card of the header.
-func effectiveGo(trigger string, plan *Plan, vi *verInfo) string {
+func effectiveGo(trigger string, plan *Plan, vi *verInfo, startValues bool) string {
+	if trigger == "button" && startValues {
+		return "approvers" // the values of a person's Start are named on a card and an approver presses it, whatever `Go:` says (D80)
+	}
 	if trigger == "autorun" && vi != nil && vi.block != nil && vi.block.Go == "none" {
 		return "none"
 	}
@@ -268,7 +271,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 			return Run{}, nil, refusal409("the condition was observed %s ago: within is %s — check it again", durText(*req.Seen), vi.start.WithinLabel)
 		}
 	}
-	effGo := effectiveGo(trigger, plan, vi)
+	effGo := effectiveGo(trigger, plan, vi, req.Values != nil && (vi.template || len(req.Values) > 0))
 	if effGo == "approvers" && covered {
 		if to, bad := p.goAddressees(latest, owner); bad != nil || len(to) == 0 {
 			return Run{}, nil, refusal409("nobody may press the go card of %s: its approvers are not among the confirmers of this server", name)

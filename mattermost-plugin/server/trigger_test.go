@@ -346,7 +346,8 @@ func TestRequestARoleRequestsARollout(t *testing.T) {
 		t.Fatalf("the card is for the approvers, in the run's thread: %+v", o)
 	}
 	line := o.Spec["commands"].([]string)[0]
-	if line != goLine(run.ID, "roll", 1, e.digest, okValues) || !strings.Contains(o.Spec["do"].(string), run.ID) {
+	rc, rerr := e.p.runCtxOf(run)
+	if rerr != nil || !strings.HasPrefix(line, goLine(run.ID, "roll", 1, e.digest, okValues)) || line != goBlock(run, rc) || !strings.Contains(o.Spec["do"].(string), run.ID) {
 		t.Fatalf("the card names the run, the version, the digest and the values: %v", o.Spec)
 	}
 	// the page of the run reads it as requested, not as running
@@ -1801,7 +1802,7 @@ func TestGoTheCardShowsTheValuesInClearAndASecretMasked(t *testing.T) {
 	e.requested("bot-alice", map[string]string{"HOST": "host-a", "TAG": "v2", "API_TOKEN": "s3cr3t"})
 	_, o := e.lastCard()
 	line := o.Spec["commands"].([]string)[0]
-	if !strings.HasSuffix(line, "{API_TOKEN=(secret), HOST=host-a, TAG=v2}") || strings.Contains(line, "s3cr3t") {
+	if !strings.Contains(line, "\nAPI_TOKEN=\"(secret)\"\nHOST=\"host-a\"\nTAG=\"v2\"") || strings.Contains(line, "s3cr3t") {
 		t.Fatalf("%s", line)
 	}
 }

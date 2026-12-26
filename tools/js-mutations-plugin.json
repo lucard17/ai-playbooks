@@ -1732,5 +1732,11 @@
   "old": "if (stand && stand.template === true) out.push({tone: \"info\", word: \"template\"});",
   "new": "",
   "why": "the page of a template does not say so"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return \"\";   // a concept with values: an empty box",
+  "new": "return names.map((n) => n + \"=\\n\").join(\"\");   // a concept with values: an empty box",
+  "why": "the Start box of a concept with values is filled and runs a changed set by default"
  }
 ]

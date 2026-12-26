@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -41,8 +43,27 @@ func (vi *verInfo) placeholders() []string {
 	if vi.concept == "" {
 		return nil
 	}
-	spliced, _, _ := splice(vi.concept, func(rel string) (string, bool) { b, ok := vi.includes[rel]; return b, ok }, -1)
+	spliced, _, _ := splice(vi.concept, vi.includeAt, -1)
 	return placeholderNames(spliced)
+}
+
+// includeAt is the text of the include a concept's line names: by its path from the repository root, cleaned as the share cleans it.
+func (vi *verInfo) includeAt(rel string) (string, bool) {
+	if strings.HasPrefix(rel, "/") {
+		return "", false
+	}
+	b, ok := vi.includes[path.Clean(rel)]
+	return b, ok
+}
+
+// isTemplateVersion says a stored version is a template: a concept with no values file.
+func isTemplateVersion(v Version) bool {
+	concept, values := false, false
+	for _, f := range v.Files {
+		concept = concept || f.Key == "concept"
+		values = values || f.Key == "values"
+	}
+	return concept && !values
 }
 
 func (p *Plugin) verInfo(v Version) (*verInfo, error) {
@@ -415,7 +436,7 @@ func (vi *verInfo) planOfValues(name string, values map[string]string) (*Plan, s
 	if plan == nil {
 		return nil, "", "the run does not parse: " + strings.Join(perrs, "; ")
 	}
-	spliced, _, _ := splice(vi.concept, func(rel string) (string, bool) { b, ok := vi.includes[rel]; return b, ok }, -1)
+	spliced, _, _ := splice(vi.concept, vi.includeAt, -1)
 	base, perrs := ParsePlan(spliced)
 	if base == nil {
 		return nil, "", "the concept does not parse with its placeholders in place: " + strings.Join(perrs, "; ")
@@ -468,21 +489,29 @@ func refusal409(format string, a ...any) *refusal { return refuse(http.StatusCon
 // maxStartValue is how long a value of a person's Start may be: it stands in the go card, which the approver reads whole.
 const maxStartValue = 500
 
+// maxStartValues is how long the values of a Start may be together: they all stand on the go card.
+const maxStartValues = 4000
+
 // personValuesPlan reads the plan of a person's Start that brings values for a concept that has no autorun block (D80): a template
 // takes all its values, a concept with values takes the whole set or none. No bound limits them, so each is one plain line, and
 // a name that looks like a secret is refused (the go card shows every value, a secret's would be masked there).
 func (vi *verInfo) personValuesPlan(name string, values map[string]string) (*Plan, string, string) {
 	names := vi.placeholders()
-	if vi.template {
-		var missing []string
-		for _, n := range names {
-			if _, have := values[n]; !have {
-				missing = append(missing, n)
-			}
+	var missing []string
+	for _, n := range names {
+		if _, have := values[n]; !have {
+			missing = append(missing, n)
 		}
-		if len(missing) > 0 {
+	}
+	if len(missing) > 0 {
+		if vi.template {
 			return nil, "", "the template " + name + " needs values: " + strings.Join(missing, ", ")
 		}
+		verb := " is missing"
+		if len(missing) > 1 {
+			verb = " are missing"
+		}
+		return nil, "", "the playbook " + name + " takes the whole set of values or none: " + strings.Join(missing, ", ") + verb
 	}
 	if len(values) > 64 {
 		return nil, "", "too many values"
@@ -510,12 +539,24 @@ func (vi *verInfo) personValuesPlan(name string, values map[string]string) (*Pla
 		if v != asciiTrim(v) || strings.ContainsFunc(v, func(r rune) bool { return unicode.IsControl(r) || r == 0x2028 || r == 0x2029 }) {
 			return nil, "", "out of bounds: " + k + " must be one line with no space around it and no control character"
 		}
+		for _, r := range v {
+			if unicode.Is(unicode.Cf, r) {
+				return nil, "", fmt.Sprintf("out of bounds: %s has a format character (U+%04X): it can hide what a value says", k, r)
+			}
+		}
 		if len(v) > maxStartValue {
 			return nil, "", "out of bounds: " + k + " is longer than " + fmt.Sprint(maxStartValue) + " bytes"
 		}
 		if len(v) >= 2 && v[0] == v[len(v)-1] && (v[0] == '\'' || v[0] == '"') {
 			return nil, "", "out of bounds: " + k + " is wrapped in quotes: the quotes would be dropped, give it without"
 		}
+	}
+	total := 0
+	for k, v := range values {
+		total += len(k) + len(strconv.Quote(v)) + 2
+	}
+	if total > maxStartValues {
+		return nil, "", fmt.Sprintf("out of bounds: the values are longer than %d characters together", maxStartValues)
 	}
 	return vi.planOfValues(name, values)
 }

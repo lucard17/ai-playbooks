@@ -1343,14 +1343,12 @@
         return {values, error: ""};
     }
 
-    // What the Start box's values are filled with before the person writes: a template, its placeholders as empty NAME= lines; a concept that
-    // holds values, those values (the first run's); nothing else.
+    // What the Start box's values are filled with before the person writes: a template, its placeholders as empty NAME= lines; nothing else.
     function startValuesText(info) {
         if (!info || typeof info !== "object") return "";
         const names = Array.isArray(info.names) ? info.names.map(str) : [];
         if (info.template === true) return names.map((n) => n + "=\n").join("");
-        const vals = info.values && typeof info.values === "object" ? info.values : {};
-        return Object.keys(vals).sort().map((k) => k + "=" + str(vals[k]) + "\n").join("");
+        return "";   // a concept with values: an empty box runs the version as agreed; the version's values are not put in
     }
 
     // The body of the Start request: the values and the id of the thread its starter named; no thread, no request.
@@ -1422,8 +1420,8 @@
             h("div", {}, h("div", {style: S.muted}, "Thread: the id of the post the thread starts at, or the link to it (the starter opens the thread; the plugin's bot never opens one)"),
                 h("input", {type: "text", value: str(st.thread), placeholder: "post id or link", "aria-label": "thread of the run", style: S.input, onChange: (e) => o.onThread(e.target.value)})),
             st.hasBlock || st.hasConcept ? h("div", {}, h("div", {style: S.muted}, st.hasBlock ? "Values, one NAME=value per line — checked again on the server against the bounds of the concept"
-                : st.template ? "This playbook is a template: every run needs its own values, one NAME=value per line (" + (Array.isArray(st.names) ? st.names.map(str).join(", ") : "") + "). The approver sees them on the go card."
-                    : "Values, one NAME=value per line — leave them as they are to run the version as agreed; the approver sees them on the go card"),
+                : st.template ? "This playbook is a template: every run needs its own values, and all of them are required (" + (Array.isArray(st.names) ? st.names.map(str).join(", ") : "") + "), one NAME=value per line. The approver sees them on the go card."
+                    : "Values, one NAME=value per line. An empty box runs the version as agreed; to change a value give all of them: " + (Array.isArray(st.names) ? st.names.map(str).join(", ") : "") + ". The approver sees them on the go card."),
                 h("textarea", {value: str(st.text), rows: 4, style: S.pre, onChange: (e) => o.onText(e.target.value)})) : null,
             h("button", {style: S.chip, disabled: !!st.busy, onClick: o.onStart}, st.busy ? "asking…" : "Start"),
             st.error ? Note(h, str(st.error), true) : null,

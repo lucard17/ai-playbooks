@@ -108,7 +108,7 @@ func TestStartWithValuesMakesTheRunOfTheTemplateAndTheGoCardNamesEveryValue(t *t
 	}
 	_, o := e.lastCard()
 	line := o.Spec["commands"].([]string)[0]
-	for _, want := range []string{"start run " + id + " of roll", "{HOST=host-b, TAG=v7}"} {
+	for _, want := range []string{"start run " + id + " of roll", `HOST="host-b"`} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the go card's command %q lacks %q", line, want)
 		}
@@ -225,5 +225,201 @@ func TestStandingViewTellsTheStartFormWhatToAsk(t *testing.T) {
 	got = decode(t, e3.do("GET", "/api/v1/playbooks/roll/standing", "alice", nil))
 	if got["has_concept"] != true || got["template"] == true || fmt.Sprint(got["values"]) != "map[HOST:host-a TAG:v1]" {
 		t.Fatalf("a concept with values pre-fills the box with them: %v", got)
+	}
+}
+
+// ── the review of D80: the go card of a Start is never skipped, and it shows what the values do ───────────────────────────────
+
+func TestStartWithValuesAlwaysGetsAGoCardWhateverTheGoHeaderSays(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareTemplate(strings.Replace(tmplConcept(), "Approvers: alice, carol", "Approvers: alice, carol\nGo: none", 1))
+	e.agreeLatest()
+	id := e.requested("alice", map[string]string{"HOST": "host-b", "TAG": "v7"})
+	if r := e.run(id); r.Phase != PhaseRequested || r.GoCard == "" {
+		t.Fatalf("a run whose values came from a Start waits for a press, Go: none or not: %+v", r)
+	}
+	// a Start with no values on a plan that says Go: none begins as before
+	e2 := newTrigEnv(t)
+	e2.sharePlain("Go: none", "")
+	e2.agreeLatest()
+	id = e2.requested("alice", nil)
+	if r := e2.run(id); r.Phase == PhaseRequested {
+		t.Fatalf("Go: none with no values is as it was: %+v", r)
+	}
+}
+
+func TestStartValuesRefuseUnicodeFormatCharacters(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareTemplate(tmplConcept())
+	e.agreeLatest()
+	for _, v := range []string{"host\u202ea", "host\u200ba", "\ufeffhost", "host\u2066a"} {
+		w := e.request("alice", map[string]string{"HOST": v, "TAG": "v2"})
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "format character") {
+			t.Errorf("%q: %d %s", v, w.Code, w.Body.String())
+		}
+	}
+	if w := e.request("alice", map[string]string{"HOST": "höst-ü", "TAG": "v2"}); w.Code != http.StatusCreated {
+		t.Fatalf("other printable Unicode is kept: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestGoCardNamesOneQuotedValueToALineAndKeepsTheHashInTheFirst(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareTemplate(tmplConcept())
+	e.agreeLatest()
+	id := e.requested("alice", map[string]string{"HOST": `a", TAG="x`, "TAG": "v 7"})
+	_, o := e.lastCard()
+	block := o.Spec["commands"].([]string)[0]
+	lines := strings.Split(block, "\n")
+	if !strings.HasPrefix(lines[0], "start run "+id+" of roll version 1 digest ") || !strings.Contains(lines[0], " values "+valuesHash(e.run(id).Values)) {
+		t.Fatalf("the first line is the command with the hash: %q", lines[0])
+	}
+	want := map[string]bool{`HOST="a\", TAG=\"x"`: true, `TAG="v 7"`: true}
+	for _, l := range lines[1:] {
+		delete(want, l)
+	}
+	if len(want) != 0 {
+		t.Fatalf("each value on its own line, quoted: %q (missing %v)", block, want)
+	}
+}
+
+func TestStartValuesTogetherAreLimited(t *testing.T) {
+	e := newTrigEnv(t)
+	names := []string{}
+	body := tmplConcept()
+	for i := 0; i < 10; i++ {
+		n := fmt.Sprintf("V%d", i)
+		names = append(names, n)
+		body = strings.Replace(body, "roll ${TAG} on ${HOST}", "roll ${TAG} on ${HOST} ${"+n+"}", 1)
+	}
+	e.shareTemplate(body)
+	e.agreeLatest()
+	vals := map[string]string{"HOST": "h", "TAG": "t"}
+	for _, n := range names {
+		vals[n] = strings.Repeat("x", 480)
+	}
+	w := e.request("alice", vals)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "together") {
+		t.Fatalf("values over the total limit: %d %s", w.Code, w.Body.String())
+	}
+}
+
+const effectConcept = `# Playbook: roll a release
+Goal: the release runs on the host
+Approvers: alice, carol
+
+## Proposal
+**Why.** w
+**What changes.** c
+**What does not change.** n
+**Risks.** r
+**Rollback.** b
+
+` + "```playbook" + `
+step 0100-roll
+  who:     alice-builder
+  say:     Roll the release
+  do       roll ${TAG} on ${HOST}
+  ensure   ` + "`check ${HOST}`" + ` exits 0
+  else     stop
+
+step 0200-notify
+  who:     alice-builder
+  say:     Tell the channel
+  when:    HOST=host-a
+  after:   0100-roll
+  do       notify ${HOST}
+  ensure   notified exits 0
+  else     stop
+` + "```" + `
+`
+
+func TestGoCardShowsWhatTheValuesDo(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareTemplate(effectConcept)
+	e.agreeLatest()
+	e.requested("alice", map[string]string{"HOST": "host-b", "TAG": "v7"})
+	_, o := e.lastCard()
+	block := o.Spec["commands"].([]string)[0]
+	t.Logf("go card block:\n%s", block)
+	for _, want := range []string{"0100-roll: roll v7 on host-b", "not run: 0200-notify — Tell the channel"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("the card lacks %q:\n%s", want, block)
+		}
+	}
+	if strings.Contains(block, "notify host-b") {
+		t.Errorf("a step the values leave out is not shown as run:\n%s", block)
+	}
+	if len(block) > 6000 {
+		t.Errorf("the card block is too long: %d", len(block))
+	}
+}
+
+func TestGoCardOfAConceptWithValuesSaysWhatDiffersFromTheAgreedOnes(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := tmplConcept()
+	text, _ := Assemble(concept, "HOST=host-a\nTAG=v1\n", nil, "roll")
+	if w := e.do("POST", "/api/v1/playbooks/roll/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+		"files": []map[string]any{file("concept", "plans/roll/playbook.md", concept), file("values", "runs/v.env", "HOST=host-a\nTAG=v1\n")}}); w.Code != http.StatusCreated {
+		t.Fatalf("share: %d", w.Code)
+	}
+	e.refresh()
+	e.agreeLatest()
+	e.requested("alice", map[string]string{"HOST": "host-a", "TAG": "v7"})
+	_, o := e.lastCard()
+	if block := o.Spec["commands"].([]string)[0]; !strings.Contains(block, "values differ from the agreed ones: TAG (v1 → v7)") || strings.Contains(block, "HOST (") {
+		t.Fatalf("the differing value only:\n%s", block)
+	}
+}
+
+func TestGoCardFoldsTheRestWhenTheStepsAreMany(t *testing.T) {
+	e := newTrigEnv(t)
+	steps := ""
+	for i := 1; i <= 60; i++ {
+		steps += fmt.Sprintf("step %04d-s\n  who:     alice-builder\n  say:     Step number %d\n  do       roll ${TAG} on ${HOST} %s\n  ensure   ok exits 0\n  else     stop\n\n", i*10, i, strings.Repeat("w", 150))
+	}
+	concept := strings.Replace(effectConcept, "step 0100-roll", "step 0005-first", 1)
+	concept = strings.Replace(concept, "step 0200-notify\n  who:     alice-builder\n  say:     Tell the channel\n  when:    HOST=host-a\n  after:   0100-roll\n  do       notify ${HOST}\n  ensure   notified exits 0\n  else     stop\n", steps, 1)
+	e.shareTemplate(concept)
+	e.agreeLatest()
+	e.requested("alice", map[string]string{"HOST": "host-b", "TAG": "v7"})
+	_, o := e.lastCard()
+	block := o.Spec["commands"].([]string)[0]
+	if !strings.Contains(block, "… and ") || !strings.Contains(block, " more; the full text: ") || len(block) > 6000 {
+		t.Fatalf("many steps are folded (len %d):\n%.400s", len(block), block)
+	}
+}
+
+func TestAConceptWithValuesTakesTheWholeSetOrNoneAndSaysSo(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := tmplConcept()
+	text, _ := Assemble(concept, "HOST=host-a\nTAG=v1\n", nil, "roll")
+	e.do("POST", "/api/v1/playbooks/roll/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+		"files": []map[string]any{file("concept", "plans/roll/playbook.md", concept), file("values", "runs/v.env", "HOST=host-a\nTAG=v1\n")}})
+	e.refresh()
+	e.agreeLatest()
+	if w := e.request("alice", map[string]string{"HOST": "host-b"}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "takes the whole set of values or none: TAG is missing") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestPlaceholdersAndValuesReadIncludesByTheirCleanPath(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(tmplConcept(), "## Proposal", "# include: work/./frag.md\n\n## Proposal", 1)
+	frag := "Extra: ${EXTRA}\n"
+	text, ok := TemplateText(concept, map[string]string{"work/frag.md": frag})
+	if !ok {
+		t.Fatal("the include does not splice")
+	}
+	w := e.do("POST", "/api/v1/playbooks/roll/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+		"files": []map[string]any{file("concept", "plans/roll/playbook.md", concept), file("include:work/frag.md", "work/frag.md", frag)}})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	e.refresh()
+	vs, _ := e.p.store.Versions("roll")
+	vi, _ := e.p.verInfo(vs[len(vs)-1])
+	if got := strings.Join(vi.placeholders(), ","); got != "EXTRA,HOST,TAG" {
+		t.Fatalf("a placeholder of an include named by an unclean path: %s", got)
 	}
 }

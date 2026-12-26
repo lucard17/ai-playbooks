@@ -2580,8 +2580,10 @@ test("a concept takes values on a person's Start: the box is there for a concept
     const tmpl = texts(lib.StartView(h, {hasBlock: false, hasConcept: true, template: true, names: ["HOST", "TAG"], text: "", thread: "", busy: false}, o)).join("|");
     assert.ok(tmpl.includes("template") && tmpl.includes("HOST, TAG"), "a template names the values every run needs: " + tmpl);
     assert.strictEqual(lib.startValuesText({template: true, names: ["HOST", "TAG"]}), "HOST=\nTAG=\n", "a template: one empty line for each name");
-    assert.strictEqual(lib.startValuesText({template: false, names: ["HOST", "TAG"], values: {HOST: "host-a", TAG: "v1"}}), "HOST=host-a\nTAG=v1\n", "a concept with values: the version's own first");
-    assert.strictEqual(lib.startValuesText({template: false, names: ["HOST"], values: {}}), "", "no values in the version: the person may start it as agreed");
+    assert.strictEqual(lib.startValuesText({template: false, names: ["HOST", "TAG"], values: {HOST: "host-a", TAG: "v1"}}), "", "a concept with values: an empty box runs it as agreed, the version's values are not put in");
+    const asAgreed = texts(lib.StartView(h, {hasBlock: false, hasConcept: true, template: false, names: ["HOST", "TAG"], text: "", thread: "", busy: false}, o)).join("|");
+    assert.ok(asAgreed.includes("empty") && asAgreed.includes("as agreed") && asAgreed.includes("all of them: HOST, TAG"), "the hint says what an empty box does and the names to give whole: " + asAgreed);
+    assert.ok(tmpl.includes("all") && tmpl.includes("required"), "a template says every value is required: " + tmpl);
     assert.strictEqual(lib.startValuesText(null), "");
 });
 

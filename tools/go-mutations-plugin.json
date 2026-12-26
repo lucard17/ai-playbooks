@@ -6598,5 +6598,71 @@
   "old": "out.HasConcept, out.Template, out.Names = true, vi.template, vi.placeholders()",
   "new": "out.HasConcept, out.Template, out.Names = true, false, nil",
   "why": "the Start form is not told that a version is a template or what it asks for"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if trigger == \"button\" && startValues {",
+  "new": "if false {",
+  "why": "a Start with values on a plan that says Go: none begins with no card"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if unicode.Is(unicode.Cf, r) {",
+  "new": "if false {",
+  "why": "a value with a bidi override or a zero-width mark is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if total > maxStartValues {",
+  "new": "if false {",
+  "why": "the values of a Start have no limit together"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "lines = append(lines, k+\"=\"+strconv.Quote(masked[k]))",
+  "new": "lines = append(lines, k+\"=\"+masked[k])",
+  "why": "a value on the go card is not quoted: a quote or a comma fakes another pair"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if !ran[StepNum(s)] && s[\"kind\"] != \"if\" {",
+  "new": "if false {",
+  "why": "the go card does not name the steps the values leave out"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if was, had := rc.vi.firstValues[k]; !had || was != run.Values[k] {",
+  "new": "if was, had := rc.vi.firstValues[k]; (!had || was != run.Values[k]) && false {",
+  "why": "the go card does not say which values differ from the agreed ones"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if size+len(l)+1 > len(line)+maxEffectChars {",
+  "new": "if false {",
+  "why": "the go card block grows with the steps with no limit"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif vi.template {\n\t\t\treturn nil, \"\", \"the template \"",
+  "new": "\t\tif true {\n\t\t\treturn nil, \"\", \"the template \"",
+  "why": "a concept with values does not say that it takes the whole set or none"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "b, ok := vi.includes[path.Clean(rel)]",
+  "new": "b, ok := vi.includes[rel+path.Clean(\"x\")[:0]]",
+  "why": "an include named by an unclean path is not found for the placeholders"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "bad != \"\" && !isTemplateVersion(v) {",
+  "new": "bad != \"\" {",
+  "why": "a template with a when: line cannot be agreed"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "more[i] = hide(more[i])",
+  "new": "more[i] = more[i] + hide(\"\")",
+  "why": "the value of a secret stands in a rendered step on the go card"
  }
 ]
