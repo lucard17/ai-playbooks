@@ -176,7 +176,8 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	// D63: a run of a concept with `go: none` began without a go card, under the standing agreement; that agreement is its mandate.
 	// D64: a run begun under a grant gets its mandate from that grant.
 	standingRun := run.GoCard == "" && run.Trigger == "autorun" && vi.hasBlock && vi.block != nil && vi.block.Go == "none"
-	var covered string // the source of the mandate, with a %s for what the command is
+	var covered string  // the source of the mandate, with a %s for what the command is
+	var termUntil int64 // when the grant or the standing agreement ends, 0 without a term
 	if standingRun && run.GrantID > 0 && run.StandingID == 0 {
 		gs, err := p.grantsOf(run.RequestedBy)
 		if err != nil {
@@ -201,6 +202,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		}
 		when := time.Unix(g.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC")
 		if g.TermSecs > 0 {
+			termUntil = g.Until
 			until := time.Unix(g.Until, 0).UTC().Format("2006-01-02 15:04 UTC")
 			covered = fmt.Sprintf("the grant #%d to role %s given by @%s at %s (term %s, until %s) covers the command: %%s",
 				g.ID, g.Role, g.GivenBy, when, grantTermLabel(*g), until)
@@ -247,6 +249,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		}
 		when := time.Unix(cur.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC")
 		if cur.TermSecs > 0 {
+			termUntil = cur.Until
 			until := time.Unix(cur.Until, 0).UTC().Format("2006-01-02 15:04 UTC")
 			covered = fmt.Sprintf("the standing agreement of %s given by @%s at %s (term %s, until %s) covers the command: %%s",
 				run.Playbook, cur.GivenBy, when, standingTermLabel(vi, cur), until)
@@ -282,10 +285,100 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	if cur != nil {
 		do = normalizeCommand(asString(cur["do"]))
 	}
-	if ok, what := mandateCovers(raw, cmd, run.ID, d.Current, do); ok {
-		return mandateAnswer{OK: true, Why: fmt.Sprintf(covered, what), Run: run.ID, Step: d.Current}, nil
+	ok, what := mandateCovers(raw, cmd, run.ID, d.Current, do)
+	if !ok {
+		return no("the command is not of step "+d.Current+" of run "+run.ID, d.Current)
 	}
-	return no("the command is not of step "+d.Current+" of run "+run.ID, d.Current)
+	// D78: a run without a go card has no go to grow stale; its mandate for the step's work lives as long as the step's own
+	// `within` (at most mandateCapMax), else two hours, counted from the start of the step's round (mandateStepStart). The
+	// run's own mark commands do no work — the plugin judges them — so they stay covered and an agent can record a failure.
+	capNote := ""
+	if standingRun && what != "step's mark" {
+		start, from := mandateStepStart(steps, foldRecords(evs, rr.agreedFor(run)), digest, d.Current, run)
+		if cur == nil || start <= 0 {
+			return no("the start of step "+d.Current+" is unknown: no mandate", d.Current)
+		}
+		within := asString(cur["within"])
+		limit, label := durationSecs(within), within
+		if limit <= 0 {
+			limit, label = mandateGoFresh, "2h"
+		}
+		if limit > mandateCapMax {
+			limit, label = mandateCapMax, "7d (at most)"
+		}
+		started := int64(start)
+		end := started + limit
+		at := time.Unix(started, 0).UTC().Format("2006-01-02 15:04 UTC")
+		endText := time.Unix(end, 0).UTC().Format("2006-01-02 15:04 UTC")
+		if p.now().Unix() >= end {
+			return no(fmt.Sprintf("the mandate of step %s ended at %s (within %s from %s at %s)", d.Current, endText, label, from, at), d.Current)
+		}
+		if termUntil > 0 && termUntil < end {
+			capNote = fmt.Sprintf("; the step's mandate ends at %s (the end of the term)", time.Unix(termUntil, 0).UTC().Format("2006-01-02 15:04 UTC"))
+		} else {
+			capNote = fmt.Sprintf("; the step's mandate ends at %s (within %s)", endText, label)
+		}
+	}
+	return mandateAnswer{OK: true, Why: fmt.Sprintf(covered, what) + capNote, Run: run.ID, Step: d.Current}, nil
+}
+
+// mandateCapMax bounds the cap of a step's mandate: a `within` of weeks does not lend a mandate of weeks (D78).
+const mandateCapMax = 7 * 86400
+
+// mandateStepStart is the moment the cap of step num is counted from, and how the text names it: the moment the step became the
+// current step in its current round, never the moment somebody took it (a start delayed to the end of the window would double
+// it) and never moved by a mark of the step's own — not a wait, not a take, not a start again (the role would restart its own
+// clock). A round opens when the step became the current step: its predecessors done, decided or skipped (the run's start
+// without any), a pass of its loop, the moment a failure or the end of its loop sent the run to a recovery step, the failure of
+// its own `else fix` or `else rollback` when the step was taken (held by a start): a new round, a new count. The loop may renew
+// the count at most `max` passes — the playbook's own bound, agreed by the person. 0 means the start is unknown.
+func mandateStepStart(steps []Step, recs []RunEvent, digest, num string, run Run) (float64, string) {
+	cur := stepByNum(steps, num)
+	if cur == nil {
+		return 0, ""
+	}
+	f := FoldRun(steps, recs, digest)
+	open, from := float64(run.StartedAt), "the moment it was ready"
+	if after, ok := cur["after"].([]any); ok {
+		for _, a := range after {
+			if m, ok := f.Marked[anyStr(a)]; ok && m.TS > open && isIn(m.Ev, "done", "decide", "skip") {
+				open = m.TS
+			}
+		}
+	}
+	cond, inLoop := cur["loop"].(string)
+	ifNot := asString(stepMap(cur, "if_not")["kind"])
+	held := false // the step was started and not yet waited, done, stopped or skipped in the records read so far
+	for _, r := range recs {
+		switch {
+		case inLoop && r.Step == cond && r.Ev == "decide" && r.Value == "yes" && r.TS > open:
+			open = r.TS
+		case r.Step == num && r.Ev == "start":
+			held = true
+		case r.Step == num && isIn(r.Ev, "wait", "done", "stop", "skip", "rolled-back"):
+			held = false
+		case r.Step == num && r.Ev == "fail":
+			if held && (ifNot == "fix" || ifNot == "rollback") && r.TS > open {
+				open = r.TS
+				if ifNot == "rollback" {
+					from = "the rollback mark"
+				}
+			}
+			held = false
+		}
+	}
+	if asString(cur["kind"]) == "recovery" {
+		// the moment the fold turned the step on: a failure or the end of a loop sent the run to it, as many times as a pass reset it
+		prev := "off"
+		for i := range recs {
+			now := FoldRun(steps, recs[:i+1], digest).Marks[num]
+			if prev == "off" && now != "off" && recs[i].TS > open {
+				open = recs[i].TS
+			}
+			prev = now
+		}
+	}
+	return open, from
 }
 
 // standingTermLabel is the term label of a standing agreement: the concept's own as written when it matches, else the derived one.

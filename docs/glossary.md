@@ -89,8 +89,8 @@ The go of a step marked `Confirm: yes` is a second, separate press, asked at tha
 Decisions: D50, D56.
 
 ### mandate
-What a go, a [standing agreement](#standing-agreement) or a [grant](#grant) lends to the commands of a run's steps, so that ai-most's confirm guard does not ask a card of its own for each command; nobody presses for it, the plugin reads it and answers yes or no with the reason, and a go lends it for two hours from the press.
-Decisions: D50, D63, D64.
+What a go, a [standing agreement](#standing-agreement) or a [grant](#grant) lends to the commands of a run's steps, so that ai-most's confirm guard does not ask a card of its own for each command; nobody presses for it, the plugin reads it and answers yes or no with the reason, a go lends it for two hours from the press, and a run with `go: none` has it for the step's work commands only while the step's cap lasts — the step's own `within` (at most seven days), else two hours, counted from the moment the step became the current step in its round, which no mark of the step's own moves, and not from when it was taken.
+Decisions: D50, D63, D64, D78.
 
 ### grant
 The right of one role to run a set of playbooks — a folder, a tag or a list of names — for a term of at most seven days, given by one card to the confirmers who approve every playbook of the set; while it is current a run the role asks needs no go card when the concept says `go: none`; an edit of a playbook of its set withdraws it for good, and any confirmer may withdraw it.
@@ -125,7 +125,7 @@ Every kind side by side:
 | `go: none` | nobody | runs a listed role asks start at once without a go card (a person's Start still gets one) | as long as the standing agreement or grant behind it | the end of that right | D51, D63, D64 |
 | grant | approver of every playbook in the set and confirmer | a set of playbooks for one role | its term (at most 7 days) | the term, the withdraw card, or an edit of a playbook of the set | D64, D65, D70, D77 |
 | re-agreement | approver and confirmer | one run under way, moved to a newer version | the card, for `Agree within:` (2 hours by default) | the press moves the run; ❌ or no press leaves it on its version | D57, D60 |
-| mandate | nobody presses; the plugin reads it | the commands of the steps of one run | two hours from the go; with `go: none`, as long as the standing agreement or grant | it ends with the go's two hours, or with the right behind it | D50, D63, D64 |
+| mandate | nobody presses; the plugin reads it | the commands of the steps of one run | two hours from the go; with `go: none`, the step in hand: its own `within` (at most seven days), else two hours, from the moment the step became the current step in its round, and no longer than the standing agreement or grant | it ends with the go's two hours, with the step's time, or with the right behind it | D50, D63, D64, D78 |
 | cancel or archive card | approver and confirmer; for a cancel also the person who asked for the run, and for a playbook the person its name belongs to | one act: cancel a run, or archive or restore a playbook | the card, and only while the state it was ordered for stands | the act is done once; a stale card is refused | D42, D46 |
 | withdraw card | any confirmer, for a standing agreement as for a grant | taking back that one right | the shorter of its term and a week | `keep` changes nothing, `withdraw now` ends the right | D65, D70, D77 |
 | watchdog card | any confirmer (an approver while the server names none) | one question: keep waiting, postpone, or end a run whose step went stale | the shorter of `StepStaleAfter` and 3 days | an answer holds the question back or ends the run; a mark closes it; with no press it is asked again after 3 days | D83 |
