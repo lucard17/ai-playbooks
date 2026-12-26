@@ -517,8 +517,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "x.stood ? h(\"span\", {key: \"sd\", style: Object.assign({}, S.pill, S.warn)}, x.stood) : null];",
-  "new": "null];",
+  "old": "x.stood ? h(\"span\", {key: \"sd\", style: Object.assign({}, S.pill, S.warn)}, x.stood) : null,",
+  "new": "null,",
   "why": "the list does not say that a run stands"
  },
  {
@@ -1405,9 +1405,33 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "Object.keys(out).length === 4 ? {counts: out} : {}",
+  "old": "Object.keys(out).length === 5 ? {counts: out} : {}",
   "new": "{counts: out}",
   "why": "a partial counts header is taken"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const own = list.filter((r) => r.authority === \"plugin\" && RUN_ID.test(str(r.id)));",
+  "new": "const own = list.filter((r) => RUN_ID.test(str(r.id)));",
+  "why": "a run the tool keeps goes into the batch the card cancels"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "ok: own.length > 0 && own.length <= BATCH_MAX && denied === 0}",
+  "new": "ok: own.length > 0 && own.length <= BATCH_MAX}",
+  "why": "the batch button is offered when the viewer may not cancel one of the runs"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "st.status === \"stale\" && !o.error && Array.isArray(data.rows)",
+  "new": "!o.error && Array.isArray(data.rows)",
+  "why": "the batch button is offered on every tab, not only on the Stale one"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (st.status === \"active\" || st.status === \"finished\" || st.status === \"stale\") q.push(\"status=\" + st.status);",
+  "new": "if (st.status === \"active\" || st.status === \"finished\") q.push(\"status=\" + st.status);",
+  "why": "the Stale tab asks the server for every run"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
@@ -1447,20 +1471,20 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "if (!empty && !busy) o.onSend(); }},",
-  "new": "if (!busy) o.onSend(); }},",
+  "old": "h(\"form\", {key: o.key || \"ask\", style: {display: \"flex\", flexDirection: \"column\", gap: 6, margin: \"6px 0\"}, onSubmit: (e) => { if (e && e.preventDefault) e.preventDefault(); if (!empty && !busy) o.onSend(); }},",
+  "new": "h(\"form\", {key: o.key || \"ask\", style: {display: \"flex\", flexDirection: \"column\", gap: 6, margin: \"6px 0\"}, onSubmit: (e) => { if (e && e.preventDefault) e.preventDefault(); if (!busy) o.onSend(); }},",
   "why": "Enter sends an empty reason"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "if (!empty && !busy) o.onSend(); }},",
-  "new": "if (!empty) o.onSend(); }},",
+  "old": "h(\"form\", {key: o.key || \"ask\", style: {display: \"flex\", flexDirection: \"column\", gap: 6, margin: \"6px 0\"}, onSubmit: (e) => { if (e && e.preventDefault) e.preventDefault(); if (!empty && !busy) o.onSend(); }},",
+  "new": "h(\"form\", {key: o.key || \"ask\", style: {display: \"flex\", flexDirection: \"column\", gap: 6, margin: \"6px 0\"}, onSubmit: (e) => { if (e && e.preventDefault) e.preventDefault(); if (!empty) o.onSend(); }},",
   "why": "Enter sends again while busy"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "maxLength: ASK_WHY_MAX,",
-  "new": "maxLength: 2000,",
+  "old": "maxLength: ASK_WHY_MAX, style: S.shareField && Object.assign({}, S.shareField, {width: 420}), disabled: busy, autoFocus: true, \"aria-label\": o.field",
+  "new": "maxLength: 2000, style: S.shareField && Object.assign({}, S.shareField, {width: 420}), disabled: busy, autoFocus: true, \"aria-label\": o.field",
   "why": "the reason field takes more than the card carries"
  },
  {
@@ -1633,14 +1657,14 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "onChange: (e) => o.onThread(e.target.value)",
-  "new": "onChange: () => {}",
+  "old": "\"aria-label\": \"thread of the run\", style: S.input, onChange: (e) => o.onThread(e.target.value)",
+  "new": "\"aria-label\": \"thread of the run\", style: S.input, onChange: () => {}",
   "why": "the thread field cannot be typed into"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "value: str(st.thread), placeholder: \"post id or link\"",
-  "new": "value: \"\", placeholder: \"post id or link\"",
+  "old": "value: str(st.thread), placeholder: \"post id or link\", \"aria-label\": \"thread of the run\"",
+  "new": "value: \"\", placeholder: \"post id or link\", \"aria-label\": \"thread of the run\"",
   "why": "the thread field does not show the thread"
  },
  {

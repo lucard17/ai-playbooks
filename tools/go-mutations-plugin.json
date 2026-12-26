@@ -4204,9 +4204,33 @@
  },
  {
   "file": "mattermost-plugin/server/runs_list.go",
-  "old": "case \"waiting\":\n\t\t\tif !f.Waiting {",
-  "new": "case \"waiting\":\n\t\t\tif f.Waiting {",
+  "old": "case \"waiting\":\n\t\t\tif !f.Waiting || stale {",
+  "new": "case \"waiting\":\n\t\t\tif f.Waiting || stale {",
   "why": "the waiting filter is turned round"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "return now-last >= after",
+  "new": "return now-last > after",
+  "why": "a run silent for exactly the age is not stale"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "if after <= 0 || runFinished(state) {",
+  "new": "if after <= 0 {",
+  "why": "a run that is over can be stale"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "if runFinished(f.State) || stale {",
+  "new": "if runFinished(f.State) {",
+  "why": "a stale run is counted in Active"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_list.go",
+  "old": "case \"stale\":\n\t\t\tif !stale {",
+  "new": "case \"stale\":\n\t\t\tif stale {",
+  "why": "the Stale tab lists the runs that are not stale"
  },
  {
   "file": "mattermost-plugin/server/runs_list.go",
@@ -4547,9 +4571,33 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "\t\tev := stamp(\"cancelled\", login, \"\", req.Why, req.Record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
-  "new": "\t\tev := stamp(\"cancelled\", login, \"\", req.Why, req.Record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
+  "old": "\t\tev := stamp(\"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
+  "new": "\t\tev := stamp(\"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
   "why": "the clocks of a cancelled run stay"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "if to == nil || to[strings.ToLower(l)] {",
+  "new": "if true {",
+  "why": "the batch card is addressed to the people of the last run only, not to those who may confirm every run"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "if bad2 == nil && !eligible(pid, login) {",
+  "new": "if false {",
+  "why": "a person who may cancel only some of the runs of the batch presses it through"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "case errors.Is(err, errCancelOver):\n\t\t\tskipped = append(skipped, run.ID)",
+  "new": "case errors.Is(err, errCancelOver) && err == nil:\n\t\t\tskipped = append(skipped, run.ID)",
+  "why": "a run that ended before the press of a batch fails the whole press"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "sum := sha256.Sum256([]byte(strings.Join(ids, \",\") + \"\\n\" + why))",
+  "new": "sum := sha256.Sum256([]byte(strings.Join(ids, \",\")))",
+  "why": "the line of the batch card does not bind the reason, so a press can carry another"
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",

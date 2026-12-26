@@ -105,15 +105,26 @@ func runEnd(r Run, f RunFold, now int64) int64 {
 	return now
 }
 
+// runStale says a run that is not over has had no line for `after` seconds (D75): a view, not a state — nothing is written to the run and nothing ends
+// it. `after` 0 means no run is stale. A run that was never given a line counts from its start.
+func runStale(r Run, state string, now, after int64) bool {
+	if after <= 0 || runFinished(state) {
+		return false
+	}
+	last := max(r.LastAt, r.StartedAt)
+	return now-last >= after
+}
+
 // selectRuns keeps the runs that pass the filters and puts them in the order asked: with no sort, the runs that stand first and then the newest.
 // `by` is the account id the started_by filter asks for.
 func selectRuns(runs []Run, folds map[string]RunFold, pg runPaging, by string, now int64) []Run {
 	out := make([]Run, 0, len(runs))
 	for _, r := range runs {
 		f := folds[r.ID]
+		stale := runStale(r, f.State, now, pg.staleAfter) // a stale run is counted in neither Active nor Waiting: it keeps showing in All and in Stale
 		switch pg.status {
 		case "active":
-			if runFinished(f.State) {
+			if runFinished(f.State) || stale {
 				continue
 			}
 		case "finished":
@@ -121,7 +132,11 @@ func selectRuns(runs []Run, folds map[string]RunFold, pg runPaging, by string, n
 				continue
 			}
 		case "waiting":
-			if !f.Waiting {
+			if !f.Waiting || stale {
+				continue
+			}
+		case "stale":
+			if !stale {
 				continue
 			}
 		}

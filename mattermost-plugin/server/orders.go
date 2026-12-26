@@ -22,9 +22,10 @@ import (
 // `archive`: the edge's record is checked on the server). The page changes no state until the press.
 
 const (
-	OrderCancel  = "cancel"  // the card that cancels a run
-	OrderArchive = "archive" // the card that archives a playbook
-	OrderRestore = "restore" // the card that brings an archived playbook back
+	OrderCancel      = "cancel"       // the card that cancels a run
+	OrderArchive     = "archive"      // the card that archives a playbook
+	OrderRestore     = "restore"      // the card that brings an archived playbook back
+	OrderCancelBatch = "cancel-batch" // the card that cancels several runs at once (D75); its target is the run ids, sorted, joined by commas
 )
 
 // Order is a card the plugin ordered for a person's request and its press has not been read yet. An order is open while its card can still be
@@ -350,28 +351,49 @@ func (p *Plugin) cancelRule(uid string) func(Run) bool {
 			login, ok = u.Username, true
 		}
 	}
-	type who struct {
-		approvers map[string]bool
-		person    string
-		known     bool
-	}
-	cache := map[string]who{}
+	people := p.newCancelPeople()
 	return func(run Run) bool {
 		if !ok || run.Authority != AuthorityPlugin || runOver(run.Phase) || run.Channel == "" || run.Thread == "" {
 			return false
 		}
-		key := run.Playbook + "@" + fmt.Sprint(run.Version)
-		w, seen := cache[key]
-		if !seen {
-			owner, err := p.store.Owner(run.Playbook)
-			v, verr := p.store.Version(run.Playbook, run.Version)
-			if err == nil && verr == nil {
-				w = who{p.approvers(v, owner), p.ownerLogin(owner), true}
-			}
-			cache[key] = w
-		}
-		return w.known && mayOrderCancel(login, run, w.approvers, w.person)
+		return people.may(login, run)
 	}
+}
+
+// cancelPeople answers, for a login, whether the rule of runCancelAsk lets it order or press the card that cancels a run; the people of a playbook's
+// version are read once.
+type cancelPeople struct {
+	p     *Plugin
+	cache map[string]cancelWho
+}
+
+type cancelWho struct {
+	approvers map[string]bool
+	person    string
+	known     bool
+}
+
+func (p *Plugin) newCancelPeople() *cancelPeople {
+	return &cancelPeople{p: p, cache: map[string]cancelWho{}}
+}
+
+func (c *cancelPeople) of(run Run) cancelWho {
+	key := run.Playbook + "@" + fmt.Sprint(run.Version)
+	w, seen := c.cache[key]
+	if !seen {
+		owner, err := c.p.store.Owner(run.Playbook)
+		v, verr := c.p.store.Version(run.Playbook, run.Version)
+		if err == nil && verr == nil {
+			w = cancelWho{c.p.approvers(v, owner), c.p.ownerLogin(owner), true}
+		}
+		c.cache[key] = w
+	}
+	return w
+}
+
+func (c *cancelPeople) may(login string, run Run) bool {
+	w := c.of(run)
+	return w.known && mayOrderCancel(login, run, w.approvers, w.person)
 }
 
 // keepOrder stores an order whose card is drawn and answers the request; an order that lost to another request at once has its card closed.
@@ -566,6 +588,8 @@ func (p *Plugin) orderPress(card, record string) bool {
 	switch o.Kind {
 	case OrderCancel:
 		path, body = "/api/v1/runs/"+o.Target+"/cancel", map[string]any{"record": record, "why": o.Why}
+	case OrderCancelBatch:
+		path, body = "/api/v1/runs/cancel-batch", map[string]any{"record": record, "why": o.Why, "runs": strings.Split(o.Target, ",")}
 	case OrderArchive, OrderRestore:
 		path, body = "/api/v1/playbooks/"+o.Target+"/archive", map[string]any{"record": record, "state": map[string]string{OrderArchive: "on", OrderRestore: "off"}[o.Kind]}
 	default:
@@ -605,6 +629,8 @@ func (p *Plugin) orderDone(o Order, out map[string]any) string {
 	switch o.Kind {
 	case OrderCancel:
 		return p.tr("order.done_cancel", o.Target, by)
+	case OrderCancelBatch:
+		return p.batchDone(out, by)
 	case OrderArchive:
 		return p.tr("order.done_archive", o.Target, by)
 	}

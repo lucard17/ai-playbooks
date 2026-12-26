@@ -473,4 +473,15 @@ func orderContract(t *testing.T, m OrderStore) {
 	if _, err := m.OrderOfCard(""); err != ErrNotFound {
 		t.Fatalf("empty card: %v", err)
 	}
+	// the order of a batch is found by its run ids: a target of the longest length it may have
+	target := strings.Repeat("run-0123456789abcdef,", 100)[:maxBatchTarget]
+	if err := m.AddOrder(Order{Card: "cb1", Kind: OrderCancelBatch, Target: target, Why: "w", By: "carol", At: 500, ExpiresAt: 600}); err != nil {
+		t.Fatalf("a batch: %v", err)
+	}
+	if err := m.AddOrder(Order{Card: "cb2", Kind: OrderCancelBatch, Target: target, By: "alice", At: 510, ExpiresAt: 610}); err != ErrOrderOpen {
+		t.Fatalf("the same batch twice: %v", err)
+	}
+	if got, err := m.OpenOrder(OrderCancelBatch, target, 550); err != nil || got.Card != "cb1" || got.Target != target || got.Why != "w" {
+		t.Fatalf("a batch is found by its ids: %+v %v", got, err)
+	}
 }

@@ -210,3 +210,14 @@ Make a repository with `ops/rollout/backend/playbook.md` (a playbook with `Appro
 2. Ask for the cancel of a run and, before it is pressed, open the Playbooks tab as an approver: expect the card in "Waits for you" with its link to the chat; as a stranger: not there.
 3. Change a playbook under a run that is going on so that a re-agreement card is drawn: expect on the run page "Open the re-agreement card" and, for an approver, the same card in "Waits for you".
 4. As a person who is not an approver and did not ask for a run, open its page and the Runs tab: expect no "Request cancel…".
+
+## Stale runs and the batch card (D75)
+
+1. Leave a run that goes on with no line for longer than `StaleAfter` (set it to `1h` to try): expect it in the tab "Stale" with its count and a badge "stale", not counted in Active or Waiting for anyone, still in All; the address of the tab is `?status=stale`.
+   Set `StaleAfter` to `soon`: expect `7d` and one line in the log.
+2. On the Stale tab, as an approver, press "Request cancel of the shown runs…", write a reason and the link of a thread, and send: expect one card in that thread that names the runs and has the line `cancel runs … batch …`, addressed to the approvers, and the runs unchanged.
+   With a mirror run among the shown ones: expect the button and, under it, a line that the tool keeps it, and the card does not name it.
+   As a stranger, or as a person who may cancel only some of the shown runs: expect no button.
+3. Press ✅ as an approver: expect every run cancelled with your name and the reason, one post in the thread that names them, the card closed.
+   Cancel one run another way before pressing: expect it skipped and named in the post.
+4. Press ✅ as a person who may not cancel every run, and ❌ as an approver: expect nothing cancelled (the first leaves the card open, the second ends it).

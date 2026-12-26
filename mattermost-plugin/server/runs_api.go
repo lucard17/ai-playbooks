@@ -293,7 +293,8 @@ type runPaging struct {
 	awaited        string
 	since, until   int64 // the time a run began, in seconds; 0 is open
 	sort, order    string
-	counts         bool // ?counts=1: the answer says how many runs each status holds under the same other filters
+	counts         bool  // ?counts=1: the answer says how many runs each status holds under the same other filters
+	staleAfter     int64 // seconds without a line after which a run that is not over is stale (D75); set from the plugin setting, never from the query: 0 — none is
 }
 
 // maxRunPage is the most runs one page may hold.
@@ -302,7 +303,7 @@ const maxRunPage = 100
 var (
 	runSorts  = []string{"start", "activity", "status", "duration", "playbook"}
 	whoRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$`)
-	runStates = []string{"active", "finished", "waiting", "all"}
+	runStates = []string{"active", "finished", "waiting", "stale", "all"}
 )
 
 // general says the list needs the fold of each run (a state, a waiting one, a sort by state or time); a plain page is cut on the run rows alone.
@@ -347,7 +348,7 @@ func pagingOf(r *http.Request) (runPaging, string) {
 	if q.Has("status") {
 		pg.status = q.Get("status")
 		if !isIn(pg.status, runStates...) {
-			return pg, "status is all, active, waiting or finished"
+			return pg, "status is all, active, waiting, stale or finished"
 		}
 	}
 	if pg.filter != "" && !nameRe.MatchString(pg.filter) {
@@ -397,6 +398,7 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 	if playbook == "" {
 		playbook = pg.filter
 	}
+	pg.staleAfter = p.staleAfter()
 	rr := p.newRunReader()
 	view := func(runs []Run) ([]RunView, bool) {
 		ids := make([]string, len(runs))
@@ -485,7 +487,7 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 				return
 			}
 		}
-		now := time.Now().Unix()
+		now := p.now().Unix()
 		if pg.counts { // one pass of the folds the list already made: each status under the same other filters
 			c := map[string]int{}
 			for _, st := range runStates {
@@ -513,9 +515,11 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 		}
 	}
 	mayCancel := p.cancelRule(userID(req))
+	nowSec := p.now().Unix()
 	for i := range out {
 		p.withQueue(&out[i]) // the place in a queue, for the rows that are shown
 		out[i].MayCancel = mayCancel(out[i].Run)
+		out[i].Stale = runStale(out[i].Run, out[i].State, nowSec, pg.staleAfter)
 	}
 	if out == nil {
 		out = []RunView{}
@@ -577,6 +581,7 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	d := rr.detail(run, evs)
 	p.withQueue(&d.RunView)
 	d.MayCancel = p.cancelRule(userID(r))(run)
+	d.Stale = runStale(run, d.State, p.now().Unix(), p.staleAfter())
 	hide := secretHider(run.Values)
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide, rr.plan(run.Playbook, run.Version).steps)

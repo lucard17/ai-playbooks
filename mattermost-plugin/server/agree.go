@@ -44,6 +44,7 @@ type settings struct {
 	RemindEvery, GoWithin, ReadyWait string
 	TickSeconds                      string
 	CardTTLHours                     string // how long a card of the plugin can be pressed (1 to 168 hours; default 2)
+	StaleAfter                       string // how long a run that is not over may have no line before the lists call it stale (D75): `^[0-9]+[hd]$`, 1h to 90d; default 7d
 	QuietFrom, QuietTo, QuietZone    string
 	// the source of playbooks in git (design.md, Decision 27). SourceToken and SourceHookSecret are secrets: they are read here and
 	// nowhere else, and no route, log or page shows them.

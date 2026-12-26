@@ -326,6 +326,29 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 			actors = p.shownActorsOf(owner, d.CurrentWho, " ")
 		}
 	}
+	got, err := p.cancelNow(run, login, req.Why, req.Record, uid)
+	switch {
+	case errors.Is(err, errCancelOver):
+		fail(w, http.StatusConflict, "this run is over already: nothing is left to cancel (a cancel is final, so one press cannot give a second act)")
+		return
+	case err != nil:
+		storeErr(w, err)
+		return
+	}
+	msg := p.tr("run.cancelled", got.ID, login, req.Why)
+	if actors != "" {
+		msg += p.tr("run.cancelled_actors", actors)
+	}
+	// one post in the thread: it mentions who asked and the actor of the step in hand (D41, D42)
+	p.tell(got, got.StartedBy, msg)
+	p.promote(got.Lock) // the lock it held, or waited for, is free for the run behind it
+	writeJSON(w, http.StatusOK, map[string]any{"run": got.ID, "state": PhaseCancelled, "by": login, "why": req.Why})
+}
+
+// cancelNow puts a run that is not over in the final state cancelled, with who and why, on the record of a press that has been checked: one line in its
+// journal, its clocks gone, its go card and stand card closed. errCancelOver when it ended first. The caller says it in the thread and frees its lock
+// (`promote`).
+func (p *Plugin) cancelNow(run Run, login, why, record, uid string) (Run, error) {
 	now := p.now().Unix()
 	var goCard, standCard string
 	got, _, err := p.store.Transit(run.ID, run.Lock, now, func(ctx TransitCtx) (Transition, error) {
@@ -338,31 +361,19 @@ func (p *Plugin) runCancel(w http.ResponseWriter, r *http.Request) {
 			next.StoodTotal += now - next.StoodAt
 		}
 		next.Phase, next.StoodAt, next.GoCard, next.StandCard = PhaseCancelled, 0, "", ""
-		ev := stamp("cancelled", login, "", req.Why, req.Record, uid)
+		ev := stamp("cancelled", login, "", why, record, uid)
 		ev.Via, ev.SHA = via, ctx.Run.Digest
 		return Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil
 	})
-	switch {
-	case errors.Is(err, errCancelOver):
-		fail(w, http.StatusConflict, "this run is over already: nothing is left to cancel (a cancel is final, so one press cannot give a second act)")
-		return
-	case err != nil:
-		storeErr(w, err)
-		return
+	if err != nil {
+		return Run{}, err
 	}
 	for _, c := range []string{goCard, standCard} {
 		if c != "" {
 			_ = p.orderer().Close(c)
 		}
 	}
-	msg := p.tr("run.cancelled", got.ID, login, req.Why)
-	if actors != "" {
-		msg += p.tr("run.cancelled_actors", actors)
-	}
-	// one post in the thread: it mentions who asked and the actor of the step in hand (D41, D42)
-	p.tell(got, got.StartedBy, msg)
-	p.promote(got.Lock) // the lock it held, or waited for, is free for the run behind it
-	writeJSON(w, http.StatusOK, map[string]any{"run": got.ID, "state": PhaseCancelled, "by": login, "why": req.Why})
+	return got, nil
 }
 
 type withdrawRequest struct {

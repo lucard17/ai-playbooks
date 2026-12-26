@@ -101,8 +101,8 @@
         try { c = JSON.parse(str(header)); } catch (e) { return {}; }
         if (!c || typeof c !== "object" || Array.isArray(c)) return {};
         const out = {};
-        for (const k of ["all", "active", "waiting", "finished"]) if (Number.isInteger(c[k]) && c[k] >= 0) out[k] = c[k];
-        return Object.keys(out).length === 4 ? {counts: out} : {};
+        for (const k of ["all", "active", "waiting", "stale", "finished"]) if (Number.isInteger(c[k]) && c[k] >= 0) out[k] = c[k];
+        return Object.keys(out).length === 5 ? {counts: out} : {};
     }
 
     // GET of a read route of the plugin with the person's session cookie; no token and no credentials header.
@@ -541,7 +541,7 @@
         const queue = Number(r.queue_position) > 0 ? `position ${Number(r.queue_position)} of ${Number(r.queue_length) || Number(r.queue_position)} for ${str(r.lock)}` : "";
         const state = stateWord(r.state);
         return {id: str(r.id), short: shortId(r.id), playbook: str(r.playbook), version: str(r.version), state, bad: stateBad(r.state), finished: isFinished(state), step, stepId: lab.id, stepText: lab.text, who, queue,
-            actor: actorOf(r), todo: doOf(r), badge: badgeOf(r),
+            actor: actorOf(r), todo: doOf(r), badge: badgeOf(r), stale: r.stale === true && !isFinished(state),
             since: Number(r.waiting_since) > 0 ? when(r.waiting_since) : "", sinceTs: Number(r.waiting_since) || 0,
             age: now === undefined ? "" : ago(r.started_at, now), startedTs: Number(r.started_at) || 0,
             stood: r.state === "stood" && Number(r.stood_at) > 0 ? "stands since " + when(r.stood_at) : "",
@@ -582,7 +582,7 @@
 
     // The address as state: the query of the front page and of a playbook's page, read into values the page can trust, and written back.
     const MAX_PAGE = 1e6;   // a page far beyond any list: held here so the offset stays a number the server takes
-    const STATUSES = ["all", "active", "waits", "mine", "finished"], SORTS = ["name", "changed", "runs"], PAGE_SIZE = 20;
+    const STATUSES = ["all", "active", "waits", "mine", "finished", "stale"], SORTS = ["name", "changed", "runs"], PAGE_SIZE = 20;
     const RUN_SORTS = ["start", "activity", "status", "duration", "playbook"], WHO = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$/, DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
     // A day of the address (YYYY-MM-DD) as the viewer's own midnight in seconds; 0 when it is not a real day. `end` is the last second of that day.
     function dayTime(day, end) {
@@ -690,7 +690,7 @@
     function runsPath(base, st, size) {
         if (st.status === "mine") return "/runs?waits=me";
         const n = size || PAGE_SIZE, q = [`limit=${n}`, `offset=${(Math.max(1, st.page || 1) - 1) * n}`];
-        if (st.status === "active" || st.status === "finished") q.push("status=" + st.status);
+        if (st.status === "active" || st.status === "finished" || st.status === "stale") q.push("status=" + st.status);
         if (st.status === "waits") q.push("status=waiting");
         if (st.playbook && base === "/runs") q.push("playbook=" + encodeURIComponent(st.playbook));
         if (st.by) q.push("started_by=" + encodeURIComponent(st.by));
@@ -782,7 +782,8 @@
             h("span", {key: "v", style: S.pill}, "v" + x.version),
             x.who && !x.finished ? h("span", {key: "w", style: S.pill}, x.who) : null,
             x.queue ? h("span", {key: "q", style: S.pill}, x.queue) : null,
-            x.stood ? h("span", {key: "sd", style: Object.assign({}, S.pill, S.warn)}, x.stood) : null];
+            x.stood ? h("span", {key: "sd", style: Object.assign({}, S.pill, S.warn)}, x.stood) : null,
+            x.stale ? h("span", {key: "sl", style: Object.assign({}, S.pill, S.warn), title: "no line for a long time (the plugin setting StaleAfter); the run is not over"}, "stale") : null];
         const todo = !x.finished && x.actor && x.todo && !r.current_by ? `${x.actor.text} — ${x.todo}` : "";
         const time = (glyph, what, text, title) => h("div", {key: what, style: {display: "flex", gap: 6, alignItems: "baseline", fontSize: 13}, title}, h("span", {"aria-hidden": "true", title: what}, glyph), h("span", {}, text));
         return h("tbody", {key: x.id, className: x.finished ? "aipb-quiet" : undefined},
@@ -922,6 +923,51 @@
         if (kind !== "archive") return "Orders a card for the approvers in the thread of this run; the run is cancelled only when one of them presses it.";
         return "Orders a card for the approvers. " + (state === "off" ? "Restoring brings the playbook back to the list." : "Archiving hides the playbook from the list and keeps its versions, runs and history; nothing is deleted.");
     }
+    // The batch of the Stale tab (D75): the runs shown that the one card may cancel are the plugin's own runs that are not over. A mirror run is listed but kept by the tool
+    // on its machine, so it is not in the batch. The button is offered only when the viewer may order the card of each run of the batch (`may_cancel`, D74).
+    const BATCH_MAX = 50;
+    function batchOf(rows) {
+        const list = (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r === "object" && !isFinished(stateWord(r.state)));
+        const own = list.filter((r) => r.authority === "plugin" && RUN_ID.test(str(r.id)));
+        const denied = own.filter((r) => r.may_cancel !== true).length;
+        return {ids: own.map((r) => str(r.id)), mirror: list.length - own.length, denied, ok: own.length > 0 && own.length <= BATCH_MAX && denied === 0};
+    }
+    // What the batch button posts: the one route that orders the card of a batch; the thread is the post id or the link the person typed.
+    function batchRequest(ids, text, thread) {
+        return {path: `/runs/cancel-batch/card`, body: {runs: Array.isArray(ids) ? ids.map(str) : [], why: str(text).trim(), thread: threadIdOf(thread)}};
+    }
+    // The control of the batch: a button, then a form with the reason and the thread, then (once ordered) the place of the card. It only orders the card; nothing changes until it is pressed.
+    const BATCH_LABEL = "Request cancel of the shown runs…";
+    function BatchAskView(h, st, o) {
+        const card = str(st.card), href = card ? permalink(o.root === undefined ? "" : o.root, card) : "";
+        if (card) {
+            return h("div", {key: "batch-ask", style: S.callout, role: "status", "aria-live": "polite"},
+                "A card for these runs was sent to the approvers in the thread: ", href ? h("a", {href, style: S.link}, "open the card") : "the card is in the thread", ". " + ASK_NOTE);
+        }
+        const busy = !!st.busy, err = st.error ? h("div", {key: "er", style: S.warn, role: "alert"}, str(st.error)) : null;
+        const title = "Orders one card for the approvers in the thread you name; the runs are cancelled only when one of them presses it.";
+        if (!st.open) return h("div", {key: "batch-ask"}, h("button", {type: "button", style: S.chip, onClick: o.onOpen, "aria-expanded": "false", title, "aria-label": BATCH_LABEL}, BATCH_LABEL));
+        const empty = !str(st.text).trim() || !threadIdOf(st.thread);
+        return h("form", {key: "batch-ask", style: {display: "flex", flexDirection: "column", gap: 6, margin: "6px 0"}, onSubmit: (e) => { if (e && e.preventDefault) e.preventDefault(); if (!empty && !busy) o.onSend(); }},
+            h("label", {style: S.muted}, "Reason (one line)"),
+            h("input", {type: "text", value: str(st.text), maxLength: ASK_WHY_MAX, style: S.shareField && Object.assign({}, S.shareField, {width: 420}), disabled: busy, autoFocus: true, "aria-label": "Reason", onChange: (e) => o.onText(e.target.value)}),
+            h("label", {style: S.muted}, "Thread: the id of the post the thread starts at, or the link to it (the card is drawn there)"),
+            h("input", {type: "text", value: str(st.thread), placeholder: "post id or link", style: S.shareField && Object.assign({}, S.shareField, {width: 420}), disabled: busy, "aria-label": "thread of the card", onChange: (e) => o.onThread(e.target.value)}),
+            h("div", {style: S.muted}, `This orders one card for ${o.count} run${o.count === 1 ? "" : "s"} in that thread. ` + ASK_NOTE),
+            h("div", {style: S.bar}, h("button", {type: "submit", style: S.chip, disabled: empty || busy}, busy ? "Sending…" : "Send the request"),
+                h("button", {type: "button", style: S.chip, disabled: busy, onClick: o.onClose}, "Close")),
+            err);
+    }
+    // Under the tabs of the Stale tab: the button of the batch when the viewer may order it, and the words that say what is left out. `o.batchAsk(plan)` makes the control with its state.
+    function BatchPanel(h, rows, o) {
+        const batch = batchOf(rows);
+        if (!batch.ids.length && !batch.mirror) return null;
+        const notes = [];
+        if (batch.mirror) notes.push(h("div", {key: "mirror", style: S.muted}, `${batch.mirror} of the shown run${batch.mirror === 1 ? " is" : "s are"} kept by the tool on the machine that made ${batch.mirror === 1 ? "it" : "them"}: ${batch.mirror === 1 ? "it is" : "they are"} listed here but not in the batch; stop ${batch.mirror === 1 ? "it" : "them"} there (aipb playbook stop).`));
+        if (batch.denied) notes.push(h("div", {key: "denied", style: S.muted}, `You may not ask for the card of ${batch.denied} of the shown plugin runs, so no card is offered for the batch.`));
+        if (!batch.ids.length) notes.push(h("div", {key: "none", style: S.muted}, "No shown run is the plugin's to cancel."));
+        return h("div", {key: "batch", "aria-label": "cancel the shown runs"}, batch.ok && typeof o.batchAsk === "function" ? o.batchAsk(batch) : null, notes);
+    }
     const askRefusedCard = (e, before) => (e && e.body && e.body.card ? str(e.body.card) : str(before));   // a refusal that names the open card shows it
 
     // The Share button of every page: it copies the exact address in the bar (the path and the query: filters, sort, page, ?step) and says so for two seconds;
@@ -945,7 +991,7 @@
 
     // The tabs of the runs, as GitLab's list of jobs has them: a link each (the address keeps it), the chosen one marked by aria-current, bold type and a line under it, with the
     // count of runs it holds when the page knows it (`o.counts`, by tab key). `o.tabHref(changes)` is the address of a tab; `o.go` moves to it.
-    const RUN_TABS = [["mine", "Waiting for me"], ["all", "All"], ["active", "Active"], ["waits", "Waiting for anyone"], ["finished", "Finished"]];
+    const RUN_TABS = [["mine", "Waiting for me"], ["all", "All"], ["active", "Active"], ["waits", "Waiting for anyone"], ["finished", "Finished"], ["stale", "Stale"]];
     function RunTabs(h, current, o) {
         const counts = o.counts || {};
         const hot = (key) => key === "mine" && counts.mine > 0;   // what waits for the viewer is marked when there is something
@@ -1011,6 +1057,7 @@
         return h("div", {},
             RunTabs(h, st.status, o),   // the top is two rows: which runs, then the filter with the grouping; the order is the click on a head of the table
             FilterBar(h, st, o),
+            st.status === "stale" && !o.error && Array.isArray(data.rows) && data.rows.length ? BatchPanel(h, data.rows, o) : null,
             bad ? Note(h, "The “from” day is after the “to” day, so no run can match. Change one of them or clear the filters.", true) : o.error ? Note(h, str(o.error), true)
             : data.rows.length ? (st.status === "mine" ? WaitsView(h, data.rows, own) : st.group === "playbook" && !o.fixedPlaybook ? GroupedRunsView(h, data.rows, own) : RunsView(h, data.rows, own))
                 : Note(h, st.status === "mine" ? "Nothing waits for you here." : filtered ? "No run matches this filter." : o.fixedPlaybook ? "No run of this playbook yet." : "No run has been mirrored yet. A run appears here when a shared playbook is marked with `aipb`."),
@@ -1467,7 +1514,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedAll, waitsLabel, waitsPath, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, batchOf, batchRequest, BatchAskView, BatchPanel, BATCH_LABEL, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedAll, waitsLabel, waitsPath, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1617,6 +1664,20 @@
             onText: (t) => setSt((x) => Object.assign({}, x, {text: t})), onSend: send});
     }
 
+    // The batch request of the Stale tab, with its own state; the page is read again afterwards so that the card the server holds is shown.
+    function BatchBox({ids, onDone}) {
+        const [st, setSt] = React.useState({open: false, text: "", thread: "", busy: false, error: "", card: ""});
+        const send = () => {
+            setSt((x) => Object.assign({}, x, {busy: true, error: ""}));
+            const req = batchRequest(ids, st.text, st.thread);
+            postApi(req.path, req.body)
+                .then((r) => { setSt((x) => Object.assign({}, x, {open: false, busy: false, error: "", card: str(r.card)})); onDone(); },
+                    (e) => { setSt((x) => Object.assign({}, x, {busy: false, error: e.message, card: askRefusedCard(e, x.card)})); onDone(); });
+        };
+        return BatchAskView(h, st, {root: root(), count: ids.length, onOpen: () => setSt((x) => Object.assign({}, x, {open: true})), onClose: () => setSt((x) => Object.assign({}, x, {open: false, error: ""})),
+            onText: (t) => setSt((x) => Object.assign({}, x, {text: t})), onThread: (t) => setSt((x) => Object.assign({}, x, {thread: t})), onSend: send});
+    }
+
     const askOf = (r) => h(AskBox, {key: "ask:" + r.id, kind: "cancel", target: r.id});   // the actions cell of a run that is not finished (the row shows it only to who may)
     const LATEST_RUNS = 5;   // the runs a playbook's page lists before the way to all of them
 
@@ -1631,14 +1692,14 @@
         const mineRows = st.status === "mine" ? res.data : waits.data;
         const mine = Array.isArray(mineRows) ? mineRows.filter((x) => x && (!st.playbook || x.playbook === st.playbook)).length : undefined;
         const c = res.data && res.data.counts;
-        const counts = c ? {all: c.all, active: c.active, waits: c.waiting, finished: c.finished, mine} : {mine};
+        const counts = c ? {all: c.all, active: c.active, waits: c.waiting, finished: c.finished, stale: c.stale, mine} : {mine};
         const now = nowSec();
         let data = null;
         if (res.data) data = st.status === "mine" ? waitsPage(res.data, st, PAGE_SIZE) : res.data;
         const clamp = data && st.status !== "mine" ? needsClamp(data.total, st.page, PAGE_SIZE) : 0;   // a page past the last: the address goes to the last page
         React.useEffect(() => { if (clamp) navigate({page: clamp}, true); }, [clamp]);
         const tabHref = (changes) => root() + location.pathname.slice(root().length) + queryString(location.search, changes);
-        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, go: navigate, href: hrefOf, nav: go, error: res.error, account, counts, tabHref, filterError, setFilterError, ask: askOf, root: root()};
+        const o = {now, open: openRun, openPlaybook, copy: copyText, fixedPlaybook, go: navigate, href: hrefOf, nav: go, error: res.error, account, counts, tabHref, filterError, setFilterError, ask: askOf, batchAsk: (plan) => h(BatchBox, {key: "batch:" + plan.ids.join(","), ids: plan.ids, onDone: () => {}}), root: root()};
         return h("div", {}, ClocksView(h, clocks.data),
             path && (res.loading || clamp) ? h("div", {key: "load"}, RunTabs(h, st.status, o), Note(h, "loading…")) : RunsPanel(h, st, data || {rows: [], total: 0}, o),   // a refused ask keeps the filters on screen, with the words
             ClocksLine(h, clocks.data, now));

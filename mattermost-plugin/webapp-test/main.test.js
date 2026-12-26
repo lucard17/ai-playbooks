@@ -1014,7 +1014,7 @@ const RUNS60 = Array.from({length: 20}, (_, i) => Object.assign({}, RUN, {id: "r
 
 test("the runs panel has the tabs with their counts, the one filter bar, the group switch and a pager, all through the address, and no button that decides", () => {
     const calls = [];
-    const o = {now: NOW, open() {}, openPlaybook() {}, go: (c) => calls.push(c), counts: {all: 63, active: 40, waits: 5, mine: 2, finished: 23}, tabHref: (c) => "/plug/ai-playbooks/runs" + lib.queryString("?status=active", c)};
+    const o = {now: NOW, open() {}, openPlaybook() {}, go: (c) => calls.push(c), counts: {all: 63, active: 40, waits: 5, mine: 2, finished: 23, stale: 7}, tabHref: (c) => "/plug/ai-playbooks/runs" + lib.queryString("?status=active", c)};
     const st = (x) => Object.assign({}, lib.listState(""), x);
     const view = lib.RunsPanel(h, st({status: "active", page: 2}), {rows: RUNS60, total: 63}, o);
     const all = texts(view).join("|");
@@ -1022,7 +1022,8 @@ test("the runs panel has the tabs with their counts, the one filter bar, the gro
     // the tabs are links with the count of each; the chosen one is marked by aria-current
     const tabs = []; walk(view, (n) => { if (n && n.type === "nav" && n.props["aria-label"] === "which runs") walk(n, (a) => { if (a.type === "a") tabs.push(a); }); });
     assert.deepStrictEqual(tabs.map((a) => [texts(a).join(""), a.props["aria-current"], a.props.href]), [["Waiting for me2", undefined, "/plug/ai-playbooks/runs?status=mine"], ["All63", undefined, "/plug/ai-playbooks/runs"],
-        ["Active40", "page", "/plug/ai-playbooks/runs?status=active"], ["Waiting for anyone5", undefined, "/plug/ai-playbooks/runs?status=waits"], ["Finished23", undefined, "/plug/ai-playbooks/runs?status=finished"]]);
+        ["Active40", "page", "/plug/ai-playbooks/runs?status=active"], ["Waiting for anyone5", undefined, "/plug/ai-playbooks/runs?status=waits"], ["Finished23", undefined, "/plug/ai-playbooks/runs?status=finished"],
+        ["Stale7", undefined, "/plug/ai-playbooks/runs?status=stale"]]);
     tabs[4].props.onClick({button: 0, preventDefault() {}});
     assert.deepStrictEqual(calls[0], {status: "finished"});
     // a tab with no count known says no number
@@ -1069,8 +1070,8 @@ test("makeGet in page mode returns the rows and the total the server counted", a
     const got = await lib.makeGet(fetchFn, "")("/x", "page");
     assert.deepStrictEqual(got, {rows: [{id: "a"}], total: 63});
     const header = (v) => lib.makeGet((u) => Promise.resolve({ok: true, headers: {get: (k) => (k === "X-Run-Counts" ? v : null)}, json: () => Promise.resolve([])}), "")("/x", "page");
-    assert.deepStrictEqual((await header('{"all":9,"active":4,"waiting":2,"finished":5}')).counts, {all: 9, active: 4, waiting: 2, finished: 5});
-    for (const bad of ['{"all":9}', "nope", "[]", '{"all":-1,"active":1,"waiting":1,"finished":1}', '{"all":"9","active":1,"waiting":1,"finished":1}', "null"]) assert.strictEqual((await header(bad)).counts, undefined, bad);
+    assert.deepStrictEqual((await header('{"all":9,"active":4,"waiting":2,"stale":3,"finished":5}')).counts, {all: 9, active: 4, waiting: 2, stale: 3, finished: 5});
+    for (const bad of ['{"all":9}', "nope", "[]", '{"all":-1,"active":1,"waiting":1,"stale":1,"finished":1}', '{"all":"9","active":1,"waiting":1,"stale":1,"finished":1}', '{"all":9,"active":4,"waiting":2,"finished":5}', "null"]) assert.strictEqual((await header(bad)).counts, undefined, bad);
     const plain = await lib.makeGet((u) => Promise.resolve({ok: true, headers: {get: () => null}, json: () => Promise.resolve([1, 2])}), "")("/x", "page");
     assert.deepStrictEqual(plain, {rows: [1, 2], total: 2}, "without the header the length of the rows");
 });
@@ -2043,7 +2044,7 @@ test("a run that is not finished says who must do what, as the page's callout", 
 
 test("a tab without a way to make addresses still links to its status, and a list has keys", () => {
     const tabs = []; walk(lib.RunTabs(h, "all", {go() {}}), (n) => { if (n && n.type === "a") tabs.push(n.props.href); });
-    assert.deepStrictEqual(tabs, ["?status=mine", "?", "?status=active", "?status=waits", "?status=finished"]);
+    assert.deepStrictEqual(tabs, ["?status=mine", "?", "?status=active", "?status=waits", "?status=finished", "?status=stale"]);
     const withCount = []; walk(lib.RunTabs(h, "all", {go() {}, counts: {all: 3}}), (n) => { if (n && n.type === "a") withCount.push(n.children.map((c) => (typeof c === "string" ? c : c.props.key))); });
     assert.deepStrictEqual(withCount[1], ["All", "n"], "the count has a key beside the word");
 });
@@ -2174,10 +2175,10 @@ test("the run page and the row of a run that is not finished carry the request; 
     assert.strictEqual(asked.length, 1);
 });
 
-test("the only routes the page posts to are the start, the ping and the two requests; none of them is a route that carries out an act", () => {
+test("the only routes the page posts to are the start, the ping and the three requests; none of them is a route that carries out an act", () => {
     const src = require("node:fs").readFileSync(require.resolve("../webapp/main.js"), "utf8");
     const routes = [...src.matchAll(/(?:postApi\(|\{path: )`([^`]+)`/g)].map((m) => m[1].replace(/\$\{[^}]*\}/g, "{}")).sort();
-    assert.deepStrictEqual(routes, ["/playbooks/{}/archive-request", "/playbooks/{}/runs", "/runs/{}/cancel-request", "/runs/{}/ping"]);
+    assert.deepStrictEqual(routes, ["/playbooks/{}/archive-request", "/playbooks/{}/runs", "/runs/cancel-batch/card", "/runs/{}/cancel-request", "/runs/{}/ping"]);
     assert.ok(src.includes('postApi("/sources/import"'), "the re-import is the one other post");
 });
 
@@ -2237,7 +2238,7 @@ test("a click on a head of the table sorts by it: the first click takes the serv
 });
 
 test("the tab of what waits for the viewer is first, and is marked when something waits and the tab is not the one open", () => {
-    assert.deepStrictEqual(lib.RUN_TABS.map((t) => t[1]), ["Waiting for me", "All", "Active", "Waiting for anyone", "Finished"]);
+    assert.deepStrictEqual(lib.RUN_TABS.map((t) => t[1]), ["Waiting for me", "All", "Active", "Waiting for anyone", "Finished", "Stale"]);
     const tab = (current, mine) => { let out = null; walk(lib.RunTabs(h, current, {go() {}, counts: {mine}}), (n) => { if (n && n.type === "a" && texts(n).join("").startsWith("Waiting for me")) out = n; }); return out; };
     assert.strictEqual(tab("all", 3).props.style, lib.S.tabHot);
     assert.strictEqual(tab("all", 3).props.title, "3 cards wait for you");
@@ -2492,4 +2493,81 @@ test("the page of a playbook asks only for the waits of that playbook", () => {
     assert.strictEqual(lib.waitsPath("roll"), "/runs?waits=me&playbook=roll");
     assert.strictEqual(lib.waitsPath(""), "");
     assert.strictEqual(lib.waitsPath("a/b"), "/runs?waits=me&playbook=a%2Fb");
+});
+
+// ── the Stale tab and the batch card (D75) ───────────────────────────────────────────────────────────────────────────────────────────
+
+const STALE_PLUGIN = (n, extra) => Object.assign({}, RUN, {id: "run-stale" + String(n).padStart(4, "0"), authority: "plugin", state: "running", stale: true, may_cancel: true}, extra);
+
+test("the Stale tab is in the address like the others, asks the server for status=stale and shows its count", () => {
+    assert.strictEqual(lib.listState("?status=stale").status, "stale");
+    assert.strictEqual(lib.queryString("", {status: "stale"}), "?status=stale");
+    assert.strictEqual(lib.queryString("?status=stale&page=2", {status: "all"}), "", "back to All leaves no trace in the address");
+    assert.strictEqual(lib.runsFiltered(lib.listState("?status=stale")), true);
+    const st = lib.listState("?status=stale");
+    assert.strictEqual(lib.runsPath("/runs", st, 20), "/runs?limit=20&offset=0&status=stale&sort=start&order=desc&counts=1");
+    assert.strictEqual(lib.runsPath("/playbooks/x/runs", lib.scopeState(st, "x"), 20), "/playbooks/x/runs?limit=20&offset=0&status=stale&sort=start&order=desc&counts=1");
+    const tabs = lib.RUN_TABS.map((t) => t[0]);
+    assert.strictEqual(tabs[tabs.length - 1], "stale", "after Finished");
+    const o = {now: NOW, open() {}, go() {}, counts: {all: 9, active: 2, waits: 1, finished: 3, stale: 4, mine: 0}, tabHref: (c) => "/x" + lib.queryString("?status=stale", c)};
+    const seen = []; walk(lib.RunTabs(h, "stale", o), (n) => { if (n && n.type === "a") seen.push([texts(n).join(""), n.props["aria-current"]]); });
+    assert.deepStrictEqual(seen.slice(-2), [["Finished3", undefined], ["Stale4", "page"]]);
+});
+
+test("a run that is stale carries a badge in its row; a run that is over carries none", () => {
+    const row = (r) => lib.RunRowView(h, r, {now: NOW, open() {}, account: (id) => id});
+    const badge = (v) => { let n = 0; walk(v, (x) => { if (x && x.type === "span" && texts(x).join("") === "stale") n++; }); return n; };
+    assert.strictEqual(badge(row(STALE_PLUGIN(1))), 1);
+    assert.strictEqual(badge(row(STALE_PLUGIN(1, {stale: false}))), 0);
+    assert.strictEqual(badge(row(STALE_PLUGIN(1, {state: "done"}))), 0, "a finished run is never stale, whatever a row says");
+    assert.strictEqual(lib.runRow(STALE_PLUGIN(1), NOW).stale, true);
+});
+
+test("the batch is the plugin's own runs that are not over; a mirror run is left out and said so", () => {
+    const rows = [STALE_PLUGIN(1), STALE_PLUGIN(2), STALE_PLUGIN(3, {authority: "mirror", may_cancel: false}), STALE_PLUGIN(4, {state: "done"})];
+    const plan = lib.batchOf(rows);
+    assert.deepStrictEqual(plan, {ids: ["run-stale0001", "run-stale0002"], mirror: 1, denied: 0, ok: true});
+    assert.strictEqual(lib.batchOf([STALE_PLUGIN(1), STALE_PLUGIN(2, {may_cancel: false})]).ok, false, "the viewer may order the card of each run or no button is offered");
+    assert.strictEqual(lib.batchOf([STALE_PLUGIN(1), STALE_PLUGIN(2, {may_cancel: false})]).denied, 1);
+    assert.strictEqual(lib.batchOf([STALE_PLUGIN(3, {authority: "mirror"})]).ok, false, "only mirror runs: nothing to order");
+    assert.strictEqual(lib.batchOf([]).ok, false);
+    assert.strictEqual(lib.batchOf(null).ok, false);
+    assert.strictEqual(lib.batchOf(Array.from({length: 51}, (_, i) => STALE_PLUGIN(i))).ok, false, "a card holds 50 runs at most");
+    assert.deepStrictEqual(lib.batchOf([STALE_PLUGIN(1, {id: "BAD id"})]).ids, [], "an id the server would refuse is not sent");
+});
+
+test("the Stale tab offers the button for the shown runs only when the viewer may cancel each; mirror runs are named under it", () => {
+    const o = {now: NOW, open() {}, openPlaybook() {}, go() {}, counts: {}, tabHref: () => "/x", batchAsk: (plan) => h("button", {className: "the-batch"}, "BATCH " + plan.ids.join(","))};
+    const st = Object.assign({}, lib.listState("?status=stale"));
+    const has = (v) => { let n = 0; walk(v, (x) => { if (x && x.props && x.props.className === "the-batch") n++; }); return n; };
+    const panel = (rows, extra) => lib.RunsPanel(h, st, {rows, total: rows.length}, Object.assign({}, o, extra));
+    const good = [STALE_PLUGIN(1), STALE_PLUGIN(2), STALE_PLUGIN(3, {authority: "mirror", may_cancel: false})];
+    assert.strictEqual(has(panel(good)), 1);
+    const said = texts(panel(good)).join("|");
+    assert.ok(said.includes("BATCH run-stale0001,run-stale0002") && !said.includes("run-stale0003,"), "the mirror run is not in the batch: " + said);
+    assert.ok(said.includes("1 of the shown run is kept by the tool on the machine that made it"), said);
+    assert.strictEqual(has(panel([STALE_PLUGIN(1), STALE_PLUGIN(2, {may_cancel: false})])), 0, "one run the viewer may not cancel: no button");
+    assert.ok(texts(panel([STALE_PLUGIN(1), STALE_PLUGIN(2, {may_cancel: false})])).join("|").includes("You may not ask for the card of 1 of the shown plugin runs"));
+    assert.strictEqual(has(lib.RunsPanel(h, Object.assign({}, st, {status: "all"}), {rows: good, total: 3}, o)), 0, "only on the Stale tab");
+    assert.strictEqual(has(panel([])), 0, "nothing shown: nothing to cancel");
+    assert.strictEqual(has(panel(good, {error: "boom"})), 0);
+    assert.strictEqual(has(lib.RunsPanel(h, st, {rows: good, total: 3}, Object.assign({}, o, {batchAsk: undefined}))), 0, "a page without the control has no button");
+});
+
+test("what the batch button posts is one request with the runs, the reason and the thread; nothing decides on the page", () => {
+    const req = lib.batchRequest(["run-stale0001", "run-stale0002"], "  gone \n", "https://chat.example/team/pl/" + "a".repeat(26));
+    assert.deepStrictEqual(req, {path: "/runs/cancel-batch/card", body: {runs: ["run-stale0001", "run-stale0002"], why: "gone", thread: "a".repeat(26)}});
+    assert.strictEqual(lib.batchRequest(["run-stale0001"], "w", "not a thread!").body.thread, "", "a thread the page cannot read is empty: the form does not send it");
+    const view = (st) => lib.BatchAskView(h, st, {root: "/chat", count: 2, onOpen() {}, onClose() {}, onText() {}, onThread() {}, onSend() {}});
+    assert.strictEqual(lib.BATCH_LABEL, "Request cancel of the shown runs…");
+    assert.ok(texts(view({open: false})).join("|").includes(lib.BATCH_LABEL));
+    const form = view({open: true, text: "gone", thread: "a".repeat(26)});
+    let submit = null; walk(form, (n) => { if (n && n.type === "button" && n.props.type === "submit") submit = n; });
+    assert.strictEqual(submit.props.disabled, false);
+    for (const [text, thread] of [["", "a".repeat(26)], ["gone", ""], ["gone", "nope!"]]) {
+        let sub = null; walk(view({open: true, text, thread}), (n) => { if (n && n.type === "button" && n.props.type === "submit") sub = n; });
+        assert.strictEqual(sub.props.disabled, true, text + "/" + thread);
+    }
+    const sent = texts(view({card: "b".repeat(26)})).join("|");
+    assert.ok(sent.includes("A card for these runs was sent to the approvers") && sent.includes("Nothing changes until one of the approvers presses the card."), sent);
 });

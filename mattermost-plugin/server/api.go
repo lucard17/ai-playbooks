@@ -74,6 +74,8 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/v1/playbooks/{name}/archive", p.archive)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/archive", p.archiveState)
 	m.HandleFunc("POST /api/v1/runs/{run}/cancel", p.runCancel)
+	m.HandleFunc("POST /api/v1/runs/cancel-batch", p.runCancelBatch)
+	m.HandleFunc("POST /api/v1/runs/cancel-batch/card", p.runCancelBatchAsk)
 	m.HandleFunc("POST /api/v1/runs/{run}/withdraw", p.runWithdraw)
 	m.HandleFunc("POST /api/v1/runs/{run}/cancel-request", p.runCancelAsk)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/archive-request", p.archiveAsk)
