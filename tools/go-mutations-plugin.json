@@ -6024,9 +6024,9 @@
   "why": "a folder grant covers every folder"
  },
  {
-  "file": "mattermost-plugin/server/grants.go",
-  "old": "\t\tif grantSetDigest(cur) != row.SetDigest {",
-  "new": "\t\tif false {",
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if grantSetDigest(cur) != row.SetDigest {",
+  "new": "if false {",
   "why": "a grant is given although the set changed"
  },
  {
@@ -6102,34 +6102,136 @@
   "why": "a go: none run under a grant gets no mandate"
  },
  {
-  "file": "mattermost-plugin/server/standingcard.go",
-  "old": "\t\tif keep {\n\t\t\t_ = p.store.DeleteStandingCard(card)",
-  "new": "\t\tif keep && false {\n\t\t\t_ = p.store.DeleteStandingCard(card)",
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if r.option == 1 {\n\t\t\t\t_ = p.store.DeleteStandingCard(card)",
+  "new": "if r.option == 1 && false {\n\t\t\t\t_ = p.store.DeleteStandingCard(card)",
   "why": "keeping the standing agreement withdraws it"
  },
  {
-  "file": "mattermost-plugin/server/standingcard.go",
-  "old": "\t\tdone = p.standingCardOff(row, login, now)\n\t}",
-  "new": "\t\tdone = true\n\t}",
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "return p.standingCardOff(row, r.login, now)",
+  "new": "return true",
   "why": "withdrawing the standing agreement now leaves it in force"
  },
  {
-  "file": "mattermost-plugin/server/standingcard.go",
-  "old": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !standingWithdrawMatches(spec, row.Playbook, row.Digest) {",
-  "new": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !standingWithdrawMatches(spec, row.Playbook, row.Digest) && false {",
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "return standingWithdrawMatches(spec, row.Playbook, row.Digest)",
+  "new": "return standingWithdrawMatches(spec, row.Playbook, row.Digest) || true",
   "why": "a tampered withdraw ask card of the standing agreement is accepted"
  },
  {
-  "file": "mattermost-plugin/server/grants.go",
-  "old": "\t} else if keep {\n\t\t_ = p.store.DeleteGrantCard(card)",
-  "new": "\t} else if keep && false {\n\t\t_ = p.store.DeleteGrantCard(card)",
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if r.option == 1 {\n\t\t\t_ = p.store.DeleteGrantCard(card)",
+  "new": "if r.option == 1 && false {\n\t\t\t_ = p.store.DeleteGrantCard(card)",
   "why": "keeping the grant withdraws it"
  },
  {
-  "file": "mattermost-plugin/server/grants.go",
-  "old": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !grantWithdrawMatches(spec, row.Role, row.Kind, row.Value, row.GrantID) {",
-  "new": "\t\tif spec := mapProp(post, prefix+\"_ask\"); !grantWithdrawMatches(spec, row.Role, row.Kind, row.Value, row.GrantID) && false {",
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "return grantWithdrawMatches(spec, row.Role, row.Kind, row.Value, row.GrantID)",
+  "new": "return grantWithdrawMatches(spec, row.Role, row.Kind, row.Value, row.GrantID) || true",
   "why": "a tampered withdraw ask card of a grant is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if bad != nil || strProp(press, \"post\") != card {",
+  "new": "if bad != nil {",
+  "why": "a press record that names another card is read on this card"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "post.UserId != edge || post.DeleteAt != 0 {\n\t\treturn true\n\t}\n\tmeta",
+  "new": "post.DeleteAt != 0 {\n\t\treturn true\n\t}\n\tmeta",
+  "why": "a press on a card post that is not the edge's is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "post.UserId != edge || post.DeleteAt != 0 {\n\t\treturn true\n\t}\n\tmeta",
+  "new": "post.UserId != edge {\n\t\treturn true\n\t}\n\tmeta",
+  "why": "a press on a deleted card is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "bot == \"\" || strProp(meta, \"requester\") != bot {",
+  "new": "bot == \"\" {",
+  "why": "a press on a card another account asked for is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if strProp(press, \"author\") != edge || strProp(press, \"requester\") != bot {",
+  "new": "if strProp(press, \"requester\") != bot {",
+  "why": "a press whose author is not the edge is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if strProp(press, \"author\") != edge || strProp(press, \"requester\") != bot {",
+  "new": "if strProp(press, \"author\") != edge {",
+  "why": "a press whose requester is not the card's is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if s == nil {\n\t\treturn true\n\t}\n\tvar r",
+  "new": "if false {\n\t\treturn true\n\t}\n\tvar r",
+  "why": "a press is read after the world refused it"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if strProp(press, \"kind\") != \"answer\" || strProp(press, \"part\") != \"1\" {",
+  "new": "if strProp(press, \"kind\") != \"answer\" {",
+  "why": "an ask press of another part is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if q == \"\" || q != question {",
+  "new": "if q == \"\" || q != question && false {",
+  "why": "an ask card whose question was edited is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if !s.spec(mapProp(post, prefix+\"_ask\")) {",
+  "new": "if false {",
+  "why": "an ask card with a tampered spec is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if n < 1 || n > s.opts {",
+  "new": "if n < 1 {",
+  "why": "an option out of range is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if n < 1 || n > s.opts {",
+  "new": "if n > s.opts {",
+  "why": "an option below 1 is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if why != nil {\n\t\t\tp.strangerPressed(s.refusedMsg, s.channel, s.thread, record, uid, why.code, why.msg)\n\t\t\treturn true\n\t\t}",
+  "new": "if why != nil {\n\t\t\tp.strangerPressed(s.refusedMsg, s.channel, s.thread, record, uid, why.code, why.msg)\n\t\t}",
+  "why": "an answer of a person who may not give it is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if bad := s.give(pid, who); bad != nil {\n\t\t\tp.strangerPressed(s.refusedMsg, s.channel, s.thread, record, pid, bad.code, bad.msg)\n\t\t\treturn true\n\t\t}",
+  "new": "if bad := s.give(pid, who); bad != nil {\n\t\t\tp.strangerPressed(s.refusedMsg, s.channel, s.thread, record, pid, bad.code, bad.msg)\n\t\t}",
+  "why": "a confirmation of a person who may not give it is read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "\t\tif s.chosen != nil {\n\t\t\tr.chosen = s.chosen(n)\n\t\t}",
+  "new": "",
+  "why": "the term an answer chose is not carried to the act"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "for _, o := range permissionOrigins {",
+  "new": "for _, o := range permissionOrigins[:1] {",
+  "why": "the card of a grant is not read"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "for _, o := range permissionOrigins {",
+  "new": "for _, o := range permissionOrigins[1:] {",
+  "why": "the card of a standing agreement is not read"
  },
  {
   "file": "mattermost-plugin/server/lang.go",
@@ -6294,10 +6396,10 @@
   "why": "a stranger's press is answered again at each press event"
  },
  {
-  "file": "mattermost-plugin/server/standingcard.go",
-  "old": "\tif !done { // the write failed: the same press is read again with the next event\n\t\tp.pressSaid.release(record)\n\t}",
-  "new": "\tif !done {\n\t}",
-  "why": "a press whose standing agreement was not stored is never read again"
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if !act(c, r) { // the write failed: the same press is read again with the next event\n\t\tp.pressSaid.release(record)\n\t}",
+  "new": "if !act(c, r) {\n\t}",
+  "why": "a press whose act did not write is never read again"
  },
  {
   "file": "mattermost-plugin/server/orders.go",

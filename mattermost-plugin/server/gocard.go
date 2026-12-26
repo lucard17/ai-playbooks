@@ -965,10 +965,7 @@ func (p *Plugin) cardPress(card, record string) {
 	if p.agreePress(card, record) || p.reagreePress(card, record) || p.orderPress(card, record) {
 		return
 	}
-	if p.standingCardPress(card, record) {
-		return
-	}
-	if p.grantCardPress(card, record) {
+	if p.permissionCardPress(card, record) {
 		return
 	}
 	if _, err := p.store.RunOfStandCard(card); err == nil {
