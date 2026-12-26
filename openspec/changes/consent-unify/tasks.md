@@ -35,12 +35,12 @@ Verify: `mattermost-plugin/build.sh`, `pgtest.sh`, `jstest.sh`.
 Verify: `mattermost-plugin/build.sh` (the oracle of 1.1 equal) and the empty `git diff`.
 
 ## 5. Migration 18 and the store
-- [ ] 5.1 Migration 18 (design, decision 3), its count check and its failure on a record found twice.
+- [ ] 5.1 Migration 18 (design, decision 3), its count check and its failure on a record found twice; the snapshot item keeps its version number (`n`, today `GrantItem.N` in memory only, D77), so the SQL store judges an edit by number too.
 - [ ] 5.2 Both stores on the new tables; the old store methods as wrappers; `TransitCtx.Permissions`.
 - [ ] 5.3 The double write to the old tables and the catch-up at every read (withdrawn wins).
 - [ ] 5.4 `migration18_test.go`: the answers of 1.3 equal before and after; an old-code give and withdrawal read by the new code; a migration that fails leaves the old tables untouched.
 - [ ] 5.5 Mutants: one per copied column and per catch-up statement (`"pg": true`).
-- [ ] 5.6 `docs/decisions.md` D77, the glossary sentence, the spec delta (migration 18 and the transition release).
+- [ ] 5.6 `docs/decisions.md` (the next decision), the glossary sentence, the spec delta (migration 18 and the transition release).
 Verify: `mattermost-plugin/pgtest.sh && mattermost-plugin/build.sh && mattermost-plugin/jstest.sh` and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests`.
 
 ## 6. One ordering of cards
