@@ -159,7 +159,7 @@ func authorityEnded(vi *verInfo, run Run, version int, st []Standing, gs []Grant
 		case "expired":
 			return false, fmt.Sprintf("the grant #%d for role %s has expired (term %s): a person gives it again", lastGrant.ID, lastGrant.Role, grantTermLabel(*lastGrant))
 		case "withdrawn":
-			return false, fmt.Sprintf("the grant #%d for role %s was withdrawn: a person gives it again", lastGrant.ID, lastGrant.Role)
+			return false, fmt.Sprintf("the grant #%d for role %s %s: a person gives it again", lastGrant.ID, lastGrant.Role, grantEnded(*lastGrant))
 		}
 		return false, fmt.Sprintf("the grant #%d for role %s no longer covers %s: a person gives it again", lastGrant.ID, lastGrant.Role, run.Playbook)
 	}
@@ -344,7 +344,7 @@ func (p *Plugin) grantSnapshot(kind, value string) ([]GrantItem, error) {
 		if vi.plan != nil && vi.plan.Title != "" {
 			title = vi.plan.Title
 		}
-		out = append(out, GrantItem{Playbook: name, Digest: vi.conceptDigest, Title: title})
+		out = append(out, GrantItem{Playbook: name, Digest: vi.conceptDigest, Title: title, N: latest.N})
 	}
 	return out, nil
 }
@@ -844,9 +844,11 @@ func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, ca
 		p.sayInThread(row.Channel, row.Thread, p.tr("press.act_already"))
 		return true
 	}
-	if edited := p.grantEditedBy(*g); edited != "" { // a version was taken between the check of the set and now
-		p.withdrawGrantByEdit(*g, edited, row.Channel, row.Thread)
-		return true
+	if gp, err := p.newGrantPass(); err == nil { // a version may have been taken between the check of the set and the write
+		if edited, _ := gp.check(*g); edited != "" {
+			p.withdrawGrantByEdit(*g, edited, row.Channel, row.Thread)
+			return true
+		}
 	}
 	ttl := maxCardTTL
 	if g.TermSecs > 0 && int(g.TermSecs) < ttl {
@@ -1002,30 +1004,83 @@ func (p *Plugin) oneGrant(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// grantEditedBy names the playbook of an active grant's set that was edited after the grant's snapshot, or "" (D77): the latest
-// version's concept digest is not the snapshot's, or any version shared after the grant was given has another digest — so a
-// revert to the old text does not bring the right back.
-func (p *Plugin) grantEditedBy(g Grant) string {
+// grantPass is one look at the grants: the latest version number of every playbook (one read) and the versions of a playbook, read
+// once and only when a grant has a version it has not looked at yet.
+type grantPass struct {
+	p        *Plugin
+	latest   map[string]int
+	versions map[string][]Version
+}
+
+func (p *Plugin) newGrantPass() (*grantPass, error) {
+	latest, err := p.store.LatestVersions()
+	if err != nil {
+		return nil, err
+	}
+	return &grantPass{p: p, latest: latest, versions: map[string][]Version{}}, nil
+}
+
+// check says which playbook of an active grant's set was edited after the grant's snapshot (D77), or which version could not be
+// read (unchecked, a reason). A version is an edit when its number is above the snapshot's and its concept digest is not the
+// snapshot's, so a revert does not revive the grant; a grant without the snapshot's number (given before it was kept) is judged by
+// the latest version and by the versions shared after it was given. The last number looked at is kept per grant and playbook, so a
+// pass costs the versions that are new.
+func (gp *grantPass) check(g Grant) (edited, unchecked string) {
+	p := gp.p
 	for _, it := range g.Items {
-		vs, err := p.store.Versions(it.Playbook)
-		if err != nil || len(vs) == 0 {
+		ln := gp.latest[it.Playbook]
+		key := strconv.FormatInt(g.ID, 10) + "|" + it.Playbook
+		seen := 0
+		if v, ok := p.grantSeen.Load(key); ok {
+			seen = v.(int)
+		}
+		if ln == 0 || seen >= ln || (it.N > 0 && ln <= it.N) {
 			continue
 		}
-		for i, v := range vs {
-			if i != len(vs)-1 && v.SharedAt <= g.GivenAt {
+		vs, ok := gp.versions[it.Playbook]
+		if !ok {
+			var err error
+			if vs, err = p.store.Versions(it.Playbook); err != nil {
+				p.logOnce(g.ID, it.Playbook, 0, "the versions of "+it.Playbook+" were not read", err)
+				unchecked = "cannot be checked against edits"
+				continue
+			}
+			gp.versions[it.Playbook] = vs
+		}
+		clean := true
+		for _, v := range vs {
+			switch {
+			case v.N <= seen:
+				continue
+			case it.N > 0 && v.N <= it.N:
+				continue
+			case it.N == 0 && v.N != ln && v.SharedAt <= g.GivenAt:
 				continue
 			}
 			d, err := p.conceptDigestOf(v)
 			if err != nil {
-				p.logf("grant #%d: version %d of %s was not read: %v", g.ID, v.N, it.Playbook, err)
+				p.logOnce(g.ID, it.Playbook, v.N, "version "+strconv.Itoa(v.N)+" of "+it.Playbook+" was not read", err)
+				unchecked, clean = "cannot be checked against edits", false
 				continue
 			}
 			if d != it.Digest {
-				return it.Playbook
+				return it.Playbook, ""
 			}
 		}
+		if clean {
+			p.grantSeen.Store(key, ln)
+		}
 	}
-	return ""
+	return "", unchecked
+}
+
+// logOnce writes one line for a grant, a playbook and a version, not one at every tick.
+func (p *Plugin) logOnce(id int64, playbook string, n int, what string, err error) {
+	key := fmt.Sprintf("%d|%s|%d", id, playbook, n)
+	if _, dup := p.grantLogged.LoadOrStore(key, true); dup {
+		return
+	}
+	p.logf("grant #%d: %s: %v", id, what, err)
 }
 
 // conceptDigestOf is the digest of a version's concept, its includes and its files; a version never changes, so it is kept.
@@ -1044,14 +1099,14 @@ func (p *Plugin) conceptDigestOf(v Version) (string, error) {
 
 // withdrawGrantsByEdit is called when a version of a playbook is taken: it withdraws every grant that an edit ended (D77), whatever
 // else the version did.
-func (p *Plugin) withdrawGrantsByEdit(name string) {
-	_ = name
+func (p *Plugin) withdrawGrantsByEdit() {
 	p.sweepGrants()
 }
 
 // sweepGrants withdraws, once and for good, every active grant whose set was edited after its snapshot. It runs when a version is
-// taken and before every read of a grant, so a grant that an eager withdrawal missed (a race, a failed step, a grant given before
-// D77) is withdrawn at the first read; each step is best effort.
+// taken and before every read of a grant and every transition of a run, so a grant that an eager withdrawal missed (a race, a failed
+// step, a grant given before D77) is withdrawn at the first read; each step is best effort. A grant that cannot be checked is kept
+// as such (grantUnchecked) and authorizes nothing until a later pass can read it.
 func (p *Plugin) sweepGrants() {
 	gs, err := p.store.Grants("")
 	if err != nil {
@@ -1059,43 +1114,98 @@ func (p *Plugin) sweepGrants() {
 		return
 	}
 	now := p.now().Unix()
+	var active []Grant
 	for _, g := range gs {
-		if grantState(g, now) != "active" {
-			continue
-		}
-		if name := p.grantEditedBy(g); name != "" {
-			p.withdrawGrantByEdit(g, name, "", "")
+		if grantState(g, now) == "active" {
+			active = append(active, g)
 		}
 	}
+	if len(active) == 0 {
+		return
+	}
+	gp, err := p.newGrantPass()
+	if err != nil {
+		for _, g := range active {
+			p.logOnce(g.ID, "", 0, "the versions were not listed", err)
+			p.grantUnchecked.Store(g.ID, "cannot be checked against edits")
+		}
+		return
+	}
+	for _, g := range active {
+		edited, unchecked := gp.check(g)
+		switch {
+		case edited != "":
+			if p.withdrawGrantByEdit(g, edited, "", "") {
+				p.grantUnchecked.Delete(g.ID)
+			} else { // the write failed: the grant reads as withdrawn until a later pass can keep it
+				p.grantUnchecked.Store(g.ID, "withdrawn by an edit of "+edited)
+			}
+		case unchecked != "":
+			p.grantUnchecked.Store(g.ID, unchecked)
+		default:
+			p.grantUnchecked.Delete(g.ID)
+		}
+	}
+}
+
+// markUnchecked is the grants as a decision reads them: a grant that cannot be checked against edits reads as withdrawn, for the
+// moment and in memory only.
+func (p *Plugin) markUnchecked(gs []Grant) []Grant {
+	out := make([]Grant, len(gs))
+	copy(out, gs)
+	now := p.now().Unix()
+	for i := range out {
+		if why, bad := p.grantUnchecked.Load(out[i].ID); bad && out[i].WithdrawnAt == 0 {
+			out[i].WithdrawnAt, out[i].WithdrawnWhy = now, why.(string)
+		}
+	}
+	return out
+}
+
+// grantEnded is how a refusal says a withdrawn grant ended.
+func grantEnded(g Grant) string {
+	if g.WithdrawnWhy == "cannot be checked against edits" {
+		return "cannot be checked against edits"
+	}
+	return "was withdrawn"
 }
 
 // grantsOf is store.Grants after the sweep: a grant that an edit ended reads as withdrawn.
 func (p *Plugin) grantsOf(role string) ([]Grant, error) {
 	p.sweepGrants()
-	return p.store.Grants(role)
+	gs, err := p.store.Grants(role)
+	return p.markUnchecked(gs), err
 }
 
 func (p *Plugin) grantByID(id int64) (Grant, error) {
 	p.sweepGrants()
-	return p.store.GrantByID(id)
+	g, err := p.store.GrantByID(id)
+	if err == nil {
+		g = p.markUnchecked([]Grant{g})[0]
+	}
+	return g, err
 }
 
 // transit is store.Transit after the sweep: the grants a decision reads are those no edit has ended.
 func (p *Plugin) transit(id, lock string, at int64, decide func(TransitCtx) (Transition, error)) (Run, []RunEvent, error) {
 	p.sweepGrants()
-	return p.store.Transit(id, lock, at, decide)
+	return p.store.Transit(id, lock, at, func(ctx TransitCtx) (Transition, error) {
+		ctx.Grants = p.markUnchecked(ctx.Grants)
+		return decide(ctx)
+	})
 }
 
 // withdrawGrantByEdit withdraws one grant, closes its cards and says why in its thread (the given one, else the thread of its
 // cards, else the thread of the post of its consent or withdraw card).
-func (p *Plugin) withdrawGrantByEdit(g Grant, name, channel, thread string) {
+func (p *Plugin) withdrawGrantByEdit(g Grant, name, channel, thread string) bool {
 	cards, _ := p.store.GrantCards(g.Role, g.Kind, g.Value)
 	n, err := p.store.WithdrawGrant(g.ID, p.now().Unix(), "withdrawn by an edit of "+name)
 	if err != nil || n == 0 {
 		if err != nil {
 			p.logf("grant #%d: not withdrawn by an edit of %s: %v", g.ID, name, err)
+			return false
 		}
-		return // another reader withdrew it first, and said so
+		return true // another reader withdrew it first, and said so
 	}
 	p.closeGrantCards(g.Role, g.Kind, g.Value)
 	if thread == "" {
@@ -1108,7 +1218,10 @@ func (p *Plugin) withdrawGrantByEdit(g Grant, name, channel, thread string) {
 	}
 	if thread == "" && p.API != nil {
 		for _, id := range []string{g.Card, g.WithdrawCard} {
-			if post, appErr := p.API.GetPost(id); id != "" && appErr == nil && post != nil {
+			if id == "" {
+				continue
+			}
+			if post, appErr := p.API.GetPost(id); appErr == nil && post != nil {
 				channel, thread = post.ChannelId, post.RootId
 				if thread == "" {
 					thread = post.Id
@@ -1117,7 +1230,10 @@ func (p *Plugin) withdrawGrantByEdit(g Grant, name, channel, thread string) {
 			}
 		}
 	}
-	if thread != "" {
-		p.sayInThread(channel, thread, p.tr("grant.withdrawn_by_edit", g.Role, g.Kind, g.Value, g.ID, name))
+	if thread == "" {
+		p.logf("grant #%d: withdrawn by an edit of %s, but no thread was found to say so", g.ID, name)
+		return true
 	}
+	p.sayInThread(channel, thread, p.tr("grant.withdrawn_by_edit", g.Role, g.Kind, g.Value, g.ID, name))
+	return true
 }

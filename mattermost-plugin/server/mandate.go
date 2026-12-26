@@ -194,7 +194,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 		case "expired":
 			return no(fmt.Sprintf("the grant #%d for role %s has expired (term %s)", g.ID, g.Role, grantTermLabel(*g)), d.Current)
 		case "withdrawn":
-			return no(fmt.Sprintf("the grant #%d for role %s was withdrawn", g.ID, g.Role), d.Current)
+			return no(fmt.Sprintf("the grant #%d for role %s %s", g.ID, g.Role, grantEnded(*g)), d.Current)
 		}
 		if !g.covers(run.Playbook, vi.conceptDigest) {
 			return no(fmt.Sprintf("the grant #%d for role %s no longer covers %s", g.ID, g.Role, run.Playbook), d.Current)
