@@ -1714,5 +1714,29 @@
   "old": "cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
   "new": "cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask) : null",
   "why": "the button that orders a card on the run page has no sentence saying a person must confirm the card"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (kind === \"withdraw-standing\") return {path: `/permissions/${encodeURIComponent(target)}/withdraw-request`, body: {}};",
+  "new": "if (kind === \"withdraw-standing\") return {path: `/permissions/${encodeURIComponent(target)}/withdraw-request`, body: {state: \"off\"}};",
+  "why": "the request for the withdraw card of a standing agreement carries a decision in its body"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (kind === \"withdraw-grant\") return {path: `/grants/${encodeURIComponent(target)}/withdraw-request`, body: {}};",
+  "new": "if (kind === \"withdraw-grant\") return {path: `/grants/${encodeURIComponent(target)}/withdraw-request`, body: {withdraw: true}};",
+  "why": "the request for the withdraw card of a grant carries a decision in its body"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (!d || d.state !== \"active\") return null;",
+  "new": "if (!d) return null;",
+  "why": "the withdraw part of the page is drawn for an agreement that is over"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (d.may_withdraw === true && o.withdrawAsk) return",
+  "new": "if (o.withdrawAsk) return",
+  "why": "the withdraw button is drawn for a viewer who may not press the card"
  }
 ]

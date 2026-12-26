@@ -925,7 +925,7 @@
       "card#"
     ],
     "said": [
-      "@alice-builder may ask for runs of playbooks tag:incident now.\nThe right of role alice-builder to run playbooks tag:incident (#1) is given by @alice (term 2h, until 2026-12-20 12:00 UTC). To withdraw it, order the withdraw card (`aipb playbook grant-ask --off 1 --thread \u003cpost\u003e`)."
+      "@alice-builder may ask for runs of playbooks tag:incident now.\nThe right of role alice-builder to run playbooks tag:incident (#1) is given by @alice (term 2h, until 2026-12-20 12:00 UTC). To withdraw it: «Request withdraw…» on its page (the link below), or, for the role's bot, `aipb playbook grant-ask --off 1 --thread starter1`."
     ],
     "state": "grant#1 alice-builder tag:incident by=alice term=7200 items=1 withdrawn=0/ card=false"
   },
@@ -938,7 +938,7 @@
       "card#"
     ],
     "said": [
-      "@alice-builder may ask for runs of playbooks tag:incident now.\nThe right of role alice-builder to run playbooks tag:incident (#1) is given by @alice (term 30m, until 2026-12-20 10:30 UTC). To withdraw it, order the withdraw card (`aipb playbook grant-ask --off 1 --thread \u003cpost\u003e`)."
+      "@alice-builder may ask for runs of playbooks tag:incident now.\nThe right of role alice-builder to run playbooks tag:incident (#1) is given by @alice (term 30m, until 2026-12-20 10:30 UTC). To withdraw it: «Request withdraw…» on its page (the link below), or, for the role's bot, `aipb playbook grant-ask --off 1 --thread starter1`."
     ],
     "state": "grant#1 alice-builder tag:incident by=alice term=1800 items=1 withdrawn=0/ card=false"
   },
@@ -1024,7 +1024,7 @@
       "card#"
     ],
     "said": [
-      "@alice-builder may ask for runs of playbooks tag:incident now.\nThe right of role alice-builder to run playbooks tag:incident (#1) is given by @alice (term 30m, until 2026-12-20 10:30 UTC). To withdraw it, order the withdraw card (`aipb playbook grant-ask --off 1 --thread \u003cpost\u003e`)."
+      "@alice-builder may ask for runs of playbooks tag:incident now.\nThe right of role alice-builder to run playbooks tag:incident (#1) is given by @alice (term 30m, until 2026-12-20 10:30 UTC). To withdraw it: «Request withdraw…» on its page (the link below), or, for the role's bot, `aipb playbook grant-ask --off 1 --thread starter1`."
     ],
     "state": "grant#1 alice-builder tag:incident by=alice term=1800 items=1 withdrawn=0/ card=false"
   },
@@ -1711,7 +1711,7 @@
       "card#"
     ],
     "said": [
-      "@alice-builder may ask for runs of roll now.\nThe standing agreement #1 of roll is given by @alice (term 2h, until 2026-12-20 12:00 UTC). To withdraw it, order the withdraw card (`aipb playbook autorun-ask roll off`)."
+      "@alice-builder may ask for runs of roll now.\nThe standing agreement #1 of roll is given by @alice (term 2h, until 2026-12-20 12:00 UTC). To withdraw it: «Request withdraw…» on its page (the link below), or, for an agent, `aipb playbook autorun-ask roll off`."
     ],
     "state": "standing#1 by=alice term=7200 withdrawn=0/ card=false"
   },
@@ -1724,7 +1724,7 @@
       "card#"
     ],
     "said": [
-      "@alice-builder may ask for runs of roll now.\nThe standing agreement #1 of roll is given by @alice (term 30m, until 2026-12-20 10:30 UTC). To withdraw it, order the withdraw card (`aipb playbook autorun-ask roll off`)."
+      "@alice-builder may ask for runs of roll now.\nThe standing agreement #1 of roll is given by @alice (term 30m, until 2026-12-20 10:30 UTC). To withdraw it: «Request withdraw…» on its page (the link below), or, for an agent, `aipb playbook autorun-ask roll off`."
     ],
     "state": "standing#1 by=alice term=1800 withdrawn=0/ card=false"
   },
@@ -1813,7 +1813,7 @@
       "card#"
     ],
     "said": [
-      "@alice-builder may ask for runs of roll now.\nThe standing agreement #1 of roll is given by @alice. To withdraw it, order the withdraw card (`aipb playbook autorun-ask roll off`)."
+      "@alice-builder may ask for runs of roll now.\nThe standing agreement #1 of roll is given by @alice. To withdraw it: «Request withdraw…» on its page (the link below), or, for an agent, `aipb playbook autorun-ask roll off`."
     ],
     "state": "standing#1 by=alice term=0 withdrawn=0/ card=false"
   },

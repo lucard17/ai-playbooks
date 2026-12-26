@@ -77,6 +77,7 @@
         }
       ],
       "kind": "tag",
+      "may_withdraw": true,
       "role": "alice-builder",
       "runs": [
         {
@@ -121,7 +122,8 @@
       "term_secs": 604800,
       "until": 1798365600,
       "value": "incident",
-      "withdraw_card": "grant-off-1"
+      "withdraw_card": "grant-off-1",
+      "withdraw_open_card": "grant-off-1"
     },
     "code": 200
   },
@@ -387,6 +389,7 @@
       "given_at": 1797760800,
       "given_by": "alice",
       "id": 1,
+      "may_withdraw": true,
       "playbook": "roll",
       "runs": [
         {
@@ -427,7 +430,8 @@
         }
       ],
       "state": "active",
-      "withdraw_card": "stand-off-1"
+      "withdraw_card": "stand-off-1",
+      "withdraw_open_card": "stand-off-1"
     },
     "code": 200
   },

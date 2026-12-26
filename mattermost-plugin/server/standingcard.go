@@ -314,12 +314,9 @@ func (p *Plugin) standingCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, bad.code, bad.msg)
 		return
 	}
-	ttl := 0                // the agreement card's life (the setting's)
-	if req.State == "off" { // the withdraw card lives as long as the term it withdraws, none more than a week (as the waits list reads it)
-		ttl = maxCardTTL
-		if cur.TermSecs > 0 && int(cur.TermSecs) < ttl {
-			ttl = int(cur.TermSecs)
-		}
+	ttl := 0 // the agreement card's life (the setting's)
+	if req.State == "off" {
+		ttl = withdrawTTL(cur.Until, now) // what is left of the term, none more than a week (as the waits list reads it)
 	}
 	card, bad := p.orderStandingCard(name, req.State, vi.conceptDigest, vi, latest, owner, root, channel, ttl)
 	if bad != nil {

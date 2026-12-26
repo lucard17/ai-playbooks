@@ -69,6 +69,8 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/v1/grants/card", p.grantCard)
 	m.HandleFunc("GET /api/v1/grants", p.grants)
 	m.HandleFunc("GET /api/v1/grants/{id}", p.oneGrant)
+	m.HandleFunc("POST /api/v1/grants/{id}/withdraw-request", p.grantWithdrawAsk)
+	m.HandleFunc("POST /api/v1/permissions/{id}/withdraw-request", p.permissionWithdrawAsk)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/archive", p.archive)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/archive", p.archiveState)
 	m.HandleFunc("POST /api/v1/runs/{run}/cancel", p.runCancel)
@@ -565,25 +567,13 @@ func (p *Plugin) standingsEndedBy(name, keep string, now int64) []Standing {
 	return out
 }
 
-// tellStandingWithdrawnByEdit says in the thread of the withdrawn agreement (its cards' thread, else the thread of the post of its
-// consent or withdraw card) that an edit withdrew it, to the roles it was for: the roles the agreement's own version listed (D82).
+// tellStandingWithdrawnByEdit says in the thread of a withdrawn agreement (its own consent or withdraw card first, then any other card of the
+// playbook) that an edit withdrew it, to the roles it was for: the roles of the version whose concept digest is the agreement's (D82).
 func (p *Plugin) tellStandingWithdrawnByEdit(name string, n int, ended []Standing, cards []StandingCard) {
 	channel, thread := "", ""
-	for _, c := range cards {
-		if c.Thread != "" {
-			channel, thread = c.Channel, c.Thread
+	for _, s := range ended {
+		if channel, thread = p.standingThread(s, cards); thread != "" {
 			break
-		}
-	}
-	for i := 0; thread == "" && i < len(ended) && p.API != nil; i++ {
-		for _, id := range []string{ended[i].Card, ended[i].WithdrawCard} {
-			if post, appErr := p.API.GetPost(id); id != "" && appErr == nil && post != nil {
-				channel, thread = post.ChannelId, post.RootId
-				if thread == "" {
-					thread = post.Id
-				}
-				break
-			}
 		}
 	}
 	if thread == "" {
@@ -591,12 +581,15 @@ func (p *Plugin) tellStandingWithdrawnByEdit(name string, n int, ended []Standin
 		return
 	}
 	var roles []string
-	if n > 1 {
-		if old, err := p.versionInfoOf(name, n-1); err == nil && old.block != nil {
-			roles = old.block.By
+	for _, s := range ended {
+		for v := n - 1; v >= 1; v-- {
+			if old, err := p.versionInfoOf(name, v); err == nil && old.block != nil && old.conceptDigest == s.Digest {
+				roles = append(roles, old.block.By...)
+				break
+			}
 		}
 	}
 	owner, _ := p.store.Owner(name)
-	msg := p.mayLine("standing.may_not", p.roleMentions(owner, roles), name) + p.tr("standing.withdrawn_by_edit", name, n)
+	msg := p.mayLine("standing.may_not", p.roleList(owner, roles), name) + p.tr("standing.withdrawn_by_edit", name, n)
 	p.sayInThread(channel, thread, msg)
 }

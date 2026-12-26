@@ -770,11 +770,7 @@ func (p *Plugin) grantCard(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusConflict, fmt.Sprintf("no active grant #%d to withdraw", g.ID))
 			return
 		}
-		ttl := maxCardTTL
-		if g.TermSecs > 0 && int(g.TermSecs) < ttl {
-			ttl = int(g.TermSecs)
-		}
-		card, bad := p.orderGrantWithdrawCard(g, root, channel, ttl)
+		card, bad := p.orderGrantWithdrawCard(g, root, channel, withdrawTTL(g.Until, now))
 		if bad != nil {
 			fail(w, bad.code, bad.msg)
 			return
@@ -853,12 +849,12 @@ func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, ca
 			return true
 		}
 	}
-	msg := p.mayLine("grant.may_now", p.roleMentions("", []string{g.Role}), row.Kind, row.Value)
+	msg := p.mayLine("grant.may_now", p.roleList("", []string{g.Role}), row.Kind, row.Value)
 	msg += p.tr("grant.given", g.Role, row.Kind, row.Value, g.ID, login)
 	if g.TermSecs > 0 {
 		msg += p.tr("term.until", g.Term, time.Unix(g.Until, 0).UTC().Format("2006-01-02 15:04 UTC"))
 	}
-	msg += "." + p.tr("grant.how_withdraw", g.ID)
+	msg += "." + p.tr("grant.how_withdraw", g.ID, row.Thread)
 	p.sayInThread(row.Channel, row.Thread, withLink(msg, p.grantLink(g.ID)))
 	return true
 }
@@ -893,7 +889,7 @@ func (p *Plugin) grantCardOff(row GrantCard, login string, now int64) bool {
 		return true
 	}
 	p.closeGrantCards(row.Role, row.Kind, row.Value)
-	p.sayInThread(row.Channel, row.Thread, p.mayLine("grant.may_not", p.roleMentions("", []string{g.Role}), g.Kind, g.Value)+p.tr("grant.withdrawn", g.Role, g.Kind, g.Value, g.ID, login))
+	p.sayInThread(row.Channel, row.Thread, p.mayLine("grant.may_not", p.roleList("", []string{g.Role}), g.Kind, g.Value)+p.tr("grant.withdrawn", g.Role, g.Kind, g.Value, g.ID, login))
 	return true
 }
 
@@ -915,6 +911,10 @@ type grantView struct {
 	State        string          `json:"state"` // active | expired | withdrawn
 	Items        []grantItemView `json:"items"`
 	Runs         []RunView       `json:"runs,omitempty"`
+	// MayWithdraw: the viewer is a person who may press the withdraw card, so the page offers to order it (D82); WithdrawOpenCard is the one
+	// that can still be pressed.
+	MayWithdraw      bool   `json:"may_withdraw,omitempty"`
+	WithdrawOpenCard string `json:"withdraw_open_card,omitempty"`
 }
 
 type grantItemView struct {
@@ -983,6 +983,11 @@ func (p *Plugin) oneGrant(w http.ResponseWriter, r *http.Request) {
 	}
 	rr := p.newRunReader()
 	out := p.grantViewOf(g, p.now().Unix())
+	if out.State == "active" {
+		out.WithdrawOpenCard = p.openGrantWithdrawCard(g, p.now().Unix())
+		_, bad := p.mayAskGrantWithdraw(userID(r))
+		out.MayWithdraw = bad == nil
+	}
 	out.Runs = []RunView{}
 	for _, run := range runs {
 		v := rr.detail(run, evs[run.ID]).RunView
@@ -1196,32 +1201,13 @@ func (p *Plugin) withdrawGrantByEdit(g Grant, name, channel, thread string) bool
 		return true // another reader withdrew it first, and said so
 	}
 	p.closeGrantCards(g.Role, g.Kind, g.Value)
-	if thread == "" {
-		for _, c := range cards {
-			if c.Thread != "" {
-				channel, thread = c.Channel, c.Thread
-				break
-			}
-		}
-	}
-	if thread == "" && p.API != nil {
-		for _, id := range []string{g.Card, g.WithdrawCard} {
-			if id == "" {
-				continue
-			}
-			if post, appErr := p.API.GetPost(id); appErr == nil && post != nil {
-				channel, thread = post.ChannelId, post.RootId
-				if thread == "" {
-					thread = post.Id
-				}
-				break
-			}
-		}
+	if thread == "" { // the grant's own thread first (its consent or withdraw card), then any other card of its selector
+		channel, thread = p.grantThread(g, cards)
 	}
 	if thread == "" {
 		p.logf("grant #%d: withdrawn by an edit of %s, but no thread was found to say so", g.ID, name)
 		return true
 	}
-	p.sayInThread(channel, thread, p.mayLine("grant.may_not", p.roleMentions("", []string{g.Role}), g.Kind, g.Value)+p.tr("grant.withdrawn_by_edit", g.Role, g.Kind, g.Value, g.ID, name))
+	p.sayInThread(channel, thread, p.mayLine("grant.may_not", p.roleList("", []string{g.Role}), g.Kind, g.Value)+p.tr("grant.withdrawn_by_edit", g.Role, g.Kind, g.Value, g.ID, name))
 	return true
 }
