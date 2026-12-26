@@ -787,8 +787,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "uid, time.Now().Unix(), req.Events)",
-  "new": "\"\", time.Now().Unix(), req.Events)",
+  "old": "uid, p.now().Unix(), req.Events)",
+  "new": "\"\", p.now().Unix(), req.Events)",
   "why": "the account that began a run is not kept"
  },
  {
@@ -4571,8 +4571,8 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "\t\tev := stamp(\"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
-  "new": "\t\tev := stamp(\"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
+  "old": "\t\tev := stamp(p.now(), \"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
+  "new": "\t\tev := stamp(p.now(), \"cancelled\", login, \"\", why, record, uid)\n\t\tev.Via, ev.SHA = via, ctx.Run.Digest\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
   "why": "the clocks of a cancelled run stay"
  },
  {
@@ -5731,8 +5731,8 @@
  },
  {
   "file": "mattermost-plugin/server/lifecycle.go",
-  "old": "\t\tev := stamp(\"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
-  "new": "\t\tev := stamp(\"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
+  "old": "\t\tev := stamp(p.now(), \"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: []ClockCancel{{Fired: true}}}, nil",
+  "new": "\t\tev := stamp(p.now(), \"cancelled\", login, \"\", why, \"\", uid)\n\t\treturn Transition{Events: []RunEvent{ev}, Next: &next, Cancel: nil}, nil",
   "why": "the clocks of a withdrawn run stay"
  },
  {
@@ -6049,9 +6049,9 @@
  },
  {
   "file": "mattermost-plugin/server/grants.go",
-  "old": "if why = p.confirmed(pid, who); why != nil || grantMissingApprover(approvers, who) != \"\" {",
-  "new": "if why = p.confirmed(pid, who); why != nil {",
-  "why": "a confirmer who is not an approver of every playbook presses the grant's confirmation card"
+  "old": "\t\tif !approvers[n][strings.ToLower(login)] {\n\t\t\treturn n",
+  "new": "\t\tif false {\n\t\t\treturn n",
+  "why": "any confirmer counts as an approver of every playbook of a grant's set (both checks of the confirmation card and the ask card)"
  },
  {
   "file": "mattermost-plugin/server/grants.go",
@@ -6109,8 +6109,8 @@
  },
  {
   "file": "mattermost-plugin/server/standingcard.go",
-  "old": "\t\tp.standingCardOff(row, login, now)\n\t}",
-  "new": "\t\tif false {\n\t\t\tp.standingCardOff(row, login, now)\n\t\t}\n\t}",
+  "old": "\t\tdone = p.standingCardOff(row, login, now)\n\t}",
+  "new": "\t\tdone = true\n\t}",
   "why": "withdrawing the standing agreement now leaves it in force"
  },
  {
