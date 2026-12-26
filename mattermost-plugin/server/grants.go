@@ -373,14 +373,17 @@ func setSummary(lang string, items []GrantItem) string {
 	return strings.Join(parts, "; ")
 }
 
-func grantGives(lang, role, kind, value string, items []GrantItem) string {
+func grantGives(lang, role, kind, value string, items []GrantItem, noGo []string) string {
 	text := trIn(lang, "grant.gives", role)
 	text += trIn(lang, "grant.gives_set", len(items), kind, value, setSummary(lang, items))
-	return text
+	if len(noGo) > 0 {
+		return text + trIn(lang, "grant.gives_nogo", strings.Join(noGo, ", "))
+	}
+	return text + trIn(lang, "grant.gives_go")
 }
 
 // grantConfirmSpec is the confirmation card of a grant (ai-most's confirm_spec): the term is short enough for one option.
-func grantConfirmSpec(lang, role, kind, value, term string, termSecs int64, setDigest string, items []GrantItem) (map[string]any, string) {
+func grantConfirmSpec(lang, role, kind, value, term string, termSecs int64, setDigest string, items []GrantItem, noGo []string) (map[string]any, string) {
 	do := grantDoLang(lang, role, kind, value, term)
 	why := trIn(lang, "grant.confirm_why", role, term, len(items), setSummary(lang, items))
 	steps := []string{
@@ -389,6 +392,9 @@ func grantConfirmSpec(lang, role, kind, value, term string, termSecs int64, setD
 		trIn(lang, "grant.step3"),
 	}
 	keeps := trIn(lang, "grant.keeps")
+	if len(noGo) > 0 {
+		keeps = trIn(lang, "grant.keeps_nogo", strings.Join(noGo, ", "))
+	}
 	rollback := trIn(lang, "grant.rollback")
 	spec := map[string]any{
 		"do":       do,
@@ -406,7 +412,7 @@ func grantConfirmSpec(lang, role, kind, value, term string, termSecs int64, setD
 
 // grantAskSpec is the ask card of a grant (ai-most's questions spec): one part that asks how long the right stands, with the
 // term ladder as its options and the full term recommended.
-func grantAskSpec(lang, role, kind, value, term string, setDigest string, items []GrantItem, to []string, opts []TermOption) map[string]any {
+func grantAskSpec(lang, role, kind, value, term string, setDigest string, items []GrantItem, noGo []string, to []string, opts []TermOption) map[string]any {
 	ctx := grantLine(role, kind, value, term, setDigest) + "\n" + trIn(lang, "grant.ask_question", role, kind, value)
 	labels, explain := make([]string, len(opts)), make([]string, len(opts))
 	for i, o := range opts {
@@ -418,7 +424,7 @@ func grantAskSpec(lang, role, kind, value, term string, setDigest string, items 
 	}
 	part := map[string]any{
 		"title":   clipRunes(trIn(lang, "grant.ask_title", role, kind, value), 300),
-		"text":    grantGives(lang, role, kind, value, items),
+		"text":    grantGives(lang, role, kind, value, items, noGo),
 		"options": labels,
 		"explain": explain,
 		"rec":     len(opts),
@@ -556,6 +562,21 @@ func (p *Plugin) teamOf(channel string) string {
 	return ""
 }
 
+// grantNoGo is the playbooks of the set whose runs a role asks begin with no go card (the latest version of each, as the request path reads it).
+func (p *Plugin) grantNoGo(items []GrantItem) []string {
+	var out []string
+	for _, it := range items {
+		vs, err := p.store.Versions(it.Playbook)
+		if err != nil || len(vs) == 0 {
+			continue
+		}
+		if vi, err := p.verInfo(vs[len(vs)-1]); err == nil && standingNoGo(vi) {
+			out = append(out, it.Playbook)
+		}
+	}
+	return out
+}
+
 // orderGrantConsentCard orders the consent card of a grant in the thread: an ask card with the term ladder when it has at least
 // two options, else a confirmation card naming the term.
 func (p *Plugin) orderGrantConsentCard(role, kind, value, term string, termSecs int64, setDigest string, items []GrantItem, thread, channel string) (string, *refusal) {
@@ -566,10 +587,10 @@ func (p *Plugin) orderGrantConsentCard(role, kind, value, term string, termSecs 
 	order := CardOrder{Channel: channel, Root: thread, TeamID: p.teamOf(channel), ID: newConfirmID(), To: to, Mention: to, Agreement: true}
 	if opts := StandingTermOptions(termSecs, term); len(opts) >= 2 {
 		order.Kind, order.Q = "ask", newAskQ()
-		order.Spec = grantAskSpec(p.lang(), role, kind, value, term, setDigest, items, to, opts)
+		order.Spec = grantAskSpec(p.lang(), role, kind, value, term, setDigest, items, p.grantNoGo(items), to, opts)
 	}
 	if order.Spec == nil {
-		spec, why := grantConfirmSpec(p.lang(), role, kind, value, term, termSecs, setDigest, items)
+		spec, why := grantConfirmSpec(p.lang(), role, kind, value, term, termSecs, setDigest, items, p.grantNoGo(items))
 		if why != "" {
 			return "", refuse(http.StatusConflict, "%s", why)
 		}

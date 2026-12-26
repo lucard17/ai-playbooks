@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -41,14 +42,61 @@ func standingSteps(lang string, noGo bool) []string {
 	return s
 }
 
+// standingNoGo says whether the runs a role asks under the agreement begin with no go card: the go the request path gives them (the block's
+// `go: none`, else the plan's `Go:` header).
+func standingNoGo(vi *verInfo) bool {
+	plan := vi.plan
+	if plan == nil {
+		plan = &Plan{}
+	}
+	return effectiveGo("autorun", plan, vi) == "none"
+}
+
+// limitWords is the limit of the autorun block as a sentence: "up to 4 runs in 7 days", "no limit".
+func limitWords(lang string, b *Autorun) string {
+	if b.Limit <= 0 || b.LimitSecs <= 0 {
+		return trIn(lang, "limit.none")
+	}
+	secs := int64(b.LimitSecs)
+	var n int64
+	var en, ru [3]string // the words for one, for two to four and for five and more (English: one and many)
+	switch {
+	case secs%86400 == 0:
+		n, en, ru = secs/86400, [3]string{"day", "days", "days"}, [3]string{"день", "дня", "дней"}
+	case secs%3600 == 0:
+		n, en, ru = secs/3600, [3]string{"hour", "hours", "hours"}, [3]string{"час", "часа", "часов"}
+	case secs%60 == 0:
+		n, en, ru = secs/60, [3]string{"minute", "minutes", "minutes"}, [3]string{"минута", "минуты", "минут"}
+	default:
+		n, en, ru = secs, [3]string{"second", "seconds", "seconds"}, [3]string{"секунда", "секунды", "секунд"}
+	}
+	if normalizeLang(lang) != "ru" {
+		runs, per := "runs", en[1]
+		if b.Limit == 1 {
+			runs = "run"
+		}
+		if n == 1 {
+			per = en[0]
+		}
+		return fmt.Sprintf("up to %d %s in %d %s", b.Limit, runs, n, per)
+	}
+	form := 2
+	switch {
+	case n%100 >= 11 && n%100 <= 14:
+	case n%10 == 1:
+		form = 0
+	case n%10 >= 2 && n%10 <= 4:
+		form = 1
+	}
+	return fmt.Sprintf("не больше %d run за %d %s", b.Limit, n, ru[form])
+}
+
 // standingGives is the short human text of what the agreement gives, for the ask card.
 func (p *Plugin) standingGives(vi *verInfo) string {
 	by := strings.Join(vi.block.By, ", ")
 	text := p.tr("standing.roles", by)
-	if vi.block.LimitLabel != "" {
-		text += p.tr("standing.limit", vi.block.LimitLabel)
-	}
-	if vi.block.Go == "none" {
+	text += p.tr("standing.limit", limitWords(p.lang(), vi.block))
+	if standingNoGo(vi) {
 		text += p.tr("standing.gives_nogo")
 	} else {
 		text += p.tr("standing.gives_go")
@@ -60,7 +108,7 @@ func (p *Plugin) standingGives(vi *verInfo) string {
 // standingConfirmSpec is the confirmation card's description (ai-most's confirm_spec), as the terminal tool used to build it.
 func (p *Plugin) standingConfirmSpec(name, state string, vi *verInfo, digest string) (map[string]any, string) {
 	lang := p.lang()
-	noGo := vi.block != nil && vi.block.Go == "none"
+	noGo := vi.block != nil && standingNoGo(vi)
 	link := p.playbookLink(name)
 	page := link
 	if page == "" {
@@ -68,19 +116,14 @@ func (p *Plugin) standingConfirmSpec(name, state string, vi *verInfo, digest str
 	}
 	by := strings.Join(vi.block.By, ", ")
 	why := []string{p.tr("card.read_concept", page), p.tr("standing.roles", by)}
-	if vi.block.LimitLabel != "" {
-		why = append(why, strings.TrimSpace(p.tr("standing.limit", vi.block.LimitLabel)))
-	}
+	why = append(why, strings.TrimSpace(p.tr("standing.limit", limitWords(lang, vi.block))))
 	if vi.start != nil && len(vi.start.On) > 0 {
 		why = append(why, p.tr("standing.starts",
 			strings.Join(vi.start.On, "; "), vi.start.ForLabel, vi.start.WithinLabel, vi.start.RepeatLabel))
 	}
-	if noGo {
-		why = append(why, p.tr("standing.confirm_nogo"))
-	}
 	keeps := p.tr("standing.keeps")
 	if noGo {
-		keeps = p.tr("standing.keeps_nogo")
+		keeps = p.tr("standing.keeps_nogo", by)
 	}
 	rollback := p.tr("standing.rollback", name)
 	do := standingDoLang(lang, name, state)

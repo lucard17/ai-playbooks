@@ -255,7 +255,7 @@ func TestRussianCardsPassAiMostLimits(t *testing.T) {
 	items := []GrantItem{{Playbook: name, Digest: digest, Title: "длинное название"}}
 	term, termSecs := "12h", int64(43200)
 	setDigest := grantSetDigest(items)
-	grantConfirm, why := grantConfirmSpec("ru", "alice-builder", "tag", "incident", term, termSecs, setDigest, items)
+	grantConfirm, why := grantConfirmSpec("ru", "alice-builder", "tag", "incident", term, termSecs, setDigest, items, nil)
 	if why != "" {
 		t.Fatalf("grant confirm spec: %s", why)
 	}
@@ -265,7 +265,7 @@ func TestRussianCardsPassAiMostLimits(t *testing.T) {
 		t.Errorf("grant confirm: %v", grantConfirm)
 	}
 	gopts := standingTermOptionsIn("ru", termSecs, term)
-	grantAsk := grantAskSpec("ru", "alice-builder", "tag", "incident", term, setDigest, items, []string{"alice"}, gopts)
+	grantAsk := grantAskSpec("ru", "alice-builder", "tag", "incident", term, setDigest, items, nil, []string{"alice"}, gopts)
 	checkAskSpec(t, "grant ask", grantAsk)
 	if !strings.Contains(grantAsk["context"].(string), grantLine("alice-builder", "tag", "incident", term, setDigest)) {
 		t.Errorf("grant ask context: %q", grantAsk["context"])
@@ -316,7 +316,7 @@ func TestStandingAndGrantAskCardsMatchBothLanguages(t *testing.T) {
 
 	items := []GrantItem{{Playbook: "roll", Digest: digest, Title: "Roll"}}
 	setDigest := grantSetDigest(items)
-	grantAsk := grantAskSpec("ru", "alice-builder", "tag", "incident", "12h", setDigest, items, []string{"alice"},
+	grantAsk := grantAskSpec("ru", "alice-builder", "tag", "incident", "12h", setDigest, items, nil, []string{"alice"},
 		standingTermOptionsIn("ru", 43200, "12h"))
 	if !grantAskMatchesIn("ru", grantAsk, "alice-builder", "tag", "incident", "12h", 43200, setDigest) ||
 		!grantAskMatches(grantAsk, "alice-builder", "tag", "incident", "12h", 43200, setDigest) {

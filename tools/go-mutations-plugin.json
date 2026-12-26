@@ -6940,5 +6940,77 @@
   "old": "out.MayWithdraw = bad == nil && len(p.confirmerLogins()) > 0",
   "new": "out.MayWithdraw = bad == nil",
   "why": "the grant page offers the button while nobody can press the card"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\treturn effectiveGo(\"autorun\", plan, vi) == \"none\"",
+  "new": "\treturn vi.block != nil && vi.block.Go == \"none\" && plan != nil",
+  "why": "the card follows the block's go only and forgets the plan's Go header"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif standingNoGo(vi) {\n\t\ttext += p.tr(\"standing.gives_nogo\")",
+  "new": "\tif false && standingNoGo(vi) {\n\t\ttext += p.tr(\"standing.gives_nogo\")",
+  "why": "the ask card of a standing agreement says a go card is kept when there is none"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif noGo {\n\t\tkeeps = p.tr(\"standing.keeps_nogo\", by)",
+  "new": "\tif false && noGo {\n\t\tkeeps = p.tr(\"standing.keeps_nogo\", by)",
+  "why": "\"Stays the same\" of a standing agreement says a go card is kept when there is none"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\ts[1] = trIn(lang, \"standing.step2_nogo\")",
+  "new": "\t\ts[1] = trIn(lang, \"standing.step2\")",
+  "why": "the step of a standing agreement without a go card says an approver gives the go"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif b.Limit <= 0 || b.LimitSecs <= 0 {",
+  "new": "\tif false && b.Limit <= 0 {",
+  "why": "\"no limit\" is said as a limit of zero runs"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tcase n%100 >= 11 && n%100 <= 14:",
+  "new": "\tcase n%100 >= 111:",
+  "why": "a Russian period of eleven to fourteen units takes the form of two to four"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tform = 1\n",
+  "new": "\t\tform = 2\n",
+  "why": "a Russian period of two to four units takes the form of five"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tif b.Limit == 1 {",
+  "new": "\t\tif false {",
+  "why": "one run is said as runs"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tif n == 1 {",
+  "new": "\t\tif false {",
+  "why": "one day is said as days"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif vi, err := p.verInfo(vs[len(vs)-1]); err == nil && standingNoGo(vi) {",
+  "new": "\t\tif vi, err := p.verInfo(vs[len(vs)-1]); err == nil && !standingNoGo(vi) {",
+  "why": "the grant card names the playbooks that keep a go card as those that begin by themselves"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif len(noGo) > 0 {\n\t\treturn text + trIn(lang, \"grant.gives_nogo\"",
+  "new": "\tif len(noGo) > 99 {\n\t\treturn text + trIn(lang, \"grant.gives_nogo\"",
+  "why": "the ask card of a grant does not name the playbooks that begin by themselves"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif len(noGo) > 0 {\n\t\tkeeps = trIn(lang, \"grant.keeps_nogo\"",
+  "new": "\tif len(noGo) > 99 {\n\t\tkeeps = trIn(lang, \"grant.keeps_nogo\"",
+  "why": "\"Stays the same\" of a grant says a go card is kept for a playbook that has none"
  }
 ]
