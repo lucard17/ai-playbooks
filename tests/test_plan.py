@@ -1,7 +1,7 @@
 """plan spec — agreed plans: format and check (task 1), store (task 2), CLI (task 3), the person's commands (task 4)."""
 
 import hashlib
-from unittest import mock
+import re
 import unittest
 
 from helpers import Isolated  # noqa: F401  (later tasks)
@@ -250,23 +250,24 @@ ROLES = {"worker-7": "devops"}  # a session that is a copy of a role
 
 
 class PlanWorld(Isolated):
-    SHOWN_REAL = False  # D79: the terminal agree needs a shown digest; the tests that only set a playbook up as agreed read it now
-
     def setUp(self):
         super().setUp()
-        if not self.SHOWN_REAL:
-            def read_now(name):
-                try:
-                    return cli.load(name)[2][:12]
-                except ValueError:
-                    return ""
-            patcher = mock.patch.object(cli, "_shown", read_now)
-            patcher.start()
-            self.addCleanup(patcher.stop)
         self.config({"playbook": {"people": ["alice"], "actors": ["builder", "ai-most", "devops"]}}, user=True)
         for name, sid in SIDS.items():
             self.named(sid, name)
         ps.write("delivery", EXAMPLE)
+
+    def reads(self, name="delivery"):
+        """The person reads the playbook in full, as a real flow does before the terminal agree (D79)."""
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            cli.show(name, True)
+
+    def agree_prompt(self, data):
+        """The person's prompt to the hook; a bare `/playbook agree <name>` comes after the person read the playbook in full (D79)."""
+        m = re.match(r"^/(?:ai-playbooks:)?playbook agree (\S+)$", data.get("prompt") or "")
+        if m:
+            self.reads(m.group(1))
+        return cli.handle_prompt(data)
 
     def as_(self, name):
         os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS[name]
@@ -514,7 +515,7 @@ class Wait(PlanWorld):
         return cli.load("delivery")[3]
 
     def go(self, step):
-        return cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree delivery %s" % step, "cwd": self.project})
+        return self.agree_prompt({"session_id": "human", "prompt": "/playbook agree delivery %s" % step, "cwd": self.project})
 
     def test_start_wait_start_done(self):
         self.agree()
@@ -625,7 +626,7 @@ class Wait(PlanWorld):
 
 class Person(PlanWorld):
     def prompt(self, text, sid="human-sid"):
-        return cli.handle_prompt({"session_id": sid, "prompt": text, "cwd": self.project})
+        return self.agree_prompt({"session_id": sid, "prompt": text, "cwd": self.project})
 
     def bridge(self, rc):
         return self.aimost(rc)

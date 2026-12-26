@@ -395,7 +395,8 @@ def show(name: str, full: bool = False) -> int:
     except ValueError as e:
         return _fail(str(e))
     src = plan_store.source(name)
-    if full or (plan.get("format") == "blocks" and st["status"] in ("draft", "changed")):
+    whole = full or (plan.get("format") == "blocks" and st["status"] in ("draft", "changed"))
+    if whole:
         # what the person agrees to: the case's README, then the plan as it will run — with the real names and addresses
         readme = _readme(src)
         if readme:
@@ -417,7 +418,8 @@ def show(name: str, full: bool = False) -> int:
         print("Channel: " + (bridge.channel_name(plan["channel"]) or plan["channel"]))
     print(_agreement_line(st))
     print("digest " + sha[:12])
-    _note_shown(name, sha)
+    if whole:  # a table that left out Done when, If not, notes and Approvers is not what the person read
+        _note_shown(name, sha)
     from . import plan_values
     changed_values = plan_values.since_agreed(name, st)
     if changed_values:
@@ -1499,8 +1501,9 @@ def started_by_values(name: str, plan: dict, st: dict) -> str:
     return ""
 
 
-def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, str]:
-    """Record the person's agreement to the current content, if it passes `check`."""
+def approve(cfg: dict, name: str, via: str, sid: str, by: str, read: Optional[str] = None) -> Tuple[bool, str]:
+    """Record the person's agreement to the current content, if it passes `check`.
+    `read` (the terminal only): the digest the person read or named, "" — none; it is held to the text recorded here (D79)."""
     from . import plan_share
     if plan_share.is_shared(name):
         return False, ("%s is shared: its agreement is a person's press on the card in its thread, checked by the plugin on the "
@@ -1514,6 +1517,10 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
     by, why = agreer(cfg, agree_view(name, plan, st), by, "chat" if via == "chat" else "terminal")
     if why:
         return False, "not agreed — " + why
+    if read is not None:
+        gone = _read_changed(name, read, sha[:12])
+        if gone:
+            return False, gone
     rec = {"ev": "approve", "by": by, "via": via, "sid": sid, "sha": sha}
     src = plan_store.source(name)
     kept = {"plan.md": text}
@@ -1660,31 +1667,23 @@ def handle_prompt(data: dict) -> Optional[str]:
     by = _person(cfg)
     digest = m.group(6) or ""  # `agree <name> digest <12 hex>`: the word keeps a digest apart from a step id
     try:
-        if not n:
-            why = _read_changed(name, digest)
-            if why:
-                return PREFIX + why + RELAY
         if n and m.group(5):
             ok, text = decide(cfg, name, n, m.group(5), "", "terminal", by)
         elif n:
             ok, text = person_ok(cfg, name, n, "terminal", by)
         else:
-            ok, text = approve(cfg, name, "terminal", data.get("session_id") or "", by)
+            ok, text = approve(cfg, name, "terminal", data.get("session_id") or "", by, digest or _shown(name))
     except ValueError as e:
         text = str(e)
     return PREFIX + text + RELAY
 
 
-def _read_changed(name: str, given: str) -> str:
-    """Why the terminal agreement is not of what the person read: "" — nothing in the way (the text now is the one shown, or
-    the one the person named by its digest; a playbook never shown and given no digest is refused, D79)."""
-    try:
-        now = load(name)[2][:12]
-    except ValueError:
-        return ""  # the agreement itself says what is wrong
-    seen = given or _shown(name)
+def _read_changed(name: str, seen: str, now: str) -> str:
+    """Why the terminal agreement is not of what the person read: "" — nothing in the way (`seen`, the digest shown in full
+    or named by the person, is the one of the text now); a playbook never shown in full and given no digest is refused (D79)."""
     if not seen:
-        return "playbook %s was not shown in this session: show it first (`/playbook show %s`) or agree with `digest <12 hex>` of what you read" % (name, name)
+        return ("playbook %s was not shown in full: ask the agent to show it (`aipb playbook show %s --full`) "
+                "or agree with `digest <12 hex>` of what you read" % (name, name))
     if seen != now:
         return "playbook %s changed since you read it (shown %s, now %s): read it again" % (name, seen, now)
     return ""

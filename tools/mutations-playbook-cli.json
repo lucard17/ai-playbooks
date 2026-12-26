@@ -277,20 +277,32 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    seen = given or _shown(name)\n",
-  "new": "    seen = _shown(name)\n",
+  "old": "by, digest or _shown(name))",
+  "new": "by, _shown(name))",
   "why": "a digest the person names in the terminal agreement is ignored"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    if not seen:\n        return \"playbook %s was not shown",
-  "new": "    if False:\n        return \"playbook %s was not shown",
+  "old": "    if not seen:\n        return (\"playbook %s was not shown",
+  "new": "    if not seen:\n        return \"\"\n        return (\"playbook %s was not shown",
   "why": "a playbook never shown is agreed in the terminal unread"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "    seen = given or _shown(name)\n    if not seen:",
-  "new": "    seen = _shown(name) or given\n    if not seen:",
+  "old": "by, digest or _shown(name))",
+  "new": "by, _shown(name) or digest)",
   "why": "the shown digest outranks the digest the person names"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if whole:  # a table",
+  "new": "    if True:  # a table",
+  "why": "a plain show, which prints only the table, counts as read"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if read is not None:\n        gone",
+  "new": "    if False:\n        gone",
+  "why": "the terminal agreement is not held to what was read"
  }
 ]

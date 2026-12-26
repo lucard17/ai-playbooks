@@ -44,13 +44,13 @@ The skill also carries the working mode: while it is in force an agent runs its 
 The mode is a property of the conversation the skill was invoked into — the tool stores no mode state.
 
 #### Scenario: the person's agreement
-- **WHEN** the person types `/playbook agree delivery` and the plan passes the checks
+- **WHEN** the person types `/playbook agree delivery` after the playbook was shown in full (or with `digest <12 hex>` of its text), and the plan passes the checks
 - **THEN** the agreement is journaled and the relay line names the command as `/playbook agree`
 
 Test: `tests/test_plan_hook.py`
 
 #### Scenario: a playbook never shown is not agreed in the terminal
-- **WHEN** the person types `/playbook agree delivery` and no digest was shown for it (never shown, or the shown digest is lost) and no `digest <12 hex>` is given
+- **WHEN** the person types `/playbook agree delivery` and no digest of a full show is held for the user (never shown in full, only the plain table shown, or the shown digest is lost) and no `digest <12 hex>` is given
 - **THEN** the agreement is refused with a line saying to show it first or to agree with `digest <12 hex>`, and nothing is journaled; with the right `digest`, or after `show` with the text unchanged, it is agreed; a wrong digest or a changed text is refused as changed since read
 
 Test: `tests/test_plan_hook.py` (AgreeBindsWhatWasRead)
@@ -173,8 +173,8 @@ NEW
 NEW
 
 #### Scenario: the person agrees through the new command
-- **WHEN** the person types `/playbook agree delivery` in their own session
-- **THEN** the hook journals the agreement (same digest rules), answers with the state line, and no model turn is needed to apply it
+- **WHEN** the person types `/playbook agree delivery` in their own session, after the playbook was shown in full (or with `digest <12 hex>` of its text)
+- **THEN** the hook journals the agreement (same digest rules; a playbook not shown in full and given no digest is refused, nothing journaled), answers with the state line, and no model turn is needed to apply it
 NEW. Test: `tests/test_plan_hook.py`
 
 ### Requirement: A step runs only inside the agreed plan

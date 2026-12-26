@@ -48,7 +48,7 @@ class World(PlanWorld):
 
     def agree(self, who="alice"):
         self.owner(who)
-        return cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + NAME, "cwd": self.project})
+        return self.agree_prompt({"session_id": "h", "prompt": "/playbook agree " + NAME, "cwd": self.project})
 
     def st(self):
         return cli.load(NAME)[3]
@@ -245,7 +245,7 @@ class Migration(World):
         ps.keep_agreed(NAME, ps.digest(NAME, ps.read(NAME)[0]), plan_source.texts(ps.source(NAME)))
         self.edit_values("APPROVER=alice", "APPROVER=bob")
         self.owner("bob")  # the one the change names may not agree it
-        out = cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + NAME, "cwd": self.project})
+        out = self.agree_prompt({"session_id": "h", "prompt": "/playbook agree " + NAME, "cwd": self.project})
         self.assertIn("bob may not agree", out)
         self.assertIn("agreed %s @" % NAME, self.agree("alice"))
 
@@ -482,7 +482,7 @@ class Approver(World):
         rc, out, err = pb("set-value", NAME, "APPROVER=bob")
         self.assertEqual(rc, 0, err)
         self.owner("bob")  # the one the change names
-        out = cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + NAME, "cwd": self.project})
+        out = self.agree_prompt({"session_id": "h", "prompt": "/playbook agree " + NAME, "cwd": self.project})
         self.assertIn("bob may not agree", out)
         self.assertIn("alice", out)
         self.assertEqual(len(self.approvals()), 1)
@@ -673,7 +673,7 @@ class Blocks(PlanWorld):
         self.write(self.values, "# concept: work-plans/app-move.md\n" + BLOCKS_VALUES)
         self.write(os.path.join(self.case, "README.md"), BLOCKS_README)
         self.assertEqual(pb("new", "--case", self.case)[0], 0)
-        cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b", "cwd": self.project})
+        self.agree_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b", "cwd": self.project})
 
     def test_a_value_that_adds_or_removes_steps_names_them(self):
         self.as_("builder")
@@ -684,7 +684,7 @@ class Blocks(PlanWorld):
         self.assertEqual(out.split("steps changed: ")[1].split("\n")[0], "0600-accept, 0500-gateway[gw-3]")  # accept waits for all of them
         rc, out, err = pb("set-value", "app-to-b", "GATEWAYS=gw-1")
         self.assertIn("gateway[gw-2]", out.split("steps changed:")[1])
-        cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b", "cwd": self.project})
+        self.agree_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b", "cwd": self.project})
         st = cli.load("app-to-b")[3]
         self.assertTrue(st["current"])
         self.assertEqual(st["marks"]["0100-preflight"], "done")

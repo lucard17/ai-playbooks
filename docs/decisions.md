@@ -731,8 +731,10 @@ Tests: `tests/test_plan_hook.py` (AgreeBindsWhatWasRead), `mattermost-plugin/ser
 
 ## D79. A playbook never shown is not agreed in the terminal — 2026-12-26
 
-The maintainer's answer to the gap D76 left: after a reboot (the shown digest lives in the runtime directory) or without `show`, the terminal agreement went through unread.
+The maintainer's answer to the gap D76 left: after a reboot (the shown digest lives in the runtime directory) or without a full `show`, the terminal agreement went through unread.
 
-**Decision.** The terminal `/playbook agree <name>` with no digest shown for the playbook and no `digest <12 hex>` given is refused, and nothing is recorded: "playbook <name> was not shown in this session: show it first (`/playbook show <name>`) or agree with `digest <12 hex>` of what you read". A shown digest that is lost (the runtime directory emptied) is the same as never shown. The form with `digest` and the shown-and-unchanged form work as in D76; a wrong or stale digest is refused with the D76 line. The standing agreement of a concept (`/playbook autorun`) reads no shown digest, so it is not changed.
+**Decision.** The terminal `/playbook agree <name>` with no digest shown for the playbook and no `digest <12 hex>` given is refused, and nothing is recorded: "playbook <name> was not shown in full: ask the agent to show it (`aipb playbook show <name> --full`) or agree with `digest <12 hex>` of what you read". `show` records the shown digest only when the whole text was printed (`--full`, or a block playbook before its agreement); the plain table leaves out Done when, If not, notes and Approvers, so it does not count as read. The check lives in `approve`, after the shared, check, already-agreed and approver refusals and right before the record, and compares against the digest of the text it records, so no edit slips between the check and the write. A shown digest that is lost (the runtime directory emptied) is the same as never shown. The form with `digest` and the shown-and-unchanged form work as in D76; a wrong or stale digest is refused with the D76 line. The terminal `/playbook autorun` reads no shown digest and is not bound by this; that is a later decision.
+
+**Limits.** The shown digest is the user's, kept in the state directory, not a session's: showing it in full by any session of the user satisfies the rule. The strong form is `digest <12 hex>`: the person types what they read.
 
 Tests: `tests/test_plan_hook.py` (AgreeBindsWhatWasRead); the mutants in `tools/mutations-playbook-cli.json`.

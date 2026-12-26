@@ -20,7 +20,7 @@ about the mode is stored: it lives in this conversation only.
 
 ## The person's command (relay, do nothing else)
 The ordinary way a person agrees is the card in the chat (`aipb playbook ask <playbook>`, below). The terminal is the
-fallback for an emergency, only when the chat is unavailable: `/playbook agree <playbook>` (after it was shown to the person, or with `digest <12 hex>` of what they read; else refused) is applied by the plugin's
+fallback for an emergency, only when the chat is unavailable: `/playbook agree <playbook>` (refused unless the playbook was shown in full — `aipb playbook show <playbook> --full` — or the person gives `digest <12 hex>` of what they read) is applied by the plugin's
 `UserPromptSubmit` hook, from the person's own prompt: its result is in this turn's context as a line starting with
 `⚙️ /playbook agree:`. **Relay that line in one or two lines and do nothing else** —
 do not call tools, do not start steps yourself: the tool tells the next actor (you too, if the step is yours). No such
@@ -35,7 +35,7 @@ agrees once that a concept — with its scripts — may start runs without them,
    `After` (what it waits for), **a checkable "Done when"** (a number, a link, a `command`, CI green, merged, returns
    200) and `If not` (`fix <N>`, `rollback`, `stop`). Work whose steps cannot be checked is not for a playbook.
 2. `aipb playbook check <name>` until it is clean.
-3. Ask the person to agree: show it (`aipb playbook show <name>`) and run
+3. Ask the person to agree: show it in full (`aipb playbook show <name> --full`) and run
    `aipb playbook ask <name>` — the card in the run's thread in the chat (with ai-most installed) is the way. Only when the chat is
    unavailable, tell the person to type `/playbook agree <name>` in the terminal. Do not agree for the person — there is no such command (the one exception is a run inside a standing agreement, below).
 4. A person's step is the person's to mark: the waiting session runs `aipb playbook ask <name> <step>` (the step's code with its `say:` line told beside it, e.g. `0200-install` — Install the plugin) — the person answers with a chat button and the
@@ -100,7 +100,7 @@ To change a value of a run without a merge request: `aipb playbook set-value <na
 A step that is started and not done and uses the value is refused — `aipb playbook stop` it first.
 A concept may bound values with a line `Bounds: NAME in (a, b)` (an `Approvers: ${APPROVER}` placeholder must be bounded by `in (…)`): a value outside the set is refused by `check` and `set-value`.
 A step that runs a script starts with `aipb playbook verify <name>` (read-only, exit 0 only while the files match).
-`aipb playbook show <name>` prints the expanded playbook before the agreement — show it to the person in full.
+`aipb playbook show <name> --full` prints the expanded playbook before the agreement — show it to the person in full; when the person asks to see a playbook, run the `--full` form (only it counts as read for the terminal `/playbook agree`).
 
 A step may name several performers (`Who: a, b` — any of them may do it): the first to `start` holds it, only the holder
 marks it; if the holder is gone another listed performer runs `aipb playbook take <playbook> <n> --why "<…>"` (check what
