@@ -505,59 +505,52 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 	if err != nil || run.Phase != PhaseStood || run.Authority != AuthorityPlugin {
 		return
 	}
-	edge := p.edgeID()
-	if edge == "" {
-		return
-	}
-	press, _, _, why := p.pressRecord(record, edge, p.settings().PropsPrefix)
-	if why != nil || strProp(press, "post") != card {
-		return
-	}
-	answer := strProp(press, "answer")
-	if answer != "yes" && answer != "no" {
-		return
-	}
-	evs, err := p.store.RunEvents(run.ID)
-	if err != nil {
-		return
-	}
-	step, cause := "", ""
-	for _, e := range evs {
-		if e.Record == record {
-			return // read already
+	var step, cause string
+	world := func(c *pressCtx) *pressShape {
+		evs, err := p.store.RunEvents(run.ID)
+		if err != nil {
+			return nil
 		}
-		if e.Ev == "stood" {
-			step, cause = e.Step, e.Value
-		}
-	}
-	rc, err := p.runCtxOf(run)
-	if err != nil || step == "" {
-		return
-	}
-	bot, err := p.botUserID()
-	if err != nil {
-		return
-	}
-	approvers := p.approvers(rc.version, rc.owner)
-	pid, login, _, bad := p.checkEdgeRecord(edgeCheck{record: record, answer: answer, owner: rc.owner, denied: "the decision", line: standLine(run.ID, step, cause),
-		titled:      func(rest string) bool { return standTitled(rest, run.ID, step, cause, rc.plan.Steps) },
-		titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+standDo(run.ID, step, cause, rc.plan.Steps)+"**"),
-		requesterOK: func(id string) bool { return id == bot },
-		eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }})
-	if bad == nil {
-		bad = p.mayGive(approvers, pid, login)
-	}
-	if bad != nil {
-		if bad.earlier != "" && follow {
-			p.standPress(card, bad.earlier, false)
-			if r, err := p.store.Run(run.ID); err == nil && r.StandCard != card {
-				return
+		for _, e := range evs {
+			if e.Record == record {
+				return nil // read already
+			}
+			if e.Ev == "stood" {
+				step, cause = e.Step, e.Value
 			}
 		}
-		_ = p.post(run, p.tr("stand.press_refused", bad.msg), 0)
-		return
+		rc, err := p.runCtxOf(run)
+		if err != nil || step == "" {
+			return nil
+		}
+		bot, err := p.botUserID()
+		if err != nil {
+			return nil
+		}
+		approvers := p.approvers(rc.version, rc.owner)
+		return &pressShape{
+			confirm: edgeCheck{owner: rc.owner, denied: "the decision", line: standLine(run.ID, step, cause),
+				titled:      func(rest string) bool { return standTitled(rest, run.ID, step, cause, rc.plan.Steps) },
+				titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+standDo(run.ID, step, cause, rc.plan.Steps)+"**"),
+				requesterOK: func(id string) bool { return id == bot },
+				eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }},
+			mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },
+			refused: func(c *pressCtx, bad *markRefusal) {
+				if bad.earlier != "" && follow {
+					p.standPress(card, bad.earlier, false)
+					if r, err := p.store.Run(run.ID); err == nil && r.StandCard != card {
+						return
+					}
+				}
+				_ = p.post(run, p.tr("stand.press_refused", bad.msg), 0)
+			},
+		}
 	}
-	p.decideStand(run, card, step, cause, login, record, answer)
+	act := func(c *pressCtx, r pressResult) bool {
+		p.decideStand(run, card, step, cause, r.login, record, r.answer)
+		return true
+	}
+	p.readPress(pressReader{card: card, record: record, answers: true, claim: claimByKind, world: world, act: act})
 }
 
 // decideStand carries out a press on the stand card: yes runs the step now (a window) or waits once more, no stops the run.

@@ -416,56 +416,49 @@ func (p *Plugin) goPressFollowing(card, record string, follow bool) {
 	if err != nil || run.Phase != PhaseRequested || run.Authority != AuthorityPlugin {
 		return
 	}
-	edge := p.edgeID()
-	if edge == "" {
-		return
-	}
-	press, _, _, why := p.pressRecord(record, edge, p.settings().PropsPrefix)
-	if why != nil || strProp(press, "post") != card {
-		return
-	}
-	answer := strProp(press, "answer")
-	if answer != "yes" && answer != "no" {
-		return
-	}
-	evs, err := p.store.RunEvents(run.ID)
-	if err != nil {
-		return
-	}
-	for _, e := range evs {
-		if e.Record == record {
-			return // this press was read already
+	world := func(c *pressCtx) *pressShape {
+		evs, err := p.store.RunEvents(run.ID)
+		if err != nil {
+			return nil
 		}
-	}
-	rc, err := p.runCtxOf(run)
-	if err != nil {
-		return
-	}
-	bot, err := p.botUserID()
-	if err != nil {
-		return
-	}
-	approvers := p.approvers(rc.version, rc.owner)
-	pid, login, _, bad := p.checkEdgeRecord(edgeCheck{record: record, answer: answer, owner: rc.owner, denied: "the go",
-		line:        goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values),
-		titled:      func(rest string) bool { return goTitled(rest, run.ID, run.Playbook, run.Version) },
-		titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+goDo(run.ID, run.Playbook, run.Version)+"**"),
-		requesterOK: func(id string) bool { return id == bot },
-		eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }})
-	if bad == nil {
-		bad = p.mayGive(approvers, pid, login)
-	}
-	if bad != nil {
-		if bad.earlier != "" && follow {
-			p.goPressFollowing(card, bad.earlier, false)
-			if r, err := p.store.Run(run.ID); err == nil && r.Phase != PhaseRequested {
-				return
+		for _, e := range evs {
+			if e.Record == record {
+				return nil // this press was read already
 			}
 		}
-		p.goRefused(run, record, bad.msg)
-		return
+		rc, err := p.runCtxOf(run)
+		if err != nil {
+			return nil
+		}
+		bot, err := p.botUserID()
+		if err != nil {
+			return nil
+		}
+		approvers := p.approvers(rc.version, rc.owner)
+		return &pressShape{
+			confirm: edgeCheck{owner: rc.owner, denied: "the go",
+				line:        goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values),
+				titled:      func(rest string) bool { return goTitled(rest, run.ID, run.Playbook, run.Version) },
+				titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+goDo(run.ID, run.Playbook, run.Version)+"**"),
+				requesterOK: func(id string) bool { return id == bot },
+				eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }},
+			mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },
+			refused: func(c *pressCtx, bad *markRefusal) {
+				if bad.earlier != "" && follow {
+					p.goPressFollowing(card, bad.earlier, false)
+					if r, err := p.store.Run(run.ID); err == nil && r.Phase != PhaseRequested {
+						return
+					}
+				}
+				p.goRefused(run, record, bad.msg)
+			},
+		}
 	}
-	p.begin(run.ID, beginHow{by: login, record: record, card: card, answer: answer})
+	act := func(c *pressCtx, r pressResult) bool {
+		p.begin(run.ID, beginHow{by: r.login, record: record, card: card, answer: r.answer})
+		return true
+	}
+	p.readPress(pressReader{card: card, record: record, answers: true, claim: claimByKind, world: world, act: act})
 }
 
 // goRefused answers a press the plugin does not take: on the card, then a fresh card (at most maxFreshGoCards per run) or, past that, a

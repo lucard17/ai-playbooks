@@ -16,8 +16,8 @@ Verify: `mattermost-plugin/build.sh && mattermost-plugin/pgtest.sh` — green on
 Verify: `mattermost-plugin/build.sh`, the empty `git diff` and `python3 tools/mutate_go.py tools/go-mutations-plugin.json` (under a memory limit) — every new mutant killed.
 
 ## 3. The other readers
-- [ ] 3.1 The agreement of a version from git, re-agreement, orders, go and stand on `readPress`, each with its claim point and its answer to a refused press.
-- [ ] 3.2 Mutants for the moved checks.
+- [x] 3.1 The agreement of a version from git, re-agreement, orders, go and stand on `readPress`, each with its claim point and its answer to a refused press.
+- [x] 3.2 Mutants for the moved checks.
 Verify: as group 2.
 
 ## 4. One model in memory

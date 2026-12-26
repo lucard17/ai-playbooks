@@ -7,15 +7,18 @@ import (
 )
 
 // pressCtx is what every press on a card shares once the edge's own checks hold: the card post, its meta, the press record and the
-// plugin's bot.
+// plugin's bot. A kind that reads a yes or no answer has only the card, the record, the press and the answer here: the check of the
+// record (checkEdgeRecord) judges the post and its meta.
 type pressCtx struct {
-	card, record, prefix, bot string
-	press, meta               map[string]any
-	post                      *model.Post
+	card, record, prefix, bot, answer string
+	press, meta                       map[string]any
+	post                              *model.Post
 }
 
 // pressShape is what a kind wants of the press after it has read the world: an ask card (a press of kind answer on option 1..opts
-// whose spec the kind matches) or a confirmation (checked by checkEdgeRecord with the kind's line and title), and who may give.
+// whose spec the kind matches), a confirmation answered yes (checked by checkEdgeRecord with the kind's line and title), a
+// confirmation answered yes or no (the same check, the kind answering a refusal itself) or a press whose record the route of the act
+// judges (an order), and who may give.
 type pressShape struct {
 	ask  bool
 	spec func(spec map[string]any) bool // the ask card's spec the press came on
@@ -29,21 +32,49 @@ type pressShape struct {
 	refusedMsg, channel, thread string
 	// what an ask option chooses (nil: nothing)
 	chosen func(n int64) int64
+	// an answer of yes or no: who may give (after the check of the record), and what a refusal of either is answered
+	mayGive func(id, login string) *markRefusal
+	refused func(c *pressCtx, why *markRefusal)
+	// an answer whose record the route of the act judges: nothing is checked here
+	routed bool
 }
 
 // pressResult is a press that passed every check: the person who gave it, the option of an ask (0 for a confirmation) and what
-// that option chose.
+// that option chose, and for an answer of yes or no the presser's id and the answer.
 type pressResult struct {
 	login  string
 	option int64
 	chosen int64
+	id     string
+	answer string
 }
 
-// readPress reads a press on a card whose row the kind has found: the edge's checks, the kind's look at the world (it returns the
-// shape of the press, or nil when the press is not to be acted on), the shape, the presser, the claim, and the act. The act says
+// claimAt is where a kind claims a press: a press is acted on once, whatever order the edge's records reach the plugin in.
+type claimAt int
+
+const (
+	claimAfterShape claimAt = iota // after the presser is known, just before the act (a permission)
+	claimEarly                     // as soon as the press record is found, before the world is read (a re-agreement, an order)
+	claimByKind                    // the kind decides: it claims when it answers (an agreement), or its events say a press is read (a go, a stand)
+)
+
+// pressReader is what a card of one kind gives readPress: its row's look at the world and its act, where it claims, and whether it
+// reads the answers yes and no (an agreement, a re-agreement, an order, a go, a stand) or an ask or a yes (a permission).
+type pressReader struct {
+	card, record string
+	answers      bool
+	claim        claimAt
+	world        func(c *pressCtx) *pressShape
+	act          func(c *pressCtx, r pressResult) bool
+}
+
+// readPress reads a press on a card whose row the kind has found: the edge's account and the press record that names the card, the
+// kind's checks of the post and the shape (an ask card, a yes, or an answer of yes or no), the kind's look at the world (it
+// returns the shape of the press, or nil when the press is not to be acted on), the presser, the claim, and the act. The act says
 // whether its write was done; when it was not, the claim is released and the same press is read again with the next event. It
 // always says the card is of this kind.
-func (p *Plugin) readPress(card, record string, world func(c *pressCtx) *pressShape, act func(c *pressCtx, r pressResult) bool) bool {
+func (p *Plugin) readPress(k pressReader) bool {
+	card, record := k.card, k.record
 	edge := p.edgeID()
 	if edge == "" {
 		return true
@@ -53,45 +84,105 @@ func (p *Plugin) readPress(card, record string, world func(c *pressCtx) *pressSh
 	if bad != nil || strProp(press, "post") != card {
 		return true
 	}
+	var (
+		c  *pressCtx
+		r  pressResult
+		ok bool
+	)
+	if k.answers {
+		c, r, ok = p.readAnswer(k, edge, prefix, press)
+	} else {
+		c, r, ok = p.readAskOrYes(k, edge, prefix, press)
+	}
+	if !ok {
+		return true
+	}
+	if k.claim == claimAfterShape && !p.pressSaid.claim(record, p.now()) {
+		return true
+	}
+	if !k.act(c, r) { // the write failed: the same press is read again with the next event
+		p.pressSaid.release(record)
+	}
+	return true
+}
+
+// readAnswer is the part of readPress for a kind that takes yes and no: the answer, the early claim, the kind's world, and the check
+// of the record with the rule on who may give, a refusal of either answered the kind's way.
+func (p *Plugin) readAnswer(k pressReader, _, prefix string, press map[string]any) (*pressCtx, pressResult, bool) {
+	var r pressResult
+	answer := strProp(press, "answer")
+	if answer != "yes" && answer != "no" {
+		return nil, r, false
+	}
+	if k.claim == claimEarly && !p.pressSaid.claim(k.record, p.now()) {
+		return nil, r, false
+	}
+	c := &pressCtx{card: k.card, record: k.record, prefix: prefix, answer: answer, press: press}
+	s := k.world(c)
+	if s == nil {
+		return nil, r, false
+	}
+	r.answer = answer
+	if s.routed {
+		return c, r, true
+	}
+	chk := s.confirm
+	chk.record, chk.answer = k.record, answer
+	pid, who, _, why := p.checkEdgeRecord(chk)
+	if why == nil {
+		why = s.mayGive(pid, who)
+	}
+	if why != nil {
+		s.refused(c, why)
+		return nil, r, false
+	}
+	r.id, r.login = pid, who
+	return c, r, true
+}
+
+// readAskOrYes is the part of readPress for a permission's card: the card post and its meta, then an ask or a confirmation answered
+// yes, as the edge's account wrote them.
+func (p *Plugin) readAskOrYes(k pressReader, edge, prefix string, press map[string]any) (*pressCtx, pressResult, bool) {
+	card, record, world := k.card, k.record, k.world
+	var r pressResult
 	post, appErr := p.API.GetPost(card)
 	if appErr != nil || post == nil || post.UserId != edge || post.DeleteAt != 0 {
-		return true
+		return nil, r, false
 	}
 	meta := mapProp(post, prefix+"_card")
 	if meta == nil || strProp(meta, "requester") == "" {
-		return true
+		return nil, r, false
 	}
 	bot, err := p.botUserID()
 	if err != nil || bot == "" || strProp(meta, "requester") != bot {
-		return true
+		return nil, r, false
 	}
 	if strProp(press, "author") != edge || strProp(press, "requester") != bot {
-		return true
+		return nil, r, false
 	}
 	c := &pressCtx{card: card, record: record, prefix: prefix, bot: bot, press: press, meta: meta, post: post}
 	s := world(c)
 	if s == nil {
-		return true
+		return nil, r, false
 	}
-	var r pressResult
 	if s.ask {
 		if strProp(press, "kind") != "answer" || strProp(press, "part") != "1" {
-			return true
+			return nil, r, false
 		}
 		if strProp(meta, "kind") != "ask" {
-			return true
+			return nil, r, false
 		}
 		q := strProp(meta, "q")
 		question, _ := post.GetProp(prefix + "_question").(string)
 		if q == "" || q != question {
-			return true
+			return nil, r, false
 		}
 		if !s.spec(mapProp(post, prefix+"_ask")) {
-			return true
+			return nil, r, false
 		}
 		n := numProp(press, "option")
 		if n < 1 || n > s.opts {
-			return true
+			return nil, r, false
 		}
 		r.option = n
 		if s.chosen != nil {
@@ -101,39 +192,33 @@ func (p *Plugin) readPress(card, record string, world func(c *pressCtx) *pressSh
 		who, why := s.presser(uid)
 		if why != nil {
 			p.strangerPressed(s.refusedMsg, s.channel, s.thread, record, uid, why.code, why.msg)
-			return true
+			return nil, r, false
 		}
 		r.login = who
 	} else {
 		if strProp(meta, "kind") != "confirm" || strProp(press, "kind") != "confirm" || strProp(press, "answer") != "yes" {
-			return true
+			return nil, r, false
 		}
 		if strProp(press, "id") != strProp(meta, "id") {
-			return true
+			return nil, r, false
 		}
 		chk := s.confirm
 		chk.record, chk.answer = record, "yes"
 		chk.requesterOK = func(id string) bool { return id == bot }
 		pid, who, _, why := p.checkEdgeRecord(chk)
 		if why != nil {
-			return true
+			return nil, r, false
 		}
 		if bad := s.give(pid, who); bad != nil {
 			p.strangerPressed(s.refusedMsg, s.channel, s.thread, record, pid, bad.code, bad.msg)
-			return true
+			return nil, r, false
 		}
 		r.login = who
 		if s.chosen != nil {
 			r.chosen = s.chosen(0)
 		}
 	}
-	if !p.pressSaid.claim(record, p.now()) {
-		return true
-	}
-	if !act(c, r) { // the write failed: the same press is read again with the next event
-		p.pressSaid.release(record)
-	}
-	return true
+	return c, r, true
 }
 
 // permissionPress is the part of a press on a permission's card that belongs to its origin: where the card stands, the look at
@@ -160,7 +245,7 @@ var permissionOrigins = []permissionOrigin{
 func (p *Plugin) permissionCardPress(card, record string) bool {
 	for _, o := range permissionOrigins {
 		if pp, ok := o.lookup(p, card); ok {
-			return p.readPress(card, record, pp.world, pp.act)
+			return p.readPress(pressReader{card: card, record: record, claim: claimAfterShape, world: pp.world, act: pp.act})
 		}
 	}
 	return false
