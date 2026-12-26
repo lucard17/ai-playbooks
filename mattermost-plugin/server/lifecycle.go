@@ -364,7 +364,7 @@ func (p *Plugin) cancelledPost(got Run, login, why, actors string) string {
 func (p *Plugin) cancelNow(run Run, login, why, record, uid string) (Run, error) {
 	now := p.now().Unix()
 	var goCard, standCard string
-	got, _, err := p.store.Transit(run.ID, run.Lock, now, func(ctx TransitCtx) (Transition, error) {
+	got, _, err := p.transit(run.ID, run.Lock, now, func(ctx TransitCtx) (Transition, error) {
 		if runOver(ctx.Run.Phase) {
 			return Transition{}, errCancelOver
 		}
@@ -450,7 +450,7 @@ func (p *Plugin) runWithdraw(w http.ResponseWriter, r *http.Request) {
 	login := u.Username
 	now := p.now().Unix()
 	var goCard, standCard string
-	got, _, err := p.store.Transit(run.ID, run.Lock, now, func(ctx TransitCtx) (Transition, error) {
+	got, _, err := p.transit(run.ID, run.Lock, now, func(ctx TransitCtx) (Transition, error) {
 		if runOver(ctx.Run.Phase) {
 			return Transition{}, errWithdrawOver
 		}

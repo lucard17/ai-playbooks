@@ -289,6 +289,9 @@ func (p *Plugin) standingPressOf(card string) (permissionPress, bool) {
 		askOff := row.State == "off" && strProp(c.meta, "kind") == "ask"
 		s := &pressShape{refusedMsg: "standing.press_refused_who", channel: row.Channel, thread: row.Thread}
 		presser := func(uid string) (string, *refusal) { return p.standingPresser(uid, approvers) }
+		if row.State == "off" { // any confirmer withdraws (D77)
+			presser = func(uid string) (string, *refusal) { return p.standingWithdrawPresser(uid, approvers) }
+		}
 		switch {
 		case askOn:
 			opts := StandingTermOptions(vi.block.TermSecs, vi.block.TermLabel)
@@ -305,12 +308,18 @@ func (p *Plugin) standingPressOf(card string) (permissionPress, bool) {
 			s.spec = func(spec map[string]any) bool { return standingWithdrawMatches(spec, row.Playbook, row.Digest) }
 		default:
 			state := row.State
+			mayPress := func(id, l string) *markRefusal {
+				if state == "off" { // any confirmer withdraws (D77)
+					return p.mayWithdrawStanding(approvers, id, l)
+				}
+				return p.mayGive(approvers, id, l)
+			}
 			s.confirm = edgeCheck{line: standingLine(row.Playbook, state, row.Digest), owner: owner,
 				titled:    func(rest string) bool { return standingTitled(rest, row.Playbook, state) },
 				titleHint: fmt.Sprintf("%q", "🛡 **Confirm: "+standingDo(row.Playbook, state)+"**"),
-				eligible:  func(id, l string) bool { return p.mayGive(approvers, id, l) == nil }}
+				eligible:  func(id, l string) bool { return mayPress(id, l) == nil }}
 			s.give = func(id, login string) *refusal {
-				if why := p.mayGive(approvers, id, login); why != nil {
+				if why := mayPress(id, login); why != nil {
 					return refuse(why.code, "%s", why.msg)
 				}
 				return nil

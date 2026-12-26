@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -119,6 +120,7 @@ type trigEnv struct {
 	*agreeEnv
 	cards   *fakeCards
 	by      string // the role `by:` lists in the concept ("": alice-builder, the login of a bot of the fixture)
+	records int    // how many standing agreements giveStanding has stored
 	threads int    // how many threads the helper `request` has opened
 }
 
@@ -199,18 +201,53 @@ func (e *trigEnv) conceptDigest() string {
 	return vi.conceptDigest
 }
 
-// standingCard draws the card of the standing agreement, presses it as `user` and sends the record as `bot`.
+// giveStanding gives the standing agreement of the latest concept as `user`, the way a press on the card does once the plugin has
+// read it (the card itself is covered in standingcard_test.go): the user must be an approver of the playbook and a confirmer.
+// It answers 201 `{"standing":"active"}`, 409 when it is given already, 403 when `user` may not give it.
 func (e *trigEnv) giveStanding(user string) *httptest.ResponseRecorder {
 	e.t.Helper()
 	return e.standingRecord(user, "on", "yes", e.conceptDigest(), "bot-alice")
 }
 
+// standingRecord is giveStanding (state `on`) or the withdrawal by `user` (state `off`, any confirmer) on the store, with the
+// answers the old route gave: 201 active, 200 withdrawn, 409 given already, 403.
 func (e *trigEnv) standingRecord(user, state, answer, digest, sender string) *httptest.ResponseRecorder {
-	line := standingLine(e.name, state, digest)
-	text := e.headed("bot-alice", nil, "🛡 **Confirm: "+standingDo(e.name, state)+"**\nRead the concept: /plug/ai-playbooks/"+e.name+"\n\n**Commands:**\n```\n"+line+"\n```")
-	card := e.card(cardOpts{text: text, block: line})
-	rec := e.press(card, pressOpts{user: user, answer: answer, block: []any{line}})
-	return e.do("POST", "/api/v1/playbooks/"+e.name+"/standing", sender, map[string]any{"record": rec.Id, "state": state})
+	e.t.Helper()
+	w := httptest.NewRecorder()
+	say := func(code int, body string) *httptest.ResponseRecorder {
+		w.WriteHeader(code)
+		_, _ = w.WriteString(body)
+		return w
+	}
+	vs, _ := e.p.store.Versions(e.name)
+	owner, _ := e.p.store.Owner(e.name)
+	uid := user
+	if u, appErr := e.p.API.GetUserByUsername(user); appErr == nil && u != nil {
+		uid = u.Id
+	}
+	now := e.p.now().Unix()
+	if state == "off" {
+		if why := e.p.confirmed(uid, user); why != nil {
+			return say(http.StatusForbidden, why.msg)
+		}
+		n, err := e.p.store.WithdrawStandings(e.name, "", now, "withdrawn on the card of "+user)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		return say(http.StatusOK, fmt.Sprintf(`{"standing":"withdrawn","withdrawn":%d}`, n))
+	}
+	if why := e.p.mayGive(e.p.approvers(vs[len(vs)-1], owner), uid, user); why != nil {
+		return say(http.StatusForbidden, why.msg)
+	}
+	e.records++
+	switch err := e.p.store.AddStanding(&Standing{Playbook: e.name, Digest: digest, GivenBy: user, GivenAt: now, Record: "give-" + itoa(e.records)}); {
+	case errors.Is(err, ErrStandingGiven):
+		return say(http.StatusConflict, `{"error":"this concept is agreed to run on its own already"}`)
+	case err != nil:
+		e.t.Fatal(err)
+	}
+	e.p.resumeWaiting(e.name)
+	return say(http.StatusCreated, `{"standing":"active"}`)
 }
 
 // newThread opens a thread of the chat for one request: a post of a starter in starterChannel; each call names its own thread.
@@ -747,21 +784,9 @@ func TestStandingIsWithdrawnByAMergeThatEditsTheConcept(t *testing.T) {
 	}
 }
 
-func TestStandingNeedsAPersonsPressOfAnApproverOnACardThatNamesTheDigest(t *testing.T) {
+func TestStandingTheAgreementIsGivenAndWithdrawnAndTheRequestFollows(t *testing.T) {
 	e := newTrigEnv(t)
 	e.shareConcept("", "")
-	for name, w := range map[string]*httptest.ResponseRecorder{
-		"a stranger presses":           e.standingRecord("mallory", "on", "yes", e.conceptDigest(), "bot-alice"),
-		"a card for another digest":    e.standingRecord("alice", "on", "yes", "0000", "bot-alice"),
-		"the answer is no":             e.standingRecord("alice", "on", "no", e.conceptDigest(), "bot-alice"),
-		"a person sends it herself":    e.standingRecord("alice", "on", "yes", e.conceptDigest(), "alice"),
-		"another person's bot sends":   e.standingRecord("alice", "on", "yes", e.conceptDigest(), "bot-bob"),
-		"a card that names off for on": e.do("POST", "/api/v1/playbooks/roll/standing", "bot-alice", map[string]any{"record": "none", "state": "maybe"}),
-	} {
-		if w.Code < 400 {
-			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
-		}
-	}
 	if v := decode(t, e.do("GET", "/api/v1/playbooks/roll/standing", "bob", nil)); v["status"] != "none" {
 		t.Fatalf("nothing was given: %v", v)
 	}
@@ -771,7 +796,7 @@ func TestStandingNeedsAPersonsPressOfAnApproverOnACardThatNamesTheDigest(t *test
 	if w := e.giveStanding("alice"); w.Code != http.StatusConflict {
 		t.Fatalf("given twice: %d %s", w.Code, w.Body.String())
 	}
-	if w := e.standingRecord("carol", "off", "yes", e.conceptDigest(), "bot-alice"); w.Code != http.StatusOK || decode(t, w)["standing"] != "withdrawn" {
+	if w := e.standingRecord("carol", "off", "yes", e.conceptDigest(), "bot-alice"); w.Code != http.StatusOK {
 		t.Fatalf("off: %d %s", w.Code, w.Body.String())
 	}
 	if w := e.request("bot-alice", okValues); w.Code != http.StatusConflict {
@@ -1614,25 +1639,6 @@ func TestStandingTheWithdrawnRowIsKeptWithItsReason(t *testing.T) {
 	st, _ := e.p.store.Standings("roll")
 	if len(st) != 1 || st[0].WithdrawnAt == 0 || !strings.Contains(st[0].WithdrawnWhy, "version 2 changed the concept") {
 		t.Fatalf("%+v", st)
-	}
-}
-
-func TestStandingAStateThatIsNeitherOnNorOffIsABadRequest(t *testing.T) {
-	e := newTrigEnv(t)
-	e.shareConcept("", "")
-	if w := e.do("POST", "/api/v1/playbooks/roll/standing", "bot-alice", map[string]any{"record": "x", "state": "maybe"}); w.Code != http.StatusBadRequest {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
-	}
-}
-
-func TestStandingAPlanWithNoBlockHasNothingToGiveItTo(t *testing.T) {
-	e := newTrigEnv(t)
-	e.sharePlain("", "")
-	line := standingLine("roll", "on", "0000")
-	card := e.card(cardOpts{text: e.headed("bot-alice", nil, "🛡 **Confirm: "+standingDo("roll", "on")+"**\n\n**Commands:**\n```\n"+line+"\n```"), block: line})
-	rec := e.press(card, pressOpts{user: "alice", block: []any{line}})
-	if w := e.do("POST", "/api/v1/playbooks/roll/standing", "bot-alice", map[string]any{"record": rec.Id, "state": "on"}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no readable autorun block") {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }
 

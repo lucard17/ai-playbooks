@@ -229,15 +229,6 @@ func TestStandingCardAskRefusesAnAskCardOfAnotherConceptOrDigest(t *testing.T) {
 	}
 }
 
-func TestStandingTheOldRouteRefusesAConceptWithATerm(t *testing.T) {
-	e := newTrigEnv(t)
-	e.shareTermConcept("12h")
-	w := e.standingRecord("alice", "on", "yes", e.conceptDigest(), "bot-alice")
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "this concept has term:") {
-		t.Fatalf("old route with term: %d %s", w.Code, w.Body.String())
-	}
-}
-
 func TestStandingATermEndsByItselfAndTheAgreementIsGivenAgainOnANewCard(t *testing.T) {
 	e := newTrigEnv(t)
 	base := time.Unix(1800000000, 0).UTC()

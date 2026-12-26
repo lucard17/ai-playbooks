@@ -1527,7 +1527,7 @@
   "standing-off-ask/presser-is-a-stranger": {
     "changed": false,
     "said": [
-      "mallory may not confirm this card: not among the approvers of this playbook"
+      "mallory may not confirm this card: not among the confirmers of this server"
     ]
   },
   "standing-off-ask/presser-is-unknown": {
@@ -1627,7 +1627,7 @@
   "standing-off-confirm/presser-is-a-stranger": {
     "changed": false,
     "said": [
-      "mallory may not confirm this card: not among the approvers of this playbook"
+      "mallory may not confirm this card: not among the confirmers of this server"
     ]
   },
   "standing-off-confirm/presser-is-unknown": {

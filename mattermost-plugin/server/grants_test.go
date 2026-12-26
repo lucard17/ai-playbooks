@@ -313,22 +313,21 @@ func TestGrantSelectorsFolderTagAndNamesAndTheSnapshotFollowsAnEdit(t *testing.T
 	if w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "names", "value": "web-1,,web-2", "term": "1h", "thread": starterThread}); w.Code != http.StatusBadRequest {
 		t.Fatalf("an empty name: %d %s", w.Code, w.Body.String())
 	}
-	// the snapshot: an edit of a concept takes that playbook out of the set; the other stays covered
+	// the snapshot: an edit of a concept withdraws the grant for good (D77): the other playbook of the set is not covered either
 	concept := fmt.Sprintf(rollConcept, "", "") + "\nA note.\n"
 	text, _ := Assemble(concept, "HOST=host-a\nTAG=v1\n", nil, "web-1")
 	if w := e.do("POST", "/api/v1/playbooks/web-1/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
 		"files": []map[string]any{file("concept", "plans/web-1/playbook.md", concept), file("values", "runs/v.env", "HOST=host-a\nTAG=v1\n")}}); w.Code != http.StatusCreated && w.Code != http.StatusOK {
 		t.Fatalf("edit web-1: %d %s", w.Code, w.Body.String())
 	}
-	// a request for web-1 (edited) is refused, for web-2 still covered
 	old := e.name
 	e.name = "web-1"
 	if w := e.request("bot-alice", okValues); w.Code != http.StatusConflict {
 		t.Fatalf("edited playbook still covered: %d %s", w.Code, w.Body.String())
 	}
 	e.name = "web-2"
-	if w := e.request("bot-alice", okValues); w.Code != http.StatusCreated {
-		t.Fatalf("the other playbook of the set: %d %s", w.Code, w.Body.String())
+	if w := e.request("bot-alice", okValues); w.Code != http.StatusConflict {
+		t.Fatalf("the other playbook of a withdrawn grant: %d %s", w.Code, w.Body.String())
 	}
 	// a new playbook appearing after the grant is not covered
 	share("web-4", "")

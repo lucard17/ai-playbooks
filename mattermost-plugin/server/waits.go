@@ -578,7 +578,7 @@ func (p *Plugin) ping(w http.ResponseWriter, r *http.Request) {
 	}
 	line := RunEvent{T: time.Unix(now, 0).Format("2006-01-02T15:04:05-0700"), TS: float64(now), Ev: evPinged, Step: step, By: u.Username, SentBy: uid,
 		Via: "plugin", Origin: OriginPlugin}
-	_, _, err = p.store.Transit(id, "", now, func(tc TransitCtx) (Transition, error) {
+	_, _, err = p.transit(id, "", now, func(tc TransitCtx) (Transition, error) {
 		// two pings of the same account at the same moment may both have passed the first look: the second is told so, though its message went
 		if l := pingGap(tc.Events, uid, step, now); l != nil {
 			return Transition{}, *l

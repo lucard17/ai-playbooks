@@ -64,7 +64,6 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/v1/runs/{run}/ping", p.ping)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/runs", p.playbookRuns)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/runs", p.requestRun)
-	m.HandleFunc("POST /api/v1/playbooks/{name}/standing", p.standing)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/standing", p.standingState)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/standing/card", p.standingCard)
 	m.HandleFunc("POST /api/v1/grants/card", p.grantCard)
@@ -531,6 +530,7 @@ func (p *Plugin) diff(w http.ResponseWriter, r *http.Request) {
 // withdrawStanding withdraws the standing agreements of a playbook that the new version n does not keep: one is of the digest of the
 // concept, its includes and its files, so a version that changes any of them (or has no concept) ends it at once (design.md, Decision 30).
 func (p *Plugin) withdrawStanding(name string, n int) {
+	p.withdrawGrantsByEdit() // each step on its own: a failed look at the standing agreement does not keep a grant alive
 	vi, err := p.versionInfoOf(name, n)
 	if err != nil {
 		p.logf("%s: the standing agreement was not looked at after version %d: %v", name, n, err)

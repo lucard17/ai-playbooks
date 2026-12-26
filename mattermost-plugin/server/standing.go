@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -37,99 +36,6 @@ func (p *Plugin) mayGive(approvers map[string]bool, pid, login string) *markRefu
 		return refuseMark(http.StatusForbidden, "record", "", "%s is not among the approvers of this playbook", login)
 	}
 	return p.confirmed(pid, login)
-}
-
-type standingRequest struct {
-	Record string `json:"record"`
-	State  string `json:"state"` // "on" or "off"
-}
-
-// standing takes the standing agreement of a concept, or its withdrawal, from a bot that may publish the playbook, on the proof of an
-// edge press record, as the agreement is taken.
-func (p *Plugin) standing(w http.ResponseWriter, r *http.Request) {
-	uid, name := userID(r), r.PathValue("name")
-	if !nameRe.MatchString(name) {
-		fail(w, http.StatusBadRequest, "bad playbook name")
-		return
-	}
-	var req standingRequest
-	if err := decodeBody(w, r, &req); err != nil || req.Record == "" || len(req.Record) > 64 || (req.State != "on" && req.State != "off") {
-		fail(w, http.StatusBadRequest, "a standing agreement names `on` or `off` and the id of the edge's press record")
-		return
-	}
-	if p.API == nil || p.botOwner(uid) == "" {
-		fail(w, http.StatusForbidden, "a standing agreement comes only from a bot, through aimost api; the page has no button that decides")
-		return
-	}
-	owner, err := p.store.Owner(name)
-	if err != nil {
-		fail(w, http.StatusNotFound, "not found")
-		return
-	}
-	if !p.mayPublish(uid, owner) {
-		fail(w, http.StatusForbidden, notYours(name))
-		return
-	}
-	vs, err := p.store.Versions(name)
-	if err != nil || len(vs) == 0 {
-		fail(w, http.StatusNotFound, "not found")
-		return
-	}
-	latest := vs[len(vs)-1]
-	vi, err := p.verInfo(latest)
-	if err != nil {
-		storeErr(w, err)
-		return
-	}
-	if vi.hasStart && !vi.hasBlock {
-		fail(w, http.StatusConflict, "start: needs an autorun: block — a run starts on its own only under a standing agreement")
-		return
-	}
-	if vi.hasStart && vi.start == nil {
-		fail(w, http.StatusConflict, "the concept's start: block cannot be read here: "+strings.Join(vi.startErrs, "; "))
-		return
-	}
-	if !vi.hasBlock || vi.block == nil {
-		fail(w, http.StatusConflict, "the latest version of "+name+" has no readable autorun block: there is nothing to give a standing agreement to")
-		return
-	}
-	if vi.block.TermSecs > 0 {
-		fail(w, http.StatusConflict, "this concept has term: — the person chooses the term on the card the plugin orders (aipb playbook autorun-ask "+name+")")
-		return
-	}
-	approvers := p.approvers(latest, owner)
-	pid, login, press, why := p.checkEdgeRecord(edgeCheck{record: req.Record, line: standingLine(name, req.State, vi.conceptDigest), answer: "yes", owner: owner,
-		titled:    func(rest string) bool { return standingTitled(rest, name, req.State) },
-		titleHint: fmt.Sprintf("%q", "🛡 **Confirm: "+standingDo(name, req.State)+"**"),
-		eligible:  func(id, l string) bool { return approvers[strings.ToLower(l)] }})
-	if why == nil {
-		why = p.mayGive(approvers, pid, login)
-	}
-	if why != nil {
-		why.write(w)
-		return
-	}
-	now := p.now().Unix()
-	if req.State == "off" {
-		n, err := p.store.WithdrawStandings(name, "", now, "withdrawn on the card of "+login)
-		if err != nil {
-			storeErr(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"playbook": name, "standing": "withdrawn", "withdrawn": n, "by": login})
-		return
-	}
-	switch err := p.store.AddStanding(&Standing{Playbook: name, Digest: vi.conceptDigest, GivenBy: login, GivenAt: now, Record: req.Record, Card: strProp(press, "post")}); {
-	case errors.Is(err, ErrStandingGiven):
-		fail(w, http.StatusConflict, "this concept is agreed to run on its own already")
-	case errors.Is(err, ErrRecordUsed):
-		fail(w, http.StatusConflict, "this press record gave an act already; one press is one act")
-	case err != nil:
-		storeErr(w, err)
-	default:
-		p.resumeWaiting(name)
-		writeJSON(w, http.StatusCreated, map[string]any{"playbook": name, "standing": "active", "digest": vi.conceptDigest, "given_by": login, "given_at": now})
-	}
 }
 
 // standingView is what the page and `aipb playbook concepts` read: the status of the standing agreement of the latest version.

@@ -67,7 +67,7 @@ The row of small segments in the list of runs, one for each step of a [run](#run
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### standing agreement
-The person's one agreement to a concept as "may run without me", inside the bounds its `autorun:` block names; a run created by a listed bot within them is agreed by it, and any edit of the concept or of the files beside it withdraws it.
+The person's one agreement to a concept as "may run without me", inside the bounds its `autorun:` block names; a run created by a listed bot within them is agreed by it, and any edit of the concept or of the files beside it withdraws it for good; any confirmer may withdraw it.
 The block may say `go: none` (runs a listed role starts begin at once without a go card; a person's Start still gets one) and `limit: none` (no limit on runs or drafts).
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
@@ -98,16 +98,16 @@ What a go, a [standing agreement](#standing-agreement) or a [grant](#grant) lend
 Decisions: D50, D63, D64.
 
 ### grant
-The right of one role to run a set of playbooks — a folder, a tag or a list of names — for a term of at most seven days, given by one card to the confirmers who approve every playbook of the set; while it is current a run the role asks needs no go card when the concept says `go: none`.
-Decisions: D64, D70.
+The right of one role to run a set of playbooks — a folder, a tag or a list of names — for a term of at most seven days, given by one card to the confirmers who approve every playbook of the set; while it is current a run the role asks needs no go card when the concept says `go: none`; an edit of a playbook of its set withdraws it for good, and any confirmer may withdraw it.
+Decisions: D64, D70, D77.
 
 ### re-agreement
 The approver's press on a card in a run's thread that moves a run under way to a newer version of its playbook, when every step the run touched is still there with the same id; the marks of unchanged steps stay and a changed step is done again.
 Decisions: D57, D60.
 
 ### withdraw card
-The card ordered with a standing agreement or a grant that takes it back; it is an ask card with two buttons named by their words (`keep …` first, `withdraw … now` second), so a press of ✅ made from habit cannot withdraw by accident.
-Decisions: D65.
+The card ordered with a standing agreement or a grant that takes it back; it is an ask card with two buttons named by their words (`keep …` first, `withdraw … now` second), so a press of ✅ made from habit cannot withdraw by accident; for both it goes to every confirmer and any confirmer may press it.
+Decisions: D65, D77.
 
 ### cancel and archive cards
 Two cards a person presses to end something as a whole: cancelling a run, and archiving or bringing back a playbook; the page may only order them, the press is the act, and a card gives one act for the state it was ordered in.
@@ -123,8 +123,8 @@ Every kind side by side:
 | go of a Confirm step | approver and confirmer | one start of that step, under the run's digest | until the step is started again after a take, or the run is moved to another version | a take, or a re-agreement, asks it again | D56, D15 |
 | standing agreement | approver and confirmer | runs of one concept that a listed role asks, inside the `autorun:` bounds | its `term:` (at most 7 days; the card offers shorter steps) | the term, the withdraw card, or any edit of the concept or its files | D24, D63, D65 |
 | `go: none` | nobody | runs a listed role asks start at once without a go card (a person's Start still gets one) | as long as the standing agreement or grant behind it | the end of that right | D51, D63, D64 |
-| grant | approver of every playbook in the set and confirmer | a set of playbooks for one role | its term (at most 7 days) | the term, the withdraw card, or an edit that takes a playbook out of the set | D64, D65, D70 |
+| grant | approver of every playbook in the set and confirmer | a set of playbooks for one role | its term (at most 7 days) | the term, the withdraw card, or an edit of a playbook of the set | D64, D65, D70, D77 |
 | re-agreement | approver and confirmer | one run under way, moved to a newer version | the card, for `Agree within:` (2 hours by default) | the press moves the run; ❌ or no press leaves it on its version | D57, D60 |
 | mandate | nobody presses; the plugin reads it | the commands of the steps of one run | two hours from the go; with `go: none`, as long as the standing agreement or grant | it ends with the go's two hours, or with the right behind it | D50, D63, D64 |
 | cancel or archive card | approver and confirmer; for a cancel also the person who asked for the run, and for a playbook the person its name belongs to | one act: cancel a run, or archive or restore a playbook | the card, and only while the state it was ordered for stands | the act is done once; a stale card is refused | D42, D46 |
-| withdraw card | as the right it takes back: approver and confirmer for a standing agreement, any confirmer for a grant | taking back that one right | the shorter of its term and a week | `keep` changes nothing, `withdraw now` ends the right | D65, D70 |
+| withdraw card | any confirmer, for a standing agreement as for a grant | taking back that one right | the shorter of its term and a week | `keep` changes nothing, `withdraw now` ends the right | D65, D70, D77 |

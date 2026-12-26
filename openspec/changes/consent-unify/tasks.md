@@ -1,6 +1,6 @@
 # Tasks — consent-unify
 
-Code starts only after the maintainer's answers to the open questions of the design.
+The maintainer answered the open questions on 2026-12-26 (design, Answers).
 In every group the existing test files stay unchanged (design, decision 5): `git diff --exit-code <base> -- <the list>` is empty.
 
 ## 1. Pin today's behaviour (tests only)
@@ -20,6 +20,14 @@ Verify: `mattermost-plugin/build.sh`, the empty `git diff` and `python3 tools/mu
 - [x] 3.2 Mutants for the moved checks.
 Verify: as group 2.
 
+## 3b. The maintainer's answers 1 to 3, as behaviour (D77)
+- [x] 3b.1 An edit of a playbook in a grant's set withdraws the grant for good; its cards close and its thread says why.
+- [x] 3b.2 The withdraw card of a standing agreement goes to every confirmer and any confirmer presses it.
+- [x] 3b.3 The route `POST /playbooks/{name}/standing` and its tests are gone.
+- [x] 3b.4 Pins regenerated only where these change behaviour (three situations of the authority oracle, the stranger's answer on the standing withdraw cards); mutants.
+- [x] 3b.5 A grant that an edit ended reads as withdrawn wherever it is judged (sweep before reads and transits), a grant given on a stale snapshot is withdrawn after the write, the thread is kept from the grant's own cards.
+Verify: `mattermost-plugin/build.sh`, `pgtest.sh`, `jstest.sh`.
+
 ## 4. One model in memory
 - [ ] 4.1 `permission.go`: `Permission`, the origin rules, `givers(items)`, one authority function and one mandate source over a list built from the two stores by an adapter.
 - [ ] 4.2 `runCurrent`, `authorityEnded`, `mandateFor`, `makeRequest`, `agreedFor`, the waits and the pages read it; `Standing` and `Grant` are views of it.
@@ -27,12 +35,12 @@ Verify: as group 2.
 Verify: `mattermost-plugin/build.sh` (the oracle of 1.1 equal) and the empty `git diff`.
 
 ## 5. Migration 18 and the store
-- [ ] 5.1 Migration 18 (design, decision 3), its count check and its failure on a record found twice.
+- [ ] 5.1 Migration 18 (design, decision 3), its count check and its failure on a record found twice; the snapshot item keeps its version number (`n`, today `GrantItem.N` in memory only, D77), so the SQL store judges an edit by number too.
 - [ ] 5.2 Both stores on the new tables; the old store methods as wrappers; `TransitCtx.Permissions`.
 - [ ] 5.3 The double write to the old tables and the catch-up at every read (withdrawn wins).
 - [ ] 5.4 `migration18_test.go`: the answers of 1.3 equal before and after; an old-code give and withdrawal read by the new code; a migration that fails leaves the old tables untouched.
 - [ ] 5.5 Mutants: one per copied column and per catch-up statement (`"pg": true`).
-- [ ] 5.6 `docs/decisions.md` D77, the glossary sentence, the spec delta (migration 18 and the transition release).
+- [ ] 5.6 `docs/decisions.md` (the next decision), the glossary sentence, the spec delta (migration 18 and the transition release).
 Verify: `mattermost-plugin/pgtest.sh && mattermost-plugin/build.sh && mattermost-plugin/jstest.sh` and `PYTHONPATH=src python3 -m unittest discover -s tests -t tests`.
 
 ## 6. One ordering of cards

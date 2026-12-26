@@ -153,7 +153,7 @@ Run again with the files' current path under the root, it converts an absolute r
 The concept may bound a value with a header line `Bounds: NAME in (a, b)`; when `Approvers: ${APPROVER}` names a placeholder, the concept must bound it, so the approver comes from a set the reviewed concept permits.
 The changed values are agreed by the approvers that stood before the change, and a step that is started and not done and uses the changed value must be stopped first.
 The person agrees on the card that `aipb playbook ask <name>` orders in the run's thread in the chat.
-The terminal is the fallback for an emergency, when the chat is unavailable: typing `/playbook agree <name>` — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
+The terminal is the fallback for an emergency, when the chat is unavailable: typing `/playbook agree <name>` after `show <name> --full` (or `/playbook agree <name> digest <12 hex>` of what was read; a playbook not shown is refused) — the plugin's hook applies it from the person's own prompt; no CLI command writes an agreement.
 A playbook shared to the Mattermost plugin (`aipb playbook share`) is agreed differently: `aipb playbook ask <name>` orders a card of ai-most's edge in the playbook's thread, the person presses ✅ on it (laptop or phone), and the plugin checks that press on the server; the terminal does not agree a shared playbook.
 The server's admin may also set the plugin setting `Confirmers` (logins, comma-separated): then a press agrees only if the person is on that list **and** on the playbook's `Approvers:` line (when the playbook has no `Approvers:` line, the owner of the name), so a bot that writes an `Approvers:` line cannot widen the circle; empty means no limit of the server's own.
 A login the server does not know refuses every agreement until it is corrected.
@@ -218,11 +218,13 @@ An agreement with a term shows in the history as `expired` once the term is over
 The agreement has its own page `/plug/ai-playbooks/permission/<id>` (`GET /api/v1/permissions/{id}`): who gave it, its term, until when, its state, and its runs; the run page links the agreement it began under.
 A role may also be given a **[grant](docs/glossary.md#grant)** on a set of playbooks for a term: a folder (`--folder playbooks/web-*`), a tag (`--tag <t>`, from the concept's `tags:`) or a list of names (`--name a,b,...`), at most 7 days.
 The role's own bot orders the card in a thread (`aipb playbook grant-ask --role <role> --tag <t> --term 12h --thread <post>`; `… --off <id> --thread <post>` orders the withdraw ask card, which a Confirmer answers with `keep the grant` or `withdraw the grant now`), and the plugin orders it only for the role's bot, to the Confirmers who are approvers of every playbook of the set (none is 409; the withdraw card goes to every Confirmer), with the same term ladder (ask card) or a confirmation card.
-The set is a snapshot of the latest digests at the time the card is ordered: an edit takes a playbook out of the set and a playbook that appears later is not covered; a changed set closes the card ("order the card again").
+The set is a snapshot of the latest digests at the time the card is ordered: an edit of a playbook of the set withdraws the grant for good and a playbook that appears later is not covered; a changed set closes the card ("order the card again").
 A run a role asks under a grant carries `grant_id`, its marks pass while the grant is current and fail with 409 `agreement-ended` when it expires or is withdrawn, and a `go: none` run takes its mandate from the grant.
 `aipb playbook grants [--role <role>]` lists the grants; a grant has its page `/plug/ai-playbooks/grant/<id>` (`GET /api/v1/grants/{id}`, list `GET /api/v1/grants`), and the run page links it.
 Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the playbook's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
-The old route `POST /api/v1/playbooks/{name}/standing` stays for concepts without `term:` and refuses one with `term:` with 409. A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
+Only the card gives it; the old route that took a bot's press record is gone.
+Any confirmer withdraws it.
+A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
 
 #### Archiving a playbook and cancelling a run
 

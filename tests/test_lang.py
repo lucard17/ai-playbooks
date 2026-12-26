@@ -109,7 +109,7 @@ class Ru(PlanWorld):
         self.assertIn("что изменилось в playbook", self.sent())
 
     def prompt_agree(self):
-        return cli.handle_prompt({"session_id": "human-sid", "prompt": "/playbook agree delivery", "cwd": self.project})
+        return self.agree_prompt({"session_id": "human-sid", "prompt": "/playbook agree delivery", "cwd": self.project})
 
     def test_the_reminder_is_russian(self):
         plan = cli.load("delivery")[1]

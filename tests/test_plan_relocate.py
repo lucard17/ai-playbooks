@@ -58,7 +58,7 @@ class World(PlanWorld):
             return f.read()
 
     def agree(self):
-        return cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + NAME, "cwd": self.project})
+        return self.agree_prompt({"session_id": "h", "prompt": "/playbook agree " + NAME, "cwd": self.project})
 
     def root(self, path):
         self.config({"playbook": {"root": path}}, user=True)
