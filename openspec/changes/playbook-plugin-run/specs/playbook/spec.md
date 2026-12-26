@@ -58,3 +58,14 @@ Test: tests/test_plan_clocks.py LocalStart.test_a_time_with_no_date_is_on_the_da
 - **WHEN** `aipb playbook watch` runs and a run is the plugin's
 - **THEN** it reminds nobody, hands nothing over and tells nobody that a step is overdue; a run of the mirror is told as before
 Test: tests/test_plan_clocks.py WatchStepsAside
+
+### Requirement: The terminal agreement is of the text the person read
+`show` SHALL print the digest of the playbook, its first 12 hex digits, on a line `digest <12 hex>`, and keep it as the digest last shown for that playbook.
+`/playbook agree <name>` SHALL record the agreement only when the digest of the playbook now equals the digest last shown for it; `/playbook agree <name> <digest>` SHALL do it only when the digest given equals the digest now.
+Otherwise nothing is agreed and the answer is "playbook <name> changed since you read it (shown <d1>, now <d2>): read it again".
+A playbook never shown has no digest to hold it to.
+
+#### Scenario: the playbook changed between reading and agreeing
+- **WHEN** the person reads a playbook with `show`, an edit changes it, and the person types `/playbook agree <name>`
+- **THEN** nothing is agreed and the answer names both digests; after `show` again the same command agrees
+Test: tests/test_plan_hook.py AgreeBindsWhatWasRead

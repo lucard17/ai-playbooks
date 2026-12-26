@@ -12,11 +12,11 @@ import (
 // a fake edge, on a clock of the test: this repository has no local Mattermost to run it on (the live run is in manual-check.md).
 
 func TestClockTheExampleRolloutRunsInItsWindowEndToEnd(t *testing.T) {
-	raw, err := os.ReadFile("../../docs/examples/backend-rollout/plan.md")
+	raw, err := os.ReadFile("../../docs/examples/backend-rollout/playbook.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	values, err := os.ReadFile("../../docs/examples/backend-rollout/case-2026-12-21/values.env")
+	values, err := os.ReadFile("../../docs/examples/backend-rollout/run-2026-12-21/values.env")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -125,3 +125,12 @@ Verify: `mattermost-plugin/build.sh`, `mattermost-plugin/pgtest.sh` and `matterm
 - [x] 15.4 Go tests (the view, the counts, the order rules, the press, both stores) and JS tests; new mutants next to the related ones.
 - [x] 15.5 After the blind review: the addressees are the single card's per run, then intersected; the asker is in the thread's channel; a run with no thread is refused; a run that lives again is skipped at the press; each cancelled run's own thread is told.
 Verify: `mattermost-plugin/build.sh`, `mattermost-plugin/pgtest.sh` and `mattermost-plugin/jstest.sh` — red before, green after.
+
+## 16. Small defects of the core (Decision 76)
+- [x] 16.1 `show` prints the digest and `/playbook agree <name> [<digest>]` records only the text that was read.
+- [x] 16.2 The plugin reads the time from `p.now()`; a guard test lists the files that may read the wall.
+- [x] 16.3 A press by a person who may not give a standing or a grant card is answered once and the card stays open.
+- [x] 16.4 A press is handled only after its write; the record of handled presses is bounded.
+- [x] 16.5 The comments on `after:`, the verbs of `cli.py`, the names of the example and `CONTRIBUTING.md` match the code.
+- [x] 16.6 New mutants next to the related ones.
+Verify: `mattermost-plugin/build.sh`, `mattermost-plugin/pgtest.sh` and `mattermost-plugin/jstest.sh` — red before, green after.

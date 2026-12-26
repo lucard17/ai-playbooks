@@ -10,8 +10,8 @@ name of the case, written literally — values are not substituted into `when:`,
 is a word of letters, digits and `._:/@+-` (no space, comma, parenthesis or `=`). No `!`, `not` or `or`.
 
 The condition is evaluated when the case is expanded (plan_source.expand): a false step is removed whole from the text that is
-agreed, posted, rendered and executed; a kept step carries no `when:` line; `after:` references to a skipped step are dropped
-(the skipped id stays reserved); a `noreturn` of a skipped step and an `else run` of a skipped recovery are refused; a case
+agreed, posted, rendered and executed; a kept step carries no `when:` line; an `after:` reference to a skipped step is replaced,
+transitively, by the skipped step's own `after:` (the skipped id stays reserved); a `noreturn` of a skipped step and an `else run` of a skipped recovery are refused; a case
 where every step is skipped is refused.
 """
 

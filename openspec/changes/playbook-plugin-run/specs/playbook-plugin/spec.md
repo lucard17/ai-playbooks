@@ -936,3 +936,18 @@ Any other command SHALL be a whole-token span of the step's `do`.
 - **THEN** the mandate answers `ok: false` with "the command is not of step <id> of run <run-id>", and the ssh-wrapped command with a `.log` redirect, `echo rc=$?`
   and a `grep` is covered
 Test: mattermost-plugin/server/mandate_test.go TestMandateRefusesWhatRidesAlongTheStepsCommand, TestMandateCoversTheStepsCommandAndMark
+
+### Requirement: A press by someone who may not give a standing or a grant card is answered
+When a person who may not give a standing agreement or a grant presses its card, the plugin SHALL post one short reply in the card's thread, "<login> may not confirm this card: <why>" in the language of the setting, once for each press record, and SHALL leave the card open.
+A press by a bot SHALL NOT be answered.
+The plugin SHALL mark a press as handled only after its action was done; a press whose store write failed SHALL be read again with the next press event.
+The record of handled presses SHALL be bounded: records older than a card lives go first, then the oldest, at 4096. Every time the plugin writes (a standing agreement, an agreement, a withdrawal, a run event) SHALL be read from the plugin's clock, `p.now()`.
+
+#### Scenario: a stranger presses a card
+- **WHEN** a person who is not an approver presses a standing or grant card, and presses it again
+- **THEN** the thread has one reply naming her and the reason, the card is still open, and an approver's press on it gives the agreement
+
+#### Scenario: the store was down at the press
+- **WHEN** the store fails the write of a press that was valid and later works, and the same press is read again
+- **THEN** the agreement or grant is given by that press
+Test: mattermost-plugin/server/press_said_test.go (TestStrangerPressOnAStandingCardIsAnsweredOnceAndTheCardStaysOpen, TestStrangerPressOnAGrantCardIsAnsweredOnceAndTheCardStaysOpen, TestAFailedWriteLeavesTheStandingPressReadableAgain, TestAFailedWriteLeavesTheGrantPressReadableAgain, TestAFailedFinishOfAnOrderLeavesItsPressReadableAgain, TestPressLogIsBounded, TestPressLogDropsWhatIsOlderThanACardLives); mattermost-plugin/server/one_clock_test.go
