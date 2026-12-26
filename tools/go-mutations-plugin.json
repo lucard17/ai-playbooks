@@ -6688,5 +6688,119 @@
   "old": "got, _, err := p.transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {",
   "new": "got, _, err := p.store.Transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {",
   "why": "a go press begins a run on grants read without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if p.now().Unix() >= end {",
+  "new": "if p.now().Unix() > end {",
+  "why": "the mandate of a go-none step still covers the command at the very moment its cap ends"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if cur == nil || start <= 0 {",
+  "new": "if cur == nil {",
+  "why": "a go-none step whose start cannot be told is covered"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if standingRun && what != \"step's mark\" {",
+  "new": "if standingRun {",
+  "why": "the run's own mark commands are capped like the step's work"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "limit, label = mandateGoFresh, \"2h\"",
+  "new": "limit, label = 24*mandateGoFresh, \"2h\"",
+  "why": "a step without within gives a go-none run a mandate longer than two hours"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if limit > mandateCapMax {",
+  "new": "if false {",
+  "why": "a within of weeks lends a mandate of weeks"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if termUntil > 0 && termUntil < end {",
+  "new": "if false {",
+  "why": "the covered text names the cap's end after the term of the agreement has ended"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "capNote = fmt.Sprintf(\"; the step's mandate ends at %s (within %s)\", endText, label)",
+  "new": "capNote = \"\"",
+  "why": "the covered text does not name when the step's mandate ends"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "ok && m.TS > open && isIn(m.Ev, \"done\", \"decide\", \"skip\") {",
+  "new": "ok && m.TS > open && isIn(m.Ev, \"decide\", \"skip\") {",
+  "why": "a step ready since its predecessors were done is counted from the start of the run"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if held && (ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open {",
+  "new": "if held && (ifNot == \"rollback\") && r.TS > open {",
+  "why": "a retry round after a failure does not start a new count"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if held && (ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open {",
+  "new": "if held && (ifNot == \"fix\") && r.TS > open {",
+  "why": "a rollback does not start a new count at the rollback mark"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "from = \"the rollback mark\"",
+  "new": "from = \"its start\"",
+  "why": "the text of a rollback names no rollback mark"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if prev == \"off\" && now != \"off\" && recs[i].TS > open {",
+  "new": "if prev == \"off\" && now != \"off\" && recs[i].TS > open && false {",
+  "why": "a recovery step is counted from the start of the run, not from the failure that sent the run to it"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if held && (ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open {",
+  "new": "if (held || true) && (ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open {",
+  "why": "a fail of a step that was never taken in the round opens a new round and renews the count"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "held = true",
+  "new": "held = false",
+  "why": "a start does not hold the step: a later failure of it opens no new round"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "open, from := float64(run.StartedAt), \"the moment it was ready\"",
+  "new": "open, from := float64(0), \"the moment it was ready\"",
+  "why": "a step ready since the run's start is counted from nothing"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "r.Ev == \"decide\" && r.Value == \"yes\" && r.TS > open:",
+  "new": "r.Ev == \"decide\" && r.Value == \"no\" && r.TS > open:",
+  "why": "a pass of a loop does not open a new round for the body step"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "r.Ev == \"decide\" && r.Value == \"yes\" && r.TS > open:",
+  "new": "r.Ev == \"decide\" && r.Value == \"yes\" && open == float64(run.StartedAt):",
+  "why": "only the first pass of a loop opens a round; a later pass keeps the old start"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "limit, label = mandateCapMax, \"7d (at most)\"",
+  "new": "limit, label = mandateCapMax, label",
+  "why": "the text names the raw within of a cap cut to seven days"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "isIn(m.Ev, \"done\", \"decide\", \"skip\")",
+  "new": "isIn(m.Ev, \"done\", \"decide\")",
+  "why": "a skipped predecessor does not make the step ready"
  }
 ]

@@ -1309,6 +1309,25 @@ Test: `mattermost-plugin/server/mandate_test.go` TestMandateCoversTheStepsComman
 - **THEN** the ai-most plugin abstains and raises nothing
 Test: `mattermost-plugin/server/mandate_test.go` (TestMandateCoversTheStepsCommandAndMark, TestMandateRefusals, TestMandateRefusesCommandsOutsideTheStepsDo, TestMandateRefusesWhatRidesAlongTheStepsCommand, TestMandateCoversARecoveryStepOfAFailedRun, TestMandateNonAnsibleNeedsTheWholeCommand, TestMandateFindsTheSingleRunningRunOfTheRole, TestMandateNeedsRoleCommandAndARunID, TestMandateRefusesAMirrorRun); `tests/test_aimost_plugin_playbooks.py`; `tools/go-mutations-plugin.json`, `tools/mutations-playbook-aimost.json`
 
+### Requirement: The mandate of a go-none run lasts as long as its step in hand
+The mandate (`GET /api/v1/mandate`) of a run that began without a go card (`go: none`, under a standing agreement or a grant) SHALL cover a work command of the step in hand only while the time since the step became the current step in its round is less than the step's own `within` (at most seven days, named "7d (at most)"), or two hours when the step has none (D78); at the moment `ready + cap` it has ended.
+The count SHALL NOT start at the moment the step was taken, and no mark of the step's own (`wait`, `take`, a second `start`) SHALL move it.
+A round SHALL open when the step became the current step: its predecessors done, decided or skipped (the run's start without any), a pass of its loop, the moment a failure or the end of its loop sent the run to a recovery step, or the failure of its own `else fix` or `else rollback` when the step was taken (a fail of a step not taken renews nothing); a loop whose condition the same role decides may renew the count at most `max` passes, the playbook's own bound.
+Past it the answer SHALL be `ok: false` with `why` "the mandate of step <step> ended at <UTC time> (within <within> from the moment it was ready at <UTC time>)" ("from the rollback mark at …" after a rollback); inside it the `why` of an `ok` answer SHALL end with "; the step's mandate ends at <UTC time> (within <within>)", or "(the end of the term)" when the grant or the standing agreement ends first.
+When the start is unknown the answer SHALL be `ok: false` ("the start of step <step> is unknown: no mandate").
+The run's own mark commands (`start`, `done`, `fail`, `wait`, `stop`, `decide`) SHALL stay covered after the cap.
+The mandate of a run with a go card SHALL stay two hours from the go.
+
+#### Scenario: a step taken 31 minutes ago under a 30m within
+- **WHEN** a standing run or a grant run has its step with `within: 30m` taken 31 minutes ago and the mandate is asked for the step's command
+- **THEN** the answer is `ok: false` naming the end; at 29 minutes it is `ok: true`, a step without `within` is covered at 1h59 and refused at 2h01, and the step's mark command is covered at any time
+
+#### Scenario: the role waits and starts the step again, or starts it late
+- **WHEN** the step became the current step three hours ago, was waited and started again ten minutes ago; or became the current step 1h59 ago and is started now
+- **THEN** the cap is counted from the moment the step became the current step, and the mandate is refused (at once, or one second after 2h)
+
+Test: `mattermost-plugin/server/mandate_cap_test.go` TestMandateOfAGoNoneRunLivesAsLongAsTheStep, TestMandateCoveredTextNamesTheEndOfTheCap, TestMandateCoveredTextNamesTheTermWhenItEndsFirst, TestMandateCapOfARecoveryStep, TestMandateCapOfARecoveryStepNotTakenIsCountedFromTheFailure, TestMandateCapIsNotRestartedByTheStepsOwnMarks, TestMandateCapIsNotDoubledByADelayedStart, TestMandateCapOfANewRoundAfterAFailureIsFresh, TestMandateCapIsNotRenewedByAFailOfAStepNotTaken, TestMandateCapCountsASkippedPredecessorAsReady, TestMandateCapOfARecoveryAfterALoopFuseIsCountedFromTheFuse, TestMandateCapOfARollbackStartsAtTheRollbackMark, TestMandateCapRefusesWhenTheStartIsUnknown, TestMandateCapEndsAtTheExactMoment, TestMandateCapDoesNotRefuseTheRunsOwnMarks, TestMandateCapIsAtMostSevenDays, TestMandateCapOfALoopBodyIsCountedFromTheLatestPass, TestMandateOfAStepNotYetTakenIsCountedFromWhenItWasReady, TestMandateGoCardRunIsNotCapped
+
 ### Requirement: A standing agreement may start runs without a go card and without a limit
 A concept's `autorun:` block MAY add `go: none`, `limit: none` and `term:` beside `by:`, `values:` and `limit:`.
 The block is part of the concept and its digest, so all its lines are part of what the person agrees in the [standing agreement](../../../docs/glossary.md#standing-agreement); the tool and the plugin read the same five line kinds (`by:`, `values:`, `limit:`, `go:`, `term:`) into the same block.

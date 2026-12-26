@@ -740,6 +740,25 @@ Tests: `tests/test_plan_hook.py` (AgreeBindsWhatWasRead), `mattermost-plugin/ser
 **Pins.** `authority-oracle.json` changes in three situations that edit a grant's playbook (`none/both-an-edit-takes-both`, `none/grant-set-changed-and-reverted`, `none/grant-set-changed-under-a-run`); `presscard-oracle.json` in the stranger's answer on the standing withdraw cards.
 
 Tests: `mattermost-plugin/server/consent_answers_test.go`; the mutants in `tools/go-mutations-plugin.json`.
+
+## D78. The mandate of a go-none run lives as long as its step — 2026-12-26
+
+A run begun without a go card (`go: none`, under a standing agreement or a grant) had no freshness: its mandate held as long as the agreement or the grant, up to days.
+
+**Decision** (maintainer, 26.12; a blind review closed the holes the same day). The mandate of such a run covers the step's work commands only within the cap of the current step: the step's own `within` (at most seven days), else two hours (`mandateGoFresh`).
+The cap is counted from the moment the step became the current step in its round — never from the moment somebody took it (a start delayed to the end of the window would double it) — and no mark of the step's own moves it: not a `wait` and a `start` again, not a `take`, not a second `start` (the role would restart its own clock).
+A round opens when the step became the current step: its predecessors done, decided or skipped (the run's start without any), a pass of its loop, the moment a failure or the end of its loop (`else run`) sent the run to a recovery step (the moment the fold turned it on, again after each pass that resets it), the failure of its own `else fix` or `else rollback` when the step was taken (a fail of a step that only waited renews nothing): a new round, a fresh count, and for a rollback the count starts at the rollback mark.
+A loop whose condition the same role decides may renew the count at most `max` passes — the playbook's own bound, agreed by the person.
+At the exact moment `start + cap` the mandate has ended (refused at `>=`).
+Past it the answer is `ok: false`: "the mandate of step <step> ended at <UTC> (within <within> from the moment it was ready at <UTC>)", with "from the rollback mark at <UTC>" after a rollback and "within 7d (at most)" when the within is cut to seven days; inside it the covered text ends with "; the step's mandate ends at <UTC> (within <within>)", or "(the end of the term)" when the grant or the standing agreement ends first.
+When the start cannot be told (no run start, no predecessor mark) there is no mandate: "the start of step <step> is unknown: no mandate".
+The run's own mark commands (`aipb playbook start|done|fail|wait|stop|decide … <run> <step>`, as the mandate's mark pattern reads them) do no work and the plugin judges them, so they stay covered after the cap — an agent can still record a failure; only the step's work commands are capped.
+The go-card branch is unchanged (two hours from the go).
+
+**Limits.** A step ready for days and never taken is not covered: that was the week-long pass. The cap sits on top of the agreement's and the grant's own term, not instead of it.
+
+Tests: `mattermost-plugin/server/mandate_cap_test.go`; the mutants in `tools/go-mutations-plugin.json`. The pinned answers `testdata/authority-oracle.json` and `testdata/consent-answers.json` are unchanged: their scenarios ask with a run's mark command, which the cap does not touch.
+
 ## D79. A playbook never shown is not agreed in the terminal — 2026-12-26
 
 The maintainer's answer to the gap D76 left: after a reboot (the shown digest lives in the runtime directory) or without a full `show`, the terminal agreement went through unread.
