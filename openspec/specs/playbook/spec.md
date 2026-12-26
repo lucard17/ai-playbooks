@@ -1309,6 +1309,25 @@ Test: `mattermost-plugin/server/mandate_test.go` TestMandateCoversTheStepsComman
 - **THEN** the ai-most plugin abstains and raises nothing
 Test: `mattermost-plugin/server/mandate_test.go` (TestMandateCoversTheStepsCommandAndMark, TestMandateRefusals, TestMandateRefusesCommandsOutsideTheStepsDo, TestMandateRefusesWhatRidesAlongTheStepsCommand, TestMandateCoversARecoveryStepOfAFailedRun, TestMandateNonAnsibleNeedsTheWholeCommand, TestMandateFindsTheSingleRunningRunOfTheRole, TestMandateNeedsRoleCommandAndARunID, TestMandateRefusesAMirrorRun); `tests/test_aimost_plugin_playbooks.py`; `tools/go-mutations-plugin.json`, `tools/mutations-playbook-aimost.json`
 
+### Requirement: The mandate of a go-none run lasts as long as its step in hand
+The mandate (`GET /api/v1/mandate`) of a run that began without a go card (`go: none`, under a standing agreement or a grant) SHALL cover a work command of the step in hand only while the time since the step became the current step in its round is less than the step's own `within` (at most seven days, named "7d (at most)"), or two hours when the step has none (D78); at the moment `ready + cap` it has ended.
+The count SHALL NOT start at the moment the step was taken, and no mark of the step's own (`wait`, `take`, a second `start`) SHALL move it.
+A round SHALL open when the step became the current step: its predecessors done, decided or skipped (the run's start without any), a pass of its loop, the moment a failure or the end of its loop sent the run to a recovery step, or the failure of its own `else fix` or `else rollback` when the step was taken (a fail of a step not taken renews nothing); a loop whose condition the same role decides may renew the count at most `max` passes, the playbook's own bound.
+Past it the answer SHALL be `ok: false` with `why` "the mandate of step <step> ended at <UTC time> (within <within> from the moment it was ready at <UTC time>)" ("from the rollback mark at …" after a rollback); inside it the `why` of an `ok` answer SHALL end with "; the step's mandate ends at <UTC time> (within <within>)", or "(the end of the term)" when the grant or the standing agreement ends first.
+When the start is unknown the answer SHALL be `ok: false` ("the start of step <step> is unknown: no mandate").
+The run's own mark commands (`start`, `done`, `fail`, `wait`, `stop`, `decide`) SHALL stay covered after the cap.
+The mandate of a run with a go card SHALL stay two hours from the go.
+
+#### Scenario: a step taken 31 minutes ago under a 30m within
+- **WHEN** a standing run or a grant run has its step with `within: 30m` taken 31 minutes ago and the mandate is asked for the step's command
+- **THEN** the answer is `ok: false` naming the end; at 29 minutes it is `ok: true`, a step without `within` is covered at 1h59 and refused at 2h01, and the step's mark command is covered at any time
+
+#### Scenario: the role waits and starts the step again, or starts it late
+- **WHEN** the step became the current step three hours ago, was waited and started again ten minutes ago; or became the current step 1h59 ago and is started now
+- **THEN** the cap is counted from the moment the step became the current step, and the mandate is refused (at once, or one second after 2h)
+
+Test: `mattermost-plugin/server/mandate_cap_test.go` TestMandateOfAGoNoneRunLivesAsLongAsTheStep, TestMandateCoveredTextNamesTheEndOfTheCap, TestMandateCoveredTextNamesTheTermWhenItEndsFirst, TestMandateCapOfARecoveryStep, TestMandateCapOfARecoveryStepNotTakenIsCountedFromTheFailure, TestMandateCapIsNotRestartedByTheStepsOwnMarks, TestMandateCapIsNotDoubledByADelayedStart, TestMandateCapOfANewRoundAfterAFailureIsFresh, TestMandateCapIsNotRenewedByAFailOfAStepNotTaken, TestMandateCapCountsASkippedPredecessorAsReady, TestMandateCapOfARecoveryAfterALoopFuseIsCountedFromTheFuse, TestMandateCapOfARollbackStartsAtTheRollbackMark, TestMandateCapRefusesWhenTheStartIsUnknown, TestMandateCapEndsAtTheExactMoment, TestMandateCapDoesNotRefuseTheRunsOwnMarks, TestMandateCapIsAtMostSevenDays, TestMandateCapOfALoopBodyIsCountedFromTheLatestPass, TestMandateOfAStepNotYetTakenIsCountedFromWhenItWasReady, TestMandateGoCardRunIsNotCapped
+
 ### Requirement: A standing agreement may start runs without a go card and without a limit
 A concept's `autorun:` block MAY add `go: none`, `limit: none` and `term:` beside `by:`, `values:` and `limit:`.
 The block is part of the concept and its digest, so all its lines are part of what the person agrees in the [standing agreement](../../../docs/glossary.md#standing-agreement); the tool and the plugin read the same five line kinds (`by:`, `values:`, `limit:`, `go:`, `term:`) into the same block.
@@ -1536,3 +1555,25 @@ A thread note or a reminder SHALL be in the language `Lang` has when it is poste
 - **WHEN** a Russian card is built, including with a long playbook name or a long goal
 - **THEN** its fields obey ai-most's limits as the English card does, and a card whose Russian `do` does not fit is refused
 Test: `mattermost-plugin/server/lang_test.go` (TestChatTextTableHasBothLanguagesWithTheSamePlaceholders, TestTrInFallsBackToEnglishAndNeverFails, TestSettingsNormalizeLang, TestRussianCardsPassAiMostLimits, TestStandingAndGrantAskCardsMatchBothLanguages, TestCardTitlesAreAcceptedInBothLanguages, TestRussianStandingCardsThreadNotesAndPressAcrossLanguages, TestRussianTermAskCardIsAcceptedAfterTheLanguageChanges, TestRussianGrantCardsThreadNotesAndPressAcrossLanguages, TestRussianGoCardReminderAndAnnounce, TestRussianAnnounceAndReadyNotice, TestUnknownLangIsRussianCard, TestEnglishLangSettingGivesEnglishCard, TestPluginWithoutLangSettingSpeaksRussian, TestRussianCommandStringsStayEnglish); `tools/go-mutations-plugin.json`
+
+### Requirement: A run lives in the plugin: a template is shared once and every run brings its own values
+A concept shared with no values file is a template: its text is the concept with the includes spliced in and the placeholders left as written, the plugin builds the same text from the stored files, and its agreement is the agreement of that text; the page labels it a template and the Start form names its placeholders.
+A run of a template needs all its values, and a person's Start may carry values for any version that has a concept, with no `autorun:` block: they may not change the concept's headers, step ids, who or after, each is one plain line (no secret name, no empty value), and the go card names every value.
+A bot still asks only through an `autorun:` block, and a version with no concept takes no values.
+`new --from` refuses a file with `# include:` lines and names the concept way; `new --run` and `case` of a shared playbook are refused without `--local "<why>"`, and a playbook never shared or a plugin that cannot be asked goes on locally with one line that says the plugin is the default.
+
+#### Scenario: a template is shared and a Start brings values
+- **WHEN** a concept with `${HOST}` and `${TAG}` is shared with no values, a person agrees it, and an approver presses Start with HOST and TAG
+- **THEN** the run is made from the concept with those values and its go card names `HOST=… TAG=…`; a Start with TAG missing is refused with `the template <name> needs values: TAG`
+
+A run whose values came from a person's Start always gets a go card on the edge, whatever `Go:` says.
+The values may not hold Unicode format characters and are at most 4000 characters together; the command block of the go card holds the line with the hash, one quoted value to a line, and what the values do (the steps that run with their rendered `do`, the steps left out, the values that differ from the agreed ones), folded to a link when it is long.
+A concept with values takes the whole set or none; a template (a concept with a placeholder and no values) is never run, agreed or handed out locally, and `check` lists its placeholders; a concept with no placeholder is an ordinary playbook.
+The card hides the secret values before any text is cut, puts the steps left out first and folds the steps that run last, and keeps the link to the full text outside the code block; values hold no invisible or combining character.
+The reason of `--local` has at least 10 characters and is told in the playbook's thread; the plugin is asked by the concept's name, and a concept equal to a shared one counts as that one.
+
+#### Scenario: a local run of a shared playbook says why
+- **WHEN** `aipb playbook new --run <dir>` names a concept whose playbook is shared and the plugin answers
+- **THEN** it is refused unless `--local "<why>"` is given, and the reason is the first line of the run's journal
+
+Test: `mattermost-plugin/server/template_test.go` (TestTemplateShareKeepsThePlaceholdersAndHoldsNoValues, TestTemplateShareRefusesTheTextOfOtherFiles, TestTemplateRunNeedsAllItsValues, TestStartWithValuesMakesTheRunOfTheTemplateAndTheGoCardNamesEveryValue, TestStartValuesMayNotChangeTheSkeleton, TestStartValuesAreOneSafeLineEach, TestStartOfAConceptWithValuesTakesValuesOrNone, TestStartOfAPlainPlanStillTakesNoValuesAndABotNeedsTheBlock, TestStandingViewTellsTheStartFormWhatToAsk); `mattermost-plugin/webapp-test/main.test.js` (a concept takes values on a person's Start, the page of a template says so); `tests/test_plan_plugin_default.py`; `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`, `tools/mutations-playbook-plugin-default.json`

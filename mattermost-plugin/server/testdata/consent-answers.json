@@ -558,10 +558,19 @@
       "digest": "6969490196f7df8b2543286106984f434c90f8783b3ccdbd3a111d48a85b3eae",
       "go": "none",
       "has_block": true,
+      "has_concept": true,
       "limit": "9 per 1d",
       "line": "standing playbook fresh-pb on digest 6969490196f7df8b2543286106984f434c90f8783b3ccdbd3a111d48a85b3eae",
+      "names": [
+        "HOST",
+        "TAG"
+      ],
       "playbook": "fresh-pb",
-      "status": "none"
+      "status": "none",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v1"
+      }
     },
     "code": 200
   },
@@ -573,6 +582,7 @@
       "digest": "eebff9de31534cac91f5652a3168f6ff838eb546b4ec474b60129110323425d2",
       "go": "none",
       "has_block": true,
+      "has_concept": true,
       "history": [
         {
           "card": "card-s3",
@@ -589,6 +599,10 @@
       ],
       "limit": "9 per 1d",
       "line": "standing playbook gone-pb on digest eebff9de31534cac91f5652a3168f6ff838eb546b4ec474b60129110323425d2",
+      "names": [
+        "HOST",
+        "TAG"
+      ],
       "playbook": "gone-pb",
       "standing": {
         "card": "card-s3",
@@ -601,7 +615,11 @@
         "withdrawn_at": 1797760805,
         "withdrawn_why": "withdrawn on the card of carol"
       },
-      "status": "withdrawn"
+      "status": "withdrawn",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v1"
+      }
     },
     "code": 200
   },
@@ -613,10 +631,19 @@
       "digest": "4d7d8ac0ae090d1e2f82b8094ea1177b1ff38e8257c50adfcf73cd22363eb8e3",
       "go": "none",
       "has_block": true,
+      "has_concept": true,
       "limit": "9 per 1d",
       "line": "standing playbook grant-pb on digest 4d7d8ac0ae090d1e2f82b8094ea1177b1ff38e8257c50adfcf73cd22363eb8e3",
+      "names": [
+        "HOST",
+        "TAG"
+      ],
       "playbook": "grant-pb",
-      "status": "none"
+      "status": "none",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v1"
+      }
     },
     "code": 200
   },
@@ -628,10 +655,19 @@
       "digest": "f973a28dce95d81320dceff8781a55b1dce6757d6a4d3c9ed649171f9397a002",
       "go": "none",
       "has_block": true,
+      "has_concept": true,
       "limit": "9 per 1d",
       "line": "standing playbook grant-pb2 on digest f973a28dce95d81320dceff8781a55b1dce6757d6a4d3c9ed649171f9397a002",
+      "names": [
+        "HOST",
+        "TAG"
+      ],
       "playbook": "grant-pb2",
-      "status": "none"
+      "status": "none",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v1"
+      }
     },
     "code": 200
   },
@@ -643,10 +679,19 @@
       "digest": "93562f53307903e7086b281d5892214d1027155e020dc960146a0f1b89a7087e",
       "go": "none",
       "has_block": true,
+      "has_concept": true,
       "limit": "9 per 1d",
       "line": "standing playbook names-pb on digest 93562f53307903e7086b281d5892214d1027155e020dc960146a0f1b89a7087e",
+      "names": [
+        "HOST",
+        "TAG"
+      ],
       "playbook": "names-pb",
-      "status": "none"
+      "status": "none",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v1"
+      }
     },
     "code": 200
   },
@@ -664,6 +709,7 @@
       "digest": "24b6e27d30834a966c3e4257464593acaa75a5fe0671e713c70b55852f64034b",
       "go": "none",
       "has_block": true,
+      "has_concept": true,
       "history": [
         {
           "card": "card-s1",
@@ -679,6 +725,10 @@
       ],
       "limit": "9 per 1d",
       "line": "standing playbook roll on digest 24b6e27d30834a966c3e4257464593acaa75a5fe0671e713c70b55852f64034b",
+      "names": [
+        "HOST",
+        "TAG"
+      ],
       "playbook": "roll",
       "standing": {
         "card": "card-s1",
@@ -690,7 +740,11 @@
         "record": "rec-s1",
         "withdraw_card": "stand-off-1"
       },
-      "status": "active"
+      "status": "active",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v1"
+      }
     },
     "code": 200
   },
@@ -702,6 +756,7 @@
       "digest": "be540dfbad869b65f832c777d4d725f87e7d582cf7f9d122be9a127724fd49e8",
       "go": "none",
       "has_block": true,
+      "has_concept": true,
       "history": [
         {
           "card": "card-s2",
@@ -719,6 +774,10 @@
       ],
       "limit": "9 per 1d",
       "line": "standing playbook term-pb on digest be540dfbad869b65f832c777d4d725f87e7d582cf7f9d122be9a127724fd49e8",
+      "names": [
+        "HOST",
+        "TAG"
+      ],
       "playbook": "term-pb",
       "standing": {
         "card": "card-s2",
@@ -735,7 +794,11 @@
       "status": "expired",
       "term": "2h",
       "term_secs": 7200,
-      "until": 1797768000
+      "until": 1797768000,
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v1"
+      }
     },
     "code": 200
   },

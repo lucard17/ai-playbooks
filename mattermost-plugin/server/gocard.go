@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/plugin"
@@ -23,7 +24,108 @@ const maxFreshGoCards = 3 // fresh cards ordered after refused presses, per run;
 // goLine is the one line of the go card's command block: the run, the playbook, the version, the digest and the values in clear (a
 // secret masked) after the hash that covers them all.
 func goLine(run, name string, version int, digest string, values map[string]string) string {
-	return fmt.Sprintf("start run %s of %s version %d digest %s values %s {%s}", run, name, version, digest, valuesHash(values), valuesLine(maskSecrets(values)))
+	head := fmt.Sprintf("start run %s of %s version %d digest %s values %s", run, name, version, digest, valuesHash(values))
+	if len(values) == 0 {
+		return head + " {none}"
+	}
+	masked := maskSecrets(values)
+	lines := []string{head}
+	for _, k := range sortedKeys(masked) { // one value to a line, quoted: a comma, a quote or a space cannot fake a pair
+		lines = append(lines, k+"="+quoteValue(masked[k]))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// plainText makes a text from a value harmless in a post: no mention, no markup.
+func plainText(s string) string {
+	s = strings.NewReplacer("@", "＠", "`", "'", "*", "∗", "_", "＿", "[", "(", "]", ")", "<", "‹", ">", "›", "~", "∼", "|", "¦", "#", "＃").Replace(s)
+	return s
+}
+
+// quoteValue is a value as the card writes it: in double quotes, the quote and the backslash escaped, what does not print (a control
+// character, a format mark, an invisible one) as \u escapes; letters of every script stay as they are.
+func quoteValue(v string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range v {
+		switch {
+		case r == '"' || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case unicode.IsPrint(r) && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Me, r) && !unicode.Is(unicode.Cf, r):
+			b.WriteRune(r)
+		case r > 0xFFFF:
+			fmt.Fprintf(&b, "\\U%08X", r)
+		default:
+			fmt.Fprintf(&b, "\\u%04X", r)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+// maxEffectChars is how much of the go card's block tells what the values do; the rest is folded into one line.
+const maxEffectChars = 3000
+
+// goBlock is the whole command block of a go card: the line with the hash, the values, and what the values do (the steps that run
+// with their rendered `do`, the steps the values leave out, the values that differ from the agreed ones). A run with no values
+// has the line alone. The press is read against the same text, so it is built from the run alone.
+func goBlock(run Run, rc *runCtx) string {
+	line := goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values)
+	if run.Values == nil {
+		return line
+	}
+	hide := secretHider(run.Values) // the value of a secret is hidden in every text first, before it is cut or joined: no part of it can stay
+	short := func(s string, n int) string {
+		s = strings.Join(strings.Fields(hide(s)), " ")
+		if r := []rune(s); len(r) > n {
+			s = string(r[:n-1]) + "…"
+		}
+		return s
+	}
+	var left, diff, did []string
+	ran := map[string]bool{}
+	for _, s := range rc.plan.Steps {
+		ran[StepNum(s)] = true
+		if do := short(asString(s["do"]), 120); do != "" {
+			did = append(did, StepNum(s)+": "+do)
+		}
+	}
+	if spliced, _, _ := splice(rc.vi.concept, rc.vi.includeAt, -1); spliced != "" {
+		if base, _ := ParsePlan(spliced); base != nil {
+			for _, s := range base.Steps {
+				if !ran[StepNum(s)] && s["kind"] != "if" {
+					left = append(left, "not run: "+StepNum(s)+" — "+short(asString(s["say"]), 80))
+				}
+			}
+		}
+	}
+	if rc.vi.hasValues {
+		var d []string
+		for _, k := range sortedKeys(run.Values) {
+			if was, had := rc.vi.firstValues[k]; !had || was != run.Values[k] {
+				if IsSecret(k) { // a secret's value is never shown, only that it changed
+					d = append(d, k+" (secret changed)")
+					continue
+				}
+				d = append(d, fmt.Sprintf("%s (%s → %s)", k, quoteValue(was), quoteValue(run.Values[k])))
+			}
+		}
+		if len(d) > 0 {
+			diff = append(diff, "values differ from the agreed ones: "+strings.Join(d, ", "))
+		}
+	}
+	// the steps the values leave out come first, then the differing values, then the steps that run: what does not fit folds from the end
+	more := append(append(left, diff...), did...)
+	size := len(line)
+	for i, l := range more {
+		if size+len(l)+1 > len(line)+maxEffectChars {
+			more = append(more[:i:i], fmt.Sprintf("… and %d more lines; the full text is on the run page, linked above", len(more)-i))
+			break
+		}
+		size += len(l) + 1
+	}
+	return line + "\n" + strings.Join(more, "\n")
 }
 
 func goDo(run, name string, version int) string {
@@ -298,6 +400,9 @@ func goSpec(run Run, name, requesterLogin, goal, line, link string) map[string]a
 func goSpecLang(lang string, run Run, name, requesterLogin, goal, line, link string) map[string]any {
 	why := trIn(lang, "go.why", requesterLogin, run.ID, name, triggerWord(lang, run.Trigger))
 	if goal != "" {
+		if run.Values != nil { // the goal may carry a value of the run: a secret masked, a mention and markup made plain
+			goal = plainText(secretHider(run.Values)(goal))
+		}
 		why += " — " + goal
 	}
 	why = whyWithLink(why, link, trIn(lang, "card.read_first"))
@@ -376,7 +481,7 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 	if appErr == nil && ch != nil {
 		team = ch.TeamId
 	}
-	line := goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values)
+	line := goBlock(run, rc)
 	cid := newConfirmID()
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: cid,
 		Spec: goSpecLang(p.lang(), run, run.Playbook, run.RequestedBy, rc.plan.Goal, line, p.runLink(run.ID)), To: to, Mention: to,
@@ -437,7 +542,7 @@ func (p *Plugin) goPressFollowing(card, record string, follow bool) {
 		approvers := p.approvers(rc.version, rc.owner)
 		return &pressShape{
 			confirm: edgeCheck{owner: rc.owner, denied: "the go",
-				line:        goLine(run.ID, run.Playbook, run.Version, rc.vi.digest, run.Values),
+				line:        goBlock(run, rc),
 				titled:      func(rest string) bool { return goTitled(rest, run.ID, run.Playbook, run.Version) },
 				titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+goDo(run.ID, run.Playbook, run.Version)+"**"),
 				requesterOK: func(id string) bool { return id == bot },
@@ -911,7 +1016,7 @@ func (p *Plugin) openGo(runID string) {
 		p.logf("run %s: %v", runID, err)
 		return
 	}
-	if effectiveGo(run.Trigger, rc.plan, rc.vi) == "none" {
+	if effectiveGo(run.Trigger, rc.plan, rc.vi, run.Values) == "none" {
 		p.begin(runID, beginHow{by: run.RequestedBy})
 		return
 	}

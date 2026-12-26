@@ -457,8 +457,8 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
-  "old": "st.hasBlock ? h(\"div\", {}, h(\"div\", {style: S.muted}, \"Values, one NAME=value",
-  "new": "true ? h(\"div\", {}, h(\"div\", {style: S.muted}, \"Values, one NAME=value",
+  "old": "st.hasBlock || st.hasConcept ? h(\"div\", {}, h(\"div\", {style: S.muted}, st.hasBlock ? \"Values",
+  "new": "true ? h(\"div\", {}, h(\"div\", {style: S.muted}, st.hasBlock ? \"Values",
   "why": "a plan with no autorun block shows a values form"
  },
  {
@@ -1714,6 +1714,30 @@
   "old": "cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask, h(\"div\", {style: S.muted}, BUTTON_NOTE)) : null",
   "new": "cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h(\"div\", {key: \"ak\"}, o.ask) : null",
   "why": "the button that orders a card on the run page has no sentence saying a person must confirm the card"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "st.hasBlock || st.hasConcept ? h(\"div\", {}",
+  "new": "st.hasBlock ? h(\"div\", {}",
+  "why": "a concept with no autorun block has no values box on the Start form"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (info.template === true) return names.map",
+  "new": "if (false) return names.map",
+  "why": "a template's Start box is not filled with its placeholders"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "if (stand && stand.template === true) out.push({tone: \"info\", word: \"template\"});",
+  "new": "",
+  "why": "the page of a template does not say so"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "return \"\";   // a concept with values: an empty box",
+  "new": "return names.map((n) => n + \"=\\n\").join(\"\");   // a concept with values: an empty box",
+  "why": "the Start box of a concept with values is filled and runs a changed set by default"
  },
  {
   "file": "mattermost-plugin/webapp/main.js",

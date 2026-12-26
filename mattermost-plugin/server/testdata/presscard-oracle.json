@@ -584,7 +584,7 @@
     ],
     "ordered": 1,
     "said": [
-      "That press was not taken: the card does not name this act (it names [start run run-X of roll version 1 digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb values 41f6954f8b41a1bc {HOST=host-a, TAG=v2} rm -rf /]; this act is \"start run run-X of roll version 1 digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb values 41f6954f8b41a1bc {HOST=host-a, TAG=v2}\")"
+      "That press was not taken: the card does not name this act (it names [start run run-X of roll version 1 digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb values 41f6954f8b41a1bc\nHOST=\"host-a\"\nTAG=\"v2\"\nvalues differ from the agreed ones: TAG (\"v1\" → \"v2\")\n0100-roll: roll v2 on host-a rm -rf /]; this act is \"start run run-X of roll version 1 digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb values 41f6954f8b41a1bc\\nHOST=\\\"host-a\\\"\\nTAG=\\\"v2\\\"\\nvalues differ from the agreed ones: TAG (\\\"v1\\\" → \\\"v2\\\")\\n0100-roll: roll v2 on host-a\")"
     ],
     "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
   },
@@ -704,7 +704,7 @@
     ],
     "ordered": 1,
     "said": [
-      "That press was not taken: the card does not name this act (it names [echo not the line]; this act is \"start run run-X of roll version 1 digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb values 41f6954f8b41a1bc {HOST=host-a, TAG=v2}\")"
+      "That press was not taken: the card does not name this act (it names [echo not the line]; this act is \"start run run-X of roll version 1 digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb values 41f6954f8b41a1bc\\nHOST=\\\"host-a\\\"\\nTAG=\\\"v2\\\"\\nvalues differ from the agreed ones: TAG (\\\"v1\\\" → \\\"v2\\\")\\n0100-roll: roll v2 on host-a\")"
     ],
     "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
   },

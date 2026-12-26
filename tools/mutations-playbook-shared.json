@@ -217,7 +217,7 @@
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "if plan_source.assemble(texts[\"concept\"], texts[\"values\"], includes, name)[0] != text:",
+  "old": "if made != text:",
   "new": "if False:",
   "why": "a text the server would build otherwise is shared"
  },

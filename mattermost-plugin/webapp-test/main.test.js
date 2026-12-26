@@ -2599,3 +2599,24 @@ test("what the batch button posts is one request with the runs, the reason and t
     const sent = texts(view({card: "b".repeat(26)})).join("|");
     assert.ok(sent.includes("A card for these runs was sent to the approvers") && sent.includes("Nothing changes until one of the approvers presses the card."), sent);
 });
+
+test("a concept takes values on a person's Start: the box is there for a concept with no block, filled with the names or the version's values", () => {
+    const o = {onText() {}, onThread() {}, onStart() {}, open() {}};
+    const areaOf = (st) => { let a = null; walk(lib.StartView(h, st, o), (n) => { if (n && n.type === "textarea") a = n; }); return a; };
+    assert.strictEqual(areaOf({hasBlock: false, hasConcept: false, text: "", thread: "", busy: false}), null, "a plain plan takes no values");
+    assert.ok(areaOf({hasBlock: false, hasConcept: true, text: "HOST=", thread: "", busy: false}), "a concept with no block takes values from a person's Start");
+    const tmpl = texts(lib.StartView(h, {hasBlock: false, hasConcept: true, template: true, names: ["HOST", "TAG"], text: "", thread: "", busy: false}, o)).join("|");
+    assert.ok(tmpl.includes("template") && tmpl.includes("HOST, TAG"), "a template names the values every run needs: " + tmpl);
+    assert.strictEqual(lib.startValuesText({template: true, names: ["HOST", "TAG"]}), "HOST=\nTAG=\n", "a template: one empty line for each name");
+    assert.strictEqual(lib.startValuesText({template: false, names: ["HOST", "TAG"], values: {HOST: "host-a", TAG: "v1"}}), "", "a concept with values: an empty box runs it as agreed, the version's values are not put in");
+    const asAgreed = texts(lib.StartView(h, {hasBlock: false, hasConcept: true, template: false, names: ["HOST", "TAG"], text: "", thread: "", busy: false}, o)).join("|");
+    assert.ok(asAgreed.includes("empty") && asAgreed.includes("as agreed") && asAgreed.includes("all of them: HOST, TAG"), "the hint says what an empty box does and the names to give whole: " + asAgreed);
+    assert.ok(tmpl.includes("all") && tmpl.includes("required"), "a template says every value is required: " + tmpl);
+    assert.strictEqual(lib.startValuesText(null), "");
+});
+
+test("the page of a template says so", () => {
+    const b = lib.playbookBadges({agreement: {version: 2}}, {status: "none", template: true, names: ["HOST"]}, null);
+    assert.deepStrictEqual(b[b.length - 1], {tone: "info", word: "template"});
+    assert.ok(!lib.playbookBadges({agreement: {version: 2}}, {status: "none"}, null).some((x) => x.word === "template"));
+});

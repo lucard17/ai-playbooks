@@ -338,8 +338,8 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 	}
 	concept, c := files["concept"]
 	values, v := files["values"]
-	if !c || !v {
-		return "", fmt.Errorf("a share holds the playbook as the file `plan`, or as the files `concept` and `values`")
+	if !c {
+		return "", fmt.Errorf("a share holds the playbook as the file `plan`, or as the file `concept` (a template) or the files `concept` and `values`")
 	}
 	includes := map[string]string{}
 	var keys []string
@@ -351,6 +351,19 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 		if rest, is := strings.CutPrefix(k, "include:"); is {
 			includes[rest] = string(files[k])
 		}
+	}
+	if !v { // a template: the concept as written, its placeholders left for the values of each run
+		text, ok, big := TemplateTextMax(string(concept), includes, limit)
+		if big {
+			return "", errTooLong
+		}
+		if !ok {
+			return "", fmt.Errorf("the files do not make a playbook the tool would take (an include or a name that does not fit)")
+		}
+		if p, errs := ParsePlan(text); p == nil {
+			return "", fmt.Errorf("the server cannot parse the template: %s", strings.Join(errs, "; "))
+		}
+		return text, nil
 	}
 	text, ok, big := AssembleMax(string(concept), string(values), includes, name, limit)
 	if big {
@@ -367,4 +380,56 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 		return "", fmt.Errorf("%s", bad)
 	}
 	return text, nil
+}
+
+// TemplateText is the text of a template: the concept with its includes spliced in and its placeholders left as written. ok is
+// false where the tool would refuse the share (an include that does not fit).
+func TemplateText(concept string, includes map[string]string) (string, bool) {
+	text, ok, _ := TemplateTextMax(concept, includes, -1)
+	return text, ok
+}
+
+// TemplateTextMax is TemplateText that gives up (big) when the text it makes is longer than `limit` bytes.
+func TemplateTextMax(concept string, includes map[string]string, limit int) (text string, ok, big bool) {
+	room := limit
+	if limit >= 0 {
+		room = spliceCapFactor * limit
+	}
+	text, ok, big = splice(concept, func(rel string) (string, bool) {
+		if strings.HasPrefix(rel, "/") {
+			return "", false
+		}
+		b, found := includes[path.Clean(rel)]
+		return b, found
+	}, room)
+	if big || capped(len(text), limit) {
+		return "", false, true
+	}
+	return text, ok, false
+}
+
+// placeholderNames are the names a concept's text asks the values of a run for, sorted (the built-in PLAN is the run's own).
+func placeholderNames(text string) []string {
+	seen := map[string]bool{}
+	for _, ix := range rePlaceholder.FindAllStringSubmatchIndex(text, -1) {
+		if ix[0] > 0 && text[ix[0]-1] == '$' {
+			continue // `$${NAME}` is a literal
+		}
+		if n := text[ix[2]:ix[3]]; n != "PLAN" {
+			seen[n] = true
+		}
+	}
+	if hasBlock(text) {
+		for n := range whenUsedNames(text) {
+			if n != "PLAN" {
+				seen[n] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for n := range seen {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
 }

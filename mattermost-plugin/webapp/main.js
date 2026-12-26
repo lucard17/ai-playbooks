@@ -642,6 +642,7 @@
         const ag = agr && typeof agr === "object" ? agr.agreement : null;
         if (agr && typeof agr === "object") out.push(ag ? {tone: "ok", word: "agreed v" + str(ag.version)} : {tone: "wait", word: "not agreed"});
         if (arch && arch.archived === true) out.push({tone: "neutral", word: "archived"});
+        if (stand && stand.template === true) out.push({tone: "info", word: "template"});
         if (stand && stand.status === "active") out.push({tone: "info", word: "standing agreement" + (Number(stand.until) > 0 ? " until " + when(stand.until) : "")});
         return out;
     }
@@ -1356,6 +1357,14 @@
         return {values, error: ""};
     }
 
+    // What the Start box's values are filled with before the person writes: a template, its placeholders as empty NAME= lines; nothing else.
+    function startValuesText(info) {
+        if (!info || typeof info !== "object") return "";
+        const names = Array.isArray(info.names) ? info.names.map(str) : [];
+        if (info.template === true) return names.map((n) => n + "=\n").join("");
+        return "";   // a concept with values: an empty box runs the version as agreed; the version's values are not put in
+    }
+
     // The body of the Start request: the values and the id of the thread its starter named; no thread, no request.
     function runRequestBody(valuesText, threadText) {
         const parsed = parseValuesText(valuesText);
@@ -1424,7 +1433,9 @@
             h("div", {style: S.muted}, "Start only asks. The plugin checks who you are and the bounds, makes the run and orders its go card in the run's thread; an approver presses the go there. Nothing starts from this page."),
             h("div", {}, h("div", {style: S.muted}, "Thread: the id of the post the thread starts at, or the link to it (the starter opens the thread; the plugin's bot never opens one)"),
                 h("input", {type: "text", value: str(st.thread), placeholder: "post id or link", "aria-label": "thread of the run", style: S.input, onChange: (e) => o.onThread(e.target.value)})),
-            st.hasBlock ? h("div", {}, h("div", {style: S.muted}, "Values, one NAME=value per line — checked again on the server against the bounds of the concept"),
+            st.hasBlock || st.hasConcept ? h("div", {}, h("div", {style: S.muted}, st.hasBlock ? "Values, one NAME=value per line — checked again on the server against the bounds of the concept"
+                : st.template ? "This playbook is a template: every run needs its own values, and all of them are required (" + (Array.isArray(st.names) ? st.names.map(str).join(", ") : "") + "), one NAME=value per line. The approver sees them on the go card."
+                    : "Values, one NAME=value per line. An empty box runs the version as agreed; to change a value give all of them: " + (Array.isArray(st.names) ? st.names.map(str).join(", ") : "") + ". The approver sees them on the go card."),
                 h("textarea", {value: str(st.text), rows: 4, style: S.pre, onChange: (e) => o.onText(e.target.value)})) : null,
             h("button", {style: S.chip, disabled: !!st.busy, onClick: o.onStart}, st.busy ? "asking…" : "Start"),
             st.error ? Note(h, str(st.error), true) : null,
@@ -1528,7 +1539,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {WithdrawAskView, centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, batchOf, batchRequest, BatchAskView, BatchPanel, BATCH_LABEL, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedAll, waitsLabel, waitsPath, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {WithdrawAskView, centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, batchOf, batchRequest, BatchAskView, BatchPanel, BATCH_LABEL, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedAll, waitsLabel, waitsPath, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, startValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1769,7 +1780,8 @@
     // Start: the one new button of the page. It posts a request; the answer says the run waits for its go (or for an agreement).
     function StartBox({name}) {
         const info = useGet(`/playbooks/${encodeURIComponent(name)}/standing`);
-        const [text, setText] = React.useState("");
+        const [typed, setText] = React.useState(null);   // null: the person has not written yet, the box shows what the version asks for
+        const text = typed === null ? startValuesText(info.data) : typed;
         const [thread, setThread] = React.useState("");
         const [busy, setBusy] = React.useState(false);
         const [result, setResult] = React.useState(null);
@@ -1782,7 +1794,8 @@
             postApi(`/playbooks/${encodeURIComponent(name)}/runs`, req.body)
                 .then((r) => { setResult(r); setBusy(false); }, (e) => { setError(e.message); setBusy(false); });
         };
-        return StartView(h, {hasBlock: !!(info.data && info.data.has_block), text, thread, busy, result, error}, {onText: setText, onThread: setThread, onStart: start, open: openRun});
+        const d = info.data || {};
+        return StartView(h, {hasBlock: !!d.has_block, hasConcept: !!d.has_concept, template: d.template === true, names: d.names, text, thread, busy, result, error}, {onText: setText, onThread: setThread, onStart: start, open: openRun});
     }
 
     function PermissionPage({id}) {
