@@ -265,8 +265,8 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "new_thread=True, channel=ch)",
-  "new": "new_thread=True)",
+  "old": "new_thread=True, channel=ch, why=",
+  "new": "new_thread=True, why=",
   "why": "a new thread ignores the plan's channel"
  },
  {
@@ -334,5 +334,95 @@
   "old": "    _site.clear()\n    _LOGINS.clear()\n    _EXISTS.clear()",
   "new": "    _site.clear()\n    _LOGINS.clear()",
   "why": "resetting the notes keeps the answers about logins"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "[\"post\"] + front + [\"--why\", why, text], timeout=timeout, env=env, exe=exe)",
+  "new": "[\"post\"] + front + [text], timeout=timeout, env=env, exe=exe)",
+  "why": "a post names no reason (ai-most refuses a thread post without it)"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    why = reason(why)\n    if not why:",
+  "new": "    why = reason(\"a post\")\n    if not why:",
+  "why": "the reason is a constant, not the caller's own"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if not why:\n        raise ValueError",
+  "new": "    if False:\n        raise ValueError",
+  "why": "a post with a blank reason is sent"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if _why_unknown(out):  # refused",
+  "new": "    if False:  # refused",
+  "why": "an ai-most without --why loses the post (no retry without it)"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "[\"post\"] + front + [text], timeout=timeout, env=env, exe=exe)\n    return out",
+  "new": "[\"post\"] + front + [\"--why\", why, text], timeout=timeout, env=env, exe=exe)\n    return out",
+  "why": "the retry keeps --why, so it fails again"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return \"--why\" in said and (out.returncode == 64 or \"unrecognized arguments\" in said)",
+  "new": "return True",
+  "why": "every failure is taken for an ai-most without --why"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return \"--why\" in said and (out.returncode == 64 or \"unrecognized arguments\" in said)",
+  "new": "return \"--why\" in said and out.returncode == 64",
+  "why": "the argparse words of an old ai-most are not recognised"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return \"--why\" in said and (out.returncode == 64 or \"unrecognized arguments\" in said)",
+  "new": "return out.returncode == 64 or \"unrecognized arguments\" in said",
+  "why": "a usage error about another flag is retried"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "out = _post_run([\"--new-thread\"], text, why, timeout, cfg, exe)",
+  "new": "out = _post_run([\"--new-thread\"], text, \"x\", timeout, cfg, exe)",
+  "why": "the fallback post after a refusing channel names no real reason"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return \" \".join(clean.split())[:WHY_MAX].strip()",
+  "new": "return \" \".join(clean.split()).strip()",
+  "why": "a reason is not cut to 300 characters"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if unicodedata.category(c) != \"Cf\")",
+  "new": "if True)",
+  "why": "format characters stay in a reason"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "for c in str(text or \"\")",
+  "new": "for c in str(text or \"\").replace(\"\\n\", \"\\\\n\")",
+  "why": "a reason keeps a line break as text"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    if not ch and not bridge.plan_channel(cfg):",
+  "new": "    if False:",
+  "why": "no warning when the thread opens in a direct message"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "    if not ch and not bridge.plan_channel(cfg):",
+  "new": "    if not ch:",
+  "why": "a warning when the plans channel is set"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "set playbook.channel in %s to the channel where the plugin's bot is a \"\n              \"member\"",
+  "new": "set the channel in %s to the channel where the plugin's bot is a \"\n              \"member\"",
+  "why": "the warning does not name the key"
  }
 ]

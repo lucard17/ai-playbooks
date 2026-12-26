@@ -70,6 +70,9 @@ NEW
 ### Requirement: The tool talks to ai-most and to nothing else
 Every delivery, post, button and name lookup SHALL be one call of the `aimost` CLI, made from one module (`src/aipb/bridge.py`); the tool SHALL NOT import or call any session tooling.
 A step is handed over with `aimost inbox put <actor> <text> --from ai-playbooks --kind message` and no `--via`; waking the actor is ai-most's dispatch.
+Every chat post into a thread or as a new thread SHALL carry `--why "<reason>"`: the caller's own reason from its context (the run, the playbook, the step), one line of at most 300 characters, never a constant, also on the re-post after a channel that did not take the thread.
+When ai-most answers a post with a usage error that names `--why` (exit 64, or "unrecognized arguments"), the same post SHALL be sent once more without it; any other failure is not retried.
+A playbook's thread opened with neither `Channel:` nor `playbook.channel` SHALL still open, and one line on stderr SHALL name `playbook.channel` and the configuration file to set it in.
 Without `aimost` (not installed, or `playbook.bridge: false`) nothing is delivered, one line in the log says so for each actor, the step is not recorded as told, and the next pass of `watch` tries again.
 
 #### Scenario: no aimost
@@ -77,6 +80,12 @@ Without `aimost` (not installed, or `playbook.bridge: false`) nothing is deliver
 - **THEN** no notice is recorded, the log names the actor and says nothing was delivered, and the plan is otherwise usable
 
 Test: `tests/test_plan_handover.py` (test_no_aimost_the_step_waits_and_the_log_says_why)
+
+#### Scenario: a post names why
+- **WHEN** the tool opens a playbook's thread, or posts into a thread, and ai-most refuses a thread post without a reason
+- **THEN** the post carries `--why` with the caller's reason ("playbook <name>: its work thread"), and is not lost; an ai-most without the flag gets the post once more without it
+
+Test: `tests/test_post_why.py`
 
 #### Scenario: delivery
 - **WHEN** step 1 may start and its actor is `builder`

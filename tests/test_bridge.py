@@ -249,38 +249,38 @@ class Identity(PlanWorld):
 
     def test_a_post_from_no_session_is_made_as_the_service_role(self):
         self.aimost(0)
-        bridge.post({}, "text", thread="t1")
+        bridge.post({}, "text", thread="t1", why="a test of the post")
         self.assertEqual(self.roles_of_posts(), ["ai-playbooks"])
         self.config({"playbook": {"bot": "pb-bot"}}, user=True)
         from aipb import config
-        bridge.post(config.load(), "text", thread="t1")
+        bridge.post(config.load(), "text", thread="t1", why="a test of the post")
         self.assertEqual(self.roles_of_posts()[-1], "pb-bot")
 
     def test_a_post_from_a_session_is_its_own(self):
         self.aimost(0, names={SIDS["builder"]: "builder"})
         os.environ["CLAUDE_CODE_SESSION_ID"] = SIDS["builder"]
-        bridge.post({}, "text", thread="t1")
+        bridge.post({}, "text", thread="t1", why="a test of the post")
         self.assertEqual(self.roles_of_posts(), [None])  # left to aimost: it names the role itself
 
     def test_an_explicit_role_is_kept(self):
         self.aimost(0)
         os.environ["AIMOST_ROLE"] = "mine"
-        bridge.post({}, "text", thread="t1")
+        bridge.post({}, "text", thread="t1", why="a test of the post")
         self.assertEqual(self.roles_of_posts(), ["mine"])
 
     def test_the_post_forms(self):
         self.aimost(0)
-        bridge.post({}, "a", thread="t1")
-        self.assertIsNone(bridge.post({}, "b"))  # neither a thread nor a new thread: never a direct message
-        bridge.post({}, "c", new_thread=True)
+        bridge.post({}, "a", thread="t1", why="a test of the post")
+        self.assertIsNone(bridge.post({}, "b", why="a test of the post"))  # neither a thread nor a new thread: never a direct message
+        bridge.post({}, "c", new_thread=True, why="a test of the post")
         self.assertEqual(self.sent().splitlines(), ["post --thread t1 a", "post --new-thread c"])
 
 
     def test_a_new_thread_opens_in_the_plans_channel(self):
         self.aimost(0)
-        bridge.post({"playbook": {"channel": "~playbooks"}}, "c", new_thread=True)
-        bridge.post({"playbook": {"channel": "playbooks"}}, "d", thread="t1")
-        bridge.post({"playbook": {"channel": "bad name; rm"}}, "e", new_thread=True)
+        bridge.post({"playbook": {"channel": "~playbooks"}}, "c", new_thread=True, why="a test of the post")
+        bridge.post({"playbook": {"channel": "playbooks"}}, "d", thread="t1", why="a test of the post")
+        bridge.post({"playbook": {"channel": "bad name; rm"}}, "e", new_thread=True, why="a test of the post")
         self.assertEqual(self.sent().splitlines(),
                          ["post --channel playbooks --new-thread c", "post --thread t1 d", "post --new-thread e"])
 
@@ -300,9 +300,9 @@ class Identity(PlanWorld):
             return subprocess.CompletedProcess(args, code, stdout="posted abcdefghijklmnopqrstuvwxyz", stderr="")
 
         with mock.patch.object(bridge, "run", run):
-            out = bridge.post({"playbook": {"channel": "playbooks"}}, "c", new_thread=True)
+            out = bridge.post({"playbook": {"channel": "playbooks"}}, "c", new_thread=True, why="a test of the post")
         self.assertEqual(out.returncode, 0)
-        self.assertEqual([c[:4] for c in calls], [["post", "--channel", "playbooks", "--new-thread"], ["post", "--new-thread", "c"]])
+        self.assertEqual([c[:4] for c in calls], [["post", "--channel", "playbooks", "--new-thread"], ["post", "--new-thread", "--why", "a test of the post"]])
 
     def test_a_failure_that_may_have_posted_is_not_retried(self):
         import subprocess
@@ -316,7 +316,7 @@ class Identity(PlanWorld):
                 return None if answer is None else subprocess.CompletedProcess(args, answer, stdout="", stderr="no answer")
 
             with mock.patch.object(bridge, "run", run):
-                bridge.post({"playbook": {"channel": "playbooks"}}, "c", new_thread=True)
+                bridge.post({"playbook": {"channel": "playbooks"}}, "c", new_thread=True, why="a test of the post")
             self.assertEqual(len(calls), 1, answer)
 
 

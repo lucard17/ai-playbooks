@@ -53,6 +53,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import form, state
@@ -292,11 +293,43 @@ def plan_channel(cfg: dict) -> str:
     return channel_name((cfg.get("playbook") or {}).get("channel"))
 
 
+WHY_MAX = 300  # ai-most: `--why` is one line of at most 300 characters
+
+
+def reason(text: str) -> str:
+    """A reason as `aimost post --why` takes it: one line, no control or format characters, at most WHY_MAX characters."""
+    clean = "".join(" " if unicodedata.category(c) in ("Cc", "Zl", "Zp") else c for c in str(text or "")
+                    if unicodedata.category(c) != "Cf")
+    return " ".join(clean.split())[:WHY_MAX].strip()
+
+
+def _why_unknown(out: Optional[subprocess.CompletedProcess]) -> bool:
+    """True when an ai-most too old to know `--why` refused the call (a usage error naming it: exit 64, or argparse's words)."""
+    if out is None or out.returncode == 0:
+        return False
+    said = (out.stderr or "") + (out.stdout or "")
+    return "--why" in said and (out.returncode == 64 or "unrecognized arguments" in said)
+
+
+def _post_run(front: List[str], text: str, why: str, timeout: float, cfg: dict, exe: str) -> Optional[subprocess.CompletedProcess]:
+    """One `aimost post` with the reason; an ai-most that does not know `--why` gets the same post once more without it."""
+    env = post_env(cfg)
+    out = run(["post"] + front + ["--why", why, text], timeout=timeout, env=env, exe=exe)
+    if _why_unknown(out):  # refused before anything was posted: no post twice
+        out = run(["post"] + front + [text], timeout=timeout, env=env, exe=exe)
+    return out
+
+
 def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30, plain: bool = False,
-         channel: str = "") -> Optional[subprocess.CompletedProcess]:
+         channel: str = "", *, why: str) -> Optional[subprocess.CompletedProcess]:
     """A chat post: into a thread, or as a new thread (in `channel` — the plan's own — else in the plans' channel when one is
     set). A post with neither is never sent: the tool writes to a person in a thread, not in a direct message, so there
-    is no third place (None, as when ai-most is absent)."""
+    is no third place (None, as when ai-most is absent).
+    `why` is the caller's own reason, built from its context ("run r1 of playbook p: …"): ai-most refuses a post that opens a
+    thread, or goes into one where the role has no dialog, without it, and the post is lost. It is passed on every post."""
+    why = reason(why)
+    if not why:
+        raise ValueError("a chat post needs its reason (why)")
     exe = path(cfg)
     if not exe or not (new_thread or thread):
         return None
@@ -305,11 +338,11 @@ def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeo
     ch = (channel_name(channel) or plan_channel(cfg)) if new_thread else ""
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
         else ["--thread", thread]
-    out = run(["post"] + (["--plain"] if plain else []) + where + [text], timeout=timeout, env=post_env(cfg), exe=exe)
+    out = _post_run((["--plain"] if plain else []) + where, text, why, timeout, cfg, exe)
     if ch and out is not None and out.returncode in CHANNEL_REFUSED:  # refused before anything was posted: no thread twice
         print("aipb: the channel %s did not take the thread (%s) — it opens where ai-most puts a new thread"
               % (ch, (out.stdout or out.stderr).strip()[:120]), file=sys.stderr)
-        out = run(["post", "--new-thread", text], timeout=timeout, env=post_env(cfg), exe=exe)
+        out = _post_run(["--new-thread"], text, why, timeout, cfg, exe)
     return out
 
 
