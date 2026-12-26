@@ -194,7 +194,13 @@ func standingWithdrawMatchesIn(lang string, spec map[string]any, name, digest st
 // a ladder), the ask card of the term ladder (on with a term whose ladder has at least two steps), or the ask card that withdraws
 // it (off). `ttl` 0 takes the agreement card's life.
 func (p *Plugin) orderStandingCard(name, state, digest string, vi *verInfo, latest Version, owner, thread, channel string, ttl int) (string, *refusal) {
-	to, bad := p.goAddressees(latest, owner)
+	var to []string
+	var bad *refusal
+	if state == "off" && len(p.confirmerLogins()) > 0 { // any confirmer withdraws (D77); the giving card goes to the approvers who confirm
+		to, bad = p.confirmerAddressees("the standing agreement of " + name)
+	} else {
+		to, bad = p.goAddressees(latest, owner)
+	}
 	if bad != nil {
 		return "", bad
 	}
@@ -380,6 +386,23 @@ func (p *Plugin) standingPresser(uid string, approvers map[string]bool) (string,
 		return "", refuse(http.StatusForbidden, "%s", why.msg)
 	}
 	return u.Username, nil
+}
+
+// mayWithdrawStanding says whether a person may withdraw the standing agreement (D77): any confirmer of this server; while the
+// setting Confirmers names nobody the confirmers are not narrowed, and the approvers decide as they do for the go card.
+func (p *Plugin) mayWithdrawStanding(approvers map[string]bool, pid, login string) *markRefusal {
+	if len(p.confirmerLogins()) > 0 {
+		return p.confirmed(pid, login)
+	}
+	return p.mayGive(approvers, pid, login)
+}
+
+// standingWithdrawPresser checks the presser of the answer of a withdraw card, as mayWithdrawStanding.
+func (p *Plugin) standingWithdrawPresser(uid string, approvers map[string]bool) (string, *refusal) {
+	if len(p.confirmerLogins()) > 0 {
+		return p.grantPresser(uid)
+	}
+	return p.standingPresser(uid, approvers)
 }
 
 // standingAskMatches checks the ask card the press came on: its question context names this concept and its single part's options

@@ -213,7 +213,9 @@ The set is a snapshot of the latest digests at the time the card is ordered: an 
 A run a role asks under a grant carries `grant_id`, its marks pass while the grant is current and fail with 409 `agreement-ended` when it expires or is withdrawn, and a `go: none` run takes its mandate from the grant.
 `aipb playbook grants [--role <role>]` lists the grants; a grant has its page `/plug/ai-playbooks/grant/<id>` (`GET /api/v1/grants/{id}`, list `GET /api/v1/grants`), and the run page links it.
 Before this version is used, the operator lists the concepts that have a local one (`aipb playbook concepts`), and the person gives each again on its card: `aipb playbook autorun-ask <name>` orders the card in the playbook's thread (`… off` the card that withdraws it), the person presses it, and the plugin writes the row.
-The old route `POST /api/v1/playbooks/{name}/standing` stays for concepts without `term:` and refuses one with `term:` with 409. A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
+Only the card gives it; the old route that took a bot's press record is gone.
+Any confirmer withdraws it.
+A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
 
 #### Archiving a playbook and cancelling a run
 

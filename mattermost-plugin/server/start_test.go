@@ -269,7 +269,7 @@ func TestStartNeedsAnAutorunBlock(t *testing.T) {
 	if runs, _ := e.p.store.Runs("roll", 0); len(runs) != 0 {
 		t.Fatalf("a refused request made a run: %d", len(runs))
 	}
-	w = e.do("POST", "/api/v1/playbooks/roll/standing", "bot-alice", map[string]any{"record": "r1", "state": "on"})
+	w = e.do("POST", "/api/v1/playbooks/roll/standing/card", "bot-alice", map[string]any{"state": "on", "thread": starterThread})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "start: needs an autorun: block — a run starts on its own only under a standing agreement") {
 		t.Fatalf("standing: %d %s", w.Code, w.Body.String())
 	}
@@ -284,7 +284,7 @@ func TestStartTheConceptStartBlockUnreadableIsRefused409(t *testing.T) {
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), want) {
 		t.Fatalf("request: %d %s", w.Code, w.Body.String())
 	}
-	w = e.do("POST", "/api/v1/playbooks/roll/standing", "bot-alice", map[string]any{"record": "r1", "state": "on"})
+	w = e.do("POST", "/api/v1/playbooks/roll/standing/card", "bot-alice", map[string]any{"state": "on", "thread": starterThread})
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), want) {
 		t.Fatalf("standing: %d %s", w.Code, w.Body.String())
 	}

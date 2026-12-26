@@ -64,7 +64,6 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/v1/runs/{run}/ping", p.ping)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/runs", p.playbookRuns)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/runs", p.requestRun)
-	m.HandleFunc("POST /api/v1/playbooks/{name}/standing", p.standing)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/standing", p.standingState)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/standing/card", p.standingCard)
 	m.HandleFunc("POST /api/v1/grants/card", p.grantCard)
@@ -541,4 +540,5 @@ func (p *Plugin) withdrawStanding(name string, n int) {
 		return
 	}
 	p.closeStandingCards(name, vi.conceptDigest)
+	p.withdrawGrantsByEdit(name, vi.conceptDigest)
 }

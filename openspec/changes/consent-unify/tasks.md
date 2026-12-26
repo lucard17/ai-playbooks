@@ -1,6 +1,6 @@
 # Tasks — consent-unify
 
-Code starts only after the maintainer's answers to the open questions of the design.
+The maintainer answered the open questions on 2026-12-26 (design, Answers).
 In every group the existing test files stay unchanged (design, decision 5): `git diff --exit-code <base> -- <the list>` is empty.
 
 ## 1. Pin today's behaviour (tests only)
@@ -19,6 +19,13 @@ Verify: `mattermost-plugin/build.sh`, the empty `git diff` and `python3 tools/mu
 - [x] 3.1 The agreement of a version from git, re-agreement, orders, go and stand on `readPress`, each with its claim point and its answer to a refused press.
 - [x] 3.2 Mutants for the moved checks.
 Verify: as group 2.
+
+## 3b. The maintainer's answers 1 to 3, as behaviour (D77)
+- [x] 3b.1 An edit of a playbook in a grant's set withdraws the grant for good; its cards close and its thread says why.
+- [x] 3b.2 The withdraw card of a standing agreement goes to every confirmer and any confirmer presses it.
+- [x] 3b.3 The route `POST /playbooks/{name}/standing` and its tests are gone.
+- [x] 3b.4 Pins regenerated only where these change behaviour (three situations of the authority oracle, the stranger's answer on the standing withdraw cards); mutants.
+Verify: `mattermost-plugin/build.sh`, `pgtest.sh`, `jstest.sh`.
 
 ## 4. One model in memory
 - [ ] 4.1 `permission.go`: `Permission`, the origin rules, `givers(items)`, one authority function and one mandate source over a list built from the two stores by an adapter.

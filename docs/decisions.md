@@ -728,3 +728,13 @@ From the review of the core (25.12), the small defects, two of which change beha
 **Also (blind review).** A press by someone who may not give a card is told only when the reason is that they are not among the approvers or the confirmers, without quoting the Confirmers setting; a configuration or a transient error is told to nobody and the press is read again. A withdraw press whose read failed says the grant could not be withdrawn, never that it was not found; a grant taken meanwhile closes its cards. A batch cancel that fails half way names the runs cancelled before the error.
 
 Tests: `tests/test_plan_hook.py` (AgreeBindsWhatWasRead), `mattermost-plugin/server/press_said_test.go`, `mattermost-plugin/server/one_clock_test.go`; the mutants in `tools/mutations-playbook-plugin-run.json` and `tools/go-mutations-plugin.json`.
+
+## D77. The maintainer's answers to consent-unify: an edit withdraws a grant for good, any confirmer withdraws, one route fewer — 2026-12-26
+
+**Answers (26.12).** (1) An edit of a playbook in a grant's set withdraws the grant for good, as it withdraws a standing agreement; a revert does not give it back. (2) A standing agreement is withdrawn by any confirmer, as a grant is. (3) The route `POST /api/v1/playbooks/{name}/standing` is retired. The others (the old tables written for one release, one row for all roles, the other readers) are in the design of `consent-unify` and come with its later groups.
+
+**Decision.** (1) When a new version changes a playbook's concept digest, every active grant whose snapshot holds the playbook at another digest is withdrawn (`withdrawn_why` "withdrawn by an edit of <name>"), its cards are closed and its thread says so (`grant.withdrawn_by_edit`); a run under it stands at its next mark, as for any withdrawal. A version that keeps the digest keeps the grant. (2) The withdraw card of a standing agreement goes to every confirmer and any confirmer may press it (ask card and the old confirmation card); the giving card stays with the approvers who confirm. While the setting Confirmers is empty nobody is narrowed and the approvers decide, as for the go card. (3) The route and its handler are gone; the card route `standing/card` and the page's `GET standing` stay.
+
+**Pins.** `authority-oracle.json` changes in three situations that edit a grant's playbook (`none/both-an-edit-takes-both`, `none/grant-set-changed-and-reverted`, `none/grant-set-changed-under-a-run`); `presscard-oracle.json` in the stranger's answer on the standing withdraw cards.
+
+Tests: `mattermost-plugin/server/consent_answers_test.go`; the mutants in `tools/go-mutations-plugin.json`.

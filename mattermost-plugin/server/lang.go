@@ -172,6 +172,7 @@ var chatText = map[string]struct{ en, ru string }{
 	"grant.not_found":             {"Nothing was changed: the grant was not found.", "Ничего не изменено: право не найдено."},
 	"grant.not_active":            {"Nothing was changed: the right #%d is not active.", "Ничего не изменено: право #%d не действует."},
 	"grant.could_not_withdraw":    {"The grant #%d could not be withdrawn.", "Право #%d не удалось отозвать."},
+	"grant.withdrawn_by_edit":     {"The right of role %s to run playbooks %s:%s (#%d) was withdrawn: playbook %s was edited. A new right needs a new card.", "Право роли %s запускать playbook %s:%s (#%d) отозвано: playbook %s изменён. Новое право выдаётся новой карточкой."},
 	"grant.withdrawn":             {"The right of role %s to run playbooks %s:%s (#%d) was withdrawn by @%s.", "Право роли %s запускать playbook %s:%s (#%d) отозвано @%s."},
 	"term.meaning_ends":           {"ends by itself in %s", "закончится само через %s"},
 	"term.meaning_whole":          {"the whole term in the playbook text", "весь срок из текста playbook"},

@@ -1855,42 +1855,6 @@
   "why": "the queue does not look at the agreement again"
  },
  {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "if p.API == nil || p.botOwner(uid) == \"\" {",
-  "new": "if p.API == nil {",
-  "why": "a person sends a standing agreement herself"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "if !p.mayPublish(uid, owner) {\n\t\tfail(w, http.StatusForbidden, notYours(name))\n\t\treturn\n\t}\n\tvs, err := p.store.Versions(name)",
-  "new": "if false {\n\t\tfail(w, http.StatusForbidden, notYours(name))\n\t\treturn\n\t}\n\tvs, err := p.store.Versions(name)",
-  "why": "a bot of another person gives a standing agreement"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "if !vi.hasBlock || vi.block == nil {",
-  "new": "if false {",
-  "why": "a standing agreement is given to a plan with no block"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "\tif why == nil {\n\t\twhy = p.mayGive(approvers, pid, login)\n\t}",
-  "new": "\tif false {\n\t\twhy = p.mayGive(approvers, pid, login)\n\t}",
-  "why": "a press of a person who is not an approver gives a standing agreement"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "(req.State != \"on\" && req.State != \"off\")",
-  "new": "false",
-  "why": "any word is a state"
- },
- {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "\t\tp.resumeWaiting(name)\n\t\twriteJSON(w, http.StatusCreated, map[string]any{\"playbook\": name, \"standing\"",
-  "new": "\t\twriteJSON(w, http.StatusCreated, map[string]any{\"playbook\": name, \"standing\"",
-  "why": "a run that waited for the standing agreement is not asked for its go"
- },
- {
   "file": "mattermost-plugin/server/authority.go",
   "old": "\tif notStarted(run.Phase) { // a run that was asked for",
   "new": "\tif false { // a run that was asked for",
@@ -6414,12 +6378,6 @@
   "why": "the record of handled presses grows without a bound"
  },
  {
-  "file": "mattermost-plugin/server/standing.go",
-  "old": "\tnow := p.now().Unix()\n\tif req.State == \"off\" {",
-  "new": "\tnow := p.now().Unix() + 1\n\tif req.State == \"off\" {",
-  "why": "a standing agreement is given at a time that is not the plugin's"
- },
- {
   "file": "mattermost-plugin/server/standingcard.go",
   "old": "\tif code != http.StatusForbidden || at < 0 {",
   "new": "\tif code != http.StatusForbidden {",
@@ -6544,5 +6502,65 @@
   "old": "if bad.earlier != \"\" && follow {",
   "new": "if bad.earlier != \"\" {",
   "why": "an earlier press is followed without end"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "if grantState(g, now) != \"active\" || !grantHasPlaybook(g, name) || g.covers(name, keep) {",
+  "new": "if true {",
+  "why": "an edit of a playbook of a grant's set does not withdraw the grant"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": " || g.covers(name, keep) {",
+  "new": " {",
+  "why": "a version that keeps the concept's digest withdraws the grant"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tp.closeGrantCards(g.Role, g.Kind, g.Value)\n\t\tfor _, c := range cards {",
+  "new": "\t\tfor _, c := range cards {",
+  "why": "the cards of a grant withdrawn by an edit stay open"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "p.sayInThread(c.Channel, c.Thread, p.tr(\"grant.withdrawn_by_edit\", g.Role, g.Kind, g.Value, g.ID, name))",
+  "new": "_ = c.Thread",
+  "why": "the thread of a grant withdrawn by an edit is not told"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\"withdrawn by an edit of \"+name",
+  "new": "\"withdrawn on the card of \"+name",
+  "why": "a grant withdrawn by an edit names no edit"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "if state == \"off\" && len(p.confirmerLogins()) > 0 {",
+  "new": "if false {",
+  "why": "the withdraw card of a standing agreement goes to the approvers only"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\treturn p.grantPresser(uid)\n\t}\n\treturn p.standingPresser(uid, approvers)",
+  "new": "\t\treturn p.standingPresser(uid, approvers)\n\t}\n\treturn p.standingPresser(uid, approvers)",
+  "why": "a confirmer who is not an approver withdraws a standing agreement on the ask card"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if row.State == \"off\" { // any confirmer withdraws (D77)",
+  "new": "if false {",
+  "why": "the ask card of a standing withdrawal is pressed by approvers only"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "\t\t\t\tif state == \"off\" { // any confirmer withdraws (D77)",
+  "new": "\t\t\t\tif false {",
+  "why": "the confirmation card of a standing withdrawal is pressed by approvers only"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tm.HandleFunc(\"GET /api/v1/playbooks/{name}/standing\", p.standingState)",
+  "new": "\tm.HandleFunc(\"GET /api/v1/playbooks/{name}/standing\", p.standingState)\n\tm.HandleFunc(\"POST /api/v1/playbooks/{name}/standing\", p.standingState)",
+  "why": "the old standing route answers again"
  }
 ]

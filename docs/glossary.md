@@ -62,7 +62,7 @@ The row of small segments in the list of runs, one for each step of a [run](#run
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
 ### standing agreement
-The person's one agreement to a concept as "may run without me", inside the bounds its `autorun:` block names; a run created by a listed bot within them is agreed by it, and any edit of the concept or of the files beside it withdraws it.
+The person's one agreement to a concept as "may run without me", inside the bounds its `autorun:` block names; a run created by a listed bot within them is agreed by it, and any edit of the concept or of the files beside it withdraws it for good; any confirmer may withdraw it.
 The block may say `go: none` (runs a listed role starts begin at once without a go card; a person's Start still gets one) and `limit: none` (no limit on runs or drafts).
 Defined in: [`openspec/specs/playbook/spec.md`](../openspec/specs/playbook/spec.md).
 
@@ -93,16 +93,16 @@ What a go, a [standing agreement](#standing-agreement) or a [grant](#grant) lend
 Decisions: D50, D63, D64.
 
 ### grant
-The right of one role to run a set of playbooks — a folder, a tag or a list of names — for a term of at most seven days, given by one card to the confirmers who approve every playbook of the set; while it is current a run the role asks needs no go card when the concept says `go: none`.
-Decisions: D64, D70.
+The right of one role to run a set of playbooks — a folder, a tag or a list of names — for a term of at most seven days, given by one card to the confirmers who approve every playbook of the set; while it is current a run the role asks needs no go card when the concept says `go: none`; an edit of a playbook of its set withdraws it for good, and any confirmer may withdraw it.
+Decisions: D64, D70, D77.
 
 ### re-agreement
 The approver's press on a card in a run's thread that moves a run under way to a newer version of its playbook, when every step the run touched is still there with the same id; the marks of unchanged steps stay and a changed step is done again.
 Decisions: D57, D60.
 
 ### withdraw card
-The card ordered with a standing agreement or a grant that takes it back; it is an ask card with two buttons named by their words (`keep …` first, `withdraw … now` second), so a press of ✅ made from habit cannot withdraw by accident.
-Decisions: D65.
+The card ordered with a standing agreement or a grant that takes it back; it is an ask card with two buttons named by their words (`keep …` first, `withdraw … now` second), so a press of ✅ made from habit cannot withdraw by accident; for both it goes to every confirmer and any confirmer may press it.
+Decisions: D65, D77.
 
 ### cancel and archive cards
 Two cards a person presses to end something as a whole: cancelling a run, and archiving or bringing back a playbook; the page may only order them, the press is the act, and a card gives one act for the state it was ordered in.

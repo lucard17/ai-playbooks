@@ -471,13 +471,16 @@ func grantAskMatchesIn(lang string, spec map[string]any, role, kind, value, term
 
 // grantAddressees is everyone who may press a withdraw card of a grant: the Confirmers of the server, sorted (withdrawing is the
 // safe direction, D70).
-func (p *Plugin) grantAddressees() ([]string, *refusal) {
+func (p *Plugin) grantAddressees() ([]string, *refusal) { return p.confirmerAddressees("a grant") }
+
+// confirmerAddressees are all the confirmers of this server: the logins a withdraw card goes to (D70, D77), whoever approves the playbooks.
+func (p *Plugin) confirmerAddressees(what string) ([]string, *refusal) {
 	ids, set, why := p.confirmerIDs()
 	if why != nil {
 		return nil, why
 	}
 	if !set || len(ids) == 0 {
-		return nil, refuse(http.StatusConflict, "nobody can press the card of a grant: the plugin setting Confirmers names nobody")
+		return nil, refuse(http.StatusConflict, "nobody can press the card of %s: the plugin setting Confirmers names nobody", what)
 	}
 	out := make([]string, 0, len(ids))
 	for id := range ids {
@@ -993,4 +996,34 @@ func (p *Plugin) oneGrant(w http.ResponseWriter, r *http.Request) {
 		out.Runs = append(out.Runs, v)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// withdrawGrantsByEdit withdraws for good every active grant whose snapshot holds the playbook at another digest than the new
+// version's (D77): as a standing agreement is withdrawn by an edit, a revert does not give the right back. The grant's cards are
+// closed and its thread says why; a run under it stands at its next mark.
+func (p *Plugin) withdrawGrantsByEdit(name, keep string) {
+	gs, err := p.store.Grants("")
+	if err != nil {
+		p.logf("%s: the grants were not looked at after an edit: %v", name, err)
+		return
+	}
+	now := p.now().Unix()
+	for _, g := range gs {
+		if grantState(g, now) != "active" || !grantHasPlaybook(g, name) || g.covers(name, keep) {
+			continue
+		}
+		cards, _ := p.store.GrantCards(g.Role, g.Kind, g.Value)
+		n, err := p.store.WithdrawGrant(g.ID, now, "withdrawn by an edit of "+name)
+		if err != nil || n == 0 {
+			p.logf("grant #%d: not withdrawn by an edit of %s: %v", g.ID, name, err)
+			continue
+		}
+		p.closeGrantCards(g.Role, g.Kind, g.Value)
+		for _, c := range cards {
+			if c.Thread != "" {
+				p.sayInThread(c.Channel, c.Thread, p.tr("grant.withdrawn_by_edit", g.Role, g.Kind, g.Value, g.ID, name))
+				break
+			}
+		}
+	}
 }
