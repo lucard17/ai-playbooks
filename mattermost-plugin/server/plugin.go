@@ -72,7 +72,8 @@ type Plugin struct {
 	// the last look for runs that have no clocks (see sweepEvery)
 	watchMu      sync.Mutex
 	watchedAt    int64            // when the watchdog last made a pass (D83)
-	watchAsking  map[string]bool  // run|step the watchdog asks about in the pass that is going on
+	watchPosted  map[string]bool  // run|step the watchdog posted about in the pass that is going on
+	watchFails   map[string]int   // run -> how many tries in a row failed
 	watchBackoff map[string]int64 // run -> when a card whose order could not be kept may be drawn again
 	sweepMu      sync.Mutex
 	sweptAt      int64

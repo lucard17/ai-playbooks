@@ -24,11 +24,13 @@ const (
 
 	defaultStepStale = 24 * 3600
 	watchAskAgain    = 3 * 86400       // the next ask comes this long after the previous one when nobody pressed
+	watchWeekly      = 7 * 86400       // and, after the fifth ask, this long
 	watchLoudAt      = 3               // from the third ask (after the second lapse) the runs channel hears it too
-	watchStopAfter   = watchLoudAt + 2 // the runs channel hears it three times; then the watchdog says it stops asking
-	watchStopHold    = 90 * 86400      // and holds its question back this long
+	watchWeeklyAfter = watchLoudAt + 2 // the runs channel hears it three times; then once a week until a person presses
 	watchEvery       = 60              // seconds between two passes of the watchdog
-	watchRetry       = 300             // seconds before a card whose order could not be kept is drawn again
+	watchRetry       = 300             // seconds before a card that could not be drawn or kept is tried again; it doubles up to an hour
+	watchPending     = "pending:"      // the card key of an order kept before its card is drawn
+	watchNobody      = "nobody:"       // the card key of an attempt that had nobody to ask: it counts as a lapsed ask
 )
 
 // watchLadder is what "postpone for ..." offers, as the term ladder of a standing agreement does.
@@ -86,17 +88,17 @@ type watchStep struct {
 	anchor, span, deadline int64
 }
 
-// watchCurrent is the step in hand of a run that is running, with its deadline: a started step, or a ready one that nobody took; the step's own
-// `within:` counts, else `stale` seconds, from the moment the step became current in its round (mandateStepStart, D78): the role's own marks of the
-// step and the marks of other steps do not move it, a new round does. When a step was stopped and left the run waiting for a person there is no step
-// in hand: the step is "—" and the count begins at the last mark. nil when nothing is in hand (a step waits for its window, or the run is done).
-func (e *clockEnv) watchCurrent(run Run, evs []RunEvent, f Fold, stale int64) *watchStep {
+// watchSteps are the steps in hand of a run that is running, each with its deadline, the earliest first: a started step, or a ready one that nobody took;
+// the step's own `within:` counts, else `stale` seconds. The count begins at the latest of the moment the step became current (mandateStepStart, D78: the
+// role's own marks of the step and the marks of other steps do not move it, a loop pass does) with the failures of the step itself left out (a retry
+// after `else fix` or `else rollback` is no new count), the go of the run and its leaving the queue, and the opening of the step's not-before window.
+// When a step was stopped and left the run waiting for a person there is no step in hand: the step is "—" and the count begins at the last mark.
+func (e *clockEnv) watchSteps(run Run, evs []RunEvent, f Fold, stale int64) []watchStep {
 	if f.Status == "done" {
 		return nil
 	}
-	var best *watchStep
+	var out []watchStep
 	r := e.recon(run, evs, nil)
-	recs := foldRecords(evs, e.digest)
 	for _, s := range e.steps {
 		num := StepNum(s)
 		switch f.Marks[num] {
@@ -112,24 +114,43 @@ func (e *clockEnv) watchCurrent(run Run, evs []RunEvent, f Fold, stale int64) *w
 		if span == 0 {
 			span = stale
 		}
-		start, _ := mandateStepStart(e.steps, recs, e.digest, num, run)
-		if start == 0 {
-			start = float64(run.StartedAt)
-		}
-		if c := (watchStep{num, int64(start), span, int64(start) + span}); best == nil || c.deadline < best.deadline {
-			best = &c
-		}
+		start := e.watchStart(run, evs, s, num)
+		out = append(out, watchStep{num, start, span, start + span})
 	}
-	if best == nil && f.Status == "stopped" {
+	if len(out) == 0 && f.Status == "stopped" {
 		at := run.StartedAt
 		for _, ev := range evs {
 			if isIn(ev.Ev, markEvs...) {
 				at = max(at, int64(ev.TS))
 			}
 		}
-		best = &watchStep{"—", at, stale, at + stale}
+		out = append(out, watchStep{"—", at, stale, at + stale})
 	}
-	return best
+	sort.SliceStable(out, func(i, j int) bool { return out[i].deadline < out[j].deadline })
+	return out
+}
+
+// watchStart is where the watchdog's count of a step begins.
+func (e *clockEnv) watchStart(run Run, evs []RunEvent, s Step, num string) int64 {
+	recs := foldRecords(evs, e.digest)
+	kept := make([]RunEvent, 0, len(recs))
+	for _, r := range recs {
+		if !(r.Step == num && r.Ev == "fail") { // a failure of the step itself starts a retry, not a new count
+			kept = append(kept, r)
+		}
+	}
+	start, _ := mandateStepStart(e.steps, kept, e.digest, num, run)
+	at := max(int64(start), run.GoAt, run.StartedAt)
+	for _, ev := range evs {
+		if ev.Ev == "run-started" { // the run left the queue
+			at = max(at, int64(ev.TS))
+		}
+	}
+	if nb := asString(s["not_before"]); nb != "" && !overridden(evs, num) { // a step that waited for its window counts from its opening
+		lo, _ := WindowInstants(nb, "", refDay(run))
+		at = max(at, lo)
+	}
+	return at
 }
 
 func watchLine(runID, step string, anchor int64) string {
@@ -147,19 +168,18 @@ func ageText(secs int64) string {
 	return fmt.Sprintf("%dm", secs/60)
 }
 
-// watchWant is what a pass decided to do for one run: ask (the n-th ask of the count), or stop asking.
+// watchWant is what a pass decided to do for one run: ask about one step (the n-th ask of the count).
 type watchWant struct {
-	run  Run
-	env  *clockEnv
-	f    Fold
-	cur  watchStep
-	gen  int
-	n    int
-	stop bool
+	run Run
+	env *clockEnv
+	f   Fold
+	cur watchStep
+	gen int
+	n   int
 }
 
-// watchLook is the step in hand of a run at `now`, with the environment and the journal it was read from.
-func (p *Plugin) watchLook(run Run, now int64) (*clockEnv, []RunEvent, Fold, *watchStep, error) {
+// watchLook is the steps in hand of a run at `now`, with the environment and the journal they were read from.
+func (p *Plugin) watchLook(run Run, now int64) (*clockEnv, []RunEvent, Fold, []watchStep, error) {
 	env, err := p.clockEnvOf(run)
 	if err != nil {
 		return nil, nil, Fold{}, nil, err
@@ -170,23 +190,21 @@ func (p *Plugin) watchLook(run Run, now int64) (*clockEnv, []RunEvent, Fold, *wa
 		return nil, nil, Fold{}, nil, err
 	}
 	f := FoldRun(env.steps, foldRecords(evs, env.digest), env.digest)
-	return env, evs, f, env.watchCurrent(run, evs, f, p.stepStaleAfter()), nil
+	return env, evs, f, env.watchSteps(run, evs, f, p.stepStaleAfter()), nil
 }
 
 // watchPlan is the first half of the watchdog's pass (at most once in watchEvery): it closes what belongs to another step or another moment, or to a run
-// that is not running, and decides which runs are asked about now. The second half (watchDo) comes after the clocks fired, so that the overdue notice of a
-// step the watchdog asks about in this very pass is not said as well (watchSkips).
+// that is not running, and decides which runs are asked about now. A pause of a step's reminders does not silence it. The memory of a pass (when it was,
+// when a card may be drawn again) is per node: another node only costs a pass more.
 func (p *Plugin) watchPlan(now int64) []watchWant {
 	p.watchMu.Lock()
 	due := now-p.watchedAt >= watchEvery
 	if due {
 		p.watchedAt = now
 	}
+	p.watchPosted = nil // what was said in the last pass is not what is said in this one
 	p.watchMu.Unlock()
 	if !due {
-		p.watchMu.Lock()
-		p.watchAsking = nil // no pass, nothing is asked: the overdue notices are said
-		p.watchMu.Unlock()
 		return nil
 	}
 	runs, err := p.store.Runs("", 0)
@@ -206,27 +224,44 @@ func (p *Plugin) watchPlan(now int64) []watchWant {
 		}
 	}
 	var wants []watchWant
-	asking := map[string]bool{}
 	running := map[string]bool{}
 	for _, run := range runs {
 		if run.Authority != AuthorityPlugin || run.Phase != PhaseRunning {
 			continue
 		}
 		running[run.ID] = true
-		env, evs, f, cur, err := p.watchLook(run, now)
+		env, _, f, steps, err := p.watchLook(run, now)
 		if err != nil {
 			continue // the run's plan or journal could not be read: what it holds stays until it can be
 		}
-		same := func(o Order) bool {
+		matches := func(o Order, st watchStep) bool {
 			ep := epOf(o)
-			return cur != nil && ep.Step == cur.num && ep.Anchor == cur.anchor
+			return ep.Step == st.num && ep.Anchor == st.anchor
 		}
+		inHand := func(o Order) bool {
+			for _, st := range steps {
+				if matches(o, st) {
+					return true
+				}
+			}
+			return false
+		}
+		openCard := false
 		for _, o := range held[run.ID] {
-			if !same(o) {
-				p.watchClose(run, o, now, true) // the run moved on: another step in hand, or a new round
+			if !inHand(o) {
+				p.watchClose(run, o, now, true) // the run moved on: another step in hand, or a new count
+			} else if o.Kind == OrderWatchdog {
+				openCard = true
 			}
 		}
-		if cur == nil || now < cur.deadline || pausedUntil(evs, cur.num) > now || p.watchRetryAt(run.ID) > now { // a paused step is nobody's question until the pause ends
+		if openCard || p.watchRetryAt(run.ID) > now {
+			continue // one open card for a run
+		}
+		staleNow := false
+		for _, st := range steps {
+			staleNow = staleNow || now >= st.deadline
+		}
+		if !staleNow {
 			continue
 		}
 		asks, err1 := p.store.OrdersOf(OrderWatchdog, run.ID)
@@ -235,28 +270,37 @@ func (p *Plugin) watchPlan(now int64) []watchWant {
 			p.logf("run %s: the watchdog's orders were not read: %v %v", run.ID, err1, err2)
 			continue
 		}
-		gen, holding := 0, false
-		for _, h := range holds {
-			if same(h) {
-				gen++
-				holding = holding || h.DoneAt == 0 && h.ExpiresAt > now // an answer holds the question back
+		for _, st := range steps { // the earliest deadline among the steps whose question is not held back
+			if now < st.deadline {
+				continue
 			}
-		}
-		var mine []Order
-		for _, a := range asks {
-			if same(a) && epOf(a).Gen == gen {
-				mine = append(mine, a)
+			gen, holding := 0, false
+			for _, h := range holds {
+				if matches(h, st) {
+					gen++
+					holding = holding || h.DoneAt == 0 && h.ExpiresAt > now // an answer holds the question back
+				}
 			}
+			var mine []Order
+			for _, a := range asks {
+				if matches(a, st) && epOf(a).Gen == gen && !strings.HasPrefix(a.Card, watchPending) {
+					mine = append(mine, a)
+				}
+			}
+			sort.SliceStable(mine, func(i, j int) bool {
+				return mine[i].At < mine[j].At || mine[i].At == mine[j].At && mine[i].Card < mine[j].Card
+			})
+			gap := int64(watchAskAgain)
+			if len(mine) >= watchWeeklyAfter {
+				gap = watchWeekly
+			}
+			// a card that was closed with no answer (a stand, a window) counts as lapsed: the next ask comes after the gap from when it was drawn
+			if holding || len(mine) > 0 && now < mine[len(mine)-1].At+gap {
+				continue
+			}
+			wants = append(wants, watchWant{run: run, env: env, f: f, cur: st, gen: gen, n: len(mine) + 1})
+			break
 		}
-		sort.SliceStable(mine, func(i, j int) bool {
-			return mine[i].At < mine[j].At || mine[i].At == mine[j].At && mine[i].Card < mine[j].Card
-		})
-		// a card that was closed with no answer (a stand, a window) counts as lapsed: the next ask comes three days after it was drawn
-		if holding || len(mine) > 0 && now < mine[len(mine)-1].At+watchAskAgain {
-			continue
-		}
-		wants = append(wants, watchWant{run: run, env: env, f: f, cur: *cur, gen: gen, n: len(mine) + 1, stop: len(mine)+1 > watchStopAfter})
-		asking[run.ID+"|"+cur.num] = true
 	}
 	for target, list := range held { // a run that is not running any more: what it left open goes, and nothing is said of it
 		if running[target] {
@@ -273,17 +317,22 @@ func (p *Plugin) watchPlan(now int64) []watchWant {
 			p.watchClose(Run{ID: target}, o, now, false)
 		}
 	}
-	p.watchMu.Lock()
-	p.watchAsking = asking
-	p.watchMu.Unlock()
 	return wants
 }
 
-// watchSkips says the watchdog asks about the step in this pass: the overdue notice of the step is not said (the watchdog's post names it).
+// watchPass is the watchdog's part of a tick, before the clocks fire: so that the overdue notice of a step the watchdog has just asked about is not said as
+// well (watchSkips), and is said when the watchdog could not post.
+func (p *Plugin) watchPass(now int64) {
+	for _, w := range p.watchPlan(now) {
+		p.watchAsk(w, now)
+	}
+}
+
+// watchSkips says the watchdog posted about the step in this pass: the overdue notice of the step is not said (the watchdog's post names it).
 func (p *Plugin) watchSkips(runID, step string) bool {
 	p.watchMu.Lock()
 	defer p.watchMu.Unlock()
-	return p.watchAsking[runID+"|"+step]
+	return p.watchPosted[runID+"|"+step]
 }
 
 func (p *Plugin) watchRetryAt(runID string) int64 {
@@ -292,14 +341,23 @@ func (p *Plugin) watchRetryAt(runID string) int64 {
 	return p.watchBackoff[runID]
 }
 
-func (p *Plugin) watchDo(now int64, wants []watchWant) {
-	for _, w := range wants {
-		if w.stop {
-			p.watchStop(w, now)
-		} else {
-			p.watchAsk(w, now)
-		}
+// watchFailed puts off the next try for the run: five minutes, doubling up to an hour.
+func (p *Plugin) watchFailed(runID string, now int64) {
+	p.watchMu.Lock()
+	defer p.watchMu.Unlock()
+	if p.watchBackoff == nil {
+		p.watchBackoff, p.watchFails = map[string]int64{}, map[string]int{}
 	}
+	n := p.watchFails[runID]
+	p.watchFails[runID] = n + 1
+	p.watchBackoff[runID] = now + min(int64(watchRetry)<<n, 3600)
+}
+
+func (p *Plugin) watchWorked(runID string) {
+	p.watchMu.Lock()
+	defer p.watchMu.Unlock()
+	delete(p.watchBackoff, runID)
+	delete(p.watchFails, runID)
 }
 
 // watchClose finishes an open order of the watchdog and closes its card; say tells the run's thread once that the run moved on.
@@ -383,71 +441,81 @@ func (p *Plugin) watchMentions(run Run, env *clockEnv, step string, to []string)
 	return strings.Join(tokens, " "), true
 }
 
-// watchAsk asks: the card to the approvers who confirm, then one post in the run's thread that mentions the starter, the actors of the step and the
-// approvers (and from the third ask one in the runs channel too). The order is the state: a second card for the run is refused by the table; a card whose
-// order could not be kept is closed and not drawn again for watchRetry seconds.
+// watchAsk asks: the order is kept first (a pending one, so that a store that cannot keep it costs no card), then the card to the approvers who confirm
+// is drawn and kept as the order, then one post in the run's thread mentions the starter, the actors of the step, the curator and the approvers; from the
+// third ask the runs channel hears it too. When nobody can be asked the attempt is counted all the same and said at once in the runs channel. A failure of
+// the table or of the card puts the next try off by five minutes, doubling up to an hour.
 func (p *Plugin) watchAsk(w watchWant, now int64) {
 	run, env, cur := w.run, w.env, w.cur
+	called := loopCalled(env.lang, env.steps, w.f, cur.num)
+	over := now - cur.deadline
+	ep := watchEp{Step: cur.num, Anchor: cur.anchor, Span: cur.span, Gen: w.gen, Ask: w.n}
 	to := env.approvers
 	if len(to) == 0 {
-		p.logf("run %s: the watchdog has nobody to ask: the approvers are not among the confirmers of this server", run.ID)
+		p.watchNoOne(w, ep, called, now)
 		return
 	}
 	who, ok := p.watchMentions(run, env, cur.num, to)
 	if !ok {
-		return // the bots of the server could not be listed: the next pass asks
+		p.watchFailed(run.ID, now) // the bots of the server could not be listed
+		return
 	}
-	called := loopCalled(env.lang, env.steps, w.f, cur.num)
-	over := now - cur.deadline
+	ttl := int(min(p.stepStaleAfter(), watchAskAgain))
+	pending := Order{Card: fmt.Sprintf("%s%s:%d", watchPending, run.ID, now), Kind: OrderWatchdog, Target: run.ID, Why: ep.json(), By: "ai-playbooks", At: now, ExpiresAt: now + int64(ttl)}
+	if err := p.store.AddOrder(pending); err != nil {
+		if !errors.Is(err, ErrOrderOpen) {
+			p.logf("run %s: the watchdog's order was not kept: %v", run.ID, err)
+			p.watchFailed(run.ID, now)
+		}
+		return
+	}
 	team := ""
 	if ch, appErr := p.API.GetChannel(run.Channel); appErr == nil && ch != nil {
 		team = ch.TeamId
 	}
-	ttl := int(min(p.stepStaleAfter(), watchAskAgain))
 	card, err := p.orderer().Order(CardOrder{Channel: run.Channel, Root: run.Thread, TeamID: team, ID: newConfirmID(), Kind: "ask", Q: newAskQ(),
 		Spec: p.watchSpec(p.lang(), run, cur, to, called, over), To: to, Mention: to, TTL: ttl})
+	_ = p.store.FinishOrder(pending.Card, now) // the pending order has done its work: the card's own takes its place
 	if err != nil {
 		p.logf("run %s: the watchdog's card could not be drawn: %v", run.ID, err)
+		p.watchFailed(run.ID, now)
 		return
 	}
-	ep := watchEp{Step: cur.num, Anchor: cur.anchor, Span: cur.span, Gen: w.gen, Ask: w.n}
 	if err := p.store.AddOrder(Order{Card: card, Kind: OrderWatchdog, Target: run.ID, Why: ep.json(), By: "ai-playbooks", At: now, ExpiresAt: now + int64(ttl)}); err != nil {
 		_ = p.orderer().Close(card)
-		if !errors.Is(err, ErrOrderOpen) {
-			p.logf("run %s: the watchdog's order was not kept: %v", run.ID, err)
-			p.watchMu.Lock()
-			if p.watchBackoff == nil {
-				p.watchBackoff = map[string]int64{}
-			}
-			p.watchBackoff[run.ID] = now + watchRetry
-			p.watchMu.Unlock()
-		}
+		p.logf("run %s: the watchdog's order was not kept: %v", run.ID, err)
+		p.watchFailed(run.ID, now)
 		return
 	}
+	p.watchWorked(run.ID)
 	since := time.Unix(cur.anchor, 0).UTC().Format("2006-01-02 15:04 UTC")
 	msg := who + " " + env.tr("watchdog.post", run.ID, run.Playbook, called, since, ageText(cur.span), ageText(over))
 	if err := p.deliver(run, Notice{Way: "say", Msg: msg}, 0, false); err != nil {
 		p.logf("run %s: the watchdog's post was not made: %v", run.ID, err)
+	} else {
+		p.watchMu.Lock()
+		if p.watchPosted == nil {
+			p.watchPosted = map[string]bool{}
+		}
+		p.watchPosted[run.ID+"|"+cur.num] = true
+		p.watchMu.Unlock()
 	}
 	if w.n >= watchLoudAt {
 		p.watchLoud(run, p.tr("watchdog.loud", run.ID, run.Playbook, called, ageText(now-cur.anchor), w.n-1))
 	}
 }
 
-// watchStop is the last word: after the third loud post the watchdog says it stops asking and holds its question back for a long time (a person may
-// still end the run from its page).
-func (p *Plugin) watchStop(w watchWant, now int64) {
-	run, cur := w.run, w.cur
-	ep := watchEp{Step: cur.num, Anchor: cur.anchor, Span: cur.span, Gen: w.gen, Ask: w.n}
-	hold := Order{Card: fmt.Sprintf("stop:%s:%d", run.ID, now), Kind: OrderWatchdogHold, Target: run.ID, Why: ep.json(), By: "ai-playbooks", At: now, ExpiresAt: now + watchStopHold}
-	if err := p.store.AddOrder(hold); err != nil {
-		p.logf("run %s: the watchdog's stop was not kept: %v", run.ID, err)
+// watchNoOne is an ask with nobody to ask: the approvers of the playbook are not among the confirmers of the server. It is said at once in the runs
+// channel, and counted as a lapsed ask, so that the next attempt comes after the gap and not at every pass.
+func (p *Plugin) watchNoOne(w watchWant, ep watchEp, called string, now int64) {
+	run := w.run
+	if err := p.store.AddOrder(Order{Card: fmt.Sprintf("%s%s:%d", watchNobody, run.ID, now), Kind: OrderWatchdog, Target: run.ID, Why: ep.json(), By: "ai-playbooks", At: now, ExpiresAt: now}); err != nil {
+		p.logf("run %s: the watchdog's attempt was not kept: %v", run.ID, err)
+		p.watchFailed(run.ID, now)
 		return
 	}
-	called := loopCalled(w.env.lang, w.env.steps, w.f, cur.num)
-	msg := p.tr("watchdog.stops", run.ID, run.Playbook, called)
-	_ = p.post(run, msg, 0)
-	p.watchLoud(run, msg)
+	p.logf("run %s: the watchdog has nobody to ask: the approvers are not among the confirmers of this server", run.ID)
+	p.watchLoud(run, p.tr("watchdog.nobody", run.ID, run.Playbook, called, ageText(now-w.cur.anchor)))
 }
 
 // watchLoud says it where more people read: the runs channel, with the link to the thread.
@@ -507,7 +575,7 @@ func (p *Plugin) watchdogPress(card, record string) bool {
 		return false
 	}
 	run, err := p.store.Run(o.Target)
-	if p.edgeID() == "" || o.DoneAt != 0 || err != nil {
+	if p.edgeID() == "" || err != nil || !o.open(p.now().Unix()) { // a card past its life or finished is pressed for nothing
 		return true
 	}
 	ep := epOf(o)
@@ -534,9 +602,15 @@ func (p *Plugin) watchdogAct(o Order, run Run, ep watchEp, login string, option 
 		p.watchClose(cur, o, now, false)
 		return true
 	}
-	if _, _, _, now1, err := p.watchLook(cur, now); err != nil {
+	_, _, _, steps, err := p.watchLook(cur, now)
+	if err != nil {
 		return false
-	} else if now1 == nil || now1.num != ep.Step || now1.anchor != ep.Anchor { // the step moved on since the card was drawn: nothing is carried out
+	}
+	still := false
+	for _, st := range steps {
+		still = still || st.num == ep.Step && st.anchor == ep.Anchor
+	}
+	if !still { // the step moved on since the card was drawn: nothing is carried out
 		p.watchClose(cur, o, now, true)
 		return true
 	}
@@ -566,11 +640,17 @@ func (p *Plugin) watchdogAct(o Order, run Run, ep watchEp, login string, option 
 		secs = watchLadder[option-2].secs
 	}
 	hold := Order{Card: "hold:" + record, Kind: OrderWatchdogHold, Target: run.ID, Why: ep.json(), By: login, At: now, ExpiresAt: now + secs}
-	if err := p.store.AddOrder(hold); err != nil && !errors.Is(err, ErrOrderOpen) {
+	kept := true
+	if err := p.store.AddOrder(hold); errors.Is(err, ErrOrderOpen) {
+		kept = false // another answer holds the question already: this one adds nothing and says nothing
+	} else if err != nil {
 		p.logf("run %s: the watchdog's answer was not kept: %v", run.ID, err)
 		return false
 	}
 	p.watchClose(cur, o, now, false)
+	if !kept {
+		return true
+	}
 	until := time.Unix(now+secs, 0).UTC().Format("2006-01-02 15:04 UTC")
 	if option == watchOptKeep {
 		_ = p.post(cur, p.tr("watchdog.kept", login, ep.Step, ageText(secs), until), 0)

@@ -6817,30 +6817,6 @@
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",
-  "old": "start, _ := mandateStepStart(e.steps, recs, e.digest, num, run)",
-  "new": "start, _ := float64(run.StartedAt), len(recs)",
-  "why": "run watchdog (D83): the deadline counts from the start of the run, not from the moment the step became current"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
-  "old": "pausedUntil(evs, cur.num) > now",
-  "new": "pausedUntil(evs, cur.num) < 0",
-  "why": "run watchdog (D83): a paused step is asked about"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
-  "old": "if !same(o) {\n\t\t\t\tp.watchClose(run, o, now, true)",
-  "new": "if false {\n\t\t\t\tp.watchClose(run, o, now, true)",
-  "why": "run watchdog (D83): the card of a step that moved on stays open"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
-  "old": "return cur != nil && ep.Step == cur.num && ep.Anchor == cur.anchor",
-  "new": "return cur != nil && ep.Step == cur.num",
-  "why": "run watchdog (D83): an order of another round of the same step still counts"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
   "old": "holding = holding || h.DoneAt == 0 && h.ExpiresAt > now",
   "new": "holding = false",
   "why": "run watchdog (D83): an answer that holds the question back is not honoured"
@@ -6850,24 +6826,6 @@
   "old": "\t\t\t\tgen++\n",
   "new": "",
   "why": "run watchdog (D83): an answer does not begin the count again"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
-  "old": "if same(a) && epOf(a).Gen == gen {",
-  "new": "if same(a) {",
-  "why": "run watchdog (D83): asks before an answer count in the new count"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
-  "old": "now < mine[len(mine)-1].At+watchAskAgain {",
-  "new": "now < mine[len(mine)-1].ExpiresAt {",
-  "why": "run watchdog (D83): the next ask comes as soon as the card lapses"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
-  "old": "now < mine[len(mine)-1].At+watchAskAgain {",
-  "new": "true {",
-  "why": "run watchdog (D83): a card that lapsed with no answer is never asked again"
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",
@@ -6886,18 +6844,6 @@
   "old": "watchAskAgain    = 3 * 86400",
   "new": "watchAskAgain    = 2 * 86400",
   "why": "run watchdog (D83): the next ask comes after two days"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
-  "old": "watchStopAfter   = watchLoudAt + 2",
-  "new": "watchStopAfter   = watchLoudAt + 3",
-  "why": "run watchdog (D83): the watchdog asks once more before it stops"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
-  "old": "stop: len(mine)+1 > watchStopAfter",
-  "new": "stop: false",
-  "why": "run watchdog (D83): the watchdog never stops asking"
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",
@@ -6949,12 +6895,6 @@
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",
-  "old": "|| now1.num != ep.Step || now1.anchor != ep.Anchor {",
-  "new": "{",
-  "why": "run watchdog (D83): a press on a card of a step that moved on carries out"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
   "old": "if run.Authority != AuthorityPlugin || run.Phase != PhaseRunning {",
   "new": "if run.Authority != AuthorityPlugin {",
   "why": "run watchdog (D83): a run that stands is asked about"
@@ -6991,12 +6931,6 @@
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",
-  "old": "|| p.watchRetryAt(run.ID) > now {",
-  "new": "{",
-  "why": "run watchdog (D83): a card whose order could not be kept is drawn again at every pass"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
   "old": "!strings.Contains(strProp(spec, \"context\"), watchLine(runID, ep.Step, ep.Anchor))",
   "new": "false",
   "why": "run watchdog (D83): a card of another run or moment is read"
@@ -7027,12 +6961,6 @@
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",
-  "old": "best = &watchStep{\"—\", at, stale, at + stale}",
-  "new": "best = nil",
-  "why": "run watchdog (D83): a run that waits for a person with no step is not asked about"
- },
- {
-  "file": "mattermost-plugin/server/watchdog.go",
   "old": "due := now-p.watchedAt >= watchEvery",
   "new": "due := true",
   "why": "run watchdog (D83): the watchdog passes at every tick"
@@ -7042,12 +6970,6 @@
   "old": "if p.watchdogPress(card, record) {",
   "new": "if false {",
   "why": "run watchdog (D83): the press on the watchdog card is never read"
- },
- {
-  "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\tp.watchDo(now, wants)\n",
-  "new": "\t_ = wants\n",
-  "why": "run watchdog (D83): the tick never asks"
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
@@ -7097,5 +7019,155 @@
   "new": "FROM aipb_order WHERE kind = $1 AND target <> $2 ORDER BY at, card\"",
   "why": "run watchdog (D83): the SQL orders of another target are listed",
   "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "at := max(int64(start), run.GoAt, run.StartedAt)",
+  "new": "at := max(int64(start), run.StartedAt)",
+  "why": "run watchdog (D83): the go of the run does not move the count"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "if nb := asString(s[\"not_before\"]); nb != \"\" && !overridden(evs, num) {",
+  "new": "if nb := asString(s[\"not_before\"]); nb != \"\" && !overridden(evs, num) && false {",
+  "why": "run watchdog (D83): the opening of the window does not move the count"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "if !(r.Step == num && r.Ev == \"fail\") {",
+  "new": "if true {",
+  "why": "run watchdog (D83): a retry after the step's own failure starts a new count"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "gap = watchWeekly",
+  "new": "gap = watchAskAgain",
+  "why": "run watchdog (D83): after the fifth ask the gap is still three days"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "watchWeeklyAfter = watchLoudAt + 2",
+  "new": "watchWeeklyAfter = watchLoudAt + 3",
+  "why": "run watchdog (D83): the weekly gap begins one ask late"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "if len(to) == 0 {\n\t\tp.watchNoOne",
+  "new": "if false {\n\t\tp.watchNoOne",
+  "why": "run watchdog (D83): nobody to ask is not said"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "Card: fmt.Sprintf(\"%s%s:%d\", watchNobody, run.ID, now)",
+  "new": "Card: fmt.Sprintf(\"%s%s:%d\", watchPending, run.ID, now)",
+  "why": "run watchdog (D83): a try with nobody to ask is not counted"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "p.watchLoud(run, p.tr(\"watchdog.nobody\", run.ID, run.Playbook, called, ageText(now-w.cur.anchor)))",
+  "new": "_ = called",
+  "why": "run watchdog (D83): nobody to ask is only logged"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "if matches(h, st) {\n\t\t\t\t\tgen++",
+  "new": "if matches(h, st) || true {\n\t\t\t\t\tgen++",
+  "why": "run watchdog (D83): a hold on one step silences the others"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "&& !strings.HasPrefix(a.Card, watchPending)",
+  "new": "",
+  "why": "run watchdog (D83): an order kept before its card counts as an ask"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "min(int64(watchRetry)<<n, 3600)",
+  "new": "int64(watchRetry)",
+  "why": "run watchdog (D83): the pause between tries does not grow"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "!o.open(p.now().Unix())",
+  "new": "false",
+  "why": "run watchdog (D83): a press on a card past its life is read"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "kept = false // another answer",
+  "new": "kept = true // another answer",
+  "why": "run watchdog (D83): an answer that finds another hold says it holds"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "p.watchPosted[run.ID+\"|\"+cur.num] = true",
+  "new": "p.watchPosted[run.ID+\"|\"+cur.num] = false",
+  "why": "run watchdog (D83): the overdue notice is said after the watchdog posted"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "if len(out) == 0 && f.Status == \"stopped\" {",
+  "new": "if false {",
+  "why": "run watchdog (D83): a run that waits for a person with no step is not asked about"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "if openCard || p.watchRetryAt(run.ID) > now {",
+  "new": "if openCard {",
+  "why": "run watchdog (D83): a card whose order could not be kept is drawn again at every pass"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "start := e.watchStart(run, evs, s, num)",
+  "new": "start := run.StartedAt",
+  "why": "run watchdog (D83): the deadline counts from the start of the run"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "if !inHand(o) {",
+  "new": "if !inHand(o) && false {",
+  "why": "run watchdog (D83): the card of a step that moved on stays open"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "return ep.Step == st.num && ep.Anchor == st.anchor",
+  "new": "return ep.Step == st.num",
+  "why": "run watchdog (D83): an order of another round of the same step still counts"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "if !still {",
+  "new": "if false {",
+  "why": "run watchdog (D83): a press on a card of a step that moved on carries out"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "now < mine[len(mine)-1].At+gap {",
+  "new": "now < mine[len(mine)-1].ExpiresAt+gap*0 {",
+  "why": "run watchdog (D83): the next ask comes as soon as the card lapses"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "now < mine[len(mine)-1].At+gap {",
+  "new": "now < mine[len(mine)-1].At+gap || true {",
+  "why": "run watchdog (D83): a card that lapsed with no answer is never asked again"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "epOf(a).Gen == gen",
+  "new": "true",
+  "why": "run watchdog (D83): asks before an answer count in the new count"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "\tp.watchPass(now)\n",
+  "new": "",
+  "why": "run watchdog (D83): the tick never asks"
+ },
+ {
+  "file": "mattermost-plugin/server/watchdog.go",
+  "old": "if ev.Ev == \"run-started\" {",
+  "new": "if false {",
+  "why": "run watchdog (D83): the leaving of the queue does not move the count"
  }
 ]

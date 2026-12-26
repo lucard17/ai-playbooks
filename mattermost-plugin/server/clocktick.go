@@ -50,7 +50,7 @@ func (p *Plugin) Tick() {
 	if err := p.store.NoteTick(now); err != nil {
 		p.logf("the tick could not be noted: %v", err)
 	}
-	wants := p.watchPlan(now)
+	p.watchPass(now)
 	rows, err := p.store.DueClocks(now, dueBatch)
 	if err != nil {
 		p.logf("the due clocks could not be read: %v", err)
@@ -72,7 +72,6 @@ func (p *Plugin) Tick() {
 		p.fireRow(row, now)
 	}
 	p.sweepEvery(now)
-	p.watchDo(now, wants)
 	if p.pollDue() { // the poll of the repository: it waits on the network, so it does not hold the tick
 		p.run(p.pollSource)
 	}

@@ -46,7 +46,7 @@ var chatText = map[string]struct{ en, ru string }{
 	"watchdog.kept":              {"@%s keeps waiting at step %s: the question comes back after %s (%s).", "Ожидание продлено (@%s), шаг %s: вопрос вернётся через %s (%s)."},
 	"watchdog.postponed":         {"@%s postponed the question about step %s for %s (until %s).", "Вопрос отложен (@%s), шаг %s: на %s (до %s)."},
 	"watchdog.loud":              {"Run %s of %s has had no mark at step %s for %s, and %d questions to the approvers had no answer. A person must decide: keep waiting, postpone or end the run.", "У run %s из %s нет отметки на шаге %s уже %s, вопросы согласующим остались без ответа (%d). Нужно решение человека: ждать, отложить или завершить run."},
-	"watchdog.stops":             {"Run %s of %s still has no mark at step %s, and nobody answered the questions: the watchdog stops asking. A person may still end the run.", "У run %s из %s по-прежнему нет отметки на шаге %s, и на вопросы никто не ответил: сторож перестаёт спрашивать. Завершить run человек может и сам."},
+	"watchdog.nobody":            {"Run %s of %s has had no mark at step %s for %s, and nobody can answer the watchdog: the approvers of the playbook are not among the confirmers of this server. A person must decide.", "У run %s из %s нет отметки на шаге %s уже %s, а ответить сторожу некому: согласующих playbook нет среди подтверждающих этого сервера. Нужно решение человека."},
 	"watchdog.press_refused_who": {"%s may not confirm this card: %s", "%s не может подтвердить эту карточку: %s"},
 
 	// --- the go card (gocard.go) ---

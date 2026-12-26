@@ -306,7 +306,7 @@ func TestWatchdogOnlyOneCardIsOpenForARun(t *testing.T) {
 	}
 }
 
-func TestWatchdogARunThatStandsOrIsPausedIsNotItsConcern(t *testing.T) {
+func TestWatchdogARunThatStandsIsNotItsConcern(t *testing.T) {
 	c := newClkEnv(t)
 	c.shareTwo("", "", "")
 	id := c.running() // the first step is ready, nobody takes it: the chain stands the run
@@ -317,21 +317,6 @@ func TestWatchdogARunThatStandsOrIsPausedIsNotItsConcern(t *testing.T) {
 	c.tickAfter(48 * watchHour)
 	if len(c.watchCards(id)) != 0 || c.watchPosts(id) != 0 {
 		t.Fatalf("a run that stands has its stand card: %d %d", len(c.watchCards(id)), c.watchPosts(id))
-	}
-
-	d := newClkEnv(t)
-	d.srv.settings["StepStaleAfter"] = "1h"
-	id = d.watchRun("")
-	if w := d.pause(id, "bot-alice", "0100-pre", "a long clean turn", "4h"); w.Code != 200 {
-		t.Fatalf("pause: %d %s", w.Code, w.Body.String())
-	}
-	d.tickAfter(3 * watchHour)
-	if len(d.watchCards(id)) != 0 {
-		t.Fatalf("a paused step is not asked about during the pause: %d", len(d.watchCards(id)))
-	}
-	d.tickAfter(2 * watchHour)
-	if len(d.watchCards(id)) != 1 {
-		t.Fatalf("after the pause it is: %d", len(d.watchCards(id)))
 	}
 }
 
@@ -643,21 +628,59 @@ func (n *noOrders) AddOrder(o Order) error {
 	return n.Store.AddOrder(o)
 }
 
-func TestWatchdogACardWhoseOrderCannotBeKeptIsClosedAndNotDrawnAgainEveryTick(t *testing.T) {
+func TestWatchdogAnOrderThatCannotBeKeptCostsNoCardAndIsTriedAgainWithGrowingPauses(t *testing.T) {
 	c := newClkEnv(t)
 	id := c.watchRun("  within:  2h\n")
 	no := &noOrders{Store: c.p.store}
 	c.p.store = no
+	counter := &countingCards{Orderer: c.cards}
+	c.p.cards = counter
 	c.tickAfter(2 * watchHour)
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 60; i++ { // an hour, a tick a minute
 		c.tickAfter(time.Minute)
 	}
-	if no.tries != 1 || len(c.watchCards(id)) != 1 || len(c.cards.closed) < 1 {
-		t.Fatalf("one try, its card closed, no loop: %d tries, %d cards", no.tries, len(c.watchCards(id)))
+	if counter.n != 0 || len(c.watchCards(id)) != 0 || len(c.cards.closed) != 0 {
+		t.Fatalf("a table that cannot keep the order is asked before a card is drawn: %d draws, %d cards", counter.n, len(c.watchCards(id)))
 	}
-	c.tickAfter(6 * time.Minute)
-	if no.tries != 2 {
-		t.Fatalf("it is tried again after the pause: %d", no.tries)
+	if no.tries < 3 || no.tries > 5 {
+		t.Fatalf("tried again after 5m, 10m, 20m, 40m: %d tries in an hour", no.tries)
+	}
+}
+
+// a card that cannot be drawn
+type countingCards struct {
+	Orderer
+	n    int
+	fail bool
+}
+
+func (cc *countingCards) Order(o CardOrder) (string, error) {
+	cc.n++
+	if cc.fail {
+		return "", errors.New("the edge is down")
+	}
+	return cc.Orderer.Order(o)
+}
+
+func TestWatchdogACardThatCannotBeDrawnIsTriedAgainWithGrowingPausesAndLeavesNoOpenOrder(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.watchRun("  within:  2h\n")
+	counter := &countingCards{Orderer: c.cards, fail: true}
+	c.p.cards = counter
+	c.tickAfter(2 * watchHour)
+	for i := 0; i < 60; i++ {
+		c.tickAfter(time.Minute)
+	}
+	if counter.n < 3 || counter.n > 5 {
+		t.Fatalf("draws in an hour with the edge down: %d", counter.n)
+	}
+	if open, _ := c.p.store.OpenOrder(OrderWatchdog, id, c.now.Unix()); open.Card != "" {
+		t.Fatalf("no order stays open for a card that was not drawn: %+v", open)
+	}
+	counter.fail = false
+	c.tickAfter(time.Hour)
+	if len(c.watchCards(id)) != 1 {
+		t.Fatalf("when the edge is back the question is asked: %d", len(c.watchCards(id)))
 	}
 }
 
@@ -725,52 +748,211 @@ func TestWatchdogARunWhoseStepStoppedAndWhichStillRunsIsAskedAboutWithNoStep(t *
 	e := &clockEnv{steps: []Step{{"num": "a", "who": "x"}}, now: 9000}
 	f := Fold{Status: "stopped", Marks: map[string]string{"a": "stop"}}
 	evs := []RunEvent{{Ev: "start", Step: "a", TS: 300}, {Ev: "fail", Step: "a", TS: 500}, {Ev: "go-reminded", TS: 800}}
-	cur := e.watchCurrent(Run{StartedAt: 100}, evs, f, 3600)
-	if cur == nil || cur.num != "—" || cur.anchor != 500 || cur.deadline != 4100 {
-		t.Fatalf("no step in hand: the run waits for a person, from the stop mark: %+v", cur)
+	curs := e.watchSteps(Run{StartedAt: 100}, evs, f, 3600)
+	if len(curs) != 1 || curs[0].num != "—" || curs[0].anchor != 500 || curs[0].deadline != 4100 {
+		t.Fatalf("no step in hand: the run waits for a person, from the stop mark: %+v", curs)
 	}
-	if got := e.watchCurrent(Run{StartedAt: 100}, evs, Fold{Status: "done", Marks: map[string]string{"a": "done"}}, 3600); got != nil {
+	if got := e.watchSteps(Run{StartedAt: 100}, evs, Fold{Status: "done", Marks: map[string]string{"a": "done"}}, 3600); got != nil {
 		t.Fatalf("a run that is done is not asked about: %+v", got)
 	}
 }
 
-func TestWatchdogTheLoudPostComesThreeTimesThenTheWatchdogStopsAsking(t *testing.T) {
+func TestWatchdogTheLoudPostComesThreeTimesThenOnceAWeekAndNeverStops(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["StepStaleAfter"] = "1h"
+	id := c.watchRun("")
+	loud := func() int {
+		n := 0
+		for _, p := range c.srv.sent {
+			if p.RootId == "" && p.ChannelId == "chan-runs" && strings.Contains(p.Message, id) {
+				n++
+			}
+		}
+		return n
+	}
+	c.tickAfter(watchHour)
+	for i := 0; i < 4; i++ { // asks 2 to 5, three days apart
+		c.tickAfter(72 * watchHour)
+	}
+	if loud() != 3 || len(c.watchCards(id)) != 5 {
+		t.Fatalf("three loud posts in five asks: %d loud, %d asks", loud(), len(c.watchCards(id)))
+	}
+	c.tickAfter(72 * watchHour)
+	if loud() != 3 || len(c.watchCards(id)) != 5 {
+		t.Fatalf("nothing three days later: the gap is a week now: %d %d", loud(), len(c.watchCards(id)))
+	}
+	c.tickAfter(4 * 24 * watchHour)
+	if loud() != 4 || len(c.watchCards(id)) != 6 {
+		t.Fatalf("one a week: %d %d", loud(), len(c.watchCards(id)))
+	}
+	for i := 0; i < 3; i++ {
+		c.tickAfter(7 * 24 * watchHour)
+	}
+	if loud() != 7 || c.threadPosts(id, "stops asking") != 0 {
+		t.Fatalf("it never stops while nobody presses: %d", loud())
+	}
+}
+
+func TestWatchdogARunThatWaitedForItsGoIsNotAskedRightAfterTheGo(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["GoWithin"] = "96h"
+	c.srv.settings["StepStaleAfter"] = "2h"
+	c.shareTwo("", "", "")
+	id := c.asked()
+	c.advance(48 * watchHour)
+	c.pressGo(id, "carol", "yes")
+	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"})
+	c.tickAfter(time.Minute)
+	if len(c.watchCards(id)) != 0 {
+		t.Fatal("the run was asked for two days ago, its go was given a minute ago")
+	}
+	c.tickAfter(2 * watchHour)
+	if len(c.watchCards(id)) != 1 {
+		t.Fatalf("two hours after the go: %d", len(c.watchCards(id)))
+	}
+}
+
+func TestWatchdogAStepThatWaitedForItsWindowCountsFromItsOpening(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["StepStaleAfter"] = "1h"
+	c.shareTwo("", "  not-before: 22:00 UTC\n", "")
+	id := c.running()
+	c.at("2026-12-20T21:59:00Z")
+	c.tickAfter(2 * time.Minute) // the window opens at 22:00: the step is ready
+	if len(c.watchCards(id)) != 0 {
+		t.Fatal("not asked the moment the window opens")
+	}
+	c.tickAfter(50 * time.Minute)
+	if len(c.watchCards(id)) != 0 {
+		t.Fatalf("not an hour yet: %d", len(c.watchCards(id)))
+	}
+	c.tickAfter(11 * time.Minute) // 23:02
+	if len(c.watchCards(id)) != 1 {
+		t.Fatalf("an hour after the opening: %d (%s)", len(c.watchCards(id)), c.run(id).Phase)
+	}
+}
+
+func TestWatchdogAPauseOfTheRemindersDoesNotSilenceIt(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["StepStaleAfter"] = "1h"
+	id := c.watchRun("")
+	if w := c.pause(id, "bot-alice", "0100-pre", "a long clean turn", "4h"); w.Code != 200 {
+		t.Fatalf("pause: %d %s", w.Code, w.Body.String())
+	}
+	c.tickAfter(watchHour)
+	if len(c.watchCards(id)) != 1 {
+		t.Fatalf("a pause silences reminders, not the watchdog: %d", len(c.watchCards(id)))
+	}
+}
+
+func TestWatchdogWithNobodyToAskItSaysSoInTheRunsChannelAtOnceAndCountsTheTry(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["StepStaleAfter"] = "1h"
+	id := c.watchRun("  within:  1h\n")
+	c.srv.settings["Confirmers"] = "mallory" // a confirmer who is no approver: nobody can answer
+	c.tickAfter(watchHour)
+	said := func() int {
+		n := 0
+		for _, p := range c.srv.sent {
+			if p.RootId == "" && p.ChannelId == "chan-runs" && strings.Contains(p.Message, "nobody can answer") && strings.Contains(p.Message, id) {
+				n++
+			}
+		}
+		return n
+	}
+	if said() != 1 || len(c.watchCards(id)) != 0 {
+		t.Fatalf("one loud post, no card: %d %d", said(), len(c.watchCards(id)))
+	}
+	if c.threadPosts(id, "past its within") != 1 {
+		t.Fatalf("the overdue notice is said: the watchdog posted nothing in the thread: %q", c.lastPost(id))
+	}
+	for i := 0; i < 20; i++ {
+		c.tickAfter(5 * time.Minute)
+	}
+	if said() != 1 {
+		t.Fatalf("not at every pass: %d", said())
+	}
+	c.tickAfter(72 * watchHour)
+	if said() != 2 {
+		t.Fatalf("the next try comes after three days: %d", said())
+	}
+	orders, _ := c.p.store.OrdersOf(OrderWatchdog, id)
+	if len(orders) != 2 {
+		t.Fatalf("the tries are counted as asks that lapsed: %d", len(orders))
+	}
+}
+
+func TestWatchdogAHoldOnOneStepDoesNotSilenceAnother(t *testing.T) {
+	c := newClkEnv(t)
+	c.sharedWith("  after:   0100-pre\n", "")
+	c.srv.settings["StepStaleAfter"] = "2h"
+	id := c.running()
+	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"})
+	c.advance(time.Hour)
+	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0200-prod", "sid": "s2"})
+	c.tickAfter(time.Hour) // A is stale
+	a := c.watchCard(id, 0)
+	if !strings.Contains(c.cards.orders[a].Spec["context"].(string), "step 0100-pre ") {
+		t.Fatalf("the first question is about the first step")
+	}
+	c.answerStandingCard(a, "carol", 4) // postpone A for a day
+	c.tickAfter(time.Hour)              // B is stale now, its own count
+	if len(c.watchCards(id)) != 2 || !strings.Contains(c.cards.orders[c.watchCard(id, 1)].Spec["context"].(string), "step 0200-prod ") {
+		t.Fatalf("a hold on A does not silence B: %d cards", len(c.watchCards(id)))
+	}
+}
+
+func TestWatchdogAFailAndRetryOfTheSameStepIsNoNewCountButALoopPassIs(t *testing.T) {
+	steps := []Step{{"num": "a", "who": "x", "if_not": map[string]any{"kind": "fix"}}}
+	e := &clockEnv{steps: steps, now: 100000, digest: "d"}
+	f := Fold{Marks: map[string]string{"a": "run"}, Status: "running"}
+	evs := []RunEvent{{Ev: "start", Step: "a", TS: 1000}, {Ev: "fail", Step: "a", TS: 2000}, {Ev: "start", Step: "a", TS: 2100},
+		{Ev: "fail", Step: "a", TS: 3000}, {Ev: "start", Step: "a", TS: 3100}}
+	got := e.watchSteps(Run{StartedAt: 500}, evs, f, 3600)
+	if len(got) != 1 || got[0].anchor != 500 {
+		t.Fatalf("a retry after a failure of the step itself is the same count: %+v", got)
+	}
+}
+
+func TestWatchdogAPressOnACardPastItsLifeChangesNothing(t *testing.T) {
 	c := newClkEnv(t)
 	c.srv.settings["StepStaleAfter"] = "1h"
 	id := c.watchRun("")
 	c.tickAfter(watchHour)
-	for i := 0; i < 8; i++ {
-		c.tickAfter(72 * watchHour)
-	}
-	loud, stop := 0, 0
-	for _, p := range c.srv.sent {
-		if p.RootId == "" && p.ChannelId == "chan-runs" && strings.Contains(p.Message, id) {
-			if strings.Contains(p.Message, "stops asking") {
-				stop++
-			} else {
-				loud++
-			}
-		}
-	}
-	if loud != 3 || stop != 1 || len(c.watchCards(id)) != 5 {
-		t.Fatalf("three loud posts, one last, five asks: %d %d %d", loud, stop, len(c.watchCards(id)))
+	card := c.watchCard(id, 0)
+	c.advance(2 * watchHour) // the card lived an hour
+	c.answerStandingCard(card, "carol", 7)
+	if c.run(id).Phase != PhaseRunning {
+		t.Fatalf("a card past its life ended the run: %s", c.run(id).Phase)
 	}
 }
 
-func TestWatchdogANextStepCountsFromTheMomentItsPredecessorWasDone(t *testing.T) {
+func TestWatchdogASecondAnswerSaysNothingWhenAnotherHoldsTheQuestionAlready(t *testing.T) {
 	c := newClkEnv(t)
-	c.shareTwo("", "", "  within:  2h\n")
-	id := c.running()
-	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"})
-	c.advance(time.Hour)
-	c.mark(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-pre", "sid": "s1", "proof": "`check` exits 0"})
-	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0200-prod", "sid": "s2"})
-	c.tickAfter(2*watchHour - time.Minute)
-	if len(c.watchCards(id)) != 0 {
-		t.Fatal("two hours from the done of the step before, not from the start of the run")
+	id := c.watchRun("  within:  2h\n")
+	c.tickAfter(2 * watchHour)
+	card := c.watchCard(id, 0)
+	ep := epOf(Order{Why: func() string { os, _ := c.p.store.OrdersOf(OrderWatchdog, id); return os[0].Why }()})
+	if err := c.p.store.AddOrder(Order{Card: "hold:other", Kind: OrderWatchdogHold, Target: id, Why: ep.json(), By: "alice", At: c.now.Unix(), ExpiresAt: c.now.Unix() + 3600}); err != nil {
+		t.Fatal(err)
 	}
-	c.tickAfter(time.Minute)
-	if len(c.watchCards(id)) != 1 {
-		t.Fatalf("asked at its own deadline: %d", len(c.watchCards(id)))
+	before := len(c.srv.sent)
+	c.answerStandingCard(card, "carol", 3)
+	for _, p := range c.srv.sent[before:] {
+		if strings.Contains(p.Message, "Ожидание") || strings.Contains(p.Message, "отложен") || strings.Contains(p.Message, "postponed") || strings.Contains(p.Message, "keeps waiting") {
+			t.Fatalf("a post that says the question is held for a time that is not the real one: %q", p.Message)
+		}
+	}
+}
+
+func TestWatchdogTheCountBeginsAtTheGoAndAtTheLeavingOfTheQueue(t *testing.T) {
+	step := Step{"num": "a", "who": "x"}
+	e := &clockEnv{steps: []Step{step}, digest: "d"}
+	if got := e.watchStart(Run{StartedAt: 100, GoAt: 5000}, nil, step, "a"); got != 5000 {
+		t.Fatalf("a run that was asked for at 100 and given its go at 5000: %d", got)
+	}
+	evs := []RunEvent{{Ev: "run-started", TS: 6000}}
+	if got := e.watchStart(Run{StartedAt: 100, GoAt: 5000}, evs, step, "a"); got != 6000 {
+		t.Fatalf("a run that waited in the queue for its lock: %d", got)
 	}
 }

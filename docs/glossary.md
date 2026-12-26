@@ -110,7 +110,7 @@ A run still waiting for its go is withdrawn by the bot that asked for it, with n
 Decisions: D42, D46, D52.
 
 ### watchdog card
-The ask card the plugin orders to the approvers who confirm when the step in hand of a running run has had no mark for its own `within:` (else `StepStaleAfter`): keep waiting, postpone for 1h to 7d, or end the run; only a person presses it, with no answer it is asked again three days later and from the third ask the runs channel hears it too, and a new step in hand or a new round closes it.
+The ask card the plugin orders to the approvers who confirm when the step in hand of a running run has had no mark for its own `within:` (else `StepStaleAfter`): keep waiting, postpone for 1h to 7d, or end the run; only a person presses it, with no answer it is asked again three days later and from the third ask the runs channel hears it too, and once a week from the sixth ask, and a new step in hand or a new round closes it.
 A run only mirrored from a local journal gets none and is shown as abandoned.
 Decisions: D83.
 
