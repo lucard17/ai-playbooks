@@ -264,7 +264,7 @@ func TestGiveStandingPostPointsToTheRequestButtonAndTheCommand(t *testing.T) {
 	e := newTrigEnv(t)
 	e.srv.siteURL = "https://chat.example.test"
 	post := e.givenStanding("")
-	for _, want := range []string{"Request withdraw…", "`aipb playbook autorun-ask roll off`", "https://chat.example.test/plug/ai-playbooks/permission/"} {
+	for _, want := range []string{"«Request withdraw»", "`aipb playbook autorun-ask roll off`", "https://chat.example.test/plug/ai-playbooks/permission/"} {
 		if !strings.Contains(post, want) {
 			t.Fatalf("the give post lacks %q: %q", want, post)
 		}
@@ -274,7 +274,7 @@ func TestGiveStandingPostPointsToTheRequestButtonAndTheCommand(t *testing.T) {
 func TestGiveGrantPostNamesTheRealThreadInTheCommand(t *testing.T) {
 	e := newTrigEnv(t)
 	post, id := e.givenGrantByCard("alice-builder")
-	if !strings.Contains(post, fmt.Sprintf("`aipb playbook grant-ask --off %d --thread %s`", id, starterThread)) || strings.Contains(post, "<post>") || !strings.Contains(post, "Request withdraw…") {
+	if !strings.Contains(post, fmt.Sprintf("`aipb playbook grant-ask --off %d --thread %s`", id, starterThread)) || strings.Contains(post, "<post>") || !strings.Contains(post, "«Request withdraw»") {
 		t.Fatalf("the grant give post: %q", post)
 	}
 	for _, id := range []string{"grant.rollback", "standing.rollback"} {
@@ -483,5 +483,158 @@ func TestAnEditWithdrawalNamesTheRolesOfTheVersionOfTheAgreementsDigest(t *testi
 	last := e.srv.sent[len(e.srv.sent)-1]
 	if !strings.Contains(last.Message, "@alice-builder may no longer") || strings.Contains(last.Message, "@alice-ops") {
 		t.Fatalf("the roles come from the version of the agreement's digest, not the version before: %q", last.Message)
+	}
+}
+
+// ── the second review of D82 ──────────────────────────────────────────────────────────────────────────────────────────
+
+func TestAWithdrawRequestWithABadBodyIsAnswered400(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.givenStanding("")
+	st, _ := e.p.store.Standings("roll")
+	e.ownThreadOf(st[0].Card, starterThread)
+	_, id := e.givenGrantByCard("alice-builder")
+	for _, path := range []string{fmt.Sprintf("/api/v1/permissions/%d/withdraw-request", st[0].ID), fmt.Sprintf("/api/v1/grants/%d/withdraw-request", id)} {
+		for _, body := range []any{map[string]any{"state": "off"}, "not an object"} {
+			if w := e.do("POST", path, "carol", body); w.Code != http.StatusBadRequest {
+				t.Fatalf("%s with %v: %d %s", path, body, w.Code, w.Body.String())
+			}
+		}
+	}
+}
+
+func TestTheGrantPageOffersTheButtonOnlyWhileConfirmersIsSet(t *testing.T) {
+	e := newTrigEnv(t)
+	_, id := e.givenGrantByCard("alice-builder")
+	gs, _ := e.p.store.Grants("alice-builder")
+	e.ownThreadOf(gs[0].Card, starterThread)
+	e.srv.settings["Confirmers"] = ""
+	path := fmt.Sprintf("/api/v1/grants/%d", id)
+	if v := decode(t, e.do("GET", path, "carol", nil)); v["may_withdraw"] == true {
+		t.Fatalf("with Confirmers empty nobody has the button: %v", v)
+	}
+	if w := e.requestWithdraw(path+"/withdraw-request", "carol"); w.Code != http.StatusConflict {
+		t.Fatalf("the request is a 409 while nobody can press the card: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestOnlyAConfirmerWhoIsAPersonMayAskForTheStandingWithdrawCard(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol,alice-builder" // a bot among the confirmers is still no person
+	e.givenStanding("")
+	st, _ := e.p.store.Standings("roll")
+	e.ownThreadOf(st[0].Card, starterThread)
+	path := fmt.Sprintf("/api/v1/permissions/%d/withdraw-request", st[0].ID)
+	if w := e.requestWithdraw(path, "bot-alice"); w.Code != http.StatusForbidden {
+		t.Fatalf("a bot asks: %d %s", w.Code, w.Body.String())
+	}
+	if v := decode(t, e.do("GET", fmt.Sprintf("/api/v1/permissions/%d", st[0].ID), "bot-alice", nil)); v["may_withdraw"] == true {
+		t.Fatalf("the page does not offer the button to a bot: %v", v)
+	}
+	e.srv.settings["Confirmers"] = "alice" // carol approves the playbook but is no confirmer now
+	if w := e.requestWithdraw(path, "carol"); w.Code != http.StatusForbidden {
+		t.Fatalf("an approver who is no confirmer asks: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.requestWithdraw(path, "alice"); w.Code != http.StatusCreated {
+		t.Fatalf("a confirmer asks: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestWithConfirmersEmptyTheApproversAskAndPressTheStandingWithdrawCard(t *testing.T) {
+	e := newTrigEnv(t)
+	e.givenStanding("")
+	st, _ := e.p.store.Standings("roll")
+	e.ownThreadOf(st[0].Card, starterThread)
+	path := fmt.Sprintf("/api/v1/permissions/%d/withdraw-request", st[0].ID)
+	if w := e.requestWithdraw(path, "mallory"); w.Code != http.StatusForbidden {
+		t.Fatalf("a stranger asks: %d %s", w.Code, w.Body.String())
+	}
+	v := decode(t, e.do("GET", fmt.Sprintf("/api/v1/permissions/%d", st[0].ID), "carol", nil))
+	if v["may_withdraw"] != true {
+		t.Fatalf("an approver has the button: %v", v)
+	}
+	w := e.requestWithdraw(path, "carol")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("an approver asks: %d %s", w.Code, w.Body.String())
+	}
+	card := decode(t, w)["card"].(string)
+	if to := strings.Join(e.cards.orders[card].To, ","); to != "alice,carol" {
+		t.Fatalf("the approvers are the addressees: %q", to)
+	}
+	e.answerStandingCard(card, "carol", 2)
+	if st, _ = e.p.store.Standings("roll"); st[0].WithdrawnAt == 0 {
+		t.Fatalf("an approver pressed it: %+v", st[0])
+	}
+}
+
+func TestAStrangerIsRefusedBeforeTheIdIsLookedAt(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	if w := e.requestWithdraw("/api/v1/permissions/999/withdraw-request", "mallory"); w.Code != http.StatusForbidden {
+		t.Fatalf("a stranger asks for an agreement that is not there: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.requestWithdraw("/api/v1/grants/999/withdraw-request", "mallory"); w.Code != http.StatusForbidden {
+		t.Fatalf("a stranger asks for a grant that is not there: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.requestWithdraw("/api/v1/permissions/999/withdraw-request", "carol"); w.Code != http.StatusNotFound {
+		t.Fatalf("a confirmer asks for an agreement that is not there: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestNoThreadKnownIsA409AndAnyCardOfTheAgreementIsTheFallback(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.givenStanding("")
+	st, _ := e.p.store.Standings("roll")
+	path := fmt.Sprintf("/api/v1/permissions/%d/withdraw-request", st[0].ID)
+	// the consent card of the fake edge has no channel: its own thread is not known, and no other card is held
+	if w := e.requestWithdraw(path, "carol"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no thread of this agreement is known") {
+		t.Fatalf("no thread: %d %s", w.Code, w.Body.String())
+	}
+	if err := e.p.store.AddStandingCard(StandingCard{Card: "elsewhere", Playbook: "roll", Digest: st[0].Digest, State: "on", Thread: "row-thread", Channel: starterChannel, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	w := e.requestWithdraw(path, "carol")
+	if w.Code != http.StatusCreated || e.cards.orders[decode(t, w)["card"].(string)].Root != "row-thread" {
+		t.Fatalf("a card the plugin holds gives the thread: %d %s", w.Code, w.Body.String())
+	}
+	// a grant
+	e2 := newTrigEnv(t)
+	_, id := e2.givenGrantByCard("alice-builder")
+	gpath := fmt.Sprintf("/api/v1/grants/%d/withdraw-request", id)
+	if w := e2.requestWithdraw(gpath, "carol"); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no thread of this grant is known") {
+		t.Fatalf("no thread: %d %s", w.Code, w.Body.String())
+	}
+	if err := e2.p.store.AddGrantCard(GrantCard{Card: "elsewhere", Role: "alice-builder", Kind: "tag", Value: "incident", State: "on", Thread: "row-thread", Channel: starterChannel, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	w = e2.requestWithdraw(gpath, "carol")
+	if w.Code != http.StatusCreated || e2.cards.orders[decode(t, w)["card"].(string)].Root != "row-thread" {
+		t.Fatalf("a card the plugin holds gives the thread: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestAnEditWithdrawalTellsTheOwnThreadOfAnyEndedAgreementBeforeAFallback(t *testing.T) {
+	e := newTrigEnv(t)
+	e.by = "alice-builder"
+	e.shareConcept("", "")
+	d1 := e.conceptDigest()
+	e.shareConcept("tags: second", "")
+	d2 := e.conceptDigest()
+	now := e.p.now().Unix()
+	// two agreements of old digests that no edit has withdrawn: the first has no thread of its own, the second has
+	for i, d := range []string{d1, d2} {
+		if err := e.p.store.AddStanding(&Standing{Playbook: "roll", Digest: d, GivenBy: "alice", GivenAt: now, Record: fmt.Sprintf("r%d", i), Card: fmt.Sprintf("c%d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.srv.posts["c1"] = &model.Post{Id: "c1", ChannelId: starterChannel, RootId: "second-own"}
+	if err := e.p.store.AddStandingCard(StandingCard{Card: "row", Playbook: "roll", Digest: d1, State: "on", Thread: "row-thread", Channel: starterChannel, At: 1}); err != nil {
+		t.Fatal(err)
+	}
+	e.shareConcept("tags: third", "")
+	if last := e.srv.sent[len(e.srv.sent)-1]; last.RootId != "second-own" {
+		t.Fatalf("the own thread of an ended agreement comes before a fallback: %q %q", last.RootId, last.Message)
 	}
 }

@@ -571,10 +571,13 @@ func (p *Plugin) standingsEndedBy(name, keep string, now int64) []Standing {
 // playbook) that an edit withdrew it, to the roles it was for: the roles of the version whose concept digest is the agreement's (D82).
 func (p *Plugin) tellStandingWithdrawnByEdit(name string, n int, ended []Standing, cards []StandingCard) {
 	channel, thread := "", ""
-	for _, s := range ended {
-		if channel, thread = p.standingThread(s, cards); thread != "" {
+	for _, s := range ended { // the own thread of any ended agreement first, then a card the plugin still holds
+		if channel, thread = p.standingOwnThread(s); thread != "" {
 			break
 		}
+	}
+	if thread == "" {
+		channel, thread = p.cardsThread(cards)
 	}
 	if thread == "" {
 		p.logf("%s: the standing agreement was withdrawn by version %d, but no thread was found to say so", name, n)

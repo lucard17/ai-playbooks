@@ -101,7 +101,7 @@ The approver's press on a card in a run's thread that moves a run under way to a
 Decisions: D57, D60.
 
 ### withdraw card
-The card, ordered only when asked for (the "Request withdraw…" button of the page, `autorun-ask <name> off`, `grant-ask --off <id>`; not after the give), that takes a standing agreement or a grant back; it is an ask card with two buttons named by their words (`keep …` first, `withdraw … now` second), so a press of ✅ made from habit cannot withdraw by accident; for both it goes to every confirmer and any confirmer may press it.
+The card, ordered only when asked for (the "Request withdraw" button of the page, `autorun-ask <name> off`, `grant-ask --off <id>`; not after the give), that takes a standing agreement or a grant back; it is an ask card with two buttons named by their words (`keep …` first, `withdraw … now` second), so a press of ✅ made from habit cannot withdraw by accident; for both it goes to every confirmer and any confirmer may press it.
 Decisions: D65, D77, D82.
 
 ### cancel and archive cards

@@ -892,9 +892,10 @@
     const ASK_NOTE = "Nothing changes until one of the approvers presses the card.";
     function AskView(h, st, o) {
         const card = str(st.card || o.card), href = card ? permalink(o.root === undefined ? "" : o.root, card) : "";
+        const who = o.who || "approvers";   // who presses the card: the approvers, or for a withdrawal the Confirmers (D82)
         if (card) {
             return h("div", {key: o.key || "ask", style: S.callout, role: "status", "aria-live": "polite"},
-                "A card was sent to the approvers in the thread: ", href ? h("a", {href, style: S.link}, "open the card") : "the card is in the thread", ". " + ASK_NOTE);
+                "A card was sent to the " + who + " in the thread: ", href ? h("a", {href, style: S.link}, "open the card") : "the card is in the thread", ". " + ASK_NOTE.replace("approvers", who));
         }
         const busy = !!st.busy, err = st.error ? h("div", {key: "er", style: S.warn, role: "alert"}, str(st.error)) : null;
         if (!o.field) {   // a button that orders the card at once
@@ -920,7 +921,7 @@
         if (kind === "withdraw-grant") return {path: `/grants/${encodeURIComponent(target)}/withdraw-request`, body: {}};
         return {path: `/runs/${encodeURIComponent(target)}/cancel-request`, body: {why: str(text).trim()}};
     }
-    function askLabel(kind, state) { if (kind === "withdraw-standing" || kind === "withdraw-grant") return "Request withdraw…"; return kind === "archive" ? (state === "off" ? "Request restore" : "Request archive") : "Request cancel…"; }
+    function askLabel(kind, state) { if (kind === "withdraw-standing" || kind === "withdraw-grant") return "Request withdraw"; return kind === "archive" ? (state === "off" ? "Request restore" : "Request archive") : "Request cancel…"; }
     function askTitle(kind, state) {
         if (kind === "withdraw-standing" || kind === "withdraw-grant") return "Orders the withdraw card in the thread where this was given; it is withdrawn only when one of the confirmers presses the card.";
         if (kind !== "archive") return "Orders a card for the approvers in the thread of this run; the run is cancelled only when one of them presses it.";
@@ -1671,7 +1672,7 @@
                 .then((r) => { setSt({open: false, text: "", busy: false, error: "", card: str(r.card)}); done(); },
                     (e) => { setSt((x) => Object.assign({}, x, {busy: false, error: e.message, card: askRefusedCard(e, x.card)})); done(); });
         };
-        return AskView(h, st, {key: "ask:" + kind + ":" + target, label: askLabel(kind, state), title: askTitle(kind, state), field: kind === "cancel" ? "Reason" : "", card, root: root(),
+        return AskView(h, st, {key: "ask:" + kind + ":" + target, label: askLabel(kind, state), title: askTitle(kind, state), field: kind === "cancel" ? "Reason" : "", card, root: root(), who: kind.startsWith("withdraw") ? "Confirmers" : "approvers",
             onOpen: () => setSt((x) => Object.assign({}, x, {open: true})), onClose: () => setSt((x) => Object.assign({}, x, {open: false, error: ""})),
             onText: (t) => setSt((x) => Object.assign({}, x, {text: t})), onSend: send});
     }

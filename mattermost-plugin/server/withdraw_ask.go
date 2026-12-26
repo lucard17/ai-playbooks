@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+
+	"github.com/mattermost/mattermost/server/public/model"
 )
 
 // D82: a person who may press a withdraw card can order it from the page of the standing agreement or of the grant. The page decides
@@ -45,9 +47,22 @@ func (p *Plugin) threadOfPosts(ids ...string) (channel, thread string) {
 // standingThread is where the standing agreement is talked about: the thread of its own consent or withdraw card, else of any card of the
 // playbook that the plugin still holds.
 func (p *Plugin) standingThread(s Standing, cards []StandingCard) (channel, thread string) {
+	if channel, thread = p.standingOwnThread(s); thread != "" {
+		return channel, thread
+	}
+	return p.cardsThread(cards)
+}
+
+// standingOwnThread is the thread of the agreement's own consent or withdraw card.
+func (p *Plugin) standingOwnThread(s Standing) (channel, thread string) {
 	if channel, thread = p.threadOfPosts(s.Card, s.WithdrawCard); thread != "" && channel != "" {
 		return channel, thread
 	}
+	return "", ""
+}
+
+// cardsThread is the thread of the first card of the playbook that the plugin still holds.
+func (p *Plugin) cardsThread(cards []StandingCard) (channel, thread string) {
 	for _, c := range cards {
 		if c.Thread != "" && c.Channel != "" {
 			return c.Channel, c.Thread
@@ -69,11 +84,34 @@ func (p *Plugin) grantThread(g Grant, cards []GrantCard) (channel, thread string
 	return "", ""
 }
 
-// mayAskStandingWithdraw says whether the account may order the withdraw card of a standing agreement: a person who may press it (D77).
-func (p *Plugin) mayAskStandingWithdraw(uid string, s Standing) (string, *refusal) {
+// askerPerson is the account of an asker who is a person: a bot never asks for a withdraw card.
+func (p *Plugin) askerPerson(uid string) (*model.User, *refusal) {
 	u, appErr := p.API.GetUser(uid)
 	if uid == "" || appErr != nil || u == nil || u.IsBot || p.botOwner(uid) != "" {
-		return "", refuse(http.StatusForbidden, "a withdraw card is asked for by a person")
+		return nil, refuse(http.StatusForbidden, "a withdraw card is asked for by a person")
+	}
+	return u, nil
+}
+
+// mayAskAnyWithdraw is what is known of the asker before the agreement is looked at: a person, and where the setting Confirmers names some, one of them.
+func (p *Plugin) mayAskAnyWithdraw(uid string) *refusal {
+	u, bad := p.askerPerson(uid)
+	if bad != nil {
+		return bad
+	}
+	if len(p.confirmerLogins()) > 0 {
+		if why := p.confirmed(uid, u.Username); why != nil {
+			return refuse(why.code, "%s", why.msg)
+		}
+	}
+	return nil
+}
+
+// mayAskStandingWithdraw says whether the account may order the withdraw card of a standing agreement: a person who may press it (D77).
+func (p *Plugin) mayAskStandingWithdraw(uid string, s Standing) (string, *refusal) {
+	u, bad := p.askerPerson(uid)
+	if bad != nil {
+		return "", bad
 	}
 	vs, err := p.store.Versions(s.Playbook)
 	if err != nil || len(vs) == 0 {
@@ -112,11 +150,16 @@ func (p *Plugin) permissionWithdrawAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct{}
 	if !strictBody(w, r, &req) {
+		fail(w, http.StatusBadRequest, "the request takes an empty object: {}")
 		return
 	}
 	uid := userID(r)
 	if p.API == nil || uid == "" || !p.knownAccount(uid) {
 		fail(w, http.StatusForbidden, "unknown account")
+		return
+	}
+	if bad := p.mayAskAnyWithdraw(uid); bad != nil { // a refusal comes before the answer about the id (the grant route does the same)
+		fail(w, bad.code, bad.msg)
 		return
 	}
 	s, err := p.store.StandingByID(id)
@@ -207,6 +250,7 @@ func (p *Plugin) grantWithdrawAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct{}
 	if !strictBody(w, r, &req) {
+		fail(w, http.StatusBadRequest, "the request takes an empty object: {}")
 		return
 	}
 	uid := userID(r)

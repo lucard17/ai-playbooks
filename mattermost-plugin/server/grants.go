@@ -986,7 +986,7 @@ func (p *Plugin) oneGrant(w http.ResponseWriter, r *http.Request) {
 	if out.State == "active" {
 		out.WithdrawOpenCard = p.openGrantWithdrawCard(g, p.now().Unix())
 		_, bad := p.mayAskGrantWithdraw(userID(r))
-		out.MayWithdraw = bad == nil
+		out.MayWithdraw = bad == nil && len(p.confirmerLogins()) > 0 // with no Confirmers nobody can press the card, so there is no button
 	}
 	out.Runs = []RunView{}
 	for _, run := range runs {

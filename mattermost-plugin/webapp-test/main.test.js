@@ -2442,24 +2442,28 @@ test("the request for a withdraw card posts to the page's own route and says wha
     assert.deepStrictEqual(lib.askRequest("withdraw-standing", 9, "", ""), {path: "/permissions/9/withdraw-request", body: {}});
     assert.deepStrictEqual(lib.askRequest("withdraw-grant", "5", "", ""), {path: "/grants/5/withdraw-request", body: {}});
     assert.strictEqual(lib.askRequest("withdraw-grant", "a/b", "", "").path, "/grants/a%2Fb/withdraw-request");
-    assert.strictEqual(lib.askLabel("withdraw-standing", ""), "Request withdraw…");
-    assert.strictEqual(lib.askLabel("withdraw-grant", ""), "Request withdraw…");
+    assert.strictEqual(lib.askLabel("withdraw-standing", ""), "Request withdraw");
+    assert.strictEqual(lib.askLabel("withdraw-grant", ""), "Request withdraw");
+    // the card says who presses it: the Confirmers, as the post of the thread does (D82)
+    const sent = texts(lib.AskView(h, {card: "c1"}, {key: "k", label: "Request withdraw", title: "t", field: "", root: "/chat", who: "Confirmers"})).join("|");
+    assert.ok(sent.includes("sent to the Confirmers") && sent.includes("one of the Confirmers presses"), sent);
+    assert.ok(texts(lib.AskView(h, {card: "c1"}, {key: "k", label: "Request cancel…", title: "t", field: "Reason", root: "/chat"})).join("|").includes("sent to the approvers"));
     assert.ok(/withdraw card/.test(lib.askTitle("withdraw-grant", "")) && /nothing changes|only when/i.test(lib.askTitle("withdraw-grant", "")));
 });
 
 test("the page of a standing agreement and of a grant offers the request only to who may and only while it stands (D82)", () => {
     const o = {href: (rel) => "/plug/ai-playbooks/" + rel, nav() {}};
-    const btn = h("button", {key: "w"}, "Request withdraw…");
+    const btn = h("button", {key: "w"}, "Request withdraw");
     const sd = {id: 9, playbook: "roll", given_by: "alice", given_at: 1796000000, state: "active", may_withdraw: true, runs: []};
-    assert.ok(texts(lib.PermissionView(h, sd, Object.assign({withdrawAsk: btn}, o))).includes("Request withdraw…"));
+    assert.ok(texts(lib.PermissionView(h, sd, Object.assign({withdrawAsk: btn}, o))).includes("Request withdraw"));
     const noButton = texts(lib.PermissionView(h, Object.assign({}, sd, {may_withdraw: false}), Object.assign({withdrawAsk: btn}, o))).join("|");
-    assert.ok(!noButton.includes("Request withdraw…") && noButton.includes("aipb playbook autorun-ask roll off"), noButton);
-    assert.ok(!texts(lib.PermissionView(h, Object.assign({}, sd, {state: "withdrawn", withdrawn_at: 1}), Object.assign({withdrawAsk: btn}, o))).join("|").includes("Request withdraw…"));
+    assert.ok(!noButton.includes("Request withdraw") && noButton.includes("aipb playbook autorun-ask roll off"), noButton);
+    assert.ok(!texts(lib.PermissionView(h, Object.assign({}, sd, {state: "withdrawn", withdrawn_at: 1}), Object.assign({withdrawAsk: btn}, o))).join("|").includes("Request withdraw"));
     const gd = {id: 5, role: "deployer", kind: "tag", value: "incident", given_by: "alice", given_at: 1796000000, state: "active", may_withdraw: true, items: [], runs: []};
-    assert.ok(texts(lib.GrantView(h, gd, Object.assign({withdrawAsk: btn}, o))).includes("Request withdraw…"));
+    assert.ok(texts(lib.GrantView(h, gd, Object.assign({withdrawAsk: btn}, o))).includes("Request withdraw"));
     const gNo = texts(lib.GrantView(h, Object.assign({}, gd, {may_withdraw: false}), Object.assign({withdrawAsk: btn}, o))).join("|");
-    assert.ok(!gNo.includes("Request withdraw…") && gNo.includes("grant-ask --off 5"), gNo);
-    assert.ok(!texts(lib.GrantView(h, Object.assign({}, gd, {state: "expired"}), Object.assign({withdrawAsk: btn}, o))).join("|").includes("Request withdraw…"));
+    assert.ok(!gNo.includes("Request withdraw") && gNo.includes("grant-ask --off 5"), gNo);
+    assert.ok(!texts(lib.GrantView(h, Object.assign({}, gd, {state: "expired"}), Object.assign({withdrawAsk: btn}, o))).join("|").includes("Request withdraw"));
 });
 
 test("GrantView shows the grant, its set with playbook links and its runs", () => {
