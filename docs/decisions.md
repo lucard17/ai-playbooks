@@ -740,15 +740,24 @@ Tests: `tests/test_plan_hook.py` (AgreeBindsWhatWasRead), `mattermost-plugin/ser
 **Pins.** `authority-oracle.json` changes in three situations that edit a grant's playbook (`none/both-an-edit-takes-both`, `none/grant-set-changed-and-reverted`, `none/grant-set-changed-under-a-run`); `presscard-oracle.json` in the stranger's answer on the standing withdraw cards.
 
 Tests: `mattermost-plugin/server/consent_answers_test.go`; the mutants in `tools/go-mutations-plugin.json`.
+
 ## D78. The mandate of a go-none run lives as long as its step — 2026-12-26
 
 A run begun without a go card (`go: none`, under a standing agreement or a grant) had no freshness: its mandate held as long as the agreement or the grant, up to days.
 
-**Decision** (maintainer, 26.12). The mandate of such a run covers a command only within the current step's own `within`, counted from the moment the step was taken (its `run` or `rollback` mark; taken again, the count restarts); a step without `within` gets two hours from that moment, the same as `mandateGoFresh`. A step not taken yet is counted from the moment it became the current step (`WaitingSince`: its last wait mark, else its predecessors done or decided, else the run's start). Past it the answer is `ok: false`: "the mandate of step <step> ended at <UTC> (within <within> from its start at <UTC>)", or "… from the moment it was ready at <UTC>)" for a step not taken; inside it the covered text ends with "; the step's mandate ends at <UTC> (within <within>)". The go-card branch is unchanged (two hours from the go).
+**Decision** (maintainer, 26.12; a blind review closed the holes the same day). The mandate of such a run covers the step's work commands only within the cap of the current step: the step's own `within` (at most seven days), else two hours (`mandateGoFresh`).
+The cap is counted from the start of the step's round, and no mark of the step's own moves it — not a `wait` and a `start` again, not a `take`, not a second `start` (the role would restart its own clock).
+That start is the first `start` of the round when the step was taken, else the moment the round opened.
+A round opens when the step became the current step: its predecessors done or decided (the run's start without any), a pass of its loop, the failure that sent the run to it (a recovery step: the fail mark's time), the failure of its own `else fix` (a new round, a fresh count), or of its own `else rollback` (a new count at the rollback mark).
+At the exact moment `start + cap` the mandate has ended (refused at `>=`).
+Past it the answer is `ok: false`: "the mandate of step <step> ended at <UTC> (within <within> from its start at <UTC>)", with "from the moment it was ready at <UTC>" for a step not taken and "from the rollback mark at <UTC>" after a rollback; inside it the covered text ends with "; the step's mandate ends at <UTC> (within <within>)", or "(the end of the term)" when the grant or the standing agreement ends first.
+When the start cannot be told (no run start, no predecessor mark) there is no mandate: "the start of step <step> is unknown: no mandate".
+The run's own mark commands (`aipb playbook done|fail|wait|stop … <run> <step>`) do no work and the plugin judges them, so they stay covered after the cap — an agent can still record a failure; only the step's work commands are capped.
+The go-card branch is unchanged (two hours from the go).
 
 **Limits.** A step ready for days and never taken is not covered: that was the week-long pass. The cap sits on top of the agreement's and the grant's own term, not instead of it.
 
-Tests: `mattermost-plugin/server/mandate_cap_test.go`; the pinned answers `testdata/authority-oracle.json` and `testdata/consent-answers.json` were rewritten for the longer `why` and two runs whose step had been ready for days; the mutants in `tools/go-mutations-plugin.json`.
+Tests: `mattermost-plugin/server/mandate_cap_test.go`; the mutants in `tools/go-mutations-plugin.json`. The pinned answers `testdata/authority-oracle.json` and `testdata/consent-answers.json` are unchanged: their scenarios ask with a run's mark command, which the cap does not touch.
 
 ## D79. A playbook never shown is not agreed in the terminal — 2026-12-26
 

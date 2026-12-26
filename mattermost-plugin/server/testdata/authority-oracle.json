@@ -1642,7 +1642,7 @@
             "ok": true,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
           },
           "code": 200
         },
@@ -1724,7 +1724,7 @@
             "ok": true,
             "run": "r2",
             "step": "0100-roll",
-            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
           },
           "code": 200
         },
@@ -2022,7 +2022,7 @@
             "ok": true,
             "run": "r2",
             "step": "0100-roll",
-            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark"
           },
           "code": 200
         },
@@ -2207,7 +2207,7 @@
             "ok": true,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
           },
           "code": 200
         },
@@ -2522,7 +2522,7 @@
             "ok": true,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark"
           },
           "code": 200
         },
@@ -2814,7 +2814,7 @@
             "ok": true,
             "run": "r2",
             "step": "0100-roll",
-            "why": "the grant #2 to role alice-builder given by @alice at 2026-12-20 11:06 UTC (term 1h, until 2026-12-20 12:06 UTC) covers the command: step's mark; the step's mandate ends at 2026-12-20 13:06 UTC (within 2h)"
+            "why": "the grant #2 to role alice-builder given by @alice at 2026-12-20 11:06 UTC (term 1h, until 2026-12-20 12:06 UTC) covers the command: step's mark"
           },
           "code": 200
         },
@@ -2992,7 +2992,7 @@
             "ok": true,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark"
           },
           "code": 200
         },
@@ -3549,7 +3549,7 @@
             "ok": true,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the grant #1 to role alice-builder given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark"
           },
           "code": 200
         },
@@ -3999,7 +3999,7 @@
             "ok": true,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
           },
           "code": 200
         },
@@ -4209,7 +4209,7 @@
             "ok": true,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the standing agreement of roll given by @carol at 2026-12-20 10:00 UTC (no term) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the standing agreement of roll given by @carol at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
           },
           "code": 200
         },
@@ -4778,7 +4778,7 @@
             "ok": true,
             "run": "r2",
             "step": "0100-roll",
-            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
           },
           "code": 200
         },
@@ -5372,7 +5372,7 @@
             "ok": true,
             "run": "r2",
             "step": "0100-roll",
-            "why": "the standing agreement of roll given by @alice at 2026-12-20 12:01 UTC (term 2h, until 2026-12-20 14:01 UTC) covers the command: step's mark; the step's mandate ends at 2026-12-20 14:01 UTC (within 2h)"
+            "why": "the standing agreement of roll given by @alice at 2026-12-20 12:01 UTC (term 2h, until 2026-12-20 14:01 UTC) covers the command: step's mark"
           },
           "code": 200
         },
@@ -6902,7 +6902,7 @@
             "ok": true,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the grant #1 to role alice-ops given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the grant #1 to role alice-ops given by @alice at 2026-12-20 10:00 UTC (term 1h, until 2026-12-20 11:00 UTC) covers the command: step's mark"
           },
           "code": 200
         },
@@ -7103,7 +7103,7 @@
             "ok": true,
             "run": "r1",
             "step": "0100-roll",
-            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
           },
           "code": 200
         },
@@ -7185,7 +7185,7 @@
             "ok": true,
             "run": "r2",
             "step": "0100-roll",
-            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark; the step's mandate ends at 2026-12-20 12:00 UTC (within 2h)"
+            "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
           },
           "code": 200
         },

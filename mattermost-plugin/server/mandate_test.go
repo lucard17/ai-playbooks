@@ -576,7 +576,7 @@ func TestMandateFromTheStandingAgreementOfAGoNoneRun(t *testing.T) {
 	newRun(id, st.ID)
 	when := time.Unix(st.GivenAt, 0).UTC().Format("2006-01-02 15:04 UTC")
 	until := time.Unix(st.Until, 0).UTC().Format("2006-01-02 15:04 UTC")
-	want := fmt.Sprintf("the standing agreement of %s given by @alice at %s (term 2h, until %s) covers the command: step's command; the step's mandate ends at %s (within 2h)", m.name, when, until, time.Unix(now+2*3600, 0).UTC().Format("2006-01-02 15:04 UTC"))
+	want := fmt.Sprintf("the standing agreement of %s given by @alice at %s (term 2h, until %s) covers the command: step's command; the step's mandate ends at %s (the end of the term)", m.name, when, until, until)
 	w, got := m.get("deployer", mandateDeployCmd, id)
 	if w.Code != http.StatusOK || got["ok"] != true || got["why"] != want || got["step"] != "0100-deploy" {
 		t.Fatalf("the standing agreement is the mandate: %d %v, want %q", w.Code, got, want)

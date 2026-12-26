@@ -6691,9 +6691,21 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "if p.now().Unix()-started > limit {",
-  "new": "if false {",
-  "why": "a go-none run keeps its mandate after the step's within has passed"
+  "old": "if p.now().Unix() >= end {",
+  "new": "if p.now().Unix() > end {",
+  "why": "the mandate of a go-none step still covers the command at the very moment its cap ends"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if cur == nil || start <= 0 {",
+  "new": "if cur == nil {",
+  "why": "a go-none step whose start cannot be told is covered"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if standingRun && what != \"step's mark\" {",
+  "new": "if standingRun {",
+  "why": "the run's own mark commands are capped like the step's work"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
@@ -6703,14 +6715,68 @@
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "from, started := \"its start\", int64(d.WaitingSince)",
-  "new": "from, started := \"its start\", run.StartedAt",
-  "why": "the mandate of a go-none step is counted from the start of the run, not from the moment the step was taken"
+  "old": "if limit > mandateCapMax {",
+  "new": "if false {",
+  "why": "a within of weeks lends a mandate of weeks"
  },
  {
   "file": "mattermost-plugin/server/mandate.go",
-  "old": "from = \"the moment it was ready\"",
-  "new": "from = \"the moment it was ready\"\n\t\t\tstarted = int64(d.WaitingSince) + 7*86400",
-  "why": "the mandate of a go-none step not taken yet is counted from a later moment than the one it became the current step"
+  "old": "if termUntil > 0 && termUntil < end {",
+  "new": "if false {",
+  "why": "the covered text names the cap's end after the term of the agreement has ended"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "capNote = fmt.Sprintf(\"; the step's mandate ends at %s (within %s)\", endText, label)",
+  "new": "capNote = \"\"",
+  "why": "the covered text does not name when the step's mandate ends"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "ok && m.TS > open && isIn(m.Ev, \"done\", \"decide\") {",
+  "new": "ok && m.TS > open && isIn(m.Ev, \"decide\") {",
+  "why": "a step ready since its predecessors were done is counted from the start of the run"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "(ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open:",
+  "new": "(ifNot == \"rollback\") && r.TS > open:",
+  "why": "a retry round after a failure does not start a new count"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "(ifNot == \"fix\" || ifNot == \"rollback\") && r.TS > open:",
+  "new": "(ifNot == \"fix\") && r.TS > open:",
+  "why": "a rollback does not start a new count at the rollback mark"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "from = \"the rollback mark\"",
+  "new": "from = \"its start\"",
+  "why": "the text of a rollback names no rollback mark"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if sentHere > open {",
+  "new": "if false {",
+  "why": "a recovery step is counted from the start of the run, not from the failure that sent the run to it"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if isIn(f.Marks[num], \"run\", \"rollback\") {",
+  "new": "if false {",
+  "why": "a step that was taken is counted from the moment it was ready, not from its first start"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if r.Ev == \"start\" && r.Step == num && r.TS >= open {",
+  "new": "if r.Ev == \"start\" && r.Step == num && r.TS >= open && r.TS == f.Started[num] {",
+  "why": "a wait and a second start restart the step's own clock"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "open, from := float64(run.StartedAt), \"the moment it was ready\"",
+  "new": "open, from := float64(0), \"the moment it was ready\"",
+  "why": "a step ready since the run's start is counted from nothing"
  }
 ]
