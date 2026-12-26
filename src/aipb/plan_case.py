@@ -110,7 +110,7 @@ def readme_text(concept_line: str, name: str) -> str:
             % (name, concept_line, datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")))
 
 
-def main(args: List[str], concept: str, values_json: str, force: bool) -> int:
+def main(args: List[str], concept: str, values_json: str, force: bool, local: str = "") -> int:
     pos = [a for a in args if not ARG.match(a)]
     named = [a for a in args if ARG.match(a)]
     if len(pos) != 1 or not concept:
@@ -159,6 +159,6 @@ def main(args: List[str], concept: str, values_json: str, force: bool) -> int:
     readme = os.path.join(case, "README.md")
     if not os.path.exists(readme):
         with open(readme, "w", encoding="utf-8") as f:
-            f.write(readme_text(line, plan_source.case_name(case)))
+            f.write(readme_text(line, plan_source.case_name(case)) + (("\nA local run, not the plugin's: %s\n" % local) if local else ""))
     print("aipb playbook: run folder written: %s (values.env, README.md) — then: aipb playbook new --run %s" % (case, case))
     return 0

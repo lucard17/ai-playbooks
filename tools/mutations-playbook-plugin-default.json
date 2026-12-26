@@ -1,0 +1,44 @@
+[
+ {
+  "file": "src/aipb/plan.py",
+  "old": "has_include = plan_source.INCLUDE_LINE.search(f.read())",
+  "new": "has_include = None",
+  "why": "new --from takes a file with include lines and fails later with a line that is not a statement"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return not given and not errors and any(n != \"PLAN\"",
+  "new": "    return False and any(n != \"PLAN\"",
+  "why": "an empty values file is not the template it stands for"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "            plan_store.append(name, {\"ev\": \"local\", \"why\": local})",
+  "new": "            pass",
+  "why": "the reason of a local run is not written to its journal"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "template = \"values\" not in texts",
+  "new": "template = False",
+  "why": "a template is built as a concept with values and fails"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "file=sys.stderr)\n    return 1\n\n\ndef ask(",
+  "new": "file=sys.stderr)\n    return None\n\n\ndef ask(",
+  "why": "a local run of a shared playbook goes on without --local"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if data is None:\n        print(\"aipb playbook: note: runs live",
+  "new": "    if False:\n        print(\"aipb playbook: note: runs live",
+  "why": "a plugin that cannot be asked refuses a local run"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if not name:\n        print(\"aipb playbook: note: runs live",
+  "new": "    if False:\n        print(\"aipb playbook: note: runs live",
+  "why": "a never-shared concept says nothing of the plugin path"
+ }
+]

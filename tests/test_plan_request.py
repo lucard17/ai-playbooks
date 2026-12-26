@@ -199,11 +199,11 @@ class Request(Autorun):
 
     def test_a_person_or_a_role_that_is_not_listed_is_not_asked_for_here(self):
         self.share()
-        rc, out, err = self.new(self.case(), who=None)  # no named session: the ordinary case, nothing asked of the plugin
-        self.assertEqual(self.server.calls, [])
+        rc, out, err = self.new(self.case(), who=None)  # no named session: no run is asked for; the plugin is only asked whether it takes the run (D80)
+        self.assertEqual([c for c in self.server.calls if c[0] == "POST"], [])
         self.as_("builder")
         rc, out, err = pb_new(self, self.case(label="b"))
-        self.assertEqual(self.server.calls, [])
+        self.assertEqual([c for c in self.server.calls if c[0] == "POST"], [])
 
     def test_values_that_cannot_be_read_are_not_sent(self):
         self.share()
