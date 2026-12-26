@@ -1,0 +1,1890 @@
+{
+  "agreement-of-a-git-version/answer-no": {
+    "changed": false,
+    "said": [
+      "Version 1 of backend was declined by @alice. A later commit asks again."
+    ]
+  },
+  "agreement-of-a-git-version/card-deleted": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "agreement-of-a-git-version/card-has-no-requester": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the pressed post is not a confirmation card of the edge"
+    ]
+  },
+  "agreement-of-a-git-version/card-posted-by-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "agreement-of-a-git-version/card-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "agreement-of-a-git-version/card-text-edited-after-the-press": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card's text is not what it was when it was pressed"
+    ]
+  },
+  "agreement-of-a-git-version/control": {
+    "changed": true,
+    "said": [
+      "Version 1 of backend is agreed by @alice."
+    ],
+    "state": "versions=1; agreed v1 by=alice via=edge-card"
+  },
+  "agreement-of-a-git-version/edge-account-unset": {
+    "changed": false
+  },
+  "agreement-of-a-git-version/line-and-another-command": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [agree playbook backend version 1 digest 4b14e0f0b4f69cb64662908becbba0423bd5f31bf220c28f954482464bb9d24d rm -rf /]; this act is \"agree playbook backend version 1 digest 4b14e0f0b4f69cb64662908becbba0423bd5f31bf220c28f954482464bb9d24d\")"
+    ]
+  },
+  "agreement-of-a-git-version/press-is-an-answer": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record is not a confirmation answered yes"
+    ]
+  },
+  "agreement-of-a-git-version/presser-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "agreement-of-a-git-version/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "That press was not taken: mallory is not among the approvers of this playbook"
+    ]
+  },
+  "agreement-of-a-git-version/presser-is-unknown": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "agreement-of-a-git-version/record-author-field-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "agreement-of-a-git-version/record-is-a-plain-post": {
+    "changed": false
+  },
+  "agreement-of-a-git-version/record-names-another-card": {
+    "changed": false
+  },
+  "agreement-of-a-git-version/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "agreement-of-a-git-version/record-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "agreement-of-a-git-version/replayed-record": {
+    "changed": false
+  },
+  "agreement-of-a-git-version/second-person-after-the-first": {
+    "changed": false
+  },
+  "agreement-of-a-git-version/stale/a-newer-version": {
+    "changed": false
+  },
+  "agreement-of-a-git-version/unknown-record": {
+    "changed": false
+  },
+  "agreement-of-a-git-version/wrong-confirmation-id": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "agreement-of-a-git-version/wrong-line": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [echo not the line]; this act is \"agree playbook backend version 1 digest 4b14e0f0b4f69cb64662908becbba0423bd5f31bf220c28f954482464bb9d24d\")"
+    ]
+  },
+  "archive-order/answer-no": {
+    "changed": true,
+    "said": [
+      "Declined: nothing was changed. Ask for a new card if it is still wanted."
+    ],
+    "state": "archived=false; order archive roll done=true"
+  },
+  "archive-order/card-deleted": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "archive-order/card-has-no-requester": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the pressed post is not a confirmation card of the edge"
+    ]
+  },
+  "archive-order/card-posted-by-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "archive-order/card-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "archive-order/card-text-edited-after-the-press": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card's text is not what it was when it was pressed"
+    ]
+  },
+  "archive-order/control": {
+    "changed": true,
+    "said": [
+      "Playbook roll was archived by @carol. Its history stays."
+    ],
+    "state": "archived=true; order archive roll done=true"
+  },
+  "archive-order/edge-account-unset": {
+    "changed": false
+  },
+  "archive-order/line-and-another-command": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [archive playbook roll on digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb rm -rf /]; this act is \"archive playbook roll on digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb\")"
+    ]
+  },
+  "archive-order/press-is-an-answer": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record is not a confirmation answered yes"
+    ]
+  },
+  "archive-order/presser-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "archive-order/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "That press was not taken: mallory is not among the approvers of roll, nor is the person it belongs to"
+    ]
+  },
+  "archive-order/presser-is-unknown": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "archive-order/record-author-field-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "archive-order/record-is-a-plain-post": {
+    "changed": false
+  },
+  "archive-order/record-names-another-card": {
+    "changed": false
+  },
+  "archive-order/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "archive-order/record-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "archive-order/replayed-record": {
+    "changed": false
+  },
+  "archive-order/second-person-after-the-first": {
+    "changed": false
+  },
+  "archive-order/stale/archived-already": {
+    "changed": true,
+    "said": [
+      "Nothing was changed: roll is archived already"
+    ],
+    "state": "archived=true; order archive roll done=true"
+  },
+  "archive-order/unknown-record": {
+    "changed": false
+  },
+  "archive-order/wrong-confirmation-id": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "archive-order/wrong-line": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [echo not the line]; this act is \"archive playbook roll on digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb\")"
+    ]
+  },
+  "cancel-batch-order/answer-no": {
+    "changed": true,
+    "said": [
+      "Declined: nothing was changed. Ask for a new card if it is still wanted."
+    ],
+    "state": "run-batch-00 phase=running version=1 reagreed=false go=false stand=false events=run-requested:mallory; run-batch-01 phase=running version=1 reagreed=false go=false stand=false events=run-requested:mallory; order cancel-batch run-batch-00,run-batch-01 done=true"
+  },
+  "cancel-batch-order/card-deleted": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "cancel-batch-order/card-has-no-requester": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the pressed post is not a confirmation card of the edge"
+    ]
+  },
+  "cancel-batch-order/card-posted-by-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "cancel-batch-order/card-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "cancel-batch-order/card-text-edited-after-the-press": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card's text is not what it was when it was pressed"
+    ]
+  },
+  "cancel-batch-order/control": {
+    "changed": true,
+    "said": [
+      "@mallory Run run-batch-00 was cancelled by @alice: abandoned\n@alice-builder: the run is over, stop what you are doing for it.",
+      "@mallory Run run-batch-01 was cancelled by @alice: abandoned\n@alice-builder: the run is over, stop what you are doing for it.",
+      "Cancelled by @alice: 2 runs (run-batch-00, run-batch-01)."
+    ],
+    "state": "run-batch-00 phase=cancelled version=1 reagreed=false go=false stand=false events=run-requested:mallory,cancelled:alice; run-batch-01 phase=cancelled version=1 reagreed=false go=false stand=false events=run-requested:mallory,cancelled:alice; order cancel-batch run-batch-00,run-batch-01 done=true"
+  },
+  "cancel-batch-order/edge-account-unset": {
+    "changed": false
+  },
+  "cancel-batch-order/line-and-another-command": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [cancel runs run-batch-00,run-batch-01 batch 17043cf4fde5 rm -rf /]; this act is \"cancel runs run-batch-00,run-batch-01 batch 17043cf4fde5\")"
+    ]
+  },
+  "cancel-batch-order/press-is-an-answer": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record is not a confirmation answered yes"
+    ]
+  },
+  "cancel-batch-order/presser-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "cancel-batch-order/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "That press was not taken: mallory is not among the confirmers of this server (the plugin setting Confirmers)"
+    ]
+  },
+  "cancel-batch-order/presser-is-unknown": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "cancel-batch-order/record-author-field-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "cancel-batch-order/record-is-a-plain-post": {
+    "changed": false
+  },
+  "cancel-batch-order/record-names-another-card": {
+    "changed": false
+  },
+  "cancel-batch-order/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "cancel-batch-order/record-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "cancel-batch-order/replayed-record": {
+    "changed": false
+  },
+  "cancel-batch-order/second-person-after-the-first": {
+    "changed": false
+  },
+  "cancel-batch-order/stale/one-run-ended": {
+    "changed": true,
+    "said": [
+      "@mallory Run run-batch-01 was cancelled by @alice: abandoned\n@alice-builder: the run is over, stop what you are doing for it.",
+      "Cancelled by @alice: 1 runs (run-batch-01). Skipped, they were over already or moving again: run-batch-00."
+    ],
+    "state": "run-batch-00 phase=cancelled version=1 reagreed=false go=false stand=false events=run-requested:mallory,cancelled:alice; run-batch-01 phase=cancelled version=1 reagreed=false go=false stand=false events=run-requested:mallory,cancelled:alice; order cancel-batch run-batch-00,run-batch-01 done=true"
+  },
+  "cancel-batch-order/unknown-record": {
+    "changed": false
+  },
+  "cancel-batch-order/wrong-confirmation-id": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "cancel-batch-order/wrong-line": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [echo not the line]; this act is \"cancel runs run-batch-00,run-batch-01 batch 17043cf4fde5\")"
+    ]
+  },
+  "cancel-order/answer-no": {
+    "changed": true,
+    "said": [
+      "Declined: nothing was changed. Ask for a new card if it is still wanted."
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks; order cancel run-X done=true"
+  },
+  "cancel-order/card-deleted": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "cancel-order/card-has-no-requester": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the pressed post is not a confirmation card of the edge"
+    ]
+  },
+  "cancel-order/card-posted-by-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "cancel-order/card-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "cancel-order/card-text-edited-after-the-press": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card's text is not what it was when it was pressed"
+    ]
+  },
+  "cancel-order/control": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "@alice Run run-X was cancelled by @carol: wrong host",
+      "Run run-X was cancelled by @carol."
+    ],
+    "state": "run-X phase=cancelled version=1 reagreed=false go=false stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,cancelled:carol; order cancel run-X done=true"
+  },
+  "cancel-order/edge-account-unset": {
+    "changed": false
+  },
+  "cancel-order/line-and-another-command": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [cancel run run-X why 364eda638bd2ccf4 rm -rf /]; this act is \"cancel run run-X why 364eda638bd2ccf4\")"
+    ]
+  },
+  "cancel-order/press-is-an-answer": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record is not a confirmation answered yes"
+    ]
+  },
+  "cancel-order/presser-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "cancel-order/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "That press was not taken: mallory is neither among the approvers of roll, nor the person it belongs to, nor the person who asked for this run"
+    ]
+  },
+  "cancel-order/presser-is-unknown": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "cancel-order/record-author-field-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "cancel-order/record-is-a-plain-post": {
+    "changed": false
+  },
+  "cancel-order/record-names-another-card": {
+    "changed": false
+  },
+  "cancel-order/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "cancel-order/record-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "cancel-order/replayed-record": {
+    "changed": false
+  },
+  "cancel-order/second-person-after-the-first": {
+    "changed": false
+  },
+  "cancel-order/stale/the-run-ended": {
+    "changed": true,
+    "said": [
+      "Nothing was changed: this run is over already (cancelled): nothing is left to cancel"
+    ],
+    "state": "run-X phase=cancelled version=1 reagreed=false go=false stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,cancelled:alice; order cancel run-X done=true"
+  },
+  "cancel-order/unknown-record": {
+    "changed": false
+  },
+  "cancel-order/wrong-confirmation-id": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "cancel-order/wrong-line": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [echo not the line]; this act is \"cancel run run-X why 364eda638bd2ccf4\")"
+    ]
+  },
+  "go/answer-no": {
+    "changed": true,
+    "said": [
+      "@alice Run run-X of roll was declined by @carol."
+    ],
+    "state": "run-X phase=declined version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-declined:carol"
+  },
+  "go/card-deleted": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/card-has-no-requester": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the pressed post is not a confirmation card of the edge"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/card-posted-by-a-bot": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/card-requester-is-another-bot": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/card-text-edited-after-the-press": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the card's text is not what it was when it was pressed"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/control": {
+    "changed": true,
+    "said": [
+      "Run run-X of roll started on the go of @carol. Ready now:\n- step 0100-roll — @alice-builder: Roll the release\nTo start a step: `aipb playbook start run-X \u003cstep\u003e`."
+    ],
+    "state": "run-X phase=running version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-pressed:carol,run-started:ai-playbooks"
+  },
+  "go/edge-account-unset": {
+    "changed": false
+  },
+  "go/line-and-another-command": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [start run run-X of roll version 1 digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb values 41f6954f8b41a1bc {HOST=host-a, TAG=v2} rm -rf /]; this act is \"start run run-X of roll version 1 digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb values 41f6954f8b41a1bc {HOST=host-a, TAG=v2}\")"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/press-is-an-answer": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the record is not a confirmation answered yes"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/presser-is-a-bot": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/presser-is-a-stranger": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: mallory is not among the approvers of this playbook"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/presser-is-unknown": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/record-author-field-is-a-bot": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/record-is-a-plain-post": {
+    "changed": false
+  },
+  "go/record-names-another-card": {
+    "changed": false
+  },
+  "go/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "go/record-requester-is-another-bot": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/replayed-record": {
+    "changed": false
+  },
+  "go/second-person-after-the-first": {
+    "changed": false
+  },
+  "go/stale/the-agreement-moved": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "Run run-X was not started: version 2 of roll is in force now, and the agreement it was asked for under is not. Nothing started.",
+      "Run run-X of roll waits for agreement since the request; no go card is ordered until it is current. @alice @carol @alice-builder: the person agrees to the standing agreement of roll: standing playbook roll on digest 6bb0be64d302ec0c6e5356d378fd930cf384a3044b9a9fe8bb050df244276b5a"
+    ],
+    "state": "run-X phase=requested version=2 reagreed=false go=false stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-stale:carol"
+  },
+  "go/stale/the-run-ended": {
+    "changed": false
+  },
+  "go/unknown-record": {
+    "changed": false
+  },
+  "go/wrong-confirmation-id": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "go/wrong-line": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [echo not the line]; this act is \"start run run-X of roll version 1 digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb values 41f6954f8b41a1bc {HOST=host-a, TAG=v2}\")"
+    ],
+    "state": "run-X phase=requested version=1 reagreed=false go=true stand=false events=run-requested:alice-builder,go-ordered:ai-playbooks,go-refused:ai-playbooks,go-ordered:ai-playbooks"
+  },
+  "grant-off-ask/ask-options-changed": {
+    "changed": false
+  },
+  "grant-off-ask/ask-question-changed": {
+    "changed": false
+  },
+  "grant-off-ask/ask-spec-emptied": {
+    "changed": false
+  },
+  "grant-off-ask/card-deleted": {
+    "changed": false
+  },
+  "grant-off-ask/card-has-no-requester": {
+    "changed": false
+  },
+  "grant-off-ask/card-posted-by-a-bot": {
+    "changed": false
+  },
+  "grant-off-ask/card-requester-is-another-bot": {
+    "changed": false
+  },
+  "grant-off-ask/control": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "The right of role alice-builder to run playbooks tag:incident (#1) was withdrawn by @carol."
+    ],
+    "state": "grant#1 alice-builder tag:incident by=alice term=7200 items=1 withdrawn=1797760801/withdrawn on the card of carol card=true"
+  },
+  "grant-off-ask/edge-account-unset": {
+    "changed": false
+  },
+  "grant-off-ask/option-one": {
+    "changed": true,
+    "said": [
+      "The right of role alice-builder to run playbooks tag:incident (#1) is kept by @carol."
+    ],
+    "state": "grant#1 alice-builder tag:incident by=alice term=7200 items=1 withdrawn=0/ card=true"
+  },
+  "grant-off-ask/option-out-of-range": {
+    "changed": false
+  },
+  "grant-off-ask/option-zero": {
+    "changed": false
+  },
+  "grant-off-ask/press-is-a-confirmation": {
+    "changed": false
+  },
+  "grant-off-ask/presser-is-a-bot": {
+    "changed": false
+  },
+  "grant-off-ask/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "mallory may not confirm this card: not among the confirmers of this server"
+    ]
+  },
+  "grant-off-ask/presser-is-unknown": {
+    "changed": false
+  },
+  "grant-off-ask/record-author-field-is-a-bot": {
+    "changed": false
+  },
+  "grant-off-ask/record-is-a-plain-post": {
+    "changed": false
+  },
+  "grant-off-ask/record-names-another-card": {
+    "changed": false
+  },
+  "grant-off-ask/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "grant-off-ask/record-requester-is-another-bot": {
+    "changed": false
+  },
+  "grant-off-ask/replayed-record": {
+    "changed": false
+  },
+  "grant-off-ask/second-person-after-the-first": {
+    "changed": false
+  },
+  "grant-off-ask/stale/withdrawn-already": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "Nothing was changed: the right #1 is not active."
+    ],
+    "state": "grant#1 alice-builder tag:incident by=alice term=7200 items=1 withdrawn=1797760800/elsewhere card=true"
+  },
+  "grant-off-ask/unknown-record": {
+    "changed": false
+  },
+  "grant-off-ask/wrong-part": {
+    "changed": false
+  },
+  "grant-off-confirm/answer-no": {
+    "changed": false
+  },
+  "grant-off-confirm/card-deleted": {
+    "changed": false
+  },
+  "grant-off-confirm/card-has-no-requester": {
+    "changed": false
+  },
+  "grant-off-confirm/card-posted-by-a-bot": {
+    "changed": false
+  },
+  "grant-off-confirm/card-requester-is-another-bot": {
+    "changed": false
+  },
+  "grant-off-confirm/card-text-edited-after-the-press": {
+    "changed": false
+  },
+  "grant-off-confirm/control": {
+    "changed": true,
+    "closed": [
+      "card#",
+      "card#"
+    ],
+    "said": [
+      "The right of role alice-builder to run playbooks tag:incident (#1) was withdrawn by @carol."
+    ],
+    "state": "grant#1 alice-builder tag:incident by=alice term=7200 items=1 withdrawn=1797760801/withdrawn on the card of carol card=true"
+  },
+  "grant-off-confirm/edge-account-unset": {
+    "changed": false
+  },
+  "grant-off-confirm/line-and-another-command": {
+    "changed": false
+  },
+  "grant-off-confirm/press-is-an-answer": {
+    "changed": false
+  },
+  "grant-off-confirm/presser-is-a-bot": {
+    "changed": false
+  },
+  "grant-off-confirm/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "mallory may not confirm this card: not among the confirmers of this server"
+    ]
+  },
+  "grant-off-confirm/presser-is-unknown": {
+    "changed": false
+  },
+  "grant-off-confirm/record-author-field-is-a-bot": {
+    "changed": false
+  },
+  "grant-off-confirm/record-is-a-plain-post": {
+    "changed": false
+  },
+  "grant-off-confirm/record-names-another-card": {
+    "changed": false
+  },
+  "grant-off-confirm/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "grant-off-confirm/record-requester-is-another-bot": {
+    "changed": false
+  },
+  "grant-off-confirm/replayed-record": {
+    "changed": false
+  },
+  "grant-off-confirm/second-person-after-the-first": {
+    "changed": false
+  },
+  "grant-off-confirm/stale/withdrawn-already": {
+    "changed": true,
+    "closed": [
+      "card#",
+      "card#"
+    ],
+    "said": [
+      "Nothing was changed: the right #1 is not active."
+    ],
+    "state": "grant#1 alice-builder tag:incident by=alice term=7200 items=1 withdrawn=1797760800/elsewhere card=true"
+  },
+  "grant-off-confirm/unknown-record": {
+    "changed": false
+  },
+  "grant-off-confirm/wrong-confirmation-id": {
+    "changed": false
+  },
+  "grant-off-confirm/wrong-line": {
+    "changed": false
+  },
+  "grant-on-ask/ask-options-changed": {
+    "changed": false
+  },
+  "grant-on-ask/ask-question-changed": {
+    "changed": false
+  },
+  "grant-on-ask/ask-spec-emptied": {
+    "changed": false
+  },
+  "grant-on-ask/card-deleted": {
+    "changed": false
+  },
+  "grant-on-ask/card-has-no-requester": {
+    "changed": false
+  },
+  "grant-on-ask/card-posted-by-a-bot": {
+    "changed": false
+  },
+  "grant-on-ask/card-requester-is-another-bot": {
+    "changed": false
+  },
+  "grant-on-ask/control": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "The right of role alice-builder to run playbooks tag:incident (#1) is given by @alice (term 2h, until 2026-12-20 12:00 UTC)."
+    ],
+    "state": "grant#1 alice-builder tag:incident by=alice term=7200 items=1 withdrawn=0/ card=true; grant-card card# #1 off"
+  },
+  "grant-on-ask/edge-account-unset": {
+    "changed": false
+  },
+  "grant-on-ask/option-one": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "The right of role alice-builder to run playbooks tag:incident (#1) is given by @alice (term 30m, until 2026-12-20 10:30 UTC)."
+    ],
+    "state": "grant#1 alice-builder tag:incident by=alice term=1800 items=1 withdrawn=0/ card=true; grant-card card# #1 off"
+  },
+  "grant-on-ask/option-out-of-range": {
+    "changed": false
+  },
+  "grant-on-ask/option-zero": {
+    "changed": false
+  },
+  "grant-on-ask/press-is-a-confirmation": {
+    "changed": false
+  },
+  "grant-on-ask/presser-is-a-bot": {
+    "changed": false
+  },
+  "grant-on-ask/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "mallory may not confirm this card: not among the confirmers of this server"
+    ]
+  },
+  "grant-on-ask/presser-is-unknown": {
+    "changed": false
+  },
+  "grant-on-ask/record-author-field-is-a-bot": {
+    "changed": false
+  },
+  "grant-on-ask/record-is-a-plain-post": {
+    "changed": false
+  },
+  "grant-on-ask/record-names-another-card": {
+    "changed": false
+  },
+  "grant-on-ask/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "grant-on-ask/record-requester-is-another-bot": {
+    "changed": false
+  },
+  "grant-on-ask/replayed-record": {
+    "changed": false
+  },
+  "grant-on-ask/second-person-after-the-first": {
+    "changed": false
+  },
+  "grant-on-ask/stale/the-set-changed": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "The set of playbooks changed — order the card again."
+    ],
+    "state": ""
+  },
+  "grant-on-ask/unknown-record": {
+    "changed": false
+  },
+  "grant-on-ask/wrong-part": {
+    "changed": false
+  },
+  "grant-on-confirm/answer-no": {
+    "changed": false
+  },
+  "grant-on-confirm/card-deleted": {
+    "changed": false
+  },
+  "grant-on-confirm/card-has-no-requester": {
+    "changed": false
+  },
+  "grant-on-confirm/card-posted-by-a-bot": {
+    "changed": false
+  },
+  "grant-on-confirm/card-requester-is-another-bot": {
+    "changed": false
+  },
+  "grant-on-confirm/card-text-edited-after-the-press": {
+    "changed": false
+  },
+  "grant-on-confirm/control": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "The right of role alice-builder to run playbooks tag:incident (#1) is given by @alice (term 30m, until 2026-12-20 10:30 UTC)."
+    ],
+    "state": "grant#1 alice-builder tag:incident by=alice term=1800 items=1 withdrawn=0/ card=true; grant-card card# #1 off"
+  },
+  "grant-on-confirm/edge-account-unset": {
+    "changed": false
+  },
+  "grant-on-confirm/line-and-another-command": {
+    "changed": false
+  },
+  "grant-on-confirm/press-is-an-answer": {
+    "changed": false
+  },
+  "grant-on-confirm/presser-is-a-bot": {
+    "changed": false
+  },
+  "grant-on-confirm/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "mallory may not confirm this card: not among the confirmers of this server"
+    ]
+  },
+  "grant-on-confirm/presser-is-unknown": {
+    "changed": false
+  },
+  "grant-on-confirm/record-author-field-is-a-bot": {
+    "changed": false
+  },
+  "grant-on-confirm/record-is-a-plain-post": {
+    "changed": false
+  },
+  "grant-on-confirm/record-names-another-card": {
+    "changed": false
+  },
+  "grant-on-confirm/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "grant-on-confirm/record-requester-is-another-bot": {
+    "changed": false
+  },
+  "grant-on-confirm/replayed-record": {
+    "changed": false
+  },
+  "grant-on-confirm/second-person-after-the-first": {
+    "changed": false
+  },
+  "grant-on-confirm/stale/the-set-changed": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "The set of playbooks changed — order the card again."
+    ],
+    "state": ""
+  },
+  "grant-on-confirm/unknown-record": {
+    "changed": false
+  },
+  "grant-on-confirm/wrong-confirmation-id": {
+    "changed": false
+  },
+  "grant-on-confirm/wrong-line": {
+    "changed": false
+  },
+  "reagreement/answer-no": {
+    "changed": true,
+    "said": [
+      "Run run-X stays on version 1: agreeing to move it to version 2 was declined by @alice. A new run is needed for version 2."
+    ],
+    "state": "run-X phase=running version=1 reagreed=false go=true stand=false events=run-requested:alice,go-ordered:ai-playbooks,go-pressed:carol,run-started:ai-playbooks,start:alice-builder,done:alice-builder; reagree done=true err=\u003cnil\u003e"
+  },
+  "reagreement/card-deleted": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "reagreement/card-has-no-requester": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the pressed post is not a confirmation card of the edge"
+    ]
+  },
+  "reagreement/card-posted-by-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "reagreement/card-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "reagreement/card-text-edited-after-the-press": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card's text is not what it was when it was pressed"
+    ]
+  },
+  "reagreement/control": {
+    "changed": true,
+    "said": [
+      "Run run-X of roll moves to version 2, agreed by @alice.",
+      "Run run-X of roll was re-agreed to version 2 by @alice: the steps done or in hand are the same; the run goes on from step 0210-check."
+    ],
+    "state": "run-X phase=running version=2 reagreed=true go=true stand=false events=run-requested:alice,go-ordered:ai-playbooks,go-pressed:carol,run-started:ai-playbooks,start:alice-builder,done:alice-builder,reagreed:alice; reagree done=true err=\u003cnil\u003e"
+  },
+  "reagreement/edge-account-unset": {
+    "changed": false
+  },
+  "reagreement/line-and-another-command": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [reagree run run-X of roll version 2 digest 640ac737ffcf1fecd1504014711174f1d4529f280702aa1c83e23270a7e400e3 rm -rf /]; this act is \"reagree run run-X of roll version 2 digest 640ac737ffcf1fecd1504014711174f1d4529f280702aa1c83e23270a7e400e3\")"
+    ]
+  },
+  "reagreement/press-is-an-answer": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record is not a confirmation answered yes"
+    ]
+  },
+  "reagreement/presser-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "reagreement/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "That press was not taken: mallory is not among the approvers of this playbook"
+    ]
+  },
+  "reagreement/presser-is-unknown": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "reagreement/record-author-field-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "reagreement/record-is-a-plain-post": {
+    "changed": false
+  },
+  "reagreement/record-names-another-card": {
+    "changed": false
+  },
+  "reagreement/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "reagreement/record-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "reagreement/replayed-record": {
+    "changed": false
+  },
+  "reagreement/second-person-after-the-first": {
+    "changed": false
+  },
+  "reagreement/stale/a-newer-version": {
+    "changed": false
+  },
+  "reagreement/stale/the-run-ended": {
+    "changed": true,
+    "said": [
+      "Nothing to agree: run run-X is cancelled."
+    ],
+    "state": "run-X phase=cancelled version=1 reagreed=false go=false stand=false events=run-requested:alice,go-ordered:ai-playbooks,go-pressed:carol,run-started:ai-playbooks,start:alice-builder,done:alice-builder,cancelled:alice; reagree done=true err=\u003cnil\u003e"
+  },
+  "reagreement/unknown-record": {
+    "changed": false
+  },
+  "reagreement/wrong-confirmation-id": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "reagreement/wrong-line": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [echo not the line]; this act is \"reagree run run-X of roll version 2 digest 640ac737ffcf1fecd1504014711174f1d4529f280702aa1c83e23270a7e400e3\")"
+    ]
+  },
+  "restore-order/answer-no": {
+    "changed": true,
+    "said": [
+      "Declined: nothing was changed. Ask for a new card if it is still wanted."
+    ],
+    "state": "archived=true; order restore roll done=true"
+  },
+  "restore-order/card-deleted": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "restore-order/card-has-no-requester": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the pressed post is not a confirmation card of the edge"
+    ]
+  },
+  "restore-order/card-posted-by-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record names no card of the edge account"
+    ]
+  },
+  "restore-order/card-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "restore-order/card-text-edited-after-the-press": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card's text is not what it was when it was pressed"
+    ]
+  },
+  "restore-order/control": {
+    "changed": true,
+    "said": [
+      "Playbook roll was brought back from the archive by @alice."
+    ],
+    "state": "archived=false; order restore roll done=true"
+  },
+  "restore-order/edge-account-unset": {
+    "changed": false
+  },
+  "restore-order/line-and-another-command": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [archive playbook roll off digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb rm -rf /]; this act is \"archive playbook roll off digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb\")"
+    ]
+  },
+  "restore-order/press-is-an-answer": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record is not a confirmation answered yes"
+    ]
+  },
+  "restore-order/presser-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "restore-order/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "That press was not taken: mallory is not among the approvers of roll, nor is the person it belongs to"
+    ]
+  },
+  "restore-order/presser-is-unknown": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the press was not made by a person"
+    ]
+  },
+  "restore-order/record-author-field-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "restore-order/record-is-a-plain-post": {
+    "changed": false
+  },
+  "restore-order/record-names-another-card": {
+    "changed": false
+  },
+  "restore-order/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "restore-order/record-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "restore-order/replayed-record": {
+    "changed": false
+  },
+  "restore-order/second-person-after-the-first": {
+    "changed": false
+  },
+  "restore-order/stale/restored-already": {
+    "changed": true,
+    "said": [
+      "Nothing was changed: roll is not archived already"
+    ],
+    "state": "archived=false; order restore roll done=true"
+  },
+  "restore-order/unknown-record": {
+    "changed": false
+  },
+  "restore-order/wrong-confirmation-id": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "restore-order/wrong-line": {
+    "changed": false,
+    "said": [
+      "That press was not taken: the card does not name this act (it names [echo not the line]; this act is \"archive playbook roll off digest 8be7c035fc34801f915d153b0e80bd2d32ca499ef599ffb38ecc20398b2cccfb\")"
+    ]
+  },
+  "stand/answer-no": {
+    "changed": true,
+    "said": [
+      "Run run-X was stopped by @alice from the card."
+    ],
+    "state": "run-X phase=stopped version=1 reagreed=false go=true stand=false events=run-requested:alice,go-ordered:ai-playbooks,go-pressed:carol,run-started:ai-playbooks,stood:ai-playbooks,stand-card:ai-playbooks,stand-pressed:alice,stop:alice"
+  },
+  "stand/card-deleted": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the record names no card of the edge account"
+    ]
+  },
+  "stand/card-has-no-requester": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the pressed post is not a confirmation card of the edge"
+    ]
+  },
+  "stand/card-posted-by-a-bot": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the record names no card of the edge account"
+    ]
+  },
+  "stand/card-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "stand/card-text-edited-after-the-press": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the card's text is not what it was when it was pressed"
+    ]
+  },
+  "stand/control": {
+    "changed": true,
+    "said": [
+      "Run run-X goes on by the decision of @alice.",
+      "Run run-X of roll — ready now:\n- step 0100-pre — @alice-builder: Roll staging\nTo start a step: `aipb playbook start run-X \u003cstep\u003e`."
+    ],
+    "state": "run-X phase=running version=1 reagreed=false go=true stand=false events=run-requested:alice,go-ordered:ai-playbooks,go-pressed:carol,run-started:ai-playbooks,stood:ai-playbooks,stand-card:ai-playbooks,stand-pressed:alice,window-override:ai-playbooks"
+  },
+  "stand/edge-account-unset": {
+    "changed": false
+  },
+  "stand/line-and-another-command": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the card does not name this act (it names [continue run run-X step 0100-pre stood window rm -rf /]; this act is \"continue run run-X step 0100-pre stood window\")"
+    ]
+  },
+  "stand/press-is-an-answer": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the record is not a confirmation answered yes"
+    ]
+  },
+  "stand/presser-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the press was not made by a person"
+    ]
+  },
+  "stand/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: mallory is not among the approvers of this playbook"
+    ]
+  },
+  "stand/presser-is-unknown": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the press was not made by a person"
+    ]
+  },
+  "stand/record-author-field-is-a-bot": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "stand/record-is-a-plain-post": {
+    "changed": false
+  },
+  "stand/record-names-another-card": {
+    "changed": false
+  },
+  "stand/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "stand/record-requester-is-another-bot": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "stand/replayed-record": {
+    "changed": false
+  },
+  "stand/second-person-after-the-first": {
+    "changed": false
+  },
+  "stand/stale/the-run-went-on": {
+    "changed": false
+  },
+  "stand/unknown-record": {
+    "changed": false
+  },
+  "stand/wrong-confirmation-id": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the record and the card do not agree on who drew and who asked for the card"
+    ]
+  },
+  "stand/wrong-line": {
+    "changed": false,
+    "said": [
+      "That press on the card was not taken: the card does not name this act (it names [echo not the line]; this act is \"continue run run-X step 0100-pre stood window\")"
+    ]
+  },
+  "standing-off-ask/ask-options-changed": {
+    "changed": false
+  },
+  "standing-off-ask/ask-question-changed": {
+    "changed": false
+  },
+  "standing-off-ask/ask-spec-emptied": {
+    "changed": false
+  },
+  "standing-off-ask/card-deleted": {
+    "changed": false
+  },
+  "standing-off-ask/card-has-no-requester": {
+    "changed": false
+  },
+  "standing-off-ask/card-posted-by-a-bot": {
+    "changed": false
+  },
+  "standing-off-ask/card-requester-is-another-bot": {
+    "changed": false
+  },
+  "standing-off-ask/control": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "The standing agreement of roll was withdrawn by @carol."
+    ],
+    "state": "standing#1 by=alice term=0 withdrawn=1797760801/withdrawn on the card of carol card=true"
+  },
+  "standing-off-ask/edge-account-unset": {
+    "changed": false
+  },
+  "standing-off-ask/option-one": {
+    "changed": true,
+    "said": [
+      "The standing agreement of roll is kept by @carol."
+    ],
+    "state": "standing#1 by=alice term=0 withdrawn=0/ card=true"
+  },
+  "standing-off-ask/option-out-of-range": {
+    "changed": false
+  },
+  "standing-off-ask/option-zero": {
+    "changed": false
+  },
+  "standing-off-ask/press-is-a-confirmation": {
+    "changed": false
+  },
+  "standing-off-ask/presser-is-a-bot": {
+    "changed": false
+  },
+  "standing-off-ask/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "mallory may not confirm this card: not among the approvers of this playbook"
+    ]
+  },
+  "standing-off-ask/presser-is-unknown": {
+    "changed": false
+  },
+  "standing-off-ask/record-author-field-is-a-bot": {
+    "changed": false
+  },
+  "standing-off-ask/record-is-a-plain-post": {
+    "changed": false
+  },
+  "standing-off-ask/record-names-another-card": {
+    "changed": false
+  },
+  "standing-off-ask/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "standing-off-ask/record-requester-is-another-bot": {
+    "changed": false
+  },
+  "standing-off-ask/replayed-record": {
+    "changed": false
+  },
+  "standing-off-ask/second-person-after-the-first": {
+    "changed": false
+  },
+  "standing-off-ask/stale/the-concept-changed": {
+    "changed": false
+  },
+  "standing-off-ask/stale/the-row-names-another-digest": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "The concept changed — order the card again."
+    ],
+    "state": "standing#1 by=alice term=0 withdrawn=0/ card=true"
+  },
+  "standing-off-ask/stale/withdrawn-already": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "Nothing was changed: the standing agreement of roll is not active."
+    ],
+    "state": "standing#1 by=alice term=0 withdrawn=1797760800/elsewhere card=true"
+  },
+  "standing-off-ask/unknown-record": {
+    "changed": false
+  },
+  "standing-off-ask/wrong-part": {
+    "changed": false
+  },
+  "standing-off-confirm/answer-no": {
+    "changed": false
+  },
+  "standing-off-confirm/card-deleted": {
+    "changed": false
+  },
+  "standing-off-confirm/card-has-no-requester": {
+    "changed": false
+  },
+  "standing-off-confirm/card-posted-by-a-bot": {
+    "changed": false
+  },
+  "standing-off-confirm/card-requester-is-another-bot": {
+    "changed": false
+  },
+  "standing-off-confirm/card-text-edited-after-the-press": {
+    "changed": false
+  },
+  "standing-off-confirm/control": {
+    "changed": true,
+    "closed": [
+      "card#",
+      "card#"
+    ],
+    "said": [
+      "The standing agreement of roll was withdrawn by @carol."
+    ],
+    "state": "standing#1 by=alice term=0 withdrawn=1797760801/withdrawn on the card of carol card=true"
+  },
+  "standing-off-confirm/edge-account-unset": {
+    "changed": false
+  },
+  "standing-off-confirm/line-and-another-command": {
+    "changed": false
+  },
+  "standing-off-confirm/press-is-an-answer": {
+    "changed": false
+  },
+  "standing-off-confirm/presser-is-a-bot": {
+    "changed": false
+  },
+  "standing-off-confirm/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "mallory may not confirm this card: not among the approvers of this playbook"
+    ]
+  },
+  "standing-off-confirm/presser-is-unknown": {
+    "changed": false
+  },
+  "standing-off-confirm/record-author-field-is-a-bot": {
+    "changed": false
+  },
+  "standing-off-confirm/record-is-a-plain-post": {
+    "changed": false
+  },
+  "standing-off-confirm/record-names-another-card": {
+    "changed": false
+  },
+  "standing-off-confirm/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "standing-off-confirm/record-requester-is-another-bot": {
+    "changed": false
+  },
+  "standing-off-confirm/replayed-record": {
+    "changed": false
+  },
+  "standing-off-confirm/second-person-after-the-first": {
+    "changed": false
+  },
+  "standing-off-confirm/stale/the-concept-changed": {
+    "changed": false
+  },
+  "standing-off-confirm/stale/the-row-names-another-digest": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "The concept changed — order the card again."
+    ],
+    "state": "standing#1 by=alice term=0 withdrawn=0/ card=true; standing-card card# off"
+  },
+  "standing-off-confirm/stale/withdrawn-already": {
+    "changed": true,
+    "closed": [
+      "card#",
+      "card#"
+    ],
+    "said": [
+      "Nothing was changed: the standing agreement of roll is not active."
+    ],
+    "state": "standing#1 by=alice term=0 withdrawn=1797760800/elsewhere card=true"
+  },
+  "standing-off-confirm/unknown-record": {
+    "changed": false
+  },
+  "standing-off-confirm/wrong-confirmation-id": {
+    "changed": false
+  },
+  "standing-off-confirm/wrong-line": {
+    "changed": false
+  },
+  "standing-on-ask/ask-options-changed": {
+    "changed": false
+  },
+  "standing-on-ask/ask-question-changed": {
+    "changed": false
+  },
+  "standing-on-ask/ask-spec-emptied": {
+    "changed": false
+  },
+  "standing-on-ask/card-deleted": {
+    "changed": false
+  },
+  "standing-on-ask/card-has-no-requester": {
+    "changed": false
+  },
+  "standing-on-ask/card-posted-by-a-bot": {
+    "changed": false
+  },
+  "standing-on-ask/card-requester-is-another-bot": {
+    "changed": false
+  },
+  "standing-on-ask/control": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "The standing agreement #1 of roll is given by @alice (term 2h, until 2026-12-20 12:00 UTC)."
+    ],
+    "state": "standing#1 by=alice term=7200 withdrawn=0/ card=true; standing-card card# off"
+  },
+  "standing-on-ask/edge-account-unset": {
+    "changed": false
+  },
+  "standing-on-ask/option-one": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "The standing agreement #1 of roll is given by @alice (term 30m, until 2026-12-20 10:30 UTC)."
+    ],
+    "state": "standing#1 by=alice term=1800 withdrawn=0/ card=true; standing-card card# off"
+  },
+  "standing-on-ask/option-out-of-range": {
+    "changed": false
+  },
+  "standing-on-ask/option-zero": {
+    "changed": false
+  },
+  "standing-on-ask/press-is-a-confirmation": {
+    "changed": false
+  },
+  "standing-on-ask/presser-is-a-bot": {
+    "changed": false
+  },
+  "standing-on-ask/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "mallory may not confirm this card: not among the approvers of this playbook"
+    ]
+  },
+  "standing-on-ask/presser-is-unknown": {
+    "changed": false
+  },
+  "standing-on-ask/record-author-field-is-a-bot": {
+    "changed": false
+  },
+  "standing-on-ask/record-is-a-plain-post": {
+    "changed": false
+  },
+  "standing-on-ask/record-names-another-card": {
+    "changed": false
+  },
+  "standing-on-ask/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "standing-on-ask/record-requester-is-another-bot": {
+    "changed": false
+  },
+  "standing-on-ask/replayed-record": {
+    "changed": false
+  },
+  "standing-on-ask/second-person-after-the-first": {
+    "changed": false
+  },
+  "standing-on-ask/stale/the-concept-changed": {
+    "changed": false
+  },
+  "standing-on-ask/stale/the-row-names-another-digest": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "The concept changed — order the card again."
+    ],
+    "state": ""
+  },
+  "standing-on-ask/unknown-record": {
+    "changed": false
+  },
+  "standing-on-ask/wrong-part": {
+    "changed": false
+  },
+  "standing-on-confirm/answer-no": {
+    "changed": false
+  },
+  "standing-on-confirm/card-deleted": {
+    "changed": false
+  },
+  "standing-on-confirm/card-has-no-requester": {
+    "changed": false
+  },
+  "standing-on-confirm/card-posted-by-a-bot": {
+    "changed": false
+  },
+  "standing-on-confirm/card-requester-is-another-bot": {
+    "changed": false
+  },
+  "standing-on-confirm/card-text-edited-after-the-press": {
+    "changed": false
+  },
+  "standing-on-confirm/control": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "ordered": 1,
+    "said": [
+      "The standing agreement #1 of roll is given by @alice."
+    ],
+    "state": "standing#1 by=alice term=0 withdrawn=0/ card=true; standing-card card# off"
+  },
+  "standing-on-confirm/edge-account-unset": {
+    "changed": false
+  },
+  "standing-on-confirm/line-and-another-command": {
+    "changed": false
+  },
+  "standing-on-confirm/press-is-an-answer": {
+    "changed": false
+  },
+  "standing-on-confirm/presser-is-a-bot": {
+    "changed": false
+  },
+  "standing-on-confirm/presser-is-a-stranger": {
+    "changed": false,
+    "said": [
+      "mallory may not confirm this card: not among the approvers of this playbook"
+    ]
+  },
+  "standing-on-confirm/presser-is-unknown": {
+    "changed": false
+  },
+  "standing-on-confirm/record-author-field-is-a-bot": {
+    "changed": false
+  },
+  "standing-on-confirm/record-is-a-plain-post": {
+    "changed": false
+  },
+  "standing-on-confirm/record-names-another-card": {
+    "changed": false
+  },
+  "standing-on-confirm/record-posted-by-a-bot": {
+    "changed": false
+  },
+  "standing-on-confirm/record-requester-is-another-bot": {
+    "changed": false
+  },
+  "standing-on-confirm/replayed-record": {
+    "changed": false
+  },
+  "standing-on-confirm/second-person-after-the-first": {
+    "changed": false
+  },
+  "standing-on-confirm/stale/the-concept-changed": {
+    "changed": false
+  },
+  "standing-on-confirm/stale/the-row-names-another-digest": {
+    "changed": true,
+    "closed": [
+      "card#"
+    ],
+    "said": [
+      "The concept changed — order the card again."
+    ],
+    "state": ""
+  },
+  "standing-on-confirm/unknown-record": {
+    "changed": false
+  },
+  "standing-on-confirm/wrong-confirmation-id": {
+    "changed": false
+  },
+  "standing-on-confirm/wrong-line": {
+    "changed": false
+  }
+}

@@ -1,0 +1,1818 @@
+{
+  "GET grants": {
+    "body": [
+      {
+        "given_at": 1797760800,
+        "given_by": "carol",
+        "id": 3,
+        "items": [
+          {
+            "digest": "93562f53307903e7086b281d5892214d1027155e020dc960146a0f1b89a7087e",
+            "playbook": "names-pb",
+            "title": "roll a release"
+          }
+        ],
+        "kind": "names",
+        "role": "alice-ops",
+        "state": "withdrawn",
+        "term": "1h",
+        "term_secs": 3600,
+        "until": 1797764400,
+        "value": "names-pb",
+        "withdrawn_at": 1797760805,
+        "withdrawn_why": "withdrawn on the card of carol"
+      },
+      {
+        "given_at": 1797760800,
+        "given_by": "carol",
+        "id": 2,
+        "items": [
+          {
+            "digest": "f973a28dce95d81320dceff8781a55b1dce6757d6a4d3c9ed649171f9397a002",
+            "playbook": "grant-pb2",
+            "title": "roll a release"
+          }
+        ],
+        "kind": "folder",
+        "role": "alice-builder",
+        "state": "expired",
+        "term": "1h",
+        "term_secs": 3600,
+        "until": 1797764400,
+        "value": "playbooks/*"
+      },
+      {
+        "given_at": 1797760800,
+        "given_by": "carol",
+        "id": 1,
+        "items": [
+          {
+            "digest": "4d7d8ac0ae090d1e2f82b8094ea1177b1ff38e8257c50adfcf73cd22363eb8e3",
+            "playbook": "grant-pb",
+            "title": "roll a release"
+          }
+        ],
+        "kind": "tag",
+        "role": "alice-builder",
+        "state": "active",
+        "term": "7d",
+        "term_secs": 604800,
+        "until": 1798365600,
+        "value": "incident",
+        "withdraw_card": "grant-off-1"
+      }
+    ],
+    "code": 200
+  },
+  "GET grants/1": {
+    "body": {
+      "given_at": 1797760800,
+      "given_by": "carol",
+      "id": 1,
+      "items": [
+        {
+          "digest": "4d7d8ac0ae090d1e2f82b8094ea1177b1ff38e8257c50adfcf73cd22363eb8e3",
+          "playbook": "grant-pb",
+          "title": "roll a release"
+        }
+      ],
+      "kind": "tag",
+      "role": "alice-builder",
+      "runs": [
+        {
+          "authority": "plugin",
+          "channel": "chan-runs",
+          "current_step": "0100-roll",
+          "current_what": "0100-roll: roll v2 on host-a",
+          "current_who": "alice-builder",
+          "digest": "3f8294d498f18775e3a4d7e6c9f70009c4b65ad1fcd57f134b8ee280830fee7b",
+          "events": 3,
+          "go_at": 1797760803,
+          "go_by": "alice-builder",
+          "grant_id": 1,
+          "id": "r4",
+          "last_at": 1797760803,
+          "may_cancel": false,
+          "phase": "running",
+          "playbook": "grant-pb",
+          "requested_by": "alice-builder",
+          "started_at": 1797760803,
+          "started_by": "bot-alice",
+          "state": "running",
+          "status": "agreed",
+          "strip": [
+            {
+              "id": "0100-roll",
+              "state": "waiting"
+            }
+          ],
+          "thread": "starter4",
+          "trigger": "autorun",
+          "values": {
+            "HOST": "host-a",
+            "TAG": "v2"
+          },
+          "version": 1,
+          "waiting_since": 1797760803
+        }
+      ],
+      "state": "active",
+      "term": "7d",
+      "term_secs": 604800,
+      "until": 1798365600,
+      "value": "incident",
+      "withdraw_card": "grant-off-1"
+    },
+    "code": 200
+  },
+  "GET grants/2": {
+    "body": {
+      "given_at": 1797760800,
+      "given_by": "carol",
+      "id": 2,
+      "items": [
+        {
+          "digest": "f973a28dce95d81320dceff8781a55b1dce6757d6a4d3c9ed649171f9397a002",
+          "playbook": "grant-pb2",
+          "title": "roll a release"
+        }
+      ],
+      "kind": "folder",
+      "role": "alice-builder",
+      "runs": [
+        {
+          "authority": "plugin",
+          "channel": "chan-runs",
+          "current_step": "0100-roll",
+          "current_what": "0100-roll: roll v2 on host-a",
+          "current_who": "alice-builder",
+          "digest": "9f8ec47f430dd754b6eb4515a2335a98ac6fd217edfc4c31860666bbdfac3ab6",
+          "events": 3,
+          "go_at": 1797760804,
+          "go_by": "alice-builder",
+          "grant_id": 2,
+          "id": "r5",
+          "last_at": 1797760804,
+          "may_cancel": false,
+          "phase": "running",
+          "playbook": "grant-pb2",
+          "requested_by": "alice-builder",
+          "started_at": 1797760804,
+          "started_by": "bot-alice",
+          "state": "running",
+          "status": "changed",
+          "strip": [
+            {
+              "id": "0100-roll",
+              "state": "waiting"
+            }
+          ],
+          "thread": "starter5",
+          "trigger": "autorun",
+          "values": {
+            "HOST": "host-a",
+            "TAG": "v2"
+          },
+          "version": 1,
+          "waiting_since": 1797760804
+        }
+      ],
+      "state": "expired",
+      "term": "1h",
+      "term_secs": 3600,
+      "until": 1797764400,
+      "value": "playbooks/*"
+    },
+    "code": 200
+  },
+  "GET grants/3": {
+    "body": {
+      "given_at": 1797760800,
+      "given_by": "carol",
+      "id": 3,
+      "items": [
+        {
+          "digest": "93562f53307903e7086b281d5892214d1027155e020dc960146a0f1b89a7087e",
+          "playbook": "names-pb",
+          "title": "roll a release"
+        }
+      ],
+      "kind": "names",
+      "role": "alice-ops",
+      "state": "withdrawn",
+      "term": "1h",
+      "term_secs": 3600,
+      "until": 1797764400,
+      "value": "names-pb",
+      "withdrawn_at": 1797760805,
+      "withdrawn_why": "withdrawn on the card of carol"
+    },
+    "code": 200
+  },
+  "GET grants/4": {
+    "body": {
+      "error": "not found"
+    },
+    "code": 404
+  },
+  "GET grants/x": {
+    "body": {
+      "error": "bad grant id"
+    },
+    "code": 400
+  },
+  "GET grants?role=alice-builder": {
+    "body": [
+      {
+        "given_at": 1797760800,
+        "given_by": "carol",
+        "id": 2,
+        "items": [
+          {
+            "digest": "f973a28dce95d81320dceff8781a55b1dce6757d6a4d3c9ed649171f9397a002",
+            "playbook": "grant-pb2",
+            "title": "roll a release"
+          }
+        ],
+        "kind": "folder",
+        "role": "alice-builder",
+        "state": "expired",
+        "term": "1h",
+        "term_secs": 3600,
+        "until": 1797764400,
+        "value": "playbooks/*"
+      },
+      {
+        "given_at": 1797760800,
+        "given_by": "carol",
+        "id": 1,
+        "items": [
+          {
+            "digest": "4d7d8ac0ae090d1e2f82b8094ea1177b1ff38e8257c50adfcf73cd22363eb8e3",
+            "playbook": "grant-pb",
+            "title": "roll a release"
+          }
+        ],
+        "kind": "tag",
+        "role": "alice-builder",
+        "state": "active",
+        "term": "7d",
+        "term_secs": 604800,
+        "until": 1798365600,
+        "value": "incident",
+        "withdraw_card": "grant-off-1"
+      }
+    ],
+    "code": 200
+  },
+  "GET grants?role=alice-ops": {
+    "body": [
+      {
+        "given_at": 1797760800,
+        "given_by": "carol",
+        "id": 3,
+        "items": [
+          {
+            "digest": "93562f53307903e7086b281d5892214d1027155e020dc960146a0f1b89a7087e",
+            "playbook": "names-pb",
+            "title": "roll a release"
+          }
+        ],
+        "kind": "names",
+        "role": "alice-ops",
+        "state": "withdrawn",
+        "term": "1h",
+        "term_secs": 3600,
+        "until": 1797764400,
+        "value": "names-pb",
+        "withdrawn_at": 1797760805,
+        "withdrawn_why": "withdrawn on the card of carol"
+      }
+    ],
+    "code": 200
+  },
+  "GET mandate r1 for alice-builder": {
+    "body": {
+      "ok": true,
+      "run": "r1",
+      "step": "0100-roll",
+      "why": "the standing agreement of roll given by @alice at 2026-12-20 10:00 UTC (no term) covers the command: step's mark"
+    },
+    "code": 200
+  },
+  "GET mandate r1 for alice-ops": {
+    "body": {
+      "ok": false,
+      "run": "r1",
+      "step": "0100-roll",
+      "why": "step 0100-roll is alice-builder's, not alice-ops's"
+    },
+    "code": 200
+  },
+  "GET mandate r2 for alice-builder": {
+    "body": {
+      "ok": false,
+      "run": "r2",
+      "step": "0100-roll",
+      "why": "the standing agreement of term-pb has expired (term 2h)"
+    },
+    "code": 200
+  },
+  "GET mandate r2 for alice-ops": {
+    "body": {
+      "ok": false,
+      "run": "r2",
+      "step": "0100-roll",
+      "why": "the standing agreement of term-pb has expired (term 2h)"
+    },
+    "code": 200
+  },
+  "GET mandate r3 for alice-builder": {
+    "body": {
+      "ok": false,
+      "run": "r3",
+      "step": "0100-roll",
+      "why": "the standing agreement of gone-pb was withdrawn"
+    },
+    "code": 200
+  },
+  "GET mandate r3 for alice-ops": {
+    "body": {
+      "ok": false,
+      "run": "r3",
+      "step": "0100-roll",
+      "why": "the standing agreement of gone-pb was withdrawn"
+    },
+    "code": 200
+  },
+  "GET mandate r4 for alice-builder": {
+    "body": {
+      "ok": true,
+      "run": "r4",
+      "step": "0100-roll",
+      "why": "the grant #1 to role alice-builder given by @carol at 2026-12-20 10:00 UTC (term 7d, until 2026-12-27 10:00 UTC) covers the command: step's mark"
+    },
+    "code": 200
+  },
+  "GET mandate r4 for alice-ops": {
+    "body": {
+      "ok": false,
+      "run": "r4",
+      "step": "0100-roll",
+      "why": "step 0100-roll is alice-builder's, not alice-ops's"
+    },
+    "code": 200
+  },
+  "GET mandate r5 for alice-builder": {
+    "body": {
+      "ok": false,
+      "run": "r5",
+      "step": "0100-roll",
+      "why": "the grant #2 for role alice-builder has expired (term 1h)"
+    },
+    "code": 200
+  },
+  "GET mandate r5 for alice-ops": {
+    "body": {
+      "ok": false,
+      "run": "r5",
+      "step": "0100-roll",
+      "why": "the grant #2 for role alice-builder has expired (term 1h)"
+    },
+    "code": 200
+  },
+  "GET permissions/1": {
+    "body": {
+      "digest": "24b6e27d30834a966c3e4257464593acaa75a5fe0671e713c70b55852f64034b",
+      "given_at": 1797760800,
+      "given_by": "alice",
+      "id": 1,
+      "playbook": "roll",
+      "runs": [
+        {
+          "authority": "plugin",
+          "channel": "chan-runs",
+          "current_step": "0100-roll",
+          "current_what": "0100-roll: roll v2 on host-a",
+          "current_who": "alice-builder",
+          "digest": "c1288e7928424721bbfc40b7e15c2d310266328073eeb738968c724c4164c086",
+          "events": 3,
+          "go_at": 1797760800,
+          "go_by": "alice-builder",
+          "id": "r1",
+          "last_at": 1797760800,
+          "may_cancel": false,
+          "phase": "running",
+          "playbook": "roll",
+          "requested_by": "alice-builder",
+          "standing_id": 1,
+          "started_at": 1797760800,
+          "started_by": "bot-alice",
+          "state": "running",
+          "status": "agreed",
+          "strip": [
+            {
+              "id": "0100-roll",
+              "state": "waiting"
+            }
+          ],
+          "thread": "starter1",
+          "trigger": "autorun",
+          "values": {
+            "HOST": "host-a",
+            "TAG": "v2"
+          },
+          "version": 1,
+          "waiting_since": 1797760800
+        }
+      ],
+      "state": "active",
+      "withdraw_card": "stand-off-1"
+    },
+    "code": 200
+  },
+  "GET permissions/2": {
+    "body": {
+      "digest": "be540dfbad869b65f832c777d4d725f87e7d582cf7f9d122be9a127724fd49e8",
+      "given_at": 1797760800,
+      "given_by": "alice",
+      "id": 2,
+      "playbook": "term-pb",
+      "runs": [
+        {
+          "authority": "plugin",
+          "channel": "chan-runs",
+          "current_step": "0100-roll",
+          "current_what": "0100-roll: roll v2 on host-a",
+          "current_who": "alice-builder",
+          "digest": "2c329bee69132722ac9a1ad087d19e01fde9412a0bde3a57dc88e2c054b31238",
+          "events": 3,
+          "go_at": 1797760801,
+          "go_by": "alice-builder",
+          "id": "r2",
+          "last_at": 1797760801,
+          "may_cancel": false,
+          "phase": "running",
+          "playbook": "term-pb",
+          "requested_by": "alice-builder",
+          "standing_id": 2,
+          "started_at": 1797760801,
+          "started_by": "bot-alice",
+          "state": "running",
+          "status": "changed",
+          "strip": [
+            {
+              "id": "0100-roll",
+              "state": "waiting"
+            }
+          ],
+          "thread": "starter2",
+          "trigger": "autorun",
+          "values": {
+            "HOST": "host-a",
+            "TAG": "v2"
+          },
+          "version": 1,
+          "waiting_since": 1797760801
+        }
+      ],
+      "state": "expired",
+      "term": "2h",
+      "term_secs": 7200,
+      "until": 1797768000
+    },
+    "code": 200
+  },
+  "GET permissions/3": {
+    "body": {
+      "digest": "eebff9de31534cac91f5652a3168f6ff838eb546b4ec474b60129110323425d2",
+      "given_at": 1797760800,
+      "given_by": "alice",
+      "id": 3,
+      "playbook": "gone-pb",
+      "runs": [
+        {
+          "authority": "plugin",
+          "channel": "chan-runs",
+          "current_step": "0100-roll",
+          "current_what": "0100-roll: roll v2 on host-a",
+          "current_who": "alice-builder",
+          "digest": "7c92f17ba01271b85f043d5ead613e7682999e831f68ca69ad25935595c7c427",
+          "events": 3,
+          "go_at": 1797760802,
+          "go_by": "alice-builder",
+          "id": "r3",
+          "last_at": 1797760802,
+          "may_cancel": false,
+          "phase": "running",
+          "playbook": "gone-pb",
+          "requested_by": "alice-builder",
+          "standing_id": 3,
+          "started_at": 1797760802,
+          "started_by": "bot-alice",
+          "state": "running",
+          "status": "changed",
+          "strip": [
+            {
+              "id": "0100-roll",
+              "state": "waiting"
+            }
+          ],
+          "thread": "starter3",
+          "trigger": "autorun",
+          "values": {
+            "HOST": "host-a",
+            "TAG": "v2"
+          },
+          "version": 1,
+          "waiting_since": 1797760802
+        }
+      ],
+      "state": "withdrawn",
+      "withdrawn_at": 1797760805,
+      "withdrawn_why": "withdrawn on the card of carol"
+    },
+    "code": 200
+  },
+  "GET permissions/4": {
+    "body": {
+      "error": "not found"
+    },
+    "code": 404
+  },
+  "GET permissions/x": {
+    "body": {
+      "error": "bad permission id"
+    },
+    "code": 400
+  },
+  "GET playbooks/fresh-pb/standing": {
+    "body": {
+      "by": [
+        "alice-builder"
+      ],
+      "digest": "6969490196f7df8b2543286106984f434c90f8783b3ccdbd3a111d48a85b3eae",
+      "go": "none",
+      "has_block": true,
+      "limit": "9 per 1d",
+      "line": "standing playbook fresh-pb on digest 6969490196f7df8b2543286106984f434c90f8783b3ccdbd3a111d48a85b3eae",
+      "playbook": "fresh-pb",
+      "status": "none"
+    },
+    "code": 200
+  },
+  "GET playbooks/gone-pb/standing": {
+    "body": {
+      "by": [
+        "alice-builder"
+      ],
+      "digest": "eebff9de31534cac91f5652a3168f6ff838eb546b4ec474b60129110323425d2",
+      "go": "none",
+      "has_block": true,
+      "history": [
+        {
+          "card": "card-s3",
+          "digest": "eebff9de31534cac91f5652a3168f6ff838eb546b4ec474b60129110323425d2",
+          "given_at": 1797760800,
+          "given_by": "alice",
+          "id": 3,
+          "playbook": "gone-pb",
+          "record": "rec-s3",
+          "state": "withdrawn",
+          "withdrawn_at": 1797760805,
+          "withdrawn_why": "withdrawn on the card of carol"
+        }
+      ],
+      "limit": "9 per 1d",
+      "line": "standing playbook gone-pb on digest eebff9de31534cac91f5652a3168f6ff838eb546b4ec474b60129110323425d2",
+      "playbook": "gone-pb",
+      "standing": {
+        "card": "card-s3",
+        "digest": "eebff9de31534cac91f5652a3168f6ff838eb546b4ec474b60129110323425d2",
+        "given_at": 1797760800,
+        "given_by": "alice",
+        "id": 3,
+        "playbook": "gone-pb",
+        "record": "rec-s3",
+        "withdrawn_at": 1797760805,
+        "withdrawn_why": "withdrawn on the card of carol"
+      },
+      "status": "withdrawn"
+    },
+    "code": 200
+  },
+  "GET playbooks/grant-pb/standing": {
+    "body": {
+      "by": [
+        "alice-builder"
+      ],
+      "digest": "4d7d8ac0ae090d1e2f82b8094ea1177b1ff38e8257c50adfcf73cd22363eb8e3",
+      "go": "none",
+      "has_block": true,
+      "limit": "9 per 1d",
+      "line": "standing playbook grant-pb on digest 4d7d8ac0ae090d1e2f82b8094ea1177b1ff38e8257c50adfcf73cd22363eb8e3",
+      "playbook": "grant-pb",
+      "status": "none"
+    },
+    "code": 200
+  },
+  "GET playbooks/grant-pb2/standing": {
+    "body": {
+      "by": [
+        "alice-builder"
+      ],
+      "digest": "f973a28dce95d81320dceff8781a55b1dce6757d6a4d3c9ed649171f9397a002",
+      "go": "none",
+      "has_block": true,
+      "limit": "9 per 1d",
+      "line": "standing playbook grant-pb2 on digest f973a28dce95d81320dceff8781a55b1dce6757d6a4d3c9ed649171f9397a002",
+      "playbook": "grant-pb2",
+      "status": "none"
+    },
+    "code": 200
+  },
+  "GET playbooks/names-pb/standing": {
+    "body": {
+      "by": [
+        "alice-builder"
+      ],
+      "digest": "93562f53307903e7086b281d5892214d1027155e020dc960146a0f1b89a7087e",
+      "go": "none",
+      "has_block": true,
+      "limit": "9 per 1d",
+      "line": "standing playbook names-pb on digest 93562f53307903e7086b281d5892214d1027155e020dc960146a0f1b89a7087e",
+      "playbook": "names-pb",
+      "status": "none"
+    },
+    "code": 200
+  },
+  "GET playbooks/nothing-here/standing": {
+    "body": {
+      "error": "not found"
+    },
+    "code": 404
+  },
+  "GET playbooks/roll/standing": {
+    "body": {
+      "by": [
+        "alice-builder"
+      ],
+      "digest": "24b6e27d30834a966c3e4257464593acaa75a5fe0671e713c70b55852f64034b",
+      "go": "none",
+      "has_block": true,
+      "history": [
+        {
+          "card": "card-s1",
+          "digest": "24b6e27d30834a966c3e4257464593acaa75a5fe0671e713c70b55852f64034b",
+          "given_at": 1797760800,
+          "given_by": "alice",
+          "id": 1,
+          "playbook": "roll",
+          "record": "rec-s1",
+          "state": "active",
+          "withdraw_card": "stand-off-1"
+        }
+      ],
+      "limit": "9 per 1d",
+      "line": "standing playbook roll on digest 24b6e27d30834a966c3e4257464593acaa75a5fe0671e713c70b55852f64034b",
+      "playbook": "roll",
+      "standing": {
+        "card": "card-s1",
+        "digest": "24b6e27d30834a966c3e4257464593acaa75a5fe0671e713c70b55852f64034b",
+        "given_at": 1797760800,
+        "given_by": "alice",
+        "id": 1,
+        "playbook": "roll",
+        "record": "rec-s1",
+        "withdraw_card": "stand-off-1"
+      },
+      "status": "active"
+    },
+    "code": 200
+  },
+  "GET playbooks/term-pb/standing": {
+    "body": {
+      "by": [
+        "alice-builder"
+      ],
+      "digest": "be540dfbad869b65f832c777d4d725f87e7d582cf7f9d122be9a127724fd49e8",
+      "go": "none",
+      "has_block": true,
+      "history": [
+        {
+          "card": "card-s2",
+          "digest": "be540dfbad869b65f832c777d4d725f87e7d582cf7f9d122be9a127724fd49e8",
+          "given_at": 1797760800,
+          "given_by": "alice",
+          "id": 2,
+          "playbook": "term-pb",
+          "record": "rec-s2",
+          "state": "expired",
+          "term": "2h",
+          "term_secs": 7200,
+          "until": 1797768000
+        }
+      ],
+      "limit": "9 per 1d",
+      "line": "standing playbook term-pb on digest be540dfbad869b65f832c777d4d725f87e7d582cf7f9d122be9a127724fd49e8",
+      "playbook": "term-pb",
+      "standing": {
+        "card": "card-s2",
+        "digest": "be540dfbad869b65f832c777d4d725f87e7d582cf7f9d122be9a127724fd49e8",
+        "given_at": 1797760800,
+        "given_by": "alice",
+        "id": 2,
+        "playbook": "term-pb",
+        "record": "rec-s2",
+        "term": "2h",
+        "term_secs": 7200,
+        "until": 1797768000
+      },
+      "status": "expired",
+      "term": "2h",
+      "term_secs": 7200,
+      "until": 1797768000
+    },
+    "code": 200
+  },
+  "GET runs/r1": {
+    "body": {
+      "authority": "plugin",
+      "channel": "chan-runs",
+      "current_step": "0100-roll",
+      "current_what": "0100-roll: roll v2 on host-a",
+      "current_who": "alice-builder",
+      "digest": "c1288e7928424721bbfc40b7e15c2d310266328073eeb738968c724c4164c086",
+      "events": [
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "run-requested",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "bot-alice",
+          "seq": 0,
+          "sfp": "",
+          "sha": "c1288e7928424721bbfc40b7e15c2d310266328073eeb738968c724c4164c086",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:00+0000",
+          "ts": 1797760800,
+          "value": "autorun",
+          "via": "plugin",
+          "what": "values 41f6954f8b41a1bc",
+          "why": ""
+        },
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "go-pressed",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 1,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:00+0000",
+          "ts": 1797760800,
+          "value": "",
+          "via": "plugin",
+          "what": "",
+          "why": "no go card (autorun go: none): the standing agreement #1 given by @alice (no term)"
+        },
+        {
+          "as": "",
+          "by": "ai-playbooks",
+          "client_at": 0,
+          "ev": "run-started",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 2,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:00+0000",
+          "ts": 1797760800,
+          "value": "alice-builder",
+          "via": "plugin",
+          "what": "",
+          "why": ""
+        }
+      ],
+      "go_at": 1797760800,
+      "go_by": "alice-builder",
+      "id": "r1",
+      "last_at": 1797760800,
+      "may_cancel": true,
+      "may_ping": true,
+      "phase": "running",
+      "playbook": "roll",
+      "requested_by": "alice-builder",
+      "standing_id": 1,
+      "started_at": 1797760800,
+      "started_by": "bot-alice",
+      "state": "running",
+      "status": "agreed",
+      "steps": [
+        {
+          "mark": "wait",
+          "num": "0100-roll",
+          "what": "0100-roll: roll v2 on host-a",
+          "who": "alice-builder"
+        }
+      ],
+      "strip": [
+        {
+          "id": "0100-roll",
+          "state": "waiting"
+        }
+      ],
+      "thread": "starter1",
+      "timeline": [
+        {
+          "at": 1797760800,
+          "by": "alice-builder",
+          "ev": "run-requested",
+          "label": "requested by alice-builder (autorun)",
+          "plugin": true,
+          "sent_by": "bot-alice",
+          "seq": 0
+        },
+        {
+          "at": 1797760800,
+          "by": "alice-builder",
+          "ev": "go-pressed",
+          "label": "go pressed by alice-builder",
+          "plugin": true,
+          "seq": 1,
+          "text": "no go card (autorun go: none): the standing agreement #1 given by @alice (no term)"
+        },
+        {
+          "at": 1797760800,
+          "by": "ai-playbooks",
+          "ev": "run-started",
+          "label": "run started",
+          "plugin": true,
+          "seq": 2
+        }
+      ],
+      "trigger": "autorun",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v2"
+      },
+      "version": 1,
+      "waiting_since": 1797760800
+    },
+    "code": 200
+  },
+  "GET runs/r2": {
+    "body": {
+      "authority": "plugin",
+      "channel": "chan-runs",
+      "current_step": "0100-roll",
+      "current_what": "0100-roll: roll v2 on host-a",
+      "current_who": "alice-builder",
+      "digest": "2c329bee69132722ac9a1ad087d19e01fde9412a0bde3a57dc88e2c054b31238",
+      "events": [
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "run-requested",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "bot-alice",
+          "seq": 0,
+          "sfp": "",
+          "sha": "2c329bee69132722ac9a1ad087d19e01fde9412a0bde3a57dc88e2c054b31238",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:01+0000",
+          "ts": 1797760801,
+          "value": "autorun",
+          "via": "plugin",
+          "what": "values 41f6954f8b41a1bc",
+          "why": ""
+        },
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "go-pressed",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 1,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:01+0000",
+          "ts": 1797760801,
+          "value": "",
+          "via": "plugin",
+          "what": "",
+          "why": "no go card (autorun go: none): the standing agreement #2 given by @alice (term 2h, until 2026-12-20 12:00 UTC)"
+        },
+        {
+          "as": "",
+          "by": "ai-playbooks",
+          "client_at": 0,
+          "ev": "run-started",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 2,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:01+0000",
+          "ts": 1797760801,
+          "value": "alice-builder",
+          "via": "plugin",
+          "what": "",
+          "why": ""
+        }
+      ],
+      "go_at": 1797760801,
+      "go_by": "alice-builder",
+      "id": "r2",
+      "last_at": 1797760801,
+      "may_cancel": true,
+      "may_ping": true,
+      "phase": "running",
+      "playbook": "term-pb",
+      "requested_by": "alice-builder",
+      "standing_id": 2,
+      "started_at": 1797760801,
+      "started_by": "bot-alice",
+      "state": "running",
+      "status": "changed",
+      "steps": [
+        {
+          "mark": "wait",
+          "num": "0100-roll",
+          "what": "0100-roll: roll v2 on host-a",
+          "who": "alice-builder"
+        }
+      ],
+      "strip": [
+        {
+          "id": "0100-roll",
+          "state": "waiting"
+        }
+      ],
+      "thread": "starter2",
+      "timeline": [
+        {
+          "at": 1797760801,
+          "by": "alice-builder",
+          "ev": "run-requested",
+          "label": "requested by alice-builder (autorun)",
+          "plugin": true,
+          "sent_by": "bot-alice",
+          "seq": 0
+        },
+        {
+          "at": 1797760801,
+          "by": "alice-builder",
+          "ev": "go-pressed",
+          "label": "go pressed by alice-builder",
+          "plugin": true,
+          "seq": 1,
+          "text": "no go card (autorun go: none): the standing agreement #2 given by @alice (term 2h, until 2026-12-20 12:00 UTC)"
+        },
+        {
+          "at": 1797760801,
+          "by": "ai-playbooks",
+          "ev": "run-started",
+          "label": "run started",
+          "plugin": true,
+          "seq": 2
+        }
+      ],
+      "trigger": "autorun",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v2"
+      },
+      "version": 1,
+      "waiting_since": 1797760801
+    },
+    "code": 200
+  },
+  "GET runs/r3": {
+    "body": {
+      "authority": "plugin",
+      "channel": "chan-runs",
+      "current_step": "0100-roll",
+      "current_what": "0100-roll: roll v2 on host-a",
+      "current_who": "alice-builder",
+      "digest": "7c92f17ba01271b85f043d5ead613e7682999e831f68ca69ad25935595c7c427",
+      "events": [
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "run-requested",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "bot-alice",
+          "seq": 0,
+          "sfp": "",
+          "sha": "7c92f17ba01271b85f043d5ead613e7682999e831f68ca69ad25935595c7c427",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:02+0000",
+          "ts": 1797760802,
+          "value": "autorun",
+          "via": "plugin",
+          "what": "values 41f6954f8b41a1bc",
+          "why": ""
+        },
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "go-pressed",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 1,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:02+0000",
+          "ts": 1797760802,
+          "value": "",
+          "via": "plugin",
+          "what": "",
+          "why": "no go card (autorun go: none): the standing agreement #3 given by @alice (no term)"
+        },
+        {
+          "as": "",
+          "by": "ai-playbooks",
+          "client_at": 0,
+          "ev": "run-started",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 2,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:02+0000",
+          "ts": 1797760802,
+          "value": "alice-builder",
+          "via": "plugin",
+          "what": "",
+          "why": ""
+        }
+      ],
+      "go_at": 1797760802,
+      "go_by": "alice-builder",
+      "id": "r3",
+      "last_at": 1797760802,
+      "may_cancel": true,
+      "may_ping": true,
+      "phase": "running",
+      "playbook": "gone-pb",
+      "requested_by": "alice-builder",
+      "standing_id": 3,
+      "started_at": 1797760802,
+      "started_by": "bot-alice",
+      "state": "running",
+      "status": "changed",
+      "steps": [
+        {
+          "mark": "wait",
+          "num": "0100-roll",
+          "what": "0100-roll: roll v2 on host-a",
+          "who": "alice-builder"
+        }
+      ],
+      "strip": [
+        {
+          "id": "0100-roll",
+          "state": "waiting"
+        }
+      ],
+      "thread": "starter3",
+      "timeline": [
+        {
+          "at": 1797760802,
+          "by": "alice-builder",
+          "ev": "run-requested",
+          "label": "requested by alice-builder (autorun)",
+          "plugin": true,
+          "sent_by": "bot-alice",
+          "seq": 0
+        },
+        {
+          "at": 1797760802,
+          "by": "alice-builder",
+          "ev": "go-pressed",
+          "label": "go pressed by alice-builder",
+          "plugin": true,
+          "seq": 1,
+          "text": "no go card (autorun go: none): the standing agreement #3 given by @alice (no term)"
+        },
+        {
+          "at": 1797760802,
+          "by": "ai-playbooks",
+          "ev": "run-started",
+          "label": "run started",
+          "plugin": true,
+          "seq": 2
+        }
+      ],
+      "trigger": "autorun",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v2"
+      },
+      "version": 1,
+      "waiting_since": 1797760802
+    },
+    "code": 200
+  },
+  "GET runs/r4": {
+    "body": {
+      "authority": "plugin",
+      "channel": "chan-runs",
+      "current_step": "0100-roll",
+      "current_what": "0100-roll: roll v2 on host-a",
+      "current_who": "alice-builder",
+      "digest": "3f8294d498f18775e3a4d7e6c9f70009c4b65ad1fcd57f134b8ee280830fee7b",
+      "events": [
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "run-requested",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "bot-alice",
+          "seq": 0,
+          "sfp": "",
+          "sha": "3f8294d498f18775e3a4d7e6c9f70009c4b65ad1fcd57f134b8ee280830fee7b",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:03+0000",
+          "ts": 1797760803,
+          "value": "autorun",
+          "via": "plugin",
+          "what": "values 41f6954f8b41a1bc",
+          "why": ""
+        },
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "go-pressed",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 1,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:03+0000",
+          "ts": 1797760803,
+          "value": "",
+          "via": "plugin",
+          "what": "",
+          "why": "no go card (autorun go: none): the grant #1 given by @carol (term 7d, until 2026-12-27 10:00 UTC)"
+        },
+        {
+          "as": "",
+          "by": "ai-playbooks",
+          "client_at": 0,
+          "ev": "run-started",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 2,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:03+0000",
+          "ts": 1797760803,
+          "value": "alice-builder",
+          "via": "plugin",
+          "what": "",
+          "why": ""
+        }
+      ],
+      "go_at": 1797760803,
+      "go_by": "alice-builder",
+      "grant_id": 1,
+      "id": "r4",
+      "last_at": 1797760803,
+      "may_cancel": true,
+      "may_ping": true,
+      "phase": "running",
+      "playbook": "grant-pb",
+      "requested_by": "alice-builder",
+      "started_at": 1797760803,
+      "started_by": "bot-alice",
+      "state": "running",
+      "status": "agreed",
+      "steps": [
+        {
+          "mark": "wait",
+          "num": "0100-roll",
+          "what": "0100-roll: roll v2 on host-a",
+          "who": "alice-builder"
+        }
+      ],
+      "strip": [
+        {
+          "id": "0100-roll",
+          "state": "waiting"
+        }
+      ],
+      "thread": "starter4",
+      "timeline": [
+        {
+          "at": 1797760803,
+          "by": "alice-builder",
+          "ev": "run-requested",
+          "label": "requested by alice-builder (autorun)",
+          "plugin": true,
+          "sent_by": "bot-alice",
+          "seq": 0
+        },
+        {
+          "at": 1797760803,
+          "by": "alice-builder",
+          "ev": "go-pressed",
+          "label": "go pressed by alice-builder",
+          "plugin": true,
+          "seq": 1,
+          "text": "no go card (autorun go: none): the grant #1 given by @carol (term 7d, until 2026-12-27 10:00 UTC)"
+        },
+        {
+          "at": 1797760803,
+          "by": "ai-playbooks",
+          "ev": "run-started",
+          "label": "run started",
+          "plugin": true,
+          "seq": 2
+        }
+      ],
+      "trigger": "autorun",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v2"
+      },
+      "version": 1,
+      "waiting_since": 1797760803
+    },
+    "code": 200
+  },
+  "GET runs/r5": {
+    "body": {
+      "authority": "plugin",
+      "channel": "chan-runs",
+      "current_step": "0100-roll",
+      "current_what": "0100-roll: roll v2 on host-a",
+      "current_who": "alice-builder",
+      "digest": "9f8ec47f430dd754b6eb4515a2335a98ac6fd217edfc4c31860666bbdfac3ab6",
+      "events": [
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "run-requested",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "bot-alice",
+          "seq": 0,
+          "sfp": "",
+          "sha": "9f8ec47f430dd754b6eb4515a2335a98ac6fd217edfc4c31860666bbdfac3ab6",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:04+0000",
+          "ts": 1797760804,
+          "value": "autorun",
+          "via": "plugin",
+          "what": "values 41f6954f8b41a1bc",
+          "why": ""
+        },
+        {
+          "as": "",
+          "by": "alice-builder",
+          "client_at": 0,
+          "ev": "go-pressed",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 1,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:04+0000",
+          "ts": 1797760804,
+          "value": "",
+          "via": "plugin",
+          "what": "",
+          "why": "no go card (autorun go: none): the grant #2 given by @carol (term 1h, until 2026-12-20 11:00 UTC)"
+        },
+        {
+          "as": "",
+          "by": "ai-playbooks",
+          "client_at": 0,
+          "ev": "run-started",
+          "how": "",
+          "late": false,
+          "origin": "plugin",
+          "proof": "",
+          "record": "",
+          "sent_by": "",
+          "seq": 2,
+          "sfp": "",
+          "sha": "",
+          "sid": "",
+          "step": "",
+          "t": "2026-12-20T10:00:04+0000",
+          "ts": 1797760804,
+          "value": "alice-builder",
+          "via": "plugin",
+          "what": "",
+          "why": ""
+        }
+      ],
+      "go_at": 1797760804,
+      "go_by": "alice-builder",
+      "grant_id": 2,
+      "id": "r5",
+      "last_at": 1797760804,
+      "may_cancel": true,
+      "may_ping": true,
+      "phase": "running",
+      "playbook": "grant-pb2",
+      "requested_by": "alice-builder",
+      "started_at": 1797760804,
+      "started_by": "bot-alice",
+      "state": "running",
+      "status": "changed",
+      "steps": [
+        {
+          "mark": "wait",
+          "num": "0100-roll",
+          "what": "0100-roll: roll v2 on host-a",
+          "who": "alice-builder"
+        }
+      ],
+      "strip": [
+        {
+          "id": "0100-roll",
+          "state": "waiting"
+        }
+      ],
+      "thread": "starter5",
+      "timeline": [
+        {
+          "at": 1797760804,
+          "by": "alice-builder",
+          "ev": "run-requested",
+          "label": "requested by alice-builder (autorun)",
+          "plugin": true,
+          "sent_by": "bot-alice",
+          "seq": 0
+        },
+        {
+          "at": 1797760804,
+          "by": "alice-builder",
+          "ev": "go-pressed",
+          "label": "go pressed by alice-builder",
+          "plugin": true,
+          "seq": 1,
+          "text": "no go card (autorun go: none): the grant #2 given by @carol (term 1h, until 2026-12-20 11:00 UTC)"
+        },
+        {
+          "at": 1797760804,
+          "by": "ai-playbooks",
+          "ev": "run-started",
+          "label": "run started",
+          "plugin": true,
+          "seq": 2
+        }
+      ],
+      "trigger": "autorun",
+      "values": {
+        "HOST": "host-a",
+        "TAG": "v2"
+      },
+      "version": 1,
+      "waiting_since": 1797760804
+    },
+    "code": 200
+  },
+  "GET runs?waits=me as alice": {
+    "body": [
+      {
+        "authority": "",
+        "card": "stand-on-1",
+        "events": 0,
+        "expects": "standing",
+        "expects_since": 1797768275,
+        "expects_what": "on",
+        "id": "",
+        "last_at": 0,
+        "may_cancel": false,
+        "playbook": "fresh-pb",
+        "started_at": 0,
+        "started_by": "",
+        "state": "",
+        "status": "",
+        "version": 0
+      },
+      {
+        "authority": "",
+        "card": "stand-off-1",
+        "events": 0,
+        "expects": "standing",
+        "expects_since": 1797768285,
+        "expects_what": "off",
+        "id": "",
+        "last_at": 0,
+        "may_cancel": false,
+        "playbook": "roll",
+        "started_at": 0,
+        "started_by": "",
+        "state": "",
+        "status": "",
+        "version": 0
+      },
+      {
+        "authority": "",
+        "card": "grant-on-1",
+        "events": 0,
+        "expects": "grant",
+        "expects_since": 1797768295,
+        "expects_what": "on alice-builder names:fresh-pb",
+        "id": "",
+        "last_at": 0,
+        "may_cancel": false,
+        "playbook": "",
+        "started_at": 0,
+        "started_by": "",
+        "state": "",
+        "status": "",
+        "version": 0
+      },
+      {
+        "authority": "",
+        "card": "grant-off-1",
+        "events": 0,
+        "expects": "grant",
+        "expects_since": 1797768300,
+        "expects_what": "off alice-builder tag:incident",
+        "id": "",
+        "last_at": 0,
+        "may_cancel": false,
+        "playbook": "",
+        "started_at": 0,
+        "started_by": "",
+        "state": "",
+        "status": "",
+        "version": 0
+      }
+    ],
+    "code": 200
+  },
+  "GET runs?waits=me as bot-alice": {
+    "body": [
+      {
+        "authority": "plugin",
+        "channel": "chan-runs",
+        "current_step": "0100-roll",
+        "current_what": "0100-roll: roll v2 on host-a",
+        "current_who": "alice-builder",
+        "digest": "c1288e7928424721bbfc40b7e15c2d310266328073eeb738968c724c4164c086",
+        "events": 3,
+        "expects": "step",
+        "expects_since": 1797760800,
+        "expects_step": "0100-roll",
+        "go_at": 1797760800,
+        "go_by": "alice-builder",
+        "id": "r1",
+        "last_at": 1797760800,
+        "may_cancel": false,
+        "phase": "running",
+        "playbook": "roll",
+        "requested_by": "alice-builder",
+        "standing_id": 1,
+        "started_at": 1797760800,
+        "started_by": "bot-alice",
+        "state": "running",
+        "status": "agreed",
+        "strip": [
+          {
+            "id": "0100-roll",
+            "state": "waiting"
+          }
+        ],
+        "thread": "starter1",
+        "trigger": "autorun",
+        "values": {
+          "HOST": "host-a",
+          "TAG": "v2"
+        },
+        "version": 1,
+        "waiting_since": 1797760800
+      },
+      {
+        "authority": "plugin",
+        "channel": "chan-runs",
+        "current_step": "0100-roll",
+        "current_what": "0100-roll: roll v2 on host-a",
+        "current_who": "alice-builder",
+        "digest": "2c329bee69132722ac9a1ad087d19e01fde9412a0bde3a57dc88e2c054b31238",
+        "events": 3,
+        "expects": "step",
+        "expects_since": 1797760801,
+        "expects_step": "0100-roll",
+        "go_at": 1797760801,
+        "go_by": "alice-builder",
+        "id": "r2",
+        "last_at": 1797760801,
+        "may_cancel": false,
+        "phase": "running",
+        "playbook": "term-pb",
+        "requested_by": "alice-builder",
+        "standing_id": 2,
+        "started_at": 1797760801,
+        "started_by": "bot-alice",
+        "state": "running",
+        "status": "changed",
+        "strip": [
+          {
+            "id": "0100-roll",
+            "state": "waiting"
+          }
+        ],
+        "thread": "starter2",
+        "trigger": "autorun",
+        "values": {
+          "HOST": "host-a",
+          "TAG": "v2"
+        },
+        "version": 1,
+        "waiting_since": 1797760801
+      },
+      {
+        "authority": "plugin",
+        "channel": "chan-runs",
+        "current_step": "0100-roll",
+        "current_what": "0100-roll: roll v2 on host-a",
+        "current_who": "alice-builder",
+        "digest": "7c92f17ba01271b85f043d5ead613e7682999e831f68ca69ad25935595c7c427",
+        "events": 3,
+        "expects": "step",
+        "expects_since": 1797760802,
+        "expects_step": "0100-roll",
+        "go_at": 1797760802,
+        "go_by": "alice-builder",
+        "id": "r3",
+        "last_at": 1797760802,
+        "may_cancel": false,
+        "phase": "running",
+        "playbook": "gone-pb",
+        "requested_by": "alice-builder",
+        "standing_id": 3,
+        "started_at": 1797760802,
+        "started_by": "bot-alice",
+        "state": "running",
+        "status": "changed",
+        "strip": [
+          {
+            "id": "0100-roll",
+            "state": "waiting"
+          }
+        ],
+        "thread": "starter3",
+        "trigger": "autorun",
+        "values": {
+          "HOST": "host-a",
+          "TAG": "v2"
+        },
+        "version": 1,
+        "waiting_since": 1797760802
+      },
+      {
+        "authority": "plugin",
+        "channel": "chan-runs",
+        "current_step": "0100-roll",
+        "current_what": "0100-roll: roll v2 on host-a",
+        "current_who": "alice-builder",
+        "digest": "3f8294d498f18775e3a4d7e6c9f70009c4b65ad1fcd57f134b8ee280830fee7b",
+        "events": 3,
+        "expects": "step",
+        "expects_since": 1797760803,
+        "expects_step": "0100-roll",
+        "go_at": 1797760803,
+        "go_by": "alice-builder",
+        "grant_id": 1,
+        "id": "r4",
+        "last_at": 1797760803,
+        "may_cancel": false,
+        "phase": "running",
+        "playbook": "grant-pb",
+        "requested_by": "alice-builder",
+        "started_at": 1797760803,
+        "started_by": "bot-alice",
+        "state": "running",
+        "status": "agreed",
+        "strip": [
+          {
+            "id": "0100-roll",
+            "state": "waiting"
+          }
+        ],
+        "thread": "starter4",
+        "trigger": "autorun",
+        "values": {
+          "HOST": "host-a",
+          "TAG": "v2"
+        },
+        "version": 1,
+        "waiting_since": 1797760803
+      },
+      {
+        "authority": "plugin",
+        "channel": "chan-runs",
+        "current_step": "0100-roll",
+        "current_what": "0100-roll: roll v2 on host-a",
+        "current_who": "alice-builder",
+        "digest": "9f8ec47f430dd754b6eb4515a2335a98ac6fd217edfc4c31860666bbdfac3ab6",
+        "events": 3,
+        "expects": "step",
+        "expects_since": 1797760804,
+        "expects_step": "0100-roll",
+        "go_at": 1797760804,
+        "go_by": "alice-builder",
+        "grant_id": 2,
+        "id": "r5",
+        "last_at": 1797760804,
+        "may_cancel": false,
+        "phase": "running",
+        "playbook": "grant-pb2",
+        "requested_by": "alice-builder",
+        "started_at": 1797760804,
+        "started_by": "bot-alice",
+        "state": "running",
+        "status": "changed",
+        "strip": [
+          {
+            "id": "0100-roll",
+            "state": "waiting"
+          }
+        ],
+        "thread": "starter5",
+        "trigger": "autorun",
+        "values": {
+          "HOST": "host-a",
+          "TAG": "v2"
+        },
+        "version": 1,
+        "waiting_since": 1797760804
+      }
+    ],
+    "code": 200
+  },
+  "GET runs?waits=me as carol": {
+    "body": [
+      {
+        "authority": "",
+        "card": "stand-on-1",
+        "events": 0,
+        "expects": "standing",
+        "expects_since": 1797768275,
+        "expects_what": "on",
+        "id": "",
+        "last_at": 0,
+        "may_cancel": false,
+        "playbook": "fresh-pb",
+        "started_at": 0,
+        "started_by": "",
+        "state": "",
+        "status": "",
+        "version": 0
+      },
+      {
+        "authority": "",
+        "card": "stand-off-1",
+        "events": 0,
+        "expects": "standing",
+        "expects_since": 1797768285,
+        "expects_what": "off",
+        "id": "",
+        "last_at": 0,
+        "may_cancel": false,
+        "playbook": "roll",
+        "started_at": 0,
+        "started_by": "",
+        "state": "",
+        "status": "",
+        "version": 0
+      },
+      {
+        "authority": "",
+        "card": "grant-on-1",
+        "events": 0,
+        "expects": "grant",
+        "expects_since": 1797768295,
+        "expects_what": "on alice-builder names:fresh-pb",
+        "id": "",
+        "last_at": 0,
+        "may_cancel": false,
+        "playbook": "",
+        "started_at": 0,
+        "started_by": "",
+        "state": "",
+        "status": "",
+        "version": 0
+      },
+      {
+        "authority": "",
+        "card": "grant-off-1",
+        "events": 0,
+        "expects": "grant",
+        "expects_since": 1797768300,
+        "expects_what": "off alice-builder tag:incident",
+        "id": "",
+        "last_at": 0,
+        "may_cancel": false,
+        "playbook": "",
+        "started_at": 0,
+        "started_by": "",
+        "state": "",
+        "status": "",
+        "version": 0
+      }
+    ],
+    "code": 200
+  },
+  "GET runs?waits=me as mallory": {
+    "body": [],
+    "code": 200
+  }
+}
