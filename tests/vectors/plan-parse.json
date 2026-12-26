@@ -4838,5 +4838,679 @@
   "fingerprints": {
    "1": "be52a0c977f5a4ae65ef2261c96127666e7ad406bd95d10132af8f7dd031119d"
   }
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-one-login",
+  "plan": {
+   "approvers": [
+    "alice"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: alice\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-case-is-kept",
+  "plan": {
+   "approvers": [
+    "Alice",
+    "BOB",
+    "alice"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: Alice, BOB, alice\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-at-prefix-is-part-of-the-login",
+  "plan": {
+   "approvers": [
+    "@alice",
+    "bob"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: @alice, bob\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-commas-without-spaces",
+  "plan": {
+   "approvers": [
+    "alice",
+    "bob",
+    "carol"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: alice,bob,carol\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-empty-elements",
+  "plan": {
+   "approvers": [
+    "alice",
+    "bob"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: alice,, ,bob,\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-duplicates-keep-the-first-place",
+  "plan": {
+   "approvers": [
+    "bob",
+    "alice",
+    "carol"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: bob, alice, bob, carol, alice\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-empty-line-is-no-line",
+  "plan": {
+   "approvers": [],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers:\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-only-spaces-is-no-line",
+  "plan": {
+   "approvers": [],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers:    \n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-missing-line",
+  "plan": {
+   "approvers": [],
+   "curator": "ops-curator",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nCurator: ops-curator\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-bot-login",
+  "plan": {
+   "approvers": [
+    "alice",
+    "build-bot",
+    "ci_bot2"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: alice, build-bot, ci_bot2\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-trailing-comment-is-part-of-the-last-login",
+  "plan": {
+   "approvers": [
+    "alice",
+    "bob  # the leads"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: alice, bob  # the leads\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-unicode-logins",
+  "plan": {
+   "approvers": [
+    "\u0430\u043b\u0438\u0441\u0430",
+    "\u0411\u043e\u0440\u0438\u0441",
+    "\u611b"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: \u0430\u043b\u0438\u0441\u0430, \u0411\u043e\u0440\u0438\u0441, \u611b\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-the-first-line-with-names-wins",
+  "plan": {
+   "approvers": [
+    "alice"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: alice\nApprovers: bob\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-tab-and-spaces-around",
+  "plan": {
+   "approvers": [
+    "alice",
+    "bob"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers:\talice ,\tbob\t\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-lower-case-key-is-no-header",
+  "plan": {
+   "approvers": [],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\napprovers: alice\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-after-the-table-still-counts",
+  "plan": {
+   "approvers": [
+    "alice"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\nApprovers: alice\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-crlf",
+  "plan": {
+   "approvers": [
+    "alice",
+    "bob"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\r\nGoal: g\r\nApprovers: alice, bob\r\n\r\n| # | Step | Who | After | Done when | If not |\r\n|---|------|-----|-------|-----------|--------|\r\n| 1 | a | alice | | ok | stop |\r\n"
+ },
+ {
+  "errors": [],
+  "fingerprints": {
+   "1": "bcc7bc8e455186a068f031e32ab979561e54f2efdb2190379ad544e05c02fc54"
+  },
+  "name": "approvers-with-a-space-inside-a-login",
+  "plan": {
+   "approvers": [
+    "alice smith",
+    "bob"
+   ],
+   "curator": "",
+   "goal": "g",
+   "modes": {},
+   "steps": [
+    {
+     "after": [],
+     "branch": null,
+     "confirm": "",
+     "done": "ok",
+     "group": "",
+     "if_not": {
+      "kind": "stop",
+      "n": 0,
+      "text": ""
+     },
+     "kind": "step",
+     "num": 1,
+     "what": "a",
+     "who": "alice",
+     "within": ""
+    }
+   ],
+   "tags": [],
+   "title": "t"
+  },
+  "text": "# Playbook: t\nGoal: g\nApprovers: alice smith, bob\n\n| # | Step | Who | After | Done when | If not |\n|---|------|-----|-------|-----------|--------|\n| 1 | a | alice | | ok | stop |\n"
  }
 ]

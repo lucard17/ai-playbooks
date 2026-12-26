@@ -179,6 +179,73 @@ class AutorunBounds(unittest.TestCase):
             self.assertEqual(plan_autorun.secret(x["name"]), x["secret"], x)
 
 
+class AutorunSkeleton(unittest.TestCase):
+    """tests/vectors/autorun-skeleton.json: a concept with its placeholders in place, a run text made from it, whether the run
+    keeps the concept's structure (`ok`, plan_autorun.skeleton_problems) and whether the two skeletons are equal (`same`) — the
+    plugin's Go code gives the same (mattermost-plugin/server/autorun_skeleton_test.go). The file is made by tools/gen-consent-vectors.py."""
+
+    def test_vectors(self):
+        from aipb import plan_autorun
+        with open(os.path.join(ROOT, "tests", "vectors", "autorun-skeleton.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 20)
+        self.assertTrue(any(v["ok"] for v in vectors) and any(not v["ok"] for v in vectors))
+        self.assertEqual(len({v["name"] for v in vectors}), len(vectors))
+        for v in vectors:
+            base, errors = plan_format.parse(v["concept"])
+            self.assertEqual(errors, [], v["name"])
+            run, errors = plan_format.parse(v["run"])
+            self.assertEqual(errors, [], v["name"])
+            self.assertEqual(plan_autorun.skeleton_problems(v["concept"], run) == [], v["ok"], v["name"])
+            same = json.dumps(plan_autorun.skeleton(base), sort_keys=True) == json.dumps(plan_autorun.skeleton(run), sort_keys=True)
+            self.assertEqual(same, v["same"], v["name"])
+
+
+class EveryVectorFileIsRunByBothLanguages(unittest.TestCase):
+    """A vector file that only one language reads keeps nothing equal: each file of tests/vectors/ is named by a Python test and
+    by a Go test."""
+
+    def test_each_file_is_read_by_a_python_and_a_go_test(self):
+        def sources(folder, ext, skip=()):
+            out = []
+            for name in sorted(os.listdir(folder)):
+                if name.endswith(ext) and name not in skip:
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        out.append(f.read())
+            return "\n".join(out)
+        py = sources(os.path.join(ROOT, "tests"), ".py")
+        go = sources(os.path.join(ROOT, "mattermost-plugin", "server"), "_test.go")
+        files = sorted(n for n in os.listdir(os.path.join(ROOT, "tests", "vectors")) if n.endswith(".json"))
+        self.assertGreaterEqual(len(files), 18)
+        for name in files:
+            self.assertIn(name, py, "%s: no Python test reads it" % name)
+            self.assertIn(name, go, "%s: no Go test reads it" % name)
+
+
+class CardText(unittest.TestCase):
+    """tests/vectors/card-text.json: confirmation cards drawn and pressed by ai-most's own functions (tools/gen-card-vector.py) — the
+    plugin's Go code reads a pressed card against them (mattermost-plugin/server/card_vector_test.go). Here the tool checks its half:
+    the title it asks ai-most to draw is the title on the card, and the hash is the one of the text as the presser saw it."""
+
+    def test_vectors(self):
+        import hashlib
+        from aipb import plan_share
+        with open(os.path.join(ROOT, "tests", "vectors", "card-text.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertGreaterEqual(len(vectors), 8)
+        for v in vectors:
+            lines = v["block"] if isinstance(v.get("block"), list) else [v["block"]]
+            spec, why = plan_share.spec(v["playbook"], {"latest": v["version"], "line": lines[0]}, {"goal": "g"}, "/plug/ai-playbooks/" + v["playbook"])
+            self.assertEqual(why, "", v["name"])
+            self.assertIn("**Confirm: %s**" % spec["do"], v["message"], v["name"])
+            self.assertIn("**Confirm: %s**" % spec["do"], v["pressed"], v["name"])
+            seen = v["message"].rstrip()  # the card before the press: no outcome line yet
+            rows = seen.rstrip().split("\n")
+            if len(rows) > 1 and rows[-1].startswith("_") and rows[-1].endswith("_"):
+                seen = "\n".join(rows[:-1])
+            self.assertEqual(hashlib.sha256(seen.strip().encode("utf-8")).hexdigest(), v["hash"], v["name"])
+
+
 class StartConditions(unittest.TestCase):
     """tests/vectors/start-conditions.json: the `start:` block a concept holds and the verdict on its lines — the plugin's Go
     code reads the same cases (mattermost-plugin/server/start_test.go)."""
