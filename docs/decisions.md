@@ -740,6 +740,16 @@ Tests: `tests/test_plan_hook.py` (AgreeBindsWhatWasRead), `mattermost-plugin/ser
 **Pins.** `authority-oracle.json` changes in three situations that edit a grant's playbook (`none/both-an-edit-takes-both`, `none/grant-set-changed-and-reverted`, `none/grant-set-changed-under-a-run`); `presscard-oracle.json` in the stranger's answer on the standing withdraw cards.
 
 Tests: `mattermost-plugin/server/consent_answers_test.go`; the mutants in `tools/go-mutations-plugin.json`.
+## D78. The mandate of a go-none run lives as long as its step — 2026-12-26
+
+A run begun without a go card (`go: none`, under a standing agreement or a grant) had no freshness: its mandate held as long as the agreement or the grant, up to days.
+
+**Decision** (maintainer, 26.12). The mandate of such a run covers a command only within the current step's own `within`, counted from the moment the step was taken (its `run` or `rollback` mark; taken again, the count restarts); a step without `within` gets two hours from that moment, the same as `mandateGoFresh`. Past it the answer is `ok: false`: "the mandate of step <step> ended at <UTC> (within <within> from its start at <UTC>)"; inside it the covered text ends with "; the step's mandate ends at <UTC> (within <within>)". The go-card branch is unchanged (two hours from the go).
+
+**Limits.** A step not taken yet has no start to count from and stays covered by the agreement or the grant alone, as before. The cap sits on top of the agreement's and the grant's own term, not instead of it.
+
+Tests: `mattermost-plugin/server/mandate_cap_test.go`; the mutants in `tools/go-mutations-plugin.json`.
+
 ## D79. A playbook never shown is not agreed in the terminal — 2026-12-26
 
 The maintainer's answer to the gap D76 left: after a reboot (the shown digest lives in the runtime directory) or without a full `show`, the terminal agreement went through unread.

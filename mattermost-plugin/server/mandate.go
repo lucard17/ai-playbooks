@@ -282,8 +282,25 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	if cur != nil {
 		do = normalizeCommand(asString(cur["do"]))
 	}
+	// D78: a run without a go card has no go to grow stale; its mandate lives as long as the step in hand — the step's own
+	// `within`, else two hours — counted from the moment the step was taken. A step not taken yet has no start to count from.
+	capEnd := ""
+	if standingRun && stepTaken(d, d.Current) && d.WaitingSince > 0 {
+		within := asString(cur["within"])
+		limit, label := durationSecs(within), within
+		if limit <= 0 {
+			limit, label = mandateGoFresh, "2h"
+		}
+		started := int64(d.WaitingSince)
+		end := time.Unix(started+limit, 0).UTC().Format("2006-01-02 15:04 UTC")
+		if p.now().Unix()-started > limit {
+			return no(fmt.Sprintf("the mandate of step %s ended at %s (within %s from its start at %s)",
+				d.Current, end, label, time.Unix(started, 0).UTC().Format("2006-01-02 15:04 UTC")), d.Current)
+		}
+		capEnd = fmt.Sprintf("; the step's mandate ends at %s (within %s)", end, label)
+	}
 	if ok, what := mandateCovers(raw, cmd, run.ID, d.Current, do); ok {
-		return mandateAnswer{OK: true, Why: fmt.Sprintf(covered, what), Run: run.ID, Step: d.Current}, nil
+		return mandateAnswer{OK: true, Why: fmt.Sprintf(covered, what) + capEnd, Run: run.ID, Step: d.Current}, nil
 	}
 	return no("the command is not of step "+d.Current+" of run "+run.ID, d.Current)
 }
@@ -300,6 +317,16 @@ func standingTermLabel(vi *verInfo, s *Standing) string {
 		return TermText(s.TermSecs)
 	}
 	return "no term"
+}
+
+// stepTaken says the step is marked run or rollback: somebody took it, and its start is d.WaitingSince.
+func stepTaken(d RunDetail, num string) bool {
+	for _, st := range d.Steps {
+		if st.Num == num {
+			return isIn(st.Mark, "run", "rollback")
+		}
+	}
+	return false
 }
 
 func stepByNum(steps []Step, num string) Step {

@@ -6688,5 +6688,23 @@
   "old": "got, _, err := p.transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {",
   "new": "got, _, err := p.store.Transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {",
   "why": "a go press begins a run on grants read without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if p.now().Unix()-started > limit {",
+  "new": "if false {",
+  "why": "a go-none run keeps its mandate after the step's within has passed"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "limit, label = mandateGoFresh, \"2h\"",
+  "new": "limit, label = 24*mandateGoFresh, \"2h\"",
+  "why": "a step without within gives a go-none run a mandate longer than two hours"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "started := int64(d.WaitingSince)",
+  "new": "started := run.StartedAt",
+  "why": "the mandate of a go-none step is counted from the start of the run, not from the moment the step was taken"
  }
 ]
