@@ -20,6 +20,8 @@ type Plugin struct {
 	store Store
 	mux   *http.ServeMux
 
+	conceptDigests sync.Map // "name#n#text sha" -> the concept digest of that version
+
 	// what a request reads of a version, kept by the version's content (plancache.go)
 	planOnce  sync.Once
 	planCache *planCache

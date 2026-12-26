@@ -132,7 +132,7 @@ func (p *Plugin) runPause(w http.ResponseWriter, r *http.Request) {
 	now := p.now().Unix()
 	until := now + secs
 	phase := run.Phase
-	_, _, err = p.store.Transit(run.ID, run.Lock, now, func(ctx TransitCtx) (Transition, error) {
+	_, _, err = p.transit(run.ID, run.Lock, now, func(ctx TransitCtx) (Transition, error) {
 		if pausePhase(ctx.Run) != nil {
 			phase = ctx.Run.Phase
 			return Transition{}, errPauseNotRunning

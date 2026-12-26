@@ -941,7 +941,7 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 	var readied []string
 	var stood *Notice
 	var closeStand string
-	_, wrote, err := p.store.Transit(id, "", int64(now), func(tc TransitCtx) (Transition, error) {
+	_, wrote, err := p.transit(id, "", int64(now), func(tc TransitCtx) (Transition, error) {
 		c := *ctx // the standing agreement is read in the step that writes, under the run's lock, with the events it judges
 		if standingOf != nil {
 			c.standingOK, c.standingWhy = standingOf(tc.Standings, tc.Grants)
@@ -1167,7 +1167,7 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 		tr.Next = &next
 		return tr, nil
 	}
-	_, wrote, err := p.store.Transit(id, lock, int64(now), decide)
+	_, wrote, err := p.transit(id, lock, int64(now), decide)
 	var dup MarkDup
 	if errors.As(err, &dup) {
 		writeJSON(w, http.StatusOK, map[string]any{"run": id, "authority": AuthorityPlugin, "already": true})

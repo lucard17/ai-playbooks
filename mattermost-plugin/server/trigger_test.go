@@ -783,12 +783,9 @@ func TestStandingIsWithdrawnByAMergeThatEditsTheConcept(t *testing.T) {
 	}
 }
 
-func TestStandingIsGivenOnlyByAnApproverWhoConfirms(t *testing.T) {
+func TestStandingTheAgreementIsGivenAndWithdrawnAndTheRequestFollows(t *testing.T) {
 	e := newTrigEnv(t)
 	e.shareConcept("", "")
-	if w := e.giveStanding("mallory"); w.Code < 400 {
-		t.Errorf("a stranger gave it: %d %s", w.Code, w.Body.String())
-	}
 	if v := decode(t, e.do("GET", "/api/v1/playbooks/roll/standing", "bob", nil)); v["status"] != "none" {
 		t.Fatalf("nothing was given: %v", v)
 	}

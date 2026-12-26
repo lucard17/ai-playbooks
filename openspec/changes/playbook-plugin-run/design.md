@@ -286,7 +286,7 @@ Routes (all under `/plugins/ai-playbooks/api/v1/`):
 | Route | Use |
 |---|---|
 | `POST playbooks/{name}/runs` | a request |
-| `POST playbooks/{name}/standing`, `GET playbooks/{name}/standing` | the standing agreement of a concept: its card's record (`on` or `off`), and its status |
+| `POST playbooks/{name}/standing` (retired by D77), `GET playbooks/{name}/standing` | the standing agreement of a concept: its card's record (`on` or `off`; the POST is gone), and its status |
 | `POST runs/{run}/marks` | a mark of a `plugin` run |
 | `POST runs/{run}/adopt` | adoption |
 | `POST runs/{run}/ping` | a ping |

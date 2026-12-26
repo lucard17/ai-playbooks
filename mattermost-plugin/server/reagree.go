@@ -692,7 +692,7 @@ func (p *Plugin) reagreeAct(row Reagree, run Run, card, record, login, answer st
 	var got Run
 	var readied []string
 	var stood *Notice
-	got, _, err = p.store.Transit(row.Run, "", now, func(tc TransitCtx) (Transition, error) {
+	got, _, err = p.transit(row.Run, "", now, func(tc TransitCtx) (Transition, error) {
 		if tc.Run.Version != run.Version || tc.Run.Version >= row.Version || !isIn(tc.Run.Phase, PhaseRunning, PhaseStood) || tc.Run.Reagreed == row.Digest {
 			return Transition{}, MarkDup{}
 		}

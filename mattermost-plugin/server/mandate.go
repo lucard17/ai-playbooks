@@ -178,7 +178,7 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	standingRun := run.GoCard == "" && run.Trigger == "autorun" && vi.hasBlock && vi.block != nil && vi.block.Go == "none"
 	var covered string // the source of the mandate, with a %s for what the command is
 	if standingRun && run.GrantID > 0 && run.StandingID == 0 {
-		gs, err := p.store.Grants(run.RequestedBy)
+		gs, err := p.grantsOf(run.RequestedBy)
 		if err != nil {
 			return mandateAnswer{}, err
 		}

@@ -187,7 +187,7 @@ func (rr *runReader) grantsOfRole(role string) []Grant {
 	if gs, ok := rr.grants[role]; ok {
 		return gs
 	}
-	gs, err := rr.p.store.Grants(role)
+	gs, err := rr.p.grantsOf(role)
 	if err != nil {
 		rr.failed = true
 	} else {

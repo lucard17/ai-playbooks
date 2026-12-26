@@ -6505,30 +6505,6 @@
  },
  {
   "file": "mattermost-plugin/server/grants.go",
-  "old": "if grantState(g, now) != \"active\" || !grantHasPlaybook(g, name) || g.covers(name, keep) {",
-  "new": "if true {",
-  "why": "an edit of a playbook of a grant's set does not withdraw the grant"
- },
- {
-  "file": "mattermost-plugin/server/grants.go",
-  "old": " || g.covers(name, keep) {",
-  "new": " {",
-  "why": "a version that keeps the concept's digest withdraws the grant"
- },
- {
-  "file": "mattermost-plugin/server/grants.go",
-  "old": "\t\tp.closeGrantCards(g.Role, g.Kind, g.Value)\n\t\tfor _, c := range cards {",
-  "new": "\t\tfor _, c := range cards {",
-  "why": "the cards of a grant withdrawn by an edit stay open"
- },
- {
-  "file": "mattermost-plugin/server/grants.go",
-  "old": "p.sayInThread(c.Channel, c.Thread, p.tr(\"grant.withdrawn_by_edit\", g.Role, g.Kind, g.Value, g.ID, name))",
-  "new": "_ = c.Thread",
-  "why": "the thread of a grant withdrawn by an edit is not told"
- },
- {
-  "file": "mattermost-plugin/server/grants.go",
   "old": "\"withdrawn by an edit of \"+name",
   "new": "\"withdrawn on the card of \"+name",
   "why": "a grant withdrawn by an edit names no edit"
@@ -6562,5 +6538,77 @@
   "old": "\tm.HandleFunc(\"GET /api/v1/playbooks/{name}/standing\", p.standingState)",
   "new": "\tm.HandleFunc(\"GET /api/v1/playbooks/{name}/standing\", p.standingState)\n\tm.HandleFunc(\"POST /api/v1/playbooks/{name}/standing\", p.standingState)",
   "why": "the old standing route answers again"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif name := p.grantEditedBy(g); name != \"\" {\n\t\t\tp.withdrawGrantByEdit(g, name, \"\", \"\")",
+  "new": "\t\tif name := p.grantEditedBy(g); name != \"\" && false {\n\t\t\tp.withdrawGrantByEdit(g, name, \"\", \"\")",
+  "why": "the sweep withdraws nothing"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\t\tif d != it.Digest {\n\t\t\t\treturn it.Playbook",
+  "new": "\t\t\tif d != it.Digest && false {\n\t\t\t\treturn it.Playbook",
+  "why": "an edited playbook does not end its grant"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "if i != len(vs)-1 && v.SharedAt <= g.GivenAt {",
+  "new": "if i != len(vs)-1 {",
+  "why": "only the latest version is looked at, so a revert gives the right back"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "func (p *Plugin) grantsOf(role string) ([]Grant, error) {\n\tp.sweepGrants()",
+  "new": "func (p *Plugin) grantsOf(role string) ([]Grant, error) {\n",
+  "why": "a grant is read without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "func (p *Plugin) grantByID(id int64) (Grant, error) {\n\tp.sweepGrants()",
+  "new": "func (p *Plugin) grantByID(id int64) (Grant, error) {\n",
+  "why": "a grant is read by id without the sweep"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "at int64, decide func(TransitCtx) (Transition, error)) (Run, []RunEvent, error) {\n\tp.sweepGrants()",
+  "new": "at int64, decide func(TransitCtx) (Transition, error)) (Run, []RunEvent, error) {\n",
+  "why": "a decision on a run reads grants that an edit ended"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "if edited := p.grantEditedBy(*g); edited != \"\" {",
+  "new": "if edited := p.grantEditedBy(*g); edited != \"\" && false {",
+  "why": "a grant given on a stale snapshot stands"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "for _, id := range []string{g.Card, g.WithdrawCard} {",
+  "new": "for _, id := range []string{} {",
+  "why": "a grant without card rows tells no thread"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tp.closeGrantCards(g.Role, g.Kind, g.Value)\n\tif thread == \"\" {",
+  "new": "\tif thread == \"\" {",
+  "why": "the cards of a grant withdrawn by an edit stay open"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif thread != \"\" {\n\t\tp.sayInThread(channel, thread, p.tr(\"grant.withdrawn_by_edit\"",
+  "new": "\tif false {\n\t\tp.sayInThread(channel, thread, p.tr(\"grant.withdrawn_by_edit\"",
+  "why": "the thread of a grant withdrawn by an edit is not told"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tp.withdrawGrantsByEdit(name) // each step on its own: a failed look at the standing agreement does not keep a grant alive\n",
+  "new": "",
+  "why": "a new version does not withdraw the grants an edit ended"
+ },
+ {
+  "file": "mattermost-plugin/server/gitimport.go",
+  "old": "\t\tp.withdrawStanding(c.Name, c.N)\n",
+  "new": "",
+  "why": "a version read from git withdraws nothing"
  }
 ]

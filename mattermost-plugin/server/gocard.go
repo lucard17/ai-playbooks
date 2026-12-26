@@ -388,7 +388,7 @@ func (p *Plugin) orderGoErr(runID, old string, say bool) error {
 		return err
 	}
 	lost := false
-	_, _, err = p.store.Transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
+	_, _, err = p.transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		if ctx.Run.Phase != PhaseRequested || ctx.Run.GoCard != old {
 			lost = true
 			return Transition{}, nil
@@ -465,7 +465,7 @@ func (p *Plugin) goPressFollowing(card, record string, follow bool) {
 // mention of the person who asked, in a new post of the thread (D41 of docs/decisions.md).
 func (p *Plugin) goRefused(run Run, record, why string) {
 	fresh := false
-	_, _, err := p.store.Transit(run.ID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
+	_, _, err := p.transit(run.ID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		refusals := 0 // the fresh cards of a run are paid for by refusals, not by the re-orders a stale version makes
 		for _, e := range ctx.Events {
 			if e.Ev == "go-refused" && e.Record == record {
@@ -531,7 +531,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 	var readied []string
 	var stood *Notice
 	archived := p.archivedNow(run.Playbook) // a yes (or a `Go: none`) of an archived playbook starts nothing; a no still declines (it is decided first)
-	got, _, err := p.store.Transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
+	got, _, err := p.transit(runID, run.Lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		r := ctx.Run
 		if r.Phase != PhaseRequested {
 			return Transition{}, MarkDup{}
@@ -774,7 +774,7 @@ func (p *Plugin) promote(lock string) {
 		}
 		var readied []string
 		var stood *Notice
-		got, _, err := p.store.Transit(head.ID, lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
+		got, _, err := p.transit(head.ID, lock, p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 			r := ctx.Run
 			if r.Phase != PhaseQueued || len(ctx.Holders) > 0 {
 				return Transition{}, MarkDup{}
@@ -864,7 +864,7 @@ func (p *Plugin) repinAndOpen(runID string) {
 	}
 	repinned := false
 	declined := false
-	got, _, err := p.store.Transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
+	got, _, err := p.transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 		r := ctx.Run
 		if r.Phase != PhaseRequested || r.GoCard != "" || !runCurrent(newest, newest.v.N, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {
 			return Transition{}, MarkDup{}
@@ -918,7 +918,7 @@ func (p *Plugin) openGo(runID string) {
 	// a request that comes in the quiet hours waits for the morning unless the plan allows a night go: its card is ordered at their end
 	if in, end := p.clockSettings().Quiet.At(p.now().Unix()); in && !rc.plan.NightGo() {
 		held := false
-		_, _, err := p.store.Transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
+		_, _, err := p.transit(runID, "", p.now().Unix(), func(ctx TransitCtx) (Transition, error) {
 			if ctx.Run.Phase != PhaseRequested || ctx.Run.GoCard != "" {
 				return Transition{}, MarkDup{}
 			}

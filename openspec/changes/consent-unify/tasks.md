@@ -25,6 +25,7 @@ Verify: as group 2.
 - [x] 3b.2 The withdraw card of a standing agreement goes to every confirmer and any confirmer presses it.
 - [x] 3b.3 The route `POST /playbooks/{name}/standing` and its tests are gone.
 - [x] 3b.4 Pins regenerated only where these change behaviour (three situations of the authority oracle, the stranger's answer on the standing withdraw cards); mutants.
+- [x] 3b.5 A grant that an edit ended reads as withdrawn wherever it is judged (sweep before reads and transits), a grant given on a stale snapshot is withdrawn after the write, the thread is kept from the grant's own cards.
 Verify: `mattermost-plugin/build.sh`, `pgtest.sh`, `jstest.sh`.
 
 ## 4. One model in memory
