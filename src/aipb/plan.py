@@ -371,6 +371,24 @@ def _autorun_draft(name: str) -> Optional[dict]:
     return next((r for r in reversed(plan_store.journal(name)) if r.get("ev") == "autorun-draft"), None)
 
 
+def _note_shown(name: str, sha: str) -> None:
+    """Remember the digest the person was just shown: the terminal `agree` records only what was read (D76)."""
+    try:
+        with open(os.path.join(state.state_dir("shown"), name), "w", encoding="utf-8") as f:
+            f.write(sha[:12] + "\n")
+    except OSError as e:
+        _log("%s shown digest: %r" % (name, e))
+
+
+def _shown(name: str) -> str:
+    """The digest last shown for `name` ("" — nothing was shown)."""
+    try:
+        with open(os.path.join(state.state_dir("shown"), name), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
 def show(name: str, full: bool = False) -> int:
     try:
         text, plan, sha, st = load(name)
@@ -398,6 +416,8 @@ def show(name: str, full: bool = False) -> int:
     if plan.get("channel"):
         print("Channel: " + (bridge.channel_name(plan["channel"]) or plan["channel"]))
     print(_agreement_line(st))
+    print("digest " + sha[:12])
+    _note_shown(name, sha)
     from . import plan_values
     changed_values = plan_values.since_agreed(name, st)
     if changed_values:
@@ -1397,7 +1417,7 @@ def _main(argv: list, cfg: dict) -> int:
 # the person ---------------------------------------------------------------------------------------------------------
 
 PROMPT = re.compile(r"^\s*/(?:(?P<plug>ai-playbooks:)?(?P<cmd>playbook\s+agree)\s+"
-                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
+                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|[0-9a-f]{12}|(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
 AUTORUN = re.compile(r"^\s*/(?P<plug>ai-playbooks:)?playbook\s+autorun\s+([^\s]+)(?:\s+(off))?\s*$")
 PREFIX_AUTORUN = "⚙️ /playbook autorun: "
 PREFIX = "⚙️ /playbook agree: "
@@ -1638,7 +1658,14 @@ def handle_prompt(data: dict) -> Optional[str]:
         return None
     name, n = m.group(3), m.group(4)
     by = _person(cfg)
+    digest = ""
+    if n and not m.group(5) and re.fullmatch(r"[0-9a-f]{12}", n):  # a digest, not a step: `agree <name> <digest12>`
+        n, digest = None, n
     try:
+        if not n:
+            why = _read_changed(name, digest)
+            if why:
+                return PREFIX + why + RELAY
         if n and m.group(5):
             ok, text = decide(cfg, name, n, m.group(5), "", "terminal", by)
         elif n:
@@ -1648,6 +1675,19 @@ def handle_prompt(data: dict) -> Optional[str]:
     except ValueError as e:
         text = str(e)
     return PREFIX + text + RELAY
+
+
+def _read_changed(name: str, given: str) -> str:
+    """Why the terminal agreement is not of what the person read: "" — nothing in the way (the text now is the one shown, or
+    the one the person named by its digest; a playbook never shown has no digest to hold it to)."""
+    try:
+        now = load(name)[2][:12]
+    except ValueError:
+        return ""  # the agreement itself says what is wrong
+    seen = given or _shown(name)
+    if seen and seen != now:
+        return "playbook %s changed since you read it (shown %s, now %s): read it again" % (name, seen, now)
+    return ""
 
 
 POST_CHUNK = 2800
