@@ -6316,5 +6316,23 @@
   "old": "\tnow := p.now().Unix()\n\tif req.State == \"off\" {",
   "new": "\tnow := p.now().Unix() + 1\n\tif req.State == \"off\" {",
   "why": "a standing agreement is given at a time that is not the plugin's"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif code != http.StatusForbidden || at < 0 {",
+  "new": "\tif code != http.StatusForbidden {",
+  "why": "a configuration refusal that names no such reason is told to the presser as if they were a stranger"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tp.closeGrantCards(row.Role, row.Kind, row.Value) // a grant taken meanwhile is done: its cards are of no use\n",
+  "new": "",
+  "why": "the cards of a grant taken meanwhile stay open"
+ },
+ {
+  "file": "mattermost-plugin/server/cancelbatch.go",
+  "old": "\t\t\t\tmsg += \" after cancelling \" + strings.Join(cancelled, \", \")",
+  "new": "\t\t\t\tmsg += \"\"",
+  "why": "a batch that fails half way does not say which runs were cancelled"
  }
 ]

@@ -77,9 +77,16 @@ class AgreeBindsWhatWasRead(Prompt):
         d = self.shown()
         self.edit()
         now = cli.load("delivery")[2][:12]
-        self.assertIn("changed since you read it", self.prompt("/playbook agree delivery " + d))
+        self.assertIn("changed since you read it", self.prompt("/playbook agree delivery digest " + d))
         self.assertEqual(self.agree_records(), [])
-        self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery " + now))
+        self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery digest " + now))
+
+    def test_a_bare_token_is_a_step_id_never_a_digest(self):
+        m = cli.PROMPT.match("/playbook agree delivery abcdefabcdef")
+        self.assertEqual((m.group(4), m.group(6)), ("abcdefabcdef", None))
+        m = cli.PROMPT.match("/playbook agree delivery digest abcdefabcdef")
+        self.assertEqual((m.group(4), m.group(6)), (None, "abcdefabcdef"))
+        self.assertIsNone(cli.PROMPT.match("/playbook agree delivery digest abc"))
 
     def test_show_again_after_the_edit_lets_agree_through(self):
         self.shown()

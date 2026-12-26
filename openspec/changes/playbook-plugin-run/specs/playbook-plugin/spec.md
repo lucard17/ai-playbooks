@@ -939,7 +939,7 @@ Test: mattermost-plugin/server/mandate_test.go TestMandateRefusesWhatRidesAlongT
 
 ### Requirement: A press by someone who may not give a standing or a grant card is answered
 When a person who may not give a standing agreement or a grant presses its card, the plugin SHALL post one short reply in the card's thread, "<login> may not confirm this card: <why>" in the language of the setting, once for each press record, and SHALL leave the card open.
-A press by a bot SHALL NOT be answered.
+A press by a bot SHALL NOT be answered, and neither SHALL a press refused for a configuration or a transient error; the reply SHALL NOT quote a plugin setting.
 The plugin SHALL mark a press as handled only after its action was done; a press whose store write failed SHALL be read again with the next press event.
 The record of handled presses SHALL be bounded: records older than a card lives go first, then the oldest, at 4096. Every time the plugin writes (a standing agreement, an agreement, a withdrawal, a run event) SHALL be read from the plugin's clock, `p.now()`.
 

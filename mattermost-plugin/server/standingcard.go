@@ -337,7 +337,13 @@ func (p *Plugin) sayInThread(channel, root, msg string) {
 
 // strangerPressed answers a press by a person who may not give the card (D76): one short reply in the card's thread, once per press
 // record; the card stays open, it is still the right person's card. A press that is no person's (a bot's) is not answered.
-func (p *Plugin) strangerPressed(msgID, channel, thread, record, uid, why string) {
+func (p *Plugin) strangerPressed(msgID, channel, thread, record, uid string, code int, why string) {
+	// only "this person may not give it" is told: a configuration or a transient error is not the presser's, and does not quote the setting
+	at := strings.Index(why, "not among the ")
+	if code != http.StatusForbidden || at < 0 {
+		return
+	}
+	why, _, _ = strings.Cut(why[at:], " (")
 	u, appErr := p.API.GetUser(uid)
 	if uid == "" || appErr != nil || u == nil || u.IsBot || p.botOwner(uid) != "" {
 		return
@@ -447,7 +453,7 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 		pressID = strProp(press, "user_id")
 		who, why := p.standingPresser(pressID, approvers)
 		if why != nil {
-			p.strangerPressed("standing.press_refused_who", row.Channel, row.Thread, record, pressID, why.msg)
+			p.strangerPressed("standing.press_refused_who", row.Channel, row.Thread, record, pressID, why.code, why.msg)
 			return true
 		}
 		login = who
@@ -471,7 +477,7 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 		pressID = strProp(press, "user_id")
 		who, why := p.standingPresser(pressID, approvers)
 		if why != nil {
-			p.strangerPressed("standing.press_refused_who", row.Channel, row.Thread, record, pressID, why.msg)
+			p.strangerPressed("standing.press_refused_who", row.Channel, row.Thread, record, pressID, why.code, why.msg)
 			return true
 		}
 		login = who
@@ -493,7 +499,7 @@ func (p *Plugin) standingCardPress(card, record string) bool {
 			return true
 		}
 		if why = p.mayGive(approvers, pressID, login); why != nil {
-			p.strangerPressed("standing.press_refused_who", row.Channel, row.Thread, record, pressID, why.msg)
+			p.strangerPressed("standing.press_refused_who", row.Channel, row.Thread, record, pressID, why.code, why.msg)
 			return true
 		}
 		chosen = 0

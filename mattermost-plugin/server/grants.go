@@ -899,7 +899,7 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 			chosen = opts[n-1].Secs
 			who, why := p.grantGiver(strProp(press, "user_id"), approvers)
 			if why != nil {
-				p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, strProp(press, "user_id"), why.msg)
+				p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, strProp(press, "user_id"), why.code, why.msg)
 				return true
 			}
 			login = who
@@ -921,7 +921,7 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 				return true
 			}
 			if _, why := p.grantGiver(pid, approvers); why != nil {
-				p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, pid, why.msg)
+				p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, pid, why.code, why.msg)
 				return true
 			}
 			login = who
@@ -946,7 +946,7 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 		keep = n == 1
 		who, why := p.grantPresser(strProp(press, "user_id"))
 		if why != nil {
-			p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, strProp(press, "user_id"), why.msg)
+			p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, strProp(press, "user_id"), why.code, why.msg)
 			return true
 		}
 		login = who
@@ -966,7 +966,7 @@ func (p *Plugin) grantCardPress(card, record string) bool {
 			return true
 		}
 		if why = p.confirmed(pid, who); why != nil {
-			p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, pid, why.msg)
+			p.strangerPressed("grant.press_refused_who", row.Channel, row.Thread, record, pid, why.code, why.msg)
 			return true
 		}
 		login = who
@@ -1037,13 +1037,15 @@ func (p *Plugin) grantCardOn(row GrantCard, items []GrantItem, login, record, ca
 // that it was withdrawn.
 func (p *Plugin) grantCardOff(row GrantCard, login string, now int64) bool {
 	g, err := p.store.GrantByID(row.GrantID)
-	if err != nil {
+	if errors.Is(err, ErrNotFound) {
+		p.closeGrantCards(row.Role, row.Kind, row.Value)
 		p.sayInThread(row.Channel, row.Thread, p.tr("grant.not_found"))
-		if errors.Is(err, ErrNotFound) {
-			p.closeGrantCards(row.Role, row.Kind, row.Value)
-			return true
-		}
-		return false // a read that failed is read again
+		return true
+	}
+	if err != nil { // a read that failed says nothing about the grant: the press is read again
+		p.logf("grant #%d: not read: %v", row.GrantID, err)
+		p.sayInThread(row.Channel, row.Thread, p.tr("grant.could_not_withdraw", row.GrantID))
+		return false
 	}
 	if grantState(g, now) != "active" {
 		p.closeGrantCards(row.Role, row.Kind, row.Value)
@@ -1054,7 +1056,11 @@ func (p *Plugin) grantCardOff(row GrantCard, login string, now int64) bool {
 	if err != nil || n == 0 {
 		p.logf("grant #%d: not withdrawn: %v", g.ID, err)
 		p.sayInThread(row.Channel, row.Thread, p.tr("grant.could_not_withdraw", g.ID))
-		return n != 0 || err == nil // a store that failed is read again; a grant taken meanwhile is done
+		if err != nil {
+			return false // a store that failed: the press is read again
+		}
+		p.closeGrantCards(row.Role, row.Kind, row.Value) // a grant taken meanwhile is done: its cards are of no use
+		return true
 	}
 	p.closeGrantCards(row.Role, row.Kind, row.Value)
 	p.sayInThread(row.Channel, row.Thread, p.tr("grant.withdrawn", g.Role, g.Kind, g.Value, g.ID, login))

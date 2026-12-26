@@ -275,3 +275,90 @@ func TestAFailedFinishOfAnOrderLeavesItsPressReadableAgain(t *testing.T) {
 		t.Fatalf("the same press is read again and ends the order: %+v", ord)
 	}
 }
+
+// a store whose reads or withdrawals of a grant fail or find nothing
+type grantOffStore struct {
+	Store
+	readErr  error
+	withdraw bool // WithdrawGrant answers (0, nil): the grant was taken meanwhile
+}
+
+func (g *grantOffStore) GrantByID(id int64) (Grant, error) {
+	if g.readErr != nil {
+		return Grant{}, g.readErr
+	}
+	return g.Store.GrantByID(id)
+}
+
+func (g *grantOffStore) WithdrawGrant(id, at int64, why string) (int, error) {
+	if g.withdraw {
+		return 0, nil
+	}
+	return g.Store.WithdrawGrant(id, at, why)
+}
+
+// givenGrant gives a grant by a press and returns the id of its withdraw card.
+func (e *trigEnv) givenGrantWithdrawCard() string {
+	e.t.Helper()
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareGrantConcept("roll", "tags: incident")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "30m", "thread": starterThread})
+	e.pressGrantConfirm(decode(e.t, w)["card"].(string), "carol")
+	return e.cards.order[len(e.cards.order)-1]
+}
+
+func TestAGrantTakenMeanwhileClosesItsCardsAtAWithdrawPress(t *testing.T) {
+	e := newTrigEnv(t)
+	wid := e.givenGrantWithdrawCard()
+	e.p.store = &grantOffStore{Store: e.p.store, withdraw: true}
+	e.answerGrantCard(wid, "carol", 2)
+	if cards, _ := e.p.store.GrantCards("alice-builder", "tag", "incident"); len(cards) != 0 {
+		t.Fatalf("a grant that is gone leaves no card to press: %+v", cards)
+	}
+}
+
+func TestATransientReadErrorAtAWithdrawPressDoesNotSayTheGrantIsNotFound(t *testing.T) {
+	e := newTrigEnv(t)
+	wid := e.givenGrantWithdrawCard()
+	off := &grantOffStore{Store: e.p.store, readErr: errors.New("store down")}
+	e.p.store = off
+	card := e.srv.posts[wid]
+	rec := e.press(card, pressOpts{user: "carol", kind: "answer", part: "1", option: 2, requester: "pbot"})
+	if e.inCard {
+		e.p.MessageHasBeenUpdated(nil, card, nil)
+	} else {
+		e.p.MessageHasBeenPosted(nil, rec)
+	}
+	if e.said("was not found") || e.said("not found") {
+		t.Fatalf("a read that failed is not a grant that is not there: %v", e.srv.sent)
+	}
+	if !e.said("could not be withdrawn") {
+		t.Fatalf("the failure is said: %v", e.srv.sent)
+	}
+	if cards, _ := e.p.store.GrantCards("alice-builder", "tag", "incident"); len(cards) != 1 {
+		t.Fatalf("the card stays for the press to be read again: %+v", cards)
+	}
+	off.readErr = nil
+	e.reread(card, rec)
+	if gs, _ := e.p.store.Grants("alice-builder"); len(gs) != 1 || gs[0].WithdrawnAt == 0 {
+		t.Fatalf("the same press withdraws it once the store is back: %+v", gs)
+	}
+}
+
+func TestAStrangerReplyDoesNotQuoteTheConfirmersSettingOrAConfigError(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareGrantConcept("roll", "tags: incident")
+	w := e.orderGrant(map[string]any{"state": "on", "role": "alice-builder", "kind": "tag", "value": "incident", "term": "30m", "thread": starterThread})
+	cardID := decode(t, w)["card"].(string)
+	e.confirmPress(cardID, "mallory")
+	if !e.said("mallory may not confirm this card: not among the confirmers of this server") || e.said("plugin setting") {
+		t.Fatalf("the reason is plain and does not quote the setting: %v", e.srv.sent)
+	}
+	before := len(e.srv.sent)
+	e.srv.settings["Confirmers"] = "alice,nobody-here" // a setting the server cannot resolve: a configuration error, not a stranger
+	e.confirmPress(cardID, "mallory")
+	if len(e.srv.sent) != before {
+		t.Fatalf("a configuration error is not told to the presser: %v", e.srv.sent[before:])
+	}
+}

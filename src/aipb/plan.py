@@ -57,7 +57,7 @@
   aipb playbook thread <name> <root>              use an existing thread (the 26-character id of its root post) as the playbook's thread
 
 The person agrees on the chat card (`aipb playbook ask <name>`, in the run's thread) and gives the "ok" of a person's step the same way
-(`aipb playbook ask <name> <n>`). Only when the chat is unavailable: `/playbook agree <name>` and `/playbook agree <name> <n>`
+(`aipb playbook ask <name> <n>`). Only when the chat is unavailable: `/playbook agree <name>`, `/playbook agree <name> digest <12 hex>` (the digest `show` printed) and `/playbook agree <name> <n>`
 typed in the terminal (applied by the plugin's prompt hook from the person's own prompt). No command here writes
 an agreement — the one exception is `new --run` inside a standing agreement (`/playbook autorun <concept> [off]`, the
 person's own verb, never a command). Inside a run folder the file names (`playbook.md`, the old `plan.md`, the ```playbook fence and the old ```plan one) are the format's own and
@@ -1417,7 +1417,7 @@ def _main(argv: list, cfg: dict) -> int:
 # the person ---------------------------------------------------------------------------------------------------------
 
 PROMPT = re.compile(r"^\s*/(?:(?P<plug>ai-playbooks:)?(?P<cmd>playbook\s+agree)\s+"
-                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|[0-9a-f]{12}|(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?)?)\s*$")
+                    r"([a-z0-9][a-z0-9-]*)(?:\s+(\d+|(?:[0-9]{4}(?:\.[0-9]{4})*-)?[a-z][a-z0-9-]*(?:\[[^\]\s]+\])?)(?:\s+(yes|no))?|\s+digest\s+([0-9a-f]{12}))?)\s*$")
 AUTORUN = re.compile(r"^\s*/(?P<plug>ai-playbooks:)?playbook\s+autorun\s+([^\s]+)(?:\s+(off))?\s*$")
 PREFIX_AUTORUN = "⚙️ /playbook autorun: "
 PREFIX = "⚙️ /playbook agree: "
@@ -1658,9 +1658,7 @@ def handle_prompt(data: dict) -> Optional[str]:
         return None
     name, n = m.group(3), m.group(4)
     by = _person(cfg)
-    digest = ""
-    if n and not m.group(5) and re.fullmatch(r"[0-9a-f]{12}", n):  # a digest, not a step: `agree <name> <digest12>`
-        n, digest = None, n
+    digest = m.group(6) or ""  # `agree <name> digest <12 hex>`: the word keeps a digest apart from a step id
     try:
         if not n:
             why = _read_changed(name, digest)

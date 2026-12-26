@@ -407,7 +407,11 @@ func (p *Plugin) runCancelBatch(w http.ResponseWriter, r *http.Request) {
 			skipped = append(skipped, run.ID)
 		case err != nil:
 			p.logf("ai-playbooks: run %s of a batch was not cancelled: %v", run.ID, err)
-			fail(w, http.StatusInternalServerError, "storage error")
+			msg := "storage error"
+			if len(cancelled) > 0 { // what was done before the error stays done, and the card says so
+				msg += " after cancelling " + strings.Join(cancelled, ", ")
+			}
+			fail(w, http.StatusInternalServerError, msg)
 			return
 		default:
 			cancelled = append(cancelled, got.ID)

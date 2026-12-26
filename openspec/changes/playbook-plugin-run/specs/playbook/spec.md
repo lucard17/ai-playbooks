@@ -61,7 +61,7 @@ Test: tests/test_plan_clocks.py WatchStepsAside
 
 ### Requirement: The terminal agreement is of the text the person read
 `show` SHALL print the digest of the playbook, its first 12 hex digits, on a line `digest <12 hex>`, and keep it as the digest last shown for that playbook.
-`/playbook agree <name>` SHALL record the agreement only when the digest of the playbook now equals the digest last shown for it; `/playbook agree <name> <digest>` SHALL do it only when the digest given equals the digest now.
+`/playbook agree <name>` SHALL record the agreement only when the digest of the playbook now equals the digest last shown for it; `/playbook agree <name> digest <12 hex>` SHALL do it only when the digest given equals the digest now.
 Otherwise nothing is agreed and the answer is "playbook <name> changed since you read it (shown <d1>, now <d2>): read it again".
 A playbook never shown has no digest to hold it to.
 
