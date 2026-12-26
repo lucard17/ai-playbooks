@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/plugin"
@@ -30,9 +31,37 @@ func goLine(run, name string, version int, digest string, values map[string]stri
 	masked := maskSecrets(values)
 	lines := []string{head}
 	for _, k := range sortedKeys(masked) { // one value to a line, quoted: a comma, a quote or a space cannot fake a pair
-		lines = append(lines, k+"="+strconv.Quote(masked[k]))
+		lines = append(lines, k+"="+quoteValue(masked[k]))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// plainText makes a text from a value harmless in a post: no mention, no markup.
+func plainText(s string) string {
+	s = strings.NewReplacer("@", "＠", "`", "'", "*", "∗", "_", "＿", "[", "(", "]", ")", "<", "‹", ">", "›", "~", "∼", "|", "¦", "#", "＃").Replace(s)
+	return s
+}
+
+// quoteValue is a value as the card writes it: in double quotes, the quote and the backslash escaped, what does not print (a control
+// character, a format mark, an invisible one) as \u escapes; letters of every script stay as they are.
+func quoteValue(v string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range v {
+		switch {
+		case r == '"' || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case unicode.IsPrint(r) && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Me, r) && !unicode.Is(unicode.Cf, r):
+			b.WriteRune(r)
+		case r > 0xFFFF:
+			fmt.Fprintf(&b, "\\U%08X", r)
+		default:
+			fmt.Fprintf(&b, "\\u%04X", r)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 // maxEffectChars is how much of the go card's block tells what the values do; the rest is folded into one line.
@@ -46,53 +75,52 @@ func goBlock(run Run, rc *runCtx) string {
 	if run.Values == nil {
 		return line
 	}
-	var more []string
-	if rc.vi.hasValues {
-		var diff []string
-		for _, k := range sortedKeys(run.Values) {
-			if was, had := rc.vi.firstValues[k]; !had || was != run.Values[k] {
-				if IsSecret(k) { // a secret's value is never shown, only that it changed
-					diff = append(diff, k+" (secret changed)")
-					continue
-				}
-				diff = append(diff, fmt.Sprintf("%s (%s → %s)", k, was, run.Values[k]))
-			}
+	hide := secretHider(run.Values) // the value of a secret is hidden in every text first, before it is cut or joined: no part of it can stay
+	short := func(s string, n int) string {
+		s = strings.Join(strings.Fields(hide(s)), " ")
+		if r := []rune(s); len(r) > n {
+			s = string(r[:n-1]) + "…"
 		}
-		if len(diff) > 0 {
-			more = append(more, "values differ from the agreed ones: "+strings.Join(diff, ", "))
-		}
+		return s
 	}
+	var left, diff, did []string
 	ran := map[string]bool{}
 	for _, s := range rc.plan.Steps {
 		ran[StepNum(s)] = true
-		if do := strings.Join(strings.Fields(asString(s["do"])), " "); do != "" {
-			if r := []rune(do); len(r) > 120 {
-				do = string(r[:119]) + "…"
-			}
-			more = append(more, StepNum(s)+": "+do)
+		if do := short(asString(s["do"]), 120); do != "" {
+			did = append(did, StepNum(s)+": "+do)
 		}
 	}
-	if spliced, _, _ := splice(rc.vi.concept, func(rel string) (string, bool) { return rc.vi.includeAt(rel) }, -1); spliced != "" {
+	if spliced, _, _ := splice(rc.vi.concept, rc.vi.includeAt, -1); spliced != "" {
 		if base, _ := ParsePlan(spliced); base != nil {
 			for _, s := range base.Steps {
 				if !ran[StepNum(s)] && s["kind"] != "if" {
-					say := asString(s["say"])
-					if r := []rune(say); len(r) > 80 {
-						say = string(r[:79]) + "…"
-					}
-					more = append(more, "not run: "+StepNum(s)+" — "+say)
+					left = append(left, "not run: "+StepNum(s)+" — "+short(asString(s["say"]), 80))
 				}
 			}
 		}
 	}
-	hide := secretHider(run.Values) // a rendered `do` carries the value of a secret as it is: the card never does
-	for i := range more {
-		more[i] = hide(more[i])
+	if rc.vi.hasValues {
+		var d []string
+		for _, k := range sortedKeys(run.Values) {
+			if was, had := rc.vi.firstValues[k]; !had || was != run.Values[k] {
+				if IsSecret(k) { // a secret's value is never shown, only that it changed
+					d = append(d, k+" (secret changed)")
+					continue
+				}
+				d = append(d, fmt.Sprintf("%s (%s → %s)", k, quoteValue(was), quoteValue(run.Values[k])))
+			}
+		}
+		if len(d) > 0 {
+			diff = append(diff, "values differ from the agreed ones: "+strings.Join(d, ", "))
+		}
 	}
+	// the steps the values leave out come first, then the differing values, then the steps that run: what does not fit folds from the end
+	more := append(append(left, diff...), did...)
 	size := len(line)
 	for i, l := range more {
 		if size+len(l)+1 > len(line)+maxEffectChars {
-			more = append(more[:i:i], fmt.Sprintf("… and %d more; the full text: %s", len(more)-i, runPage(run.ID)))
+			more = append(more[:i:i], fmt.Sprintf("… and %d more lines; the full text is on the run page, linked above", len(more)-i))
 			break
 		}
 		size += len(l) + 1
@@ -372,6 +400,9 @@ func goSpec(run Run, name, requesterLogin, goal, line, link string) map[string]a
 func goSpecLang(lang string, run Run, name, requesterLogin, goal, line, link string) map[string]any {
 	why := trIn(lang, "go.why", requesterLogin, run.ID, name, triggerWord(lang, run.Trigger))
 	if goal != "" {
+		if run.Values != nil { // the goal may carry a value of the run: a secret masked, a mention and markup made plain
+			goal = plainText(secretHider(run.Values)(goal))
+		}
 		why += " — " + goal
 	}
 	why = whyWithLink(why, link, trIn(lang, "card.read_first"))
@@ -985,7 +1016,7 @@ func (p *Plugin) openGo(runID string) {
 		p.logf("run %s: %v", runID, err)
 		return
 	}
-	if effectiveGo(run.Trigger, rc.plan, rc.vi, run.Values != nil) == "none" {
+	if effectiveGo(run.Trigger, rc.plan, rc.vi, run.Values) == "none" {
 		p.begin(runID, beginHow{by: run.RequestedBy})
 		return
 	}

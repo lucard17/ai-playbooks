@@ -109,7 +109,7 @@ func (p *Plugin) verInfo(v Version) (*verInfo, error) {
 			vi.start, vi.startErrs = ParseStart(vi.concept)
 		}
 	}
-	vi.template = vi.concept != "" && !vi.hasValues
+	vi.template = vi.concept != "" && !vi.hasValues && len(vi.placeholders()) > 0
 	vi.plan, _ = ParsePlan(v.Text)
 	return vi, nil
 }
@@ -540,6 +540,9 @@ func (vi *verInfo) personValuesPlan(name string, values map[string]string) (*Pla
 			return nil, "", "out of bounds: " + k + " must be one line with no space around it and no control character"
 		}
 		for _, r := range v {
+			if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || r == 0x3164 || r == 0xFFA0 || r == 0x2800 {
+				return nil, "", fmt.Sprintf("out of bounds: %s has an invisible or combining character (U+%04X): it can hide what a value says", k, r)
+			}
 			if unicode.Is(unicode.Cf, r) {
 				return nil, "", fmt.Sprintf("out of bounds: %s has a format character (U+%04X): it can hide what a value says", k, r)
 			}

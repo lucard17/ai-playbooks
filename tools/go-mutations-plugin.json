@@ -6664,5 +6664,59 @@
   "old": "more[i] = hide(more[i])",
   "new": "more[i] = more[i] + hide(\"\")",
   "why": "the value of a secret stands in a rendered step on the go card"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "s = strings.Join(strings.Fields(hide(s)), \" \")",
+  "new": "s = strings.Join(strings.Fields(hide(\"\")+s), \" \")",
+  "why": "a step is cut before a secret is hidden, so a part of the secret stays on the go card"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "goal = plainText(secretHider(run.Values)(goal))",
+  "new": "goal = plainText(goal)",
+  "why": "the goal on the go card carries a secret value"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "goal = plainText(secretHider(run.Values)(goal))",
+  "new": "goal = secretHider(run.Values)(goal)",
+  "why": "the goal on the go card carries a mention or markup from a value"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "len(values) > 0 || vi != nil && vi.template",
+  "new": "values != nil || vi != nil && vi.template",
+  "why": "a Start with no values of a block concept is forced to a go card"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "&& len(vi.placeholders()) > 0\n",
+  "new": "\n",
+  "why": "a concept with no placeholder is taken as a template"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "more := append(append(left, diff...), did...)",
+  "new": "more := append(append(did, diff...), left...)",
+  "why": "the steps that run come before the steps the values leave out and the fold drops the wrong ones"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || r == 0x3164 || r == 0xFFA0 || r == 0x2800 {",
+  "new": "if false {",
+  "why": "an invisible or combining character is taken in a value"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "case unicode.IsPrint(r) && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Me, r) && !unicode.Is(unicode.Cf, r):",
+  "new": "case unicode.IsPrint(r) && r < 128 && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Me, r) && !unicode.Is(unicode.Cf, r):",
+  "why": "a value on the card escapes every letter that is not ASCII"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "d = append(d, fmt.Sprintf(\"%s (%s → %s)\", k, quoteValue(was), quoteValue(run.Values[k])))",
+  "new": "d = append(d, fmt.Sprintf(\"%s (%s → %s)\", k, was, run.Values[k]))",
+  "why": "the differing values are not quoted"
  }
 ]

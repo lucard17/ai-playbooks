@@ -367,7 +367,7 @@ func TestGoCardOfAConceptWithValuesSaysWhatDiffersFromTheAgreedOnes(t *testing.T
 	e.agreeLatest()
 	e.requested("alice", map[string]string{"HOST": "host-a", "TAG": "v7"})
 	_, o := e.lastCard()
-	if block := o.Spec["commands"].([]string)[0]; !strings.Contains(block, "values differ from the agreed ones: TAG (v1 → v7)") || strings.Contains(block, "HOST (") {
+	if block := o.Spec["commands"].([]string)[0]; !strings.Contains(block, `values differ from the agreed ones: TAG ("v1" → "v7")`) || strings.Contains(block, "HOST (") {
 		t.Fatalf("the differing value only:\n%s", block)
 	}
 }
@@ -385,7 +385,7 @@ func TestGoCardFoldsTheRestWhenTheStepsAreMany(t *testing.T) {
 	e.requested("alice", map[string]string{"HOST": "host-b", "TAG": "v7"})
 	_, o := e.lastCard()
 	block := o.Spec["commands"].([]string)[0]
-	if !strings.Contains(block, "… and ") || !strings.Contains(block, " more; the full text: ") || len(block) > 6000 {
+	if !strings.Contains(block, "… and ") || !strings.Contains(block, " more lines; the full text is on the run page") || len(block) > 6000 {
 		t.Fatalf("many steps are folded (len %d):\n%.400s", len(block), block)
 	}
 }
@@ -421,5 +421,124 @@ func TestPlaceholdersAndValuesReadIncludesByTheirCleanPath(t *testing.T) {
 	vi, _ := e.p.verInfo(vs[len(vs)-1])
 	if got := strings.Join(vi.placeholders(), ","); got != "EXTRA,HOST,TAG" {
 		t.Fatalf("a placeholder of an include named by an unclean path: %s", got)
+	}
+}
+
+// ── the second review of D80 ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+func TestGoCardNeverShowsAPartOfASecretAtTheCutOfAStep(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(rollConcept, "TAG matches /v[0-9]+/", "TAG matches /v[0-9]+/; API_TOKEN matches /[a-z0-9]+/", 1)
+	concept = strings.Replace(concept, "roll ${TAG} on ${HOST}", "roll ${TAG} on ${HOST} "+strings.Repeat("x", 80)+" with ${API_TOKEN}", 1)
+	concept = strings.Replace(concept, "Goal: the release runs on the host", "Goal: the release runs with ${API_TOKEN}", 1)
+	e.shareConceptText(fmt.Sprintf(concept, "", ""), "HOST=host-a\nTAG=v1\nAPI_TOKEN=abc\n")
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatal(w.Body.String())
+	}
+	token := "tokenabcdefgh0123456789abcdef"
+	e.requested("bot-alice", map[string]string{"HOST": "host-a", "TAG": "v2", "API_TOKEN": token})
+	_, o := e.lastCard()
+	all := fmt.Sprint(o.Spec)
+	t.Logf("autorun card block:\n%s", o.Spec["commands"].([]string)[0])
+	for n := 6; n <= len(token); n += 4 {
+		if strings.Contains(all, token[:n]) {
+			t.Fatalf("a part of the secret (%d characters) is on the card:\n%s", n, all)
+		}
+	}
+}
+
+func TestGoalOfTheCardMasksSecretsAndEscapesMentionsAndMarkup(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(tmplConcept(), "Goal: the release runs on the host", "Goal: the release runs on ${HOST}", 1)
+	e.shareTemplate(concept)
+	e.agreeLatest()
+	e.requested("alice", map[string]string{"HOST": "@channel `x` *bold* [l](http://x)", "TAG": "v2"})
+	_, o := e.lastCard()
+	why := o.Spec["why"].(string)
+	for _, bad := range []string{"@channel", "`", "*bold*", "[l]("} {
+		if strings.Contains(why, bad) {
+			t.Fatalf("the goal on the card carries %q: %s", bad, why)
+		}
+	}
+}
+
+func TestGoNoneWithAStartWithNoValuesOnABlockConceptBeginsAsBefore(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.NewReplacer("${TAG}", "v1", "${HOST}", "host-a").Replace(fmt.Sprintf(rollConcept, "Go: none", ""))
+	e.shareConceptText(concept, "")
+	if w := e.giveStanding("alice"); w.Code != http.StatusCreated {
+		t.Fatalf("standing: %d %s", w.Code, w.Body.String())
+	}
+	id := e.requested("alice", nil)
+	if r := e.run(id); r.GoCard != "" || r.Phase == PhaseRequested {
+		t.Fatalf("a Start that brought no values is as it was under Go: none: %+v", r)
+	}
+}
+
+func TestAConceptWithNoPlaceholderAndNoValuesIsAnOrdinaryPlaybook(t *testing.T) {
+	e := newTrigEnv(t)
+	plain := strings.NewReplacer("${TAG}", "v1", "${HOST}", "host-a").Replace(strings.Replace(tmplConcept(), "Approvers: alice, carol", "Approvers: alice, carol\nGo: none", 1))
+	e.shareTemplate(plain)
+	e.agreeLatest()
+	vs, _ := e.p.store.Versions("roll")
+	if vi, _ := e.p.verInfo(vs[len(vs)-1]); vi.template {
+		t.Fatal("no placeholder: not a template")
+	}
+	id := e.requested("alice", nil)
+	if r := e.run(id); r.GoCard != "" || r.Phase == PhaseRequested {
+		t.Fatalf("an ordinary playbook under Go: none begins with no card: %+v", r)
+	}
+}
+
+func manySteps(n int) string {
+	out := ""
+	for i := 1; i <= n; i++ {
+		out += fmt.Sprintf("\nstep %04d-s\n  who:     alice-builder\n  say:     Step number %d\n  after:   0100-roll\n  do       roll ${TAG} on ${HOST} %s\n  ensure   ok exits 0\n  else     stop\n", 300+i, i, strings.Repeat("w", 150))
+	}
+	return out
+}
+
+func TestGoCardPutsTheLeftOutStepsFirstAndFoldsTheDoLinesFirst(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := strings.Replace(effectConcept, "  else     stop\n```", "  else     stop\n"+manySteps(60)+"```", 1)
+	e.shareTemplate(concept)
+	e.agreeLatest()
+	e.requested("alice", map[string]string{"HOST": "host-b", "TAG": "v7"})
+	_, o := e.lastCard()
+	block := o.Spec["commands"].([]string)[0]
+	iNot, iDo, iFold := strings.Index(block, "not run: 0200-notify"), strings.Index(block, "0100-roll: roll v7"), strings.Index(block, "… and ")
+	if iNot < 0 || iDo < 0 || iFold < 0 || !(iNot < iDo && iDo < iFold) {
+		t.Fatalf("the left-out steps come first and the fold last (%d %d %d):\n%.600s", iNot, iDo, iFold, block)
+	}
+	if strings.Contains(block, "/plug/") || strings.Contains(block, "http") {
+		t.Fatalf("the link to the full text is outside the code block:\n%.600s", block)
+	}
+}
+
+func TestGoCardQuotesTheDifferingValuesAndKeepsCyrillicReadable(t *testing.T) {
+	e := newTrigEnv(t)
+	concept := tmplConcept()
+	text, _ := Assemble(concept, "HOST=host-a\nTAG=v1\n", nil, "roll")
+	e.do("POST", "/api/v1/playbooks/roll/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+		"files": []map[string]any{file("concept", "plans/roll/playbook.md", concept), file("values", "runs/v.env", "HOST=host-a\nTAG=v1\n")}})
+	e.refresh()
+	e.agreeLatest()
+	e.requested("alice", map[string]string{"HOST": "хост-б", "TAG": "v1"})
+	_, o := e.lastCard()
+	block := o.Spec["commands"].([]string)[0]
+	if !strings.Contains(block, `values differ from the agreed ones: HOST ("host-a" → "хост-б")`) || !strings.Contains(block, `HOST="хост-б"`) {
+		t.Fatalf("the differing value is quoted and Cyrillic is left readable:\n%s", block)
+	}
+}
+
+func TestStartValuesRefuseCharactersThatLookLikeNothing(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareTemplate(tmplConcept())
+	e.agreeLatest()
+	for _, v := range []string{"hostㅤa", "hostﾠa", "host⠀a", "hostá"} {
+		w := e.request("alice", map[string]string{"HOST": v, "TAG": "v2"})
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "invisible or combining") {
+			t.Errorf("%q: %d %s", v, w.Code, w.Body.String())
+		}
 	}
 }
