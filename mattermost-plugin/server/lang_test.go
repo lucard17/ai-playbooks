@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -224,8 +225,8 @@ func TestRussianCardsPassAiMostLimits(t *testing.T) {
 	}
 
 	vi := &verInfo{
-		v: Version{N: 1}, conceptDigest: digest, hasBlock: true,
-		block: &Autorun{By: []string{"alice-builder"}, LimitLabel: "3 per 1d", Go: "none", TermSecs: 7200, TermLabel: "2h"},
+		v: Version{N: 1}, conceptDigest: digest, hasBlock: true, concept: fmt.Sprintf(rollConcept, "", ""),
+		block: &Autorun{By: []string{"alice-builder"}, Limit: 3, LimitSecs: 86400, LimitLabel: "3 per 1d", Go: "none", TermSecs: 7200, TermLabel: "2h"},
 		start: &Start{On: []string{"a host is up", "a tag is seen"}, ForLabel: "5m", WithinLabel: "2m", RepeatLabel: "1h"},
 	}
 	standConfirm, why := e.p.standingConfirmSpec(name, "on", vi, digest)

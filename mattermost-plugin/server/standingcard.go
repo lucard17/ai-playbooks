@@ -42,21 +42,28 @@ func standingSteps(lang string, noGo bool) []string {
 	return s
 }
 
-// standingNoGo says whether the runs a role asks under the agreement begin with no go card: the go the request path gives them (the block's
-// `go: none`, else the plan's `Go:` header).
-func standingNoGo(vi *verInfo) bool {
-	plan := vi.plan
+// standingNoGo says whether the runs a role asks under the agreement begin with no go card: the go the request path gives them. That path
+// assembles a run from the concept (`valuesPlan`), not from the text uploaded with the version, and no value may stand in a header, so the
+// plan read here is the concept with its placeholders in place; the go is the block's `go: none`, else that plan's `Go:` header.
+func standingNoGo(vi *verInfo) (bool, error) {
+	spliced, _, _ := splice(vi.concept, vi.includeAt, -1)
+	plan, errs := ParsePlan(spliced)
 	if plan == nil {
-		plan = &Plan{}
+		return false, fmt.Errorf("the concept does not parse with its placeholders in place: %s", strings.Join(errs, "; "))
 	}
-	return effectiveGo("autorun", plan, vi, nil) == "none"
+	return effectiveGo("autorun", plan, vi, nil) == "none", nil
+}
+
+// limitSentence is the limit of the block as a sentence of the card: " Limit: up to 4 runs in 7 days." or " No limit.".
+func (p *Plugin) limitSentence(lang string, b *Autorun) string {
+	if b.Limit <= 0 || b.LimitSecs <= 0 {
+		return trIn(lang, "standing.limit_none")
+	}
+	return trIn(lang, "standing.limit", limitWords(lang, b))
 }
 
 // limitWords is the limit of the autorun block as a sentence: "up to 4 runs in 7 days", "no limit".
 func limitWords(lang string, b *Autorun) string {
-	if b.Limit <= 0 || b.LimitSecs <= 0 {
-		return trIn(lang, "limit.none")
-	}
 	secs := int64(b.LimitSecs)
 	var n int64
 	var en, ru [3]string // the words for one, for two to four and for five and more (English: one and many)
@@ -95,8 +102,8 @@ func limitWords(lang string, b *Autorun) string {
 func (p *Plugin) standingGives(vi *verInfo) string {
 	by := strings.Join(vi.block.By, ", ")
 	text := p.tr("standing.roles", by)
-	text += p.tr("standing.limit", limitWords(p.lang(), vi.block))
-	if standingNoGo(vi) {
+	text += p.limitSentence(p.lang(), vi.block)
+	if noGo, _ := standingNoGo(vi); noGo { // a concept that cannot be read has no card (orderStandingCard)
 		text += p.tr("standing.gives_nogo")
 	} else {
 		text += p.tr("standing.gives_go")
@@ -108,7 +115,13 @@ func (p *Plugin) standingGives(vi *verInfo) string {
 // standingConfirmSpec is the confirmation card's description (ai-most's confirm_spec), as the terminal tool used to build it.
 func (p *Plugin) standingConfirmSpec(name, state string, vi *verInfo, digest string) (map[string]any, string) {
 	lang := p.lang()
-	noGo := vi.block != nil && standingNoGo(vi)
+	noGo := false
+	if vi.block != nil {
+		var err error
+		if noGo, err = standingNoGo(vi); err != nil {
+			return nil, err.Error()
+		}
+	}
 	link := p.playbookLink(name)
 	page := link
 	if page == "" {
@@ -116,13 +129,15 @@ func (p *Plugin) standingConfirmSpec(name, state string, vi *verInfo, digest str
 	}
 	by := strings.Join(vi.block.By, ", ")
 	why := []string{p.tr("card.read_concept", page), p.tr("standing.roles", by)}
-	why = append(why, strings.TrimSpace(p.tr("standing.limit", limitWords(lang, vi.block))))
+	why = append(why, strings.TrimSpace(p.limitSentence(lang, vi.block)))
 	if vi.start != nil && len(vi.start.On) > 0 {
 		why = append(why, p.tr("standing.starts",
 			strings.Join(vi.start.On, "; "), vi.start.ForLabel, vi.start.WithinLabel, vi.start.RepeatLabel))
 	}
 	keeps := p.tr("standing.keeps")
-	if noGo {
+	if noGo && len(vi.block.By) > 1 {
+		keeps = p.tr("standing.keeps_nogo_many", by)
+	} else if noGo {
 		keeps = p.tr("standing.keeps_nogo", by)
 	}
 	rollback := p.tr("standing.rollback", name)
@@ -255,6 +270,11 @@ func (p *Plugin) orderStandingCard(name, state, digest string, vi *verInfo, late
 		team = ch.TeamId
 	}
 	order := CardOrder{Channel: channel, Root: thread, TeamID: team, ID: newConfirmID(), To: to, Mention: to, TTL: ttl, Agreement: true}
+	if state == "on" && vi.block != nil {
+		if _, err := standingNoGo(vi); err != nil { // the card says whether a go card is kept: with the concept unread it cannot say it
+			return "", refuse(http.StatusConflict, "%s", err.Error())
+		}
+	}
 	if state == "on" && vi.block != nil && vi.block.TermSecs > 0 {
 		if opts := StandingTermOptions(vi.block.TermSecs, vi.block.TermLabel); len(opts) >= 2 {
 			order.Kind, order.Q = "ask", newAskQ()

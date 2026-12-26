@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Grants of a set of playbooks (D64, D65): the right of a role to run the playbooks of a folder, a tag or a list of names for a
@@ -376,6 +377,9 @@ func setSummary(lang string, items []GrantItem) string {
 func grantGives(lang, role, kind, value string, items []GrantItem, noGo []string) string {
 	text := trIn(lang, "grant.gives", role)
 	text += trIn(lang, "grant.gives_set", len(items), kind, value, setSummary(lang, items))
+	if len(noGo) > 0 && len(noGo) == len(items) {
+		return text + trIn(lang, "grant.gives_allnogo")
+	}
 	if len(noGo) > 0 {
 		return text + trIn(lang, "grant.gives_nogo", strings.Join(noGo, ", "))
 	}
@@ -386,14 +390,22 @@ func grantGives(lang, role, kind, value string, items []GrantItem, noGo []string
 func grantConfirmSpec(lang, role, kind, value, term string, termSecs int64, setDigest string, items []GrantItem, noGo []string) (map[string]any, string) {
 	do := grantDoLang(lang, role, kind, value, term)
 	why := trIn(lang, "grant.confirm_why", role, term, len(items), setSummary(lang, items))
+	if len(noGo) > 0 { // the full list of the playbooks that begin by themselves, when the card has room for it
+		if full := why + trIn(lang, "grant.nogo_list", strings.Join(noGo, ", ")); utf8.RuneCountInString(full) <= maxConfirmWhy {
+			why = full
+		}
+	}
 	steps := []string{
 		trIn(lang, "grant.step1", role, term),
 		trIn(lang, "grant.step2"),
 		trIn(lang, "grant.step3"),
 	}
 	keeps := trIn(lang, "grant.keeps")
-	if len(noGo) > 0 {
-		keeps = trIn(lang, "grant.keeps_nogo", strings.Join(noGo, ", "))
+	switch {
+	case len(noGo) > 0 && len(noGo) == len(items):
+		keeps = trIn(lang, "grant.keeps_allnogo")
+	case len(noGo) > 0: // the names of the playbooks are listed as far as the 300 characters of the field allow, and the rest is counted
+		keeps = fitNames(lang, noGo, func(list string) string { return trIn(lang, "grant.keeps_nogo", list) }, maxConfirmKeeps)
 	}
 	rollback := trIn(lang, "grant.rollback")
 	spec := map[string]any{
@@ -562,19 +574,50 @@ func (p *Plugin) teamOf(channel string) string {
 	return ""
 }
 
-// grantNoGo is the playbooks of the set whose runs a role asks begin with no go card (the latest version of each, as the request path reads it).
-func (p *Plugin) grantNoGo(items []GrantItem) []string {
+// fitNames puts the names into a text of at most `max` characters: as many as fit, then " and N more"; when not even one fits, only their number.
+func fitNames(lang string, names []string, build func(list string) string, max int) string {
+	for n := len(names); n >= 1; n-- {
+		list := strings.Join(names[:n], ", ")
+		if n < len(names) {
+			list += trIn(lang, "list.and_more", len(names)-n)
+		}
+		if text := build(list); utf8.RuneCountInString(text) <= max {
+			return text
+		}
+	}
+	return clipRunes(build(trIn(lang, "list.n_playbooks", len(names))), max)
+}
+
+// grantNoGo is the playbooks of the set whose runs a role asks begin with no go card, read from the version each item names (and no other)
+// the way the request path gives a run its go. An item whose version cannot be read, or is no longer what the set recorded, refuses the card:
+// a card must not say "every run waits for a go" of what it did not read.
+func (p *Plugin) grantNoGo(items []GrantItem) ([]string, *refusal) {
 	var out []string
 	for _, it := range items {
-		vs, err := p.store.Versions(it.Playbook)
-		if err != nil || len(vs) == 0 {
-			continue
+		var vi *verInfo
+		var err error
+		if it.N > 0 {
+			vi, err = p.versionInfoOf(it.Playbook, it.N)
+		} else if vs, verr := p.store.Versions(it.Playbook); verr == nil && len(vs) > 0 {
+			vi, err = p.verInfo(vs[len(vs)-1])
+		} else {
+			err = errors.New("no version")
 		}
-		if vi, err := p.verInfo(vs[len(vs)-1]); err == nil && standingNoGo(vi) {
+		if err != nil {
+			return nil, refuse(http.StatusConflict, "the version of %s that the set names cannot be read: the card is not ordered", it.Playbook)
+		}
+		if vi.conceptDigest != it.Digest {
+			return nil, refuse(http.StatusConflict, "%s is not what the set recorded: ask for the card again", it.Playbook)
+		}
+		none, err := standingNoGo(vi)
+		if err != nil {
+			return nil, refuse(http.StatusConflict, "%s: %s", it.Playbook, err.Error())
+		}
+		if none {
 			out = append(out, it.Playbook)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // orderGrantConsentCard orders the consent card of a grant in the thread: an ask card with the term ladder when it has at least
@@ -584,13 +627,17 @@ func (p *Plugin) orderGrantConsentCard(role, kind, value, term string, termSecs 
 	if bad != nil {
 		return "", bad
 	}
+	noGo, bad := p.grantNoGo(items)
+	if bad != nil {
+		return "", bad
+	}
 	order := CardOrder{Channel: channel, Root: thread, TeamID: p.teamOf(channel), ID: newConfirmID(), To: to, Mention: to, Agreement: true}
 	if opts := StandingTermOptions(termSecs, term); len(opts) >= 2 {
 		order.Kind, order.Q = "ask", newAskQ()
-		order.Spec = grantAskSpec(p.lang(), role, kind, value, term, setDigest, items, p.grantNoGo(items), to, opts)
+		order.Spec = grantAskSpec(p.lang(), role, kind, value, term, setDigest, items, noGo, to, opts)
 	}
 	if order.Spec == nil {
-		spec, why := grantConfirmSpec(p.lang(), role, kind, value, term, termSecs, setDigest, items, p.grantNoGo(items))
+		spec, why := grantConfirmSpec(p.lang(), role, kind, value, term, termSecs, setDigest, items, noGo)
 		if why != "" {
 			return "", refuse(http.StatusConflict, "%s", why)
 		}

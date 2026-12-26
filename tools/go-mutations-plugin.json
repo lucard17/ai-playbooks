@@ -7237,14 +7237,14 @@
  },
  {
   "file": "mattermost-plugin/server/standingcard.go",
-  "old": "\tif standingNoGo(vi) {\n\t\ttext += p.tr(\"standing.gives_nogo\")",
-  "new": "\tif false && standingNoGo(vi) {\n\t\ttext += p.tr(\"standing.gives_nogo\")",
+  "old": "\tif noGo, _ := standingNoGo(vi); noGo {",
+  "new": "\tif noGo, _ := standingNoGo(vi); false && noGo {",
   "why": "the ask card of a standing agreement says a go card is kept when there is none"
  },
  {
   "file": "mattermost-plugin/server/standingcard.go",
-  "old": "\tif noGo {\n\t\tkeeps = p.tr(\"standing.keeps_nogo\", by)",
-  "new": "\tif false && noGo {\n\t\tkeeps = p.tr(\"standing.keeps_nogo\", by)",
+  "old": "\tif noGo && len(vi.block.By) > 1 {",
+  "new": "\tif false && noGo && len(vi.block.By) > 1 {",
   "why": "\"Stays the same\" of a standing agreement says a go card is kept when there is none"
  },
  {
@@ -7285,8 +7285,8 @@
  },
  {
   "file": "mattermost-plugin/server/grants.go",
-  "old": "\t\tif vi, err := p.verInfo(vs[len(vs)-1]); err == nil && standingNoGo(vi) {",
-  "new": "\t\tif vi, err := p.verInfo(vs[len(vs)-1]); err == nil && !standingNoGo(vi) {",
+  "old": "\t\tnone, err := standingNoGo(vi)\n",
+  "new": "\t\tnone, err := standingNoGo(vi)\n\t\tnone = !none\n",
   "why": "the grant card names the playbooks that keep a go card as those that begin by themselves"
  },
  {
@@ -7297,8 +7297,68 @@
  },
  {
   "file": "mattermost-plugin/server/grants.go",
-  "old": "\tif len(noGo) > 0 {\n\t\tkeeps = trIn(lang, \"grant.keeps_nogo\"",
-  "new": "\tif len(noGo) > 99 {\n\t\tkeeps = trIn(lang, \"grant.keeps_nogo\"",
+  "old": "\tcase len(noGo) > 0: // the names",
+  "new": "\tcase false: // the names",
   "why": "\"Stays the same\" of a grant says a go card is kept for a playbook that has none"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tplan, errs := ParsePlan(spliced)\n\tif plan == nil {\n\t\treturn false, fmt.Errorf",
+  "new": "\tplan, errs := ParsePlan(vi.v.Text + spliced[:0])\n\tif plan == nil {\n\t\treturn false, fmt.Errorf",
+  "why": "the card reads the go from the uploaded text, not from the concept the run is assembled from"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif noGo && len(vi.block.By) > 1 {",
+  "new": "\tif noGo && len(vi.block.By) > 9 {",
+  "why": "several roles are told with the words of one"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "func (p *Plugin) limitSentence(lang string, b *Autorun) string {\n\tif b.Limit <= 0 || b.LimitSecs <= 0 {",
+  "new": "func (p *Plugin) limitSentence(lang string, b *Autorun) string {\n\tif false {",
+  "why": "\"No limit\" is said as a limit of zero runs in words"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\t\tvi, err = p.versionInfoOf(it.Playbook, it.N)",
+  "new": "\t\t\tvi, err = p.versionInfoOf(it.Playbook, it.N+1)",
+  "why": "a grant item is read from the version after the one it names"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif vi.conceptDigest != it.Digest {",
+  "new": "\t\tif false && vi.conceptDigest != it.Digest {",
+  "why": "a grant item that is not what the set recorded is read all the same"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif n < len(names) {\n\t\t\tlist += trIn(lang, \"list.and_more\"",
+  "new": "\t\tif false {\n\t\t\tlist += trIn(lang, \"list.and_more\"",
+  "why": "the names a grant card has no room for are dropped without a word"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif text := build(list); utf8.RuneCountInString(text) <= max {",
+  "new": "\t\tif text := build(list); utf8.RuneCountInString(text) <= max*9 {",
+  "why": "the keeps of a grant card is longer than its field"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif full := why + trIn(lang, \"grant.nogo_list\", strings.Join(noGo, \", \")); utf8.RuneCountInString(full) <= maxConfirmWhy {\n\t\t\twhy = full\n\t\t}",
+  "new": "",
+  "why": "the full list of the playbooks that begin by themselves is not in the why of the card"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tcase len(noGo) > 0 && len(noGo) == len(items):\n\t\tkeeps = trIn(lang, \"grant.keeps_allnogo\")",
+  "new": "\tcase len(noGo) > 0 && len(noGo) == len(items)+9:\n\t\tkeeps = trIn(lang, \"grant.keeps_allnogo\")",
+  "why": "a set that all begins by itself is told that the others wait"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif len(noGo) > 0 && len(noGo) == len(items) {\n\t\treturn text + trIn(lang, \"grant.gives_allnogo\")",
+  "new": "\tif len(noGo) > 0 && len(noGo) == len(items)+9 {\n\t\treturn text + trIn(lang, \"grant.gives_allnogo\")",
+  "why": "the ask card of a set that all begins by itself says that the others wait"
  }
 ]
