@@ -33,6 +33,8 @@ type mandateAnswer struct {
 	Why  string `json:"why"`
 	Run  string `json:"run"`
 	Step string `json:"step"`
+	// Kind is "command" only when the role's step in hand was found and the command did not match it (D85); a general refusal has none.
+	Kind string `json:"kind,omitempty"`
 }
 
 // mandate answers `GET /api/v1/mandate?role=<role>&command=<command>[&run=<id>]`.
@@ -287,7 +289,12 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	}
 	ok, what := mandateCovers(raw, cmd, run.ID, d.Current, do)
 	if !ok {
-		return no("the command is not of step "+d.Current+" of run "+run.ID, d.Current)
+		// what is the reason of the refusal; "" keeps the generic text (the reason names only the role's own words)
+		why := "the command is not of step " + d.Current + " of run " + run.ID
+		if what != "" {
+			why += ": " + what
+		}
+		return mandateAnswer{Why: mandateCut(why, mandateWhyMax), Run: run.ID, Step: d.Current, Kind: "command"}, nil
 	}
 	// D78: a run without a go card has no go to grow stale; its mandate for the step's work lives as long as the step's own
 	// `within` (at most mandateCapMax), else two hours, counted from the start of the step's round (mandateStepStart). The
@@ -321,6 +328,9 @@ func (p *Plugin) mandateFor(rr *runReader, run Run, role, raw, cmd string) (mand
 	}
 	return mandateAnswer{OK: true, Why: fmt.Sprintf(covered, what) + capNote, Run: run.ID, Step: d.Current}, nil
 }
+
+// mandateWhyMax is the longest refusal text the route sends: one line, so the bridge can show it whole.
+const mandateWhyMax = 300
 
 // mandateCapMax bounds the cap of a step's mandate: a `within` of weeks does not lend a mandate of weeks (D78).
 const mandateCapMax = 7 * 86400
@@ -405,6 +415,7 @@ func stepByNum(steps []Step, num string) Step {
 }
 
 // mandateCovers says whether the command is of the step: a mark of the run for the step, or a command the step's `do` names.
+// The text is what the command is when it is covered, and the reason of the refusal ("" for none) when it is not.
 func mandateCovers(raw, cmd, runID, step, do string) (bool, string) {
 	if m := mandateMarkRe.FindStringSubmatch(cmd); m != nil {
 		if m[2] == runID && m[3] == step && !hasShellControl(raw) {
@@ -412,10 +423,11 @@ func mandateCovers(raw, cmd, runID, step, do string) (bool, string) {
 		}
 		return false, ""
 	}
-	if mandateDoCovers(raw, cmd, do) {
+	ok, why := mandateDoCovers(raw, cmd, do)
+	if ok {
 		return true, "step's command"
 	}
-	return false, ""
+	return false, why
 }
 
 // normalizeCommand collapses every run of whitespace to one space and trims; the case is kept.
@@ -467,24 +479,15 @@ func wordIn(text, tok string) bool {
 	return false
 }
 
-func mandateTokensIn(do string, list []string) bool {
-	for _, t := range list {
-		if !wordIn(do, t) {
-			return false
-		}
-	}
-	return true
-}
-
 // mandateDoCovers says whether the command is the command of the step as its rendered `do` names it (Decision 69): an
 // ansible command is read as a shell structure, anything else must be a whole-token span of the `do`.
-func mandateDoCovers(raw, cmd, do string) bool {
+func mandateDoCovers(raw, cmd, do string) (bool, string) {
 	if do == "" {
-		return false
+		return false, ""
 	}
 	tokens := mandateTokens(raw)
 	if len(tokens) == 0 {
-		return false
+		return false, ""
 	}
 	ansible := false
 	for _, tok := range tokens {
@@ -494,7 +497,7 @@ func mandateDoCovers(raw, cmd, do string) bool {
 		}
 	}
 	if !ansible {
-		return wordIn(do, cmd)
+		return wordIn(do, cmd), ""
 	}
 	return mandateAnsibleCovers(raw, do)
 }
