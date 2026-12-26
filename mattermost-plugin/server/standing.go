@@ -151,6 +151,12 @@ type standingView struct {
 	For      string     `json:"for,omitempty"`
 	Within   string     `json:"within,omitempty"`
 	Repeat   string     `json:"repeat,omitempty"`
+	// the Start form of a person: a concept takes the values of a run (a template takes them all, D80); its placeholders and the
+	// values the version holds (a secret's value never) are what the form is made of
+	HasConcept bool              `json:"has_concept"`
+	Template   bool              `json:"template,omitempty"`
+	Names      []string          `json:"names,omitempty"`
+	Values     map[string]string `json:"values,omitempty"`
 }
 
 func (p *Plugin) standingState(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +172,17 @@ func (p *Plugin) standingState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := standingView{Playbook: name, HasBlock: vi.hasBlock, Digest: vi.conceptDigest, Line: standingLine(name, "on", vi.conceptDigest), Status: "none"}
+	if vi.concept != "" {
+		out.HasConcept, out.Template, out.Names = true, vi.template, vi.placeholders()
+		if len(vi.firstValues) > 0 {
+			out.Values = map[string]string{}
+			for k, v := range vi.firstValues {
+				if !IsSecret(k) {
+					out.Values[k] = v
+				}
+			}
+		}
+	}
 	if vi.block != nil {
 		out.By, out.Go, out.Limit = vi.block.By, vi.block.Go, vi.block.LimitLabel
 	}

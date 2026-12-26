@@ -6544,5 +6544,59 @@
   "old": "if bad.earlier != \"\" && follow {",
   "new": "if bad.earlier != \"\" {",
   "why": "an earlier press is followed without end"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif len(missing) > 0 {\n\t\t\treturn nil, \"\", \"the template \"",
+  "new": "\t\tif false {\n\t\t\treturn nil, \"\", \"the template \"",
+  "why": "a Start of a template with a value missing is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\tif !v { // a template: the concept as written",
+  "new": "\tif !v && false { // a template: the concept as written",
+  "why": "a concept shared with no values is refused as before"
+ },
+ {
+  "file": "mattermost-plugin/server/request.go",
+  "old": "if vi.block != nil || trigger == \"button\" && vi.concept != \"\" && (vi.template || len(req.Values) > 0) {",
+  "new": "if vi.block != nil {",
+  "why": "the values of a person's Start are dropped: the run and its go card carry none"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "valuesHash(values), valuesLine(maskSecrets(values)))",
+  "new": "valuesHash(values), \"\")",
+  "why": "the go card does not name the values"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\tif msg := skeletonProblems(base, plan); msg != \"\" {",
+  "new": "\tif msg := skeletonProblems(base, plan); msg != \"\" && false {",
+  "why": "a value of a Start that changes who does a step is taken"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif !isIn(k, names...) {",
+  "new": "\t\tif false {",
+  "why": "a Start names a value the concept has no placeholder for"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif IsSecret(k) {\n\t\t\treturn nil, \"\", \"out of bounds: \" + k + \" looks like a secret",
+  "new": "\t\tif false {\n\t\t\treturn nil, \"\", \"out of bounds: \" + k + \" looks like a secret",
+  "why": "a secret's value goes through a Start with no bound"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "unicode.IsControl(r) || r == 0x2028 || r == 0x2029 }) {",
+  "new": "false && (unicode.IsControl(r) || r == 0x2028 || r == 0x2029) }) {",
+  "why": "a value with a line break is taken by a Start"
+ },
+ {
+  "file": "mattermost-plugin/server/standing.go",
+  "old": "out.HasConcept, out.Template, out.Names = true, vi.template, vi.placeholders()",
+  "new": "out.HasConcept, out.Template, out.Names = true, false, nil",
+  "why": "the Start form is not told that a version is a template or what it asks for"
  }
 ]

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // What a request for a run reads of a version of a playbook (design.md, Decisions 18 to 21 and 30): its plan, its concept with the
@@ -30,6 +31,18 @@ type verInfo struct {
 	startErrs     []string
 	hasStart      bool
 	plan          *Plan
+	hasValues     bool
+	template      bool              // a concept with no values file: every run brings its own values (D80)
+	firstValues   map[string]string // the values file of a version that has one: what the Start form is pre-filled with
+}
+
+// placeholders are the names the values of a run of this version have to give: the concept's text with its includes spliced in.
+func (vi *verInfo) placeholders() []string {
+	if vi.concept == "" {
+		return nil
+	}
+	spliced, _, _ := splice(vi.concept, func(rel string) (string, bool) { b, ok := vi.includes[rel]; return b, ok }, -1)
+	return placeholderNames(spliced)
 }
 
 func (p *Plugin) verInfo(v Version) (*verInfo, error) {
@@ -48,6 +61,13 @@ func (p *Plugin) verInfo(v Version) (*verInfo, error) {
 			}
 			vi.concept = string(b)
 			kept = append(kept, f)
+		case f.Key == "values":
+			b, err := p.store.Blob(f.SHA256)
+			if err != nil {
+				return nil, err
+			}
+			vi.firstValues, _ = parseValues(string(b))
+			vi.hasValues = true
 		case strings.HasPrefix(f.Key, "include:"):
 			b, err := p.store.Blob(f.SHA256)
 			if err != nil {
@@ -68,6 +88,7 @@ func (p *Plugin) verInfo(v Version) (*verInfo, error) {
 			vi.start, vi.startErrs = ParseStart(vi.concept)
 		}
 	}
+	vi.template = vi.concept != "" && !vi.hasValues
 	vi.plan, _ = ParsePlan(v.Text)
 	return vi, nil
 }
@@ -348,6 +369,9 @@ func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]str
 		return nil, "", "the concept's autorun block cannot be read here: " + strings.Join(vi.blockErrs, "; ")
 	}
 	if vi.block == nil {
+		if vi.concept != "" && (vi.template || len(values) > 0) && trigger == "button" {
+			return vi.personValuesPlan(name, values)
+		}
 		if len(values) > 0 {
 			return nil, "", "this playbook takes no values from a request (it has no autorun block): Start runs the playbook as agreed"
 		}
@@ -377,6 +401,12 @@ func (vi *verInfo) valuesPlan(name string, trigger string, values map[string]str
 			return nil, "", why
 		}
 	}
+	return vi.planOfValues(name, values)
+}
+
+// planOfValues is the plan the concept makes with the values, parsed, with its structure held to the concept's own: the tail of the
+// two ways a run takes values (a role's inside its autorun bounds, a person's Start).
+func (vi *verInfo) planOfValues(name string, values map[string]string) (*Plan, string, string) {
 	text, err := vi.assemble(name, values)
 	if err != nil {
 		return nil, "", err.Error()
@@ -434,3 +464,58 @@ func sortedKeys(m map[string]string) []string {
 
 // refusal409 is a request that is itself invalid: nothing is created.
 func refusal409(format string, a ...any) *refusal { return refuse(http.StatusConflict, format, a...) }
+
+// maxStartValue is how long a value of a person's Start may be: it stands in the go card, which the approver reads whole.
+const maxStartValue = 500
+
+// personValuesPlan reads the plan of a person's Start that brings values for a concept that has no autorun block (D80): a template
+// takes all its values, a concept with values takes the whole set or none. No bound limits them, so each is one plain line, and
+// a name that looks like a secret is refused (the go card shows every value, a secret's would be masked there).
+func (vi *verInfo) personValuesPlan(name string, values map[string]string) (*Plan, string, string) {
+	names := vi.placeholders()
+	if vi.template {
+		var missing []string
+		for _, n := range names {
+			if _, have := values[n]; !have {
+				missing = append(missing, n)
+			}
+		}
+		if len(missing) > 0 {
+			return nil, "", "the template " + name + " needs values: " + strings.Join(missing, ", ")
+		}
+	}
+	if len(values) > 64 {
+		return nil, "", "too many values"
+	}
+	lines, _ := outsideFence(vi.concept)
+	for _, l := range lines { // who may press, how many runs at once and whether a go is asked are never a value's to say
+		if reHeaderLine.MatchString(l) && strings.Contains(l, "${") {
+			return nil, "", "a value may not stand in a header (" + asciiTrim(l) + "): Go, Lock and Approvers are the concept's own"
+		}
+	}
+	for _, k := range sortedKeys(values) {
+		if !reValueName.MatchString(k) {
+			return nil, "", "out of bounds: " + pyRepr(k) + " is not a value name"
+		}
+		if !isIn(k, names...) {
+			return nil, "", "out of bounds: " + k + " is not a placeholder of the concept (it has: " + strings.Join(names, ", ") + ")"
+		}
+		if IsSecret(k) {
+			return nil, "", "out of bounds: " + k + " looks like a secret: a Start takes no secret (the go card names every value)"
+		}
+		v := values[k]
+		if v == "" {
+			return nil, "", "out of bounds: " + k + " is empty: give it a value"
+		}
+		if v != asciiTrim(v) || strings.ContainsFunc(v, func(r rune) bool { return unicode.IsControl(r) || r == 0x2028 || r == 0x2029 }) {
+			return nil, "", "out of bounds: " + k + " must be one line with no space around it and no control character"
+		}
+		if len(v) > maxStartValue {
+			return nil, "", "out of bounds: " + k + " is longer than " + fmt.Sprint(maxStartValue) + " bytes"
+		}
+		if len(v) >= 2 && v[0] == v[len(v)-1] && (v[0] == '\'' || v[0] == '"') {
+			return nil, "", "out of bounds: " + k + " is wrapped in quotes: the quotes would be dropped, give it without"
+		}
+	}
+	return vi.planOfValues(name, values)
+}

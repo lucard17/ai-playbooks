@@ -291,7 +291,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if trigger == "autorun" && vi.start != nil {
 		run.On = *req.On
 	}
-	if vi.block != nil {
+	if vi.block != nil || trigger == "button" && vi.concept != "" && (vi.template || len(req.Values) > 0) {
 		run.Values = req.Values
 		if run.Values == nil {
 			run.Values = map[string]string{}
