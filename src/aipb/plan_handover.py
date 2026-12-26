@@ -154,6 +154,8 @@ def to_person(cfg: dict, text: str, agreed: dict, root: str = "", label: str = "
 
 def notify(cfg: dict, name: str) -> list:
     """Announce what is due now; returns [(what, step, how)]."""
+    if plan.is_template(name):  # a template has no run here: its work is handed out by the plugin
+        return []
     text, p, sha, st = plan.load(name)
     if not st["current"]:
         return []
@@ -375,6 +377,8 @@ def order_cards(cfg: dict, name: str, p: dict, st: dict, sha: str) -> list:
 
 def order_ready_cards(cfg: dict, name: str) -> list:
     """The cards of the person's steps that are ready right after a mark, so the person is not left to the next timer pass."""
+    if plan.is_template(name):
+        return []
     text, p, sha, st = plan.load(name)
     return order_cards(cfg, name, p, st, sha)
 
@@ -387,6 +391,8 @@ def watch(cfg: dict) -> list:
     default = plan_format.seconds((cfg.get("playbook") or {}).get("step_within") or "4h") or 4 * 3600
     from . import plan_runs
     for name in plan_store.names():
+        if plan.is_template(name):
+            continue
         plan_runs.mirror(cfg, name, force=True)  # what the plugin has not taken of a shared playbook's journal is sent again
         if plan_runs.authority(name) == "plugin":  # the reports a step could not make while the plugin was out of reach
             plan_runs.flush(cfg, name, plan_runs.curator_of(name))

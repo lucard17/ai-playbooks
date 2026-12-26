@@ -128,7 +128,16 @@ func valuesLine(values map[string]string) string {
 
 // effectiveGo is the go a run asks for: the plan's `Go:` header, or `none` for a run a role asks under the standing agreement when
 // the concept's `autorun:` block says `go: none`. A person's Start still gets the go card of the header.
-func effectiveGo(trigger string, plan *Plan, vi *verInfo) string {
+// needsGoCard says a go card is forced whatever `Go:` says (D80): a person's Start that brought values, or a start of a template, whose
+// run is made of values somebody gave. A Start of an ordinary playbook, or of a concept with its own values asked for as agreed, is not.
+func needsGoCard(trigger string, values map[string]string, vi *verInfo) bool {
+	return trigger == "button" && (len(values) > 0 || vi != nil && vi.template)
+}
+
+func effectiveGo(trigger string, plan *Plan, vi *verInfo, values map[string]string) string {
+	if needsGoCard(trigger, values, vi) {
+		return "approvers" // the values of a person's Start are named on a card and an approver presses it, whatever `Go:` says (D80)
+	}
 	if trigger == "autorun" && vi != nil && vi.block != nil && vi.block.Go == "none" {
 		return "none"
 	}
@@ -268,7 +277,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 			return Run{}, nil, refusal409("the condition was observed %s ago: within is %s — check it again", durText(*req.Seen), vi.start.WithinLabel)
 		}
 	}
-	effGo := effectiveGo(trigger, plan, vi)
+	effGo := effectiveGo(trigger, plan, vi, req.Values)
 	if effGo == "approvers" && covered {
 		if to, bad := p.goAddressees(latest, owner); bad != nil || len(to) == 0 {
 			return Run{}, nil, refusal409("nobody may press the go card of %s: its approvers are not among the confirmers of this server", name)
@@ -291,7 +300,7 @@ func (p *Plugin) makeRequest(uid, name string, req runRequest) (Run, map[string]
 	if trigger == "autorun" && vi.start != nil {
 		run.On = *req.On
 	}
-	if vi.block != nil {
+	if vi.block != nil || trigger == "button" && vi.concept != "" && (vi.template || len(req.Values) > 0) {
 		run.Values = req.Values
 		if run.Values == nil {
 			run.Values = map[string]string{}

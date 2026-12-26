@@ -118,13 +118,15 @@ def payload(name: str, notes: Optional[List[str]] = None) -> Tuple[Optional[dict
             return None, "%s cannot be shared: %s" % (name, "; ".join(hard))
         files_by_key = {f["key"]: f["path"] for f in files}
         includes = {files_by_key[k]: t for k, t in texts.items() if k.startswith(plan_source.INCLUDE)}
-        if plan_source.assemble(texts["concept"], texts["values"], includes, name)[0] != text:
+        template = "values" not in texts  # a concept with no values: its text is the concept as written (D80)
+        made = plan_source.assemble_splice(texts["concept"], includes)[0] if template else plan_source.assemble(texts["concept"], texts["values"], includes, name)[0]
+        if made != text:
             return None, ("%s: the server would build another text from these files (an include named by an absolute or "
                           "out-of-tree path?); name every include by a path inside the repository" % name)
     plan, errors = plan_format.parse(text)
     if plan is None:
         return None, "playbook %r does not parse: %s" % (name, "; ".join(errors))
-    leftover = [s for s in plan["steps"] if "when" in s]
+    leftover = [s for s in plan["steps"] if "when" in s] if not (src and "values" not in texts) else []  # a template's when: is for the values of a run
     if leftover:
         s = leftover[0]
         return None, ("%s: step %s still carries when: %s — a when: condition is evaluated only from the values of a run; "

@@ -18,6 +18,12 @@ about the mode is stored: it lives in this conversation only.
   `aipb playbook stop <name> <N> --why "…"` and ask the person with a button (AskUserQuestion, or the bridge).
 - Done with the playbook, or `/playbook free`: back to ordinary confirmations for everything.
 
+## Where a run lives
+A run lives in the plugin, like a job of a CI: the template is shared once, every run brings its own values. Do not make a run through git.
+1. Share the template once: `aipb playbook new <name> --concept <file>` (a concept with `${NAME}` placeholders and no values), `aipb playbook share <name>`; the person agrees the text on a card in the thread (`aipb playbook ask <name>`).
+2. Ask for each run with its values: `aipb playbook run <name> NAME=value … --thread <post>` (a bot role that the concept's `autorun:` block lists in `by:`), or a person presses Start on the playbook's page and writes the values there; the go card names every value.
+3. The run folder (`case`, `new --run`) and the terminal `/playbook agree` are the fallback, for a playbook never shared or a plugin that cannot be reached; for a shared playbook (or a concept equal to one) they need `--local "<why>"` of at least 10 characters, the tool prints that the plugin path is the default, and with an autorun concept `--local` is the person's agreement path (no `--on`, `--since`, `--seen`). A template (a concept with a placeholder and no values) is never run, agreed or handed out by name here: ask the plugin. The reason of `--local` is told in the playbook's thread.
+
 ## The person's command (relay, do nothing else)
 The ordinary way a person agrees is the card in the chat (`aipb playbook ask <playbook>`, below). The terminal is the
 fallback for an emergency, only when the chat is unavailable: `/playbook agree <playbook>` (refused unless the playbook was shown in full — `aipb playbook show <playbook> --full` — or the person gives `digest <12 hex>` of what they read) is applied by the plugin's
@@ -82,9 +88,9 @@ step 0200-roll confirm
 ```
 A running or agreed playbook whose steps have no `say:` needs an edit and a new agreement; its marks stay with the steps, because `say` is not part of a step's fingerprint. A card is a function of the step's name and its `say:` alone: it says them as written, never cuts or rewrites them, and gives the same bytes for the same playbook. The whole text of the step (`require`, `do`, `ensure`, `else`) goes into the playbook's thread as written, in a code block, before the card.
 `aipb playbook show <name> --card [<step>]` prints exactly what `ask` would send; `ask` does not send a card that breaks a rule (a bare or repeated step name, a cut command, a typographic hyphen, a long line, the raw `do`) and names the step and the rule.
-A reusable playbook: a **concept** with `${NAME}` and the **values** of one run (`NAME=value`, `#` comments) —
+A reusable playbook: a **concept** with `${NAME}` — shared as a **template** (`aipb playbook new <name> --concept <file>`: every run brings its values, see "Where a run lives"), or with the **values** of one run (`NAME=value`, `#` comments) —
 `aipb playbook new <name> --concept <file> --values <file>` (read in place: the agreement is of the two files; an edit
-of the concept withdraws every run built on it). Hosts and addresses go into the values, never into the concept.
+of the concept withdraws every run built on it). Hosts and addresses go into the values, never into the concept. A file with `# include:` lines is a concept, not a `--from` plain playbook.
 `${PLAN}` is built in: the name of the run.
 Shared text (an access check every host move needs) lives in one file, pulled in by a `# include: <path>` line of the
 concept: the text is spliced in at that line before the values are substituted, and its sha256 joins the agreement — an

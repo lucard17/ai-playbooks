@@ -1551,3 +1551,25 @@ A thread note or a reminder SHALL be in the language `Lang` has when it is poste
 - **WHEN** a Russian card is built, including with a long playbook name or a long goal
 - **THEN** its fields obey ai-most's limits as the English card does, and a card whose Russian `do` does not fit is refused
 Test: `mattermost-plugin/server/lang_test.go` (TestChatTextTableHasBothLanguagesWithTheSamePlaceholders, TestTrInFallsBackToEnglishAndNeverFails, TestSettingsNormalizeLang, TestRussianCardsPassAiMostLimits, TestStandingAndGrantAskCardsMatchBothLanguages, TestCardTitlesAreAcceptedInBothLanguages, TestRussianStandingCardsThreadNotesAndPressAcrossLanguages, TestRussianTermAskCardIsAcceptedAfterTheLanguageChanges, TestRussianGrantCardsThreadNotesAndPressAcrossLanguages, TestRussianGoCardReminderAndAnnounce, TestRussianAnnounceAndReadyNotice, TestUnknownLangIsRussianCard, TestEnglishLangSettingGivesEnglishCard, TestPluginWithoutLangSettingSpeaksRussian, TestRussianCommandStringsStayEnglish); `tools/go-mutations-plugin.json`
+
+### Requirement: A run lives in the plugin: a template is shared once and every run brings its own values
+A concept shared with no values file is a template: its text is the concept with the includes spliced in and the placeholders left as written, the plugin builds the same text from the stored files, and its agreement is the agreement of that text; the page labels it a template and the Start form names its placeholders.
+A run of a template needs all its values, and a person's Start may carry values for any version that has a concept, with no `autorun:` block: they may not change the concept's headers, step ids, who or after, each is one plain line (no secret name, no empty value), and the go card names every value.
+A bot still asks only through an `autorun:` block, and a version with no concept takes no values.
+`new --from` refuses a file with `# include:` lines and names the concept way; `new --run` and `case` of a shared playbook are refused without `--local "<why>"`, and a playbook never shared or a plugin that cannot be asked goes on locally with one line that says the plugin is the default.
+
+#### Scenario: a template is shared and a Start brings values
+- **WHEN** a concept with `${HOST}` and `${TAG}` is shared with no values, a person agrees it, and an approver presses Start with HOST and TAG
+- **THEN** the run is made from the concept with those values and its go card names `HOST=… TAG=…`; a Start with TAG missing is refused with `the template <name> needs values: TAG`
+
+A run whose values came from a person's Start always gets a go card on the edge, whatever `Go:` says.
+The values may not hold Unicode format characters and are at most 4000 characters together; the command block of the go card holds the line with the hash, one quoted value to a line, and what the values do (the steps that run with their rendered `do`, the steps left out, the values that differ from the agreed ones), folded to a link when it is long.
+A concept with values takes the whole set or none; a template (a concept with a placeholder and no values) is never run, agreed or handed out locally, and `check` lists its placeholders; a concept with no placeholder is an ordinary playbook.
+The card hides the secret values before any text is cut, puts the steps left out first and folds the steps that run last, and keeps the link to the full text outside the code block; values hold no invisible or combining character.
+The reason of `--local` has at least 10 characters and is told in the playbook's thread; the plugin is asked by the concept's name, and a concept equal to a shared one counts as that one.
+
+#### Scenario: a local run of a shared playbook says why
+- **WHEN** `aipb playbook new --run <dir>` names a concept whose playbook is shared and the plugin answers
+- **THEN** it is refused unless `--local "<why>"` is given, and the reason is the first line of the run's journal
+
+Test: `mattermost-plugin/server/template_test.go` (TestTemplateShareKeepsThePlaceholdersAndHoldsNoValues, TestTemplateShareRefusesTheTextOfOtherFiles, TestTemplateRunNeedsAllItsValues, TestStartWithValuesMakesTheRunOfTheTemplateAndTheGoCardNamesEveryValue, TestStartValuesMayNotChangeTheSkeleton, TestStartValuesAreOneSafeLineEach, TestStartOfAConceptWithValuesTakesValuesOrNone, TestStartOfAPlainPlanStillTakesNoValuesAndABotNeedsTheBlock, TestStandingViewTellsTheStartFormWhatToAsk); `mattermost-plugin/webapp-test/main.test.js` (a concept takes values on a person's Start, the page of a template says so); `tests/test_plan_plugin_default.py`; `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`, `tools/mutations-playbook-plugin-default.json`
