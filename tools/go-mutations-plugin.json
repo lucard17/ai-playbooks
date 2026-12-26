@@ -1777,7 +1777,7 @@
   "why": "the values of a request are not kept with the run"
  },
  {
-  "file": "mattermost-plugin/server/gocard.go",
+  "file": "mattermost-plugin/server/presscard.go",
   "old": "if answer != \"yes\" && answer != \"no\" {",
   "new": "if false {",
   "why": "an answer that is neither yes nor no is read"
@@ -1790,14 +1790,14 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }})",
-  "new": "eligible:    func(id, l string) bool { return false }})",
+  "old": "eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }},\n\t\t\tmayGive",
+  "new": "eligible:    func(id, l string) bool { return false }},\n\t\t\tmayGive",
   "why": "an earlier press of another approver is not looked at"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\tif bad == nil {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier",
-  "new": "\tif false {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier",
+  "old": "mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },",
+  "new": "mayGive: func(id, l string) *markRefusal { return nil },",
   "why": "a press of a person who is not an approver and a confirmer starts the run"
  },
  {
@@ -2426,8 +2426,8 @@
  },
  {
   "file": "mattermost-plugin/server/clocktick.go",
-  "old": "\tif bad == nil {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier != \"\" && follow {\n\t\t\tp.standPress",
-  "new": "\tif false {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}\n\tif bad != nil {\n\t\tif bad.earlier != \"\" && follow {\n\t\t\tp.standPress",
+  "old": "mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },",
+  "new": "mayGive: func(id, l string) *markRefusal { return nil },",
   "why": "a person who is not an approver decides the card of a run that stands"
  },
  {
@@ -3407,8 +3407,8 @@
  },
  {
   "file": "mattermost-plugin/server/gitagree.go",
-  "old": "\tif len(p.confirmerLogins()) == 0 {\n\t\treturn true // no one may agree",
-  "new": "\tif false {\n\t\treturn true // no one may agree",
+  "old": "if p.edgeID() == \"\" || len(p.confirmerLogins()) == 0 {",
+  "new": "if p.edgeID() == \"\" {",
   "why": "a press agrees a version from git with no confirmers set"
  },
  {
@@ -5455,8 +5455,8 @@
  },
  {
   "file": "mattermost-plugin/server/orders.go",
-  "old": "if edge == \"\" || o.DoneAt != 0 {",
-  "new": "if edge == \"\" {",
+  "old": "if p.edgeID() == \"\" || o.DoneAt != 0 {",
+  "new": "if p.edgeID() == \"\" {",
   "why": "an ended order is read again"
  },
  {
@@ -5893,8 +5893,8 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\tif bad == nil {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}",
-  "new": "\tif bad == nil && false {\n\t\tbad = p.mayGive(approvers, pid, login)\n\t}",
+  "old": "mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },",
+  "new": "mayGive: func(id, l string) *markRefusal { return nil },",
   "why": "a press of someone who is not an approver moves the run"
  },
  {
@@ -6134,19 +6134,19 @@
  {
   "file": "mattermost-plugin/server/presscard.go",
   "old": "if bad != nil || strProp(press, \"post\") != card {",
-  "new": "if bad != nil {",
+  "new": "if bad != nil || false && strProp(press, \"post\") != card {",
   "why": "a press record that names another card is read on this card"
  },
  {
   "file": "mattermost-plugin/server/presscard.go",
-  "old": "post.UserId != edge || post.DeleteAt != 0 {\n\t\treturn true\n\t}\n\tmeta",
-  "new": "post.DeleteAt != 0 {\n\t\treturn true\n\t}\n\tmeta",
+  "old": "post.UserId != edge || post.DeleteAt != 0 {\n\t\treturn nil, r, false\n\t}\n\tmeta",
+  "new": "post.DeleteAt != 0 {\n\t\treturn nil, r, false\n\t}\n\tmeta",
   "why": "a press on a card post that is not the edge's is read"
  },
  {
   "file": "mattermost-plugin/server/presscard.go",
-  "old": "post.UserId != edge || post.DeleteAt != 0 {\n\t\treturn true\n\t}\n\tmeta",
-  "new": "post.UserId != edge {\n\t\treturn true\n\t}\n\tmeta",
+  "old": "post.UserId != edge || post.DeleteAt != 0 {\n\t\treturn nil, r, false\n\t}\n\tmeta",
+  "new": "post.UserId != edge {\n\t\treturn nil, r, false\n\t}\n\tmeta",
   "why": "a press on a deleted card is read"
  },
  {
@@ -6169,8 +6169,8 @@
  },
  {
   "file": "mattermost-plugin/server/presscard.go",
-  "old": "if s == nil {\n\t\treturn true\n\t}\n\tvar r",
-  "new": "if false {\n\t\treturn true\n\t}\n\tvar r",
+  "old": "if s == nil {\n\t\treturn nil, r, false\n\t}\n\tif s.ask {",
+  "new": "if false {\n\t\treturn nil, r, false\n\t}\n\tif s.ask {",
   "why": "a press is read after the world refused it"
  },
  {
@@ -6205,14 +6205,14 @@
  },
  {
   "file": "mattermost-plugin/server/presscard.go",
-  "old": "if why != nil {\n\t\t\tp.strangerPressed(s.refusedMsg, s.channel, s.thread, record, uid, why.code, why.msg)\n\t\t\treturn true\n\t\t}",
-  "new": "if why != nil {\n\t\t\tp.strangerPressed(s.refusedMsg, s.channel, s.thread, record, uid, why.code, why.msg)\n\t\t}",
+  "old": "why.code, why.msg)\n\t\t\treturn nil, r, false\n\t\t}",
+  "new": "why.code, why.msg)\n\t\t}",
   "why": "an answer of a person who may not give it is read"
  },
  {
   "file": "mattermost-plugin/server/presscard.go",
-  "old": "if bad := s.give(pid, who); bad != nil {\n\t\t\tp.strangerPressed(s.refusedMsg, s.channel, s.thread, record, pid, bad.code, bad.msg)\n\t\t\treturn true\n\t\t}",
-  "new": "if bad := s.give(pid, who); bad != nil {\n\t\t\tp.strangerPressed(s.refusedMsg, s.channel, s.thread, record, pid, bad.code, bad.msg)\n\t\t}",
+  "old": "bad.code, bad.msg)\n\t\t\treturn nil, r, false\n\t\t}",
+  "new": "bad.code, bad.msg)\n\t\t}",
   "why": "a confirmation of a person who may not give it is read"
  },
  {
@@ -6397,8 +6397,8 @@
  },
  {
   "file": "mattermost-plugin/server/presscard.go",
-  "old": "if !act(c, r) { // the write failed: the same press is read again with the next event\n\t\tp.pressSaid.release(record)\n\t}",
-  "new": "if !act(c, r) {\n\t}",
+  "old": "if !k.act(c, r) { // the write failed: the same press is read again with the next event\n\t\tp.pressSaid.release(record)\n\t}",
+  "new": "if !k.act(c, r) {\n\t}",
   "why": "a press whose act did not write is never read again"
  },
  {
@@ -6436,5 +6436,113 @@
   "old": "\t\t\t\tmsg += \" after cancelling \" + strings.Join(cancelled, \", \")",
   "new": "\t\t\t\tmsg += \"\"",
   "why": "a batch that fails half way does not say which runs were cancelled"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if k.claim == claimEarly && !p.pressSaid.claim(k.record, p.now()) {",
+  "new": "if false {",
+  "why": "an order or a re-agreement card is read twice for one press"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if k.claim == claimAfterShape &&",
+  "new": "if k.claim != claimEarly &&",
+  "why": "a press of a kind that claims for itself is claimed here too"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if why == nil {\n\t\twhy = s.mayGive(pid, who)\n\t}",
+  "new": "if false {\n\t\twhy = s.mayGive(pid, who)\n\t}",
+  "why": "a press of a person who may not give is read, whichever card answers yes or no"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if why != nil {\n\t\ts.refused(c, why)\n\t\treturn nil, r, false\n\t}",
+  "new": "if why != nil {\n\t\ts.refused(c, why)\n\t}",
+  "why": "a press that the check of the record refused is acted on"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "chk.record, chk.answer = k.record, answer",
+  "new": "chk.record, chk.answer = k.record, \"yes\"",
+  "why": "a no is checked as a yes"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "\tr.answer = answer\n\tif s.routed {",
+  "new": "\tif s.routed {",
+  "why": "the act reads a no as a yes"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "if s == nil {\n\t\treturn nil, r, false\n\t}\n\tr.answer",
+  "new": "if false {\n\t\treturn nil, r, false\n\t}\n\tr.answer",
+  "why": "a press is read after the world of an answer card refused it"
+ },
+ {
+  "file": "mattermost-plugin/server/presscard.go",
+  "old": "r.id, r.login = pid, who\n\treturn c, r, true",
+  "new": "r.login = who\n\treturn c, r, true",
+  "why": "the agreement is stored under no presser id"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "if p.pressSaid.claim(record, p.now()) {\n\t\t\t\t\tp.sayOn(card, p.tr(\"press.not_taken\", bad.msg))",
+  "new": "if true {\n\t\t\t\t\tp.sayOn(card, p.tr(\"press.not_taken\", bad.msg))",
+  "why": "a refused press on an agreement card is answered again for the same record"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "if p.pressSaid.claim(record, p.now()) {\n\t\t\t\tp.sayOn(card, p.tr(\"agree.declined\"",
+  "new": "if true {\n\t\t\t\tp.sayOn(card, p.tr(\"agree.declined\"",
+  "why": "a decline of an agreement card is said again for the same record"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "if r.answer == \"no\" {",
+  "new": "if r.answer == \"yes\" {",
+  "why": "the answers of the agreement card are swapped"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "claim: claimEarly",
+  "new": "claim: claimByKind",
+  "why": "a re-agreement press is not claimed"
+ },
+ {
+  "file": "mattermost-plugin/server/orders.go",
+  "old": "claim: claimEarly",
+  "new": "claim: claimByKind",
+  "why": "an order press is not claimed"
+ },
+ {
+  "file": "mattermost-plugin/server/orders.go",
+  "old": "\t\tp.sayOn(card, p.tr(\"press.not_taken\", p.orderWhy(out)))\n\t\tdone = false",
+  "new": "\t\tp.sayOn(card, p.tr(\"press.not_taken\", p.orderWhy(out)))",
+  "why": "an order whose act failed on the store is never read again"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tp.logf(\"run %s: the re-agreement could not be written: %v\", run.ID, err)\n\t\treturn false",
+  "new": "\t\tp.logf(\"run %s: the re-agreement could not be written: %v\", run.ID, err)\n\t\treturn true",
+  "why": "a re-agreement whose write failed is never read again"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "if row.DoneAt != 0 || p.edgeID() == \"\" {",
+  "new": "if p.edgeID() == \"\" {",
+  "why": "a finished re-agreement card is read again"
+ },
+ {
+  "file": "mattermost-plugin/server/clocktick.go",
+  "old": "if bad.earlier != \"\" && follow {",
+  "new": "if false {",
+  "why": "an earlier press the other way on a stand card is not applied"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "if bad.earlier != \"\" && follow {",
+  "new": "if bad.earlier != \"\" {",
+  "why": "an earlier press is followed without end"
  }
 ]

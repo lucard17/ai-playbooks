@@ -115,71 +115,71 @@ func (p *Plugin) agreePress(card, record string) bool {
 	if err != nil {
 		return false
 	}
-	edge := p.edgeID()
-	if edge == "" {
-		return true
-	}
-	if len(p.confirmerLogins()) == 0 {
+	if p.edgeID() == "" || len(p.confirmerLogins()) == 0 {
 		return true // no one may agree a version from git while the server names no confirmers
 	}
-	press, _, _, why := p.pressRecord(record, edge, p.settings().PropsPrefix)
-	answer := strProp(press, "answer")
-	if why != nil || strProp(press, "post") != card || (answer != "yes" && answer != "no") {
-		return true
+	var (
+		v      Version
+		digest string
+		bot    string
+	)
+	world := func(c *pressCtx) *pressShape {
+		vs, err := p.store.Versions(name)
+		if err != nil || len(vs) != n {
+			return nil // a newer version has its own card
+		}
+		v = vs[n-1]
+		owner, err := p.store.Owner(name)
+		if err != nil {
+			return nil
+		}
+		bot, err = p.botUserID()
+		if err != nil {
+			return nil
+		}
+		digest, err = p.VersionDigest(v)
+		if err != nil {
+			return nil
+		}
+		approvers := p.approvers(v, owner)
+		return &pressShape{
+			confirm: edgeCheck{owner: owner, denied: "the agreement",
+				line:        agreementLine(name, n, digest),
+				titled:      func(rest string) bool { return agreeTitled(rest, name, n) },
+				titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+agreeDo(name, n)+"**"),
+				requesterOK: func(id string) bool { return id == bot },
+				eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }},
+			mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },
+			refused: func(c *pressCtx, bad *markRefusal) {
+				if p.pressSaid.claim(record, p.now()) {
+					p.sayOn(card, p.tr("press.not_taken", bad.msg))
+				}
+			},
+		}
 	}
-	vs, err := p.store.Versions(name)
-	if err != nil || len(vs) != n {
-		return true // a newer version has its own card
-	}
-	v := vs[n-1]
-	owner, err := p.store.Owner(name)
-	if err != nil {
-		return true
-	}
-	bot, err := p.botUserID()
-	if err != nil {
-		return true
-	}
-	digest, err := p.VersionDigest(v)
-	if err != nil {
-		return true
-	}
-	approvers := p.approvers(v, owner)
-	pid, login, _, bad := p.checkEdgeRecord(edgeCheck{record: record, answer: answer, owner: owner, denied: "the agreement",
-		line:        agreementLine(name, n, digest),
-		titled:      func(rest string) bool { return agreeTitled(rest, name, n) },
-		titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+agreeDo(name, n)+"**"),
-		requesterOK: func(id string) bool { return id == bot },
-		eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }})
-	if bad == nil {
-		bad = p.mayGive(approvers, pid, login)
-	}
-	if bad != nil {
-		if p.pressSaid.claim(record, p.now()) {
-			p.sayOn(card, p.tr("press.not_taken", bad.msg))
+	act := func(c *pressCtx, r pressResult) bool {
+		if r.answer == "no" { // the first valid press decides a card, as on a go card: a version that an approver declined asks again with its next commit
+			if p.pressSaid.claim(record, p.now()) {
+				p.sayOn(card, p.tr("agree.declined", n, name, r.login))
+			}
+			return true
+		}
+		entries := make([]FileRef, len(v.Files))
+		copy(entries, v.Files)
+		err := p.store.AddAgreement(Agreement{Playbook: name, Version: n, Digest: digest, Entries: entries, TextSHA: v.TextSHA, AgreedBy: r.id, AgreedByName: r.login,
+			AgreedAt: p.now().Unix(), Via: via, Record: record, Card: card, Requester: bot})
+		switch {
+		case err == nil:
+			p.sayOn(card, p.tr("agree.agreed", n, name, r.login))
+			p.resumeWaiting(name) // a run that waited for this agreement asks for its go now
+		case errors.Is(err, ErrStale), errors.Is(err, ErrRecordUsed), errors.Is(err, ErrAlreadyAgreed):
+			// read before, or no longer the latest: nothing to add
+		default:
+			p.logf("%s version %d: the agreement could not be stored: %v", name, n, err)
 		}
 		return true
 	}
-	if answer == "no" { // the first valid press decides a card, as on a go card: a version that an approver declined asks again with its next commit
-		if p.pressSaid.claim(record, p.now()) {
-			p.sayOn(card, p.tr("agree.declined", n, name, login))
-		}
-		return true
-	}
-	entries := make([]FileRef, len(v.Files))
-	copy(entries, v.Files)
-	err = p.store.AddAgreement(Agreement{Playbook: name, Version: n, Digest: digest, Entries: entries, TextSHA: v.TextSHA, AgreedBy: pid, AgreedByName: login,
-		AgreedAt: p.now().Unix(), Via: via, Record: record, Card: card, Requester: bot})
-	switch {
-	case err == nil:
-		p.sayOn(card, p.tr("agree.agreed", n, name, login))
-		p.resumeWaiting(name) // a run that waited for this agreement asks for its go now
-	case errors.Is(err, ErrStale), errors.Is(err, ErrRecordUsed), errors.Is(err, ErrAlreadyAgreed):
-		// read before, or no longer the latest: nothing to add
-	default:
-		p.logf("%s version %d: the agreement could not be stored: %v", name, n, err)
-	}
-	return true
+	return p.readPress(pressReader{card: card, record: record, answers: true, claim: claimByKind, world: world, act: act})
 }
 
 // sayOn answers in the thread of a card as the plugin's bot.

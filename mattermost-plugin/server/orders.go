@@ -562,19 +562,19 @@ func (p *Plugin) orderPress(card, record string) bool {
 	if err != nil {
 		return false
 	}
-	edge := p.edgeID()
-	if edge == "" || o.DoneAt != 0 {
+	if p.edgeID() == "" || o.DoneAt != 0 {
 		return true
 	}
-	press, _, _, bad := p.pressRecord(record, edge, p.settings().PropsPrefix)
-	answer := strProp(press, "answer")
-	if bad != nil || strProp(press, "post") != card || (answer != "yes" && answer != "no") {
-		return true
-	}
-	if !p.pressSaid.claim(record, p.now()) {
-		return true
-	}
-	finish := func() { // the press is handled once its order is written as done; a failed write leaves it to be read again
+	world := func(c *pressCtx) *pressShape { return &pressShape{routed: true} }
+	act := func(c *pressCtx, r pressResult) bool { return p.orderAct(o, card, record, r.answer) }
+	return p.readPress(pressReader{card: card, record: record, answers: true, claim: claimEarly, world: world, act: act})
+}
+
+// orderAct is what a press on an order's card does once it is claimed. It says whether its write was done: when it was not, the press
+// is read again.
+func (p *Plugin) orderAct(o Order, card, record, answer string) bool {
+	done := true // the press is handled once its order is written as done; a failed write leaves it to be read again
+	finish := func() {
 		if err := p.store.FinishOrder(card, p.now().Unix()); err != nil {
 			p.logf("order %s: not finished: %v", card, err)
 			p.pressSaid.release(record)
@@ -616,12 +616,12 @@ func (p *Plugin) orderPress(card, record string) bool {
 		finish()
 		p.sayOn(card, p.tr("order.nothing_changed", p.orderWhy(out)))
 	case rec.Code >= http.StatusInternalServerError: // the act was not done (a store that failed): the press is read again
-		p.pressSaid.release(record)
 		p.sayOn(card, p.tr("press.not_taken", p.orderWhy(out)))
+		done = false
 	default: // refused: the card stays open for a press that is valid
 		p.sayOn(card, p.tr("press.not_taken", p.orderWhy(out)))
 	}
-	return true
+	return done
 }
 
 func (p *Plugin) orderWhy(out map[string]any) string {

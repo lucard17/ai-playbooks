@@ -577,90 +577,91 @@ func (p *Plugin) reagreePress(card, record string) bool {
 	if err != nil {
 		return false
 	}
-	edge := p.edgeID()
-	if row.DoneAt != 0 || edge == "" {
+	if row.DoneAt != 0 || p.edgeID() == "" {
 		return true
 	}
-	press, _, _, why := p.pressRecord(record, edge, p.settings().PropsPrefix)
-	if why != nil || strProp(press, "post") != card {
-		return true
-	}
-	answer := strProp(press, "answer")
-	if answer != "yes" && answer != "no" {
-		return true
-	}
-	if !p.pressSaid.claim(record, p.now()) {
-		return true
-	}
-	now := p.now().Unix()
+	var (
+		now int64
+		run Run
+	)
 	finish := func() { // a card whose end could not be written is read again with the next press event
 		if err := p.store.FinishReagree(card, now); err != nil {
 			p.logf("run %s: the re-agreement card was not finished: %v", row.Run, err)
 			p.pressSaid.release(record)
 		}
 	}
-	run, err := p.store.Run(row.Run)
-	if err != nil {
-		finish()
-		return true
-	}
-	if !isIn(run.Phase, PhaseRunning, PhaseStood) || run.Version >= row.Version || run.Reagreed == row.Digest {
-		finish()
-		switch {
-		case run.Reagreed == row.Digest:
-			p.sayOn(card, p.tr("reagree.already_digest", run.ID, run.Version))
-		case run.Version >= row.Version:
-			p.sayOn(card, p.tr("reagree.already_version", run.ID, run.Version))
-		default:
-			p.sayOn(card, p.tr("reagree.already_phase", run.ID, run.Phase))
+	world := func(c *pressCtx) *pressShape {
+		now = p.now().Unix()
+		var err error
+		run, err = p.store.Run(row.Run)
+		if err != nil {
+			finish()
+			return nil
 		}
-		return true
+		if !isIn(run.Phase, PhaseRunning, PhaseStood) || run.Version >= row.Version || run.Reagreed == row.Digest {
+			finish()
+			switch {
+			case run.Reagreed == row.Digest:
+				p.sayOn(card, p.tr("reagree.already_digest", run.ID, run.Version))
+			case run.Version >= row.Version:
+				p.sayOn(card, p.tr("reagree.already_version", run.ID, run.Version))
+			default:
+				p.sayOn(card, p.tr("reagree.already_phase", run.ID, run.Phase))
+			}
+			return nil
+		}
+		vs, err := p.store.Versions(run.Playbook)
+		if err != nil {
+			p.logf("run %s: the re-agreement press was not read: %v", run.ID, err)
+			p.pressSaid.release(record)
+			return nil
+		}
+		if len(vs) != row.Version {
+			latest := len(vs)
+			finish()
+			p.sayOn(card, p.tr("reagree.force_now", latest, run.Playbook, row.Version, run.Version))
+			p.offerReagree(run)
+			return nil
+		}
+		v := vs[row.Version-1]
+		digest, err := p.VersionDigest(v)
+		if err != nil || digest != row.Digest {
+			finish()
+			p.sayOn(card, p.tr("reagree.not_content", row.Version, run.Playbook))
+			return nil
+		}
+		owner, err := p.store.Owner(run.Playbook)
+		if err != nil {
+			p.logf("run %s: the re-agreement press was not read: %v", run.ID, err)
+			p.pressSaid.release(record)
+			return nil
+		}
+		bot, err := p.botUserID()
+		if err != nil {
+			p.pressSaid.release(record)
+			return nil
+		}
+		approvers := p.approvers(v, owner)
+		return &pressShape{
+			confirm: edgeCheck{owner: owner, denied: "the re-agreement",
+				line:        reagreeLine(run.ID, run.Playbook, row.Version, row.Digest),
+				titled:      func(rest string) bool { return reagreeTitled(rest, run.ID, run.Playbook, row.Version) },
+				titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+reagreeDo(run.ID, run.Playbook, row.Version)+"**"),
+				requesterOK: func(id string) bool { return id == bot },
+				eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }},
+			mayGive: func(id, l string) *markRefusal { return p.mayGive(approvers, id, l) },
+			refused: func(c *pressCtx, bad *markRefusal) { p.sayOn(card, p.tr("press.not_taken", bad.msg)) },
+		}
 	}
-	vs, err := p.store.Versions(run.Playbook)
-	if err != nil {
-		p.logf("run %s: the re-agreement press was not read: %v", run.ID, err)
-		p.pressSaid.release(record)
-		return true
+	act := func(c *pressCtx, r pressResult) bool {
+		return p.reagreeAct(row, run, card, record, r.login, r.answer, now, finish)
 	}
-	if len(vs) != row.Version {
-		latest := len(vs)
-		finish()
-		p.sayOn(card, p.tr("reagree.force_now", latest, run.Playbook, row.Version, run.Version))
-		p.offerReagree(run)
-		return true
-	}
-	v := vs[row.Version-1]
-	digest, err := p.VersionDigest(v)
-	if err != nil || digest != row.Digest {
-		finish()
-		p.sayOn(card, p.tr("reagree.not_content", row.Version, run.Playbook))
-		return true
-	}
-	owner, err := p.store.Owner(run.Playbook)
-	if err != nil {
-		p.logf("run %s: the re-agreement press was not read: %v", run.ID, err)
-		p.pressSaid.release(record)
-		return true
-	}
-	bot, err := p.botUserID()
-	if err != nil {
-		p.pressSaid.release(record)
-		return true
-	}
-	approvers := p.approvers(v, owner)
-	pid, login, _, bad := p.checkEdgeRecord(edgeCheck{record: record, answer: answer, owner: owner, denied: "the re-agreement",
-		line:        reagreeLine(run.ID, run.Playbook, row.Version, row.Digest),
-		titled:      func(rest string) bool { return reagreeTitled(rest, run.ID, run.Playbook, row.Version) },
-		titleHint:   fmt.Sprintf("%q", "🛡 **Confirm: "+reagreeDo(run.ID, run.Playbook, row.Version)+"**"),
-		requesterOK: func(id string) bool { return id == bot },
-		eligible:    func(id, l string) bool { return approvers[strings.ToLower(l)] && p.mayGive(approvers, id, l) == nil }})
-	if bad == nil {
-		bad = p.mayGive(approvers, pid, login)
-	}
-	if bad != nil {
-		p.sayOn(card, p.tr("press.not_taken", bad.msg))
-		return true
-	}
+	return p.readPress(pressReader{card: card, record: record, answers: true, claim: claimEarly, world: world, act: act})
+}
+
+// reagreeAct is what a valid press on a re-agreement card does: a no leaves the run on its version, a yes moves the run to the new
+// one (one step under the run's lock). It says whether its write was done: when it was not, the press is read again.
+func (p *Plugin) reagreeAct(row Reagree, run Run, card, record, login, answer string, now int64, finish func()) bool {
 	if answer == "no" {
 		finish()
 		p.sayOn(card, p.tr("reagree.declined", run.ID, run.Version, row.Version, login, row.Version))
@@ -717,8 +718,7 @@ func (p *Plugin) reagreePress(card, record string) bool {
 	}
 	if err != nil {
 		p.logf("run %s: the re-agreement could not be written: %v", run.ID, err)
-		p.pressSaid.release(record)
-		return true
+		return false
 	}
 	finish()
 	p.sayOn(card, p.tr("reagree.moved", run.ID, run.Playbook, row.Version, login))
