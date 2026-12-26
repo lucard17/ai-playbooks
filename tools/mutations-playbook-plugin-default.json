@@ -25,8 +25,8 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "        return 1\n    if state_ == \"unreachable\":",
-  "new": "        return None\n    if state_ == \"unreachable\":",
+  "old": "        return 1\n    if local:\n        return None\n    if how == \"unreachable\":",
+  "new": "        return None\n    if local:\n        return None\n    if how == \"unreachable\":",
   "why": "a local run of a shared playbook goes on without --local"
  },
  {
@@ -67,14 +67,14 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "    if twin and not held:",
-  "new": "    if False:",
+  "old": "    if twin:\n        return twin, \"twin\", \"\"",
+  "new": "    if False:\n        return twin, \"twin\", \"\"",
   "why": "a concept equal to a shared one is a local run"
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "asked = held or plan_autorun.concept_name(concept)",
-  "new": "asked = held",
+  "old": "    state_, why = _in_plugin(cfg, asked, concept)",
+  "new": "    state_, why = \"unknown\", \"\"",
   "why": "the plugin is not asked by the concept's name"
  },
  {
@@ -82,5 +82,47 @@
   "old": "        bridge.post(cfg, \"A local run, not",
   "new": "        (lambda *a, **k: None)(cfg, \"A local run, not",
   "why": "the reason of a local run is not told in the thread"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if is_template(name):  # its text still has its placeholders",
+  "new": "    if False:  # its text still has its placeholders",
+  "why": "an unshared template is agreed in the terminal"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    if is_template(name):\n        return False, TEMPLATE_LINE % (name, name)\n    with plan_store.locked(name):",
+  "new": "    if False:\n        return False, TEMPLATE_LINE % (name, name)\n    with plan_store.locked(name):",
+  "why": "the ok of a person's step of a template is taken"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    return bool(placeholders_of(name))",
+  "new": "    return True",
+  "why": "a concept with no placeholder is taken as a template"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "same = data[\"digest\"] == plan_source.concept_digest(concept)",
+  "new": "same = True",
+  "why": "a playbook of the same name made of another concept is taken as this one"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if not done:\n",
+  "new": "    if False:\n",
+  "why": "a reason that was not posted is not said"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "r\"@(channel|all|here)\\b\"",
+  "new": "r\"@(zzz)\\b\"",
+  "why": "the reason of a local run mentions the channel"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "return s[:MAX_REASON]",
+  "new": "return s",
+  "why": "the reason of a local run has no length limit"
  }
 ]

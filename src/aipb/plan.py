@@ -1139,7 +1139,7 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         if start:
             return _fail(plan_request.LOCAL_NO_CONDITIONS if local else plan_request.START_NEEDS_PLUGIN, 2)
         if csrc.get("concept"):
-            gate = plan_request.local_gate(config.load(), csrc["concept"], local)  # the plugin is the default place of a run (D80)
+            gate = plan_request.local_gate(config.load(), csrc["concept"], local, "run " + name)  # the plugin is the default place of a run (D80)
             if gate is not None:
                 return gate
         if by_role:
@@ -1151,7 +1151,6 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         plan_source.write_source(plan_store.path(name), {"case": csrc["case"]}, "")
         if local:
             plan_store.append(name, {"ev": "local", "why": local})  # the first line of the run's journal: why it is not the plugin's
-            plan_request.tell_local(config.load(), csrc.get("concept") or "", local, "run " + name)
         print("aipb playbook: %s = run %s (values.env, README.md and the concept it names — read in place) — then: "
               "aipb playbook check %s; aipb playbook show %s" % (name, csrc["case"], name, name))
         return 0
@@ -1175,10 +1174,6 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         if _clash(concept):
             return _fail("not created — " + _clash(concept))
         from . import plan_source
-        twin = "" if local else plan_request.twin_of(os.path.abspath(concept), name)
-        if twin:
-            print(plan_request.twin_refusal(twin), file=sys.stderr)
-            return 1
         if values and _no_values(concept, values):
             values = ""  # a values file with no value in it, for a concept that asks for values: a template
         plan_source.write_source(plan_store.path(name), concept, values)
@@ -1248,7 +1243,20 @@ def is_template(name: str) -> bool:
     """A playbook of a concept with no values: a run of it has values of its own, and lives in the plugin."""
     from . import plan_source
     data = plan_source.raw_source(plan_store.path(name))
-    return bool(data and not data.get("case") and data.get("concept") and not data.get("values"))
+    if not (data and not data.get("case") and data.get("concept") and not data.get("values")):
+        return False
+    return bool(placeholders_of(name))
+
+
+def placeholders_of(name: str) -> List[str]:
+    """The names a template's text asks the values of a run for (the built-in PLAN is the run's own); a concept that asks for none
+    is an ordinary playbook."""
+    from . import plan_source
+    text = plan_store.read(name)[0] or ""
+    return sorted(set(n for n in plan_source.PLACEHOLDER.findall(text) if n != "PLAN"))
+
+
+TEMPLATE_LINE = "playbook %s is a template: its runs live in the plugin (`aipb playbook run %s NAME=… --thread <post>` or Start on its page)"
 
 
 def _opt_local(rest: List[str]) -> Tuple[str, List[str]]:
@@ -1319,8 +1327,7 @@ def _main(argv: list, cfg: dict) -> int:
         print("aipb playbook %s: %r is no playbook name (a-z, 0-9, '-')" % (cmd, rest[0]), file=sys.stderr)
         return 2
     if (cmd in TEMPLATE_VERBS or (cmd == "ask" and len(rest) >= 2)) and rest and plan_store.valid(rest[0]) and is_template(rest[0]):
-        return _fail("playbook %s is a template: its runs live in the plugin (`aipb playbook run %s NAME=… --thread <post>` or Start on its page)"
-                     % (rest[0], rest[0]))
+        return _fail(TEMPLATE_LINE % (rest[0], rest[0]))
     if cmd == "ls" and rest in ([], ["--all"]):
         return ls("--all" in rest, cfg)
     if cmd == "new" and rest:
@@ -1341,9 +1348,7 @@ def _main(argv: list, cfg: dict) -> int:
         for p in out:
             print("aipb playbook: " + p, file=sys.stderr)
         if plan_store.valid(rest[0]) and is_template(rest[0]):
-            from . import plan_source
-            names = sorted(set(n for n in plan_source.PLACEHOLDER.findall(plan_store.read(rest[0])[0] or "") if n != "PLAN"))
-            print("aipb playbook: template: every run brings values for %s" % (", ".join(names) or "nothing"))
+            print("aipb playbook: template: every run brings values for %s" % (", ".join(placeholders_of(rest[0])) or "nothing"))
         if plan_store.valid(rest[0]):
             from . import plan_source
             for w in plan_source.warnings(plan_store.source(rest[0])):
@@ -1402,7 +1407,7 @@ def _main(argv: list, cfg: dict) -> int:
         local, rest = _opt_local(rest)
         from . import plan_case, plan_request
         if concept:
-            gate = plan_request.local_gate(cfg, os.path.abspath(concept), local)
+            gate = plan_request.local_gate(cfg, os.path.abspath(concept), local, "run folder " + os.path.basename(os.path.abspath(rest[0]) if rest else ""))
             if gate is not None:
                 return gate
         return plan_case.main([a for a in rest if a != "--force"], concept, vjson, force, local)
@@ -1584,6 +1589,8 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
     if plan_share.is_shared(name):
         return False, ("%s is shared: its agreement is a person's press on the card in its thread, checked by the plugin on the "
                        "server — the terminal does not agree it. Ask for the card: aipb playbook ask %s" % (name, name))
+    if is_template(name):  # its text still has its placeholders: it is agreed in the plugin, where it is shared
+        return False, "not agreed — " + TEMPLATE_LINE % (name, name)
     out = problems(cfg, name)
     if out:
         return False, "not agreed — %s cannot be agreed yet:\n- %s" % (name, "\n- ".join(out))
@@ -1633,6 +1640,8 @@ def approve(cfg: dict, name: str, via: str, sid: str, by: str) -> Tuple[bool, st
 @_refusals(True)
 def person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = "") -> Tuple[bool, str]:
     """The person's "ok" for a person's step (or the go of a Confirm step)."""
+    if is_template(name):
+        return False, TEMPLATE_LINE % (name, name)
     with plan_store.locked(name):  # the check and the write are one step, also when the write adopts the run
         ok, msg, wrote = _person_ok(cfg, name, n, via, by, record)
     if wrote:
