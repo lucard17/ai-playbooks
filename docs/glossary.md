@@ -110,7 +110,7 @@ A run still waiting for its go is withdrawn by the bot that asked for it, with n
 Decisions: D42, D46, D52.
 
 ### watchdog card
-The ask card the plugin orders to the approvers who confirm when the step in hand of a running run has had no mark for its own `within:` (else `StepStaleAfter`): keep waiting, postpone for 1h to 7d, or end the run; only a person presses it, with no answer it is asked again three days later and from the third ask the runs channel hears it too, and a mark of the run closes it.
+The ask card the plugin orders to the approvers who confirm when the step in hand of a running run has had no mark for its own `within:` (else `StepStaleAfter`): keep waiting, postpone for 1h to 7d, or end the run; only a person presses it, with no answer it is asked again three days later and from the third ask the runs channel hears it too, and a new step in hand or a new round closes it.
 A run only mirrored from a local journal gets none and is shown as abandoned.
 Decisions: D83.
 
@@ -128,4 +128,4 @@ Every kind side by side:
 | mandate | nobody presses; the plugin reads it | the commands of the steps of one run | two hours from the go; with `go: none`, the step in hand: its own `within` (at most seven days), else two hours, from the moment the step became the current step in its round, and no longer than the standing agreement or grant | it ends with the go's two hours, with the step's time, or with the right behind it | D50, D63, D64, D78 |
 | cancel or archive card | approver and confirmer; for a cancel also the person who asked for the run, and for a playbook the person its name belongs to | one act: cancel a run, or archive or restore a playbook | the card, and only while the state it was ordered for stands | the act is done once; a stale card is refused | D42, D46 |
 | withdraw card | any confirmer, for a standing agreement as for a grant | taking back that one right | the shorter of its term and a week | `keep` changes nothing, `withdraw now` ends the right | D65, D70, D77 |
-| watchdog card | any confirmer (an approver while the server names none) | one question: keep waiting, postpone, or end a run whose step went stale | the shorter of `StepStaleAfter` and 3 days | an answer holds the question back or ends the run; a mark closes it; with no press it is asked again after 3 days | D83 |
+| watchdog card | approver and confirmer | one question: keep waiting, postpone, or end a run whose step went stale | the shorter of `StepStaleAfter` and 3 days | an answer holds the question back or ends the run; a new step in hand closes it; with no press it is asked again after 3 days | D83 |

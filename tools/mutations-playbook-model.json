@@ -553,7 +553,7 @@
  },
  {
   "file": "src/aipb/plan_format.py",
-  "old": "\"step %s has no within: — the watchdog will ask after StepStaleAfter (24h by default)\" % s[\"num\"]",
+  "old": "\"step %s has no within: — if it runs in the plugin, the watchdog will ask after StepStaleAfter (24h by default)\" % s[\"num\"]",
   "new": "\"step %s\" % s[\"num\"]",
   "why": "run watchdog (D83): the warning does not say what the watchdog will do"
  },

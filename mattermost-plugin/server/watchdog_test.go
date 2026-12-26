@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -65,8 +66,8 @@ func TestWatchdogAsksAtOnceWhenTheStepIsPastItsWithin(t *testing.T) {
 			post = p.Message
 		}
 	}
-	if !strings.HasPrefix(post, "@alice @zed-alice-builder @carol ") {
-		t.Fatalf("the starter, the actor and the approvers (the starter once), in this order: %q", post)
+	if !strings.HasPrefix(post, "@alice @zed-alice-builder @alice-ops @carol ") {
+		t.Fatalf("the starter, the actor, the curator and the approvers (the starter once), in this order: %q", post)
 	}
 	for _, want := range []string{"0100-pre", "2026-12-20 10:00 UTC"} {
 		if !strings.Contains(post, want) {
@@ -490,27 +491,6 @@ func TestWatchdogARunThatEndedOtherwiseLosesItsOpenCard(t *testing.T) {
 	}
 }
 
-func TestWatchdogTheCountBeginsAtTheLatestOfTheStartAndTheMarksOfTheRun(t *testing.T) {
-	run := Run{StartedAt: 1000, GoAt: 1100}
-	f := Fold{Marks: map[string]string{"s": "run"}, Started: map[string]float64{"s": 2000}}
-	if got := watchStepStart(run, nil, f, "s"); got != 2000 {
-		t.Fatalf("a taken step counts from its start: %d", got)
-	}
-	evs := []RunEvent{{Ev: "start", Step: "s", TS: 2000}}
-	evs = append(evs, RunEvent{Ev: "done", Step: "other", TS: 3000})
-	if got := watchStepStart(run, evs, f, "s"); got != 3000 {
-		t.Fatalf("a later mark of the run begins it again: %d", got)
-	}
-	evs = append(evs, RunEvent{Ev: "go-reminded", Step: "s", TS: 4000})
-	if got := watchStepStart(run, evs, f, "s"); got != 3000 {
-		t.Fatalf("a line the plugin writes is no mark: %d", got)
-	}
-	ready := Fold{Marks: map[string]string{"s": "wait"}}
-	if got := watchStepStart(run, nil, ready, "s"); got != 1100 {
-		t.Fatalf("a ready step counts from the go: %d", got)
-	}
-}
-
 func TestWatchdogAnOrderOfAnotherMomentOfTheSameStepIsClosed(t *testing.T) {
 	c := newClkEnv(t)
 	id := c.watchRun("  within:  2h\n")
@@ -521,5 +501,276 @@ func TestWatchdogAnOrderOfAnotherMomentOfTheSameStepIsClosed(t *testing.T) {
 	c.tickAfter(time.Minute)
 	if !isIn("old-card", c.cards.closed...) {
 		t.Fatalf("a card of the same step but another moment is closed: %v", c.cards.closed)
+	}
+}
+
+func TestWatchdogTheDeadlineCountsFromTheMomentTheStepBecameCurrentNotFromItsStart(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "  within:  2h\n", "")
+	id := c.running()
+	c.advance(time.Hour)
+	if w := c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"}); w.code != 200 {
+		t.Fatalf("start: %d %s", w.code, w.body)
+	}
+	c.tickAfter(59 * time.Minute)
+	if len(c.watchCards(id)) != 0 {
+		t.Fatal("not yet: two hours from the moment the step became current")
+	}
+	c.tickAfter(time.Minute)
+	if len(c.watchCards(id)) != 1 {
+		t.Fatalf("two hours after the go, an hour after the start: %d", len(c.watchCards(id)))
+	}
+}
+
+func TestWatchdogMarksOfTheRoleItselfDoNotResetTheDeadline(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["StepStaleAfter"] = "2h"
+	c.shareTwo("", "  require  host is up\n", "")
+	id := c.running()
+	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"})
+	for i := 0; i < 3; i++ { // the role writes a wait and starts again, every half hour
+		c.tickAfter(30 * time.Minute)
+		if w := c.mark(id, "bot-alice", map[string]any{"ev": "wait", "step": "0100-pre", "sid": "s1", "why": "require: host is not up"}); w.code != 200 {
+			t.Fatalf("wait: %d %s", w.code, w.body)
+		}
+		if w := c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"}); w.code != 200 {
+			t.Fatalf("start again: %d %s", w.code, w.body)
+		}
+	}
+	if len(c.watchCards(id)) != 0 {
+		t.Fatal("not yet")
+	}
+	c.tickAfter(30 * time.Minute)
+	if len(c.watchCards(id)) != 1 {
+		t.Fatalf("the role's own marks do not push the deadline: %d (%v)", len(c.watchCards(id)), c.evs(id))
+	}
+}
+
+func TestWatchdogMarksOfAnotherStepDoNotMoveTheDeadline(t *testing.T) {
+	c := newClkEnv(t)
+	c.sharedWith("  after:   0100-pre\n", "")
+	c.srv.settings["StepStaleAfter"] = "2h"
+	id := c.running()
+	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"})
+	c.tickAfter(time.Hour)
+	if w := c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0200-prod", "sid": "s2"}); w.code != 200 {
+		t.Fatalf("start the parallel step: %d %s", w.code, w.body)
+	}
+	c.tickAfter(time.Hour)
+	if len(c.watchCards(id)) != 1 || !strings.Contains(c.cards.orders[c.watchCard(id, 0)].Spec["context"].(string), "step 0100-pre ") {
+		t.Fatalf("the first step is asked about at its own deadline: %d", len(c.watchCards(id)))
+	}
+}
+
+func TestWatchdogAPressByAConfirmerWhoIsNotAnApproverIsRefused(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.watchRun("  within:  2h\n")
+	c.srv.settings["Confirmers"] = "alice,mallory"
+	c.tickAfter(2 * watchHour)
+	card := c.watchCard(id, 0)
+	for _, opt := range []int{1, 3, 7} {
+		c.answerStandingCard(card, "mallory", opt)
+	}
+	if c.run(id).Phase != PhaseRunning || len(c.cards.closed) != 0 {
+		t.Fatalf("a confirmer who is no approver gave an act: %s %v", c.run(id).Phase, c.cards.closed)
+	}
+	if holds, _ := c.p.store.OrdersOf(OrderWatchdogHold, id); len(holds) != 0 {
+		t.Fatalf("or held the question back: %v", holds)
+	}
+}
+
+func TestWatchdogAThrottleOfAMinuteBetweenPasses(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.watchRun("  within:  2h\n")
+	c.tickAfter(2*watchHour - 45*time.Second)
+	c.tickAfter(45 * time.Second)
+	if len(c.watchCards(id)) != 0 {
+		t.Fatal("the pass is at most once a minute")
+	}
+	c.tickAfter(30 * time.Second)
+	if len(c.watchCards(id)) != 1 {
+		t.Fatal("the next pass asks")
+	}
+}
+
+// a store that fails the way a database does for a moment
+type flakyRuns struct {
+	Store
+	fail bool
+}
+
+func (f *flakyRuns) Run(id string) (Run, error) {
+	if f.fail {
+		return Run{}, errors.New("connection reset")
+	}
+	return f.Store.Run(id)
+}
+
+func TestWatchdogATransientErrorDoesNotCloseTheCard(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.watchRun("  within:  2h\n")
+	c.tickAfter(2 * watchHour)
+	card := c.watchCard(id, 0)
+	bot, _ := c.p.botUserID()
+	if _, err := c.p.cancelNow(c.run(id), "carol", "by hand", "rec-1", bot); err != nil {
+		t.Fatal(err)
+	}
+	real := c.p.store
+	flaky := &flakyRuns{Store: real, fail: true}
+	c.p.store = flaky
+	c.tickAfter(2 * time.Minute)
+	if isIn(card, c.cards.closed...) {
+		t.Fatalf("a read that failed for a moment closed the card: %v", c.cards.closed)
+	}
+	c.p.store = real
+	c.tickAfter(2 * time.Minute)
+	if !isIn(card, c.cards.closed...) {
+		t.Fatalf("a run that is gone closes it when it can be read: %v", c.cards.closed)
+	}
+}
+
+// a store that cannot keep an order
+type noOrders struct {
+	Store
+	tries int
+}
+
+func (n *noOrders) AddOrder(o Order) error {
+	if o.Kind == OrderWatchdog {
+		n.tries++
+		return errors.New("the table is locked")
+	}
+	return n.Store.AddOrder(o)
+}
+
+func TestWatchdogACardWhoseOrderCannotBeKeptIsClosedAndNotDrawnAgainEveryTick(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.watchRun("  within:  2h\n")
+	no := &noOrders{Store: c.p.store}
+	c.p.store = no
+	c.tickAfter(2 * watchHour)
+	for i := 0; i < 4; i++ {
+		c.tickAfter(time.Minute)
+	}
+	if no.tries != 1 || len(c.watchCards(id)) != 1 || len(c.cards.closed) < 1 {
+		t.Fatalf("one try, its card closed, no loop: %d tries, %d cards", no.tries, len(c.watchCards(id)))
+	}
+	c.tickAfter(6 * time.Minute)
+	if no.tries != 2 {
+		t.Fatalf("it is tried again after the pause: %d", no.tries)
+	}
+}
+
+func TestWatchdogTheMentionsNameEachAccountOnceAndNeverAWholeChannel(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.watchRun("")
+	run := c.run(id)
+	env, err := c.p.clockEnvOf(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := c.p.watchMentions(run, env, "0100-pre", []string{"alice", "ALICE", "all", "here", "channel", "carol", "bad name"})
+	if !ok || strings.Count(strings.ToLower(got), "@alice ") != 1 || strings.Contains(got, "@all") || strings.Contains(got, "@here") || strings.Contains(got, "@channel") || strings.Contains(got, "bad name") || !strings.Contains(got, "@carol") {
+		t.Fatalf("each once, no channel mention: %q", got)
+	}
+}
+func TestWatchdogACardClosedWithNoAnswerIsAsAGoneAsALapsedOne(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["StepStaleAfter"] = "2d"
+	id := c.watchRun("")
+	c.tickAfter(48 * watchHour)
+	card := c.watchCard(id, 0)
+	if err := c.p.store.FinishOrder(card, c.now.Unix()); err != nil { // closed with no hold: a stand, a window
+		t.Fatal(err)
+	}
+	c.tickAfter(time.Hour)
+	if len(c.watchCards(id)) != 1 {
+		t.Fatalf("not asked again at once: %d", len(c.watchCards(id)))
+	}
+	c.tickAfter(72 * watchHour)
+	if len(c.watchCards(id)) != 2 {
+		t.Fatalf("the next ask is not lost: %d", len(c.watchCards(id)))
+	}
+}
+
+func TestWatchdogAPressOnACardOfAStepThatMovedOnClosesItAndDoesNothing(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.watchRun("  within:  2h\n")
+	c.tickAfter(2 * watchHour)
+	card := c.watchCard(id, 0)
+	c.mark(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-pre", "sid": "s1", "proof": "`check` exits 0"})
+	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0200-prod", "sid": "s2"})
+	c.answerStandingCard(card, "carol", 7) // no tick between
+	if c.run(id).Phase != PhaseRunning {
+		t.Fatalf("a press on a card of a step that is done ended the run: %s", c.run(id).Phase)
+	}
+	if !isIn(card, c.cards.closed...) || c.threadPosts(id, "run moved on") != 1 {
+		t.Fatalf("the card is closed and the thread told once: %v", c.cards.closed)
+	}
+}
+
+func TestWatchdogAskedInTheSameTickAsTheOverdueNoticeIsOnePostAndOneCard(t *testing.T) {
+	c := newClkEnv(t)
+	id := c.watchRun("  within:  2h\n")
+	c.tickAfter(2 * watchHour)
+	if c.threadPosts(id, "past its within") != 0 || c.watchPosts(id) != 1 || len(c.watchCards(id)) != 1 {
+		t.Fatalf("one post (the watchdog's), one card: overdue %d, watchdog %d", c.threadPosts(id, "past its within"), c.watchPosts(id))
+	}
+	if !isIn("overdue", c.evs(id)...) {
+		t.Fatalf("the overdue is still in the journal: %v", c.evs(id))
+	}
+}
+
+func TestWatchdogARunWhoseStepStoppedAndWhichStillRunsIsAskedAboutWithNoStep(t *testing.T) {
+	e := &clockEnv{steps: []Step{{"num": "a", "who": "x"}}, now: 9000}
+	f := Fold{Status: "stopped", Marks: map[string]string{"a": "stop"}}
+	evs := []RunEvent{{Ev: "start", Step: "a", TS: 300}, {Ev: "fail", Step: "a", TS: 500}, {Ev: "go-reminded", TS: 800}}
+	cur := e.watchCurrent(Run{StartedAt: 100}, evs, f, 3600)
+	if cur == nil || cur.num != "—" || cur.anchor != 500 || cur.deadline != 4100 {
+		t.Fatalf("no step in hand: the run waits for a person, from the stop mark: %+v", cur)
+	}
+	if got := e.watchCurrent(Run{StartedAt: 100}, evs, Fold{Status: "done", Marks: map[string]string{"a": "done"}}, 3600); got != nil {
+		t.Fatalf("a run that is done is not asked about: %+v", got)
+	}
+}
+
+func TestWatchdogTheLoudPostComesThreeTimesThenTheWatchdogStopsAsking(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["StepStaleAfter"] = "1h"
+	id := c.watchRun("")
+	c.tickAfter(watchHour)
+	for i := 0; i < 8; i++ {
+		c.tickAfter(72 * watchHour)
+	}
+	loud, stop := 0, 0
+	for _, p := range c.srv.sent {
+		if p.RootId == "" && p.ChannelId == "chan-runs" && strings.Contains(p.Message, id) {
+			if strings.Contains(p.Message, "stops asking") {
+				stop++
+			} else {
+				loud++
+			}
+		}
+	}
+	if loud != 3 || stop != 1 || len(c.watchCards(id)) != 5 {
+		t.Fatalf("three loud posts, one last, five asks: %d %d %d", loud, stop, len(c.watchCards(id)))
+	}
+}
+
+func TestWatchdogANextStepCountsFromTheMomentItsPredecessorWasDone(t *testing.T) {
+	c := newClkEnv(t)
+	c.shareTwo("", "", "  within:  2h\n")
+	id := c.running()
+	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0100-pre", "sid": "s1"})
+	c.advance(time.Hour)
+	c.mark(id, "bot-alice", map[string]any{"ev": "done", "step": "0100-pre", "sid": "s1", "proof": "`check` exits 0"})
+	c.mark(id, "bot-alice", map[string]any{"ev": "start", "step": "0200-prod", "sid": "s2"})
+	c.tickAfter(2*watchHour - time.Minute)
+	if len(c.watchCards(id)) != 0 {
+		t.Fatal("two hours from the done of the step before, not from the start of the run")
+	}
+	c.tickAfter(time.Minute)
+	if len(c.watchCards(id)) != 1 {
+		t.Fatalf("asked at its own deadline: %d", len(c.watchCards(id)))
 	}
 }

@@ -853,8 +853,9 @@ func TestClockWithinTheCuratorIsToldOnceAndTheHolderIsWaitedForThenTheRunStands(
 		t.Fatal("not yet")
 	}
 	c.tickAfter(time.Minute)
-	if c.threadPosts(id, "@alice-ops") != 1 || !contains(c.evs(id), "overdue") {
-		t.Fatalf("the curator is told once and `overdue` is written: %v", c.evs(id))
+	// the watchdog (D83) counts from the moment the step became current, five minutes before the start: it asked at the tick before, and named the curator
+	if c.threadPosts(id, "@alice-ops") != 2 || c.threadPosts(id, "past its within") != 1 || !contains(c.evs(id), "overdue") {
+		t.Fatalf("the curator is told by the overdue notice and `overdue` is written: %v", c.evs(id))
 	}
 	if c.threadPosts(id, "step 0100-pre — Roll staging is past its within") != 1 {
 		t.Fatalf("the overdue notice names the step by its id and its say line: %q", c.lastPost(id))

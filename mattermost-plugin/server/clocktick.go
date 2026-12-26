@@ -50,6 +50,7 @@ func (p *Plugin) Tick() {
 	if err := p.store.NoteTick(now); err != nil {
 		p.logf("the tick could not be noted: %v", err)
 	}
+	wants := p.watchPlan(now)
 	rows, err := p.store.DueClocks(now, dueBatch)
 	if err != nil {
 		p.logf("the due clocks could not be read: %v", err)
@@ -71,7 +72,7 @@ func (p *Plugin) Tick() {
 		p.fireRow(row, now)
 	}
 	p.sweepEvery(now)
-	p.watchAll(now)
+	p.watchDo(now, wants)
 	if p.pollDue() { // the poll of the repository: it waits on the network, so it does not hold the tick
 		p.run(p.pollSource)
 	}
@@ -110,6 +111,10 @@ func (p *Plugin) fireRow(row Clock, now int64) {
 func (p *Plugin) deliverRow(row Clock, retry bool) {
 	n := noticeOf(row)
 	run, err := p.store.Run(row.Run)
+	if n != nil && n.Overdue != "" && err == nil && p.watchSkips(run.ID, n.Overdue) { // the watchdog asks about this step in this pass: its post names the overdue
+		_ = p.store.ClockPosted(row.ID, p.now().Unix())
+		return
+	}
 	if n == nil || err != nil || run.Phase == PhaseCancelled { // a run that was cancelled says nothing more: no reminder follows it
 		_ = p.store.ClockPosted(row.ID, p.now().Unix())
 		return

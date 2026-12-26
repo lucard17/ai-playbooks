@@ -28,9 +28,9 @@ const (
 	ExpectStanding = "standing"
 	ExpectGrant    = "grant"
 	ExpectAgree    = "agree"
+	// ExpectWatchdog is the ask card of a step that went stale (D83).
+	ExpectWatchdog = "watchdog"
 )
-
-// ExpectWatchdog (watchdog.go) is the ask card of a step that went stale (D83).
 
 // WaitView is a run that waits for the viewer, with what is expected of her and since when (design.md, Decision 28).
 type WaitView struct {

@@ -136,7 +136,7 @@ class WithinWarning(unittest.TestCase):
         self.assertEqual(errors, [])
         got = pf.within_warnings(plan)
         self.assertEqual(len(got), 4)
-        self.assertEqual(got[0], "step 1 has no within: — the watchdog will ask after StepStaleAfter (24h by default)")
+        self.assertEqual(got[0], "step 1 has no within: — if it runs in the plugin, the watchdog will ask after StepStaleAfter (24h by default)")
 
     def test_a_step_with_a_within_is_not(self):
         plan, errors = pf.parse(self.table("2h"))
@@ -328,7 +328,7 @@ class Cli(PlanWorld):
         rc, out, err = pb("check", "delivery")
         self.assertEqual(rc, 0)
         self.assertIn("/playbook agree delivery", out)
-        self.assertIn("step 1 has no within: — the watchdog will ask after StepStaleAfter (24h by default)", err)
+        self.assertIn("step 1 has no within: — if it runs in the plugin, the watchdog will ask after StepStaleAfter (24h by default)", err)
         self.assertIn("aipb playbook ask delivery", out)
         self.assertLess(out.index("aipb playbook ask delivery"), out.index("/playbook agree delivery"))  # the card first, the terminal last
         self.assertEqual(pb("new", "../evil")[0], 2)

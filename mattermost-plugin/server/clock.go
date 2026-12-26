@@ -73,6 +73,8 @@ type Notice struct {
 	Cause string   `json:"cause,omitempty"`
 	Card  string   `json:"card,omitempty"` // the card to close
 	Sent  []string `json:"sent,omitempty"` // the recipients already told: a retry does not tell them again
+	// Overdue is the step an overdue notice is about: the watchdog (D83) asks about it in the same pass, and its post names the overdue, so this one is not said.
+	Overdue string `json:"overdue,omitempty"`
 }
 
 func (n *Notice) json() string {

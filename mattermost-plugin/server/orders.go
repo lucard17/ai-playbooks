@@ -107,7 +107,9 @@ func (m *MemoryStore) OrdersOf(kind, target string) ([]Order, error) {
 			out = append(out, x)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].At < out[j].At || out[i].At == out[j].At && out[i].Card < out[j].Card
+	})
 	return out, nil
 }
 
