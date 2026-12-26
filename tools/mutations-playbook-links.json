@@ -151,8 +151,8 @@
  },
  {
   "file": "src/aipb/plan_cards.py",
-  "old": "bridge.post(cfg, plan_links.add(_text(cfg, name, key, c, plan, now), link), thread=root)",
-  "new": "bridge.post(cfg, _text(cfg, name, key, c, plan, now), thread=root)",
+  "old": "bridge.post(cfg, plan_links.add(_text(cfg, name, key, c, plan, now), link), thread=root,",
+  "new": "bridge.post(cfg, _text(cfg, name, key, c, plan, now), thread=root,",
   "why": "a reminder has no link"
  },
  {
@@ -259,32 +259,32 @@
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, \", \".join(cand), \", \".join(cand))), thread=root)",
-  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, \", \".join(cand), \", \".join(cand)), thread=root)",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, \", \".join(cand), \", \".join(cand))), thread=root,",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, \", \".join(cand), \", \".join(cand)), thread=root,",
   "why": "the note of a wrong press on a go card has no link"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.pressed_no\", name, who_pressed, name)), thread=root)",
-  "new": "bridge.post(cfg, tr(cfg, \"ask.pressed_no\", name, who_pressed, name), thread=root)",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.pressed_no\", name, who_pressed, name)), thread=root,",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.pressed_no\", name, who_pressed, name), thread=root,",
   "why": "the note of a no of someone who may not agree has no link"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.pressed_err\", name, by or tr(cfg, \"ask.someone\"), err)), thread=root)",
-  "new": "bridge.post(cfg, tr(cfg, \"ask.pressed_err\", name, by or tr(cfg, \"ask.someone\"), err), thread=root)",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.pressed_err\", name, by or tr(cfg, \"ask.someone\"), err)), thread=root,",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.pressed_err\", name, by or tr(cfg, \"ask.someone\"), err), thread=root,",
   "why": "the note of a yes of someone who may not agree has no link"
  },
  {
   "file": "src/aipb/plan.py",
-  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, s[\"who\"], s[\"who\"])), thread=root)",
-  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, s[\"who\"], s[\"who\"]), thread=root)",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, s[\"who\"], s[\"who\"])), thread=root,",
+  "new": "bridge.post(cfg, tr(cfg, \"ask.wrong_press_post\", name, s[\"num\"], plan_cards.spoken(s), by, s[\"who\"], s[\"who\"]), thread=root,",
   "why": "the note of a wrong press on a step card has no link"
  },
  {
   "file": "src/aipb/plan_share.py",
-  "old": "bridge.post(cfg, plan_links.say(cfg, name, say(cfg, \"share.pressed_other\", name, by, \", \".join(to), name)), thread=thread)",
-  "new": "bridge.post(cfg, say(cfg, \"share.pressed_other\", name, by, \", \".join(to), name), thread=thread)",
+  "old": "bridge.post(cfg, plan_links.say(cfg, name, say(cfg, \"share.pressed_other\", name, by, \", \".join(to), name)), thread=thread,",
+  "new": "bridge.post(cfg, say(cfg, \"share.pressed_other\", name, by, \", \".join(to), name), thread=thread,",
   "why": "the note of a press of a non-approver on the agreement card has no link"
  }
 ]

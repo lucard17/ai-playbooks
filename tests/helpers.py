@@ -89,6 +89,23 @@ FAKE_AIMOST = textwrap.dedent('''\
         if route.get("stderr"):
             print(route["stderr"], file=sys.stderr)
         sys.exit(route.get("rc", 0))
+    if args[:2] == ["post", "--help"]:  # the help names `--why` in the build that has it (0.2.35 and later)
+        if conf.get("help_unreadable"):
+            sys.exit(1)
+        print("aimost post [--channel <name>] [--thread <root_id>|--new-thread]" + ("" if conf.get("old_why") else ' [--why "<reason>"]'))
+        sys.exit(0)
+    if args[:1] == ["post"]:  # ai-most 0.2.35: a post that opens a thread or goes into a thread says why, else exit 2, nothing posted
+        why = args[args.index("--why") + 1] if "--why" in args and args.index("--why") + 1 < len(args) else None
+        if "--why" in args and conf.get("old_why"):  # the real old one: its own parser stops at the unknown flag, exit 2, no word of it
+            log("rejected", " ".join(args) + "\\n")
+            print("aimost post: one text argument (quote it); see --help", file=sys.stderr); sys.exit(2)
+        if ("--new-thread" in args or "--thread" in args) and not why and not conf.get("old_why"):
+            log("refused", "post without --why: " + " ".join(args) + "\\n")
+            print("aimost post: a post that starts a thread names why (--why \\"<reason>\\")", file=sys.stderr); sys.exit(2)
+        if why is not None:  # kept apart: the log of what was sent stays the line of the post itself
+            log("whys", why + "\\n")
+            i = args.index("--why")
+            args = args[:i] + args[i + 2:]
     log("bridge.log", " ".join(args) + "\\n")
     if args[:1] == ["confirm"]:
         body = sys.stdin.read()
@@ -193,7 +210,7 @@ class Isolated(unittest.TestCase):
         seen = open(refused).read() if os.path.exists(refused) else ""
         shutil.rmtree(self.tmp, ignore_errors=True)
         if seen:
-            self.fail("ai-most would refuse a card of this test: " + seen)
+            self.fail("ai-most would refuse a post or a card of this test: " + seen)
 
     # the fake aimost
     def _save_aimost(self):
@@ -211,6 +228,11 @@ class Isolated(unittest.TestCase):
     def sent(self) -> str:
         path = os.path.join(self.tmp, "bridge.log")
         return self.read(path) if os.path.exists(path) else ""
+
+    def whys(self) -> list:
+        """The reasons (`--why`) of the posts the fake took, in order."""
+        path = os.path.join(self.tmp, "whys")
+        return self.read(path).splitlines() if os.path.exists(path) else []
 
     def api_calls(self) -> list:
         """The calls of `aimost api` the fake received: [{args, body, role}]."""

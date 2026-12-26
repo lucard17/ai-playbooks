@@ -571,8 +571,8 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "    out = run([\"post\"] + ([\"--plain\"] if plain else []) + where",
-  "new": "    out = run([\"post\"] + where",
+  "old": "_post_run(([\"--plain\"] if plain else []) + where, text",
+  "new": "_post_run(where, text",
   "why": "a plain post is sent without --plain"
  },
  {
