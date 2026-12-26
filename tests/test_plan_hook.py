@@ -21,7 +21,7 @@ class Prompt(PlanWorld):
         return [(r.get("ev"), r.get("by"), r.get("via"), r.get("sha")) for r in ps.journal(name) if r.get("ev") == "approve"]
 
     def test_person_agrees_under_the_new_name(self):
-        out = self.prompt("/playbook agree delivery")
+        out = self.prompt("/playbook agree delivery digest " + cli.load("delivery")[2][:12])  # D79: the text read, named
         self.assertIsNotNone(out)
         self.assertTrue(out.startswith("⚙️ /playbook agree: agreed delivery @"), out)
         self.assertEqual(self.agree_records(), [("approve", "alice", "terminal", cli.load("delivery")[2])])
@@ -49,7 +49,7 @@ class AgreeBindsWhatWasRead(Prompt):
         from contextlib import redirect_stdout
         buf = io.StringIO()
         with redirect_stdout(buf):
-            cli.show("delivery")
+            cli.show("delivery", True)
         line = [l for l in buf.getvalue().splitlines() if l.startswith("digest ")]
         self.assertEqual(len(line), 1, buf.getvalue())
         return line[0].split()[1]
@@ -95,6 +95,66 @@ class AgreeBindsWhatWasRead(Prompt):
         self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery"))
 
 
+    # D79: a playbook not shown in full to this user (the shown digest is per user, in the state dir) and agreed without a digest is refused.
+    NOT_SHOWN = "playbook delivery was not shown in full: ask the agent to show it (`aipb playbook show delivery --full`) or agree with `digest <12 hex>` of what you read"
+
+    def plain_show(self):
+        import io
+        from contextlib import redirect_stdout, redirect_stderr
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            cli.show("delivery")
+
+    def test_never_shown_bare_agree_is_refused_and_records_nothing(self):
+        self.assertIn(self.NOT_SHOWN, self.prompt("/playbook agree delivery"))
+        self.assertEqual(self.agree_records(), [])
+
+    def test_never_shown_with_the_right_digest_is_agreed(self):
+        now = cli.load("delivery")[2][:12]
+        self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery digest " + now))
+
+    def test_never_shown_with_a_wrong_digest_is_refused_as_changed(self):
+        out = self.prompt("/playbook agree delivery digest abcdefabcdef")
+        self.assertIn("changed since you read it (shown abcdefabcdef, now ", out)
+        self.assertNotIn("was not shown", out)
+        self.assertEqual(self.agree_records(), [])
+
+    def test_the_shown_digest_lost_is_the_same_as_never_shown(self):
+        import shutil
+        from aipb import state
+        self.shown()
+        shutil.rmtree(state.state_dir("shown"))  # the runtime dir emptied (a reboot)
+        self.assertIn(self.NOT_SHOWN, self.prompt("/playbook agree delivery"))
+        self.assertEqual(self.agree_records(), [])
+
+    def test_a_plain_show_does_not_count_as_read(self):
+        self.plain_show()  # the table: Done when, If not, notes and Approvers are not printed
+        self.assertIn(self.NOT_SHOWN, self.prompt("/playbook agree delivery"))
+        self.assertEqual(self.agree_records(), [])
+
+    def test_the_full_show_counts_as_read(self):
+        self.shown()
+        self.assertIn("agreed delivery @", self.prompt("/playbook agree delivery"))
+
+    def test_a_shared_playbook_never_shown_says_ask_for_the_card(self):
+        from aipb import plan_share
+        from unittest import mock
+        with mock.patch.object(plan_share, "is_shared", return_value=True):
+            out = self.prompt("/playbook agree delivery")
+        self.assertIn("is shared", out)
+        self.assertNotIn("was not shown", out)
+
+    def test_a_non_approver_never_shown_gets_the_approver_refusal(self):
+        self.config({"playbook": {"people": ["bob"], "owner": "alice", "actors": ["builder", "ai-most", "devops"]}}, user=True)
+        out = self.prompt("/playbook agree delivery")
+        self.assertIn("may not agree", out)
+        self.assertNotIn("was not shown", out)
+
+    def test_an_already_agreed_playbook_never_shown_says_already_agreed(self):
+        now = cli.load("delivery")[2][:12]
+        self.prompt("/playbook agree delivery digest " + now)
+        self.assertIn("is already agreed", self.prompt("/playbook agree delivery"))
+
+
 class Blocks(Prompt):
     """A person's step and a person's condition under the new name (the block format)."""
 
@@ -107,6 +167,7 @@ class Blocks(Prompt):
         return cli.load("move")[3]["marks"]
 
     def test_go_of_a_confirm_step(self):
+        self.reads("move")
         self.prompt("/playbook agree move")
         out = self.prompt("/playbook agree move 0400-switch")
         self.assertTrue(out.startswith("⚙️ /playbook agree: go for step `0400-switch` «does the work» of move"), out)
@@ -114,6 +175,7 @@ class Blocks(Prompt):
     def test_a_persons_condition(self):
         ps.write("move", RUN.replace("if 0200-carried: `ssh host-a test -f /opt/app/.deployed-after-leave` exits 0\n"
                                      "  who:     builder", "if 0200-carried: is the window now?\n  who:     alice"))
+        self.reads("move")
         self.prompt("/playbook agree move")
         self.as_("builder")
         from test_plan import pb

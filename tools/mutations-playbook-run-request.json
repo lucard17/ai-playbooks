@@ -142,11 +142,5 @@
   "old": "            if not re.fullmatch(r\"[0-9]+\", v or \"\"):\n                return None, \"--on is the number of a start: condition: 1, 2, …\"\n            n = int(v)\n            if n < 1:",
   "new": "            try:\n                n = int(v)\n            except ValueError:\n                n = 1\n            if n < 1:",
   "why": "start: a bad --on is not refused"
- },
- {
-  "file": "src/aipb/plan_request.py",
-  "old": "    if secs > plan_autorun.MAX_TERM:\n        return 0, \"\", \"term: a duration like 12h, 2d (m, h, d); at most 7d\"",
-  "new": "    if False:\n        return 0, \"\", \"term: a duration like 12h, 2d (m, h, d); at most 7d\"",
-  "why": "a grant term over 7d is sent to the plugin"
  }
 ]

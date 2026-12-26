@@ -114,7 +114,7 @@ class Known(PlanWorld):
         self.assertEqual(pb("ask", "delivery")[0], 0)  # the chat button carries it in the question
         self.assertIn("Heads-up: devops will not be woken when closed", self.sent())
         ps.write("delivery", EXAMPLE + "\n")  # a new text: not agreed any more
-        pb("show", "delivery")  # the person reads the new text
+        pb("show", "delivery", "--full")  # the person reads the new text in full
         out = cli_plan.handle_prompt({"session_id": "h", "prompt": "/playbook agree delivery", "cwd": self.project})
         self.assertIn("Heads-up: devops will not be woken when closed", out)
 
@@ -326,7 +326,7 @@ class Surface(Isolated):
         self.config({"playbook": {"people": ["alice"], "actors": list(ACTORS)}}, user=True)
         ps.write("delivery", EXAMPLE)
         run = lambda prompt: self.hook({"session_id": "h", "prompt": prompt, "cwd": self.project})
-        out = run("/playbook agree delivery")
+        out = run("/playbook agree delivery digest " + cli_plan.load("delivery")[2][:12])  # D79: nothing was shown here
         ctx = json.loads(out)["hookSpecificOutput"]
         self.assertEqual(ctx["hookEventName"], "UserPromptSubmit")
         self.assertIn("⚙️ /playbook agree: agreed delivery", ctx["additionalContext"])

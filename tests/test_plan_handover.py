@@ -18,7 +18,7 @@ class Handover(PlanWorld):
 
     def agree_now(self):
         from aipb import plan as cli
-        cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree delivery", "cwd": self.project})
+        self.agree_prompt({"session_id": "human", "prompt": "/playbook agree delivery", "cwd": self.project})
 
     def step(self, who, n, proof="ok"):
         self.as_(who)
@@ -85,7 +85,7 @@ class Handover(PlanWorld):
         self.assertIn("post --thread abcdefghijklmnopqrstuvwxyz playbook delivery, step 4", self.sent())
         self.assertIn("/playbook agree delivery 4", self.sent())
         from aipb import plan as cli
-        cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree delivery 4", "cwd": self.project})
+        self.agree_prompt({"session_id": "human", "prompt": "/playbook agree delivery 4", "cwd": self.project})
         self.assertIn("playbook delivery is done", self.sent())
         self.assertEqual(self.sent().count("is done"), 1)
 
@@ -151,7 +151,7 @@ class LoopHandover(Handover):
 
     def agree_loop(self):
         from aipb import plan as cli
-        cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree carousel", "cwd": self.project})
+        self.agree_prompt({"session_id": "human", "prompt": "/playbook agree carousel", "cwd": self.project})
 
     def act(self, step, proof="ok"):
         self.as_("builder")
@@ -290,7 +290,7 @@ class Curated(Handover):
         self.assertEqual(rc, 1)
         self.assertIn("needs the person's go", err)
         from aipb import plan as cli
-        out = cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree delivery 3", "cwd": self.project})
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree delivery 3", "cwd": self.project})
         self.assertIn("go for step 3", out)
         # live 2026-11-28: after the go nobody woke the actor
         # nobody to tell (no bridge, the actor is not live): not recorded as notified, so a later round tries again
@@ -334,7 +334,7 @@ class Curated(Handover):
         self.agree_now()
         self.step("builder", "1")
         self.step("ai-most", "2")
-        cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree delivery 3", "cwd": self.project})
+        self.agree_prompt({"session_id": "human", "prompt": "/playbook agree delivery 3", "cwd": self.project})
         self.assertEqual(self.sent().count("the person gave the go — aipb playbook start delivery 3"), 1)
 
     def test_a_declined_go_stops_the_start(self):

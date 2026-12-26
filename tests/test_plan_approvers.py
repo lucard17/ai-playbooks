@@ -47,7 +47,7 @@ class World(PlanWorld):
         return pb("watch")
 
     def prompt(self, text, sid="human-sid"):
-        return cli.handle_prompt({"session_id": sid, "prompt": text, "cwd": self.project})
+        return self.agree_prompt({"session_id": sid, "prompt": text, "cwd": self.project})
 
     def silent_aimost(self):
         """An ai-most that posts nothing it can be asked about: every call exits 0 and prints nothing (no thread can be had)."""

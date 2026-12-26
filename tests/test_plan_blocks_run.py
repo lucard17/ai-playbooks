@@ -23,7 +23,7 @@ class Run(PlanWorld):
         ps.write("move", RUN)
 
     def agree(self, name="move"):
-        return cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
+        return self.agree_prompt({"session_id": "human", "prompt": "/playbook agree %s" % name, "cwd": self.project})
 
     def marks(self, name="move"):
         return cli.load(name)[3]["marks"]
@@ -36,7 +36,7 @@ class Run(PlanWorld):
         self.assertEqual(rc, 0, err)
 
     def go(self, step):
-        return cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree move %s" % step, "cwd": self.project})
+        return self.agree_prompt({"session_id": "human", "prompt": "/playbook agree move %s" % step, "cwd": self.project})
 
     def test_check_and_agree(self):
         self.assertEqual(cli.problems(__import__("aipb.config", fromlist=["x"]).load(), "move"), [])
@@ -85,7 +85,7 @@ class Run(PlanWorld):
                                      "  who:     builder", "if 0200-carried: is the window now?\n  who:     alice"))
         self.agree()
         self.do("0100-preflight")
-        out = cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree move 0200-carried no", "cwd": self.project})
+        out = self.agree_prompt({"session_id": "human", "prompt": "/playbook agree move 0200-carried no", "cwd": self.project})
         self.assertIn("0200-carried decided no", out)
         self.assertEqual(self.marks()["0300-carry-opt"], "skip")
 
@@ -237,7 +237,7 @@ class LoopRun(PlanWorld):
         ps.write("carousel", loop_text())
 
     def agree(self):
-        return cli.handle_prompt({"session_id": "human", "prompt": "/playbook agree carousel", "cwd": self.project})
+        return self.agree_prompt({"session_id": "human", "prompt": "/playbook agree carousel", "cwd": self.project})
 
     def act(self, step, proof="ok", who="builder"):
         self.as_(who)
@@ -466,7 +466,7 @@ class Pair(PlanWorld):
         self.new()
         self.new("app-back", back)
         for n in ("app-to-b", "app-back"):
-            self.assertIn("agreed %s" % n, cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + n,
+            self.assertIn("agreed %s" % n, self.agree_prompt({"session_id": "h", "prompt": "/playbook agree " + n,
                                                                "cwd": self.project}))
             self.assertTrue(cli.load(n)[3]["current"])
         self.write(self.concept, CONCEPT.replace("mover verify", "mover verify --strict"))
@@ -591,7 +591,7 @@ class Case(PlanWorld):
 
     def test_the_readme_is_agreed_too_and_result_is_not(self):
         pb("new", "--case", self.case)
-        self.assertIn("agreed app-to-b", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b",
+        self.assertIn("agreed app-to-b", self.agree_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b",
                                                              "cwd": self.project}))
         self.write(os.path.join(self.case, "result.md"), "done at 19:12\n")
         self.assertTrue(cli.load("app-to-b")[3]["current"])
@@ -638,7 +638,7 @@ class CaseFolder(Case):
 
     def agree(self):
         pb("new", "--case", self.case)
-        self.assertIn("agreed app-to-b", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b",
+        self.assertIn("agreed app-to-b", self.agree_prompt({"session_id": "h", "prompt": "/playbook agree app-to-b",
                                                              "cwd": self.project}))
 
     def test_a_folder_file_is_a_key_and_an_edit_withdraws_the_agreement(self):
@@ -784,7 +784,7 @@ class ConceptFolder(PlanWorld):
         for n in names or ("app-to-b", "app-back"):
             case = self.to_b if n == "app-to-b" else self.back
             self.assertEqual(pb("new", "--case", case)[0], 0)
-            self.assertIn("agreed %s" % n, cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree " + n,
+            self.assertIn("agreed %s" % n, self.agree_prompt({"session_id": "h", "prompt": "/playbook agree " + n,
                                                                "cwd": self.project}))
             self.assertTrue(cli.load(n)[3]["current"])
 
@@ -1240,7 +1240,7 @@ class Include(PlanWorld):
 
     def test_editing_the_fragment_withdraws_the_agreement(self):
         pb("new", "--case", self.case)
-        self.assertIn("agreed app-move", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-move",
+        self.assertIn("agreed app-move", self.agree_prompt({"session_id": "h", "prompt": "/playbook agree app-move",
                                                              "cwd": self.project}))
         self.write(self.frag, FRAGMENT + "\nstep extra\n  who:     builder\n  say:     does the work\n  ensure   `x` exits 0\n  else     stop\n")
         out = pb("show", "app-move")[1]
@@ -1289,7 +1289,7 @@ class Include(PlanWorld):
 
     def test_a_fragment_named_after_the_agreement_is_new(self):
         self.plain()
-        self.assertIn("agreed app-plain", cli.handle_prompt({"session_id": "h", "prompt": "/playbook agree app-plain",
+        self.assertIn("agreed app-plain", self.agree_prompt({"session_id": "h", "prompt": "/playbook agree app-plain",
                                                                "cwd": self.project}))
         self.write(os.path.join(self.work, "app-move-plain.md"), CONCEPT_INC)  # the directive appears afterwards
         self.assertIn("include:work-plans/preflight-access.md %s is new since the agreement" % self.frag,
