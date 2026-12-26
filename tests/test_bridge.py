@@ -295,6 +295,8 @@ class Identity(PlanWorld):
         calls = []
 
         def run(args, **kw):
+            if args[:2] == ["post", "--help"]:
+                return subprocess.CompletedProcess(args, 0, stdout='[--why "<reason>"]', stderr="")
             calls.append(args)
             code = 3 if "--channel" in args else 0  # ai-most: a relay (3), a bot outside the channel (8), no channel (2)
             return subprocess.CompletedProcess(args, code, stdout="posted abcdefghijklmnopqrstuvwxyz", stderr="")
@@ -312,6 +314,8 @@ class Identity(PlanWorld):
             calls = []
 
             def run(args, **kw):
+                if args[:2] == ["post", "--help"]:
+                    return subprocess.CompletedProcess(args, 0, stdout='[--why "<reason>"]', stderr="")
                 calls.append(args)
                 return None if answer is None else subprocess.CompletedProcess(args, answer, stdout="", stderr="no answer")
 

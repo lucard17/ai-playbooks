@@ -48,42 +48,76 @@ class Reason(Isolated):
         self.assertEqual(len(why), 300)
         self.assertNotIn("\n", why)
 
-    def test_an_ai_most_without_why_gets_the_post_once_more_without_it(self):
-        for code in (2, 64):
-            self.aimost(0, old_why=code)
+    def test_an_ai_most_whose_help_does_not_name_why_gets_the_post_once_without_it(self):
+        self.aimost(0, old_why=True)  # the real old one dies with exit 2 on `--why`: only the help tells
+        for _ in range(2):
             out = bridge.post({}, "a", thread="t1", why="because")
-            self.assertEqual(out.returncode, 0, code)
-            self.assertEqual(self.sent().splitlines()[-1], "post --thread t1 a")
-            self.assertEqual(self.whys(), [])
-        self.assertEqual(len(self.read(os.path.join(self.tmp, "rejected")).splitlines()), 2)
+            self.assertEqual(out.returncode, 0)
+        self.assertEqual(self.sent().splitlines(), ["post --thread t1 a"] * 2)
+        self.assertEqual(self.whys(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "rejected")))
 
-    def test_the_retry_is_made_for_the_flag_alone_and_only_once(self):
+    def test_an_ai_most_whose_help_names_why_gets_it(self):
+        self.aimost(0)
+        bridge.post({}, "a", thread="t1", why="because")
+        self.assertEqual(self.whys(), ["because"])
+
+    def test_a_help_that_cannot_be_read_gets_why_as_the_current_ai_most_needs_it(self):
+        self.aimost(0, help_unreadable=True)
+        bridge.post({}, "a", thread="t1", why="because")
+        self.assertEqual(self.whys(), ["because"])
+
+    def test_a_help_that_failed_is_not_read_as_an_answer_even_with_words_in_it(self):
         calls = []
 
         def run(args, **kw):
             calls.append(args)
-            return subprocess.CompletedProcess(args, 64, stdout="", stderr="usage error: --why")
+            if args[:2] == ["post", "--help"]:
+                return subprocess.CompletedProcess(args, 2, stdout="usage: aimost post [--thread ID] text", stderr="")
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
 
         self.aimost(0)
         with mock.patch.object(bridge, "run", run):
-            out = bridge.post({}, "a", thread="t1", why="because")
-        self.assertEqual(out.returncode, 64)
-        self.assertEqual(["--why" in c for c in calls], [True, False])
-        for said, code in (("the thread is closed", 2), ("no such thread --why", 3), ("", 64), ("unrecognized arguments: --plain", 2)):
-            calls.clear()
+            bridge.post({}, "a", thread="t1", why="because")
+        self.assertIn("--why", calls[-1])
+
+    def test_the_help_is_asked_once_per_process(self):
+        self.aimost(0)
+        calls = []
+        real = bridge.run
+
+        def run(args, **kw):
+            calls.append(args[:2])
+            return real(args, **kw)
+
+        with mock.patch.object(bridge, "run", run):
+            for _ in range(3):
+                bridge.post({}, "a", thread="t1", why="because")
+        self.assertEqual(calls.count(["post", "--help"]), 1)
+
+    def test_a_failure_is_never_retried_whatever_it_says(self):
+        for said, code in (("one text argument (quote it); see --help", 2), ("unrecognized arguments: --why", 2), ("no such thread --why", 64)):
+            calls = []
 
             def run(args, **kw):
                 calls.append(args)
+                if args[:2] == ["post", "--help"]:
+                    return subprocess.CompletedProcess(args, 0, stdout='[--why "<reason>"]', stderr="")
                 return subprocess.CompletedProcess(args, code, stdout="", stderr=said)
 
+            self.aimost(0)
+            bridge.reset_notes()
             with mock.patch.object(bridge, "run", run):
-                bridge.post({}, "a", thread="t1", why="because")
-            self.assertEqual(len(calls), 1, (said, code))
+                out = bridge.post({}, "a", thread="t1", why="because")
+            self.assertEqual(out.returncode, code)
+            self.assertEqual(len([c for c in calls if c[:2] != ["post", "--help"]]), 1, said)
 
     def test_the_fallback_post_after_a_channel_that_refused_names_why_too(self):
         calls = []
 
         def run(args, **kw):
+            if args[:2] == ["post", "--help"]:
+                return subprocess.CompletedProcess(args, 0, stdout='[--why "<reason>"]', stderr="")
             calls.append(args)
             return subprocess.CompletedProcess(args, 3 if "--channel" in args else 0, stdout="posted", stderr="")
 
@@ -144,6 +178,36 @@ class Thread(PlanWorld):
         self.assertIn("playbook.channel", line)
         self.assertIn(os.path.join(self.tmp, "config", "config.json"), line)
         self.assertIn("plugin's bot is a member", line)
+
+    def test_a_channel_that_refused_the_thread_says_the_fix_too(self):
+        import io
+        from contextlib import redirect_stderr
+        self.config({"playbook": {"channel": "playbooks"}}, user=True)
+        self.agree()
+        real = bridge.run
+
+        def run(args, **kw):
+            if args[:1] == ["post"] and "--channel" in args:
+                return subprocess.CompletedProcess(args, 8, stdout="", stderr="the bot is not in the channel")
+            return real(args, **kw)
+
+        err = io.StringIO()
+        with mock.patch.object(bridge, "run", run), redirect_stderr(err):
+            root = self.open_thread()
+        self.assertTrue(root)
+        self.assertIn("no channel for the thread", err.getvalue())
+        self.assertIn("playbook.channel", err.getvalue())
+
+    def test_a_thread_that_was_not_posted_says_nothing_of_the_channel(self):
+        import io
+        from contextlib import redirect_stderr
+        self.aimost(0, post_rc=1)
+        self.agree()
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertFalse(self.open_thread())
+        self.assertNotIn("no channel for the thread", err.getvalue())
+        self.assertIn("NOT created", err.getvalue())
 
     def test_a_channel_set_says_nothing(self):
         import io

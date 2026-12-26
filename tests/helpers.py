@@ -89,11 +89,16 @@ FAKE_AIMOST = textwrap.dedent('''\
         if route.get("stderr"):
             print(route["stderr"], file=sys.stderr)
         sys.exit(route.get("rc", 0))
+    if args[:2] == ["post", "--help"]:  # the help names `--why` in the build that has it (0.2.35 and later)
+        if conf.get("help_unreadable"):
+            sys.exit(1)
+        print("aimost post [--channel <name>] [--thread <root_id>|--new-thread]" + ("" if conf.get("old_why") else ' [--why "<reason>"]'))
+        sys.exit(0)
     if args[:1] == ["post"]:  # ai-most 0.2.35: a post that opens a thread or goes into a thread says why, else exit 2, nothing posted
         why = args[args.index("--why") + 1] if "--why" in args and args.index("--why") + 1 < len(args) else None
-        if "--why" in args and conf.get("old_why"):  # an ai-most before 0.2.35: no such flag (64: its usage-error code)
+        if "--why" in args and conf.get("old_why"):  # the real old one: its own parser stops at the unknown flag, exit 2, no word of it
             log("rejected", " ".join(args) + "\\n")
-            print("aimost post: error: unrecognized arguments: --why", file=sys.stderr); sys.exit(conf["old_why"])
+            print("aimost post: one text argument (quote it); see --help", file=sys.stderr); sys.exit(2)
         if ("--new-thread" in args or "--thread" in args) and not why and not conf.get("old_why"):
             log("refused", "post without --why: " + " ".join(args) + "\\n")
             print("aimost post: a post that starts a thread names why (--why \\"<reason>\\")", file=sys.stderr); sys.exit(2)

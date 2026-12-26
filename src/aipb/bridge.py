@@ -79,6 +79,8 @@ def reset_notes() -> None:
     _site.clear()
     _LOGINS.clear()
     _EXISTS.clear()
+    _WHY.clear()
+    del _fell_back[:]
 
 
 def note(key: str) -> str:
@@ -303,21 +305,29 @@ def reason(text: str) -> str:
     return " ".join(clean.split())[:WHY_MAX].strip()
 
 
-def _why_unknown(out: Optional[subprocess.CompletedProcess]) -> bool:
-    """True when an ai-most too old to know `--why` refused the call (a usage error naming it: exit 64, or argparse's words)."""
-    if out is None or out.returncode == 0:
-        return False
-    said = (out.stderr or "") + (out.stdout or "")
-    return "--why" in said and (out.returncode == 64 or "unrecognized arguments" in said)
+_WHY: Dict[str, bool] = {}
+_fell_back: List[bool] = []  # the last thread post fell back to the default place after its channel refused it
+
+
+def takes_why(exe: str, env: dict) -> bool:
+    """Whether this ai-most knows `aimost post --why` — asked once per process of its own help (an ai-most before 0.2.35 dies with
+    exit 2 on the flag, and nothing in its words names it). A help that cannot be read: yes, the current ai-most needs it."""
+    if exe not in _WHY:
+        out = run(["post", "--help"], env=env, exe=exe)
+        said = ((out.stdout or "") + (out.stderr or "")) if out is not None and out.returncode == 0 else ""
+        _WHY[exe] = "--why" in said or not said.strip()
+    return _WHY[exe]
+
+
+def fell_back() -> bool:
+    """True when the last `post` opened its thread in the default place because its channel refused it."""
+    return bool(_fell_back and _fell_back[-1])
 
 
 def _post_run(front: List[str], text: str, why: str, timeout: float, cfg: dict, exe: str) -> Optional[subprocess.CompletedProcess]:
-    """One `aimost post` with the reason; an ai-most that does not know `--why` gets the same post once more without it."""
+    """One `aimost post`, with the reason when this ai-most knows the flag."""
     env = post_env(cfg)
-    out = run(["post"] + front + ["--why", why, text], timeout=timeout, env=env, exe=exe)
-    if _why_unknown(out):  # refused before anything was posted: no post twice
-        out = run(["post"] + front + [text], timeout=timeout, env=env, exe=exe)
-    return out
+    return run(["post"] + front + (["--why", why] if takes_why(exe, env) else []) + [text], timeout=timeout, env=env, exe=exe)
 
 
 def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeout: float = 30, plain: bool = False,
@@ -339,10 +349,12 @@ def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeo
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
         else ["--thread", thread]
     out = _post_run((["--plain"] if plain else []) + where, text, why, timeout, cfg, exe)
+    _fell_back.append(False)
     if ch and out is not None and out.returncode in CHANNEL_REFUSED:  # refused before anything was posted: no thread twice
         print("aipb: the channel %s did not take the thread (%s) — it opens where ai-most puts a new thread"
               % (ch, (out.stdout or out.stderr).strip()[:120]), file=sys.stderr)
         out = _post_run(["--new-thread"], text, why, timeout, cfg, exe)
+        _fell_back[-1] = True
     return out
 
 

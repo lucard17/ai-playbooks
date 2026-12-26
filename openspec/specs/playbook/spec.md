@@ -71,8 +71,8 @@ NEW
 Every delivery, post, button and name lookup SHALL be one call of the `aimost` CLI, made from one module (`src/aipb/bridge.py`); the tool SHALL NOT import or call any session tooling.
 A step is handed over with `aimost inbox put <actor> <text> --from ai-playbooks --kind message` and no `--via`; waking the actor is ai-most's dispatch.
 Every chat post into a thread or as a new thread SHALL carry `--why "<reason>"`: the caller's own reason from its context (the run, the playbook, the step), one line of at most 300 characters, never a constant, also on the re-post after a channel that did not take the thread.
-When ai-most answers a post with a usage error that names `--why` (exit 64, or "unrecognized arguments"), the same post SHALL be sent once more without it; any other failure is not retried.
-A playbook's thread opened with neither `Channel:` nor `playbook.channel` SHALL still open, and one line on stderr SHALL name `playbook.channel` and the configuration file to set it in.
+The tool SHALL pass `--why` only when `aimost post --help` names it (read once per process; a help that cannot be read counts as naming it), and SHALL never retry a post on a failure.
+A playbook's thread opened with neither `Channel:` nor `playbook.channel`, or after its named channel refused it, SHALL still open, and one line on stderr SHALL name `playbook.channel` and the configuration file to set it in.
 Without `aimost` (not installed, or `playbook.bridge: false`) nothing is delivered, one line in the log says so for each actor, the step is not recorded as told, and the next pass of `watch` tries again.
 
 #### Scenario: no aimost
@@ -83,7 +83,7 @@ Test: `tests/test_plan_handover.py` (test_no_aimost_the_step_waits_and_the_log_s
 
 #### Scenario: a post names why
 - **WHEN** the tool opens a playbook's thread, or posts into a thread, and ai-most refuses a thread post without a reason
-- **THEN** the post carries `--why` with the caller's reason ("playbook <name>: its work thread"), and is not lost; an ai-most without the flag gets the post once more without it
+- **THEN** the post carries `--why` with the caller's reason ("playbook <name>: its work thread"), and is not lost; an ai-most whose help does not name the flag gets the post without it, once
 
 Test: `tests/test_post_why.py`
 

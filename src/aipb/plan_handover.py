@@ -113,13 +113,13 @@ def ensure_thread(cfg: dict, name: str) -> str:
 
 def _open_thread(cfg: dict, name: str, head: str, p: dict, sha: str, ch: str = "") -> str:
     """Post `head` as a new thread, note it as the plan's thread and let its actors follow it. "" — nothing was posted."""
-    if not ch and not bridge.plan_channel(cfg):  # ai-most then opens it in a direct message, where the plugin's bot is no member
-        from . import config
-        print("aipb playbook: %s: no channel for the thread — set playbook.channel in %s to the channel where the plugin's bot is a "
-              "member" % (name, os.path.join(config.config_home(), "config.json")), file=sys.stderr)
     out = bridge.post(cfg, head, new_thread=True, channel=ch, why="playbook %s: its work thread" % name)
     if out is None:
         return ""
+    if out.returncode == 0 and (bridge.fell_back() or (not ch and not bridge.plan_channel(cfg))):  # ai-most opened it in a direct message: the plugin's bot is no member
+        from . import config
+        print("aipb playbook: %s: no channel for the thread — set playbook.channel in %s to the channel where the plugin's bot is a "
+              "member" % (name, os.path.join(config.config_home(), "config.json")), file=sys.stderr)
     ids = re.findall(r"\b[a-z0-9]{26}\b", out.stdout or "")
     if out.returncode != 0 or not ids:
         why = (out.stdout or out.stderr).strip()[:300]

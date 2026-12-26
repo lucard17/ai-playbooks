@@ -337,12 +337,6 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "[\"post\"] + front + [\"--why\", why, text], timeout=timeout, env=env, exe=exe)",
-  "new": "[\"post\"] + front + [text], timeout=timeout, env=env, exe=exe)",
-  "why": "a post names no reason (ai-most refuses a thread post without it)"
- },
- {
-  "file": "src/aipb/bridge.py",
   "old": "    why = reason(why)\n    if not why:",
   "new": "    why = reason(\"a post\")\n    if not why:",
   "why": "the reason is a constant, not the caller's own"
@@ -352,36 +346,6 @@
   "old": "    if not why:\n        raise ValueError",
   "new": "    if False:\n        raise ValueError",
   "why": "a post with a blank reason is sent"
- },
- {
-  "file": "src/aipb/bridge.py",
-  "old": "    if _why_unknown(out):  # refused",
-  "new": "    if False:  # refused",
-  "why": "an ai-most without --why loses the post (no retry without it)"
- },
- {
-  "file": "src/aipb/bridge.py",
-  "old": "[\"post\"] + front + [text], timeout=timeout, env=env, exe=exe)\n    return out",
-  "new": "[\"post\"] + front + [\"--why\", why, text], timeout=timeout, env=env, exe=exe)\n    return out",
-  "why": "the retry keeps --why, so it fails again"
- },
- {
-  "file": "src/aipb/bridge.py",
-  "old": "return \"--why\" in said and (out.returncode == 64 or \"unrecognized arguments\" in said)",
-  "new": "return True",
-  "why": "every failure is taken for an ai-most without --why"
- },
- {
-  "file": "src/aipb/bridge.py",
-  "old": "return \"--why\" in said and (out.returncode == 64 or \"unrecognized arguments\" in said)",
-  "new": "return \"--why\" in said and out.returncode == 64",
-  "why": "the argparse words of an old ai-most are not recognised"
- },
- {
-  "file": "src/aipb/bridge.py",
-  "old": "return \"--why\" in said and (out.returncode == 64 or \"unrecognized arguments\" in said)",
-  "new": "return out.returncode == 64 or \"unrecognized arguments\" in said",
-  "why": "a usage error about another flag is retried"
  },
  {
   "file": "src/aipb/bridge.py",
@@ -409,14 +373,14 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "    if not ch and not bridge.plan_channel(cfg):",
-  "new": "    if False:",
+  "old": "(not ch and not bridge.plan_channel(cfg))",
+  "new": "False",
   "why": "no warning when the thread opens in a direct message"
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "    if not ch and not bridge.plan_channel(cfg):",
-  "new": "    if not ch:",
+  "old": "(not ch and not bridge.plan_channel(cfg))",
+  "new": "(not ch)",
   "why": "a warning when the plans channel is set"
  },
  {
@@ -424,5 +388,59 @@
   "old": "set playbook.channel in %s to the channel where the plugin's bot is a \"\n              \"member\"",
   "new": "set the channel in %s to the channel where the plugin's bot is a \"\n              \"member\"",
   "why": "the warning does not name the key"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "([\"--why\", why] if takes_why(exe, env) else [])",
+  "new": "[\"--why\", why]",
+  "why": "an old ai-most is sent --why and dies on it"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "([\"--why\", why] if takes_why(exe, env) else [])",
+  "new": "[]",
+  "why": "a current ai-most is sent no --why"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "_WHY[exe] = \"--why\" in said or not said.strip()",
+  "new": "_WHY[exe] = \"--why\" in said",
+  "why": "a help that cannot be read is taken for an old ai-most"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "_WHY[exe] = \"--why\" in said or not said.strip()",
+  "new": "_WHY[exe] = True",
+  "why": "the help is not looked at"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if out is not None and out.returncode == 0 else \"\"",
+  "new": "if out is not None else \"\"",
+  "why": "a failed help is read as an answer"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if exe not in _WHY:",
+  "new": "    if True:",
+  "why": "the help is asked at every post"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        _fell_back[-1] = True",
+  "new": "        pass",
+  "why": "a refused channel is not noted as a fall back"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "bridge.fell_back() or (not ch",
+  "new": "False or (not ch",
+  "why": "no warning when the named channel refused and the thread fell back"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "if out.returncode == 0 and (",
+  "new": "if (",
+  "why": "a failed post warns of the direct message"
  }
 ]
