@@ -120,6 +120,7 @@ class LocalRun(PluginDefault):
         self.assertEqual((first["ev"], first["why"]), ("local", "the plugin is being upgraded"))
 
     def test_a_playbook_never_shared_works_locally_and_says_why_the_plugin_was_not_taken(self):
+        self.aimost(api={"rc": 1, "stdout": json.dumps({"error": "not found"})})  # the plugin answers: it has no such playbook
         rc, out, err = pb("new", "--run", self.case)
         self.assertEqual(rc, 0, out + err)
         self.assertIn("runs live in the plugin by default", err)
@@ -127,7 +128,7 @@ class LocalRun(PluginDefault):
 
     def test_an_unreachable_plugin_works_locally_and_says_so(self):
         self.mark_shared()
-        self.aimost(api={"rc": 1, "stderr": "no route to the server"})
+        self.aimost(api={"rc": 4, "stderr": "no route to the server"})
         rc, out, err = pb("new", "--run", self.case)
         self.assertEqual(rc, 0, out + err)
         self.assertIn("runs live in the plugin by default", err)
@@ -141,6 +142,85 @@ class LocalRun(PluginDefault):
         self.assertEqual(rc, 1, out + err)
         self.assertIn("playbook move is in the plugin", err)
         self.assertFalse(os.path.exists(folder))
-        rc, out, err = pb("case", folder, "--concept", self.concept, "OLD=a", "NEW=b", "GATEWAYS=g1 g2", "--local", "offline")
+        rc, out, err = pb("case", folder, "--concept", self.concept, "OLD=a", "NEW=b", "GATEWAYS=g1 g2", "--local", "offline for a test")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("offline", self.read(os.path.join(folder, "README.md")))
+        self.assertIn("offline for a test", self.read(os.path.join(folder, "README.md")))
+
+
+ACTORS = {n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops", "ops")}
+
+
+class TemplateLocal(PluginDefault):
+    def setUp(self):
+        super().setUp()
+        pb("new", "move", "--concept", self.concept)
+
+    def test_every_local_act_by_name_of_a_template_is_refused(self):
+        for args in (("start", "move", "0100-preflight"), ("done", "move", "0100-preflight", "--proof", "x"),
+                     ("fail", "move", "0100-preflight", "--why", "x"), ("take", "move", "0100-preflight", "--why", "x"),
+                     ("stop", "move", "0100-preflight", "--why", "x"), ("wait", "move", "0100-preflight", "--why", "x"),
+                     ("skip", "move", "0100-preflight", "--why", "x"), ("decide", "move", "0200-carried", "yes", "--proof", "x"),
+                     ("ask", "move", "0100-preflight")):
+            for shared in (False, True):
+                if shared:
+                    self.mark_shared()
+                rc, out, err = pb(*args)
+                self.assertEqual(rc, 1, (args, shared, out, err))
+                self.assertIn("playbook move is a template: its runs live in the plugin (`aipb playbook run move NAME=… --thread <post>` or Start on its page)", err)
+        self.assertEqual([r for r in ps.journal("move") if r.get("ev") in ("start", "done")], [])
+
+    def test_check_of_a_template_lists_its_placeholders_and_finds_no_unexpanded_value(self):
+        self.aimost(known=ACTORS)
+        rc, out, err = pb("check", "move")
+        self.assertNotIn("unexpanded", err)
+        self.assertIn("template: every run brings values for GATEWAYS, NEW, OLD", out)
+        self.assertEqual(rc, 0, err)
+
+
+class Gate(PluginDefault):
+    def test_the_reason_of_a_local_run_has_at_least_ten_characters(self):
+        rc, out, err = pb("new", "--run", self.case, "--local", "short")
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("at least 10 characters", err)
+
+    def test_the_plugin_is_asked_by_name_when_no_marker_is_here(self):
+        # nothing is shared from this machine, but the plugin holds a playbook of the concept's name
+        self.aimost(api=SERVER)
+        rc, out, err = pb("new", "--run", self.case)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("playbook move is in the plugin", err)
+
+    def test_a_concept_equal_to_a_shared_one_is_taken_as_shared(self):
+        other = os.path.join(self.repo, "copies", "elsewhere", "playbook.md")
+        self.write(other, CONCEPT)
+        pb("new", "move", "--concept", self.concept)
+        self.mark_shared()
+        rc, out, err = pb("new", "twin", "--concept", other)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("same concept as playbook move", err)
+        self.assertEqual(pb("new", "twin", "--concept", other, "--local", "a copy for an experiment")[0], 0)
+
+    def test_a_run_folder_of_a_twin_concept_is_refused_without_local(self):
+        twin = os.path.join(self.repo, "copies", "elsewhere", "playbook.md")
+        self.write(twin, CONCEPT)
+        pb("new", "move", "--concept", self.concept)
+        self.mark_shared()
+        case = os.path.join(self.repo, "copies", "elsewhere", "runs", "20261201-1100_twin-run")
+        self.write(os.path.join(case, "values.env"), "# concept: copies/elsewhere/playbook.md\n" + VALUES)
+        self.write(os.path.join(case, "README.md"), README)
+        rc, out, err = pb("new", "--run", case)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("same concept as playbook move", err)
+
+    def test_the_reason_of_a_local_run_is_told_in_the_playbooks_thread(self):
+        self.mark_shared()
+        ps.append("move", {"ev": "thread", "root": "r" * 26})
+        self.aimost(api=SERVER)
+        rc, out, err = pb("new", "--run", self.case, "--local", "the plugin is being upgraded")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("the plugin is being upgraded", self.sent())
+
+    def test_conditions_are_not_for_a_local_run(self):
+        rc, out, err = pb("new", "--run", self.case, "--local", "an experiment on my laptop", "--on", "1")
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("--local runs are the person's agreement path; conditions are the plugin's", err)

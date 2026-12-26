@@ -114,7 +114,7 @@ class Request(Autorun):
         self.agree_concept()
         case = self.case()
         rc, out, err = super().new(case)
-        self.assertEqual((rc, self.server.calls), (0, []), err)
+        self.assertEqual((rc, [c for c in self.server.calls if c[0] != "GET"]), (0, []), err)  # the plugin is only asked whether it holds the playbook (D80)
         self.assertEqual(len(self.approvals(plan_request.plan_source.case_name(case))), 1)
 
     def test_nothing_is_made_on_this_machine(self):
@@ -194,7 +194,7 @@ class Request(Autorun):
         self.agree_concept()
         case = self.case()
         rc, out, err = self.new(case)
-        self.assertEqual((rc, self.server.calls), (0, []), err)
+        self.assertEqual((rc, [c for c in self.server.calls if c[0] != "GET"]), (0, []), err)  # the plugin is only asked whether it holds the playbook (D80)
         self.assertEqual(len(self.approvals(plan_request.plan_source.case_name(case))), 1)
 
     def test_a_person_or_a_role_that_is_not_listed_is_not_asked_for_here(self):

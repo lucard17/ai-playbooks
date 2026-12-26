@@ -25,20 +25,62 @@
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "file=sys.stderr)\n    return 1\n\n\ndef ask(",
-  "new": "file=sys.stderr)\n    return None\n\n\ndef ask(",
+  "old": "        return 1\n    if state_ == \"unreachable\":",
+  "new": "        return None\n    if state_ == \"unreachable\":",
   "why": "a local run of a shared playbook goes on without --local"
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "    if data is None:\n        print(\"aipb playbook: note: runs live",
-  "new": "    if False:\n        print(\"aipb playbook: note: runs live",
+  "old": "    if state_ == \"unreachable\":",
+  "new": "    if False:",
   "why": "a plugin that cannot be asked refuses a local run"
  },
  {
   "file": "src/aipb/plan_request.py",
-  "old": "    if not name:\n        print(\"aipb playbook: note: runs live",
-  "new": "    if False:\n        print(\"aipb playbook: note: runs live",
+  "old": "    print(\"aipb playbook: note: runs live in the plugin by default; this one is local because its concept was never shared \"",
+  "new": "    (lambda *a, **k: None)(\"aipb playbook: note: runs live in the plugin by default; this one is local because its concept was never shared \"",
   "why": "a never-shared concept says nothing of the plugin path"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "(cmd == \"ask\" and len(rest) >= 2)) and rest and plan_store.valid(rest[0]) and is_template(rest[0]):",
+  "new": "(cmd == \"ask\" and len(rest) >= 2)) and rest and plan_store.valid(rest[0]) and False:",
+  "why": "a template is run by name on this machine"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "out = [x for x in out if \"unexpanded ${\" not in x]",
+  "new": "out = [x for x in out]",
+  "why": "check of a template finds its placeholders unexpanded"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "if len(why.strip()) < 10 or",
+  "new": "if len(why.strip()) < 1 or",
+  "why": "a local run gives a one-word reason"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "plan_request.LOCAL_NO_CONDITIONS if local else",
+  "new": "plan_request.START_NEEDS_PLUGIN if local else",
+  "why": "a local run with conditions gets the wrong refusal"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if twin and not held:",
+  "new": "    if False:",
+  "why": "a concept equal to a shared one is a local run"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "asked = held or plan_autorun.concept_name(concept)",
+  "new": "asked = held",
+  "why": "the plugin is not asked by the concept's name"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "        bridge.post(cfg, \"A local run, not",
+  "new": "        (lambda *a, **k: None)(cfg, \"A local run, not",
+  "why": "the reason of a local run is not told in the thread"
  }
 ]

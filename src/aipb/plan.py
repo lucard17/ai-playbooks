@@ -309,6 +309,8 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     known = known or known_actors(cfg)
     known._ask(session_actors(cfg, plan))  # one question to ai-most for all of them
     out = plan_format.check(plan, known, people(cfg), words, channels(cfg))
+    if is_template(name):  # the placeholders are what a run gives its values to
+        out = [x for x in out if "unexpanded ${" not in x]
     from . import plan_share
     if plan_share.is_shared(name):  # who may press is the server's answer (the line, else the name's owner), not this machine's list
         out = [x for x in out if not x.startswith("Approvers:")]
@@ -1135,7 +1137,7 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
             if asked is not None:
                 return asked
         if start:
-            return _fail(plan_request.START_NEEDS_PLUGIN, 2)
+            return _fail(plan_request.LOCAL_NO_CONDITIONS if local else plan_request.START_NEEDS_PLUGIN, 2)
         if csrc.get("concept"):
             gate = plan_request.local_gate(config.load(), csrc["concept"], local)  # the plugin is the default place of a run (D80)
             if gate is not None:
@@ -1149,6 +1151,7 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         plan_source.write_source(plan_store.path(name), {"case": csrc["case"]}, "")
         if local:
             plan_store.append(name, {"ev": "local", "why": local})  # the first line of the run's journal: why it is not the plugin's
+            plan_request.tell_local(config.load(), csrc.get("concept") or "", local, "run " + name)
         print("aipb playbook: %s = run %s (values.env, README.md and the concept it names — read in place) — then: "
               "aipb playbook check %s; aipb playbook show %s" % (name, csrc["case"], name, name))
         return 0
@@ -1172,6 +1175,10 @@ def new(name: str, src: str, concept: str = "", values: str = "", case: str = ""
         if _clash(concept):
             return _fail("not created — " + _clash(concept))
         from . import plan_source
+        twin = "" if local else plan_request.twin_of(os.path.abspath(concept), name)
+        if twin:
+            print(plan_request.twin_refusal(twin), file=sys.stderr)
+            return 1
         if values and _no_values(concept, values):
             values = ""  # a values file with no value in it, for a concept that asks for values: a template
         plan_source.write_source(plan_store.path(name), concept, values)
@@ -1234,13 +1241,23 @@ def _opt(rest: List[str], flag: str) -> Tuple[str, List[str]]:
     return "", rest
 
 
+TEMPLATE_VERBS = ("start", "done", "fail", "decide", "take", "stop", "wait", "skip", "pause")
+
+
+def is_template(name: str) -> bool:
+    """A playbook of a concept with no values: a run of it has values of its own, and lives in the plugin."""
+    from . import plan_source
+    data = plan_source.raw_source(plan_store.path(name))
+    return bool(data and not data.get("case") and data.get("concept") and not data.get("values"))
+
+
 def _opt_local(rest: List[str]) -> Tuple[str, List[str]]:
     """`--local "<why>"`: a run made on this machine although the plugin could take it. The reason is required."""
     if "--local" not in rest:
         return "", rest
     why, rest = _opt(rest, "--local")
-    if not why.strip() or why.startswith("--"):
-        raise _Usage('--local needs the reason: --local "<why the plugin is not used>"')
+    if len(why.strip()) < 10 or why.startswith("--"):
+        raise _Usage('--local needs a reason of at least 10 characters: --local "<why the plugin is not used>"')
     return why.strip(), rest
 
 
@@ -1301,6 +1318,9 @@ def _main(argv: list, cfg: dict) -> int:
     if cmd in ("adopt", "thread") and rest and not plan_store.valid(rest[0]):  # a name that is no playbook's makes no folder, no traceback
         print("aipb playbook %s: %r is no playbook name (a-z, 0-9, '-')" % (cmd, rest[0]), file=sys.stderr)
         return 2
+    if (cmd in TEMPLATE_VERBS or (cmd == "ask" and len(rest) >= 2)) and rest and plan_store.valid(rest[0]) and is_template(rest[0]):
+        return _fail("playbook %s is a template: its runs live in the plugin (`aipb playbook run %s NAME=… --thread <post>` or Start on its page)"
+                     % (rest[0], rest[0]))
     if cmd == "ls" and rest in ([], ["--all"]):
         return ls("--all" in rest, cfg)
     if cmd == "new" and rest:
@@ -1320,6 +1340,10 @@ def _main(argv: list, cfg: dict) -> int:
         out = problems(cfg, rest[0], known)
         for p in out:
             print("aipb playbook: " + p, file=sys.stderr)
+        if plan_store.valid(rest[0]) and is_template(rest[0]):
+            from . import plan_source
+            names = sorted(set(n for n in plan_source.PLACEHOLDER.findall(plan_store.read(rest[0])[0] or "") if n != "PLAN"))
+            print("aipb playbook: template: every run brings values for %s" % (", ".join(names) or "nothing"))
         if plan_store.valid(rest[0]):
             from . import plan_source
             for w in plan_source.warnings(plan_store.source(rest[0])):

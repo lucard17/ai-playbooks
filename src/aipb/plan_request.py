@@ -13,7 +13,7 @@ import sys
 import urllib.parse
 from typing import Optional, Tuple
 
-from . import bridge, plan_autorun, plan_handover, plan_links, plan_share, plan_source, state
+from . import bridge, plan_autorun, plan_handover, plan_links, plan_share, plan_source, plan_store, state
 
 ROUTE = "/api/v1/playbooks/%s/runs"
 STANDING = "/api/v1/playbooks/%s/standing"
@@ -23,6 +23,7 @@ GRANT_CARD = "/api/v1/grants/card"
 
 POST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 DURATION = re.compile(r"^([0-9]+)([mhd])$", re.ASCII)
+LOCAL_NO_CONDITIONS = "--local runs are the person's agreement path; conditions are the plugin's (--on, --since and --seen name a start: condition of a playbook the plugin holds)"
 START_NEEDS_PLUGIN = "--on, --since and --seen are for a run the plugin starts on its own: share the playbook (aipb playbook share)"
 
 
@@ -95,25 +96,87 @@ def shared_name_quiet(concept: str) -> str:
     return shared_name(concept) if held else ""
 
 
-def local_gate(cfg: dict, concept: str, local: str = "") -> Optional[int]:
-    """The plugin is the place of a run (D80): a run folder of a concept that is shared and whose plugin answers is not made here
-    unless `--local "<why>"` says why. None — go on locally; an int — the exit code of a refusal. A concept never shared, or a plugin
-    that cannot be asked, goes on locally with one line that says the plugin is the default and why it was not taken."""
+def twin_of(concept: str, name: str = "") -> str:
+    """The name of a playbook shared from here whose concept (the file, its includes and the files beside it) is the same as this one's.
+    The plugin has no lookup by digest, so every shared marker on this machine is compared. "" — none."""
+    base = os.path.join(os.environ.get("AIPB_DATA_DIR") or state.state_home(), "playbooks")
+    try:
+        held = [n for n in os.listdir(base) if n != name and os.path.isfile(os.path.join(base, n, plan_share.MARKER))]
+    except OSError:
+        return ""
+    if not held:
+        return ""
+    try:
+        mine = _content(concept)
+        for n in held:
+            src = plan_store.source(n)
+            if src and src.get("concept") and not src.get("case") and _content(src["concept"]) == mine:
+                return n
+    except (OSError, ValueError):
+        return ""
+    return ""
+
+
+def _content(concept: str) -> str:
+    """What the concept says, whatever the paths are: its text and the texts of its includes, in the order of their lines."""
+    import hashlib
+    src = plan_source.concept_src(concept)
+    texts = plan_source.texts(src)
+    return hashlib.sha256(json.dumps([texts.get(k) for k in plan_source.keys(src) if not k.startswith(plan_source.BYTE_KEYS)]).encode()).hexdigest()
+
+
+def _in_plugin(cfg: dict, name: str) -> Tuple[str, str]:
+    """("shared", "") — the plugin holds the playbook; ("unknown", "") — it answers and does not; ("unreachable", why) — it cannot be asked."""
+    res = bridge.api(cfg, "GET", plan_share.AGREEMENT % name)
+    if res.ok:
+        data = res.json()
+        if isinstance(data, dict) and "agreed" in data and isinstance(data.get("digest"), str):
+            return "shared", ""
+        return "unreachable", "its answer is not understood"
+    if res.kind == "client":
+        return "unknown", ""
+    return "unreachable", res.reason()
+
+
+def tell_local(cfg: dict, concept: str, local: str, what: str) -> None:
+    """The reason of a local run of a shared playbook goes into that playbook's thread, so that people see it (best effort)."""
+    name = shared_name_quiet(concept)
+    if not name or not local:
+        return
+    root = plan_handover.thread_of(name)
+    if root:
+        bridge.post(cfg, "A local run, not the plugin's: %s of playbook %s — %s" % (what, name, local), thread=root)
+
+
+def twin_refusal(twin: str) -> str:
+    return ("aipb playbook: playbook %s is in the plugin, and this is the same concept as playbook %s: ask for a run there (`aipb playbook run %s … "
+            "--thread <post>` or Start on its page); a local one needs `--local \"<why>\"`" % (twin, twin, twin))
+
+
+def local_gate(cfg: dict, concept: str, local: str = "", name: str = "") -> Optional[int]:
+    """The plugin is the place of a run (D80): a run folder of a concept whose playbook the plugin holds is not made here unless
+    `--local "<why>"` says why. The plugin is asked by the concept's name as well as by the markers here, and a concept equal to one
+    shared from here counts as that one. None — go on locally; an int — the exit code of a refusal. A concept the plugin does not
+    hold, or a plugin that cannot be asked, goes on locally with one line that says the plugin is the default and why it was not taken."""
     if local:
         return None
-    name = shared_name_quiet(concept)
-    if not name:
-        print("aipb playbook: note: runs live in the plugin by default; this one is local because its concept was never shared "
-              "(aipb playbook new <name> --concept <file>, then aipb playbook share <name>)", file=sys.stderr)
+    held = shared_name_quiet(concept)
+    twin = twin_of(concept, name)
+    if twin and not held:
+        print(twin_refusal(twin), file=sys.stderr)
+        return 1
+    asked = held or plan_autorun.concept_name(concept)
+    state_, why = _in_plugin(cfg, asked) if asked else ("unknown", "")
+    if state_ == "shared":
+        print("aipb playbook: playbook %s is in the plugin: ask for a run there (`aipb playbook run %s … --thread <post>` or Start on its page); "
+              "a local run needs `--local \"<why>\"`" % (asked, asked), file=sys.stderr)
+        return 1
+    if state_ == "unreachable":
+        print("aipb playbook: note: runs live in the plugin by default; this one is local because the plugin cannot be asked (%s)" % why, file=sys.stderr)
         return None
-    data, why = plan_share.server_state(cfg, name)
-    if data is None:
-        print("aipb playbook: note: runs live in the plugin by default; this one is local because the plugin cannot be asked (%s)" % why,
-              file=sys.stderr)
-        return None
-    print("aipb playbook: playbook %s is in the plugin: ask for a run there (`aipb playbook run %s … --thread <post>` or Start on its page); "
-          "a local run needs `--local \"<why>\"`" % (name, name), file=sys.stderr)
-    return 1
+    print("aipb playbook: note: runs live in the plugin by default; this one is local because its concept was never shared "
+          "(aipb playbook new <name> --concept <file>, then aipb playbook share <name>)", file=sys.stderr)
+    return None
 
 
 def ask(cfg: dict, playbook: str, values: dict, thread: str, start: Optional[dict] = None) -> Tuple[Optional[dict], str]:
