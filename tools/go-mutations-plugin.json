@@ -5622,9 +5622,9 @@
   "why": "an ansible command is read as any other program"
  },
  {
-  "file": "mattermost-plugin/server/mandate.go",
-  "old": "if !wordIn(do, t) {",
-  "new": "if false && !wordIn(do, t) {",
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if !wordIn(do, f) {",
+  "new": "if false && !wordIn(do, f) {",
   "why": "a token the step's do does not name passes"
  },
  {
@@ -6253,20 +6253,20 @@
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": "return limit || !doLimit",
-  "new": "return limit || !doLimit || true",
+  "old": "if !limit && doLimit {",
+  "new": "if false && !limit && doLimit {",
   "why": "a command with no limit covers a step whose do holds a limit"
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": "if b == \"\" || !pairs[b+\"\\x00\"+val] {",
-  "new": "if b == \"\" || (!pairs[b+\"\\x00\"+val] && false) {",
+  "old": "if !pairs[b+\"\\x00\"+val] {",
+  "new": "if !pairs[b+\"\\x00\"+val] && false {",
   "why": "a binding flag with a value the step does not name passes"
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": "\t\tdefault:\n\t\t\treturn false\n\t\t}\n\t}\n\treturn true",
-  "new": "\t\tdefault:\n\t\t}\n\t}\n\treturn true",
+  "old": "\t\tdefault:\n\t\t\treturn false, \"\"\n\t\t}\n\t}\n\treturn true, \"\"",
+  "new": "\t\tdefault:\n\t\t}\n\t}\n\treturn true, \"\"",
   "why": "a command after the playbook rides along"
  },
  {
@@ -6301,8 +6301,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": " && !inList(strings.Split(val, \",\"), \"never\")",
-  "new": "",
+  "old": "if !mandateTagValue.MatchString(val) || inList(strings.Split(val, \",\"), \"never\") {",
+  "new": "if !mandateTagValue.MatchString(val) {",
   "why": "the never tag passes as a narrowing tag"
  },
  {
