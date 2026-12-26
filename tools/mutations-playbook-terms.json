@@ -466,5 +466,11 @@
   "old": "                out += title_warnings(f.read())",
   "new": "                out += []",
   "why": "check does not warn about the old title line of the concept file"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if secs > plan_autorun.MAX_TERM:\n        return 0, \"\", \"term: a duration like 12h, 2d (m, h, d); at most 7d\"",
+  "new": "    if False:\n        return 0, \"\", \"term: a duration like 12h, 2d (m, h, d); at most 7d\"",
+  "why": "a grant term over 7d is sent to the plugin"
  }
 ]
