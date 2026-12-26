@@ -229,5 +229,640 @@
    }
   ],
   "digest": "7d04351ee0776833918b87d459fb5924f6c4f51ac69679d1092cf8e85254f57a"
+ },
+ {
+  "name": "files-next-to-the-concept",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "concept-file:lib/a.sh",
+    "sha256": "914cefaded94d45f313fa21b0af05991c33df3566f4ca6814c3652f4b92b7c8c"
+   },
+   {
+    "key": "concept-file:lib/b.txt",
+    "sha256": "0263829989b6fd954f72baaf2fc64bc2e2f01d692d4de72986ea808f6e99813f"
+   }
+  ],
+  "digest": "f34e242b5b1c67e535694628a15e21ef840f0dff8f04159631e02cb51431bc8d"
+ },
+ {
+  "name": "one-file-next-to-the-concept",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "concept-file:lib/a.sh",
+    "sha256": "914cefaded94d45f313fa21b0af05991c33df3566f4ca6814c3652f4b92b7c8c"
+   }
+  ],
+  "digest": "7a7c34b4a14cd3d09c3ade7f54546e068b978550af43b22c04a1069e2eaefa55"
+ },
+ {
+  "name": "an-include",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n# include: shared/a.md\n",
+    "sha256": "511488f27a22a8c013a413c6cb537314eee57762021eaa44e81ddf6ddbc1a98e"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "include:shared/a.md",
+    "path": "shared/a.md",
+    "text": "a\n",
+    "sha256": "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+   }
+  ],
+  "digest": "089b90342778ffafd9dda30b73bf79c4125946ccffb26f2b5ae5afe1f810d48f"
+ },
+ {
+  "name": "the-include-changed",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n# include: shared/a.md\n",
+    "sha256": "511488f27a22a8c013a413c6cb537314eee57762021eaa44e81ddf6ddbc1a98e"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "include:shared/a.md",
+    "path": "shared/a.md",
+    "text": "a2\n",
+    "sha256": "333d36c15ed252b52c66eda5bf9c1ad3e730b6d6eef9401a336db63ccf7558e7"
+   }
+  ],
+  "digest": "9b3db68e246730b605506964492e173cbd8db1b9977ba8ad40b69f25572574d1"
+ },
+ {
+  "name": "the-include-moved",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n# include: other/a.md\n",
+    "sha256": "584d51094b7e80d7f573cf68ddbaa44731961783ffbd7ca80600d290a9b3dded"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "include:other/a.md",
+    "path": "other/a.md",
+    "text": "a\n",
+    "sha256": "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7"
+   }
+  ],
+  "digest": "ba914c2947157e23910ce45818c6fe0cc80b00671b4a75edfd1d53e9c5a1d975"
+ },
+ {
+  "name": "an-include-that-is-missing",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n# include: shared/a.md\n",
+    "sha256": "511488f27a22a8c013a413c6cb537314eee57762021eaa44e81ddf6ddbc1a98e"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "include:shared/a.md",
+    "path": "shared/a.md",
+    "sha256": ""
+   }
+  ],
+  "digest": "8885b38b52840fdc759a5b056643e595fe8edbd761e929a9f0f29a3e58a7954a"
+ },
+ {
+  "name": "an-empty-file",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:empty.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  ],
+  "digest": "d3c8c9cd0ff943cd7e22f05ab19df3abb9608d65eefeeb315102468c78ddf485"
+ },
+ {
+  "name": "an-empty-text-file",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  ],
+  "digest": "b461267011aff3949c171324628e0d2f27fbc8ab3e720fc7167566a995db1071"
+ },
+ {
+  "name": "a-unicode-file-name",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:данные/日本語.txt",
+    "sha256": "9ee0f7edd4fcd16a433071cda0c41d89fd8880e428ef4a0d2e2a8ff8f03ac704"
+   }
+  ],
+  "digest": "b9f68dacd9cb1e6d1a37528b34549fb9b14df59a2e93a39b1ebbf30752ce50c5"
+ },
+ {
+  "name": "a-unicode-file-name-other-content",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:данные/日本語.txt",
+    "sha256": "1a970628f787d5dad860ce01d83f3dde092daaaae5152f9eae7abb4993e471ca"
+   }
+  ],
+  "digest": "928a5cc7caae7328985a72d7b65563f3082d1e859b6872e6c2e7a963f11e3a1f"
+ },
+ {
+  "name": "a-unicode-concept-text",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/переезд/plan.md",
+    "text": "# Playbook: переезд ä\nGoal: 愛\n",
+    "sha256": "1ede0b346810161862be7de825f4176c47aabc814a444c3ec03842febb6f5559"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   }
+  ],
+  "digest": "b2717c9450fd554ace8eb55eb5fdab4d5b0c769e70163d249a538776e4be4a00"
+ },
+ {
+  "name": "a-text-with-crlf-reads-as-lf",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\r\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\r\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   }
+  ],
+  "digest": "0ef8fbe7439512a14055805081cdbfa7d085ca8351ee10e4d5242546423aa66c"
+ },
+ {
+  "name": "a-text-without-a-final-newline",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t",
+    "sha256": "f987e75078f8906a6234c0f75a451f47e035a99f91300f0bfe492a3382a05d10"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   }
+  ],
+  "digest": "9b75b31bb647d9c3d3d75fd19a8e8770d6210993b80000356a9000760c54425c"
+ },
+ {
+  "name": "a-lone-cr-is-kept",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\rGoal: g\r",
+    "sha256": "9c2fd5490c8fb2dfd4363add4db966b3d93ab73b2275644a796c5123d5666853"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   }
+  ],
+  "digest": "8e70090e8c7d20b2373f189390bde006075eebb8bc219a29a7453ade674cb87c"
+ },
+ {
+  "name": "a-moved-concept-path",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/other/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   }
+  ],
+  "digest": "fcbe6632f494c1a403eabb2ccea04be951069cbc0d477ac7573afab769c8dce5"
+ },
+ {
+  "name": "a-moved-values-path",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c2/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   }
+  ],
+  "digest": "c336405c32177afbae2f7a1c2e20d63f92891118d6cb27c00ef73b728cb48ba1"
+ },
+ {
+  "name": "a-moved-script-is-another-key",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:tools/move.sh",
+    "sha256": "d283aa2756bc695f875e8f8002ef853ca8b0f542127c382d068463b039a221e0"
+   }
+  ],
+  "digest": "11d9ea420f9bb830fa75017f6fa2ed1d4cb94ef12f6a650c2730d459ca87f1fd"
+ },
+ {
+  "name": "the-script-before-the-move",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:scripts/move.sh",
+    "sha256": "d283aa2756bc695f875e8f8002ef853ca8b0f542127c382d068463b039a221e0"
+   }
+  ],
+  "digest": "683f395248bef377afc0f5d40ffcf7ef54ddc918f1f5b08f19d357dc5e120281"
+ },
+ {
+  "name": "a-script-with-the-exec-bit",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:scripts/move.sh",
+    "sha256": "d283aa2756bc695f875e8f8002ef853ca8b0f542127c382d068463b039a221e0",
+    "exec": true
+   }
+  ],
+  "digest": "860076bddce33dbaa653c476c63894110dd5d7576c30e1625403966ed61c5f41"
+ },
+ {
+  "name": "a-script-without-the-exec-bit",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:scripts/move.sh",
+    "sha256": "d283aa2756bc695f875e8f8002ef853ca8b0f542127c382d068463b039a221e0"
+   }
+  ],
+  "digest": "683f395248bef377afc0f5d40ffcf7ef54ddc918f1f5b08f19d357dc5e120281"
+ },
+ {
+  "name": "the-exec-bit-of-a-missing-file-is-nothing",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:gone.sh",
+    "sha256": "",
+    "exec": true
+   }
+  ],
+  "digest": "c657ac3d1c2dc562a636bfb7427af0ffcb4038bc244dedc0a1cfe3eefee6beab"
+ },
+ {
+  "name": "a-missing-file-without-the-bit",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:gone.sh",
+    "sha256": ""
+   }
+  ],
+  "digest": "c657ac3d1c2dc562a636bfb7427af0ffcb4038bc244dedc0a1cfe3eefee6beab"
+ },
+ {
+  "name": "the-same-text-and-one-more-file",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:x.txt",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   }
+  ],
+  "digest": "e805011c09b50c8470067acc2458c018a0a12257ad4dcb37ed546032c72f5e00"
+ },
+ {
+  "name": "the-same-text-and-the-same-file-under-another-name",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:y.txt",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   }
+  ],
+  "digest": "442a88525d1b6c6d32dd8efa4d29a695c587834a9a996b0fbd964de2bf026d5b"
+ },
+ {
+  "name": "two-files-with-the-same-content",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:x.txt",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   },
+   {
+    "key": "file:y.txt",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   }
+  ],
+  "digest": "74d78e28a6ca315bc754790100d9dfb7e21a4ac02b697bd3fc8639306c8688d4"
+ },
+ {
+  "name": "a-file-key-with-a-space",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:my file.txt",
+    "sha256": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+   }
+  ],
+  "digest": "0062570313acdfc5c10bbfc6a63cd78c088a20831d772f2aae010f7e60c4acb0"
+ },
+ {
+  "name": "a-readme-and-no-values",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "readme",
+    "path": "work-plans/move/runs/c1/README.md",
+    "text": "why\n",
+    "sha256": "7c870b5adf71a2547d8ddfadb1468d182a010024c239eed4ab3ad08ab14202e1"
+   }
+  ],
+  "digest": "2c31d02e1aaed993fa2adda1e1a03e129829fb0f3f9584f8513f7267e56094ec"
+ },
+ {
+  "name": "the-uppercase-and-the-lowercase-file",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:A.txt",
+    "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+   },
+   {
+    "key": "file:a.txt",
+    "sha256": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3"
+   }
+  ],
+  "digest": "ea21798ada687ee0654d888bd43df8c97138e3477aee7699f170845ca694a8eb"
+ },
+ {
+  "name": "an-astral-and-a-bmp-file-name-sort-by-bytes",
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/plan.md",
+    "text": "# Playbook: t\n",
+    "sha256": "75af4545754cbfb7f00dea9de2f894f24361bc7ab34d9c07e5c492c76f8cdb5d"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db"
+   },
+   {
+    "key": "file:😀.txt",
+    "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+   },
+   {
+    "key": "file:～.txt",
+    "sha256": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3"
+   },
+   {
+    "key": "file:z.txt",
+    "sha256": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2"
+   }
+  ],
+  "digest": "7f576705191fa2a4f1ac4c6553102e2d666ba3ab8abebe8fb9066c7718c5910e"
  }
 ]
