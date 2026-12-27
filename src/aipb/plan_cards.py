@@ -417,7 +417,8 @@ def remind(cfg: dict, name: str, plan: dict, st: dict, sha: str, root: str) -> L
                 continue
             if span > 0 and now >= float(c.get("asked") or 0) + 0.9 * span:  # none in the last tenth of the card's life: nobody can answer it
                 continue
-            p = bridge.post(cfg, plan_links.add(_text(cfg, name, key, c, plan, now), link), thread=root)
+            p = bridge.post(cfg, plan_links.add(_text(cfg, name, key, c, plan, now), link), thread=root,
+                          why="playbook %s: a reminder of the unanswered card %s" % (name, base(key)))
             if p is not None and p.returncode == 0:  # a failed post is not recorded: the next pass tries again
                 c["reminded"] = now
                 out.append(("reminder", base(key), "aimost"))

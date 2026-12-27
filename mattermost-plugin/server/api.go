@@ -69,6 +69,8 @@ func (p *Plugin) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/v1/grants/card", p.grantCard)
 	m.HandleFunc("GET /api/v1/grants", p.grants)
 	m.HandleFunc("GET /api/v1/grants/{id}", p.oneGrant)
+	m.HandleFunc("POST /api/v1/grants/{id}/withdraw-request", p.grantWithdrawAsk)
+	m.HandleFunc("POST /api/v1/permissions/{id}/withdraw-request", p.permissionWithdrawAsk)
 	m.HandleFunc("POST /api/v1/playbooks/{name}/archive", p.archive)
 	m.HandleFunc("GET /api/v1/playbooks/{name}/archive", p.archiveState)
 	m.HandleFunc("POST /api/v1/runs/{run}/cancel", p.runCancel)
@@ -536,9 +538,61 @@ func (p *Plugin) withdrawStanding(name string, n int) {
 		p.logf("%s: the standing agreement was not looked at after version %d: %v", name, n, err)
 		return
 	}
-	if _, err := p.store.WithdrawStandings(name, vi.conceptDigest, p.now().Unix(), fmt.Sprintf("version %d changed the concept, an include or a file", n)); err != nil {
+	now := p.now().Unix()
+	ended := p.standingsEndedBy(name, vi.conceptDigest, now)
+	cards, _ := p.store.StandingCards(name)
+	got, err := p.store.WithdrawStandings(name, vi.conceptDigest, now, fmt.Sprintf("version %d changed the concept, an include or a file", n))
+	if err != nil {
 		p.logf("%s: the standing agreement was not withdrawn: %v", name, err)
 		return
 	}
 	p.closeStandingCards(name, vi.conceptDigest)
+	if got > 0 && len(ended) > 0 {
+		p.tellStandingWithdrawnByEdit(name, n, ended, cards)
+	}
+}
+
+// standingsEndedBy is the active standing agreements of a playbook that a version of another digest ends.
+func (p *Plugin) standingsEndedBy(name, keep string, now int64) []Standing {
+	st, err := p.store.Standings(name)
+	if err != nil {
+		return nil
+	}
+	var out []Standing
+	for _, s := range st {
+		if s.Digest != keep && standingState(s, now) == "active" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// tellStandingWithdrawnByEdit says in the thread of a withdrawn agreement (its own consent or withdraw card first, then any other card of the
+// playbook) that an edit withdrew it, to the roles it was for: the roles of the version whose concept digest is the agreement's (D82).
+func (p *Plugin) tellStandingWithdrawnByEdit(name string, n int, ended []Standing, cards []StandingCard) {
+	channel, thread := "", ""
+	for _, s := range ended { // the own thread of any ended agreement first, then a card the plugin still holds
+		if channel, thread = p.standingOwnThread(s); thread != "" {
+			break
+		}
+	}
+	if thread == "" {
+		channel, thread = p.cardsThread(cards)
+	}
+	if thread == "" {
+		p.logf("%s: the standing agreement was withdrawn by version %d, but no thread was found to say so", name, n)
+		return
+	}
+	var roles []string
+	for _, s := range ended {
+		for v := n - 1; v >= 1; v-- {
+			if old, err := p.versionInfoOf(name, v); err == nil && old.block != nil && old.conceptDigest == s.Digest {
+				roles = append(roles, old.block.By...)
+				break
+			}
+		}
+	}
+	owner, _ := p.store.Owner(name)
+	msg := p.mayLine("standing.may_not", p.roleList(owner, roles), name) + p.tr("standing.withdrawn_by_edit", name, n)
+	p.sayInThread(channel, thread, msg)
 }

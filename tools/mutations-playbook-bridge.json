@@ -265,8 +265,8 @@
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "new_thread=True, channel=ch)",
-  "new": "new_thread=True)",
+  "old": "new_thread=True, channel=ch, why=",
+  "new": "new_thread=True, why=",
   "why": "a new thread ignores the plan's channel"
  },
  {
@@ -334,5 +334,113 @@
   "old": "    _site.clear()\n    _LOGINS.clear()\n    _EXISTS.clear()",
   "new": "    _site.clear()\n    _LOGINS.clear()",
   "why": "resetting the notes keeps the answers about logins"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    why = reason(why)\n    if not why:",
+  "new": "    why = reason(\"a post\")\n    if not why:",
+  "why": "the reason is a constant, not the caller's own"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if not why:\n        raise ValueError",
+  "new": "    if False:\n        raise ValueError",
+  "why": "a post with a blank reason is sent"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "out = _post_run([\"--new-thread\"], text, why, timeout, cfg, exe)",
+  "new": "out = _post_run([\"--new-thread\"], text, \"x\", timeout, cfg, exe)",
+  "why": "the fallback post after a refusing channel names no real reason"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return \" \".join(clean.split())[:WHY_MAX].strip()",
+  "new": "return \" \".join(clean.split()).strip()",
+  "why": "a reason is not cut to 300 characters"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if unicodedata.category(c) != \"Cf\")",
+  "new": "if True)",
+  "why": "format characters stay in a reason"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "for c in str(text or \"\")",
+  "new": "for c in str(text or \"\").replace(\"\\n\", \"\\\\n\")",
+  "why": "a reason keeps a line break as text"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "(not ch and not bridge.plan_channel(cfg))",
+  "new": "False",
+  "why": "no warning when the thread opens in a direct message"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "(not ch and not bridge.plan_channel(cfg))",
+  "new": "(not ch)",
+  "why": "a warning when the plans channel is set"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "set playbook.channel in %s to the channel where the plugin's bot is a \"\n              \"member\"",
+  "new": "set the channel in %s to the channel where the plugin's bot is a \"\n              \"member\"",
+  "why": "the warning does not name the key"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "([\"--why\", why] if takes_why(exe, env) else [])",
+  "new": "[\"--why\", why]",
+  "why": "an old ai-most is sent --why and dies on it"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "([\"--why\", why] if takes_why(exe, env) else [])",
+  "new": "[]",
+  "why": "a current ai-most is sent no --why"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "_WHY[exe] = \"--why\" in said or not said.strip()",
+  "new": "_WHY[exe] = \"--why\" in said",
+  "why": "a help that cannot be read is taken for an old ai-most"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "_WHY[exe] = \"--why\" in said or not said.strip()",
+  "new": "_WHY[exe] = True",
+  "why": "the help is not looked at"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if out is not None and out.returncode == 0 else \"\"",
+  "new": "if out is not None else \"\"",
+  "why": "a failed help is read as an answer"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if exe not in _WHY:",
+  "new": "    if True:",
+  "why": "the help is asked at every post"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "        _fell_back[-1] = True",
+  "new": "        pass",
+  "why": "a refused channel is not noted as a fall back"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "bridge.fell_back() or (not ch",
+  "new": "False or (not ch",
+  "why": "no warning when the named channel refused and the thread fell back"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "if out.returncode == 0 and (",
+  "new": "if (",
+  "why": "a failed post warns of the direct message"
  }
 ]

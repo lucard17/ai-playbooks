@@ -189,7 +189,8 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
     spec["do"] = plan_cards.titled(spec["do"], suffix)
     spec["commands"] = [plan_runs.mark_line(run, s["num"], "go")]
     text = plan_cards.full(st).replace("@", "@" + plan_md.ZWSP)
-    post = bridge.post(cfg, tr(cfg, "card.full", playbook, 1, 1, plan_cards.fenced(text)), thread=root, plain=True)
+    post = bridge.post(cfg, tr(cfg, "card.full", playbook, 1, 1, plan_cards.fenced(text)), thread=root, plain=True,
+                       why="run %s of playbook %s: the text of step %s, read before its go card" % (run, playbook, s["num"]))
     if post is None or post.returncode != 0:
         return None, "the step did not reach the thread: no card is sent, because the person must read what is agreed"
     t = plan.ask_timeout(cfg)
@@ -218,7 +219,8 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
             if wrong < plan.WRONG_PRESSES and deadline - state.now() > 5:
                 wrong += 1
                 bridge.post(cfg, tr(cfg, "ask.wrong_press_post", playbook, s["num"], plan_cards.spoken(s), presser,
-                                    ", ".join(cand), ", ".join(cand)), thread=root, plain=True)
+                                    ", ".join(cand), ", ".join(cand)), thread=root, plain=True,
+                            why="run %s of playbook %s: %s pressed the go of step %s but may not give it; a new card follows" % (run, playbook, presser, s["num"]))
                 continue
             return None, ("step %s needs the person's go: %s may not give it — the approvers: %s; nothing is marked"
                           % (s["num"], presser, ", ".join(cand)))

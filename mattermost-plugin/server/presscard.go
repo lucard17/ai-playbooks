@@ -338,7 +338,7 @@ func (p *Plugin) standingPressOf(card string) (permissionPress, bool) {
 				p.sayInThread(row.Channel, row.Thread, p.tr("standing.kept", row.Playbook, r.login))
 				return true
 			}
-			return p.standingCardOff(row, r.login, now)
+			return p.standingCardOff(row, vi, owner, r.login, now)
 		}
 		return true
 	}

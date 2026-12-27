@@ -5622,9 +5622,9 @@
   "why": "an ansible command is read as any other program"
  },
  {
-  "file": "mattermost-plugin/server/mandate.go",
-  "old": "if !wordIn(do, t) {",
-  "new": "if false && !wordIn(do, t) {",
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if !wordIn(do, f) {",
+  "new": "if false && !wordIn(do, f) {",
   "why": "a token the step's do does not name passes"
  },
  {
@@ -6073,7 +6073,7 @@
  },
  {
   "file": "mattermost-plugin/server/presscard.go",
-  "old": "return p.standingCardOff(row, r.login, now)",
+  "old": "return p.standingCardOff(row, vi, owner, r.login, now)",
   "new": "return true",
   "why": "withdrawing the standing agreement now leaves it in force"
  },
@@ -6253,20 +6253,20 @@
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": "return limit || !doLimit",
-  "new": "return limit || !doLimit || true",
+  "old": "if !limit && doLimit {",
+  "new": "if false && !limit && doLimit {",
   "why": "a command with no limit covers a step whose do holds a limit"
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": "if b == \"\" || !pairs[b+\"\\x00\"+val] {",
-  "new": "if b == \"\" || (!pairs[b+\"\\x00\"+val] && false) {",
+  "old": "if !pairs[b+\"\\x00\"+val] {",
+  "new": "if !pairs[b+\"\\x00\"+val] && false {",
   "why": "a binding flag with a value the step does not name passes"
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": "\t\tdefault:\n\t\t\treturn false\n\t\t}\n\t}\n\treturn true",
-  "new": "\t\tdefault:\n\t\t}\n\t}\n\treturn true",
+  "old": "\t\tdefault:\n\t\t\treturn false, \"\"\n\t\t}\n\t}\n\treturn true, \"\"",
+  "new": "\t\tdefault:\n\t\t}\n\t}\n\treturn true, \"\"",
   "why": "a command after the playbook rides along"
  },
  {
@@ -6301,8 +6301,8 @@
  },
  {
   "file": "mattermost-plugin/server/mandate_shell.go",
-  "old": " && !inList(strings.Split(val, \",\"), \"never\")",
-  "new": "",
+  "old": "if !mandateTagValue.MatchString(val) || inList(strings.Split(val, \",\"), \"never\") {",
+  "new": "if !mandateTagValue.MatchString(val) {",
   "why": "the never tag passes as a narrowing tag"
  },
  {
@@ -6565,12 +6565,6 @@
  },
  {
   "file": "mattermost-plugin/server/grants.go",
-  "old": "for _, id := range []string{g.Card, g.WithdrawCard} {",
-  "new": "for _, id := range []string{} {",
-  "why": "a grant without card rows tells no thread"
- },
- {
-  "file": "mattermost-plugin/server/grants.go",
   "old": "\tp.closeGrantCards(g.Role, g.Kind, g.Value)\n\tif thread == \"\" {",
   "new": "\tif thread == \"\" {",
   "why": "the cards of a grant withdrawn by an edit stay open"
@@ -6610,12 +6604,6 @@
   "old": "if gp, err := p.newGrantPass(); err == nil {",
   "new": "if gp, err := p.newGrantPass(); err == nil && false {",
   "why": "a grant given on a stale snapshot stands"
- },
- {
-  "file": "mattermost-plugin/server/grants.go",
-  "old": "\tp.sayInThread(channel, thread, p.tr(\"grant.withdrawn_by_edit\", g.Role, g.Kind, g.Value, g.ID, name))\n\treturn true",
-  "new": "\treturn true",
-  "why": "the thread of a grant withdrawn by an edit is not told"
  },
  {
   "file": "mattermost-plugin/server/api.go",
@@ -6976,6 +6964,474 @@
   "old": "d = append(d, fmt.Sprintf(\"%s (%s → %s)\", k, quoteValue(was), quoteValue(run.Values[k])))",
   "new": "d = append(d, fmt.Sprintf(\"%s (%s → %s)\", k, was, run.Values[k]))",
   "why": "the differing values are not quoted"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "{\"\\\\\", \"a backslash\"}",
+  "new": "{\"\\\\\", \"a newline\"}",
+  "why": "a refusal for a backslash names another cause"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "{\"`\", \"a backtick\"}",
+  "new": "{\"`\", \"a backslash\"}",
+  "why": "a refusal for a backtick names another cause"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if strings.Contains(s, bad.has) {\n\t\t\treturn nil, mandateEscapeWhy(bad.name), false",
+  "new": "if strings.Contains(s, bad.has) {\n\t\t\treturn nil, \"\", false",
+  "why": "a refusal for an escape gives no reason"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "return false, \"the ssh host \" + mandateCut(m[1], 60) + \" is not one the step's command names\"",
+  "new": "return false, \"the ssh host is not one the step's command names\"",
+  "why": "a refusal for an ssh host does not name the host"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if b == \"extra\" {",
+  "new": "if false {",
+  "why": "a refusal for a wrong extra-vars value echoes the value"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "return false, \"the playbook file \" + mandateCut(f, 60) + \" is not the step's\"",
+  "new": "return false, \"the playbook file \" + mandateCut(do, 400) + \" is not the step's\"",
+  "why": "a refusal for a playbook file echoes the step's own command"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "if what != \"\" {\n\t\t\twhy += \": \" + what\n\t\t}",
+  "new": "if false {\n\t\t\twhy += \": \" + what\n\t\t}",
+  "why": "a refusal does not carry its reason up to the answer"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if len(r) > n {",
+  "new": "if false {",
+  "why": "a piece of the role's words in a refusal is not cut"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if unicode.IsControl(c) {\n\t\t\tc = ' '",
+  "new": "if false {\n\t\t\tc = ' '",
+  "why": "a control character of the role's words stays in a refusal"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate.go",
+  "old": "Step: d.Current, Kind: \"command\"}, nil",
+  "new": "Step: d.Current}, nil",
+  "why": "a command refusal does not say it is about the command"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "if unicode.Is(unicode.Cf, c) {\n\t\t\tcontinue",
+  "new": "if false {\n\t\t\tcontinue",
+  "why": "a format character stays in a refusal"
+ },
+ {
+  "file": "mattermost-plugin/server/mandate_shell.go",
+  "old": "escapes are not read — put the remote part in single quotes, unescaped (ssh host 'cd …; ansible-playbook …; echo rc=$?')",
+  "new": "escapes are not read",
+  "why": "the hint of a refusal loses the way out"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tmsg := p.standingMayLine(\"standing.may_now\", owner, vi, row.Playbook)\n",
+  "new": "\tmsg := \"\"\n",
+  "why": "the give post of a standing agreement does not tell its roles that they may ask for runs"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "p.sayInThread(row.Channel, row.Thread, p.standingMayLine(\"standing.may_not\", owner, vi, row.Playbook)+p.tr(\"standing.withdrawn\", row.Playbook, login))",
+  "new": "p.sayInThread(row.Channel, row.Thread, p.tr(\"standing.withdrawn\", row.Playbook, login))",
+  "why": "the withdraw post of a standing agreement does not tell its roles"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "msg += \".\" + p.tr(\"standing.how_withdraw\", row.Playbook)",
+  "new": "msg += \".\"",
+  "why": "the give post does not say how to withdraw the standing agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tif got > 0 && len(ended) > 0 {",
+  "new": "\tif got < 0 && len(ended) > 0 {",
+  "why": "an edit that withdraws a standing agreement says nothing in its thread"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tmsg := p.mayLine(\"grant.may_now\", p.roleList(\"\", []string{g.Role}), row.Kind, row.Value)\n",
+  "new": "\tmsg := \"\"\n",
+  "why": "the give post of a grant does not tell its role that it may ask for runs"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "p.sayInThread(row.Channel, row.Thread, p.mayLine(\"grant.may_not\", p.roleList(\"\", []string{g.Role}), g.Kind, g.Value)+p.tr(\"grant.withdrawn\", g.Role, g.Kind, g.Value, g.ID, login))",
+  "new": "p.sayInThread(row.Channel, row.Thread, p.tr(\"grant.withdrawn\", g.Role, g.Kind, g.Value, g.ID, login))",
+  "why": "the withdraw post of a grant does not tell its role"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "p.sayInThread(channel, thread, p.mayLine(\"grant.may_not\", p.roleList(\"\", []string{g.Role}), g.Kind, g.Value)+p.tr(\"grant.withdrawn_by_edit\"",
+  "new": "p.sayInThread(channel, thread, p.tr(\"grant.withdrawn_by_edit\"",
+  "why": "the edit withdrawal of a grant does not tell its role"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif thread == \"\" { // the grant's own thread first (its consent or withdraw card), then any other card of its selector\n",
+  "new": "\tif thread == \"\" && false { // the grant's own thread first (its consent or withdraw card), then any other card of its selector\n",
+  "why": "a grant withdrawn by an edit is told in no thread when none was given"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "p.roleList(owner, roles), name) + p.tr(\"standing.withdrawn_by_edit\", name, n)",
+  "new": "p.roleList(owner, roles[:0]), name) + p.tr(\"standing.withdrawn_by_edit\", name, n)",
+  "why": "the edit withdrawal of a standing agreement does not tell its roles"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "old.block != nil && old.conceptDigest == s.Digest {",
+  "new": "old.block != nil && (old.conceptDigest == s.Digest || true) {",
+  "why": "the roles of an edit withdrawal are read from the version before, not from the version of the digest"
+ },
+ {
+  "file": "mattermost-plugin/server/notify.go",
+  "old": "\t\tif m := book.mentionOf(r); !seen[m] {",
+  "new": "\t\tif m := book.mentionOf(r); true {",
+  "why": "a role listed twice is mentioned twice"
+ },
+ {
+  "file": "mattermost-plugin/server/notify.go",
+  "old": "\tcase \"\", \"all\", \"channel\", \"here\":",
+  "new": "\tcase \"\":",
+  "why": "a role named like everyone calls everyone"
+ },
+ {
+  "file": "mattermost-plugin/server/notify.go",
+  "old": "\tcase account != nil && b.p.botOwner(account.Id) != \"\":",
+  "new": "\tcase account != nil:",
+  "why": "a person named in by: is pinged as a role that may ask for runs"
+ },
+ {
+  "file": "mattermost-plugin/server/notify.go",
+  "old": "append([]any{strings.Join(who, \", \")}, args...)",
+  "new": "append([]any{strings.Join(who, \" \")}, args...)",
+  "why": "the roles of a post are joined by a space"
+ },
+ {
+  "file": "mattermost-plugin/server/notify.go",
+  "old": "\t\tid += \"_many\"\n",
+  "new": "",
+  "why": "several roles are told with the verb of one"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif until > 0 {\n\t\tif left",
+  "new": "\tif until > 1<<60 {\n\t\tif left",
+  "why": "a withdraw card lives a week whatever is left of the term"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif err := p.store.SetStandingWithdrawCard(s.ID, card); err != nil {\n\t\tp.logf(\"%s: the withdraw card was not kept: %v\", s.Playbook, err)\n\t}\n",
+  "new": "",
+  "why": "the withdraw card a person asked for is not kept in the standing agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif err := p.store.SetGrantWithdrawCard(g.ID, card); err != nil {\n\t\tp.logf(\"grant #%d: the withdraw card was not kept: %v\", g.ID, err)\n\t}\n",
+  "new": "",
+  "why": "the withdraw card a person asked for is not kept in the grant"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tif err := p.store.SetStandingWithdrawCard(cur.ID, card); err != nil {",
+  "new": "\t\tif err := p.store.SetStandingWithdrawCard(0, card); err != nil {",
+  "why": "the withdraw card the agent asked for is not kept in the standing agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif err := p.store.SetGrantWithdrawCard(g.ID, card); err != nil {\n\t\t\tp.logf(\"grant #%d: the withdraw card was not kept: %v\", g.ID, err)\n\t\t}\n\t\twriteJSON(w, http.StatusCreated, map[string]any{\"card\": card, \"link\": p.permalink(card), \"grant\": g.ID,",
+  "new": "\t\twriteJSON(w, http.StatusCreated, map[string]any{\"card\": card, \"link\": p.permalink(card), \"grant\": g.ID,",
+  "why": "the withdraw card the role's bot asked for is not kept in the grant"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif card := p.openStandingWithdrawCard(s, now); card != \"\" {",
+  "new": "\tif card := p.openStandingWithdrawCard(s, now); card != \"\" && false {",
+  "why": "a second request for the withdraw card of a standing agreement orders another card"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif card := p.openGrantWithdrawCard(g, now); card != \"\" {",
+  "new": "\tif card := p.openGrantWithdrawCard(g, now); card != \"\" && false {",
+  "why": "a second request for the withdraw card of a grant orders another card"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif standingState(s, now) != \"active\" {",
+  "new": "\tif false {",
+  "why": "a withdraw card is ordered for a standing agreement that is not active"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif grantState(g, now) != \"active\" {",
+  "new": "\tif false {",
+  "why": "a withdraw card is ordered for a grant that is not active"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif channel, thread = p.threadOfPosts(s.Card, s.WithdrawCard); thread != \"\" && channel != \"\" {",
+  "new": "\tif false {",
+  "why": "a standing agreement is told in the thread of another card before its own"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif channel, thread = p.threadOfPosts(g.Card, g.WithdrawCard); thread != \"\" && channel != \"\" {",
+  "new": "\tif false {",
+  "why": "a grant is told in the thread of another card before its own"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\treturn p.grantPresser(uid)",
+  "new": "\treturn \"x\", nil",
+  "why": "a stranger may order the withdraw card of a grant"
+ },
+ {
+  "file": "mattermost-plugin/server/permissions.go",
+  "old": "\t\t\tout.MayWithdraw = bad == nil",
+  "new": "\t\t\tout.MayWithdraw = bad == nil || true",
+  "why": "the permission page offers the withdraw request to everyone"
+ },
+ {
+  "file": "mattermost-plugin/server/permissions.go",
+  "old": "\t\tout.WithdrawOpenCard = p.openStandingWithdrawCard(st, now)\n",
+  "new": "\t\tout.WithdrawOpenCard, _ = \"\", now\n",
+  "why": "the permission page does not name the open withdraw card"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tout.MayWithdraw = bad == nil",
+  "new": "\t\tout.MayWithdraw = bad == nil || true",
+  "why": "the grant page offers the withdraw request to everyone"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tout.WithdrawOpenCard = p.openGrantWithdrawCard(g, p.now().Unix())\n",
+  "new": "",
+  "why": "the grant page does not name the open withdraw card"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "\t\t\tif of != nil && of.Until > 0 && of.Until-c.At < life {",
+  "new": "\t\t\tif false {",
+  "why": "the waits list ends a withdraw card of a standing agreement a week after it was ordered"
+ },
+ {
+  "file": "mattermost-plugin/server/waits.go",
+  "old": "g.Until > 0 && g.Until-c.At < life {",
+  "new": "false {",
+  "why": "the waits list ends a withdraw card of a grant a week after it was ordered"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif uid == \"\" || appErr != nil || u == nil || u.IsBot || p.botOwner(uid) != \"\" {\n\t\treturn nil, refuse(",
+  "new": "\tif uid == \"\" || appErr != nil || u == nil || false {\n\t\treturn nil, refuse(",
+  "why": "a bot may order a withdraw card"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif why := p.mayWithdrawStanding(p.approvers(vs[len(vs)-1], owner), uid, u.Username); why != nil {",
+  "new": "\tif why := p.mayWithdrawStanding(p.approvers(vs[len(vs)-1], owner), uid, u.Username); why != nil && false {",
+  "why": "a person who may not press the withdraw card of a standing agreement may order it"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif len(p.confirmerLogins()) > 0 {\n\t\tif why := p.confirmed(uid, u.Username); why != nil {",
+  "new": "\tif len(p.confirmerLogins()) > 99 {\n\t\tif why := p.confirmed(uid, u.Username); why != nil {",
+  "why": "a stranger learns whether an agreement is there before being refused"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif thread == \"\" {\n\t\tfail(w, http.StatusConflict, \"no thread of this agreement is known",
+  "new": "\tif thread == \"-\" {\n\t\tfail(w, http.StatusConflict, \"no thread of this agreement is known",
+  "why": "a withdraw card of a standing agreement is ordered with no thread"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\tif thread == \"\" {\n\t\tfail(w, http.StatusConflict, \"no thread of this grant is known",
+  "new": "\tif thread == \"-\" {\n\t\tfail(w, http.StatusConflict, \"no thread of this grant is known",
+  "why": "a withdraw card of a grant is ordered with no thread"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "func (p *Plugin) cardsThread(cards []StandingCard) (channel, thread string) {\n\tfor _, c := range cards {",
+  "new": "func (p *Plugin) cardsThread(cards []StandingCard) (channel, thread string) {\n\tfor _, c := range cards[:0] {",
+  "why": "a standing agreement with no thread of its own is told in no card's thread"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\t}\n\tfor _, c := range cards {\n\t\tif c.Thread != \"\" && c.Channel != \"\" {\n\t\t\treturn c.Channel, c.Thread\n\t\t}\n\t}\n\treturn \"\", \"\"\n}\n\n// askerPerson",
+  "new": "\t}\n\tfor _, c := range cards[:0] {\n\t\tif c.Thread != \"\" && c.Channel != \"\" {\n\t\t\treturn c.Channel, c.Thread\n\t\t}\n\t}\n\treturn \"\", \"\"\n}\n\n// askerPerson",
+  "why": "a grant with no thread of its own is told in no card's thread"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\t\tif channel, thread = p.standingOwnThread(s); thread != \"\" {",
+  "new": "\t\tif s.Digest == \"-\" {",
+  "why": "an edit withdrawal looks for the own thread of an ended agreement after a fallback"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\t\tfail(w, http.StatusBadRequest, \"the request takes an empty object: {}\")\n\t\treturn\n\t}\n\tuid := userID(r)\n\tif p.API",
+  "new": "\t\treturn\n\t}\n\tuid := userID(r)\n\tif p.API",
+  "why": "a bad body of a standing withdraw request is answered 200"
+ },
+ {
+  "file": "mattermost-plugin/server/withdraw_ask.go",
+  "old": "\t\tfail(w, http.StatusBadRequest, \"the request takes an empty object: {}\")\n\t\treturn\n\t}\n\tuid := userID(r)\n\tlogin, bad",
+  "new": "\t\treturn\n\t}\n\tuid := userID(r)\n\tlogin, bad",
+  "why": "a bad body of a grant withdraw request is answered 200"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "out.MayWithdraw = bad == nil && len(p.confirmerLogins()) > 0",
+  "new": "out.MayWithdraw = bad == nil",
+  "why": "the grant page offers the button while nobody can press the card"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\treturn effectiveGo(\"autorun\", plan, vi, nil) == \"none\"",
+  "new": "\treturn vi.block != nil && vi.block.Go == \"none\" && plan != nil",
+  "why": "the card follows the block's go only and forgets the plan's Go header"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif noGo, _ := standingNoGo(vi); noGo {",
+  "new": "\tif noGo, _ := standingNoGo(vi); false && noGo {",
+  "why": "the ask card of a standing agreement says a go card is kept when there is none"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif noGo && len(vi.block.By) > 1 {",
+  "new": "\tif false && noGo && len(vi.block.By) > 1 {",
+  "why": "\"Stays the same\" of a standing agreement says a go card is kept when there is none"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\ts[1] = trIn(lang, \"standing.step2_nogo\")",
+  "new": "\t\ts[1] = trIn(lang, \"standing.step2\")",
+  "why": "the step of a standing agreement without a go card says an approver gives the go"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif b.Limit <= 0 || b.LimitSecs <= 0 {",
+  "new": "\tif false && b.Limit <= 0 {",
+  "why": "\"no limit\" is said as a limit of zero runs"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tcase n%100 >= 11 && n%100 <= 14:",
+  "new": "\tcase n%100 >= 111:",
+  "why": "a Russian period of eleven to fourteen units takes the form of two to four"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tform = 1\n",
+  "new": "\t\tform = 2\n",
+  "why": "a Russian period of two to four units takes the form of five"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tif b.Limit == 1 {",
+  "new": "\t\tif false {",
+  "why": "one run is said as runs"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tif n == 1 {",
+  "new": "\t\tif false {",
+  "why": "one day is said as days"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tnone, err := standingNoGo(vi)\n",
+  "new": "\t\tnone, err := standingNoGo(vi)\n\t\tnone = !none\n",
+  "why": "the grant card names the playbooks that keep a go card as those that begin by themselves"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif len(noGo) > 0 {\n\t\treturn text + trIn(lang, \"grant.gives_nogo\"",
+  "new": "\tif len(noGo) > 99 {\n\t\treturn text + trIn(lang, \"grant.gives_nogo\"",
+  "why": "the ask card of a grant does not name the playbooks that begin by themselves"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tcase len(noGo) > 0: // the names",
+  "new": "\tcase false: // the names",
+  "why": "\"Stays the same\" of a grant says a go card is kept for a playbook that has none"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tplan, errs := ParsePlan(spliced)\n\tif plan == nil {\n\t\treturn false, fmt.Errorf",
+  "new": "\tplan, errs := ParsePlan(vi.v.Text + spliced[:0])\n\tif plan == nil {\n\t\treturn false, fmt.Errorf",
+  "why": "the card reads the go from the uploaded text, not from the concept the run is assembled from"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\tif noGo && len(vi.block.By) > 1 {",
+  "new": "\tif noGo && len(vi.block.By) > 9 {",
+  "why": "several roles are told with the words of one"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "func (p *Plugin) limitSentence(lang string, b *Autorun) string {\n\tif b.Limit <= 0 || b.LimitSecs <= 0 {",
+  "new": "func (p *Plugin) limitSentence(lang string, b *Autorun) string {\n\tif false {",
+  "why": "\"No limit\" is said as a limit of zero runs in words"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\t\tvi, err = p.versionInfoOf(it.Playbook, it.N)",
+  "new": "\t\t\tvi, err = p.versionInfoOf(it.Playbook, it.N+1)",
+  "why": "a grant item is read from the version after the one it names"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif vi.conceptDigest != it.Digest {",
+  "new": "\t\tif false && vi.conceptDigest != it.Digest {",
+  "why": "a grant item that is not what the set recorded is read all the same"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif n < len(names) {\n\t\t\tlist += trIn(lang, \"list.and_more\"",
+  "new": "\t\tif false {\n\t\t\tlist += trIn(lang, \"list.and_more\"",
+  "why": "the names a grant card has no room for are dropped without a word"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif text := build(list); utf8.RuneCountInString(text) <= max {",
+  "new": "\t\tif text := build(list); utf8.RuneCountInString(text) <= max*9 {",
+  "why": "the keeps of a grant card is longer than its field"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\t\tif full := why + trIn(lang, \"grant.nogo_list\", strings.Join(noGo, \", \")); utf8.RuneCountInString(full) <= maxConfirmWhy {\n\t\t\twhy = full\n\t\t}",
+  "new": "",
+  "why": "the full list of the playbooks that begin by themselves is not in the why of the card"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tcase len(noGo) > 0 && len(noGo) == len(items):\n\t\tkeeps = trIn(lang, \"grant.keeps_allnogo\")",
+  "new": "\tcase len(noGo) > 0 && len(noGo) == len(items)+9:\n\t\tkeeps = trIn(lang, \"grant.keeps_allnogo\")",
+  "why": "a set that all begins by itself is told that the others wait"
+ },
+ {
+  "file": "mattermost-plugin/server/grants.go",
+  "old": "\tif len(noGo) > 0 && len(noGo) == len(items) {\n\t\treturn text + trIn(lang, \"grant.gives_allnogo\")",
+  "new": "\tif len(noGo) > 0 && len(noGo) == len(items)+9 {\n\t\treturn text + trIn(lang, \"grant.gives_allnogo\")",
+  "why": "the ask card of a set that all begins by itself says that the others wait"
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",

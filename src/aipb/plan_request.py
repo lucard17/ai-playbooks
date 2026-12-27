@@ -164,7 +164,8 @@ def tell_local(cfg: dict, playbook: str, local: str, what: str) -> None:
         return
     root = plan_handover.thread_of(playbook)
     done = bool(root) and (lambda p: p is not None and p.returncode == 0)(
-        bridge.post(cfg, "A local run, not the plugin's: %s of playbook %s — `%s`" % (what, playbook, one_line(local)), thread=root))
+        bridge.post(cfg, "A local run, not the plugin's: %s of playbook %s — `%s`" % (what, playbook, one_line(local)), thread=root,
+                    why="playbook %s: the reason of a local run (%s), told in its thread" % (playbook, what)))
     if not done:
         print("aipb playbook: note: the reason was not posted: no thread of playbook %s is known here" % playbook, file=sys.stderr)
 

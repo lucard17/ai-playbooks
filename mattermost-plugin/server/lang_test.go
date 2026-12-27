@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -224,8 +225,8 @@ func TestRussianCardsPassAiMostLimits(t *testing.T) {
 	}
 
 	vi := &verInfo{
-		v: Version{N: 1}, conceptDigest: digest, hasBlock: true,
-		block: &Autorun{By: []string{"alice-builder"}, LimitLabel: "3 per 1d", Go: "none", TermSecs: 7200, TermLabel: "2h"},
+		v: Version{N: 1}, conceptDigest: digest, hasBlock: true, concept: fmt.Sprintf(rollConcept, "", ""),
+		block: &Autorun{By: []string{"alice-builder"}, Limit: 3, LimitSecs: 86400, LimitLabel: "3 per 1d", Go: "none", TermSecs: 7200, TermLabel: "2h"},
 		start: &Start{On: []string{"a host is up", "a tag is seen"}, ForLabel: "5m", WithinLabel: "2m", RepeatLabel: "1h"},
 	}
 	standConfirm, why := e.p.standingConfirmSpec(name, "on", vi, digest)
@@ -255,7 +256,7 @@ func TestRussianCardsPassAiMostLimits(t *testing.T) {
 	items := []GrantItem{{Playbook: name, Digest: digest, Title: "длинное название"}}
 	term, termSecs := "12h", int64(43200)
 	setDigest := grantSetDigest(items)
-	grantConfirm, why := grantConfirmSpec("ru", "alice-builder", "tag", "incident", term, termSecs, setDigest, items)
+	grantConfirm, why := grantConfirmSpec("ru", "alice-builder", "tag", "incident", term, termSecs, setDigest, items, nil)
 	if why != "" {
 		t.Fatalf("grant confirm spec: %s", why)
 	}
@@ -265,7 +266,7 @@ func TestRussianCardsPassAiMostLimits(t *testing.T) {
 		t.Errorf("grant confirm: %v", grantConfirm)
 	}
 	gopts := standingTermOptionsIn("ru", termSecs, term)
-	grantAsk := grantAskSpec("ru", "alice-builder", "tag", "incident", term, setDigest, items, []string{"alice"}, gopts)
+	grantAsk := grantAskSpec("ru", "alice-builder", "tag", "incident", term, setDigest, items, nil, []string{"alice"}, gopts)
 	checkAskSpec(t, "grant ask", grantAsk)
 	if !strings.Contains(grantAsk["context"].(string), grantLine("alice-builder", "tag", "incident", term, setDigest)) {
 		t.Errorf("grant ask context: %q", grantAsk["context"])
@@ -316,7 +317,7 @@ func TestStandingAndGrantAskCardsMatchBothLanguages(t *testing.T) {
 
 	items := []GrantItem{{Playbook: "roll", Digest: digest, Title: "Roll"}}
 	setDigest := grantSetDigest(items)
-	grantAsk := grantAskSpec("ru", "alice-builder", "tag", "incident", "12h", setDigest, items, []string{"alice"},
+	grantAsk := grantAskSpec("ru", "alice-builder", "tag", "incident", "12h", setDigest, items, nil, []string{"alice"},
 		standingTermOptionsIn("ru", 43200, "12h"))
 	if !grantAskMatchesIn("ru", grantAsk, "alice-builder", "tag", "incident", "12h", 43200, setDigest) ||
 		!grantAskMatches(grantAsk, "alice-builder", "tag", "incident", "12h", 43200, setDigest) {
@@ -418,10 +419,10 @@ func TestRussianStandingCardsThreadNotesAndPressAcrossLanguages(t *testing.T) {
 	if !e.said("Постоянное согласие #1 playbook roll выдано @alice") {
 		t.Errorf("the thread note is not Russian: %v", e.srv.sent)
 	}
-	if len(e.cards.order) != 2 {
-		t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
+	if len(e.cards.order) != 1 {
+		t.Fatalf("no withdraw card is ordered after the give (D82): %v", e.cards.order)
 	}
-	wid := e.cards.order[1]
+	wid := e.askStandingWithdrawCard()
 	wo := e.cards.orders[wid]
 	part := wo.Spec["parts"].([]any)[0].(map[string]any)
 	if part["title"] != "Отозвать постоянное согласие playbook roll?" {
@@ -497,10 +498,10 @@ func TestRussianGrantCardsThreadNotesAndPressAcrossLanguages(t *testing.T) {
 	if !e.said("Право роли alice-builder запускать playbook tag:incident (#") || !e.said("выдано @alice") {
 		t.Errorf("grant note is not Russian: %v", e.srv.sent)
 	}
-	if len(e.cards.order) != 2 {
-		t.Fatalf("a withdraw card is ordered: %v", e.cards.order)
+	if len(e.cards.order) != 1 {
+		t.Fatalf("no withdraw card is ordered after the give (D82): %v", e.cards.order)
 	}
-	wid := e.cards.order[1]
+	wid := e.askGrantWithdrawCard(gs[0].ID)
 	wo := e.cards.orders[wid]
 	wpart := wo.Spec["parts"].([]any)[0].(map[string]any)
 	if wpart["title"] != "Отозвать право роли alice-builder для tag:incident?" {

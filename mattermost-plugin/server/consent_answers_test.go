@@ -28,7 +28,7 @@ func TestGrantIsWithdrawnForGoodByAnEditOfAPlaybookOfItsSet(t *testing.T) {
 	if len(gs) != 1 || gs[0].WithdrawnAt != 0 || len(gs[0].Items) != 2 {
 		t.Fatalf("the grant: %+v", gs)
 	}
-	wid := e.cards.order[1]
+	wid := e.askGrantWithdrawCard(gs[0].ID)
 	e.cards.closed = nil
 
 	// an edit that is not a change of the concept (the values file) keeps the grant
@@ -75,7 +75,7 @@ func TestStandingIsWithdrawnByAnyConfirmerNotOnlyAnApprover(t *testing.T) {
 		t.Fatalf("the giving card goes to the approvers who confirm: %q", to)
 	}
 	e.pressStandingCard(decode(t, w)["card"].(string), "alice")
-	wid := e.cards.order[1]
+	wid := e.askStandingWithdrawCard()
 	if to := strings.Join(e.cards.orders[wid].To, ","); to != "alice,carol" {
 		t.Fatalf("the withdraw card goes to every confirmer: %q", to)
 	}

@@ -742,7 +742,8 @@ def ask_go(cfg: dict, name: str, plan: dict, s: dict, sha: str) -> bool:
         # give the go burns it, so a fresh card for the approvers goes up (as for a person's step) before the step is refused
         if by and wrong < WRONG_PRESSES and deadline - state.now() > 5:
             wrong += 1
-            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], plan_cards.spoken(s), by, ", ".join(cand), ", ".join(cand))), thread=root)
+            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], plan_cards.spoken(s), by, ", ".join(cand), ", ".join(cand))), thread=root,
+                        why="playbook %s: %s pressed the go of step %s but may not give it; a new card follows" % (name, by, s["num"]))
             continue
         print("aipb playbook: %s" % why, file=sys.stderr)  # a press of someone who may not give the go is not the go
         return False
@@ -1847,7 +1848,7 @@ def _send(cfg: dict, name: str, posts: list, root: str) -> bool:
         return True
     done = True
     for text, plain in posts:
-        out = bridge.post(cfg, text, thread=root, plain=plain)
+        out = bridge.post(cfg, text, thread=root, plain=plain, why="playbook %s: the step in hand, shown to the person before its card" % name)
         done = done and out is not None and out.returncode == 0
     if done:  # a refused or lost post is sent again by the next ask
         plan_store.append(name, {"ev": "posted", "root": root, "h": h})
@@ -2021,7 +2022,8 @@ def ask(cfg: dict, name: str) -> int:
             if root:
                 who_pressed = tr(cfg, "ask.pressed_by_other", by, ", ".join(cand)) if by and by != UNKNOWN else \
                     tr(cfg, "ask.pressed_unknown", ", ".join(cand))
-                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.pressed_no", name, who_pressed, name)), thread=root)
+                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.pressed_no", name, who_pressed, name)), thread=root,
+                            why="playbook %s: the agreement card was declined by someone who may not decline it" % name)
             return _fail("not agreed (%s)" % err)
         return _fail("not agreed (declined%s)" % ((" by " + by) if by else ""))
     if p.returncode != 0:
@@ -2029,7 +2031,8 @@ def ask(cfg: dict, name: str) -> int:
     who, err = agreer(cfg, view, by or "", "chat")
     if err:
         if root:  # the thread is told, so nobody waits for an agreement that did not happen
-            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.pressed_err", name, by or tr(cfg, "ask.someone"), err)), thread=root)
+            bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.pressed_err", name, by or tr(cfg, "ask.someone"), err)), thread=root,
+                        why="playbook %s: the agreement card was pressed by someone who may not agree" % name)
         return _fail(err)
     if plan_store.digest(name, plan_store.read(name)[0] or "") != sha:  # the agreement's own digest (a case: its files)
         return _fail("the playbook changed while the person was asked — not agreed; ask again")
@@ -2099,7 +2102,8 @@ def ask_step(cfg: dict, name: str, n: str) -> int:
             if (p is not None and p.returncode in (0, 1) and by and by.lower() != s["who"].lower()
                     and wrong < WRONG_PRESSES and deadline - state.now() > 5):
                 wrong += 1
-                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], plan_cards.spoken(s), by, s["who"], s["who"])), thread=root)
+                bridge.post(cfg, plan_links.say(cfg, name, tr(cfg, "ask.wrong_press_post", name, s["num"], plan_cards.spoken(s), by, s["who"], s["who"])), thread=root,
+                            why="playbook %s: %s pressed the card of step %s, which is the person %s's to press; a new card follows" % (name, by, s["num"], s["who"]))
                 continue
             break
     finally:

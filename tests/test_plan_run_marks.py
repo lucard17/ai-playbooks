@@ -483,7 +483,7 @@ class ConfirmGo(PlanWorld):
             self.addCleanup(p.stop)
         self.as_("builder")
 
-    def post(self, cfg, text, thread="", new_thread=False, timeout=30, plain=False, channel=""):
+    def post(self, cfg, text, thread="", new_thread=False, timeout=30, plain=False, channel="", why=""):
         self.post_calls.append({"text": text, "thread": thread, "plain": plain})
         self.log.append(("post", text))
         return subprocess.CompletedProcess(["aimost", "post"], self.post_rc, "", "")

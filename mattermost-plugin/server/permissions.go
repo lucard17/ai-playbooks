@@ -23,6 +23,10 @@ type permissionView struct {
 	State        string    `json:"state"` // active | expired | withdrawn
 	Runs         []RunView `json:"runs"`
 	PlaybookLink string    `json:"playbook_link,omitempty"`
+	// MayWithdraw: the viewer is a person who may press the withdraw card, so the page offers to order it (D82); WithdrawOpenCard is the one
+	// that can still be pressed.
+	MayWithdraw      bool   `json:"may_withdraw,omitempty"`
+	WithdrawOpenCard string `json:"withdraw_open_card,omitempty"`
 }
 
 func (p *Plugin) permission(w http.ResponseWriter, r *http.Request) {
@@ -61,6 +65,13 @@ func (p *Plugin) permission(w http.ResponseWriter, r *http.Request) {
 	if vs, err := p.store.Versions(st.Playbook); err == nil && len(vs) > 0 {
 		if vi, err := p.verInfo(vs[len(vs)-1]); err == nil && vi.block != nil && vi.block.TermSecs == st.TermSecs && vi.block.TermLabel != "" {
 			out.Term = vi.block.TermLabel
+		}
+	}
+	if now := p.now().Unix(); out.State == "active" {
+		out.WithdrawOpenCard = p.openStandingWithdrawCard(st, now)
+		if p.API != nil {
+			_, bad := p.mayAskStandingWithdraw(userID(r), st)
+			out.MayWithdraw = bad == nil
 		}
 	}
 	for _, run := range runs {

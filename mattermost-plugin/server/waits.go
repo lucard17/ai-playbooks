@@ -345,10 +345,14 @@ func (p *Plugin) standingCardEnds(c StandingCard) int64 {
 	if c.State == "off" {
 		life = int64(maxCardTTL)
 		if list, err := p.store.Standings(c.Playbook); err == nil {
-			for _, s := range list {
-				if s.Digest == c.Digest && s.TermSecs > 0 && s.TermSecs < life {
-					life = s.TermSecs
+			var of *Standing // the agreement the card withdraws: the last one of its digest given before the card
+			for i, s := range list {
+				if s.Digest == c.Digest && s.GivenAt <= c.At && (of == nil || s.GivenAt >= of.GivenAt) {
+					of = &list[i]
 				}
+			}
+			if of != nil && of.Until > 0 && of.Until-c.At < life {
+				life = of.Until - c.At
 			}
 		}
 	}
@@ -360,8 +364,8 @@ func (p *Plugin) grantCardEnds(c GrantCard) int64 {
 	life := int64(p.cardTTL())
 	if c.State == "off" {
 		life = int64(maxCardTTL)
-		if g, err := p.store.GrantByID(c.GrantID); err == nil && g.TermSecs > 0 && g.TermSecs < life {
-			life = g.TermSecs
+		if g, err := p.store.GrantByID(c.GrantID); err == nil && g.Until > 0 && g.Until-c.At < life {
+			life = g.Until - c.At
 		}
 	}
 	return c.At + life

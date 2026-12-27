@@ -293,7 +293,7 @@ def ask(cfg: dict, name: str) -> int:
             last = r.get("h") or ""
     if last != h:  # the very same posts are already the last ones in this thread: a repeated ask does not post the playbook again
         for part in parts:  # what the person reads before the card
-            shown = bridge.post(cfg, part, thread=thread)
+            shown = bridge.post(cfg, part, thread=thread, why="playbook %s: its text, read by the person before the agreement card" % name)
             if shown is None or shown.returncode != 0:
                 return _fail("the playbook did not reach the thread: no card is sent, because the person must read what is agreed")
         plan_store.append(name, {"ev": "shown", "root": thread, "h": h})
@@ -312,7 +312,8 @@ def ask(cfg: dict, name: str) -> int:
     by = pressed.get("by") if isinstance(pressed, dict) else None
     if p.returncode in (0, 1) and isinstance(by, str) and by and by.lower() not in {a.lower() for a in to}:
         # ai-most lets any of its own confirmers press and then removes the buttons: the thread is told, nothing is agreed
-        bridge.post(cfg, plan_links.say(cfg, name, say(cfg, "share.pressed_other", name, by, ", ".join(to), name)), thread=thread)
+        bridge.post(cfg, plan_links.say(cfg, name, say(cfg, "share.pressed_other", name, by, ", ".join(to), name)), thread=thread,
+                    why="playbook %s: %s pressed the agreement card but is not one of its approvers" % (name, by))
         return _fail("not agreed (%s is not an approver: %s)" % (by, ", ".join(to)))
     if p.returncode != 0:
         return _fail("not agreed (%s)" % ((p.stderr or p.stdout).strip().splitlines() or ["declined"])[-1])

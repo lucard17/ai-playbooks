@@ -894,9 +894,10 @@
     const ASK_NOTE = "Nothing changes until one of the approvers presses the card.";
     function AskView(h, st, o) {
         const card = str(st.card || o.card), href = card ? permalink(o.root === undefined ? "" : o.root, card) : "";
+        const who = o.who || "approvers";   // who presses the card: the approvers, or for a withdrawal the Confirmers (D82)
         if (card) {
             return h("div", {key: o.key || "ask", style: S.callout, role: "status", "aria-live": "polite"},
-                "A card was sent to the approvers in the thread: ", href ? h("a", {href, style: S.link}, "open the card") : "the card is in the thread", ". " + ASK_NOTE);
+                "A card was sent to the " + who + " in the thread: ", href ? h("a", {href, style: S.link}, "open the card") : "the card is in the thread", ". " + ASK_NOTE.replace("approvers", who));
         }
         const busy = !!st.busy, err = st.error ? h("div", {key: "er", style: S.warn, role: "alert"}, str(st.error)) : null;
         if (!o.field) {   // a button that orders the card at once
@@ -918,10 +919,13 @@
     // What the AskBox posts and says, as plain functions: the route and body of a request, the words of its button, and the card a refusal names.
     function askRequest(kind, target, state, text) {
         if (kind === "archive") return {path: `/playbooks/${encodeURIComponent(target)}/archive-request`, body: {state}};
+        if (kind === "withdraw-standing") return {path: `/permissions/${encodeURIComponent(target)}/withdraw-request`, body: {}};
+        if (kind === "withdraw-grant") return {path: `/grants/${encodeURIComponent(target)}/withdraw-request`, body: {}};
         return {path: `/runs/${encodeURIComponent(target)}/cancel-request`, body: {why: str(text).trim()}};
     }
-    function askLabel(kind, state) { return kind === "archive" ? (state === "off" ? "Request restore" : "Request archive") : "Request cancel…"; }
+    function askLabel(kind, state) { if (kind === "withdraw-standing" || kind === "withdraw-grant") return "Request withdraw"; return kind === "archive" ? (state === "off" ? "Request restore" : "Request archive") : "Request cancel…"; }
     function askTitle(kind, state) {
+        if (kind === "withdraw-standing" || kind === "withdraw-grant") return "Orders the withdraw card in the thread where this was given; it is withdrawn only when one of the confirmers presses the card.";
         if (kind !== "archive") return "Orders a card for the approvers in the thread of this run; the run is cancelled only when one of them presses it.";
         return "Orders a card for the approvers. " + (state === "off" ? "Restoring brings the playbook back to the list." : "Archiving hides the playbook from the list and keeps its versions, runs and history; nothing is deleted.");
     }
@@ -1252,6 +1256,14 @@
         ]);
     }
 
+    // The withdrawal on the page of a standing agreement or a grant (D82): while it stands, the button that orders the withdraw card for a person who may press it (the
+    // page decides nothing: the card does), else the command a session uses. Nothing for an agreement that is over.
+    function WithdrawAskView(h, d, o, command) {
+        if (!d || d.state !== "active") return null;
+        if (d.may_withdraw === true && o.withdrawAsk) return h("div", {key: "wd", style: S.muted, role: "note"}, o.withdrawAsk, " The button orders the withdraw card in the thread where this was given; nothing changes until a confirmer presses it.");
+        return h("div", {key: "wd", style: S.muted, role: "note"}, "To withdraw it, a session orders a card that a person presses: ", h("code", {}, command), ". This page has no button for you.");
+    }
+
     // The page of one standing agreement (D63): who gave it, its term and state, and the runs begun under it.
     function PermissionView(h, d, o) {
         if (!d) return Note(h, "loading…");
@@ -1271,6 +1283,7 @@
             h("div", {key: "m", style: S.muted}, facts.join(" · ")),
             d.withdrawn_at ? h("div", {key: "w", style: S.muted}, "Ended " + when(d.withdrawn_at) + ": " + str(d.withdrawn_why || d.state)) : null,
             h("div", {key: "p", style: S.bar}, Link(h, href(encodeURIComponent(d.playbook)), "the playbook " + str(d.playbook), () => nav(encodeURIComponent(d.playbook)))),
+            WithdrawAskView(h, d, o, "aipb playbook autorun-ask " + str(d.playbook) + " off"),
             h("h2", {key: "rh", style: S.h2}, "Runs under this standing agreement"),
             runs.length ? h("table", {key: "rtb"}, h("tbody", {}, runRows)) : Note(h, "No runs were begun under this standing agreement.")
         ]);
@@ -1301,6 +1314,7 @@
             h("h1", {key: "t", style: {fontSize: 20, margin: "0 0 4px"}}, "Grant #" + str(d.id) + " — role " + str(d.role)),
             h("div", {key: "m", style: S.muted}, facts.join(" · ")),
             d.withdrawn_at ? h("div", {key: "w", style: S.muted}, "Ended " + when(d.withdrawn_at) + ": " + str(d.withdrawn_why || d.state)) : null,
+            WithdrawAskView(h, d, o, "aipb playbook grant-ask --off " + str(d.id) + " --thread <post>"),
             h("h2", {key: "ih", style: S.h2}, "Playbooks of the set"),
             items.length ? h("table", {key: "itb"}, h("tbody", {}, rows)) : Note(h, "The set has no playbooks."),
             h("h2", {key: "rh", style: S.h2}, "Runs under this grant"),
@@ -1526,7 +1540,7 @@
     }
 
     // ── the stateful shell ───────────────────────────────────────────────────────────────────────────────────────
-    const lib = {centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, batchOf, batchRequest, BatchAskView, BatchPanel, BATCH_LABEL, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedAll, waitsLabel, waitsPath, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, startValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
+    const lib = {WithdrawAskView, centreHref, oldAddress, askRequest, askLabel, askTitle, askRefusedCard, batchOf, batchRequest, BatchAskView, BatchPanel, BATCH_LABEL, shareUrl, SHARE_MS, AskView, ASK_WHY_MAX, copyAddress, ShareView, playbooksPath, archiveNote, cancelHint, ArchiveView, rangeBad, dayTime, runsFiltered, viewOf, permissionIdOf, PermissionView, grantIdOf, GrantView, StandingView, TabBar, plainClick, Link, permalink, valueRows, shortHash, keepData, shouldPoll, waitsStamp, waitsAfter, waitsForced, COUNTS_PATH, countOf, proofLabel, endingOf, cardLink, askedOf, askedAll, waitsLabel, waitsPath, askedWhat, runTitle, runViewState, filterTimeline, NavLink, AskedView, EndingView, RunCrumbs, ChatLinks, ValuesTable, settled, scopeState, needsClamp, joinDot, visiblePlaybooks, localTime, agoWords, stepLabel, shortId, actorOf, doOf, badgeOf, queryOf, listState, queryString, pageOf, runsPath, waitsPage, RunsPanel, RunRowView, RunTabs, RUN_TABS, SortHeads, sortOf, sortClick, openSections, openAfter, OPEN_KEYS, playbookBadges, PlaybookPageView, Fold, WAIT_WORDS, ORDER_WORDS, FilterBar, filterTokens, parseFilter, PageFrame, Segment, StepStrip, stepJobs, selectedStep, Pipeline, JobLog, stepStateOf, stripOf, STEP_STATES, runDuration, clock, CSS, Badge, Time, Chips, isFinished, contrast, readable, filterPlaybooks, sortPlaybooks, categoryOf, PlaybookCard, PlaybooksPanel, parseValuesText, startValuesText, threadIdOf, runRequestBody, makePost, StartView, makeAccounts, makeGet, splitReadme, tooBig, themeOf, pickTheme, OWN_DARK, nameOf, runIdOf, runRow, timeline, ago, runGroups, categoryGroups, SourceView, GroupedRunsView, WaitsView, stateWord, RunsView, RunPageView, stepRows, humanSize, fileView, when, ClocksView, ClocksLine, StepsView, AgreementView, DiffView, VersionsView, FileBody, Note, S, TEXT_LIMIT};
     if (typeof window === "undefined" || !window.registerPlugin) {
         if (typeof module !== "undefined") module.exports = lib;   // the Node tests
         return;
@@ -1662,7 +1676,6 @@
     // that the card the server holds is shown, and a refusal says why (the run is over, a card is asked for already, the viewer may not).
     function AskBox({kind, target, state, card, onDone}) {
         const [st, setSt] = React.useState({open: false, text: "", busy: false, error: "", card: ""});
-        const archive = kind === "archive";
         const send = () => {
             setSt((x) => Object.assign({}, x, {busy: true, error: ""}));
             const done = typeof onDone === "function" ? onDone : () => {};
@@ -1671,7 +1684,7 @@
                 .then((r) => { setSt({open: false, text: "", busy: false, error: "", card: str(r.card)}); done(); },
                     (e) => { setSt((x) => Object.assign({}, x, {busy: false, error: e.message, card: askRefusedCard(e, x.card)})); done(); });
         };
-        return AskView(h, st, {key: "ask:" + kind + ":" + target, label: askLabel(kind, state), title: askTitle(kind, state), field: archive ? "" : "Reason", card, root: root(),
+        return AskView(h, st, {key: "ask:" + kind + ":" + target, label: askLabel(kind, state), title: askTitle(kind, state), field: kind === "cancel" ? "Reason" : "", card, root: root(), who: kind.startsWith("withdraw") ? "Confirmers" : "approvers",
             onOpen: () => setSt((x) => Object.assign({}, x, {open: true})), onClose: () => setSt((x) => Object.assign({}, x, {open: false, error: ""})),
             onText: (t) => setSt((x) => Object.assign({}, x, {text: t})), onSend: send});
     }
@@ -1789,21 +1802,27 @@
     function PermissionPage({id}) {
         const theme = useTheme();
         useAccounts();
-        const st = useGet(`/permissions/${encodeURIComponent(id)}`);
+        const [again, setAgain] = React.useState(0);
+        const st = useGet(`/permissions/${encodeURIComponent(id)}` + (again ? `?n=${again}` : ""));
         const box = (children) => frame(theme, "playbooks", children, null, false);
         if (st.loading) return box(Note(h, "loading…"));
         if (st.error) return box(Note(h, st.error === "not found" ? "No standing agreement #" + id + " exists." : "Could not load: " + st.error, true));
-        return box(PermissionView(h, st.data, {now: nowSec(), href: hrefOf, nav: go}));
+        const withdrawAsk = st.data && st.data.may_withdraw === true && st.data.state === "active"
+            ? h(AskBox, {key: "ask:withdraw:" + id, kind: "withdraw-standing", target: id, card: st.data.withdraw_open_card, onDone: () => setAgain((x) => x + 1)}) : null;
+        return box(PermissionView(h, st.data, {now: nowSec(), href: hrefOf, nav: go, withdrawAsk}));
     }
 
     function GrantPage({id}) {
         const theme = useTheme();
         useAccounts();
-        const st = useGet(`/grants/${encodeURIComponent(id)}`);
+        const [again, setAgain] = React.useState(0);
+        const st = useGet(`/grants/${encodeURIComponent(id)}` + (again ? `?n=${again}` : ""));
         const box = (children) => frame(theme, "playbooks", children, null, false);
         if (st.loading) return box(Note(h, "loading…"));
         if (st.error) return box(Note(h, st.error === "not found" ? "No grant #" + id + " exists." : "Could not load: " + st.error, true));
-        return box(GrantView(h, st.data, {now: nowSec(), href: hrefOf, nav: go}));
+        const withdrawAsk = st.data && st.data.may_withdraw === true && st.data.state === "active"
+            ? h(AskBox, {key: "ask:withdraw:" + id, kind: "withdraw-grant", target: id, card: st.data.withdraw_open_card, onDone: () => setAgain((x) => x + 1)}) : null;
+        return box(GrantView(h, st.data, {now: nowSec(), href: hrefOf, nav: go, withdrawAsk}));
     }
 
     // The five latest runs of a playbook, and the way to all of them: the Runs tab filtered by this playbook.

@@ -25,10 +25,13 @@ var (
 )
 
 // mandateSplit splits the inner command of a line into segments on `&&` and `;` outside quotes, and refuses a pipe, a
-// lone `&`, an input redirect, a backtick, a command substitution, a backslash and a newline anywhere.
-func mandateSplit(s string) ([]string, bool) {
-	if strings.ContainsAny(s, "\n\r`\\") || strings.Contains(s, "$(") {
-		return nil, false
+// lone `&`, an input redirect, a backtick, a command substitution, a backslash and a newline anywhere. A refusal for a
+// backslash, a newline, a backtick or `$(` carries its reason (mandateEscapeWhy); any other refusal carries "".
+func mandateSplit(s string) ([]string, string, bool) {
+	for _, bad := range []struct{ has, name string }{{"\\", "a backslash"}, {"\n", "a newline"}, {"\r", "a newline"}, {"`", "a backtick"}, {"$(", "a command substitution $("}} {
+		if strings.Contains(s, bad.has) {
+			return nil, mandateEscapeWhy(bad.name), false
+		}
 	}
 	var segs []string
 	var cur strings.Builder
@@ -58,25 +61,50 @@ func mandateSplit(s string) ([]string, bool) {
 			} else if strings.HasSuffix(cur.String(), ">") {
 				cur.WriteRune(c)
 			} else {
-				return nil, false
+				return nil, "", false
 			}
 		case '|', '<':
-			return nil, false
+			return nil, "", false
 		default:
 			cur.WriteRune(c)
 		}
 	}
 	if q != 0 {
-		return nil, false
+		return nil, "", false
 	}
 	segs = append(segs, cur.String())
 	for i := range segs {
 		segs[i] = strings.TrimSpace(segs[i])
 		if segs[i] == "" {
-			return nil, false
+			return nil, "", false
 		}
 	}
-	return segs, true
+	return segs, "", true
+}
+
+// mandateEscapeWhy is the reason of a refusal for a character the mandate does not read, with the way out.
+func mandateEscapeWhy(what string) string {
+	return "the command holds " + what + "; escapes are not read — put the remote part in single quotes, unescaped (ssh host 'cd …; ansible-playbook …; echo rc=$?')"
+}
+
+// mandateCut shortens a piece of the role's own command text for a reason: a control character becomes a space, a format
+// character (a right-to-left override, a zero-width space) is dropped, at most n runes.
+func mandateCut(s string, n int) string {
+	var b strings.Builder
+	for _, c := range s {
+		if unicode.Is(unicode.Cf, c) {
+			continue
+		}
+		if unicode.IsControl(c) {
+			c = ' '
+		}
+		b.WriteRune(c)
+	}
+	r := []rune(strings.TrimSpace(b.String()))
+	if len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return string(r)
 }
 
 // mandateWords splits a segment into words on unquoted whitespace; a quoted span joins the word it is in.
@@ -154,25 +182,41 @@ func mandateDoPairs(do string) (map[string]bool, bool) {
 	return pairs, hasLimit
 }
 
-// mandateAnsibleSegment judges one ansible-playbook segment (the redirect to a log already cut off) against the `do`.
-func mandateAnsibleSegment(words []string, do string) bool {
+// mandateAnsibleSegment judges one ansible-playbook segment (the redirect to a log already cut off) against the `do`. A
+// refusal carries its reason: only names and pieces of the role's own words, never a value of the step's `do`.
+func mandateAnsibleSegment(words []string, do string) (bool, string) {
 	doTokens := mandateTokens(do)
 	if words[0] != "ansible-playbook" && !inList(doTokens, words[0]) {
-		return false
+		return false, "the program " + mandateCut(words[0], 40) + " is not the step's"
 	}
 	pairs, doLimit := mandateDoPairs(do)
 	var files []string
 	limit := false
+	why := ""
 	value := func(flag, val string) bool {
 		if val == "" || strings.HasPrefix(val, "-") {
+			why = "the flag " + mandateCut(flag, 40) + " has no value"
 			return false
 		}
 		switch flag {
 		case "-t", "--tags", "--skip-tags":
-			return mandateTagValue.MatchString(val) && !inList(strings.Split(val, ","), "never")
+			if !mandateTagValue.MatchString(val) || inList(strings.Split(val, ","), "never") {
+				why = "the value of " + flag + " is not allowed"
+				return false
+			}
+			return true
 		}
 		b := mandateBinding(flag)
-		if b == "" || !pairs[b+"\x00"+val] {
+		if b == "" {
+			why = "the flag " + mandateCut(flag, 40) + " is not allowed"
+			return false
+		}
+		if !pairs[b+"\x00"+val] {
+			if b == "extra" {
+				why = "the value of " + flag + " is not the step's"
+			} else {
+				why = "the value " + mandateCut(val, 40) + " of " + flag + " is not the step's"
+			}
 			return false
 		}
 		limit = limit || b == "limit"
@@ -182,14 +226,14 @@ func mandateAnsibleSegment(words []string, do string) bool {
 		t := words[i]
 		if !strings.HasPrefix(t, "-") {
 			if !mandateFileToken.MatchString(t) {
-				return false
+				return false, "the word " + mandateCut(t, 40) + " is not a playbook file"
 			}
 			files = append(files, t)
 			continue
 		}
 		if k, v, ok := strings.Cut(t, "="); ok && strings.HasPrefix(k, "--") {
 			if !value(k, v) {
-				return false
+				return false, why
 			}
 			continue
 		}
@@ -198,29 +242,40 @@ func mandateAnsibleSegment(words []string, do string) bool {
 			continue
 		case "--diff", "-D":
 			if !inList(doTokens, t) {
-				return false
+				return false, "the flag " + t + " is not in the step's command"
 			}
 			continue
 		}
 		if mandateVerbose.MatchString(t) {
 			if len(t) > 3 && !inList(doTokens, t) {
-				return false
+				return false, "the flag " + t + " is not in the step's command"
 			}
 			continue
 		}
-		if i+1 >= len(words) || !value(t, words[i+1]) {
-			return false
+		if i+1 >= len(words) {
+			return false, "the flag " + mandateCut(t, 40) + " has no value"
+		}
+		if !value(t, words[i+1]) {
+			return false, why
 		}
 		i++
 	}
 	if mandateFileInDo.MatchString(do) {
-		if len(files) == 0 || !mandateTokensIn(do, files) {
-			return false
+		if len(files) == 0 {
+			return false, "the command names no playbook file; the step's does"
+		}
+		for _, f := range files {
+			if !wordIn(do, f) {
+				return false, "the playbook file " + mandateCut(f, 60) + " is not the step's"
+			}
 		}
 	} else if !wordIn(do, "ansible-playbook") {
-		return false
+		return false, ""
 	}
-	return limit || !doLimit
+	if !limit && doLimit {
+		return false, "the step's command limits the hosts with --limit; the command does not"
+	}
+	return true, ""
 }
 
 func inList(list []string, s string) bool {
@@ -333,10 +388,10 @@ func mandateTailOK(w []string, log string) bool {
 
 // mandateAnsibleCovers says whether the whole line is the step's ansible command and nothing besides it: at most a
 // leading `cd <path>`, and after the playbook `echo rc=$?`, a `grep` with context options, a pattern and maybe its own log, or a `tail` of its own log.
-func mandateAnsibleCovers(raw, do string) bool {
+func mandateAnsibleCovers(raw, do string) (bool, string) {
 	for _, c := range raw {
 		if unicode.IsControl(c) && c != '\t' && c != '\n' || unicode.IsSpace(c) && c != ' ' && c != '\t' && c != '\n' {
-			return false
+			return false, ""
 		}
 	}
 	s := strings.TrimSpace(raw)
@@ -345,26 +400,26 @@ func mandateAnsibleCovers(raw, do string) bool {
 		if m := re.FindStringSubmatch(s); m != nil {
 			inner = m[2]
 			if !inList(mandateTokens(do), m[1]) {
-				return false
+				return false, "the ssh host " + mandateCut(m[1], 60) + " is not one the step's command names"
 			}
 			break
 		}
 	}
-	segs, ok := mandateSplit(inner)
+	segs, why, ok := mandateSplit(inner)
 	if !ok {
-		return false
+		return false, why
 	}
 	at, log := -1, ""
 	for i, sg := range segs {
 		if f := strings.Fields(sg); len(f) > 0 && strings.ToLower(path.Base(f[0])) == "ansible-playbook" {
 			if at >= 0 {
-				return false
+				return false, ""
 			}
 			at = i
 		}
 	}
 	if at < 0 {
-		return false
+		return false, ""
 	}
 	for i, sg := range segs {
 		w := strings.Fields(sg)
@@ -373,33 +428,36 @@ func mandateAnsibleCovers(raw, do string) bool {
 			head := sg
 			if m := mandateRedirect.FindStringSubmatch(sg); m != nil && !strings.Contains(m[2], "..") {
 				if !mandateLogDirOK(m[2], do) {
-					return false
+					return false, ""
 				}
 				head, log = m[1], m[2]
 			}
 			if strings.ContainsAny(head, "<>$") {
-				return false
+				return false, ""
 			}
 			words, ok := mandateWords(head)
-			if !ok || !mandateAnsibleSegment(words, do) {
-				return false
+			if !ok {
+				return false, ""
+			}
+			if ok, why := mandateAnsibleSegment(words, do); !ok {
+				return false, why
 			}
 		case i < at:
 			if i != 0 || len(w) != 2 || w[0] != "cd" || !mandatePathWord.MatchString(w[1]) || !inList(mandateTokens(do), w[1]) {
-				return false
+				return false, ""
 			}
 		case strings.Join(w, " ") == "echo rc=$?":
 		case w[0] == "grep":
 			if !mandateGrepOK(sg, log) {
-				return false
+				return false, ""
 			}
 		case w[0] == "tail":
 			if !mandateTailOK(w, log) {
-				return false
+				return false, ""
 			}
 		default:
-			return false
+			return false, ""
 		}
 	}
-	return true
+	return true, ""
 }

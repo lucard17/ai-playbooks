@@ -113,9 +113,13 @@ def ensure_thread(cfg: dict, name: str) -> str:
 
 def _open_thread(cfg: dict, name: str, head: str, p: dict, sha: str, ch: str = "") -> str:
     """Post `head` as a new thread, note it as the plan's thread and let its actors follow it. "" — nothing was posted."""
-    out = bridge.post(cfg, head, new_thread=True, channel=ch)
+    out = bridge.post(cfg, head, new_thread=True, channel=ch, why="playbook %s: its work thread" % name)
     if out is None:
         return ""
+    if out.returncode == 0 and (bridge.fell_back() or (not ch and not bridge.plan_channel(cfg))):  # ai-most opened it in a direct message: the plugin's bot is no member
+        from . import config
+        print("aipb playbook: %s: no channel for the thread — set playbook.channel in %s to the channel where the plugin's bot is a "
+              "member" % (name, os.path.join(config.config_home(), "config.json")), file=sys.stderr)
     ids = re.findall(r"\b[a-z0-9]{26}\b", out.stdout or "")
     if out.returncode != 0 or not ids:
         why = (out.stdout or out.stderr).strip()[:300]
@@ -136,11 +140,19 @@ def follow_thread(cfg: dict, p: dict, root: str) -> None:
         bridge.follow(cfg, who, root)
 
 
+def _notice_why(label: str) -> str:
+    """The reason of a notice to the person, from its label (`<playbook>`, or `<playbook>|autorun|draft|changed|overdue…`)."""
+    name, _, kind = label.partition("|")
+    what = {"autorun": "the notice of an autorun", "draft": "the notice of a draft", "changed": "the notice of a changed playbook",
+            "overdue": "the notice of an overdue step"}.get(kind.split("|")[0], "a notice")
+    return "playbook %s: %s, for the person in its thread" % (name or "(unnamed)", what)
+
+
 def to_person(cfg: dict, text: str, agreed: dict, root: str = "", label: str = "") -> str:
     """The person: the playbook's thread, else the inbox of the session where it was agreed — never a direct message.
     `label` names the notice in the log (a retry that finds nowhere to say is logged once per label, without the text)."""
     if plan.chat_bridge(cfg):
-        p = bridge.post(cfg, text, thread=root) if root else None
+        p = bridge.post(cfg, text, thread=root, why=_notice_why(label)) if root else None
         if p is not None and p.returncode == 0:
             return "aimost"
         sid = (agreed or {}).get("sid") or ""
