@@ -136,7 +136,7 @@ class Share(PlanWorld):
         rc, out, err = pb("share", "app-to-b")
         self.assertEqual(rc, 1)
         self.assertIn("was not shared", err)
-        self.assertIn("the server refused: unknown account", err)
+        self.assertIn("the server refused (HTTP 403): unknown account", err)
         self.assertFalse(os.path.exists(self.marker))
         self.assertEqual(self.folder(), before)
 

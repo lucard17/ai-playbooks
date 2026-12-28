@@ -543,7 +543,24 @@ class Api(Isolated):
 
     def test_the_reason_of_a_4xx_is_the_servers_own_word(self):
         self.aimost(api={"rc": 1, "stdout": '{"error": "unknown account"}', "stderr": "HTTP 403"})
-        self.assertEqual(self.call("POST", "/api/v1/x", "{}").reason(), "the server refused: unknown account")
+        self.assertEqual(self.call("POST", "/api/v1/x", "{}").reason(), "the server refused (HTTP 403): unknown account")
+
+    def test_the_error_of_the_body_is_named_with_the_status_whatever_the_kind(self):
+        body = json.dumps({"error": "the card could not be drawn: the edge refused:\n why \x1b[31m: a command"})
+        for rc, status, kind in ((1, 409, "client"), (2, 502, "server")):
+            self.aimost(api={"rc": rc, "stdout": body, "stderr": "aimost api: HTTP %d" % status})
+            r = self.call("POST", "/api/v1/x", "{}")
+            self.assertEqual(r.kind, kind)
+            self.assertEqual(r.reason(), "the server refused (HTTP %d): the card could not be drawn: the edge refused: why [31m: a command" % status)
+
+    def test_a_long_error_of_the_body_is_cut_and_a_body_without_one_reads_as_before(self):
+        self.aimost(api={"rc": 2, "stdout": json.dumps({"error": "x" * 1000}), "stderr": "aimost api: HTTP 502"})
+        self.assertEqual(len(self.call("GET", "/api/v1/x").reason()), 300)
+        for body in ("", "not json", json.dumps({"error": ""}), json.dumps({"error": 5}), json.dumps(["a"])):
+            self.aimost(api={"rc": 2, "stdout": body, "stderr": "aimost api: HTTP 502"})
+            self.assertEqual(self.call("GET", "/api/v1/x").reason(), "the server is unreachable or failed: aimost api: HTTP 502", body)
+            self.aimost(api={"rc": 1, "stdout": body, "stderr": "aimost api: HTTP 403"})
+            self.assertEqual(self.call("GET", "/api/v1/x").reason(), "the server refused: aimost api: HTTP 403", body)
 
     def test_no_aimost_and_a_switched_off_bridge_are_none(self):
         os.environ["AIPB_AIMOST"] = "-"
