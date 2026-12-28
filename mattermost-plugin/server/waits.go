@@ -486,7 +486,7 @@ func (p *Plugin) pingsOf(uid string, since int64) ([]int64, error) {
 }
 
 func tooManyPings(w http.ResponseWriter, l pingLimit) {
-	w.Header().Set("Retry-After", strconv.FormatInt(l.secs, 10))
+	setHeader(w, "Retry-After", strconv.FormatInt(l.secs, 10))
 	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": l.why, "reason": "rate", "retry_after": l.secs})
 }
 
