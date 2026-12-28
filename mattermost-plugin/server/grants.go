@@ -452,7 +452,7 @@ func grantAskMatches(spec map[string]any, role, kind, value, term string, termSe
 }
 
 func grantAskMatchesIn(lang string, spec map[string]any, role, kind, value, term string, termSecs int64, setDigest string) bool {
-	if spec == nil || !strings.Contains(strProp(spec, "context"), grantLine(role, kind, value, term, setDigest)) {
+	if spec == nil || !inContext(spec, grantLine(role, kind, value, term, setDigest)) {
 		return false
 	}
 	parts, _ := spec["parts"].([]any)
@@ -684,7 +684,7 @@ func grantWithdrawMatches(spec map[string]any, role, kind, value string, grantID
 }
 
 func grantWithdrawMatchesIn(lang string, spec map[string]any, role, kind, value string, grantID int64) bool {
-	if spec == nil || !strings.Contains(strProp(spec, "context"), withdrawGrantLine(role, kind, value, grantID)) {
+	if spec == nil || !inContext(spec, withdrawGrantLine(role, kind, value, grantID)) {
 		return false
 	}
 	parts, _ := spec["parts"].([]any)
