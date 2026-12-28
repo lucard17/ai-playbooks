@@ -438,7 +438,7 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 		if out, ok = view(runs); !ok {
 			return
 		}
-		w.Header().Set("X-Total-Count", strconv.Itoa(total))
+		setHeader(w, "X-Total-Count", strconv.Itoa(total))
 	default: // a state is folded from the events: the list keeps each run's fold, so only a run that changed since has its events read
 		runs, err := p.store.Runs(playbook, 0)
 		if err != nil {
@@ -495,11 +495,11 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 				c[st] = len(selectRuns(runs, folds, q, by, now))
 			}
 			if b, err := json.Marshal(c); err == nil {
-				w.Header().Set("X-Run-Counts", string(b))
+				setHeader(w, "X-Run-Counts", string(b))
 			}
 		}
 		rows := selectRuns(runs, folds, pg, by, now)
-		w.Header().Set("X-Total-Count", strconv.Itoa(len(rows)))
+		setHeader(w, "X-Total-Count", strconv.Itoa(len(rows)))
 		if pg.offset >= len(rows) {
 			rows = rows[:0]
 		} else {
