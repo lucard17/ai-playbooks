@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -209,8 +210,10 @@ type edgeCheck struct {
 	titled               func(rest string) bool      // the card's text after its head line
 	titleHint            string                      // what the title must be, for the refusal
 	requesterOK          func(id string) bool        // nil: a bot that may publish the playbook
+	requesterWhy         func(id string) string      // the refusal of requesterOK when it names the one who may not ask
 	eligible             func(id, login string) bool // who may give this act: the first press of one of them decides the card
 	denied               string                      // what the refusal says the act is
+	lines                []string                    // a card of several commands: its command block is exactly these (then `line` is not read)
 	got                  *edgePress                  // when not nil, it is filled with the card and the time of the press that passed
 }
 
@@ -268,14 +271,27 @@ func (p *Plugin) checkEdgeRecord(c edgeCheck) (presserID, presserLogin string, p
 	if strProp(press, "hash") != cardHash(card.Message) {
 		return deny("the card's text is not what it was when it was pressed")
 	}
-	if block, _ := press["block"].([]any); len(block) != 1 || block[0] != c.line {
-		return deny("the card does not name this act (it names %v; this act is %q)", press["block"], c.line)
+	lines := c.lines
+	if len(lines) == 0 {
+		lines = []string{c.line}
+	}
+	if block, _ := press["block"].([]any); !slices.EqualFunc(block, lines, func(x any, line string) bool { return x == line }) {
+		what := strconv.Quote(c.line)
+		if len(c.lines) > 0 {
+			what = fmt.Sprintf("%q", c.lines)
+		}
+		return deny("the card does not name this act (it names %v; this act is %s)", press["block"], what)
 	}
 	requesterOK := c.requesterOK
 	if requesterOK == nil {
 		requesterOK = func(id string) bool { return p.botOwner(id) != "" && p.mayPublish(id, c.owner) }
 	}
 	if !requesterOK(requester) {
+		if c.requesterWhy != nil {
+			if msg := c.requesterWhy(requester); msg != "" {
+				return deny("%s", msg)
+			}
+		}
 		return deny("the card was not asked for by a bot that may publish this playbook")
 	}
 	if _, rest, _ := strings.Cut(card.Message, "\n"); !c.titled(rest) {

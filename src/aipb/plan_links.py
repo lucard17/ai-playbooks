@@ -50,6 +50,13 @@ def run_link(site: str, run: str) -> str:
     return link if len(link) <= MAX_LINK else ""
 
 
+def post_link(site: str, post: str) -> str:
+    """The permalink of a post of the chat ("" without a site or an id)."""
+    b, p = base(site), _part(post)
+    link = "%s/_redirect/pl/%s" % (b, p) if b and p else ""
+    return link if len(link) <= MAX_LINK else ""
+
+
 def site(cfg: dict) -> str:
     """The base of the chat's links, "" when the chat does not tell it."""
     return base(bridge.site_url(cfg))

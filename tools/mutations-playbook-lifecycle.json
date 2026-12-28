@@ -7,14 +7,14 @@
  },
  {
   "file": "src/aipb/plan_lifecycle.py",
-  "old": "    if (state == \"on\") == bool(view[\"archived\"]):",
-  "new": "    if False:",
+  "old": "    if (state == \"on\") == bool(view[\"archived\"]):\n        print(\"aipb playbook: %s is %s already\" % (name, \"archived\" if state == \"on\" else \"not archived\"))",
+  "new": "    if False:\n        print(\"aipb playbook: %s is %s already\" % (name, \"archived\" if state == \"on\" else \"not archived\"))",
   "why": "a state the playbook is in already orders a card again"
  },
  {
   "file": "src/aipb/plan_lifecycle.py",
-  "old": "+ [view.get(\"owner\")])\n    page",
-  "new": "+ [])\n    page",
+  "old": "    to = _pressers(agreement, view.get(\"owner\"))",
+  "new": "    to = _pressers(agreement, \"\")",
   "why": "the person the name belongs to is not asked"
  },
  {
@@ -31,8 +31,8 @@
  },
  {
   "file": "src/aipb/plan_lifecycle.py",
-  "old": "    record, bad = _press(cfg, card, thread, to)\n    if record is None:\n        return _fail(bad)\n    res = bridge.api(cfg, \"POST\", ARCHIVE",
-  "new": "    record, bad = _press(cfg, card, thread, to)\n    if record is None:\n        return 0\n    res = bridge.api(cfg, \"POST\", ARCHIVE",
+  "old": "    record, bad = _press(cfg, card, thread, to)\n    if record is None:\n        return _fail(bad)\n    res = bridge.api(cfg, \"POST\", ARCHIVE % name, json.dumps({\"record\": record, \"state\": state}), timeout=30)",
+  "new": "    record, bad = _press(cfg, card, thread, to)\n    if record is None:\n        return 0\n    res = bridge.api(cfg, \"POST\", ARCHIVE % name, json.dumps({\"record\": record, \"state\": state}), timeout=30)",
   "why": "an archive without a press exits 0"
  },
  {
@@ -43,8 +43,8 @@
  },
  {
   "file": "src/aipb/plan_lifecycle.py",
-  "old": "        return _fail(\"not done — %s\" % res.reason())",
-  "new": "        pass",
+  "old": "    res = bridge.api(cfg, \"POST\", ARCHIVE % name, json.dumps({\"record\": record, \"state\": state}), timeout=30)\n    if not res.ok:\n        return _fail(\"not done — %s\" % res.reason())",
+  "new": "    res = bridge.api(cfg, \"POST\", ARCHIVE % name, json.dumps({\"record\": record, \"state\": state}), timeout=30)\n    if not res.ok:\n        pass",
   "why": "the plugin's refusal of an archive is not passed on"
  },
  {
@@ -169,8 +169,8 @@
  },
  {
   "file": "src/aipb/plan_lifecycle.py",
-  "old": "plan_share.approvers(agreement) + [view.get(\"owner\")]",
-  "new": "[view.get(\"owner\")]",
+  "old": "    to = _pressers(agreement, view.get(\"owner\"))",
+  "new": "    to = _pressers({}, view.get(\"owner\"))",
   "why": "the approvers of the playbook are not asked to press an archive card"
  },
  {
@@ -196,5 +196,53 @@
   "old": "        res = bridge.api(cfg, \"POST\", WITHDRAW % run, json.dumps({\"why\": why}), timeout=30)\n        if res.ok:\n            print(\"aipb playbook: run %s is cancelled — on the server\" % run)\n            return 0",
   "new": "        res = bridge.api(cfg, \"POST\", WITHDRAW % run, json.dumps({\"why\": why}), timeout=30)\n        if not res.ok:\n            return _fail(\"not withdrawn — %s\" % res.reason())\n        print(\"aipb playbook: run %s is cancelled — on the server\" % run)\n        return 0",
   "why": "a refused withdraw fails instead of falling back to a person's card"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    print(\"aipb playbook: the card is in the thread %s — %s, it lives %s; waiting for the press\" % (where, who, lasting(t)), flush=True)",
+  "new": "    pass  # mutated",
+  "why": "D87: the tool waits for a card without saying where, who may press it and how long it lives"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "        if (state == \"on\") == bool(view[\"archived\"]):\n            _skipped(name, state)",
+  "new": "        if False:\n            _skipped(name, state)",
+  "why": "a list skips no name already in the state asked"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "        to = may if to is None else [x for x in to if x.lower() in low]",
+  "new": "        to = may if to is None else to",
+  "why": "the card of a list is addressed to people who may press its first name only"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "        may = _pressers(agreement, view.get(\"owner\"))",
+  "new": "        may = _pressers(agreement)",
+  "why": "the person a name belongs to is not asked to press a list card"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "\"names\": [n for n, _ in listed]})",
+  "new": "\"names\": [listed[0][0]]})",
+  "why": "a list card's record names only its first playbook"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    record, bad = _press(cfg, card, thread, to)\n    if record is None:\n        return _fail(bad)\n    res = bridge.api(cfg, \"POST\", ARCHIVE_BATCH, json.dumps({\"record\": record, \"state\": state, \"names\": [n for n, _ in listed]}), timeout=30)",
+  "new": "    record, bad = _press(cfg, card, thread, to)\n    if record is None:\n        return 0\n    res = bridge.api(cfg, \"POST\", ARCHIVE_BATCH, json.dumps({\"record\": record, \"state\": state, \"names\": [n for n, _ in listed]}), timeout=30)",
+  "why": "an archive list without a press exits 0"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    res = bridge.api(cfg, \"POST\", ARCHIVE_BATCH, json.dumps({\"record\": record, \"state\": state, \"names\": [n for n, _ in listed]}), timeout=30)\n    if not res.ok:\n        return _fail(\"not done — %s\" % res.reason())",
+  "new": "    res = bridge.api(cfg, \"POST\", ARCHIVE_BATCH, json.dumps({\"record\": record, \"state\": state, \"names\": [n for n, _ in listed]}), timeout=30)\n    if not res.ok:\n        pass",
+  "why": "the plugin's refusal of an archive list is not passed on"
+ },
+ {
+  "file": "src/aipb/plan_lifecycle.py",
+  "old": "    who = (\" or \".join(\"@\" + x for x in to) + \" may press it\") if to else \"no approver is set: the card cannot be pressed until one is\"",
+  "new": "    who = \" or \".join(\"@\" + x for x in to) + \" may press it\"",
+  "why": "a card with no approver says nothing about it"
  }
 ]

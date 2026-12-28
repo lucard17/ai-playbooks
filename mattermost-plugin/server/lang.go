@@ -267,6 +267,8 @@ var chatText = map[string]struct{ en, ru string }{
 	"order.archive_do_off":            {"bring playbook %s back from the archive", "вернуть playbook %s из архива"},
 	"order.archive_batch_do_on":       {"archive %d playbooks, batch %s", "архивировать playbook: %d, пачка %s"},
 	"order.archive_batch_do_off":      {"bring %d playbooks back from the archive, batch %s", "вернуть из архива playbook: %d, пачка %s"},
+	"order.archive_batch_do_one_on":   {"archive 1 playbook, batch %s", "архивировать playbook: 1, пачка %s"},
+	"order.archive_batch_do_one_off":  {"bring 1 playbook back from the archive, batch %s", "вернуть из архива playbook: 1, пачка %s"},
 	"order.archive_what_on":           {"archive", "архивировать"},
 	"order.archive_what_off":          {"bring back from the archive", "вернуть из архива"},
 	"order.archive_ask_post":          {"@%s asks to %s the playbook **%s**.", "@%s просит %s playbook **%s**."},

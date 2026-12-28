@@ -659,3 +659,11 @@ func TestSQLStoreTwoRequestsAtOnceKeepOneOpenOrder(t *testing.T) {
 		t.Fatalf("one request wins: %d", won)
 	}
 }
+
+func TestSQLStoreArchiveBatch(t *testing.T) {
+	db := openPG(t)
+	if err := Migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	archiveBatchContract(t, NewSQLStore(db))
+}

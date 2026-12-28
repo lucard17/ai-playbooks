@@ -1295,8 +1295,8 @@
  },
  {
   "file": "mattermost-plugin/server/authority.go",
-  "old": "\tif block, _ := press[\"block\"].([]any); len(block) != 1 || block[0] != c.line {",
-  "new": "\tif false {",
+  "old": "\tif block, _ := press[\"block\"].([]any); !slices.EqualFunc(block, lines, func(x any, line string) bool { return x == line }) {",
+  "new": "\tif block, _ := press[\"block\"].([]any); false && !slices.EqualFunc(block, lines, func(x any, line string) bool { return x == line }) {",
   "why": "a press of one act counts for another"
  },
  {
@@ -4811,14 +4811,14 @@
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": "\tif m.actRecords[a.Record] || (a.Card != \"\" && m.actCards[a.Card]) {",
-  "new": "\tif a.Card != \"\" && m.actCards[a.Card] {",
+  "old": "\tif m.actRecords[a.Record] || (a.Card != \"\" && m.actCards[a.Card]) {\n\t\treturn ErrRecordUsed\n\t}",
+  "new": "\tif a.Card != \"\" && m.actCards[a.Card] {\n\t\treturn ErrRecordUsed\n\t}",
   "why": "the memory store gives an archive act twice for one press"
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": "\tif m.actRecords[a.Record] || (a.Card != \"\" && m.actCards[a.Card]) {",
-  "new": "\tif m.actRecords[a.Record] {",
+  "old": "\tif m.actRecords[a.Record] || (a.Card != \"\" && m.actCards[a.Card]) {\n\t\treturn ErrRecordUsed\n\t}",
+  "new": "\tif m.actRecords[a.Record] {\n\t\treturn ErrRecordUsed\n\t}",
   "why": "the memory store takes a second press of one card for another act"
  },
  {
@@ -4847,20 +4847,20 @@
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": "\tmark := archiveMark{changed: a.At}",
-  "new": "\tmark := archiveMark{}",
+  "old": "\tmark := archiveMark{changed: a.At}\n\tif a.On {\n\t\tmark.at, mark.by = archiveSecond(a.At), a.By\n\t}\n\tm.archive[a.Playbook] = mark",
+  "new": "\tmark := archiveMark{}\n\tif a.On {\n\t\tmark.at, mark.by = archiveSecond(a.At), a.By\n\t}\n\tm.archive[a.Playbook] = mark",
   "why": "the memory store forgets the time of a change"
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": "\t\tmark.at, mark.by = archiveSecond(a.At), a.By",
-  "new": "\t\tmark.at = archiveSecond(a.At)",
+  "old": "\tmark := archiveMark{changed: a.At}\n\tif a.On {\n\t\tmark.at, mark.by = archiveSecond(a.At), a.By\n\t}\n\tm.archive[a.Playbook] = mark",
+  "new": "\tmark := archiveMark{changed: a.At}\n\tif a.On {\n\t\tmark.at = archiveSecond(a.At)\n\t}\n\tm.archive[a.Playbook] = mark",
   "why": "the memory store forgets who archived"
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": "\tif a.On {\n\t\tmark.at",
-  "new": "\tif true {\n\t\tmark.at",
+  "old": "\tmark := archiveMark{changed: a.At}\n\tif a.On {\n\t\tmark.at, mark.by = archiveSecond(a.At), a.By\n\t}\n\tm.archive[a.Playbook] = mark",
+  "new": "\tmark := archiveMark{changed: a.At}\n\tif true {\n\t\tmark.at, mark.by = archiveSecond(a.At), a.By\n\t}\n\tm.archive[a.Playbook] = mark",
   "why": "a playbook that is brought back stays archived in the memory store"
  },
  {
@@ -4899,22 +4899,22 @@
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": " AND archive_changed_at < $6\"",
-  "new": " AND $6 > 0\"",
+  "old": "AND archive_changed_at < $6\",\n\t\ta.Playbook, at, by, a.At, a.On, a.PressAt)",
+  "new": "AND $6 > 0\",\n\t\ta.Playbook, at, by, a.At, a.On, a.PressAt)",
   "why": "the SQL store takes a press made before the last change of the state",
   "pg": true
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": "WHERE name = $1 AND (archived_at <> 0) <> $5::boolean AND",
-  "new": "WHERE name = $1 AND",
+  "old": "WHERE name = $1 AND (archived_at <> 0) <> $5::boolean AND archive_changed_at < $6\",\n\t\ta.Playbook, at, by, a.At, a.On, a.PressAt)",
+  "new": "WHERE name = $1 AND archive_changed_at < $6\",\n\t\ta.Playbook, at, by, a.At, a.On, a.PressAt)",
   "why": "the SQL store changes a state to the one it is in, in the write itself",
   "pg": true
  },
  {
   "file": "mattermost-plugin/server/gitstore.go",
-  "old": "archived_by = $3, archive_changed_at = $4 WHERE",
-  "new": "archived_by = $3, archive_changed_at = archive_changed_at WHERE",
+  "old": "archive_changed_at = $4 WHERE name = $1 AND (archived_at <> 0) <> $5::boolean AND archive_changed_at < $6\",\n\t\ta.Playbook, at, by, a.At, a.On, a.PressAt)",
+  "new": "archive_changed_at = archive_changed_at WHERE name = $1 AND (archived_at <> 0) <> $5::boolean AND archive_changed_at < $6\",\n\t\ta.Playbook, at, by, a.At, a.On, a.PressAt)",
   "why": "the SQL store forgets the time of a change",
   "pg": true
  },
@@ -5977,8 +5977,8 @@
  },
  {
   "file": "mattermost-plugin/server/standingcard.go",
-  "old": "if spec == nil || vi == nil || vi.block == nil || !strings.Contains(strProp(spec, \"context\"), standingLine(name, \"on\", digest)) {",
-  "new": "if spec == nil || vi == nil || vi.block == nil {",
+  "old": "\tif spec == nil || vi == nil || vi.block == nil || !inContext(spec, standingLine(name, \"on\", digest)) {",
+  "new": "\tif spec == nil || vi == nil || vi.block == nil {",
   "why": "an ask card of another concept or digest is accepted"
  },
  {
@@ -6229,8 +6229,8 @@
  },
  {
   "file": "mattermost-plugin/server/lang.go",
-  "old": "\tfor _, do := range dos {\n\t\tif title == \"🛡 **Confirm: \"+do+\"**\" {",
-  "new": "\tfor _, do := range dos[:1] {\n\t\tif title == \"🛡 **Confirm: \"+do+\"**\" {",
+  "old": "\tfor _, do := range dos { // a card carries the words of `do` (cardSpec); one posted before D87 carries it as it was\n\t\tif title == \"🛡 **Confirm: \"+do+\"**\" || title == \"🛡 **Confirm: \"+cardWords(do, maxConfirmDo)+\"**\" {",
+  "new": "\tfor _, do := range dos[:1] { // a card carries the words of `do` (cardSpec); one posted before D87 carries it as it was\n\t\tif title == \"🛡 **Confirm: \"+do+\"**\" || title == \"🛡 **Confirm: \"+cardWords(do, maxConfirmDo)+\"**\" {",
   "why": "a card title is accepted only in one language, not in either of the two"
  },
  {
@@ -7561,8 +7561,8 @@
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",
-  "old": "!strings.Contains(strProp(spec, \"context\"), watchLine(runID, ep.Step, ep.Anchor))",
-  "new": "false",
+  "old": "\tif spec == nil || !inContext(spec, watchLine(runID, ep.Step, ep.Anchor)) {",
+  "new": "\tif spec == nil {",
   "why": "run watchdog (D83): a card of another run or moment is read"
  },
  {
@@ -7799,5 +7799,36 @@
   "old": "if ev.Ev == \"run-started\" {",
   "new": "if false {",
   "why": "run watchdog (D83): the leaving of the queue does not move the count"
+ },
+ {
+  "file": "mattermost-plugin/server/gocard.go",
+  "old": "spec := cardSpec(o.Kind, o.Spec) // the words of a card carry no command (D87); a copy, the caller's spec is left alone",
+  "new": "spec := o.Spec // mutated",
+  "why": "D87: the words of a card are ordered uncleared of commands"
+ },
+ {
+  "file": "mattermost-plugin/server/cardwords.go",
+  "old": "s = strings.Join(strings.Fields(cardBare(s)), \" \")",
+  "new": "s = strings.Join(strings.Fields(s), \" \")",
+  "why": "D87: a card's words keep their back-ticks"
+ },
+ {
+  "file": "mattermost-plugin/server/archivebatch.go",
+  "old": "if !n.may(login) {",
+  "new": "if false {",
+  "why": "D87: a presser of a list only needs to be an approver of one name"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "func(x any, line string) bool { return x == line }",
+  "new": "func(x any, line string) bool { return x != \"\" }",
+  "why": "D87: a list card's command block is not compared with the lines' text"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tcase archived != a.On:\n\t\t\treturn nil, nil, fmt.Errorf(\"%s: %w\", name, ErrArchiveStale)",
+  "new": "\t\tcase archived != a.On:\n\t\t\tcontinue",
+  "why": "D87: a list whose one name is stale changes the others instead of none",
+  "pg": true
  }
 ]
