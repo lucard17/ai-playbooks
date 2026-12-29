@@ -2057,6 +2057,11 @@ test("a run that is not finished shows two labelled blocks: the step in hand and
     // a step without a say falls back to the first line of its do in the first block
     const plain = blocks(Object.assign({}, sayRun, {current_say: "", current_what: "0200-migrate: first line of the do"}));
     assert.ok(plain.out["Step in hand"].includes("0200-migrate") && plain.out["Step in hand"].includes("first line of the do"), plain.out["Step in hand"]);
+    // a person's own step is a person, not a role; the kind comes from the server's lookup
+    const person = blocks(Object.assign({}, JOBS_RUN, {current_who: "alice", current_who_kind: "person"}));
+    assert.ok(person.out["Waiting for"].includes("alice (person)") && !person.out["Waiting for"].includes("alice (role)"), person.out["Waiting for"]);
+    const roleWho = blocks(Object.assign({}, JOBS_RUN, {current_who: "infra", current_who_kind: ""}));
+    assert.ok(roleWho.out["Waiting for"].includes("infra (role)"), roleWho.out["Waiting for"]);
     // a session holds the step: the block is titled Working and names the session
     const held = blocks(Object.assign({}, JOBS_RUN, {current_by: "infra-1", current_say: "turn the storage over"}));
     assert.deepStrictEqual(Object.keys(held.out), ["Step in hand", "Working"]);
@@ -2067,6 +2072,12 @@ test("a run that is not finished shows two labelled blocks: the step in hand and
     assert.ok(asked.out["Waiting for"].includes("an approver") && asked.out["Waiting for"].includes("press the go on the card of this run"), asked.out["Waiting for"]);
     const stood = blocks(Object.assign({}, JOBS_RUN, {state: "stood", current_say: "turn the storage over"}));
     assert.ok(stood.out["Waiting for"].includes("an approver") && stood.out["Waiting for"].includes("decide what to do with the run that stands"), stood.out["Waiting for"]);
+    const reagree = blocks(Object.assign({}, JOBS_RUN, {reagree_card: "abcdefghijklmnopqrstuvwxyz"}));
+    assert.deepStrictEqual(Object.keys(reagree.out), ["Step in hand", "Waiting for"]);
+    assert.ok(reagree.out["Waiting for"].includes("an approver") && reagree.out["Waiting for"].includes("press the re-agreement card: the playbook changed while this run goes on"), reagree.out["Waiting for"]);
+    // a queued run, or one with neither a step nor an actor, shows no block; a finished run shows neither
+    assert.deepStrictEqual(Object.keys(blocks(Object.assign({}, RUN, {state: "queued", current_step: "", current_what: "", current_who: "", current_by: "", waiting_since: 0, queue_position: 2, queue_length: 3, lock: "prod"})).out), []);
+    assert.deepStrictEqual(Object.keys(blocks(Object.assign({}, RUN, {state: "running", current_step: "", current_what: "", current_who: "", current_by: "", steps: []})).out), []);
     // a finished run shows neither block, and a run with no actor only the step in hand
     assert.deepStrictEqual(Object.keys(blocks(Object.assign({}, JOBS_RUN, {state: "done"})).out), []);
     assert.deepStrictEqual(Object.keys(blocks(Object.assign({}, JOBS_RUN, {current_who: "", current_by: ""})).out), ["Step in hand"]);

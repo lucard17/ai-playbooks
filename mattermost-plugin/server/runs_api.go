@@ -588,6 +588,11 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide, rr.plan(run.Playbook, run.Version).steps)
 	d.MayPing = p.viewerMayPing(userID(r), run, d)
+	if d.CurrentWho != "" {
+		if owner, err := p.store.Owner(run.Playbook); err == nil {
+			d.CurrentWhoKind = p.whoKind(owner, d.CurrentWho)
+		}
+	}
 	d.CancelCard = p.openCard(OrderCancel, run.ID)
 	if row, err := p.store.OpenReagree(run.ID, p.now().Unix()); err == nil {
 		d.ReagreeCard = row.Card

@@ -1110,8 +1110,8 @@ Test: `mattermost-plugin/webapp-test/main.test.js` (the top of the runs is two r
 
 ### Requirement: A run's page is a pipeline of jobs with the log of one, and decides nothing
 On top of the chain, a run that is not finished SHALL show two labelled blocks, each only when it has content: "Step in hand" with the step's id and its short line — its `say` when the plan gives one, else the first line of its `do` — and "Waiting for" with who is needed now and for how long: a role as `<name> (role)` waiting, a person's own step as `<name> (person)` waiting, or an approver with what is asked of them (the words of the card); a step held by a session SHALL show the block titled "Working" with `session <name>` working.
-A finished run SHALL show neither block, and a run with no step in hand SHALL show no "Step in hand".
-The run detail (`GET /api/v1/runs/<id>`) SHALL carry the step in hand's `say` as `current_say` (absent when the step has none), and the step state SHALL carry `say` for every step that has one.
+A finished run SHALL show neither block, and a run with no step in hand SHALL show no "Step in hand"; a `queued` run has no step in hand and no actor, so it SHALL show neither block (its place in the queue is the queue line).
+The run detail (`GET /api/v1/runs/<id>`) SHALL carry the step in hand's `say` as `current_say` (absent when the step has none), and `current_who_kind` = `person` when the step in hand's `who` resolves to a person account by the mark check's lookup (a non-bot account; absent for a role, an unknown actor or a failed lookup); the step state SHALL carry `say` for every step that has one.
 A run's page SHALL show its steps as a left-to-right chain of boxes (the state word, the step id, its text, who and how long), each box a link that puts `?step=<id>` in the address and the chosen one marked by `aria-current`; no edge is made up.
 Below it the page SHALL show the step in view as a log: who, by whom and when, the proof or reason in monospace with its lines kept and a copy, and the journal lines of that step, the newest last.
 With no step in the address the step in view is the step in hand, else the first that failed, else the last (the first, for a run that has not begun).
@@ -1123,13 +1123,13 @@ There SHALL be one bar of tabs on every page, and no button that agrees, starts,
 - **THEN** the log is of the first failed step
 
 #### Scenario: the blocks on top
-- **WHEN** a run that is not finished waits for a role on the step in hand, or a session holds it, or an approver is expected
-- **THEN** the page shows "Step in hand" with its say (else the first line of its do), and "Waiting for" or "Working" with who is needed and for how long; a finished run shows neither
+- **WHEN** a run that is not finished waits for a role on the step in hand, or a session holds it, or an approver is expected, or the step is a person's own, or the run is queued
+- **THEN** the page shows "Step in hand" with its say (else the first line of its do), and "Waiting for" or "Working" with who is needed and for how long — `<name> (person)` for a person's own step, `<name> (role)` for a role; a queued or finished run shows neither
 
 #### Scenario: no second bar
 - **WHEN** any page of the plugin is drawn
 - **THEN** its Playbooks and Runs tabs appear once
-Test: `mattermost-plugin/webapp-test/main.test.js` (a job of the pipeline; the step in view; the log of a step; every page has the tabs once; the run page has the pipeline before the log; a run that is not finished shows two labelled blocks: the step in hand and who is waited for or working; a held step says since when it runs); `mattermost-plugin/server/runs_test.go` (TestRunDetailOfAConfirmStepCarriesItsFields, TestRunDetailCarriesTheSayOfTheStepInHand); `tools/js-mutations-plugin.json`, `tools/go-mutations-plugin.json`
+Test: `mattermost-plugin/webapp-test/main.test.js` (a job of the pipeline; the step in view; the log of a step; every page has the tabs once; the run page has the pipeline before the log; a run that is not finished shows two labelled blocks: the step in hand and who is waited for or working; a held step says since when it runs); `mattermost-plugin/server/runs_test.go` (TestRunDetailOfAConfirmStepCarriesItsFields, TestRunDetailCarriesTheSayOfTheStepInHand, TestRunDetailCarriesWhoKindOfTheStepInHand, TestRunDetailHidesASecretInTheSayOfTheStepInHand); `tools/js-mutations-plugin.json`, `tools/go-mutations-plugin.json`
 
 ### Requirement: A playbook's page puts what matters first, and the folds are in the address
 A playbook's page SHALL show, from the top: its name with badges (agreed to a version or not agreed, archived, a standing agreement and its end); what waits for the viewer on this playbook, when anything does; its five latest runs with a link to all of them (the Runs tab filtered by the playbook); the start; the steps; the README; then the folds of the playbook text, the files, the changes, the versions, the agreement, the standing agreement and the archive, and what the agreement does not protect against.

@@ -139,6 +139,22 @@ func (p *Plugin) performersOf(book *actorBook, who string) ([]performer, *markRe
 	return out, nil
 }
 
+// whoKind says whether the actor a step names is a person or a role, by the lookup the mark check uses (`performersOf`): an
+// account that is not a bot is a person; a bot, an unknown name or a failed lookup is no person ("" — the page reads it as a role).
+func (p *Plugin) whoKind(owner, who string) string {
+	book := p.authorityBookOf(owner)
+	perfs, why := p.performersOf(book, who)
+	if why != nil {
+		return ""
+	}
+	for _, pf := range perfs {
+		if pf.id != "" && !pf.bot {
+			return "person"
+		}
+	}
+	return ""
+}
+
 // actor says who a mark is made as and whether it is a person's act (design.md, Stage 3): the account that is the step's actor
 // marks it; a person may mark the steps of the bots she owns; a bot never marks a person's step. A person's step, and the go of a
 // Confirm step, are a person's acts: the account that sends them only carries the edge's record of her press.

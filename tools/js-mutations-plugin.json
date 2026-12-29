@@ -373,6 +373,12 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
+  "old": "else if (d.current_who) actor = {kind: str(d.current_who_kind) === \"person\" ? \"person\" : \"role\", text: str(d.current_who)};",
+  "new": "else if (d.current_who) actor = {kind: \"role\", text: str(d.current_who)};",
+  "why": "a person's own step is shown as a role"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
   "old": "if (v.view === \"run\") return h(RunPage, {key: \"run:\" + v.id, id: v.id});",
   "new": "if (false) return h(RunPage, {key: \"run:\" + v.id, id: v.id});",
   "why": "a run address opens no run page"

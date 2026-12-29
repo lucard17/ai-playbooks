@@ -849,6 +849,9 @@ type RunDetail struct {
 	Events []RunEvent  `json:"events"`
 	// CurrentSay is the say of the step in hand, when the plan gives it one (D91); the lists read current_what instead.
 	CurrentSay string `json:"current_say,omitempty"`
+	// CurrentWhoKind is "person" when the step in hand's who resolves to a person account (not a bot), and "" for a role or an
+	// unknown actor (D91); the page writes `<name> (person)` versus `<name> (role)`.
+	CurrentWhoKind string `json:"current_who_kind,omitempty"`
 	// Timeline merges the marks with the plugin's own events, oldest first (design.md, Decision 28); MayPing says the viewer may press Ping now.
 	Timeline []TimelineEntry `json:"timeline"`
 	MayPing  bool            `json:"may_ping"`

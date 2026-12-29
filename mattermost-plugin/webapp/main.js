@@ -526,16 +526,15 @@
                 h("h2", {style: S.h2}, "Step in hand"),
                 h("div", {style: S.callout}, h("span", {style: S.stepId}, lab.id), short ? " " + short : "")));
         }
-        const state = str(d.state), words = WAIT_WORDS[str(d.expects)] ||
-            (state === "requested" ? WAIT_WORDS.go : state === "stood" ? WAIT_WORDS.card : str(d.reagree_card) ? WAIT_WORDS.reagree : "");
+        const state = str(d.state), words = state === "requested" ? WAIT_WORDS.go : state === "stood" ? WAIT_WORDS.card : str(d.reagree_card) ? WAIT_WORDS.reagree : "";
         let actor = null;
         if (words) actor = {kind: "person", text: "an approver"};
         else if (d.current_by) actor = {kind: "session", text: str(d.current_by)};
-        else if (d.current_who) actor = {kind: "role", text: str(d.current_who)};
+        else if (d.current_who) actor = {kind: str(d.current_who_kind) === "person" ? "person" : "role", text: str(d.current_who)};
         if (actor) {
             const held = actor.kind === "session", head = held ? "Working" : "Waiting for";
             let who;
-            if (actor.kind === "person" && actor.text === "an approver") who = h("span", {}, "an approver" + (words ? " — " + words : ""));
+            if (actor.kind === "person" && actor.text === "an approver") who = h("span", {}, "an approver — " + words);
             else if (actor.kind === "person") who = h("span", {}, str(actor.text) + " (person)");
             else if (held) who = h("span", {}, "session " + str(actor.text));
             else who = h("span", {}, str(actor.text) + " (role)");
