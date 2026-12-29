@@ -6,6 +6,8 @@ argument-hint: "[agree <playbook> [<step>|<if> yes|no] | autorun <concept> [off]
 
 # Playbook — one agreement, then no questions between steps
 
+The full manual: [docs/guide.md](../../docs/guide.md).
+
 `aipb` is this plugin's CLI. A playbook is `{data}/playbooks/<name>/plan.md` (`aipb playbook show <name>` prints it with
 the marks; the file inside keeps its old name, `plan.md`). The working mode below is in force for the conversation this skill was
 invoked into; `/playbook free` (the person types it) ends the mode there — from then on ask as you usually do. Nothing
@@ -131,9 +133,8 @@ Every value the concept uses must be named in `values:`; a value stands only in 
 after, within, for, if, else, confirm, a table cell other than Done-when, the title), and its characters are
 `[A-Za-z0-9._:/@,=+-]` (a space only in a value of an explicit `in (…)` list).
 `aipb playbook concepts` lists the concepts, `aipb playbook show concept <name>` prints what the person agrees to.
-The person gives the standing agreement once — `/playbook autorun <name>` (and `off` to withdraw it); a concept shared to the plugin has the card ordered by the plugin's bot in the playbook's thread (`aipb playbook autorun-ask <name>` asks for it; `… off` orders the withdraw ask card, answered `keep the agreement` or `withdraw the agreement now`; the block's `term:` is the longest term and the card offers shorter ones, with a withdraw ask card ordered when the agreement is given); an edit of the concept,
+The person gives the standing agreement once — `/playbook autorun <name>` (and `off` to withdraw it); a concept shared to the plugin has the card ordered by the plugin's bot in the playbook's thread (`aipb playbook autorun-ask <name>` asks for it; `… off` orders the withdraw ask card, answered `keep the agreement` or `withdraw the agreement now`; the block's `term:` is the longest term and the card offers shorter ones; giving it orders no withdraw card); an edit of the concept, an include or a file beside it withdraws it, and an agreement with a term ends by itself when the term is over (a refusal says it has expired — the person gives it again).
 A role that needs many playbooks rather than one may be given a grant on a set for a term (at most 7d): a role's own bot orders the card in a thread — `aipb playbook grant-ask --role <role> --tag <t> | --folder <glob> | --name a,b,... --term 12h --thread <post>`, and `aipb playbook grant-ask --off <id> --thread <post>` for the withdraw ask card, which any Confirmer answers `keep the grant` or `withdraw the grant now`; the consent card is pressed only by a Confirmer who approves every playbook of the set. The set is a snapshot of digests: an edit takes a playbook out of it; `aipb playbook grants [--role <role>]` lists them and `/plug/ai-playbooks/grant/<id>` shows one with its runs.
-an include or a file beside it withdraws it, and an agreement with a term ends by itself when the term is over (a refusal says it has expired — the person gives it again).
 You cannot give it: the person's verb is refused from a session started with `--agent`, `--bg` or `-p`, and from a background session.
 
 If you are a named bot session whose **role** (its `--agent`) is in `by:` (any other session — or a person — uses the ordinary `new --run`) and a trigger woke you:

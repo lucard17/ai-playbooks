@@ -10,6 +10,8 @@ After each mark it [hands the work over](docs/glossary.md#handover) to the next 
 It is a Claude Code plugin with a small CLI, `aipb`.
 Python 3.9 or later, standard library only.
 
+The full manual for the author of a template, the curator and the actor is [docs/guide.md](docs/guide.md): how to write, check, agree, do and curate a playbook, with examples and a command reference.
+
 ## Where a playbook runs
 
 The direction of the project: Mattermost and the playbook plugin for it are the environment that provides and regulates the joint work of agents and people.
@@ -297,7 +299,7 @@ The tool learns the site from the plugin (its health route), once per run of a c
 `aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`, `archive`, `cancel`, `pause`).
 Before the agreement the check, `show`, the chat button and the terminal answer each name, per actor, what ai-most says about waking it when it is closed.
 
-The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary in `docs/glossary.md`.
+The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary in `docs/glossary.md`; the manual is [docs/guide.md](docs/guide.md).
 
 ## State and configuration
 
