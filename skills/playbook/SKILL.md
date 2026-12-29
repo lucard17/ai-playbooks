@@ -39,9 +39,9 @@ prompt). Say so and do nothing: an agreement only counts when the person types i
 agrees once that a concept — with its scripts — may start runs without them, or withdraws it. Relay it and do nothing else.
 
 ## Drafting (any session)
-1. `aipb playbook new <name>`, then fill the table: every step has an actor (a session name, a role, or a person),
-   `After` (what it waits for), **a checkable "Done when"** (a number, a link, a `command`, CI green, merged, returns
-   200) and `If not` (`fix <N>`, `rollback`, `stop`). Work whose steps cannot be checked is not for a playbook.
+1. `aipb playbook new <name>`, then fill the playbook in — the template it writes is a `playbook` block (a plain table is written by hand; both forms parse and check): every step has an actor (a session name, a role, or a person),
+   `after` (what it waits for), **a checkable result** (`ensure`: a number, a link, a `command`, CI green, merged, returns
+   200) and `else` (`fix <N>`, `rollback`, `stop`). Work whose steps cannot be checked is not for a playbook.
 2. `aipb playbook check <name>` until it is clean.
 3. Ask the person to agree: show it in full (`aipb playbook show <name> --full`) and run
    `aipb playbook ask <name>` — the card in the run's thread in the chat (with ai-most installed) is the way. Only when the chat is
@@ -50,7 +50,7 @@ agrees once that a concept — with its scripts — may start runs without them,
    answer is written into the playbook's own journal (this is how a playbook running on another machine gets its
    person's marks); only when the chat is unavailable, they type `/playbook agree <name> <step>` where the playbook's journal lives. The card's yes is "Done", its no is "Cannot": a "Cannot" of the step's person fails the step and its `If not` runs; an expired ask marks nothing.
    Who may agree to the playbook: its `Approvers: <login>, <login>` header line (default: `playbook.people`); the press of any one of them agrees, anyone else's agrees nothing. An unanswered card is reminded in the playbook's thread once an hour by `aipb playbook watch`.
-   Where the playbook's thread opens: its `Channel: <channel>` header line (letters, digits, `-`, `_`, optional `~`; with `playbook.channels` set, only a listed one), else `playbook.channel`, else the bot's direct message. The line is part of the agreed text; `Channel: ${CHANNEL}` works in a concept without an `autorun:` block; with the block write the channel out (a value may stand only in `do`, `ensure`, `require`).
+   Where the playbook's thread opens: its `Channel: <channel>` header line (letters, digits, `-`, `_`, optional `~`; with `playbook.channels` set, only a listed one), else `playbook.channel`, else the bot's direct message. The line is part of the agreed text; `Channel: ${CHANNEL}` works in a concept without an `autorun:` block; with the block write the channel out (a value may stand only in `do`, `ensure`, `require`, and in a block also in `say:`, `not-before:`, `not-after:`).
    The plugin's own chat phrases (cards it orders, thread notes, reminders and nudges) follow its setting `Lang` (`ru` default, `en`); command lines, ids, logins and API errors stay English, and a press is accepted on a card drawn in either language.
 
 ## Blocks, conditions, loops, recovery (the second format)
@@ -112,7 +112,7 @@ A step that runs a script starts with `aipb playbook verify <name>` (read-only, 
 
 A step may name several performers (`Who: a, b` — any of them may do it): the first to `start` holds it, only the holder
 marks it; if the holder is gone another listed performer runs `aipb playbook take <playbook> <n> --why "<…>"` (check what
-was already done before repeating anything; a Confirm step asks the person's go again).
+was already done before repeating anything). Locally a running Confirm step asks the person's go again; in a run the plugin keeps, take on a running Confirm step is refused (`the person's go is needed again for the new holder`) — the old holder goes on, or start a new version or run.
 
 A loop condition (`while` / `do`, max N): each pass its actor checks it and answers `aipb playbook decide <playbook> <loop-id> yes|no --proof "<…>"` — `yes` starts another pass, `no` ends the loop and the steps after it go on; `max:` is only a fuse: when it is reached without `no` the loop's `else` fires, or with no `else` the run stands and a person presses ✅ to give it N more passes or ❌ to stop it (the local `aipb` stops at the condition for a person). Do not use a loop for a static list — `for` stays that. Nesting loops is refused; a loop inside an `if` branch is fine.
 A condition: its actor checks it and answers once — `aipb playbook decide <playbook> <if> yes|no --proof "<…>"`; a
@@ -129,11 +129,11 @@ autorun:
   limit:  3 per 1d
 ```
 The block is allowed only in a concept named `playbook.md` in its own folder.
-Every value the concept uses must be named in `values:`; a value stands only in `do`, `ensure` and `require` (never in who,
-after, within, for, if, else, confirm, a table cell other than Done-when, the title), and its characters are
+Every value the concept uses must be named in `values:`; a value stands only in `do`, `ensure` and `require`, and in a block also
+in `say:`, `not-before:` and `not-after:` (never in who, after, within, for, if, else, confirm, when, a table cell other than Done-when, the title), and its characters are
 `[A-Za-z0-9._:/@,=+-]` (a space only in a value of an explicit `in (…)` list).
 `aipb playbook concepts` lists the concepts, `aipb playbook show concept <name>` prints what the person agrees to.
-The person gives the standing agreement once — `/playbook autorun <name>` (and `off` to withdraw it); a concept shared to the plugin has the card ordered by the plugin's bot in the playbook's thread (`aipb playbook autorun-ask <name>` asks for it; `… off` orders the withdraw ask card, answered `keep the agreement` or `withdraw the agreement now`; the block's `term:` is the longest term and the card offers shorter ones; giving it orders no withdraw card); an edit of the concept, an include or a file beside it withdraws it, and an agreement with a term ends by itself when the term is over (a refusal says it has expired — the person gives it again).
+The person gives the standing agreement once — `/playbook autorun <name>` (and `off` to withdraw it); a concept shared to the plugin has the card ordered by the plugin's bot in the playbook's thread (`aipb playbook autorun-ask <name>` asks for it; `… off` orders the withdraw ask card, answered `keep the agreement` or `withdraw the agreement now`; the block's `term:` is the longest term and the card offers shorter ones (with fewer than two options it is a confirmation card naming the term); giving it orders no withdraw card); an edit of the concept, an include or a file beside it withdraws it, and an agreement with a term ends by itself when the term is over (a refusal says it has expired — the person gives it again).
 A role that needs many playbooks rather than one may be given a grant on a set for a term (at most 7d): a role's own bot orders the card in a thread — `aipb playbook grant-ask --role <role> --tag <t> | --folder <glob> | --name a,b,... --term 12h --thread <post>`, and `aipb playbook grant-ask --off <id> --thread <post>` for the withdraw ask card, which any Confirmer answers `keep the grant` or `withdraw the grant now`; the consent card is pressed only by a Confirmer who approves every playbook of the set. The set is a snapshot of digests: an edit takes a playbook out of it; `aipb playbook grants [--role <role>]` lists them and `/plug/ai-playbooks/grant/<id>` shows one with its runs.
 You cannot give it: the person's verb is refused from a session started with `--agent`, `--bg` or `-p`, and from a background session.
 
@@ -163,8 +163,9 @@ A person's step or a Confirm go inside such a run still waits for the person.
   and then `--rolled-back`, or stop).
 
 ## Curating a playbook (the session named in `Curator:`)
-You do no steps. You get every mark and every stop, and `aipb playbook watch` tells you about steps running longer than
-their `Within`. A step overdue: ask its actor what is going on (`aimost inbox put <actor> "<text>" --from <you> --kind message`); no answer by the next
+You do no steps. In a local playbook you get every mark and every stop, and `aipb playbook watch` tells you about steps
+running longer than their `Within`; in a run the plugin keeps you are named in the overdue notice, the stand post and the
+watchdog post — read the run from its page, the thread and `aipb playbook show <run-id>`. A step overdue: ask its actor what is going on (`aimost inbox put <actor> "<text>" --from <you> --kind message`); no answer by the next
 notice — bring it to the person. A stop: find the cause (`aipb playbook show`, the proofs, the actor's output) and bring
 the person the options with AskUserQuestion — "edit it and agree again" (draft the edit yourself) or "leave it stopped".
 Keep one status post in its thread, edited in place. You cannot agree, start or mark steps — the tool refuses.

@@ -92,7 +92,7 @@ ln -s /path/to/ai-playbooks/bin/aipb ~/.local/bin/aipb
 ## Use
 
 ```bash
-aipb playbook new <name>            # a template to fill in (or --run <dir>, or --concept <f> --values <f>)
+aipb playbook new <name>            # a block template to fill in (or --from <file>, --run <dir>, or --concept <f> --values <f>)
 aipb playbook check <name>          # what keeps it from being agreed
 aipb playbook show <name>           # the playbook, the marks, the agreement
 aipb playbook start <name> <n>      # an actor starts its step — only inside the agreed playbook; <n> is the step's code, e.g. 0200-install — Install the plugin
@@ -106,7 +106,7 @@ aipb playbook relocate <name> --run <dir>  # the files moved: re-point the regis
 
 When a person's step becomes ready, `aipb playbook watch` (the timer pass) orders its Done / Cannot card in the playbook's thread itself, once per step and agreed content, through a detached `aipb playbook ask <name> <step>` (for example `0200-install` — Install the plugin); the plain "type /playbook agree" line stays beside it.
 A step is named to people by its code and its `say:` line — `0200-install` — Install the plugin — in card titles, notices, posts and messages, never by its bare id; the `say:` line is not part of a step's fingerprint, so fixing it keeps the marks.
-The command block of a card (`mark run <run> step <step> <act>`) stays exact: the plugin reads the press by it.
+The command block of a card of a run the plugin keeps (`mark run <run> step <step> <act>`) stays exact: the plugin reads the press by it.
 In a command example the step is explained in words: `aipb playbook start run-0123456789ab 0200-install` starts the step `0200-install` — Install the plugin.
 ai-most counts the press of any of its [confirmers](docs/glossary.md#confirmer), so a press by someone other than the step's person marks nothing and a fresh card for the person follows (at most three times).
 
@@ -173,7 +173,7 @@ Anything outside the bounds stays a draft for the person; an edit of the concept
 `aipb playbook ask <name>` first posts the playbook into the run's thread as markdown, then the short card that asks for the agreement.
 The post is the playbook as a person reads it: its title and goal, the values of the run (a value whose name holds `TOKEN`, `KEY`, `SECRET` or `PASS` shows as `(secret)`, wherever it was put into a step), then every step in order with who does it, what it does, "done when" and "if not".
 The person agrees to what they read there; nothing else is needed — the Mattermost plugin is not required, and a shared playbook gets the same post before its card.
-The card is the question (`agree to playbook <name> @<digest>: <title>`), one line that points at the post, and the link; its command block, which the press is read from, is unchanged.
+The card is the question (`agree to playbook <name> @<digest>: <title>`), one line that points at the post, and the link; for a shared playbook its command block, which the press is read from, is unchanged (a local card carries no command block: `aipb` checks the press on this machine).
 A long playbook goes in several posts, split at step boundaries (each under about 15000 characters); no step is ever left out.
 If a post does not reach the thread, no card is sent and the command fails: a person never agrees to a playbook they were not shown.
 The words of the playbook are shown as written: a secret is masked before anything else is done to the text, markdown marks are escaped, `@name` gets a zero-width space so that it notifies nobody, and a field of several lines is a fenced block (or, when it holds a line that starts a fence itself, a quote with every mark escaped).
