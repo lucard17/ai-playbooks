@@ -265,6 +265,10 @@ var chatText = map[string]struct{ en, ru string }{
 	"order.done_cancel_batch_skipped": {" Skipped, they were over already or moving again: %s.", " Пропущены, они уже окончены или снова движутся: %s."},
 	"order.archive_do_on":             {"archive playbook %s", "архивировать playbook %s"},
 	"order.archive_do_off":            {"bring playbook %s back from the archive", "вернуть playbook %s из архива"},
+	"order.archive_batch_do_on":       {"archive %d playbooks, batch %s", "архивировать playbook: %d, пачка %s"},
+	"order.archive_batch_do_off":      {"bring %d playbooks back from the archive, batch %s", "вернуть из архива playbook: %d, пачка %s"},
+	"order.archive_batch_do_one_on":   {"archive 1 playbook, batch %s", "архивировать playbook: 1, пачка %s"},
+	"order.archive_batch_do_one_off":  {"bring 1 playbook back from the archive, batch %s", "вернуть из архива playbook: 1, пачка %s"},
 	"order.archive_what_on":           {"archive", "архивировать"},
 	"order.archive_what_off":          {"bring back from the archive", "вернуть из архива"},
 	"order.archive_ask_post":          {"@%s asks to %s the playbook **%s**.", "@%s просит %s playbook **%s**."},
@@ -331,8 +335,8 @@ func (p *Plugin) tr(id string, args ...any) string {
 // (one per language, D66: a press is accepted in either language whatever the setting says now).
 func confirmTitled(rest string, dos ...string) bool {
 	title, _, _ := strings.Cut(rest, "\n")
-	for _, do := range dos {
-		if title == "🛡 **Confirm: "+do+"**" {
+	for _, do := range dos { // a card carries the words of `do` (cardSpec); one posted before D87 carries it as it was
+		if title == "🛡 **Confirm: "+do+"**" || title == "🛡 **Confirm: "+cardWords(do, maxConfirmDo)+"**" {
 			return true
 		}
 	}

@@ -537,7 +537,7 @@ func (p *Plugin) watchLoud(run Run, text string) {
 // watchdogAskMatches checks the ask card the press came on: its question names this run, this step and this moment, and its options are the ones the
 // plugin draws (so a bot cannot smuggle in another meaning for a number).
 func (p *Plugin) watchdogAskMatches(spec map[string]any, runID string, ep watchEp) bool {
-	if spec == nil || !strings.Contains(strProp(spec, "context"), watchLine(runID, ep.Step, ep.Anchor)) {
+	if spec == nil || !inContext(spec, watchLine(runID, ep.Step, ep.Anchor)) {
 		return false
 	}
 	parts, _ := spec["parts"].([]any)

@@ -183,6 +183,7 @@ def ask_go(cfg: dict, run: str, d: dict, s: dict) -> Tuple[Optional[dict], str]:
                          "rollback": lambda: tr(cfg, "go.rb_rollback"), "stop": lambda: tr(cfg, "go.rb_stop"),
                          "run": lambda: tr(cfg, "go.rb_run", plan_cards.name({"num": if_not.get("run")}))}.get(
                              if_not.get("kind"), lambda: tr(cfg, "go.rb_default"))()}
+    spec["steps"] = [plan_cards.say(x, plan_cards.STEP_LINE) for x in spec["steps"]]  # the run's `say` comes from the server: not checked here
     spec = plan_cards.fit(spec, cfg)
     spec = plan_links.card_why(spec, plan_links.run_link(plan_links.site(cfg), run))
     suffix = plan_runs.act_suffix(run, s["num"])

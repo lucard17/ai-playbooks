@@ -552,6 +552,17 @@ class ConfirmGo(PlanWorld):
         self.assertEqual(spec["do"], "step `0200-install` — Install the plugin of playbook probe — run %s, step 0200-install" % RUN)
         self.assertEqual(spec["commands"], ["mark run %s step 0200-install go" % RUN])
 
+    def test_a_command_in_the_words_of_a_step_does_not_stop_the_go_card(self):
+        import ai_most_confirm_rules
+        self.server.detail = self.one(says=("Run `git -C repo log` && read it",))
+        self.replies((proc(record="rec1", by="alice"), "alice"))
+        rc, out, err = pb("start", RUN, "1")
+        self.assertEqual((rc, err), (0, ""))
+        spec = self.confirm_calls[0]["spec"]
+        self.assertEqual(ai_most_confirm_rules.check(spec), [])
+        self.assertNotIn("`", json.dumps([spec["do"], spec["why"], spec["steps"]]))
+        self.assertIn("repo log", spec["steps"][0])
+
     def test_a_go_already_given_asks_no_card(self):
         self.server.detail = self.one(events=[{"ev": "go", "step": "1", "sha": DIGEST}])
         self.replies()

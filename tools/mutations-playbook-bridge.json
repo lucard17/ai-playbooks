@@ -442,5 +442,17 @@
   "old": "if out.returncode == 0 and (",
   "new": "if (",
   "why": "a failed post warns of the direct message"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "if not self.ok and isinstance(said, str) and said.strip():",
+  "new": "if False:",
+  "why": "D87: a refused call's reason in the body is not read"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "\"the server refused%s: %s\" % (\" (HTTP %s)\" % status.group(1) if status else \"\", said)",
+  "new": "\"the server refused: %s\" % said",
+  "why": "D87: the status of a refused call is dropped from its reason"
  }
 ]

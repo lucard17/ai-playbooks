@@ -1,7 +1,9 @@
 """playbook-plugin, lifecycle (Decision 42): `aipb playbook archive` and `aipb playbook cancel` order a card of the edge in the thread, hand the
 pressed record to the plugin and write nothing here; `ls` hides the archived playbooks unless `--all`, and `concepts` marks them."""
 
+import hashlib
 import json
+import os
 
 from aipb import plan_lifecycle
 from aipb import plan_store as ps
@@ -113,7 +115,6 @@ class Archive(Shared):
         self.assertIn("could not be asked", err)
 
     def test_a_name_too_long_for_the_card_title_asks_nothing(self):
-        import os
         name = "n" * 170
         os.makedirs(ps.path(name), exist_ok=True)
         self.write(ps.path(name, "shared.json"), json.dumps({"plugin": "ai-playbooks", "version": 1}))
@@ -124,6 +125,40 @@ class Archive(Shared):
         rc, out, err = pb("archive", name)
         self.assertEqual((rc, self.asked()), (1, []))
         self.assertIn("does not fit ai-most's limits", err)
+
+    def test_archive_says_where_the_card_waits_who_presses_and_how_long(self):
+        self.go(self.view(), {"stdout": "{}"}, confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("the card is in the thread https://chat.example.test/_redirect/pl/abcdefghijklmnopqrstuvwxyz — "
+                      "@alice or @carol may press it, it lives 2h; waiting for the press", out)
+
+    def test_the_line_names_the_thread_id_when_the_chat_tells_no_site_and_is_printed_before_the_wait(self):
+        from unittest import mock
+        from aipb import bridge
+        state, _, _ = self.server()
+        self.aimost(api={"routes": {ARCHIVE_GET: {"stdout": json.dumps(self.view())}, HEALTH: {"stdout": "{}"}, AGREEMENT: {"stdout": json.dumps(state)}}})
+        seen = []
+
+        def wait(cfg, spec_json, thread, **kw):
+            import sys
+            seen.append(sys.stdout.getvalue())
+            return None
+        with mock.patch.object(bridge, "confirm_card", wait):
+            pb("archive", "app-to-b")
+        self.assertIn("the card is in the thread abcdefghijklmnopqrstuvwxyz — @alice or @carol may press it", seen[0])
+
+    def test_a_git_playbook_without_approvers_never_names_the_bot_and_says_no_approver_is_set(self):
+        state, _, _ = self.server(approvers=[], owner="ai-playbooks")
+        self.aimost(api={"routes": {ARCHIVE_GET: {"stdout": json.dumps(self.view(owner=""))},
+                                     AGREEMENT: {"stdout": json.dumps(state)}, ARCHIVE_POST: {"stdout": "{}"},
+                                     HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": "https://chat.example.test"})}}},
+                   confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "app-to-b")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("no approver is set: the card cannot be pressed until one is", out)
+        self.assertNotIn("ai-playbooks", out)
+        self.assertNotIn("--to", self.asked()[0])
 
     def test_ls_hides_an_archived_shared_playbook_unless_all_and_says_how_many(self):
         self.aimost(api={"routes": {LISTING: {"stdout": json.dumps([{"name": "app-to-b", "archived": True}])}, HEALTH: {"stdout": "{}"}}})
@@ -144,12 +179,149 @@ class Archive(Shared):
         self.assertNotIn("not shown", out)
 
     def test_ls_of_a_playbook_that_is_not_shared_never_asks_the_server(self):
-        import os
         os.remove(self.marker)
         self.aimost(api={"routes": {}})
         rc, out, err = pb("ls")
         self.assertIn("app-to-b", out)
         self.assertEqual(self.api_calls(), [])
+
+
+BATCH_POST = "POST %s/playbooks/archive-batch" % BASE
+
+
+class ArchiveList(Shared):
+    """`aipb playbook archive <n1> <n2> …`: one card, one press, every name or none."""
+
+    def world(self, names, archived=(), approvers=None, owners=None, post=None, agreement_owners=None, **over):
+        routes = {HEALTH: {"stdout": json.dumps({"status": "ok", "site_url": "https://chat.example.test"})}}
+        for n in names:
+            os.makedirs(ps.path(n), exist_ok=True)
+            self.write(ps.path(n, "shared.json"), json.dumps({"plugin": "ai-playbooks", "version": 1}))
+            ps.append(n, {"ev": "thread", "root": "abcdefghijklmnopqrstuvwxyz", "sha": "x"})
+            done = n in archived
+            routes["GET %s/playbooks/%s/archive" % (BASE, n)] = {"stdout": json.dumps(
+                {"playbook": n, "archived": done, "digest": DIGEST, "owner": (owners or {}).get(n, "carol"),
+                 "line": plan_lifecycle.archive_line(n, "off" if done else "on", DIGEST)})}
+            agreement = {"playbook": n, "latest": 1, "digest": DIGEST, "agreed": False,
+                         "approvers": (approvers or {}).get(n, ["alice"])}
+            if agreement_owners and n in agreement_owners:
+                agreement["owner"] = agreement_owners[n]
+            routes["GET %s/playbooks/%s/agreement" % (BASE, n)] = {"stdout": json.dumps(agreement)}
+        if post is not None:
+            routes[BATCH_POST] = post
+        self.aimost(api={"routes": routes}, **over)
+
+    def spec(self):
+        return json.loads(self.sent().split(self.asked()[0] + "\n", 1)[1].splitlines()[0])
+
+    def test_one_card_lists_a_line_per_name_and_one_record_goes_to_the_plugin(self):
+        import ai_most_confirm_rules
+        names = ["old-one", "old-two", "old-three"]
+        self.world(names, post={"stdout": json.dumps({"archived": True, "by": "alice", "done": names, "skipped": []})}, confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", *names)
+        self.assertEqual(rc, 0, err)
+        (confirm,) = self.asked()
+        self.assertIn("--to alice,carol", confirm)
+        spec = self.spec()
+        lines = ["archive playbook %s on digest %s" % (n, DIGEST) for n in names]
+        self.assertEqual(spec["commands"], lines)
+        self.assertEqual(spec["do"], "archive 3 playbooks, batch %s" % plan_lifecycle.batch_digest(lines))
+        self.assertEqual(ai_most_confirm_rules.check(spec), [])
+        (post,) = self.posts()
+        self.assertEqual(json.loads(post["body"]), {"record": RECORD, "state": "on", "names": names})
+        self.assertIn("old-one, old-two, old-three are archived", out)
+        self.assertIn("may press it", out)
+
+    def test_the_digest_of_a_batch_is_what_the_plugin_computes(self):
+        self.assertEqual(plan_lifecycle.batch_digest(["a", "b"]), hashlib.sha256(b"a\nb").hexdigest()[:12])
+
+    def test_off_and_a_name_already_in_the_state_is_skipped_and_said(self):
+        self.world(["old-one", "old-two"], archived=["old-one"], post={"stdout": json.dumps({"archived": False, "by": "alice", "done": ["old-one"], "skipped": []})},
+                   confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "old-one", "old-two", "off")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("old-two is not archived already — skipped", out)
+        self.assertEqual(self.spec()["commands"], ["archive playbook old-one off digest " + DIGEST])
+        self.assertEqual(self.spec()["do"].split(",")[0], "bring 1 playbook back from the archive")
+        self.assertEqual(json.loads(self.posts()[0]["body"]), {"record": RECORD, "state": "off", "names": ["old-one"]})
+
+    def test_one_name_left_after_skipping_says_one_playbook(self):
+        self.world(["old-one", "old-two"], archived=["old-one"],
+                   post={"stdout": json.dumps({"archived": True, "by": "alice", "done": ["old-two"], "skipped": []})},
+                   confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "old-one", "old-two")
+        self.assertEqual(rc, 0, err)
+        line = plan_lifecycle.archive_line("old-two", "on", DIGEST)
+        self.assertEqual(self.spec()["do"], "archive 1 playbook, batch %s" % plan_lifecycle.batch_digest([line]))
+
+    def test_a_name_the_server_skipped_is_said(self):
+        self.world(["old-one", "old-two"], post={"stdout": json.dumps({"archived": True, "by": "alice", "done": ["old-one"], "skipped": ["old-two"]})},
+                   confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "old-one", "old-two")
+        self.assertIn("old-one is archived", out)
+        self.assertIn("old-two is archived already — skipped", out)
+
+    def test_a_playbook_named_on_is_a_name_of_a_list_not_a_state(self):
+        self.world(["on", "old-two"], post={"stdout": json.dumps({"archived": True, "by": "alice", "done": ["on", "old-two"], "skipped": []})},
+                   confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "on", "old-two")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.spec()["commands"], ["archive playbook %s on digest %s" % (n, DIGEST) for n in ("on", "old-two")])
+
+    def test_a_trailing_state_word_is_the_state_and_a_playbook_named_on_is_archived_by_it(self):
+        names = ["old-two", "on"]
+        self.world(names, post={"stdout": json.dumps({"archived": True, "by": "alice", "done": names, "skipped": []})},
+                   confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "old-two", "on", "on")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.spec()["commands"], ["archive playbook %s on digest %s" % (n, DIGEST) for n in names])
+        self.assertEqual(json.loads(self.posts()[0]["body"]), {"record": RECORD, "state": "on", "names": names})
+
+    def test_a_list_without_approvers_says_no_approver_is_set_and_never_names_the_bot(self):
+        names = ["old-one", "old-two"]
+        self.world(names, approvers={"old-one": [], "old-two": []}, owners={"old-one": "", "old-two": ""},
+                   agreement_owners={"old-one": "ai-playbooks", "old-two": "ai-playbooks"},
+                   post={"stdout": json.dumps({"archived": True, "by": "alice", "done": names, "skipped": []})},
+                   confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", *names)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("no approver is set: the card cannot be pressed until one is", out)
+        self.assertNotIn("ai-playbooks", out)
+        self.assertNotIn("--to", self.asked()[0])
+
+    def test_every_name_in_the_state_asks_no_card(self):
+        self.world(["old-one", "old-two"], archived=["old-one", "old-two"])
+        rc, out, err = pb("archive", "old-one", "old-two")
+        self.assertEqual((rc, self.asked(), self.posts()), (0, [], []))
+
+    def test_the_card_goes_only_to_those_who_may_press_every_name(self):
+        self.world(["old-one", "old-two"], approvers={"old-one": ["alice", "bea"], "old-two": ["Bea"]},
+                   owners={"old-one": "carol", "old-two": "dana"}, post={"stdout": "{}"}, confirm_stdout=self.pressed())
+        pb("archive", "old-one", "old-two")
+        self.assertIn("--to bea ", self.asked()[0] + " ")
+
+    def test_no_one_may_press_every_name_the_first_that_fails_is_named_and_no_card(self):
+        self.world(["old-one", "old-two", "old-three"], approvers={"old-three": ["mallory"]}, owners={"old-three": "dana"})
+        rc, out, err = pb("archive", "old-one", "old-two", "old-three")
+        self.assertEqual((rc, self.asked()), (1, []))
+        self.assertIn("old-three", err)
+
+    def test_a_declined_or_missing_press_sends_nothing_to_the_plugin(self):
+        self.world(["old-one", "old-two"], confirm_stdout=json.dumps({"id": "c0ffee01", "answer": "no", "by": "alice", "user_id": "u1"}), rc=1)
+        rc, out, err = pb("archive", "old-one", "old-two")
+        self.assertEqual((rc, self.posts()), (1, []))
+        self.assertIn("not done (", err)
+
+    def test_a_list_is_2_to_30_different_shared_names_and_a_refusal_archives_nothing(self):
+        self.world(["old-one", "old-two"])
+        for argv, said in ((["old-one", "old-one"], "twice"), (["n%d" % i for i in range(31)], "2 to 30"), (["old-one", "nothing-here"], "nothing-here was never shared")):
+            rc, out, err = pb("archive", *argv)
+            self.assertEqual((rc, self.asked()), (1, []), argv)
+            self.assertIn(said, err)
+        self.world(["old-one", "old-two"], post={"rc": 1, "stdout": json.dumps({"error": "bea is not among the approvers of old-two"})}, confirm_stdout=self.pressed())
+        rc, out, err = pb("archive", "old-one", "old-two")
+        self.assertEqual(rc, 1)
+        self.assertIn("not done — the server refused: bea is not among the approvers of old-two", err)
 
 
 class Cancel(Shared):
@@ -186,6 +358,7 @@ class Cancel(Shared):
         self.assertIn("https://chat.example.test/plug/ai-playbooks/run/" + RUN, spec["why"])
         (post,) = self.posts()
         self.assertEqual(json.loads(post["body"]), {"record": RECORD, "why": "a rehearsal"})
+        self.assertIn("the card is in the thread https://chat.example.test/_redirect/pl/threadpostid0000000000000001 — @alice or @dana may press it", out)
         self.assertIn("is cancelled", out)
 
     def test_the_hash_of_the_reason_is_what_the_plugin_computes(self):
