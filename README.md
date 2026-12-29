@@ -123,7 +123,7 @@ A playbook already agreed or running with plain ids is read as before (`show`, `
 A step of a block playbook carries `say:`, one line for the person (at most 100 characters, no command, no step name); a card is the step's name and that line as written, the same bytes for the same playbook, and the whole text of the step goes into the playbook's thread in a code block.
 A running playbook without `say:` needs an edit and a new agreement; the marks of its steps stay, because the line is not part of a step's fingerprint.
 The Step cell of a table playbook is judged by the same rule as a card's line: a cell that reads as a command, or a line over 200 characters, is refused by `check` and `ask`.
-`aipb playbook show <name> --card [<step>]` prints exactly what `ask` would send (the posts of the thread, the card and the check of the card); `ask` refuses a card that breaks a rule and says which step and which rule.
+`aipb playbook show <name> --card [<step>]` prints exactly what the local `ask` would send (the posts of the thread, the card and the check of the card; a shared playbook's agreement card is built for the server's page); `ask` refuses a card that breaks a rule and says which step and which rule.
 
 ### A step chosen by the values of a run
 
