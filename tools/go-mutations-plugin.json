@@ -2037,6 +2037,12 @@
   "why": "the step in hand shows the value of a secret"
  },
  {
+  "file": "mattermost-plugin/server/runs.go",
+  "old": "\t\td.CurrentSay = asString(cur[\"say\"])\n",
+  "new": "",
+  "why": "the run detail has no say of the step in hand"
+ },
+ {
   "file": "mattermost-plugin/server/runs_api.go",
   "old": "\t\td.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)",
   "new": "\t\td.Steps[i].Why = hide(d.Steps[i].Why)",
