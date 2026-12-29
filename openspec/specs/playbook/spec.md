@@ -347,7 +347,7 @@ A go belongs to the exact digest it was given for: after an edit and a fresh agr
 For a run the plugin keeps, whose local playbook does not exist, `aipb playbook start <run-id> <step>` of a Confirm step SHALL ask the go the same way: when no go of the step (or of its `for … confirm:` group) stands under the run's digest after its last start or take, `start` SHALL read the approvers of the version (else of the playbook's agreement), post the whole text of the step into the run's thread, order an edge card addressed to the approvers (its title names the step by its code and its `say:` line — `` `0200-install` — Install the plugin`` — and ends ` — run <run>, step <step>`, its command is `mark run <run> <step> go`, its life set as `ttl`), wait for the press, and send the `go` mark with the press record and the session `edge:<record>` before the `start` mark; when the go is already given it SHALL send only `start`.
 A press of someone who is not an approver SHALL NOT be the go: the thread is told and a fresh card is ordered (up to three times), and nothing is marked until an approver presses.
 A timeout, a no, a missing thread, no bridge, no approvers or a press with no record SHALL be refused with exit 1 and nothing marked.
-The run detail (`GET /api/v1/runs/<id>`) SHALL carry of a Confirm step `confirm`, `group`, `say`, `do`, `ensure` and `else` (`kind`, `n`, `text`, `run`), the value of a secret covered by `(secret)`, and none of those fields on an ordinary step.
+The run detail (`GET /api/v1/runs/<id>`) SHALL carry of a Confirm step `confirm`, `group`, `do`, `ensure` and `else` (`kind`, `n`, `text`, `run`), the value of a secret covered by `(secret)`, and none of those fields on an ordinary step; `say` SHALL be carried for every step that has one.
 
 #### Scenario: a rollout step
 - **WHEN** devops runs `aipb playbook start delivery 3` (Confirm yes) and the person has not given the go
@@ -357,7 +357,7 @@ NEW
 #### Scenario: the go of a Confirm step by run id
 - **WHEN** `aipb playbook start <run-id> <step>` starts a Confirm step of a run the plugin keeps and its go is not given
 - **THEN** the whole text of the step goes into the run's thread, the go card goes to the approvers with the command `mark run <run-id> <step> go`, and on an approver's press the `go` mark with the record and the `edge:<record>` session is sent before `start`
-Test: tests/test_plan_run_marks.py ConfirmGo.test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start, ConfirmGo.test_the_go_card_title_names_the_step_by_its_code_and_its_say, ConfirmGo.test_approvers_fall_back_to_the_agreement; mattermost-plugin/server/runs_test.go TestRunDetailOfAConfirmStepCarriesItsFields
+Test: tests/test_plan_run_marks.py ConfirmGo.test_start_asks_the_go_card_posts_the_step_and_marks_go_then_start, ConfirmGo.test_the_go_card_title_names_the_step_by_its_code_and_its_say, ConfirmGo.test_approvers_fall_back_to_the_agreement; mattermost-plugin/server/runs_test.go TestRunDetailOfAConfirmStepCarriesItsFields, TestRunDetailCarriesTheSayOfTheStepInHand
 
 #### Scenario: the go of a Confirm step is already given
 - **WHEN** the go of the step, or of another step of its `for … confirm:` group, stands under the run's digest after the last start or take
@@ -1109,6 +1109,9 @@ The list answer of a run SHALL carry its strip as ids and states only, and the s
 Test: `mattermost-plugin/webapp-test/main.test.js` (the top of the runs is two rows with no heading; a click on a head of the table sorts by it; the tab of what waits for the viewer is first; the runs panel has the tabs with their counts); `mattermost-plugin/server/runs_strip_test.go` (the strip, a cancelled run, the counts); `tools/js-mutations-plugin.json`, `tools/go-mutations-plugin.json`
 
 ### Requirement: A run's page is a pipeline of jobs with the log of one, and decides nothing
+On top of the chain, a run that is not finished SHALL show two labelled blocks, each only when it has content: "Step in hand" with the step's id and its short line — its `say` when the plan gives one, else the first line of its `do` — and "Waiting for" with who is needed now and for how long: a role as `<name> (role)` waiting, a person's own step as `<name> (person)` waiting, or an approver with what is asked of them (the words of the card); a step held by a session SHALL show the block titled "Working" with `session <name>` working.
+A finished run SHALL show neither block, and a run with no step in hand SHALL show no "Step in hand".
+The run detail (`GET /api/v1/runs/<id>`) SHALL carry the step in hand's `say` as `current_say` (absent when the step has none), and the step state SHALL carry `say` for every step that has one.
 A run's page SHALL show its steps as a left-to-right chain of boxes (the state word, the step id, its text, who and how long), each box a link that puts `?step=<id>` in the address and the chosen one marked by `aria-current`; no edge is made up.
 Below it the page SHALL show the step in view as a log: who, by whom and when, the proof or reason in monospace with its lines kept and a copy, and the journal lines of that step, the newest last.
 With no step in the address the step in view is the step in hand, else the first that failed, else the last (the first, for a run that has not begun).
@@ -1119,10 +1122,14 @@ There SHALL be one bar of tabs on every page, and no button that agrees, starts,
 - **WHEN** a run has no `step` in its address and a failed step
 - **THEN** the log is of the first failed step
 
+#### Scenario: the blocks on top
+- **WHEN** a run that is not finished waits for a role on the step in hand, or a session holds it, or an approver is expected
+- **THEN** the page shows "Step in hand" with its say (else the first line of its do), and "Waiting for" or "Working" with who is needed and for how long; a finished run shows neither
+
 #### Scenario: no second bar
 - **WHEN** any page of the plugin is drawn
 - **THEN** its Playbooks and Runs tabs appear once
-Test: `mattermost-plugin/webapp-test/main.test.js` (a job of the pipeline; the step in view; the log of a step; every page has the tabs once; the run page has the pipeline before the log); `tools/js-mutations-plugin.json`
+Test: `mattermost-plugin/webapp-test/main.test.js` (a job of the pipeline; the step in view; the log of a step; every page has the tabs once; the run page has the pipeline before the log; a run that is not finished shows two labelled blocks: the step in hand and who is waited for or working; a held step says since when it runs); `mattermost-plugin/server/runs_test.go` (TestRunDetailOfAConfirmStepCarriesItsFields, TestRunDetailCarriesTheSayOfTheStepInHand); `tools/js-mutations-plugin.json`, `tools/go-mutations-plugin.json`
 
 ### Requirement: A playbook's page puts what matters first, and the folds are in the address
 A playbook's page SHALL show, from the top: its name with badges (agreed to a version or not agreed, archived, a standing agreement and its end); what waits for the viewer on this playbook, when anything does; its five latest runs with a link to all of them (the Runs tab filtered by the playbook); the start; the steps; the README; then the folds of the playbook text, the files, the changes, the versions, the agreement, the standing agreement and the archive, and what the agreement does not protect against.
