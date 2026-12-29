@@ -1655,3 +1655,16 @@ Before `aipb playbook archive` or `aipb playbook cancel` waits for a press it SH
 
 Test: `tests/test_plan_lifecycle.py`
 
+### Requirement: A cancelled request never kills the plugin
+A response header SHALL be written only when the response writer has a header: the Mattermost plugin HTTP bridge returns a nil header when its header RPC call fails, as it does when the client's request was cancelled, and a nil header means the response stream is gone.
+The plugin's JSON answers and its file download SHALL write neither a status nor a body when the header is nil, and every header write of the plugin SHALL go through that guard.
+A panic in a handler SHALL be recovered in the guarded dispatch used by `ServeHTTP` and by the internal card-press dispatch: one line of the plugin's log SHALL name the panic value and the request path only (no query, no headers, no body), with control characters in the value replaced by spaces and a value whose formatting panics named by a fixed text; the answer SHALL be 500 by the guarded JSON answer while the stream is there and nothing when the header is nil, and the next request SHALL be served; an order press whose dispatched route panics SHALL read the 500 as the reason and read the press again without acting; the 401 answer and the signed webhook exception SHALL stay as they are.
+
+#### Scenario: a cancelled request
+- **WHEN** a route that answers JSON or the file download runs with a response writer whose `Header()` is nil
+- **THEN** it does not panic and writes neither a status nor a body
+
+#### Scenario: a handler panics
+- **WHEN** a handler panics during a request of an authenticated user, or the internal route dispatched by an order press panics
+- **THEN** the plugin answers 500, or writes nothing when the writer's header is nil, logs the path and the sanitized panic value without the query, serves the next request, and an order press reads the press again
+Test: `mattermost-plugin/server/panic_fix_test.go` (TestNilHeaderWriteJSONWritesNothingAndDoesNotPanic, TestNilHeaderRouteAnswersNothingAndDoesNotPanic, TestAPanickingHandlerAnswers500LogsAndTheNextRequestIsServed, TestNilHeaderFileDownloadWritesNothingAndDoesNotPanic, TestNormalWriterKeepsItsHeaders, TestPanicLogStaysOnOneLineAndAHostileValueDoesNotEscape, TestAHandlerPanicDuringAnOrderPressIsRecoveredAndThePressIsReadAgain); `tools/go-mutations-plugin.json`

@@ -429,8 +429,10 @@ func (p *Plugin) file(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if !setHeader(w, "Content-Type", "application/octet-stream") {
+			return
+		}
+		setHeader(w, "X-Content-Type-Options", "nosniff")
 		_, _ = w.Write(b)
 		return
 	}
