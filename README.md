@@ -10,6 +10,8 @@ After each mark it [hands the work over](docs/glossary.md#handover) to the next 
 It is a Claude Code plugin with a small CLI, `aipb`.
 Python 3.9 or later, standard library only.
 
+The full manual for the author of a template, the curator and the actor is [docs/guide.md](docs/guide.md): how to write, check, agree, do and curate a playbook, with examples and a command reference.
+
 ## Where a playbook runs
 
 The direction of the project: Mattermost and the playbook plugin for it are the environment that provides and regulates the joint work of agents and people.
@@ -90,7 +92,7 @@ ln -s /path/to/ai-playbooks/bin/aipb ~/.local/bin/aipb
 ## Use
 
 ```bash
-aipb playbook new <name>            # a template to fill in (or --run <dir>, or --concept <f> --values <f>)
+aipb playbook new <name>            # a block template to fill in (or --from <file>, --run <dir>, or --concept <f> --values <f>)
 aipb playbook check <name>          # what keeps it from being agreed
 aipb playbook show <name>           # the playbook, the marks, the agreement
 aipb playbook start <name> <n>      # an actor starts its step — only inside the agreed playbook; <n> is the step's code, e.g. 0200-install — Install the plugin
@@ -104,7 +106,7 @@ aipb playbook relocate <name> --run <dir>  # the files moved: re-point the regis
 
 When a person's step becomes ready, `aipb playbook watch` (the timer pass) orders its Done / Cannot card in the playbook's thread itself, once per step and agreed content, through a detached `aipb playbook ask <name> <step>` (for example `0200-install` — Install the plugin); the plain "type /playbook agree" line stays beside it.
 A step is named to people by its code and its `say:` line — `0200-install` — Install the plugin — in card titles, notices, posts and messages, never by its bare id; the `say:` line is not part of a step's fingerprint, so fixing it keeps the marks.
-The command block of a card (`mark run <run> step <step> <act>`) stays exact: the plugin reads the press by it.
+The command block of a card of a run the plugin keeps (`mark run <run> step <step> <act>`) stays exact: the plugin reads the press by it.
 In a command example the step is explained in words: `aipb playbook start run-0123456789ab 0200-install` starts the step `0200-install` — Install the plugin.
 ai-most counts the press of any of its [confirmers](docs/glossary.md#confirmer), so a press by someone other than the step's person marks nothing and a fresh card for the person follows (at most three times).
 
@@ -121,7 +123,7 @@ A playbook already agreed or running with plain ids is read as before (`show`, `
 A step of a block playbook carries `say:`, one line for the person (at most 100 characters, no command, no step name); a card is the step's name and that line as written, the same bytes for the same playbook, and the whole text of the step goes into the playbook's thread in a code block.
 A running playbook without `say:` needs an edit and a new agreement; the marks of its steps stay, because the line is not part of a step's fingerprint.
 The Step cell of a table playbook is judged by the same rule as a card's line: a cell that reads as a command, or a line over 200 characters, is refused by `check` and `ask`.
-`aipb playbook show <name> --card [<step>]` prints exactly what `ask` would send (the posts of the thread, the card and the check of the card); `ask` refuses a card that breaks a rule and says which step and which rule.
+`aipb playbook show <name> --card [<step>]` prints exactly what the local `ask` would send (the posts of the thread, the card and the check of the card; a shared playbook's agreement card is built for the server's page); `ask` refuses a card that breaks a rule and says which step and which rule.
 
 ### A step chosen by the values of a run
 
@@ -171,7 +173,7 @@ Anything outside the bounds stays a draft for the person; an edit of the concept
 `aipb playbook ask <name>` first posts the playbook into the run's thread as markdown, then the short card that asks for the agreement.
 The post is the playbook as a person reads it: its title and goal, the values of the run (a value whose name holds `TOKEN`, `KEY`, `SECRET` or `PASS` shows as `(secret)`, wherever it was put into a step), then every step in order with who does it, what it does, "done when" and "if not".
 The person agrees to what they read there; nothing else is needed — the Mattermost plugin is not required, and a shared playbook gets the same post before its card.
-The card is the question (`agree to playbook <name> @<digest>: <title>`), one line that points at the post, and the link; its command block, which the press is read from, is unchanged.
+The card is the question (`agree to playbook <name> @<digest>: <title>`), one line that points at the post, and the link; for a shared playbook its command block, which the press is read from, is unchanged (a local card carries no command block: `aipb` checks the press on this machine).
 A long playbook goes in several posts, split at step boundaries (each under about 15000 characters); no step is ever left out.
 If a post does not reach the thread, no card is sent and the command fails: a person never agrees to a playbook they were not shown.
 The words of the playbook are shown as written: a secret is masked before anything else is done to the text, markdown marks are escaped, `@name` gets a zero-width space so that it notifies nobody, and a field of several lines is a fenced block (or, when it holds a line that starts a fence itself, a quote with every mark escaped).
@@ -236,7 +238,7 @@ Both ends below are a person's press on a [card](docs/glossary.md#cancel-and-arc
 `aipb playbook archive <name>` orders the card that **archives** a shared playbook (`… off` the card that brings it back).
 `aipb playbook archive <name1> <name2> … [off]` does the same for 2 to 30 playbooks on **one card** with a command line per name: one press by a person who may press it for every one of them changes all of them or none (a name already in that state is left out and named).
 In a list, the last word of the names, when it is `off` or `on`, is the state: a playbook named like one of them is given first or followed by the state (`archive on old-two`, `archive old-two on on`).
-The command says where the card waits, who may press it and how long it lives before it waits.
+The command says where the card waits, who may press it and how long it lives before it waits; a name with no approver says no approver is set and never names the plugin's bot.
 The press is of a person on its `Approvers:` line, or of the person the name belongs to, and of the server's `Confirmers` when they are set; a card made for an older version of the playbook is refused, and a press is valid only for the state the playbook is in now (a card gives one act, and a press made before the last change of the state gives none).
 A playbook read from git has the plugin's own bot as owner and no person: its card may be sent by any bot and is pressed by a person on its `Approvers:` line (the playbook must name them).
 An archived playbook is hidden from the Playbooks tab (its page and the link of every old run still work; the chip "Archived", `?archived=1`, lists them; `?archived=0` is the default and `?archived=all` lists both), takes no new run from an approver's Start or a role's request (409 naming the command that brings it back), and its standing agreement is paused until it is brought back; a run under way goes on, and its versions, runs and history stay.
@@ -300,7 +302,7 @@ The tool learns the site from the plugin (its health route), once per run of a c
 `aipb playbook` lists the rest (`fail`, `take`, `stop`, `decide`, `verify`, `render`, `watch`, `thread`, `concepts`, `archive`, `cancel`, `pause`).
 Before the agreement the check, `show`, the chat button and the terminal answer each name, per actor, what ai-most says about waking it when it is closed.
 
-The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary in `docs/glossary.md`.
+The behaviour is specified in `openspec/specs/playbook/spec.md`; the vocabulary in `docs/glossary.md`; the manual is [docs/guide.md](docs/guide.md).
 
 ## State and configuration
 
