@@ -1618,6 +1618,50 @@ The reason of `--local` has at least 10 characters and is told in the playbook's
 
 Test: `mattermost-plugin/server/template_test.go` (TestTemplateShareKeepsThePlaceholdersAndHoldsNoValues, TestTemplateShareRefusesTheTextOfOtherFiles, TestTemplateRunNeedsAllItsValues, TestStartWithValuesMakesTheRunOfTheTemplateAndTheGoCardNamesEveryValue, TestStartValuesMayNotChangeTheSkeleton, TestStartValuesAreOneSafeLineEach, TestStartOfAConceptWithValuesTakesValuesOrNone, TestStartOfAPlainPlanStillTakesNoValuesAndABotNeedsTheBlock, TestStandingViewTellsTheStartFormWhatToAsk); `mattermost-plugin/webapp-test/main.test.js` (a concept takes values on a person's Start, the page of a template says so); `tests/test_plan_plugin_default.py`; `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`, `tools/mutations-playbook-plugin-default.json`
 
+### Requirement: A refused call of the plugin says the server's reason
+When a call of the plugin is not successful and its body is JSON with a non-empty string `error`, the tool SHALL name that text in its line, with the HTTP status when `aimost api` gave one, as one line of at most 300 characters without control characters; without it the line SHALL read as before.
+
+#### Scenario: the card could not be drawn
+- **WHEN** the plugin answers 502 with `{"error": "the card could not be drawn: …"}`
+- **THEN** the tool prints "the server refused (HTTP 502): the card could not be drawn: …"
+
+Test: `tests/test_bridge.py`
+
+### Requirement: A card's description never carries a command
+Every field of a card's description that says something in words SHALL carry nothing ai-most's edge reads as a command, whatever a playbook's author or a person wrote there: the plugin SHALL clear `do`, `why`, `keeps`, `rollback` and `steps` of every confirmation it orders (dropping back-ticks too), the back-ticks of the context, titles and texts of an ask card, and SHALL read a title back at a press by the same rule and the command line of an ask card's context with or without back-ticks; the command block SHALL not be touched.
+The tool's own cards SHALL carry no back-tick the edge would refuse: it clears the words of a card to what the edge accepts and drops back-ticks around commands, and keeps back-ticks only around step codes (such as `0200-install`), which the edge accepts.
+
+#### Scenario: a start condition with a command
+- **WHEN** a concept's `start:` condition holds a command in back-ticks and the card of its standing agreement is ordered
+- **THEN** the card is drawn and its `why` says the condition without back-ticks
+
+Test: `mattermost-plugin/server/cardwords_test.go`, `tests/test_plan_run_marks.py`
+
+### Requirement: A list of playbooks is archived on one card
+`aipb playbook archive <n1> <n2> … [off]` (2 to 30 names) SHALL order one card with one command line per name, each the line of a single archive, addressed to the people who may press it for every name, leaving out and reporting a name already in the state asked.
+The plugin SHALL take the press only from a bot that may send every name, of a person who is an approver (or the name's person) of every name and is among the `Confirmers` when they are set, when the record's command block is exactly the lines of the names at their latest versions; otherwise the whole list SHALL be refused naming the first name that fails.
+Every name SHALL change in one atomic step or none, one press and one card SHALL give one act, and a press made before the last change of the archive state of any name that would change SHALL change nothing.
+No page SHALL have a control that decides it.
+
+#### Scenario: one press for a list
+- **WHEN** an approver of three playbooks presses the card that lists them
+- **THEN** all three are archived
+
+#### Scenario: an approver of some names only
+- **WHEN** the presser is not an approver of one name of the list
+- **THEN** nothing is changed and the refusal names it
+
+Test: `mattermost-plugin/server/archivebatch_test.go`, `tests/test_plan_lifecycle.py`
+
+### Requirement: The tool says where a card waits
+Before `aipb playbook archive` or `aipb playbook cancel` waits for a press it SHALL print the link of the thread (the thread's id when the chat tells no site), who may press the card and how long it lives.
+
+#### Scenario: the wait is announced
+- **WHEN** a session orders the card of an archive
+- **THEN** the line is printed before the tool begins to wait
+
+Test: `tests/test_plan_lifecycle.py`
+
 ### Requirement: A cancelled request never kills the plugin
 A response header SHALL be written only when the response writer has a header: the Mattermost plugin HTTP bridge returns a nil header when its header RPC call fails, as it does when the client's request was cancelled, and a nil header means the response stream is gone.
 The plugin's JSON answers and its file download SHALL write neither a status nor a body when the header is nil, and every header write of the plugin SHALL go through that guard.

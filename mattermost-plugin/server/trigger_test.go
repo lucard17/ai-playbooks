@@ -45,6 +45,9 @@ func (f *fakeCards) Order(o CardOrder) (string, error) {
 		f.a.srv.posts[card.Id] = card
 		f.a.bodies[card.Id] = f.a.headed("pbot", o.Mention, body)
 	} else {
+		if err := edgeRefuses(o.Spec); err != nil {
+			return "", err
+		}
 		line := o.Spec["commands"].([]string)[0]
 		text := f.a.headed("pbot", o.Mention, "🛡 **Confirm: "+o.Spec["do"].(string)+"**\n"+o.Spec["why"].(string)+"\n\n**Commands:**\n```\n"+line+"\n```")
 		card = f.a.card(cardOpts{requester: "pbot", block: line, text: text, id: o.ID})

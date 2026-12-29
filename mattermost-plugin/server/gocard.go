@@ -252,10 +252,7 @@ type ttlOrderer struct {
 }
 
 func (t ttlOrderer) Order(o CardOrder) (string, error) {
-	spec := make(map[string]any, len(o.Spec)+1)
-	for k, v := range o.Spec {
-		spec[k] = v
-	}
+	spec := cardSpec(o.Kind, o.Spec) // the words of a card carry no command (D87); a copy, the caller's spec is left alone
 	ttl := o.TTL
 	if ttl <= 0 && o.Agreement {
 		ttl = t.ttl

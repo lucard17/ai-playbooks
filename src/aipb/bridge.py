@@ -448,6 +448,9 @@ OLD_AIMOST = re.compile(r"\s*aimost: (?:unknown command 'api'|error: .*invalid c
 NO_API = "the shared mode needs a newer ai-most (this one has no `aimost api`)"
 
 
+HTTP_STATUS = re.compile(r"\bHTTP ([1-5][0-9]{2})\b")  # `aimost api: HTTP 502`
+
+
 class ApiResult:
     """The answer of `aimost api`. `kind`: ok (2xx) · client (4xx) · server (5xx, no answer, network) · refused (ai-most
     refused before the network) · usage · old (no such subcommand) · none (no aimost, or `playbook.bridge: false`)."""
@@ -466,7 +469,12 @@ class ApiResult:
             return None
 
     def reason(self) -> str:
-        """One line for the person."""
+        """One line for the person. A server that says why in its body (`error`) is named with those words, whatever the status."""
+        body = self.json()
+        said = body.get("error") if isinstance(body, dict) else None
+        if not self.ok and isinstance(said, str) and said.strip():
+            status = HTTP_STATUS.search(self.err or "")
+            return reason("the server refused%s: %s" % (" (HTTP %s)" % status.group(1) if status else "", said))
         if self.kind == "none":
             return "the shared mode needs ai-most (`aimost` is not installed or the bridge is off)"
         if self.kind == "old":
@@ -480,9 +488,7 @@ class ApiResult:
         last = ((self.err or "").strip().splitlines()[-1:] or [""])[0]
         if self.kind == "usage":
             return "ai-most did not understand the call: %s" % (last or "usage error")
-        body = self.json()
-        msg = body.get("error") if isinstance(body, dict) else ""
-        return "the server refused: %s" % ((msg if isinstance(msg, str) and msg else last) or "no reason given")
+        return "the server refused: %s" % (last or "no reason given")
 
 
 def site_url(cfg: dict) -> str:

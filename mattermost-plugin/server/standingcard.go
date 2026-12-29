@@ -225,7 +225,7 @@ func standingWithdrawMatches(spec map[string]any, name, digest string) bool {
 }
 
 func standingWithdrawMatchesIn(lang string, spec map[string]any, name, digest string) bool {
-	if spec == nil || !strings.Contains(strProp(spec, "context"), standingLine(name, "off", digest)) {
+	if spec == nil || !inContext(spec, standingLine(name, "off", digest)) {
 		return false
 	}
 	parts, _ := spec["parts"].([]any)
@@ -484,7 +484,7 @@ func standingAskMatches(spec map[string]any, name, digest string, vi *verInfo) b
 }
 
 func standingAskMatchesIn(lang string, spec map[string]any, name, digest string, vi *verInfo) bool {
-	if spec == nil || vi == nil || vi.block == nil || !strings.Contains(strProp(spec, "context"), standingLine(name, "on", digest)) {
+	if spec == nil || vi == nil || vi.block == nil || !inContext(spec, standingLine(name, "on", digest)) {
 		return false
 	}
 	parts, _ := spec["parts"].([]any)

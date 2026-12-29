@@ -38,8 +38,8 @@ On this machine (a playbook never shared, or a plugin that cannot be reached; a 
                                              registration (only to files that are what the agreement holds; a journal line, the carry-over record, is appended when the digest changes)
   aipb playbook verify <name>                     read-only: the files on disk against the agreement, per file (code 0 / 1)
   aipb playbook show <name> [--full] | ls [--all]          the table with the marks and the agreement / all playbooks (--all: the archived ones too)
-  aipb playbook archive <name> [off]               a shared playbook: the person's card that archives it (hidden from the Playbooks tab, no new
-                                             runs, history kept) or, with `off`, brings it back
+  aipb playbook archive <name>… [on|off]           shared playbooks (2 to 30 on one card): the person's card that archives it (hidden from the Playbooks tab, no new
+                                             runs, history kept) or, with `off`, brings it back; in a list a trailing `on`/`off` is the state (`archive on other`, or `archive other on on` for a playbook named `on`)
   aipb playbook cancel <run-id> --why "<…>"        a run of the plugin that has not ended: a run that waits for its go is withdrawn by the bot that asked
                                              for it (no card); any other is cancelled on a person's card
   aipb playbook pause <run-id> <step> --why "<…>" --for <30m|1h>   hold the reminders (nudges and stand) of a step of a running run

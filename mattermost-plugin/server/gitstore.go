@@ -4,8 +4,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // What the plugin keeps of a source of playbooks in git (design.md, Decision 27): the name's origin, the commits imported, the state of
@@ -134,6 +137,10 @@ type GitStore interface {
 	// ErrArchiveState when the playbook is in the state asked for, ErrArchiveStale when the press is not after the last change of the state.
 	// The time of every change is kept, a return too. The history of the playbook is never touched.
 	SetArchived(act ArchiveAct) error
+	// SetArchivedBatch does the same for a list of names on one press, in one atomic step (`act.Playbook` is not read): every name changes
+	// or none. A name in the state asked already is skipped (`skipped`, the others `done`, both in the order of `names`). ErrNotFound and
+	// ErrArchiveStale name the name; ErrArchiveState — every one is in the state already. A refused act burns nothing.
+	SetArchivedBatch(act ArchiveAct, names []string) (done, skipped []string, err error)
 	// SetVersionCard keeps the agreement card ordered for a version; VersionOfCard reads it back (ErrNotFound for any other post).
 	SetVersionCard(playbook string, n int, card string) error
 	VersionOfCard(card string) (playbook string, n int, err error)
@@ -263,6 +270,47 @@ func (m *MemoryStore) withArchive(meta PlaybookMeta) PlaybookMeta {
 		meta.ArchivedAt, meta.ArchivedBy, meta.ArchiveChangedAt = a.at, a.by, a.changed
 	}
 	return meta
+}
+
+func (m *MemoryStore) SetArchivedBatch(a ArchiveAct, names []string) (done, skipped []string, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.actRecords[a.Record] || (a.Card != "" && m.actCards[a.Card]) {
+		return nil, nil, ErrRecordUsed
+	}
+	changed := map[string]bool{}
+	for _, name := range names {
+		if _, ok := m.owners[name]; !ok {
+			return nil, nil, fmt.Errorf("%s: %w", name, ErrNotFound)
+		}
+		cur := m.archive[name]
+		if a.On == (cur.at != 0) {
+			continue
+		}
+		if a.PressAt <= cur.changed {
+			return nil, nil, fmt.Errorf("%s: %w", name, ErrArchiveStale)
+		}
+		changed[name] = true
+	}
+	done, skipped = splitNames(names, changed)
+	if len(done) == 0 {
+		return nil, nil, ErrArchiveState
+	}
+	if m.actRecords == nil {
+		m.actRecords, m.actCards = map[string]bool{}, map[string]bool{}
+	}
+	if m.archive == nil {
+		m.archive = map[string]archiveMark{}
+	}
+	m.actRecords[a.Record], m.actCards[a.Card] = true, true
+	mark := archiveMark{changed: a.At}
+	if a.On {
+		mark.at, mark.by = archiveSecond(a.At), a.By
+	}
+	for _, name := range done {
+		m.archive[name] = mark
+	}
+	return done, skipped, nil
 }
 
 func (m *MemoryStore) SetArchived(a ArchiveAct) error {
@@ -566,6 +614,72 @@ func (s *SQLStore) PlaybookMetas() (map[string]PlaybookMeta, error) {
 		out[m.Name] = m
 	}
 	return out, rows.Err()
+}
+
+func (s *SQLStore) SetArchivedBatch(a ArchiveAct, names []string) (done, skipped []string, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec("INSERT INTO aipb_act (record, kind, subject, at, card, actor) VALUES ($1, 'archive', $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+		a.Record, strings.Join(names, ","), a.At, a.Card, a.By)
+	if err != nil {
+		return nil, nil, err
+	}
+	if k, err := res.RowsAffected(); err == nil && k == 0 {
+		return nil, nil, ErrRecordUsed
+	}
+	var at int64
+	by := a.By
+	if a.On {
+		at = archiveSecond(a.At)
+	} else {
+		by = ""
+	}
+	changed := map[string]bool{}
+	sorted := slices.Sorted(slices.Values(names)) // the rows are taken in one order, so two lists at once cannot lock each other up
+	for _, name := range sorted {
+		res, err = tx.Exec("UPDATE aipb_playbook SET archived_at = $2, archived_by = $3, archive_changed_at = $4 WHERE name = $1 AND (archived_at <> 0) <> $5::boolean AND archive_changed_at < $6",
+			name, at, by, a.At, a.On, a.PressAt)
+		if err != nil {
+			return nil, nil, err
+		}
+		if k, err := res.RowsAffected(); err == nil && k > 0 {
+			changed[name] = true
+			continue
+		}
+		var archived bool
+		switch err := tx.QueryRow("SELECT archived_at <> 0 FROM aipb_playbook WHERE name = $1", name).Scan(&archived); {
+		case errors.Is(err, sql.ErrNoRows):
+			return nil, nil, fmt.Errorf("%s: %w", name, ErrNotFound)
+		case err != nil:
+			return nil, nil, err
+		case archived != a.On:
+			return nil, nil, fmt.Errorf("%s: %w", name, ErrArchiveStale)
+		}
+	}
+	done, skipped = splitNames(names, changed)
+	if len(done) == 0 {
+		return nil, nil, ErrArchiveState
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return done, skipped, nil
+}
+
+// splitNames is the names that changed and the ones that did not, each in the order of the list.
+func splitNames(names []string, changed map[string]bool) (done, skipped []string) {
+	done, skipped = []string{}, []string{}
+	for _, n := range names {
+		if changed[n] {
+			done = append(done, n)
+		} else {
+			skipped = append(skipped, n)
+		}
+	}
+	return done, skipped
 }
 
 func (s *SQLStore) SetArchived(a ArchiveAct) error {

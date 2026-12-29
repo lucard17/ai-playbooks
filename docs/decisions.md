@@ -844,6 +844,16 @@ A playbook thread opened with no `Channel:` and no `playbook.channel`, or after 
 
 Tests: `tests/test_post_why.py`; the mutants in `tools/mutations-playbook-bridge.json`.
 
+## D87. A refusal is heard, a card carries no command, and a list is archived on one card — 2026-12-27
+
+A role's `autorun-ask` failed three times with nothing but "HTTP 502": the plugin's body named the cause (a start condition with a command in it went into the card's `why`, and the edge refuses a command there), and the tool did not read it. The same day `archive` waited for a press without saying so, and eleven old names meant eleven cards.
+
+**Decision.** (1) A refused or failed call of the plugin whose body holds `error` is told with those words, whatever the status ("the server refused (HTTP 502): …"), as one line of at most 300 characters without control characters. (2) A card's description never carries a command. The plugin clears every card it orders in one place: back-ticks are dropped (the text stays), and a field that the edge would still read as a command is cleared by the rules `plan_cards` of the tool already follows; a title and the command line of an ask card's context are read back at a press with the back-ticks dropped. An ask card loses back-ticks in its context, titles and texts only: its options and explanations are read back word for word. Commands stand only in the command block. (3) `archive` and `cancel` print, before they wait, where the card is, who may press it and how long it lives. (4) `aipb playbook archive <n1> <n2> … [off]` orders one card with a command line per name; `POST /api/v1/playbooks/archive-batch` takes its press only when the bot may send every name, the presser is an approver (or the name's person) of every name and the record's command block is exactly these lines. Every name changes in one step or none, a name already in the state asked is skipped and reported, and one press gives one act. No page has a button for it (D7).
+
+**State.** No migration: the act of a list is one row of `aipb_act` whose subject names them all.
+
+Tests: `tests/test_bridge.py`, `tests/test_plan_lifecycle.py`, `tests/test_plan_run_marks.py`, `mattermost-plugin/server/cardwords_test.go`, `mattermost-plugin/server/archivebatch_test.go`; the mutants in `tools/mutations-playbook-bridge.json`, `tools/mutations-playbook-lifecycle.json` and `tools/go-mutations-plugin.json`.
+
 ## D90. A cancelled request never kills the plugin: a nil header is no stream, and a panic in a handler is recovered — 2026-12-28
 
 Twice on 28.12 the plugin process died with exit status 2 and the Mattermost server answered 404/502 for the plugin to everyone until the server was restarted.
