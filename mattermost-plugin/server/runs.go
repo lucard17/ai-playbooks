@@ -654,7 +654,7 @@ type StepState struct {
 	Require string         `json:"require,omitempty"` // the step's require text, as the playbook writes it
 	Confirm string         `json:"confirm,omitempty"` // "yes" for a Confirm step
 	Group   string         `json:"group,omitempty"`   // the loop group of a Confirm step (`for ... confirm:`)
-	Say     string         `json:"say,omitempty"`     // the step's say text (a Confirm step only)
+	Say     string         `json:"say,omitempty"`     // the step's say text, when the plan gives one
 	Do      string         `json:"do,omitempty"`      // the step's do text (a Confirm step only)
 	Ensure  string         `json:"ensure,omitempty"`  // the step's ensure text (a Confirm step only)
 	Else    map[string]any `json:"else,omitempty"`    // the step's else as the parser gives it (a Confirm step only): kind, n, text, run
@@ -847,6 +847,8 @@ type RunDetail struct {
 	RunView
 	Steps  []StepState `json:"steps"`
 	Events []RunEvent  `json:"events"`
+	// CurrentSay is the say of the step in hand, when the plan gives it one (D91); the lists read current_what instead.
+	CurrentSay string `json:"current_say,omitempty"`
 	// Timeline merges the marks with the plugin's own events, oldest first (design.md, Decision 28); MayPing says the viewer may press Ping now.
 	Timeline []TimelineEntry `json:"timeline"`
 	MayPing  bool            `json:"may_ping"`
@@ -955,6 +957,7 @@ func derive(r Run, steps []Step, evs []RunEvent, digest, agreement string) RunDe
 		n := StepNum(cur)
 		d.Current = n
 		d.CurrentWhat, _ = cur["what"].(string)
+		d.CurrentSay = asString(cur["say"])
 		d.CurrentWho, _ = cur["who"].(string)
 		if isIn(f.Marks[n], "run", "rollback") {
 			d.CurrentBy = f.Holder[n].By

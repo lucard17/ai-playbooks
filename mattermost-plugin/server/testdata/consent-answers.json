@@ -806,6 +806,7 @@
     "body": {
       "authority": "plugin",
       "channel": "chan-runs",
+      "current_say": "Roll the release",
       "current_step": "0100-roll",
       "current_what": "0100-roll: roll v2 on host-a",
       "current_who": "alice-builder",
@@ -899,6 +900,7 @@
         {
           "mark": "wait",
           "num": "0100-roll",
+          "say": "Roll the release",
           "what": "0100-roll: roll v2 on host-a",
           "who": "alice-builder"
         }
@@ -952,6 +954,7 @@
     "body": {
       "authority": "plugin",
       "channel": "chan-runs",
+      "current_say": "Roll the release",
       "current_step": "0100-roll",
       "current_what": "0100-roll: roll v2 on host-a",
       "current_who": "alice-builder",
@@ -1045,6 +1048,7 @@
         {
           "mark": "wait",
           "num": "0100-roll",
+          "say": "Roll the release",
           "what": "0100-roll: roll v2 on host-a",
           "who": "alice-builder"
         }
@@ -1098,6 +1102,7 @@
     "body": {
       "authority": "plugin",
       "channel": "chan-runs",
+      "current_say": "Roll the release",
       "current_step": "0100-roll",
       "current_what": "0100-roll: roll v2 on host-a",
       "current_who": "alice-builder",
@@ -1191,6 +1196,7 @@
         {
           "mark": "wait",
           "num": "0100-roll",
+          "say": "Roll the release",
           "what": "0100-roll: roll v2 on host-a",
           "who": "alice-builder"
         }
@@ -1244,6 +1250,7 @@
     "body": {
       "authority": "plugin",
       "channel": "chan-runs",
+      "current_say": "Roll the release",
       "current_step": "0100-roll",
       "current_what": "0100-roll: roll v2 on host-a",
       "current_who": "alice-builder",
@@ -1337,6 +1344,7 @@
         {
           "mark": "wait",
           "num": "0100-roll",
+          "say": "Roll the release",
           "what": "0100-roll: roll v2 on host-a",
           "who": "alice-builder"
         }
@@ -1390,6 +1398,7 @@
     "body": {
       "authority": "plugin",
       "channel": "chan-runs",
+      "current_say": "Roll the release",
       "current_step": "0100-roll",
       "current_what": "0100-roll: roll v2 on host-a",
       "current_who": "alice-builder",
@@ -1483,6 +1492,7 @@
         {
           "mark": "wait",
           "num": "0100-roll",
+          "say": "Roll the release",
           "what": "0100-roll: roll v2 on host-a",
           "who": "alice-builder"
         }

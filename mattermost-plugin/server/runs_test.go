@@ -112,10 +112,61 @@ func TestRunDetailOfAConfirmStepCarriesItsFields(t *testing.T) {
 		t.Fatalf("else of a rollback step: %v", gw1["else"])
 	}
 	plain := steps["0400-plain"]
-	for _, k := range []string{"confirm", "group", "say", "do", "ensure", "else"} {
+	if plain["say"] != "Plain step" {
+		t.Fatalf("an ordinary step with a say: %v", plain)
+	}
+	for _, k := range []string{"confirm", "group", "do", "ensure", "else"} {
 		if _, has := plain[k]; has {
 			t.Fatalf("an ordinary step carries %s: %v", k, plain)
 		}
+	}
+}
+
+const sayDetailPlan = "# Playbook: sayable\nGoal: g\n\n```playbook\nstep 0100-turn\n  who:     alice\n  say:     Turn the storage over\n  do:      turn the storage over to the new primary node\n           and wait until the cluster settles\n  ensure:  the cluster settled\n  else:    stop\n\nstep 0200-plain\n  who:     bob\n  do:      plain work\n  ensure:  plain done\n  else:    stop\n```\n"
+
+func TestRunDetailCarriesTheSayOfTheStepInHand(t *testing.T) {
+	e := newEnv(t)
+	if w := e.share("sayable", "alice", sayDetailPlan, file("plan", "plan.md", sayDetailPlan)); w.Code != http.StatusCreated {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	e.agree("sayable", 1)
+	sha := e.digest("sayable", 1)
+	read := func(id string) map[string]any {
+		w := e.do("GET", "/api/v1/runs/"+id, "bob", nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", id, w.Code, w.Body.String())
+		}
+		return decode(t, w)
+	}
+	stepRows := func(m map[string]any) map[string]map[string]any {
+		out := map[string]map[string]any{}
+		for _, x := range m["steps"].([]any) {
+			row := x.(map[string]any)
+			out[row["num"].(string)] = row
+		}
+		return out
+	}
+	// the step in hand has a say: the detail carries it, and its state and that of any step with a say carry it too
+	e.send("sayable", "run-say-1", "alice", 1, ev(0, "start", "0100-turn", "sha", sha))
+	m := read("run-say-1")
+	if m["current_step"] != "0100-turn" || m["current_say"] != "Turn the storage over" {
+		t.Fatalf("the say of the step in hand: %v", m)
+	}
+	steps := stepRows(m)
+	if steps["0100-turn"]["say"] != "Turn the storage over" || steps["0100-turn"]["confirm"] != nil {
+		t.Fatalf("an ordinary step with a say: %v", steps["0100-turn"])
+	}
+	if _, has := steps["0200-plain"]["say"]; has {
+		t.Fatalf("a step without a say carries one: %v", steps["0200-plain"])
+	}
+	// the next step has no say: current_say is absent and so is its say
+	e.send("sayable", "run-say-1", "alice", 1, ev(1, "done", "0100-turn", "sha", sha, "proof", "done"))
+	m = read("run-say-1")
+	if m["current_step"] != "0200-plain" || m["current_what"] != "0200-plain: plain work" || m["current_say"] != nil {
+		t.Fatalf("the next step in hand: %v", m)
+	}
+	if _, has := stepRows(m)["0200-plain"]["say"]; has {
+		t.Fatalf("a step without a say: %v", stepRows(m)["0200-plain"])
 	}
 }
 

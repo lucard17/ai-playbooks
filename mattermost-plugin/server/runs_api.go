@@ -243,6 +243,7 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	d.Values = maskSecrets(run.Values) // the page of a run is read by every account: the value of a secret is not shown
 	hide := secretHider(run.Values)
 	d.CurrentWhat = hide(d.CurrentWhat)
+	d.CurrentSay = hide(d.CurrentSay)
 	for i := range d.Steps {
 		d.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)
 	}
@@ -255,9 +256,11 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 		if !ok {
 			continue
 		}
+		if say := asString(s["say"]); say != "" {
+			st.Say = hide(say)
+		}
 		if asString(s["confirm"]) == "yes" {
 			st.Confirm = "yes"
-			st.Say = hide(asString(s["say"]))
 			st.Do = hide(asString(s["do"]))
 			st.Ensure = hide(asString(s["done"]))
 			if m, ok := s["if_not"].(map[string]any); ok {
