@@ -843,3 +843,17 @@ ai-most 0.2.35 refuses `aimost post` into an open or private channel without `--
 A playbook thread opened with no `Channel:` and no `playbook.channel`, or after its named channel refused it, still opens where ai-most puts it (a documented path, and the only one for a session without the plugin), but now one line on stderr says that the plugin's bot is no member of a direct message and names the key and the file to set.
 
 Tests: `tests/test_post_why.py`; the mutants in `tools/mutations-playbook-bridge.json`.
+
+## D90. A cancelled request never kills the plugin: a nil header is no stream, and a panic in a handler is recovered — 2026-12-28
+
+Twice on 28.12 the plugin process died with exit status 2 and the Mattermost server answered 404/502 for the plugin to everyone until the server was restarted.
+The stack was `oneRun` → `writeJSON` → `http.Header.Set`, panic `assignment to entry in nil map`.
+
+**Decision.** The Mattermost plugin HTTP bridge (`httpResponseWriterRPCClient.Header` in `github.com/mattermost/mattermost/server/public/plugin`) calls `Plugin.Header` over RPC and returns its `header` field, which stays nil when that call fails — as it does when the server already closed the stream of a cancelled request (a closed tab, F5, a caller's timeout).
+Its `Write` and `WriteHeader` ignore RPC errors and open no map themselves, so they cannot panic.
+Our answers never panic on a nil header: `setHeader` returns false and writes nothing when `w.Header()` is nil, and every header write of the plugin (`writeJSON`, the file download, `Retry-After`, `X-Total-Count`, `X-Run-Counts`) goes through it; `writeJSON` and the file download write neither a status nor a body when it returns false.
+A panic in a handler is recovered in `serve`, used by `ServeHTTP` and by the internal card-press dispatch in `orderAct`: one log line names only the panic value and `r.URL.Path` (no query, headers or body), with control characters in the value replaced by spaces and a value whose `String` or `Error` panics named by a fixed text; the answer is 500 by the guarded `writeJSON` while the stream is there (an order press reads that 500 as the reason and reads the press again, never acting on it); with a nil header nothing is written; the next request is served; the 401 path and the signed webhook exception are unchanged.
+
+**Limits.** `serve` covers the plugin's HTTP routes (`ServeHTTP`) and the internal card-press dispatch of `orderAct`; a panic in another plugin hook (for example `MessageHasBeenPosted` before or after that dispatch, or `MessageHasBeenUpdated`) or in a clock tick is not recovered. The import is covered: `gitimport.go` runs its jobs and pushes through `run`, which recovers. The bridge's RPC errors are still ignored as the library does, so a cancelled request leaves no answer and no log line when nothing panics. A 500 is sent even if the handler had already started its response.
+
+Tests: `mattermost-plugin/server/panic_fix_test.go` (TestNilHeaderWriteJSONWritesNothingAndDoesNotPanic, TestNilHeaderRouteAnswersNothingAndDoesNotPanic, TestAPanickingHandlerAnswers500LogsAndTheNextRequestIsServed, TestNilHeaderFileDownloadWritesNothingAndDoesNotPanic, TestNormalWriterKeepsItsHeaders, TestPanicLogStaysOnOneLineAndAHostileValueDoesNotEscape, TestAHandlerPanicDuringAnOrderPressIsRecoveredAndThePressIsReadAgain); the mutants in `tools/go-mutations-plugin.json`.

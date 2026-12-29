@@ -343,7 +343,7 @@ func (p *Plugin) runCancelAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	now := p.now().Unix()
 	if o, err := p.store.OpenOrder(OrderCancel, id, now); err == nil {
-		w.Header().Set("Retry-After", fmt.Sprint(o.ExpiresAt-now))
+		setHeader(w, "Retry-After", fmt.Sprint(o.ExpiresAt-now))
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "a card to cancel this run was asked for already: press it, or wait for it to lapse", "card": o.Card, "link": p.permalink(o.Card)})
 		return
 	}
@@ -519,7 +519,7 @@ func (p *Plugin) archiveAsk(w http.ResponseWriter, r *http.Request) {
 	kind := map[string]string{"on": OrderArchive, "off": OrderRestore}[req.State]
 	now := p.now().Unix()
 	if o, err := p.store.OpenOrder(kind, name, now); err == nil {
-		w.Header().Set("Retry-After", fmt.Sprint(o.ExpiresAt-now))
+		setHeader(w, "Retry-After", fmt.Sprint(o.ExpiresAt-now))
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "a card for this was asked for already: press it, or wait for it to lapse", "card": o.Card, "link": p.permalink(o.Card)})
 		return
 	}
@@ -639,7 +639,7 @@ func (p *Plugin) orderAct(o Order, card, record, answer string) bool {
 	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
 	req.Header.Set("Mattermost-User-Id", bot)
 	rec := httptest.NewRecorder()
-	p.mux.ServeHTTP(rec, req)
+	p.serve(rec, req)
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	switch {

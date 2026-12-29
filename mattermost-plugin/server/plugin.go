@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/mattermost/mattermost/server/public/plugin"
 	"github.com/mattermost/mattermost/server/public/pluginapi"
@@ -151,11 +152,69 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not authenticated"})
 		return
 	}
+	p.serve(w, r)
+}
+
+// serve runs the mux under a recover of its own (D90): a panic in a handler is one log line naming only the path and the
+// panic value, and the answer is 500 by the guarded writeJSON while the stream is still there. ServeHTTP and the internal
+// dispatch of an order card press (orderAct) both come through here: neither has a recovery of its own in the bridge.
+func (p *Plugin) serve(w http.ResponseWriter, r *http.Request) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			p.logf("%s: the handler panicked: %s", r.URL.Path, panicText(rec))
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the handler failed"})
+		}
+	}()
 	p.mux.ServeHTTP(w, r)
 }
 
+// panicText is a panic value as one line: control characters become spaces, and a value whose String or Error panics is
+// named by a fixed text instead, so the recovery's own log cannot panic or break into several lines (D90).
+func panicText(v any) string {
+	raw := func() (s string) {
+		defer func() {
+			if recover() != nil {
+				s = "unprintable panic value"
+			}
+		}()
+		switch x := v.(type) {
+		case string:
+			return x
+		case error:
+			return x.Error()
+		case fmt.Stringer:
+			return x.String()
+		default:
+			return fmt.Sprintf("%v", x)
+		}
+	}()
+	var b strings.Builder
+	for _, ch := range raw {
+		if unicode.IsControl(ch) {
+			b.WriteRune(' ')
+			continue
+		}
+		b.WriteRune(ch)
+	}
+	return b.String()
+}
+
+// setHeader sets a response header and says whether the writer had a header at all. Mattermost's plugin HTTP bridge gives a
+// nil header when its RPC call for the header failed, as it does when the client's request was cancelled (D90): a nil header
+// means the stream is gone, so nothing is set and the caller writes no status and no body.
+func setHeader(w http.ResponseWriter, key, value string) bool {
+	h := w.Header()
+	if h == nil {
+		return false
+	}
+	h.Set(key, value)
+	return true
+}
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
+	if !setHeader(w, "Content-Type", "application/json") {
+		return
+	}
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }

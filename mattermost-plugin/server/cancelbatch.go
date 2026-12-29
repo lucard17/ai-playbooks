@@ -226,7 +226,7 @@ func (p *Plugin) runCancelBatchAsk(w http.ResponseWriter, r *http.Request) {
 	now := p.now().Unix()
 	target := strings.Join(ids, ",")
 	if o, err := p.store.OpenOrder(OrderCancelBatch, target, now); err == nil {
-		w.Header().Set("Retry-After", fmt.Sprint(o.ExpiresAt-now))
+		setHeader(w, "Retry-After", fmt.Sprint(o.ExpiresAt-now))
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "a card to cancel these runs was asked for already: press it, or wait for it to lapse", "card": o.Card, "link": p.permalink(o.Card)})
 		return
 	}

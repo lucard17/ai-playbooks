@@ -3538,20 +3538,20 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(total))",
-  "new": "_ = total",
+  "old": "\t\tsetHeader(w, \"X-Total-Count\", strconv.Itoa(total))",
+  "new": "\t\t_ = total",
   "why": "the page of all runs has no X-Total-Count"
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(rows)))",
-  "new": "_ = len(rows)",
+  "old": "\t\tsetHeader(w, \"X-Total-Count\", strconv.Itoa(len(rows)))",
+  "new": "\t\t_ = len(rows)",
   "why": "a page of a state filter has no X-Total-Count"
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(rows)))",
-  "new": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(len(runs)))",
+  "old": "\t\tsetHeader(w, \"X-Total-Count\", strconv.Itoa(len(rows)))",
+  "new": "\t\tsetHeader(w, \"X-Total-Count\", strconv.Itoa(len(runs)))",
   "why": "a state filter counts the runs before the filter"
  },
  {
@@ -5041,8 +5041,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "w.Header().Set(\"X-Total-Count\", strconv.Itoa(total))",
-  "new": "_ = total",
+  "old": "\t\tsetHeader(w, \"X-Total-Count\", strconv.Itoa(total))",
+  "new": "\t\t_ = total",
   "why": "a page has no X-Total-Count"
  },
  {
@@ -7432,6 +7432,30 @@
   "old": "\tif len(noGo) > 0 && len(noGo) == len(items) {\n\t\treturn text + trIn(lang, \"grant.gives_allnogo\")",
   "new": "\tif len(noGo) > 0 && len(noGo) == len(items)+9 {\n\t\treturn text + trIn(lang, \"grant.gives_allnogo\")",
   "why": "the ask card of a set that all begins by itself says that the others wait"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "\tif !setHeader(w, \"Content-Type\", \"application/json\") {\n\t\treturn\n\t}",
+  "new": "\tsetHeader(w, \"Content-Type\", \"application/json\")",
+  "why": "writeJSON writes its status and body even when the writer has no header (a cancelled request)"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "\t\tif rec := recover(); rec != nil {",
+  "new": "\t\tif rec := recover(); rec == nil && rec != nil {",
+  "why": "a panic in a handler escapes ServeHTTP and kills the plugin"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "\tif h == nil {\n\t\treturn false\n\t}",
+  "new": "\tif false {\n\t\treturn false\n\t}",
+  "why": "setHeader sets a header on a nil map, panicking on a cancelled request"
+ },
+ {
+  "file": "mattermost-plugin/server/orders.go",
+  "old": "\tp.serve(rec, req)",
+  "new": "\tp.mux.ServeHTTP(rec, req)",
+  "why": "a panic in the order card press's handler escapes into the hook and kills the plugin"
  },
  {
   "file": "mattermost-plugin/server/watchdog.go",
