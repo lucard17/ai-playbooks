@@ -355,6 +355,30 @@
  },
  {
   "file": "mattermost-plugin/webapp/main.js",
+  "old": "short = say || lab.text",
+  "new": "short = lab.text || say",
+  "why": "the step in hand shows the first line of its do instead of its say"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "h(\"h2\", {style: S.h2}, \"Step in hand\"),",
+  "new": "h(\"h2\", {style: S.h2}, \"Step\"),",
+  "why": "the block of the step in hand has no caption"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "const held = actor.kind === \"session\", head = held ? \"Working\" : \"Waiting for\";",
+  "new": "const held = actor.kind === \"session\", head = held ? \"Waiting for\" : \"Waiting for\";",
+  "why": "a step held by a session is not titled Working"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "else if (d.current_who) actor = {kind: str(d.current_who_kind) === \"person\" ? \"person\" : \"role\", text: str(d.current_who)};",
+  "new": "else if (d.current_who) actor = {kind: \"role\", text: str(d.current_who)};",
+  "why": "a person's own step is shown as a role"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
   "old": "if (v.view === \"run\") return h(RunPage, {key: \"run:\" + v.id, id: v.id});",
   "new": "if (false) return h(RunPage, {key: \"run:\" + v.id, id: v.id});",
   "why": "a run address opens no run page"

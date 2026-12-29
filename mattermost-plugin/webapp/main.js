@@ -514,6 +514,39 @@
         return "";
     }
 
+    // The two labelled blocks on top of a run's page (D91): "Step in hand" with the step's id and its short line (its say when
+    // the plan gives one, else the first line of its do), and "Waiting for" with who is needed now and for how long — a role, a
+    // person's own step, or an approver with what is asked of them; a step held by a session is titled "Working" instead.
+    // Each block appears only when it has content; a finished run shows neither.
+    function runBlocks(h, d, x, o) {
+        if (x.finished) return null;
+        const lab = stepLabel(str(d.current_step), str(d.current_what)), say = str(d.current_say).trim(), short = say || lab.text;
+        const blocks = [];
+        if (lab.id || short) {
+            blocks.push(h("section", {key: "hand", "aria-label": "Step in hand"},
+                h("h2", {style: S.h2}, "Step in hand"),
+                h("div", {style: S.callout}, h("span", {style: S.stepId}, lab.id), short ? " " + short : "")));
+        }
+        const state = str(d.state), words = state === "requested" ? WAIT_WORDS.go : state === "stood" ? WAIT_WORDS.card : str(d.reagree_card) ? WAIT_WORDS.reagree : "";
+        let actor = null;
+        if (words) actor = {kind: "person", text: "an approver"};
+        else if (d.current_by) actor = {kind: "session", text: str(d.current_by)};
+        else if (d.current_who) actor = {kind: str(d.current_who_kind) === "person" ? "person" : "role", text: str(d.current_who)};
+        if (actor) {
+            const held = actor.kind === "session", head = held ? "Working" : "Waiting for";
+            let who;
+            if (actor.kind === "person" && actor.text === "an approver") who = h("span", {}, "an approver — " + words);
+            else if (actor.kind === "person") who = h("span", {}, str(actor.text) + " (person)");
+            else if (held) who = h("span", {}, "session " + str(actor.text));
+            else who = h("span", {}, str(actor.text) + " (role)");
+            const since = Number(x.sinceTs) > 0 ? Time(h, x.sinceTs, o.now, held ? "working " : "waiting ") : null;
+            blocks.push(h("section", {key: "wait", "aria-label": head},
+                h("h2", {style: S.h2}, head),
+                h("div", {style: S.callout}, joinDot([who, since]))));
+        }
+        return blocks.length ? h("div", {key: "s"}, blocks) : null;
+    }
+
     // The coloured badge of a run: the word, a tone (ok, info, wait, bad, neutral) and a glyph. The word is always there: colour is never the only signal.
     function badgeOf(r) {
         const state = stateWord(r.state), actor = actorOf(r);
@@ -1226,10 +1259,7 @@
             cancelHint(d) && o.ask && (d.may_cancel === true || POST_ID.test(str(d.cancel_card))) ? h("div", {key: "ak"}, o.ask, h("div", {style: S.muted}, BUTTON_NOTE)) : null,
             Array.isArray(o.asked) ? o.asked.map((row, i) => h("div", {key: "asked" + i}, AskedView(h, row, d, o))) : AskedView(h, o.asked, d, o),
             EndingView(h, endingOf(d), d, o),
-            !x.finished && (x.actor || x.step) ? h("div", {key: "s", style: S.callout},
-                x.stepId ? h("div", {}, h("span", {style: S.stepId}, x.stepId), x.stepText ? " " + x.stepText : "") : null,
-                x.actor ? h("div", {style: S.muted}, joinDot([h("span", {}, h("strong", {}, x.actor.kind === "person" ? "person: " : x.actor.kind === "session" ? "session: " : "role: "), x.actor.text,
-                    x.todo && !d.current_by ? " — " + x.todo : ""), x.sinceTs ? Time(h, x.sinceTs, now, d.current_by ? "since " : "waiting ") : null])) : null) : null,
+            runBlocks(h, d, x, o),
             d.status === "draft" || d.status === "changed" ? h("div", {key: "w", style: S.warn},
                 d.status === "draft" ? "The server holds no agreement of this version of the playbook, so no mark below counts."
                     : "The playbook changed after it was agreed: the marks below are of the agreed content.") : null,

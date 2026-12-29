@@ -112,10 +112,130 @@ func TestRunDetailOfAConfirmStepCarriesItsFields(t *testing.T) {
 		t.Fatalf("else of a rollback step: %v", gw1["else"])
 	}
 	plain := steps["0400-plain"]
-	for _, k := range []string{"confirm", "group", "say", "do", "ensure", "else"} {
+	if plain["say"] != "Plain step" {
+		t.Fatalf("an ordinary step with a say: %v", plain)
+	}
+	for _, k := range []string{"confirm", "group", "do", "ensure", "else"} {
 		if _, has := plain[k]; has {
 			t.Fatalf("an ordinary step carries %s: %v", k, plain)
 		}
+	}
+}
+
+const sayDetailPlan = "# Playbook: sayable\nGoal: g\n\n```playbook\nstep 0100-turn\n  who:     alice\n  say:     Turn the storage over\n  do:      turn the storage over to the new primary node\n           and wait until the cluster settles\n  ensure:  the cluster settled\n  else:    stop\n\nstep 0200-plain\n  who:     bob\n  do:      plain work\n  ensure:  plain done\n  else:    stop\n```\n"
+
+const whoKindPlan = "# Playbook: whokind\nGoal: g\n\n```playbook\nstep 0100-person\n  who:     alice\n  do:      first\n  ensure:  ok\n  else:    stop\n\nstep 0200-role\n  who:     infra\n  do:      second\n  ensure:  ok\n  else:    stop\n\nstep 0300-unknown\n  who:     nobody\n  do:      third\n  ensure:  ok\n  else:    stop\n```\n"
+
+func TestRunDetailCarriesWhoKindOfTheStepInHand(t *testing.T) {
+	e := newEnv(t)
+	srv := e.p.API.(fakeAPI).srv
+	srv.users["u-alice"] = "alice"
+	srv.bots = []string{"ops-infra"} // the bot of the role infra, owned by alice (the fake server's owner of every bot)
+	if w := e.share("whokind", "alice", whoKindPlan, file("plan", "plan.md", whoKindPlan)); w.Code != http.StatusCreated {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	e.agree("whokind", 1)
+	sha := e.digest("whokind", 1)
+	id := "run-kind-1"
+	if w := e.send("whokind", id, "alice", 1, ev(0, "start", "0100-person", "sha", sha)); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	read := func() map[string]any {
+		w := e.do("GET", "/api/v1/runs/"+id, "bob", nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body.String())
+		}
+		return decode(t, w)
+	}
+	if m := read(); m["current_who"] != "alice" || m["current_who_kind"] != "person" {
+		t.Fatalf("a person's own step: %v", m)
+	}
+	if w := e.send("whokind", id, "alice", 1, ev(1, "done", "0100-person", "sha", sha, "proof", "ok")); w.Code != http.StatusOK {
+		t.Fatalf("done: %d %s", w.Code, w.Body.String())
+	}
+	if m := read(); m["current_who"] != "infra" || m["current_who_kind"] != nil {
+		t.Fatalf("a role's step: %v", m)
+	}
+	if w := e.send("whokind", id, "alice", 1, ev(2, "done", "0200-role", "sha", sha, "proof", "ok")); w.Code != http.StatusOK {
+		t.Fatalf("done: %d %s", w.Code, w.Body.String())
+	}
+	if m := read(); m["current_who"] != "nobody" || m["current_who_kind"] != nil {
+		t.Fatalf("an unknown actor: %v", m)
+	}
+}
+
+func TestRunDetailHidesASecretInTheSayOfTheStepInHand(t *testing.T) {
+	e := newEnv(t)
+	const text = "# Playbook: saysecret\nGoal: g\n\n```playbook\nstep 0100-turn\n  who:     alice\n  say:     turn s3cr3t over\n  do:      turn s3cr3t over\n  ensure:  ok\n  else:    stop\n```\n"
+	if w := e.share("saysecret", "alice", text, file("plan", "plan.md", text)); w.Code != http.StatusCreated {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	e.agree("saysecret", 1)
+	sha := e.digest("saysecret", 1)
+	id := "run-say-secret-1"
+	if w := e.send("saysecret", id, "alice", 1, ev(0, "start", "0100-turn", "sha", sha)); w.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	e.p.store.(*MemoryStore).runs[id].Values = map[string]string{"API_TOKEN": "s3cr3t"}
+	w := e.do("GET", "/api/v1/runs/"+id, "bob", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if strings.Contains(w.Body.String(), "s3cr3t") {
+		t.Fatalf("the value of a secret is on the page: %s", w.Body.String())
+	}
+	m := decode(t, w)
+	if m["current_say"] != "turn (secret) over" {
+		t.Fatalf("current_say: %v", m["current_say"])
+	}
+	if row := m["steps"].([]any)[0].(map[string]any); row["say"] != "turn (secret) over" {
+		t.Fatalf("the step's say: %v", row["say"])
+	}
+}
+
+func TestRunDetailCarriesTheSayOfTheStepInHand(t *testing.T) {
+	e := newEnv(t)
+	if w := e.share("sayable", "alice", sayDetailPlan, file("plan", "plan.md", sayDetailPlan)); w.Code != http.StatusCreated {
+		t.Fatalf("share: %d %s", w.Code, w.Body.String())
+	}
+	e.agree("sayable", 1)
+	sha := e.digest("sayable", 1)
+	read := func(id string) map[string]any {
+		w := e.do("GET", "/api/v1/runs/"+id, "bob", nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", id, w.Code, w.Body.String())
+		}
+		return decode(t, w)
+	}
+	stepRows := func(m map[string]any) map[string]map[string]any {
+		out := map[string]map[string]any{}
+		for _, x := range m["steps"].([]any) {
+			row := x.(map[string]any)
+			out[row["num"].(string)] = row
+		}
+		return out
+	}
+	// the step in hand has a say: the detail carries it, and its state and that of any step with a say carry it too
+	e.send("sayable", "run-say-1", "alice", 1, ev(0, "start", "0100-turn", "sha", sha))
+	m := read("run-say-1")
+	if m["current_step"] != "0100-turn" || m["current_say"] != "Turn the storage over" {
+		t.Fatalf("the say of the step in hand: %v", m)
+	}
+	steps := stepRows(m)
+	if steps["0100-turn"]["say"] != "Turn the storage over" || steps["0100-turn"]["confirm"] != nil {
+		t.Fatalf("an ordinary step with a say: %v", steps["0100-turn"])
+	}
+	if _, has := steps["0200-plain"]["say"]; has {
+		t.Fatalf("a step without a say carries one: %v", steps["0200-plain"])
+	}
+	// the next step has no say: current_say is absent and so is its say
+	e.send("sayable", "run-say-1", "alice", 1, ev(1, "done", "0100-turn", "sha", sha, "proof", "done"))
+	m = read("run-say-1")
+	if m["current_step"] != "0200-plain" || m["current_what"] != "0200-plain: plain work" || m["current_say"] != nil {
+		t.Fatalf("the next step in hand: %v", m)
+	}
+	if _, has := stepRows(m)["0200-plain"]["say"]; has {
+		t.Fatalf("a step without a say: %v", stepRows(m)["0200-plain"])
 	}
 }
 

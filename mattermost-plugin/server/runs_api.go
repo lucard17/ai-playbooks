@@ -243,6 +243,7 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	d.Values = maskSecrets(run.Values) // the page of a run is read by every account: the value of a secret is not shown
 	hide := secretHider(run.Values)
 	d.CurrentWhat = hide(d.CurrentWhat)
+	d.CurrentSay = hide(d.CurrentSay)
 	for i := range d.Steps {
 		d.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)
 	}
@@ -255,9 +256,11 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 		if !ok {
 			continue
 		}
+		if say := asString(s["say"]); say != "" {
+			st.Say = hide(say)
+		}
 		if asString(s["confirm"]) == "yes" {
 			st.Confirm = "yes"
-			st.Say = hide(asString(s["say"]))
 			st.Do = hide(asString(s["do"]))
 			st.Ensure = hide(asString(s["done"]))
 			if m, ok := s["if_not"].(map[string]any); ok {
@@ -587,6 +590,11 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide, rr.plan(run.Playbook, run.Version).steps)
 	d.MayPing = p.viewerMayPing(userID(r), run, d)
+	if d.CurrentWho != "" {
+		if owner, err := p.store.Owner(run.Playbook); err == nil {
+			d.CurrentWhoKind = p.whoKind(owner, d.CurrentWho)
+		}
+	}
 	d.CancelCard = p.openCard(OrderCancel, run.ID)
 	if row, err := p.store.OpenReagree(run.ID, p.now().Unix()); err == nil {
 		d.ReagreeCard = row.Card
