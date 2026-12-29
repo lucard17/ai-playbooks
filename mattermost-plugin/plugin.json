@@ -76,6 +76,13 @@
         "help_text": "How long the agreement card of a version read from git can be pressed, in whole hours from 1 to 168 (a week is the most ai-most allows); another value gives 2. A playbook's own `Agree within:` line wins. The card carries its life to the edge."
       },
       {
+        "key": "StepStaleAfter",
+        "display_name": "Watchdog: a step is stale after (hours or days)",
+        "type": "text",
+        "default": "24h",
+        "help_text": "A run that is running and whose step in hand (taken or not) has had no mark for this long is asked about at once, on one card to the approvers who confirm: keep waiting, postpone, or end the run. A step's own `within:` counts instead, from the moment the step became current. Whole hours or days from 1h to 90d (for example 12h or 2d); anything else gives 24h. Only a person ends a run."
+      },
+      {
         "key": "StaleAfter",
         "display_name": "Runs: stale after (hours or days)",
         "type": "text",

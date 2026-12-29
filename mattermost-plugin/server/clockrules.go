@@ -561,9 +561,9 @@ func (e *clockEnv) decide(ctx ClockCtx) (ClockFiring, error) {
 		r.ensure(Clock{Kind: ClockHolderWait, Step: row.Step, Performer: row.Performer, N: 1, DueAt: e.now + int64(nudgeGap(e.set.ReadyWait, 1)/time.Second)})
 		msg := e.tr("clock.overdue", run.ID, run.Playbook, called, asString(s["within"]), who)
 		if c := e.plan.Curator; c != "" {
-			return done(&Notice{Way: "say", Msg: e.actors(c, " ") + " " + msg})
+			return done(&Notice{Way: "say", Msg: e.actors(c, " ") + " " + msg, Overdue: row.Step})
 		}
-		return done(&Notice{Way: "tell", To: []string{run.StartedBy}, Msg: msg})
+		return done(&Notice{Way: "tell", To: []string{run.StartedBy}, Msg: msg, Overdue: row.Step})
 	}
 	return moot, nil
 }

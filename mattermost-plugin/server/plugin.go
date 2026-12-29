@@ -71,8 +71,13 @@ type Plugin struct {
 	staleSaid sync.Map // the bad values of the StaleAfter setting already named in the log
 
 	// the last look for runs that have no clocks (see sweepEvery)
-	sweepMu sync.Mutex
-	sweptAt int64
+	watchMu      sync.Mutex
+	watchedAt    int64            // when the watchdog last made a pass (D83)
+	watchPosted  map[string]bool  // run|step the watchdog posted about in the pass that is going on
+	watchFails   map[string]int   // run -> how many tries in a row failed
+	watchBackoff map[string]int64 // run -> when a card whose order could not be kept may be drawn again
+	sweepMu      sync.Mutex
+	sweptAt      int64
 }
 
 const pluginID = "ai-playbooks"

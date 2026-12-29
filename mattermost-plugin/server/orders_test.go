@@ -464,6 +464,15 @@ func orderContract(t *testing.T, m OrderStore) {
 	if open, err := m.OpenOrders(301); err != nil || len(open) != 0 {
 		t.Fatalf("none open after they ended: %+v %v", open, err)
 	}
+	if all, err := m.OrdersOf(OrderCancel, "run-1"); err != nil || len(all) != 2 || all[0].Card != "c1" || all[1].Card != "c4" || all[1].DoneAt != 300 {
+		t.Fatalf("every order of the kind for the target, finished ones too, oldest first: %+v %v", all, err)
+	}
+	if all, err := m.OrdersOf(OrderArchive, "run-1"); err != nil || len(all) != 1 || all[0].Card != "c3" {
+		t.Fatalf("of another kind: %+v %v", all, err)
+	}
+	if all, err := m.OrdersOf(OrderCancel, "run-2"); err != nil || len(all) != 0 {
+		t.Fatalf("of another target: %+v %v", all, err)
+	}
 	if got, err := m.OrderOfCard("c4"); err != nil || got.DoneAt != 300 {
 		t.Fatalf("of card: %+v %v", got, err)
 	}

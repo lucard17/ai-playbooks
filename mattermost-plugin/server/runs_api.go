@@ -522,6 +522,7 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 		p.withQueue(&out[i]) // the place in a queue, for the rows that are shown
 		out[i].MayCancel = mayCancel(out[i].Run)
 		out[i].Stale = runStale(out[i].Run, out[i].State, nowSec, pg.staleAfter)
+		out[i].Abandoned = out[i].Stale && out[i].Authority == AuthorityMirror
 	}
 	if out == nil {
 		out = []RunView{}
@@ -584,6 +585,7 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	p.withQueue(&d.RunView)
 	d.MayCancel = p.cancelRule(userID(r))(run)
 	d.Stale = runStale(run, d.State, p.now().Unix(), p.staleAfter())
+	d.Abandoned = d.Stale && run.Authority == AuthorityMirror
 	hide := secretHider(run.Values)
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide, rr.plan(run.Playbook, run.Version).steps)
