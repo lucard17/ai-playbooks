@@ -319,7 +319,8 @@
     const ASK_WHY_MAX = 200;   // the characters of the reason a cancel card carries (the plugin's own limit)
     const STATE_WORDS = {running: "running", done: "done", stopped: "stopped", failed: "failed", requested: "requested", queued: "queued", declined: "declined", lapsed: "lapsed", stood: "stood", cancelled: "cancelled"};
     const WAIT_WORDS = {go: "press the go on the card of this run", card: "decide what to do with the run that stands",
-        reagree: "press the re-agreement card: the playbook changed while this run goes on", agree: "press the card that agrees the latest version of this playbook from git"};
+        reagree: "press the re-agreement card: the playbook changed while this run goes on", agree: "press the card that agrees the latest version of this playbook from git",
+        watchdog: "answer the watchdog's card: this run's step has gone stale — keep waiting, postpone or end the run"};
     // What the card of an order, a standing agreement or a grant asks of the viewer (the kind of the wait says which, `expects_what` says what it orders).
     const ORDER_WORDS = {cancel: "press the card that cancels this run", archive: "press the card that archives this playbook", restore: "press the card that brings this playbook back from the archive"};
     const FINISHED = ["done", "stopped", "failed", "declined", "lapsed", "cancelled"];   // the same set as runFinished on the server
@@ -541,7 +542,7 @@
         const queue = Number(r.queue_position) > 0 ? `position ${Number(r.queue_position)} of ${Number(r.queue_length) || Number(r.queue_position)} for ${str(r.lock)}` : "";
         const state = stateWord(r.state);
         return {id: str(r.id), short: shortId(r.id), playbook: str(r.playbook), version: str(r.version), state, bad: stateBad(r.state), finished: isFinished(state), step, stepId: lab.id, stepText: lab.text, who, queue,
-            actor: actorOf(r), todo: doOf(r), badge: badgeOf(r), stale: r.stale === true && !isFinished(state),
+            actor: actorOf(r), todo: doOf(r), badge: badgeOf(r), stale: r.stale === true && !isFinished(state), abandoned: r.abandoned === true && r.stale === true && !isFinished(state),
             since: Number(r.waiting_since) > 0 ? when(r.waiting_since) : "", sinceTs: Number(r.waiting_since) || 0,
             age: now === undefined ? "" : ago(r.started_at, now), startedTs: Number(r.started_at) || 0,
             stood: r.state === "stood" && Number(r.stood_at) > 0 ? "stands since " + when(r.stood_at) : "",
@@ -784,7 +785,7 @@
             x.who && !x.finished ? h("span", {key: "w", style: S.pill}, x.who) : null,
             x.queue ? h("span", {key: "q", style: S.pill}, x.queue) : null,
             x.stood ? h("span", {key: "sd", style: Object.assign({}, S.pill, S.warn)}, x.stood) : null,
-            x.stale ? h("span", {key: "sl", style: Object.assign({}, S.pill, S.warn), title: "no line for a long time (the plugin setting StaleAfter); the run is not over"}, "stale") : null];
+            x.stale ? h("span", {key: "sl", style: Object.assign({}, S.pill, S.warn), title: x.abandoned ? "the machine that kept this run has sent no line for a long time (the plugin setting StaleAfter); the plugin only mirrors it and cannot end it" : "no line for a long time (the plugin setting StaleAfter); the run is not over"}, x.abandoned ? "abandoned" : "stale") : null];
         const todo = !x.finished && x.actor && x.todo && !r.current_by ? `${x.actor.text} — ${x.todo}` : "";
         const time = (glyph, what, text, title) => h("div", {key: what, style: {display: "flex", gap: 6, alignItems: "baseline", fontSize: 13}, title}, h("span", {"aria-hidden": "true", title: what}, glyph), h("span", {}, text));
         return h("tbody", {key: x.id, className: x.finished ? "aipb-quiet" : undefined},

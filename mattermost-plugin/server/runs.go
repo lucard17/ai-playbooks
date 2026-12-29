@@ -803,6 +803,9 @@ type RunView struct {
 	MayCancel bool `json:"may_cancel"`
 	// Stale says the run is not over and has had no line for the StaleAfter setting (D75): a view for the lists, the run's state is unchanged.
 	Stale bool `json:"stale,omitempty"`
+	// Abandoned says a stale run is only mirrored: the machine that kept it has not sent a line for the StaleAfter setting, the plugin cannot end it and no card
+	// is asked about it (D83). A view like Stale, written nowhere.
+	Abandoned bool `json:"abandoned,omitempty"`
 	// QueuePosition and QueueLength say "position 2 of 3 for <lock>" of a run that waits for its lock (design.md, Decision 21).
 	QueuePosition int `json:"queue_position,omitempty"`
 	QueueLength   int `json:"queue_length,omitempty"`

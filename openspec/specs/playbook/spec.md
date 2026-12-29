@@ -1170,6 +1170,30 @@ Nothing SHALL end a run because it is stale.
 
 Test: `mattermost-plugin/server/stale_test.go` (TestParseStaleAfterTakesWholeHoursOrDaysFromOneHourToNinetyDays, TestStaleAfterSettingDefaultsToSevenDaysAndNamesABadValueOnceInTheLog, TestStaleIsAnAgeWithNoLineAndNeverOfARunThatIsOver, TestStaleRunsAreInTheirOwnTabAndInNeitherActiveNorWaiting, TestStaleOverTheApiMarksTheRunCountsItAndKeepsItOutOfActive, the store contract); `mattermost-plugin/webapp-test/main.test.js` (the Stale tab is in the address; a stale run carries a badge); `tools/go-mutations-plugin.json`, `tools/js-mutations-plugin.json`
 
+### Requirement: A step that went stale is asked about at once, and only a person ends the run
+A plugin run that is running and not stood SHALL be asked about when its step in hand, taken or not, has had no mark for the step's own `within:`, else for the plugin setting `StepStaleAfter` (a whole number of hours or days from 1h to 90d, 24h by default; any other value SHALL give 24h and a line in the log); the count SHALL begin at the latest of the moment the step became current in its round, the go of the run (and its leaving the queue) and the opening of the step's not-before window, which the role's own marks of the step, the marks of other steps, a retry of the step after its own failure and a pause of its reminders SHALL NOT move.
+On the tick that sees it the plugin SHALL post once in the run's thread, mentioning the starter, the actors of the step and the approvers who are confirmers, and SHALL order one ask card to those approvers with the options keep waiting, postpone for 1h, 4h, 1d, 3d or 7d, and end the run; no page SHALL have a button that decides.
+Keeping waiting SHALL give a new deadline of the same span from the press, a postpone SHALL bring the question back after its term, and ending the run SHALL cancel it as a person's cancel does, with the reason "ended by @<login> on the watchdog card"; a press by a person who is not both an approver of the playbook and a confirmer SHALL change nothing, and a press on the card of a step that moved on SHALL close the card and change nothing.
+The card SHALL live `min(StepStaleAfter, 3d)`; with no answer the next ask SHALL come three days after the previous one, at most one card SHALL be open for a run, from the third ask the post SHALL also go into the channel of the setting `RunChannel` with a link to the thread, and from the sixth ask the gap SHALL be a week, so that the runs channel hears it once a week until a person presses; when nobody can be asked the runs channel SHALL be told at once, naming why, and the try SHALL count as an ask that lapsed.
+Another step in hand or a new round SHALL close the open card, and an answer SHALL begin the count again; a hold on one step SHALL NOT silence another.
+The card SHALL be in the waits list as `expects: watchdog`.
+A stale run that the plugin only mirrors SHALL get no card, and SHALL be shown as abandoned (`abandoned: true`, the badge "abandoned"); nothing SHALL be written to it.
+`aipb playbook check` SHALL warn, and not refuse, for a step with no `within:`.
+
+#### Scenario: a step past its within
+- **WHEN** a started step with `within: 2h` has had no mark for two hours
+- **THEN** the thread has one post that mentions the starter, the actor and the approvers, and the approvers have one ask card; more ticks add neither
+
+#### Scenario: keep waiting
+- **WHEN** a confirmer presses "keep waiting"
+- **THEN** the card is closed, nothing is asked until the same span has passed again, and the count begins again
+
+#### Scenario: nobody answers
+- **WHEN** two cards lapse with no press
+- **THEN** the third ask comes three days after the second and its post is also in the runs channel
+
+Test: `mattermost-plugin/server/watchdog_test.go` (TestWatchdogAsksAtOnceWhenTheStepIsPastItsWithin, TestWatchdogAStepWithNoWithinIsStaleAfterStepStaleAfterTwentyFourHoursByDefault, TestWatchdogStepStaleAfterIsReadAsStaleAfterIsAndABadValueGivesADay, TestWatchdogAReadyStepNobodyTookIsStaleToo, TestWatchdogAsksOnceNotOnEveryTick, TestWatchdogKeepWaitingGivesANewDeadlineOfTheSameSpanAndTheCountBeginsAgain, TestWatchdogPostponeBringsTheQuestionBackAfterTheLadderTerm, TestWatchdogEndTheRunCancelsItWithTheReason, TestWatchdogAMarkClosesTheCardAndTheCountBeginsAgain, TestWatchdogNoAnswerAsksAgainAfterThreeDaysAndTheSecondLapseIsLouder, TestWatchdogOnlyOneCardIsOpenForARun, TestWatchdogARunThatStandsOrIsPausedIsNotItsConcern, TestWatchdogAPressByAnApproverWhoIsNotAConfirmerIsRefused, TestWatchdogAMirrorRunIsAbandonedInTheViewAndGetsNoCard), `mattermost-plugin/webapp-test/main.test.js` (a stale run the plugin only mirrors is shown as abandoned, the waits list names the watchdog card), `tests/test_plan.py` (WithinWarning)
+
 ### Requirement: The Stale tab may order one card that cancels the shown runs, and the press is the act
 The Stale tab SHALL carry "Request cancel of the shown runs…" only when the viewer may order the card of the cancel of each shown plugin run; the mirror runs shown SHALL be left out of the batch and the page SHALL say so, and the button SHALL only ask the plugin to order one card and SHALL change no state.
 The plugin SHALL accept `POST /api/v1/runs/cancel-batch/card` with 1 to 50 distinct run ids, a reason of one line of 1 to 200 characters and the post of a thread, from a person who may order the card of the cancel of every run (as for one run), refuse a run that is over or that the tool keeps, and refuse a second request while a card for the same runs is open.

@@ -2551,6 +2551,22 @@ test("a run that is stale carries a badge in its row; a run that is over carries
     assert.strictEqual(lib.runRow(STALE_PLUGIN(1), NOW).stale, true);
 });
 
+test("a stale run the plugin only mirrors is shown as abandoned, a plugin run as stale (D83)", () => {
+    const row = (r) => lib.RunRowView(h, r, {now: NOW, open() {}, account: (id) => id});
+    const badges = (v) => { const out = []; walk(v, (x) => { if (x && x.type === "span" && ["stale", "abandoned"].includes(texts(x).join(""))) out.push(texts(x).join("")); }); return out; };
+    assert.deepStrictEqual(badges(row(STALE_PLUGIN(1, {authority: "mirror", abandoned: true, may_cancel: false}))), ["abandoned"]);
+    assert.deepStrictEqual(badges(row(STALE_PLUGIN(1))), ["stale"]);
+    assert.deepStrictEqual(badges(row(STALE_PLUGIN(1, {abandoned: true, state: "done"}))), [], "a finished run is neither");
+    assert.strictEqual(lib.runRow(STALE_PLUGIN(1, {abandoned: true}), NOW).abandoned, true);
+    assert.strictEqual(lib.runRow(STALE_PLUGIN(1), NOW).abandoned, false);
+});
+
+test("the waits list names the watchdog card in words and links the card (D83)", () => {
+    const r = Object.assign({}, STALE_PLUGIN(1), {expects: "watchdog", card: "abcdefghijklmnopqrstuvwxyz"});
+    assert.match(lib.askedWhat(r), /watchdog|stale|keep waiting|end the run/);
+    assert.notStrictEqual(lib.askedWhat(r), "something is expected of you");
+});
+
 test("the batch is the plugin's own runs that are not over; a mirror run is left out and said so", () => {
     const rows = [STALE_PLUGIN(1), STALE_PLUGIN(2), STALE_PLUGIN(3, {authority: "mirror", may_cancel: false}), STALE_PLUGIN(4, {state: "done"})];
     const plan = lib.batchOf(rows);

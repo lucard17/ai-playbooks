@@ -1774,5 +1774,29 @@
   "old": "return \"Request withdraw\"; return kind",
   "new": "return \"Request withdraw…\"; return kind",
   "why": "the withdraw button says it opens a form"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "x.abandoned ? \"abandoned\" : \"stale\")",
+  "new": "\"stale\")",
+  "why": "run watchdog (D83): the badge of a mirror run that is stale does not say abandoned"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "abandoned: r.abandoned === true && r.stale === true && !isFinished(state),",
+  "new": "abandoned: false,",
+  "why": "run watchdog (D83): a row never reads the abandoned flag"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "abandoned: r.abandoned === true && r.stale === true && !isFinished(state),",
+  "new": "abandoned: r.stale === true,",
+  "why": "run watchdog (D83): every stale row is abandoned"
+ },
+ {
+  "file": "mattermost-plugin/webapp/main.js",
+  "old": "        watchdog: \"answer the watchdog",
+  "new": "        watchdogX: \"answer the watchdog",
+  "why": "run watchdog (D83): the waits list has no words for the watchdog card"
  }
 ]

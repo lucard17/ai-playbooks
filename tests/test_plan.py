@@ -117,6 +117,38 @@ class Check(unittest.TestCase):
         self.assertTrue(any("no actor" in p for p in out), out)
 
 
+class WithinWarning(unittest.TestCase):
+    """`check` warns of a step with no `within:` (D83): the watchdog asks about it after StepStaleAfter; a warning, not a refusal."""
+
+    WITHIN = EXAMPLE.replace("| # | Step | Who | After | Done when | If not |", "| # | Step | Who | After | Done when | If not | Within |") \
+        .replace("|---|------|-----|-------|-----------|--------|", "|---|------|-----|-------|-----------|--------|--------|")
+
+    def table(self, within):
+        rows = []
+        for line in self.WITHIN.splitlines():
+            if re.match(r"^\| [0-9]+ \|", line):
+                line += " %s |" % within
+            rows.append(line)
+        return "\n".join(rows) + "\n"
+
+    def test_every_step_with_no_within_is_named(self):
+        plan, errors = pf.parse(EXAMPLE)
+        self.assertEqual(errors, [])
+        got = pf.within_warnings(plan)
+        self.assertEqual(len(got), 4)
+        self.assertEqual(got[0], "step 1 has no within: — if it runs in the plugin, the watchdog will ask after StepStaleAfter (24h by default)")
+
+    def test_a_step_with_a_within_is_not(self):
+        plan, errors = pf.parse(self.table("2h"))
+        self.assertEqual(errors, [])
+        self.assertEqual(pf.within_warnings(plan), [])
+        plan, _ = pf.parse(self.table("").replace("|  |", "| 2h |", 1))
+        self.assertEqual(len(pf.within_warnings(plan)), 3)
+
+    def test_a_warning_is_no_problem_for_check(self):
+        self.assertEqual(problems(EXAMPLE), [])
+
+
 class Store(Isolated):
     def setUp(self):
         super().setUp()
@@ -293,9 +325,10 @@ class Cli(PlanWorld):
         self.assertEqual(rc, 1)
         self.assertIn("unknown actor", err)
         self.aimost(known={n: {"inbox": True, "wakes_closed": True} for n in ("builder", "ai-most", "devops")})
-        rc, out, _ = pb("check", "delivery")
+        rc, out, err = pb("check", "delivery")
         self.assertEqual(rc, 0)
         self.assertIn("/playbook agree delivery", out)
+        self.assertIn("step 1 has no within: — if it runs in the plugin, the watchdog will ask after StepStaleAfter (24h by default)", err)
         self.assertIn("aipb playbook ask delivery", out)
         self.assertLess(out.index("aipb playbook ask delivery"), out.index("/playbook agree delivery"))  # the card first, the terminal last
         self.assertEqual(pb("new", "../evil")[0], 2)

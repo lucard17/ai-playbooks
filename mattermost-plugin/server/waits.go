@@ -28,6 +28,8 @@ const (
 	ExpectStanding = "standing"
 	ExpectGrant    = "grant"
 	ExpectAgree    = "agree"
+	// ExpectWatchdog is the ask card of a step that went stale (D83).
+	ExpectWatchdog = "watchdog"
 )
 
 // WaitView is a run that waits for the viewer, with what is expected of her and since when (design.md, Decision 28).
@@ -192,7 +194,7 @@ func (p *Plugin) cardWaits(login, playbook string, all []Run, rr *runReader, evs
 		}
 	}
 	for _, o := range orders {
-		if _, ok := evs[o.Target]; o.Kind == OrderCancel && !ok {
+		if _, ok := evs[o.Target]; (o.Kind == OrderCancel || o.Kind == OrderWatchdog) && !ok {
 			need = append(need, o.Target)
 		}
 	}
@@ -252,6 +254,14 @@ func (p *Plugin) cardWaits(login, playbook string, all []Run, rr *runReader, evs
 			}
 			if v, ok := viewOf(o.Target); ok {
 				out = append(out, WaitView{RunView: v, Expects: ExpectOrder, Since: float64(o.At), Card: o.Card, What: OrderCancel})
+			}
+		case OrderWatchdog:
+			run := byID[o.Target]
+			if !of(run.Playbook) || !toMeOf(run.Playbook, run.Version) {
+				continue
+			}
+			if v, ok := viewOf(o.Target); ok {
+				out = append(out, WaitView{RunView: v, Expects: ExpectWatchdog, Since: float64(o.At), Card: o.Card, Step: epOf(o).Step})
 			}
 		case OrderArchive, OrderRestore:
 			n := latestN(o.Target)

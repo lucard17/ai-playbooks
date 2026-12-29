@@ -538,5 +538,29 @@
   "old": "            if is_loop and in_loop:",
   "new": "            if False and in_loop:",
   "why": "a loop inside a loop is allowed by the Python parser"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "if s.get(\"kind\") != \"recovery\" and not s.get(\"within\")]",
+  "new": "if True]",
+  "why": "run watchdog (D83): every step is warned of, whatever it holds"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "if s.get(\"kind\") != \"recovery\" and not s.get(\"within\")]",
+  "new": "if s.get(\"kind\") != \"recovery\" and False]",
+  "why": "run watchdog (D83): a step with no within is not warned of"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "\"step %s has no within: — if it runs in the plugin, the watchdog will ask after StepStaleAfter (24h by default)\" % s[\"num\"]",
+  "new": "\"step %s\" % s[\"num\"]",
+  "why": "run watchdog (D83): the warning does not say what the watchdog will do"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "for note in plan_format.within_warnings(plan_store.read(rest[0])[1]):",
+  "new": "for note in []:",
+  "why": "run watchdog (D83): check prints no warning of a step with no within"
  }
 ]
