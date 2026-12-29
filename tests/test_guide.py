@@ -1,7 +1,8 @@
 """The guide: `docs/guide.md` is the one manual for the author of a template, the curator and the actor.
 
 It is linked from the README and the skill, it has a section for each reader and a cheat sheet, and it names every
-`aipb playbook` subcommand the CLI docstring lists, so a command added later fails here until the guide names it.
+`aipb playbook` subcommand the CLI docstring lists in its Command reference, so a command added later fails here until
+the guide names it.
 """
 import ast
 import os
@@ -42,6 +43,16 @@ def headings(text):
     return [l[3:].strip() for l in text.splitlines() if l.startswith("## ")]
 
 
+def section(text, word):
+    """The body of the first `## ` section whose heading contains `word` (lower case), up to the next `## ` heading."""
+    lines = text.splitlines()
+    start = next((i for i, l in enumerate(lines) if l.startswith("## ") and word in l[3:].lower()), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return "\n".join(lines[start:end])
+
+
 class Guide(unittest.TestCase):
     def test_the_guide_exists_and_opens_with_a_title(self):
         self.assertTrue(os.path.isfile(GUIDE), "docs/guide.md is missing")
@@ -55,12 +66,13 @@ class Guide(unittest.TestCase):
         self.assertTrue(links_to(os.path.join(ROOT, "skills", "playbook", "SKILL.md"), GUIDE),
                         "skills/playbook/SKILL.md does not link docs/guide.md with a relative link")
 
-    def test_the_guide_names_every_playbook_subcommand(self):
+    def test_the_command_reference_names_every_playbook_subcommand(self):
         subs = subcommands()
         self.assertGreaterEqual(len(subs), 3, "no `aipb playbook <a|b|…>` line found in the CLI docstring")
-        text = read(GUIDE)
-        missing = [s for s in subs if not re.search(r"aipb playbook %s\b" % re.escape(s), text)]
-        self.assertEqual(missing, [], "the guide does not name these `aipb playbook` subcommands: %s" % ", ".join(missing))
+        body = section(read(GUIDE), "command reference")
+        self.assertIsNotNone(body, "no `## ` Command reference section in docs/guide.md")
+        missing = [s for s in subs if not re.search(r"aipb playbook %s\b" % re.escape(s), body)]
+        self.assertEqual(missing, [], "the command reference does not name these `aipb playbook` subcommands: %s" % ", ".join(missing))
 
     def test_the_guide_has_a_part_for_each_reader_and_a_cheat_sheet(self):
         text = read(GUIDE)
@@ -72,6 +84,17 @@ class Guide(unittest.TestCase):
         self.assertTrue(cheat, "no `## ` cheat-sheet heading in docs/guide.md")
         before = text[:text.index("## " + cheat)].lower()
         self.assertIn("compaction", before, "the cheat sheet should come after a compaction / losing context")
+
+    def test_the_cheat_sheet_follows_the_recovery_part_and_precedes_the_command_reference(self):
+        heads = [h.lower() for h in headings(read(GUIDE))]
+
+        def first(word):
+            return next((i for i, h in enumerate(heads) if word in h), -1)
+
+        recover, cheat, command = first("recover"), first("cheat sheet"), first("command reference")
+        self.assertGreaterEqual(recover, 0, "no `## ` recovery heading in docs/guide.md")
+        self.assertGreater(cheat, recover, "the cheat sheet should follow the recovery section")
+        self.assertGreater(command, cheat, "the Command reference should follow the cheat sheet")
 
 
 if __name__ == "__main__":
