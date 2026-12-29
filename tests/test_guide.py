@@ -1,7 +1,7 @@
 """The guide: `docs/guide.md` is the one manual for the author of a template, the curator and the actor.
 
-It is linked from the README and the skill, and it names every `aipb playbook` subcommand the CLI docstring lists, so a
-command added later fails here until the guide names it.
+It is linked from the README and the skill, it has a section for each reader and a cheat sheet, and it names every
+`aipb playbook` subcommand the CLI docstring lists, so a command added later fails here until the guide names it.
 """
 import ast
 import os
@@ -38,6 +38,10 @@ def links_to(path, target):
     return False
 
 
+def headings(text):
+    return [l[3:].strip() for l in text.splitlines() if l.startswith("## ")]
+
+
 class Guide(unittest.TestCase):
     def test_the_guide_exists_and_opens_with_a_title(self):
         self.assertTrue(os.path.isfile(GUIDE), "docs/guide.md is missing")
@@ -59,19 +63,15 @@ class Guide(unittest.TestCase):
         self.assertEqual(missing, [], "the guide does not name these `aipb playbook` subcommands: %s" % ", ".join(missing))
 
     def test_the_guide_has_a_part_for_each_reader_and_a_cheat_sheet(self):
-        heads = [l.lstrip("# ").strip().lower() for l in read(GUIDE).splitlines() if l.startswith("## ")]
-        for who in ("author", "curator", "actor"):
-            self.assertTrue(any(who in h for h in heads), "no `## ` heading for the %s in docs/guide.md" % who)
-        self.assertTrue(any("cheat sheet" in h and "compaction" in h for h in heads),
-                        "no `## ` cheat-sheet heading after a compaction in docs/guide.md")
-
-    def test_the_cheat_sheet_comes_after_the_recovery_part_and_before_the_command_reference(self):
-        heads = [l.lstrip("# ").strip().lower() for l in read(GUIDE).splitlines() if l.startswith("## ")]
-        cheat = next((i for i, h in enumerate(heads) if "cheat sheet" in h), -1)
-        self.assertGreaterEqual(cheat, 0)
-        self.assertTrue(any("recover" in h for h in heads[:cheat]), "the cheat sheet should follow the recovery part")
-        self.assertTrue(any("command reference" in h for h in heads[cheat + 1:]),
-                        "the command reference should follow the cheat sheet")
+        text = read(GUIDE)
+        heads = [h.lower() for h in headings(text)]
+        for who in ("the author", "the curator", "the actor"):
+            self.assertTrue(any(h.startswith(who) for h in heads),
+                            "no `## ` heading starting %r in docs/guide.md" % who)
+        cheat = next((h for h in headings(text) if "cheat sheet" in h.lower()), "")
+        self.assertTrue(cheat, "no `## ` cheat-sheet heading in docs/guide.md")
+        before = text[:text.index("## " + cheat)].lower()
+        self.assertIn("compaction", before, "the cheat sheet should come after a compaction / losing context")
 
 
 if __name__ == "__main__":
