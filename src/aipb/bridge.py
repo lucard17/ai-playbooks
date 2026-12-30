@@ -307,7 +307,7 @@ def reason(text: str) -> str:
 
 
 _WHY: Dict[str, bool] = {}
-_fell_back: List[bool] = []  # the last thread post fell back to the default place after its channel refused it
+_fell_back: List[str] = []  # the last thread post fell back after its channel refused it: channel and refusal, "" if not
 
 
 def takes_why(exe: str, env: dict) -> bool:
@@ -323,6 +323,11 @@ def takes_why(exe: str, env: dict) -> bool:
 def fell_back() -> bool:
     """True when the last `post` opened its thread in the default place because its channel refused it."""
     return bool(_fell_back and _fell_back[-1])
+
+
+def fell_back_said() -> str:
+    """The channel and the refusal of the last `post` that fell back, as `post` printed them; "" — it did not fall back."""
+    return _fell_back[-1] if _fell_back else ""
 
 
 def _post_run(front: List[str], text: str, why: str, timeout: float, cfg: dict, exe: str) -> Optional[subprocess.CompletedProcess]:
@@ -350,12 +355,13 @@ def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeo
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
         else ["--thread", thread]
     out = _post_run((["--plain"] if plain else []) + where, text, why, timeout, cfg, exe)
-    _fell_back.append(False)
+    _fell_back.append("")
     if ch and out is not None and out.returncode in CHANNEL_REFUSED:  # refused before anything was posted: no thread twice
+        said = (out.stdout or out.stderr).strip()[:120]
         print("aipb: the channel %s did not take the thread (%s) — it opens where ai-most puts a new thread"
-              % (ch, (out.stdout or out.stderr).strip()[:120]), file=sys.stderr)
+              % (ch, said), file=sys.stderr)
         out = _post_run(["--new-thread"], text, why, timeout, cfg, exe)
-        _fell_back[-1] = True
+        _fell_back[-1] = "the channel %s did not take the thread (%s)" % (ch, said)
     return out
 
 
@@ -436,8 +442,13 @@ def confirm_card(cfg: dict, spec_json: str, thread: str, timeout: Optional[float
     """A card of ai-most's edge in a plan's thread: `confirm --spec - --thread <root> --json`. Exit code 0 yes (the answer
     on standard output: {"id", "answer", "by", "user_id", "record"}), 1 no, 2 no answer in time, 3 the session may not post,
     4 the description is not in form or the chat server failed. `to` — the logins the card is for (`--to`): without it ai-most
-    asks only its own confirmers."""
-    return confirm(cfg, spec_json, timeout, wait, to=",".join(to), thread=thread, as_json=True)
+    asks only its own confirmers. When ai-most refuses the card because some addressees may not press it here, the same
+    card is asked once more with only those who may press it (the refusal of none or of all stands)."""
+    p = confirm(cfg, spec_json, timeout, wait, to=",".join(to), thread=thread, as_json=True)
+    kept = _those_who_can_press(p, ",".join(to))
+    if kept is not None:  # ai-most refused the card because some addressees cannot press it here: the others still get it
+        p = confirm(cfg, spec_json, timeout, wait, to=",".join(kept), thread=thread, as_json=True)
+    return p
 
 
 PLUGIN_ID = "ai-playbooks"

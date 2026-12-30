@@ -116,7 +116,16 @@ def _open_thread(cfg: dict, name: str, head: str, p: dict, sha: str, ch: str = "
     out = bridge.post(cfg, head, new_thread=True, channel=ch, why="playbook %s: its work thread" % name)
     if out is None:
         return ""
-    if out.returncode == 0 and (bridge.fell_back() or (not ch and not bridge.plan_channel(cfg))):  # ai-most opened it in a direct message: the plugin's bot is no member
+    if bridge.fell_back():  # the named channel refused it: ai-most opened it elsewhere — do not bind a thread there
+        from . import config
+        why = bridge.fell_back_said()
+        if out.returncode != 0:
+            why += "; the retry without a channel failed: %s" % ((out.stdout or out.stderr).strip()[:200] or "no answer")
+        _log("thread %s: not created: %s" % (name, why))
+        print("aipb playbook: %s: the chat thread was NOT created — %s; set Channel: or playbook.channel in %s to a channel where "
+              "the plugin's bot is a member" % (name, why, os.path.join(config.config_home(), "config.json")), file=sys.stderr)
+        return ""
+    if out.returncode == 0 and (not ch and not bridge.plan_channel(cfg)):  # ai-most opened it in a direct message: the plugin's bot is no member
         from . import config
         print("aipb playbook: %s: no channel for the thread — set playbook.channel in %s to the channel where the plugin's bot is a "
               "member" % (name, os.path.join(config.config_home(), "config.json")), file=sys.stderr)

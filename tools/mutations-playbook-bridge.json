@@ -427,15 +427,15 @@
  },
  {
   "file": "src/aipb/bridge.py",
-  "old": "        _fell_back[-1] = True",
+  "old": "        _fell_back[-1] = \"the channel %s did not take the thread (%s)\" % (ch, said)",
   "new": "        pass",
-  "why": "a refused channel is not noted as a fall back"
+  "why": "D94: a refused channel is not noted as a fall back"
  },
  {
   "file": "src/aipb/plan_handover.py",
-  "old": "bridge.fell_back() or (not ch",
-  "new": "False or (not ch",
-  "why": "no warning when the named channel refused and the thread fell back"
+  "old": "if bridge.fell_back():",
+  "new": "if False:",
+  "why": "D94: a named channel that refused the thread still binds it"
  },
  {
   "file": "src/aipb/plan_handover.py",
@@ -472,5 +472,23 @@
   "old": "    if not os.path.isfile(os.path.join(root, \"connections\", conn + \".env\")):\n        return \"\"",
   "new": "    if False:\n        return \"\"",
   "why": "D89: the connection is taken as set without its connection file"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "return _fell_back[-1] if _fell_back else \"\"",
+  "new": "return \"\"",
+  "why": "D94: a refused channel and its refusal are not named"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "kept = _those_who_can_press(p, \",\".join(to))",
+  "new": "kept = None",
+  "why": "D94: a card refused because an addressee may not press it is not narrowed"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    kept = _those_who_can_press(p, \",\".join(to))\n    if kept is not None:  # ai-most refused the card because some addressees cannot press it here: the others still get it\n        p = confirm(cfg, spec_json, timeout, wait, to=\",\".join(kept), thread=thread, as_json=True)",
+  "new": "    kept = _those_who_can_press(p, \",\".join(to))\n    if kept is not None:  # ai-most refused the card because some addressees cannot press it here: the others still get it\n        p = confirm(cfg, spec_json, timeout, wait, to=\",\".join(to), thread=thread, as_json=True)",
+  "why": "D94: a narrowed card is asked again with all its addressees"
  }
 ]
