@@ -107,8 +107,9 @@ class Thread(PlanWorld):
         self.open_thread()
         self.assertTrue(self.posts()[0].startswith("post --channel deploy --new-thread "), self.posts())
 
-    def test_a_refused_channel_falls_back_to_the_direct_message(self):
+    def test_a_refused_channel_leaves_the_plan_without_a_thread(self):
         from unittest import mock
+        import io
         ps.write("delivery", WITH)
         self.agree()
         calls = []
@@ -117,16 +118,25 @@ class Thread(PlanWorld):
             if args[:2] == ["post", "--help"]:
                 return subprocess.CompletedProcess(args, 0, stdout='[--why "<reason>"]', stderr="")
             calls.append(args)
-            code = 3 if "--channel" in args else 0
-            return subprocess.CompletedProcess(args, code, stdout="posted abcdefghijklmnopqrstuvwxyz", stderr="")
+            if "--channel" in args:
+                return subprocess.CompletedProcess(args, 3, stdout="", stderr="the bot is not in the channel")
+            return subprocess.CompletedProcess(args, 0, stdout="posted abcdefghijklmnopqrstuvwxyz", stderr="")
 
         from aipb import bridge
-        with mock.patch.object(bridge, "run", run):
-            self.assertEqual(self.open_thread(), "abcdefghijklmnopqrstuvwxyz")
+        err = io.StringIO()
+        with mock.patch.object(bridge, "run", run), mock.patch("sys.stderr", err):
+            self.assertEqual(self.open_thread(), "")
         posts = [c for c in calls if c[0] == "post"]
         self.assertEqual(posts[0][:4], ["post", "--channel", "deploy", "--new-thread"])
         self.assertEqual(posts[1][:2], ["post", "--new-thread"])
         self.assertNotIn("--channel", posts[1])
+        self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "thread"], [])
+        self.assertEqual([c for c in calls if c[:1] == ["inbox"]], [])
+        said = [l for l in err.getvalue().splitlines() if "the playbook has no chat thread" in l]
+        self.assertEqual(len(said), 1, err.getvalue())
+        self.assertIn("deploy", said[0])
+        self.assertIn("the bot is not in the channel", said[0])
+        self.assertIn("playbook.channel", said[0])
 
     def test_a_channel_outside_the_list_is_replaced_by_the_default_when_the_thread_opens(self):
         self.config({"playbook": {"channel": "playbooks", "channels": ["ops"]}}, user=True)

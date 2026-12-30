@@ -118,12 +118,18 @@ type runReader struct {
 }
 
 type readPlan struct {
-	steps  []Step
-	digest string
-	mode   string
+	steps   []Step
+	curator string
+	digest  string
+	mode    string
 	// byStanding: the version is a concept with an `autorun:` block, whose agreement is the standing agreement, not an agreement of the version
 	byStanding    bool
 	conceptDigest string
+	// the party rule (gateway.go) reads what an `autorun:` block's by: lists, and whether the reads it needed failed
+	blockBy    []string
+	blockBad   bool // the concept has an autorun: block that cannot be read
+	planErr    bool // the version could not be read (not "not found")
+	verInfoErr bool // the version's content (digest, concept blob) could not be read
 }
 
 func (p *Plugin) newRunReader() *runReader {
@@ -139,6 +145,7 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 	v, err := rr.p.store.Version(name, n)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		rr.failed = true
+		rp.planErr = true
 	}
 	if err == nil {
 		ck := versionKey(v)
@@ -146,20 +153,26 @@ func (rr *runReader) plan(name string, n int) *readPlan {
 			*rp = c
 		} else if vi, verr := rr.p.verInfo(v); verr == nil { // verInfo reads the digest and parses the plan once for all that is read of a version
 			if vi.plan != nil {
-				rp.steps = vi.plan.Steps
+				rp.steps, rp.curator = vi.plan.Steps, vi.plan.Curator
 				rp.mode = planMode(vi.plan)
 			}
 			rp.digest = vi.digest
 			if vi.hasBlock {
 				rp.byStanding, rp.conceptDigest = true, vi.conceptDigest
+				if vi.block != nil {
+					rp.blockBy = vi.block.By
+				} else {
+					rp.blockBad = true
+				}
 			}
 			rr.p.plans().put(ck, *rp)
 		} else { // a copy that cannot be read: what can be read is read, and nothing is kept
 			if plan, _ := ParsePlan(v.Text); plan != nil {
-				rp.steps = plan.Steps
+				rp.steps, rp.curator = plan.Steps, plan.Curator
 				rp.mode = planMode(plan)
 			}
 			rp.digest, _ = rr.p.VersionDigest(v)
+			rp.verInfoErr = true
 		}
 	}
 	rr.plans[key] = rp
@@ -263,7 +276,7 @@ func (rr *runReader) detail(run Run, evs []RunEvent) RunDetail {
 	d.CurrentWhat = hide(d.CurrentWhat)
 	d.CurrentSay = hide(d.CurrentSay)
 	for i := range d.Steps {
-		d.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)
+		d.Steps[i].What, d.Steps[i].Why, d.Steps[i].Require = hide(d.Steps[i].What), hide(d.Steps[i].Why), hide(d.Steps[i].Require)
 	}
 	byNum := make(map[string]*StepState, len(d.Steps))
 	for i := range d.Steps {
@@ -409,7 +422,7 @@ func pagingOf(r *http.Request) (runPaging, string) {
 	return pg, ""
 }
 
-func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook string) {
+func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook, role string) {
 	pg, bad := pagingOf(req)
 	if bad != "" {
 		fail(w, http.StatusBadRequest, bad)
@@ -419,6 +432,18 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 		playbook = pg.filter
 	}
 	pg.staleAfter = p.staleAfter()
+	var party []Run
+	if role != "" { // the list of an asserted role is its party's runs only, and every filter works over that set
+		all, err := p.store.Runs(playbook, 0)
+		if err != nil {
+			storeErr(w, err)
+			return
+		}
+		if party, err = p.filterPartyRuns(role, all); err != nil {
+			fail(w, http.StatusInternalServerError, "storage error")
+			return
+		}
+	}
 	rr := p.newRunReader()
 	view := func(runs []Run) ([]RunView, bool) {
 		ids := make([]string, len(runs))
@@ -439,10 +464,19 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 	var out []RunView
 	switch {
 	case !pg.on: // the plain list, as it always was
-		runs, err := p.store.Runs(playbook, maxRunList)
-		if err != nil {
-			storeErr(w, err)
-			return
+		var runs []Run
+		if role != "" {
+			runs = party
+			if len(runs) > maxRunList {
+				runs = runs[:maxRunList]
+			}
+		} else {
+			var err error
+			runs, err = p.store.Runs(playbook, maxRunList)
+			if err != nil {
+				storeErr(w, err)
+				return
+			}
 		}
 		var ok bool
 		if out, ok = view(runs); !ok {
@@ -450,10 +484,27 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 		}
 		sort.SliceStable(out, func(i, j int) bool { return out[i].State == PhaseStood && out[j].State != PhaseStood })
 	case !pg.general(): // count and slice on the run rows; only the page's runs have their events read
-		runs, total, err := p.store.RunsPage(playbook, pg.offset, pg.limit)
-		if err != nil {
-			storeErr(w, err)
-			return
+		var runs []Run
+		var total int
+		if role != "" {
+			total = len(party)
+			all := append([]Run(nil), party...)
+			sort.SliceStable(all, func(i, j int) bool { return all[i].Phase == PhaseStood && all[j].Phase != PhaseStood })
+			if pg.offset >= len(all) {
+				runs = all[:0]
+			} else {
+				runs = all[pg.offset:]
+			}
+			if len(runs) > pg.limit {
+				runs = runs[:pg.limit]
+			}
+		} else {
+			var err error
+			runs, total, err = p.store.RunsPage(playbook, pg.offset, pg.limit)
+			if err != nil {
+				storeErr(w, err)
+				return
+			}
 		}
 		var ok bool
 		if out, ok = view(runs); !ok {
@@ -461,10 +512,16 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 		}
 		setHeader(w, "X-Total-Count", strconv.Itoa(total))
 	default: // a state is folded from the events: the list keeps each run's fold, so only a run that changed since has its events read
-		runs, err := p.store.Runs(playbook, 0)
-		if err != nil {
-			storeErr(w, err)
-			return
+		var runs []Run
+		if role != "" {
+			runs = party
+		} else {
+			var err error
+			runs, err = p.store.Runs(playbook, 0)
+			if err != nil {
+				storeErr(w, err)
+				return
+			}
 		}
 		folds, err := p.store.RunFolds(playbook)
 		if err != nil {
@@ -534,11 +591,18 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 			return
 		}
 	}
-	mayCancel := p.cancelRule(userID(req))
+	var mayCancel func(Run) bool
+	if role == "" {
+		mayCancel = p.cancelRule(userID(req))
+	}
 	nowSec := p.now().Unix()
 	for i := range out {
 		p.withQueue(&out[i]) // the place in a queue, for the rows that are shown
-		out[i].MayCancel = mayCancel(out[i].Run)
+		if role == "" {
+			out[i].MayCancel = mayCancel(out[i].Run)
+		} else {
+			out[i].MayCancel = false // a role orders and presses nothing (design.md, D5, D7)
+		}
 		out[i].Stale = runStale(out[i].Run, out[i].State, nowSec, pg.staleAfter)
 		out[i].Abandoned = out[i].Stale && out[i].Authority == AuthorityMirror
 	}
@@ -550,6 +614,23 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook st
 
 // allRuns lists the runs of all playbooks; with `waits=me` only those that wait for the viewer (waits.go).
 func (p *Plugin) allRuns(w http.ResponseWriter, r *http.Request) {
+	if role, asserted := gatewayRoleOf(r); asserted {
+		sw := &gatewayResponse{ResponseWriter: w}
+		decision := ""
+		defer func() {
+			if decision == "" {
+				decision = gatewayStatusDecision(sw.status)
+			}
+			p.gatewayLog(role, gatewayObjectOf(r), decision)
+		}()
+		if _, asked := r.URL.Query()["waits"]; asked {
+			decision = "waits=me"
+			fail(sw, http.StatusBadRequest, "waits=me is not available to a role")
+			return
+		}
+		p.writeRuns(sw, r, "", role)
+		return
+	}
 	if q, asked := r.URL.Query()["waits"]; asked {
 		if len(q) != 1 || q[0] != "me" {
 			fail(w, http.StatusBadRequest, "the only value of waits is me")
@@ -570,7 +651,7 @@ func (p *Plugin) allRuns(w http.ResponseWriter, r *http.Request) {
 		p.waitsOf(w, userID(r), pb)
 		return
 	}
-	p.writeRuns(w, r, "")
+	p.writeRuns(w, r, "", "")
 }
 
 func (p *Plugin) playbookRuns(w http.ResponseWriter, r *http.Request) {
@@ -579,19 +660,47 @@ func (p *Plugin) playbookRuns(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad playbook name")
 		return
 	}
-	p.writeRuns(w, r, name)
+	p.writeRuns(w, r, name, "")
 }
 
 func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("run")
+	role, asserted := gatewayRoleOf(r)
+	var gw *gatewayResponse
+	decision := ""
+	if asserted {
+		gw = &gatewayResponse{ResponseWriter: w}
+		w = gw
+		defer func() {
+			if decision == "" {
+				decision = gatewayStatusDecision(gw.status)
+			}
+			p.gatewayLog(role, gatewayObjectOf(r), decision)
+		}()
+	}
 	if !validRunID(id) {
 		fail(w, http.StatusBadRequest, "bad run id")
 		return
 	}
 	run, err := p.store.Run(id)
 	if err != nil {
+		if asserted && errors.Is(err, ErrNotFound) {
+			decision = "not-a-party"
+		}
 		storeErr(w, err)
 		return
+	}
+	if asserted {
+		ok, perr := p.runIsParty(role, run)
+		if perr != nil {
+			fail(w, http.StatusInternalServerError, "storage error")
+			return
+		}
+		if !ok {
+			decision = "not-a-party"
+			fail(w, http.StatusNotFound, "not found")
+			return
+		}
 	}
 	evs, err := p.store.RunEvents(id)
 	if err != nil {
@@ -601,13 +710,21 @@ func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	rr := p.newRunReader()
 	d := rr.detail(run, evs)
 	p.withQueue(&d.RunView)
-	d.MayCancel = p.cancelRule(userID(r))(run)
+	if asserted {
+		d.MayCancel = false // a role orders and presses nothing (design.md, D5, D7)
+	} else {
+		d.MayCancel = p.cancelRule(userID(r))(run)
+	}
 	d.Stale = runStale(run, d.State, p.now().Unix(), p.staleAfter())
 	d.Abandoned = d.Stale && run.Authority == AuthorityMirror
 	hide := secretHider(run.Values)
 	d.Events = hideEvents(evs, hide)
 	d.Timeline = timelineOf(evs, hide, rr.plan(run.Playbook, run.Version).steps)
-	d.MayPing = p.viewerMayPing(userID(r), run, d)
+	if asserted {
+		d.MayPing = false
+	} else {
+		d.MayPing = p.viewerMayPing(userID(r), run, d)
+	}
 	if d.CurrentWho != "" {
 		if owner, err := p.store.Owner(run.Playbook); err == nil {
 			d.CurrentWhoKind = p.whoKind(owner, d.CurrentWho)

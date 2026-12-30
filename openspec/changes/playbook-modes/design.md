@@ -182,8 +182,107 @@ So a rebuild of the child after an allowed edit of the parent leaves the child's
 
 `docs/guide.md` states two limits beside the re-agreement rules: a run is re-agreed at most once (after it moved to a version, a further version is not offered to it — a further contract edit means a new run); and a re-agreement is not a restoration of a withdrawn right: a standing agreement or a grant ended by an edit is given again only by a new consent card (a new id, a new term), and a run without a go card needs a right of the new digest before a re-agreement can move it (D6).
 
+### D12. `Mode: draft`: one agreement for a frame, the steps written as the work goes
+
+A block playbook may take the third mode `Mode: draft` (beside strict and flexible; a table plan and a `Mode: draft` with no block are refused by `check`).
+The draft's agreement binds its **frame** and not its steps:
+
+- the ordinary headers — `Title`, `Goal`, `Approvers`, `Curator`, `Channel`, `Actors`, `Go`, `Go within`, `Agree within`, `Lock`, `Night`, `Tags` — the concept's `values`, README, files and includes;
+- the frame headers of this decision:
+  - `Author: <actor>` — the role or person who writes and changes the step revisions; one name;
+  - `Performers: <actor>, <actor>, …` — who may execute the steps; every step's `who:` SHALL be one of these names;
+  - `Allow <name>: <operation words>` — one or more named operations with **exact words and restricted arguments**: the words of the command, with `*` standing for exactly one word (a pattern of the same word count as the command; the name is `[a-z][a-z0-9-]*`, unique).
+    What says what and where is literal and never `*`: the program (the first word), its subcommand, the target and the profile; `*` stands only for a variable word, and a word that fills it SHALL be one of the frame's declared values (the concept's `values` and the literals of the pattern) — a free string, another target or another flag is refused.
+    A command that matches two different `Allow` names is ambiguous and refused;
+  - `Order: <name>, <name>, …` — optional, the order of the allowed operations: an operation at a position MAY be used by a step only when the operations before it were proved done by completed steps of the run — the live evidence is the `done` marks of the completed steps' current revisions (their `do` commands that match the earlier `Allow`); a command named in `else`, `require` or `ensure` is a check, not a proof of work, and does not satisfy the order;
+  - `Once: <name>, <name>, …` — optional: the allowed operations that are one-time in the whole draft run (a change that must not be applied twice); each name is an `Allow` name, unique, and an operation not listed stays repeatable (a read check does not need the limit);
+  - `Require: <condition>` — optional, repeatable: mandatory conditions printed at every start, checked by the actor (as a step's `require` is);
+  - `Must: <criterion>` — one or more acceptance criteria of the whole draft, each checkable as a step's `ensure` is (a number, a link, an inline command or a state word);
+  - `Attempts: <N>` — a whole number 1 to 99: the limit of attempts for the whole draft — every `start` of any step of the run is one attempt, a new step id does not reset the limit, an attempt past the limit is refused until the person agrees a new frame; the limit counts `start` records only and a command executed again inside the same attempt (any number of commands) is not a new attempt.
+- the frame's word is the term of the right that agrees it: a grant's or a standing agreement's term (D15); on the go-card path the go's own life.
+
+The steps of a draft are **not** in the contract: they live as step revisions in the journal (D13).
+So the digest a draft agreement, a standing agreement, a grant, a mark and a mandate are keyed on is the **frame digest** — digest v2 with the frame text hashed as `sha256("draft v1\n" + <the concept text with every statement of the playbook block dropped — steps, conditions, loops, recoveries, noreturn — and every step section kept out of it>)`: the frame headers, the prose and the files are in; any step the author writes or edits is not.
+The frame text is masked from the parse of the spliced plan (the same way D2 masks a flexible concept), so the two implementations agree.
+An edit of the frame — the goal, a value, a file, an `Allow`, `Once`, `Order`, `Require`, `Must`, `Attempts`, `Author`, `Performers`, `Mode` — changes the frame digest and needs the person's decision as any contract edit does (D6: the re-agreement keeps the run and valid marks, the rights D6 rule holds).
+Weakening a criterion is a frame edit: `Must` cannot be edited or removed inside a step or by the author alone.
+A switch of a strict or flexible playbook to `Mode: draft` is a new digest (and another mode): a consent given for a fixed scenario SHALL NOT become a draft consent by itself.
+
+### D13. Step revisions: recorded automatically before a start, immutable, in the journal
+
+A draft's step exists, for the run, as **revisions**: an append-only journal record of the plugin (the local tool keeps the same shape in its journal for a local run) `{"ev": "revision", "step": "<id>", "rev": <n>, "text": {who, say, after, within, require, do, ensure, else, …}, "fp": <the step's fingerprint>, "by": <who registered>, "t": …}`.
+A revision is written before the step may be started, and two starts are distinct:
+- **the author's start with the text:** a session of `Author:` runs `aipb playbook start <run-id> <step>`; the CLI reads the step from the author's local draft file and sends its text with the start; the plugin (one transition) checks the text against the frame bounds (D14), records the revision when the step has none or the text differs from the current revision, and starts **that** revision;
+- **a performer's start of the fixed revision:** a session of a `Performers:` name starts the revision already recorded in the journal, naming it (`aipb playbook start <run-id> <step> --rev <n>` or the current revision when the revision is unique); this start carries no step text — the plugin takes the step from the recorded revision and refuses any text sent with it, so the performed text cannot be substituted.
+  A start naming a revision that is not the current one is refused as stale (`the step is at revision <n>; rev <m> is not current`); the author registers the new revision first.
+
+`aipb playbook step <run-id> <step>` registers or changes a revision without starting (from the same author file).
+A revision cannot be recorded while the step has an open attempt (a `start` not yet closed by `done`, `fail` or `wait`): the change is refused until the attempt is closed (`the step is in its attempt <n>; close it with fail or wait`).
+No publication is made per step: no `share`, no agreement card, no consent — the author edits the file and the revision is recorded by the ordinary mark path.
+Revisions are immutable and the records append-only: a later edit of a step is a new revision (`rev`+1) of the same step; the old revision and every record made under it stay in the journal.
+A mark carries the revision it was made under (`rev` and `fp`).
+A changed revision is a change of the step: the marks of that step belong to the old revision and no longer count for the new one, and the steps that depend on it (the transitive `after` closure and the values/files they rest on — the D6 rule) are re-checked (their marks are dropped and they are proved again); independent marks stay.
+The step's first revision is a first proof: no mark exists before it.
+A step whose mark is done (its proof given) is immutable in the sense that its record never changes: editing the step is a new revision, which re-opens the step and re-checks the dependents by the rule above; the history keeps both.
+The step's operations are its **commands written in backticks** in `do`, `require`, `ensure` and `else`: each backticked span that begins with a word that is a program (a path or a name without a space before its argument) is an operation of the revision; prose outside backticks is an instruction to the actor.
+
+### D14. The frame bounds are checked mechanically twice: on the revision and on the mandate
+
+**On the revision (when it is recorded, before any start):**
+- `who:` SHALL be one of the frame's `Performers:`;
+- every operation of the revision (the backticked commands of `do`, `require`, `ensure`, `else`) SHALL match exactly one `Allow <name>` pattern of the frame (same words, `*` one word each; no other program, no extra option, no other parameter, no substitution of the target, the profile or the subcommand; a `*` word outside the frame's declared values is refused): a revision naming a command that matches no `Allow` — `bin/dedic-bootstrap`, `ssh`, `qm`, an extra flag, another target — is refused with the operation named (`the operation «ssh …» is not an allowed operation of the frame`), and a command matching two different `Allow` names is refused as ambiguous;
+- the `Allow` names used by the revision SHALL respect the frame's `Order:`: an operation later in the order is refused until the operations before it were proved done by completed steps of the run — the evidence is the `done` marks of the completed steps' current revisions, a command named in `else`, `require` or `ensure` does not count;
+- the number of attempts already made in the run SHALL be below `Attempts:` (a new step id does not reset it; only `start` records count, repeated commands inside one attempt are not new attempts);
+- only a session of the frame's `Author:` may send a revision (`the author of the draft is <name>`); a step whose attempt is open takes no new revision (D13);
+- the revision's `ensure` SHALL be checkable (as any step's `ensure`) and the mandatory `Require:` conditions stay printed at every start (the actor checks them; a condition not met is a `wait` as for a step).
+A revision that passes all of these is recorded with no press of the person.
+The author's own start (with the text) is the only start that may record a revision; a performer's start names the fixed revision and takes no text (D13).
+
+**On the mandate (before the actual command runs):** a work command of a draft step is covered only when all hold: the role's step in hand is this step; the right is current (the grant/standing of the frame digest, or the go — "the GO check" of the mandate route, with the grant's cap as D78); the command matches the **current revision's `do`** as a flexible step does; the command matches one `Allow` pattern of the frame (the same word-by-word rule); and the frame's `Order:` still holds for that operation against the live evidence of the `done` marks now (a step re-opened by a new revision drops its proof, and a later operation is refused again until the earlier one is proved done again).
+A command that is in the revision's `do` but not in `Allow` is refused with the reason (`the operation is not in the frame`).
+
+**One-time operations (`Once:`):** for an operation listed in `Once:` the mandate route has two separate actions — the **check** reads only, and the **reserve** takes the one permit.
+- **The check** (the ordinary mandate request, without reserve) validates the step, the right, the revision's `do`, the `Allow` pattern, the `Order:` and the permit state, and answers covered or the reason of the bound; it records nothing — a successful check spends no permit, a refused check changes nothing, and checking a repeatable operation never touches the permits.
+- **The reserve** (`reserve` set, called by the executor immediately before it runs the command) re-validates the same bounds and, in one transaction, records the permit `{"ev": "permit", "op": <name>, "step": <step>, "rev": <n>, "by": <role>, "t": …}`; it is covered only when no permit for that operation exists in the run.
+  Two concurrent reserves yield one permit; every other reserve for the same operation is refused naming the holder (`the operation «<name>» is one-time: its permit was given to <role> at <t>`).
+  A reserve whose reply is lost leaves the permit recorded: the next reserve is refused the same way, the actor treats the operation as launched, and settles the outcome before anything else.
+  The actor runs the command only after a granted reserve, never after a check alone.
+- **One one-time operation per step:** a revision SHALL use at most one one-time operation (the distinct `Once` names its operations match number one); a step needing two is written as two steps, so a partial failure cannot leave one write performed and its permit unsettled inside one step.
+  The check and the reserve both refuse a revision that names two.
+- **Settle:** the step's outcome record settles the permit — `done` proves the operation happened and closes it for good (no further reserve in the run; `done` again after a re-opened revision is refused for that operation); `fail` or `wait` records that it did not happen or its outcome is unknown, and a new reserve is given only after a settled outcome whose evidence shows the operation did not take place and within `Attempts:`.
+  While the outcome is unknown (the command may have run but nothing is recorded) the actor SHALL first reconcile — check the object's state with a `Require:` condition or a read-only step — and record `done` or `fail`/`wait`; it may not reserve again before that.
+- **Outside the plugin:** the plugin sees only checks, reserves and marks, not the command itself: the command runs in the actor's session behind ai-most's hook; the hook calls the reserve immediately before a command that matches a `Once` name (the ordinary check for every other command), uses a granted reserve as the single authorization to run that command, does not retry it on its own, and on a refused reserve asks the actor to settle the open permit.
+- **The card** states which operations are one-time and, in short: the check spends no permit, the reserve is taken on launch, and an unknown result blocks a repeat until it is reconciled.
+A `note` or a `say:` never covers a command (D8's rule).
+
+### D15. The right for a draft: the existing GO and grant, agreed as a draft
+
+The consensus surface is the existing one: a person's go card of a run or a grant/standing agreement (`go: none`), and the card of a draft says in words that it is a **draft**: the frame (goal, object and environment, author and performers, allowed operations with their parameters, the one-time operations and their limit, mandatory conditions, acceptance criteria, order, attempts, term) is shown; the digest it asks for is the frame digest.
+A standing agreement or grant of a draft is given like any other (its term is chosen on its card); a grant's snapshot item is the frame digest, so a draft's allowed edit (a new step revision) does not withdraw it.
+When the right ends — its term passes or it is withdrawn — execution stops: the mandate refuses work commands (as `agreement-ended` / expired), marks are refused and name the right to renew; the history stays and the author keeps editing the local file (revisions are local work and cannot be sent while the right is ended; a revision sent after the renewal is recorded then).
+Renewal: a new standing agreement or grant of the same frame digest is given by the person; the draft run re-binds to the new right of the same digest at its next accepted mark (the same rule as D6's re-binding; the run's `standing_id`/`grant_id` becomes the new right's id) — the same run, the same steps and marks; after the renewal the actor checks the live state before continuing (the guide) and no completed step is repeated by the tool; the `Attempts` count continues over the renewal (the limit is for the object, not per right).
+
+### D16. The end of a draft: explicit completion with evidence, export to a template, check, separate publication
+
+The end of a draft is an **explicit completion record with evidence for each `Must:` criterion**: `aipb playbook draft finish <run-id>` names, for every `Must:` of the frame, its evidence (the same kind a step's `ensure` takes); the plugin (one transition) records it in the journal when every `Must:` has its evidence and no step is in an open attempt, and refuses it naming the criterion that lacks evidence.
+No press of the person is needed for the completion (the frame was the agreement); it is a mark of the run, like `done` of a step, and the run is then finished.
+
+`aipb playbook draft export <name|run-id> <dir>` writes the draft as an ordinary concept folder: `<dir>/playbook.md` (the frame's headers a playbook keeps — `Title`, `Goal`, `Approvers`, `Curator`, `Channel`, `Actors`, `Go`, `Lock`, `Night`, `Tags`, — a `Mode:` chosen by the author at export, strict or flexible, and the steps as the run's current revisions hold them, the draft frame headers `Author/Performers/Allow/Order/Require/Must/Attempts` left out; every `Must:` criterion is carried into the exported plan as a **checkable `ensure`** — the last step's `ensure` collects them — and is never left in prose only) and `<dir>/values.env` (or a single `playbook.md` with the values written in, as `--values` asks).
+The export is a file operation only: it does not close the run and changes no record of it (a run with open steps stays open; the export writes the revisions as they are now); `aipb playbook check` runs on the folder, and it is made a playbook and shared separately (`new`, `share` — a new name, its own agreement).
+Nothing of the draft's rights or marks moves to the exported playbook: the agreement, the standing agreement, the grant and every proof stay with the draft run; the new playbook's runs start with nothing proved.
+
+### D17. Author, performers, and no press per step
+
+The frame names the `Author:` (a role or a person — in the D example the role that writes and executes is the author, the lead reviews the result, the person agrees the frame) and `Performers:`.
+Only a session of the author's name registers or changes a revision; a revision whose `who:` names a performer outside the frame is refused.
+A performer starts the fixed revision already recorded (no text), the author may start with the text (D13); an author's text is checked on the server against the frame bounds as the revision (D14).
+There is no approval or curator click after a step: a revision that passes D14 is recorded and started by the ordinary mark path; the person's press was the frame, and the completion record with its evidence per `Must:` needs no further press either (D16).
+The review of the result (the lead's) is the roles' work — the guide says it, the tool gates nothing there; the end of the draft is the completion record and the export (D16) with its own agreement.
+
 ## Alternatives
 
+- A draft whose steps stay in the contract (an agreement per step): the point of a draft is that steps are written as the work goes; a frame agreed once with machine-checked bounds (D14) is the only way one press covers the whole draft without widening the right.
+- A vocabulary of program names as the bounds: a name allows any arguments and any option; the frame names exact operations with restricted arguments (D14).
 - Digest over the parsed plan instead of the masked text: the prose of the proposal (rollback, risks) and the headers would drop out of the contract or need a second hash; masking only the declared spans keeps every byte not declared an explanation in the agreement.
 - A flag outside the plan (`playbook.flexible` in config, a property of the shared record): the mode would not be under the person's agreement and an executor could flip it.
 - Equivalence by normalising two texts (whitespace, reordered words, a renamed value): the contract forbids guessing equivalence — a text that is not the masked text is another contract.
@@ -194,6 +293,8 @@ So a rebuild of the child after an allowed edit of the parent leaves the child's
 
 ## Risks
 
+- A draft's bounds depend on the author writing its commands in backticks and the tool reading them as operations: a command written in prose is not an operation and is not covered by the mandate; the guide says so.
+- A draft can spend its `Attempts` across new step ids; the counter is per run and survives a renewal, so the limit is the object's, not one step's.
 - Two parsers must mask the same spans: a divergence gives different digests in the tool and the plugin and a publish refused as a mismatch.
   The shared vectors of the masked text and the contract sha are the guard; the parser vectors carry `note` and `variants` for both sides.
 - An author who puts operative words into a `note` or a `say:`: they are explanations and are free to change, and the mandate never covers them; the guide says what belongs to `do` and `ensure`, and the plan post labels the parts apart (D9).

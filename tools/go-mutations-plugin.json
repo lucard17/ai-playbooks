@@ -2050,8 +2050,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "\t\td.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)",
-  "new": "\t\td.Steps[i].Why = hide(d.Steps[i].Why)",
+  "old": "\t\td.Steps[i].What, d.Steps[i].Why, d.Steps[i].Require = hide(d.Steps[i].What), hide(d.Steps[i].Why), hide(d.Steps[i].Require)",
+  "new": "\t\td.Steps[i].Why, d.Steps[i].Require = hide(d.Steps[i].Why), hide(d.Steps[i].Require)",
   "why": "a step shows the value of a secret in its text"
  },
  {
@@ -8028,6 +8028,102 @@
   "old": "\" A card for this playbook was just ordered by another call: the open card is the one",
   "new": "\" No card was ordered: a card for this playbook was just ordered by another call: the open card is the one",
   "why": "D88: the losing re-ask says no card was ordered and contradicts itself"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\tif id == \"\" || id != userID(r) {\n\t\treturn \"\", \"another account\", false\n\t}",
+  "new": "\tif id == \"\" || (id != userID(r) && false) {\n\t\treturn \"\", \"another account\", false\n\t}",
+  "why": "D95: the gateway assertion accepts another caller account"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\tif c.GatewayKey == \"\" || c.GatewayAccount == \"\" {\n\t\treturn \"\", \"no key\", false\n\t}",
+  "new": "\tif false {\n\t\treturn \"\", \"no key\", false\n\t}",
+  "why": "D95: an empty GatewayKey or GatewayAccount still accepts an assertion"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\tif !hmac.Equal(got, mac.Sum(nil)) {\n\t\treturn \"\", \"bad signature\", false\n\t}",
+  "new": "\tif !hmac.Equal(got, mac.Sum(nil)) && false {\n\t\treturn \"\", \"bad signature\", false\n\t}",
+  "why": "D95: a wrong assertion signature is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\tif ts < now-gatewayWindow || ts > now+gatewayWindow {\n\t\treturn \"\", \"stale time\", false\n\t}",
+  "new": "\tif false {\n\t\treturn \"\", \"stale time\", false\n\t}",
+  "why": "D95: an assertion time outside the 60-second window is accepted"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\tif _, ok := p.gatewaySeen[key]; ok {\n\t\treturn false\n\t}",
+  "new": "\tif _, ok := p.gatewaySeen[key]; ok && false {\n\t\treturn false\n\t}",
+  "why": "D95: a replay of an accepted assertion is accepted again"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "\t\trole, decision, ok := p.checkGatewayAssertion(r)\n\t\tif !ok {\n\t\t\tp.gatewayLog(claimed, object, decision)\n\t\t\tfail(w, http.StatusForbidden, gatewayDenied)\n\t\t\treturn\n\t\t}",
+  "new": "\t\trole, decision, ok := p.checkGatewayAssertion(r)\n\t\tif !ok && false {\n\t\t\tp.gatewayLog(claimed, object, decision)\n\t\t\tfail(w, http.StatusForbidden, gatewayDenied)\n\t\t\treturn\n\t\t}",
+  "why": "D95: an unaccepted assertion on the two runs routes is not refused with 403"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\tfor _, s := range steps {\n\t\twho, _ := s[\"who\"].(string)\n\t\tfor _, n := range performerNames(who) {\n\t\t\tif roleNameMatches(n, c.role, botLogin) {\n\t\t\t\treturn true, nil\n\t\t\t}\n\t\t}\n\t}",
+  "new": "\tfor _, s := range steps {\n\t\twho, _ := s[\"who\"].(string)\n\t\tfor _, n := range performerNames(who) {\n\t\t\tif false && roleNameMatches(n, c.role, botLogin) {\n\t\t\t\treturn true, nil\n\t\t\t}\n\t\t}\n\t}",
+  "why": "D95: a step's who: no longer makes the role a party"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\tif roleNameMatches(curator, c.role, botLogin) {\n\t\treturn true, nil\n\t}",
+  "new": "\tif false && roleNameMatches(curator, c.role, botLogin) {\n\t\treturn true, nil\n\t}",
+  "why": "D95: a plan's Curator: no longer makes the role a party"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\t\tfor _, n := range rp.blockBy {\n\t\t\tif roleNameMatches(n, c.role, botLogin) {\n\t\t\t\treturn true, nil\n\t\t\t}\n\t\t}",
+  "new": "\t\tfor _, n := range rp.blockBy {\n\t\t\tif false && roleNameMatches(n, c.role, botLogin) {\n\t\t\t\treturn true, nil\n\t\t\t}\n\t\t}",
+  "why": "D95: the standing agreement's autorun by: no longer makes the role a party"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\t\tif g != nil && roleNameMatches(g.Role, c.role, botLogin) {\n\t\t\treturn true, nil\n\t\t}",
+  "new": "\t\tif false && g != nil && roleNameMatches(g.Role, c.role, botLogin) {\n\t\t\treturn true, nil\n\t\t}",
+  "why": "D95: the grant's role no longer makes the role a party"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\tif run.RequestedBy != \"\" && roleNameMatches(run.RequestedBy, c.role, botLogin) {\n\t\treturn true, nil\n\t}",
+  "new": "\tif false && run.RequestedBy != \"\" && roleNameMatches(run.RequestedBy, c.role, botLogin) {\n\t\treturn true, nil\n\t}",
+  "why": "D95: the run's requester no longer makes the role a party"
+ },
+ {
+  "file": "mattermost-plugin/server/gateway.go",
+  "old": "\t\tif roleNameMatches(login, c.role, botLogin) {\n\t\t\treturn true, nil\n\t\t}",
+  "new": "\t\tif false && roleNameMatches(login, c.role, botLogin) {\n\t\t\treturn true, nil\n\t\t}",
+  "why": "D95: the run's starter no longer makes the role a party"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tif !ok {\n\t\t\tdecision = \"not-a-party\"\n\t\t\tfail(w, http.StatusNotFound, \"not found\")\n\t\t\treturn\n\t\t}",
+  "new": "\t\tif !ok && false {\n\t\t\tdecision = \"not-a-party\"\n\t\t\tfail(w, http.StatusNotFound, \"not found\")\n\t\t\treturn\n\t\t}",
+  "why": "D95: a run the role is no party to is answered like any other run, not 404"
+ },
+ {
+  "file": "mattermost-plugin/server/plugin.go",
+  "old": "\t\tif r.Method != http.MethodGet {\n\t\t\tp.gatewayLog(claimed, object, \"method not get\")\n\t\t\tfail(w, http.StatusForbidden, gatewayDenied)\n\t\t\treturn\n\t\t}",
+  "new": "\t\tif r.Method != http.MethodGet && false {\n\t\t\tp.gatewayLog(claimed, object, \"method not get\")\n\t\t\tfail(w, http.StatusForbidden, gatewayDenied)\n\t\t\treturn\n\t\t}",
+  "why": "D95: a non-GET request carrying the role header is not refused with 403 before the route"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tif party, err = p.filterPartyRuns(role, all); err != nil {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
+  "new": "\t\tif party, err = p.filterPartyRuns(role, all); err != nil && false {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
+  "why": "D95: a failed party read on the list is served as an empty list instead of 500"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tok, perr := p.runIsParty(role, run)\n\t\tif perr != nil {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
+  "new": "\t\tok, perr := p.runIsParty(role, run)\n\t\tif perr != nil && false {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
+  "why": "D95: a failed party read on the run detail answers 404 instead of 500"
  },
  {
   "file": "mattermost-plugin/server/digest.go",

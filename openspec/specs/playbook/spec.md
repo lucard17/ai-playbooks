@@ -72,7 +72,7 @@ Every delivery, post, button and name lookup SHALL be one call of the `aimost` C
 A step is handed over with `aimost inbox put <actor> <text> --from ai-playbooks --kind message` and no `--via`; waking the actor is ai-most's dispatch.
 Every chat post into a thread or as a new thread SHALL carry `--why "<reason>"`: the caller's own reason from its context (the run, the playbook, the step), one line of at most 300 characters, never a constant, also on the re-post after a channel that did not take the thread.
 The tool SHALL pass `--why` only when `aimost post --help` names it (read once per process; a help that cannot be read counts as naming it), and SHALL never retry a post on a failure.
-A playbook's thread opened with neither `Channel:` nor `playbook.channel`, or after its named channel refused it, SHALL still open, and one line on stderr SHALL name `playbook.channel` and the configuration file to set it in.
+A playbook's thread opened with neither `Channel:` nor `playbook.channel` SHALL still open, and one line on stderr SHALL name `playbook.channel` and the configuration file to set it in; a named channel that refuses the thread SHALL bind no thread, and one line on stderr SHALL say the playbook has no chat thread, naming the channel, the refusal, any failed retry without a channel, and `Channel:` / `playbook.channel` with the configuration file.
 Without `aimost` (not installed, or `playbook.bridge: false`) nothing is delivered, one line in the log says so for each actor, the step is not recorded as told, and the next pass of `watch` tries again.
 
 #### Scenario: no aimost
@@ -388,7 +388,8 @@ NEW
 ### Requirement: A plan chooses the channel of its thread
 A plan MAY carry a header line `Channel: <channel>` (a channel name, letters, digits, `-` and `_`, optionally after `~`, in any case); the line is part of the agreed content, so a change of it withdraws the agreement.
 A new thread of the plan SHALL open in that channel; without the line it opens in `playbook.channel`, and with neither in the place ai-most gives a new thread of the bot.
-A channel that refuses the thread SHALL not lose it: the thread opens in that place, as for `playbook.channel`.
+A named channel that refuses the thread, or where the bot is not a member, SHALL NOT bind a thread: no `thread` record is written, no actor follows it, and the tool SHALL say in one line on stderr that the playbook has no chat thread, naming the channel, the refusal (also when the retry without a channel gets no answer or fails) and `Channel:` / `playbook.channel` in the configuration file, and SHALL log it as `not bound`.
+With no channel named at all (`Channel:` and `playbook.channel` both unset) the thread SHALL still open in the place ai-most gives a new thread of the bot, with the line naming `playbook.channel`.
 A thread bound with `aipb playbook thread` SHALL win over any channel (no thread is created).
 `check` SHALL refuse a value that is not a channel name and, when the configuration lists `playbook.channels`, a channel outside the list (naming the allowed ones); with no list only the form is checked.
 `Channel: ${NAME}` in a concept without an `autorun:` block takes its value like any placeholder; in a concept with the block it is refused (a value may stand only in `do`, `ensure` and `require`).
@@ -408,7 +409,11 @@ A `playbook.channels` that is not a list of channel names SHALL be a `check` err
 - **WHEN** `playbook.channels` is `["ops", "deploy"]` and the plan says `Channel: other`
 - **THEN** `check` fails with "Channel: other is not in playbook.channels — the allowed ones: deploy, ops"
 
-Test: `tests/test_plan_channel.py`, `tests/test_vectors.py` (PlanParse), `tests/test_plan_step_card.py` BindThread.test_move_moves_the_plan_to_a_new_thread_and_names_both_roots, BindThread.test_after_a_move_the_new_thread_is_used_and_nothing_is_posted, BindThread.test_move_to_the_same_root_appends_nothing, BindThread.test_move_with_no_bound_thread_binds_once, BindThread.test_move_with_a_bad_id_is_refused_and_nothing_is_written, BindThread.test_move_with_a_bad_id_on_an_unbound_playbook_writes_nothing, BindThread.test_move_may_stand_before_between_or_after_the_two_positionals, BindThread.test_an_unknown_flag_is_a_usage_error, BindThread.test_move_without_a_root_is_a_usage_error, BindThread.test_the_actors_follow_the_new_root_after_a_move, BindThread.test_another_thread_is_refused_when_one_is_bound_and_the_same_one_is_fine
+#### Scenario: a refused channel binds no thread
+- **WHEN** the plan's channel, or `playbook.channel`, is a channel where the bot is not a member and ai-most refuses the new thread
+- **THEN** no `thread` record is written, no actor follows it, and one line on stderr says the playbook has no chat thread, naming the channel, the refusal, any failed retry without a channel, and the setting to change
+
+Test: `tests/test_plan_channel.py` Thread.test_a_refused_channel_leaves_the_plan_without_a_thread, `tests/test_post_why.py` Thread.test_a_channel_that_refused_the_thread_says_the_fix_too, Thread.test_a_refused_channel_and_a_retry_with_no_answer_leave_no_thread_and_say_so, Thread.test_the_thread_command_prints_the_refusal_and_exits_non_zero, Thread.test_no_channel_says_the_fix_and_the_thread_still_opens, `tests/test_vectors.py` (PlanParse), `tests/test_plan_step_card.py` BindThread.test_move_moves_the_plan_to_a_new_thread_and_names_both_roots, BindThread.test_after_a_move_the_new_thread_is_used_and_nothing_is_posted, BindThread.test_move_to_the_same_root_appends_nothing, BindThread.test_move_with_no_bound_thread_binds_once, BindThread.test_move_with_a_bad_id_is_refused_and_nothing_is_written, BindThread.test_move_with_a_bad_id_on_an_unbound_playbook_writes_nothing, BindThread.test_move_may_stand_before_between_or_after_the_two_positionals, BindThread.test_an_unknown_flag_is_a_usage_error, BindThread.test_move_without_a_root_is_a_usage_error, BindThread.test_the_actors_follow_the_new_root_after_a_move, BindThread.test_another_thread_is_refused_when_one_is_bound_and_the_same_one_is_fine
 
 ### Requirement: A plan names the life of its cards
 A plan MAY carry header lines `Go within: <duration>` (how long the go card of a run can be pressed) and `Agree within: <duration>` (how long the agreement card of a version can be pressed), and a step's own `within:` SHALL be the life of that step's person card.
@@ -619,6 +624,8 @@ Test: `tests/test_plan_md.py` (Link); `tools/mutations-playbook-mdcard.json`, `t
 The rules: a step's name stands once in a field and in backticks; no `…` stands inside a line (only at its end, or at the end of the meaning before ` — who`); no typographic hyphen stands where `--` was; a line of a step is at most 190 characters; the raw first line of a long `do` is not on the card.
 `show --card` SHALL print the posts of the thread, the card and the result of the check, exactly what `ask` sends, and exit 1 when the check fails.
 The reference plans in `tests/samples/` SHALL have reference cards compared byte for byte.
+When ai-most refuses a card before posting because some of its addressees may not press it here, the tool SHALL retry once with only the addressees who may press it (the same card, thread, timeout and wait), naming the dropped addressees on stderr; when none of the asked may press, all may, or the refusal is another, the refusal SHALL stand.
+Only addressees are dropped, never added.
 #### Scenario: a card that breaks a rule
 - **WHEN** a card line carries the raw words of a step
 - **THEN** `ask` says "the card is not in form, nothing is sent" with the rule and sends nothing
@@ -633,6 +640,11 @@ Test: `tests/test_plan_card_names.py` (ShowIsWhatIsSent)
 - **WHEN** the reference plans `rollout` and `cli-probe` are shown with `--card`
 - **THEN** the output equals `tests/samples/<name>.card.txt` byte for byte
 Test: `tests/test_plan_card_names.py` (ReferenceCards)
+
+#### Scenario: a card's addressees are narrowed to those who may press it
+- **WHEN** a card is ordered for two addressees and ai-most refuses it because one of them may not press it here
+- **THEN** the card is asked once more with only the one who may press it, the caller gets the answer, and stderr names the dropped addressee
+Test: `tests/test_bridge.py` (CardToThoseWhoCanPress.test_a_card_order_is_retried_with_only_those_who_may_press, CardToThoseWhoCanPress.test_a_card_order_with_nobody_or_everyone_allowed_is_not_retried, CardToThoseWhoCanPress.test_another_refusal_of_a_card_order_is_not_retried)
 
 ### Requirement: Loops are unrolled before the agreement
 A `for <var> in <list>:` body SHALL be copied once per item before `check`, with `${<var>}` replaced; a step `<id>` in it becomes `<id>[<item>]`, each with its own marks and handover.

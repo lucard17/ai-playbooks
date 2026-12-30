@@ -1613,7 +1613,7 @@ def _main(argv: list, cfg: dict) -> int:
         from . import plan_handover
         root = plan_handover.ensure_thread(cfg, rest[0])
         if not root:
-            return _fail("no thread: the ai-most bridge is not installed or did not answer")
+            return _fail("no thread: the ai-most bridge did not answer, or the channel refused the thread — see the line above")
         print("aipb playbook: thread %s" % root)
         return 0
     if cmd == "thread" and move:

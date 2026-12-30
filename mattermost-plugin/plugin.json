@@ -27,6 +27,21 @@
         "help_text": "The login of the account ai-most's edge posts its cards and press records as (EDGE_ACCOUNT in ai-most). Resolved to an id once; every check compares the id."
       },
       {
+        "key": "GatewayAccount",
+        "display_name": "ai-most gateway bot account",
+        "type": "text",
+        "default": "",
+        "help_text": "The login of the bot ai-most's role gateway calls with (the bot of the role named by API_GATEWAY, a login like <prefix>-<role>). A role without a bot of its own reads through it with a signed role assertion. Empty: no assertion is accepted."
+      },
+      {
+        "key": "GatewayKey",
+        "display_name": "ai-most gateway key",
+        "type": "text",
+        "default": "",
+        "secret": true,
+        "help_text": "The installation key of ai-most's role gateway (API_GATEWAY_KEY). Stored as a secret; no page, route, error or log shows it. Empty: no assertion is accepted."
+      },
+      {
         "key": "Confirmers",
         "display_name": "People whose press may agree",
         "type": "text",
