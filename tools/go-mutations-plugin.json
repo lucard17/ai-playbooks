@@ -8112,5 +8112,17 @@
   "old": "\t\tif r.Method != http.MethodGet {\n\t\t\tp.gatewayLog(claimed, object, \"method not get\")\n\t\t\tfail(w, http.StatusForbidden, gatewayDenied)\n\t\t\treturn\n\t\t}",
   "new": "\t\tif r.Method != http.MethodGet && false {\n\t\t\tp.gatewayLog(claimed, object, \"method not get\")\n\t\t\tfail(w, http.StatusForbidden, gatewayDenied)\n\t\t\treturn\n\t\t}",
   "why": "D95: a non-GET request carrying the role header is not refused with 403 before the route"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tif party, err = p.filterPartyRuns(role, all); err != nil {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
+  "new": "\t\tif party, err = p.filterPartyRuns(role, all); err != nil && false {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
+  "why": "D95: a failed party read on the list is served as an empty list instead of 500"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\tok, perr := p.runIsParty(role, run)\n\t\tif perr != nil {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
+  "new": "\t\tok, perr := p.runIsParty(role, run)\n\t\tif perr != nil && false {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
+  "why": "D95: a failed party read on the run detail answers 404 instead of 500"
  }
 ]
