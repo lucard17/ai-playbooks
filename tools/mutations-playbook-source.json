@@ -352,5 +352,29 @@
   "old": "None if rel.startswith(\"/\") else includes.get(",
   "new": "includes.get(",
   "why": "an include named with a leading slash is found by the tool and not by the plugin, or the other way"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "            out.append(lead + \"say:\" + end)",
+  "new": "            out.append(body + end)",
+  "why": "a say line is kept whole in the masked text"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        if i in drop:\n            continue",
+  "new": "        if False:\n            continue",
+  "why": "a note block is kept in the masked text"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "CONTRACT_HEAD = \"flexible v1\\n\"",
+  "new": "CONTRACT_HEAD = \"flexible v2\\n\"",
+  "why": "the head of the contract sha is not in the digest"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "            if concept_text and _is_flexible_text(concept_text):",
+  "new": "            if False:",
+  "why": "a flexible playbook digests the bytes instead of the contract"
  }
 ]

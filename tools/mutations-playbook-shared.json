@@ -358,5 +358,11 @@
   "old": "for w in plan_source.title_warnings(body.get(\"text\") or \"\"):",
   "new": "for w in []:",
   "why": "share does not warn about the old title line"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "    steps = list(CARD_STEPS) + ([say(cfg, \"ask.mode_flexible\")] if plan_.get(\"mode\") == \"flexible\" else [])",
+  "new": "    steps = list(CARD_STEPS)",
+  "why": "the flexible agreement card omits the mode-and-allowance line"
  }
 ]

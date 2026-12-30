@@ -307,8 +307,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "if fp, ok := was[num]; ok && fp == Fingerprint(s) {",
-  "new": "if _, ok := was[num]; ok {",
+  "old": "\t\tif fp, ok := was[num]; ok && fp == Fingerprint(s, planMode(cur)) {",
+  "new": "\t\tif _, ok := was[num]; ok {",
   "why": "a changed step is carried"
  },
  {
@@ -325,14 +325,14 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if x.Version == a.Version {",
-  "new": "if x.Version == -1 {",
+  "old": "\t\tif x.EndedAt == 0 && (x.Version == a.Version || x.Digest == a.Digest) {",
+  "new": "\t\tif x.Version == -1 {",
   "why": "a version is agreed twice"
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 {",
-  "new": "a := &m.agreed[v.Playbook][i]; a.EndedAt == -1 {",
+  "old": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (derr != nil || !flexible || a.Digest != digest) {",
+  "new": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == -1 && (derr != nil || !flexible || a.Digest != digest) {",
   "why": "a new version does not end the agreement of the earlier one"
  },
  {
@@ -2674,8 +2674,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest)); end > 0 {",
-  "new": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest)); end > 0 && false {",
+  "old": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan))); end > 0 {",
+  "new": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan))); end > 0 && false {",
   "why": "a closed window stands the run at night"
  },
  {
@@ -3754,8 +3754,8 @@
  },
  {
   "file": "mattermost-plugin/server/assemble.go",
-  "old": "\t\t\tif !whenLines[idx] {",
-  "new": "\t\t\tif true || !whenLines[idx] {",
+  "old": "\t\t\tif !whenLines[idx] && !noteLines[idx] {",
+  "new": "\t\t\tif true || (!whenLines[idx] && !noteLines[idx]) {",
   "why": "a value is substituted into a when: condition (Go)"
  },
  {
@@ -5803,8 +5803,8 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tif Fingerprint(ns) == Fingerprint(s) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\tchanged = append(changed, num)\n\t\t}",
-  "new": "\t\tif Fingerprint(ns) == Fingerprint(s) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\treturn nil, nil, nil, \"step \" + num + \" done or in hand is not the same in version \" + strconv.Itoa(version), nil\n\t\t}",
+  "old": "\t\tif Fingerprint(ns, planMode(newPlan)) == Fingerprint(s, planMode(oldPlan)) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\tchanged = append(changed, num)\n\t\t}",
+  "new": "\t\tif Fingerprint(ns, planMode(newPlan)) == Fingerprint(s, planMode(oldPlan)) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\treturn nil, nil, nil, \"step \" + num + \" done or in hand changed\", nil\n\t\t}",
   "why": "a changed touched step still blocks the re-agreement"
  },
  {
@@ -8028,5 +8028,59 @@
   "old": "\" A card for this playbook was just ordered by another call: the open card is the one",
   "new": "\" No card was ordered: a card for this playbook was just ordered by another call: the open card is the one",
   "why": "D88: the losing re-ask says no card was ordered and contradicts itself"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\tif cuts[i] {",
+  "new": "\t\tif false {",
+  "why": "a say line is kept whole in the masked text"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\tif drop[i] {",
+  "new": "\t\tif false {",
+  "why": "a note block is kept in the masked text"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "const contractHead = \"flexible v1\\n\"",
+  "new": "const contractHead = \"flexible v2\\n\"",
+  "why": "the head of the contract sha is not in the digest"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\tif flexible {",
+  "new": "\t\tif flexible && false {",
+  "why": "a flexible playbook digests the bytes instead of the contract"
+ },
+ {
+  "file": "mattermost-plugin/server/fingerprint.go",
+  "old": "\t\tif k == \"say\" || (flexible && (k == \"note\" || k == \"line\")) {",
+  "new": "\t\tif k == \"say\" || (flexible && false) {",
+  "why": "the flexible fingerprint keeps note and line"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif a.EndedAt == 0 && a.Digest == digest {",
+  "new": "\t\tif a.EndedAt == -1 && a.Digest == digest {",
+  "why": "an agreement does not cover another version of its digest"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (derr != nil || !flexible || a.Digest != digest) {",
+  "new": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (derr != nil || !flexible || digest != \"\" || a.Digest != digest) {",
+  "why": "an allowed edit ends the agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "\tif len(flexible) > 0 && flexible[0] {",
+  "new": "\tif len(flexible) > 0 && false && flexible[0] {",
+  "why": "the flexible agreement card omits the mode-and-allowance line"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\t\t\t\td.ExplanationsVersion = latest.N",
+  "new": "\t\t\t\t\td.ExplanationsVersion = 0",
+  "why": "the run detail does not point to fresh explanations"
  }
 ]

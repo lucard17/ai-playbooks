@@ -127,8 +127,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "sha256\": hashlib.sha256(plan_source.plan_blob(text)).hexdigest()}])",
-  "new": "sha256\": hashlib.sha256(text.encode()).hexdigest()}])",
+  "old": "    sha = hashlib.sha256(plan_source.plan_blob(text)).hexdigest()",
+  "new": "    sha = hashlib.sha256(text.encode()).hexdigest()",
   "why": "a lone plan.md is digested by its raw text"
  },
  {
@@ -385,8 +385,8 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "        if cat in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Zl\", \"Zp\") or (cat == \"Zs\" and c != \" \"):",
-  "new": "        if False:",
+  "old": "    for c in say:\n        cat = unicodedata.category(c)\n        if cat in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Zl\", \"Zp\") or (cat == \"Zs\" and c != \" \"):\n            return \"say holds an invisible or control character (U+%04X) — plain words only\" % ord(c)",
+  "new": "    for c in say:\n        cat = unicodedata.category(c)\n        if False:\n            return \"say holds an invisible or control character (U+%04X) — plain words only\" % ord(c)",
   "why": "an invisible character in a say passes check"
  },
  {
@@ -562,5 +562,23 @@
   "old": "for note in plan_format.within_warnings(plan_store.read(rest[0])[1]):",
   "new": "for note in []:",
   "why": "run watchdog (D83): check prints no warning of a step with no within"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    skip = (\"say\", \"note\", \"line\") if mode == \"flexible\" else (\"say\",)",
+  "new": "    skip = (\"say\",)",
+  "why": "the flexible fingerprint keeps note and line"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if not flexible:\n            out.append(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\" % (line, s[\"num\"]))\n            continue",
+  "new": "        if False:\n            out.append(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\" % (line, s[\"num\"]))\n            continue",
+  "why": "a note is accepted in a strict playbook"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if len(mode_lines) > 1:\n            errors.append(\"Mode: given twice\")",
+  "new": "        if False:\n            errors.append(\"Mode: given twice\")",
+  "why": "a repeated Mode line is accepted"
  }
 ]
