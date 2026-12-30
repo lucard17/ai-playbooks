@@ -7070,7 +7070,7 @@
  {
   "file": "mattermost-plugin/server/api.go",
   "old": "\tif len(ended) > 0 && got == 0 {\n\t\tended = nil\n\t}",
-  "new": "\tif len(ended) > 0 {\n\t\tended = nil\n\t}",
+  "new": "\tif len(ended) > 0 && got != 0 {\n\t\tended = nil\n\t}",
   "why": "an edit that withdraws a standing agreement says nothing in its thread"
  },
  {
