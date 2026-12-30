@@ -465,13 +465,19 @@ func (p *Plugin) offerReagree(run Run) (string, int) {
 		return "", 0
 	}
 	if viOld.hasBlock {
+		now := p.now().Unix()
 		st, err := p.store.Standings(run.Playbook)
 		if err != nil {
 			p.logf("run %s: the standing agreement was not read: %v", run.ID, err)
 			return "", 0
 		}
-		if standingCurrent(st, viOld.conceptDigest, p.now().Unix()) != nil { // the standing agreement still stands: the run is not affected
+		if standingCurrent(st, viOld.conceptDigest, now) != nil { // the standing agreement still stands: the run is not affected
 			return "", 0
+		}
+		if run.Trigger == "autorun" { // a run under a grant of its role for this digest is unaffected too
+			if gs, gerr := p.grantsOf(run.RequestedBy); gerr == nil && grantCurrent(gs, run.RequestedBy, run.Playbook, viOld.conceptDigest, now) != nil {
+				return "", 0
+			}
 		}
 	} else {
 		ags, err := p.store.Agreements(run.Playbook)

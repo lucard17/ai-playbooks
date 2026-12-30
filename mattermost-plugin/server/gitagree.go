@@ -130,7 +130,7 @@ func (p *Plugin) agreePress(card, record string) bool {
 	)
 	world := func(c *pressCtx) *pressShape {
 		vs, err := p.store.Versions(name)
-		if err != nil || len(vs) != n {
+		if err != nil || len(vs) < n || n < 1 {
 			return nil // a newer version has its own card
 		}
 		v = vs[n-1]
@@ -145,6 +145,13 @@ func (p *Plugin) agreePress(card, record string) bool {
 		digest, err = p.VersionDigest(v)
 		if err != nil {
 			return nil
+		}
+		if len(vs) != n { // an allowed edit: an earlier version of the same contract is one of the current digest
+			dl, derr := p.VersionDigest(vs[len(vs)-1])
+			pv, _ := ParsePlan(v.Text)
+			if derr != nil || dl != digest || pv == nil || pv.Mode != "flexible" {
+				return nil
+			}
 		}
 		approvers := p.approvers(v, owner)
 		return &pressShape{

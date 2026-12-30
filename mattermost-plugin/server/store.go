@@ -504,8 +504,22 @@ func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, b
 func (m *MemoryStore) AddAgreement(a Agreement) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.versions[a.Playbook]) != a.Version {
+	vs := m.versions[a.Playbook]
+	if a.Version < 1 || a.Version > len(vs) {
 		return ErrStale
+	}
+	if len(vs) != a.Version {
+		blobOf := func(sha string) ([]byte, error) {
+			b, ok := m.blobs[sha]
+			if !ok {
+				return nil, ErrNotFound
+			}
+			return b, nil
+		}
+		dl, flexible, derr := digestAndFlexibleOfVersion(vs[len(vs)-1], blobOf)
+		if derr != nil || !flexible || dl != a.Digest {
+			return ErrStale
+		}
 	}
 	for _, list := range m.agreed {
 		for _, x := range list {

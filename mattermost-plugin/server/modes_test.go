@@ -401,3 +401,163 @@ func TestModContractIdentifierOfAVersion(t *testing.T) {
 		t.Fatalf("version digest as the contract identifier: %v %v", v1["digest"], v3["digest"])
 	}
 }
+
+func (e *trigEnv) shareModRawPlain(text string) int {
+	e.t.Helper()
+	w := e.do("POST", "/api/v1/playbooks/"+e.name+"/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+		"files": []map[string]any{file("plan", "plan.md", text)}})
+	return w.Code
+}
+
+func TestModAllowedEditKeepsARequestedRunsGoCardAndClocks(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareModPlain(modFlexPlain("Roll the release", "a note", "roll the release", ""))
+	e.agreeLatest()
+	digest := e.digest
+	id := e.requested("alice", nil)
+	run := e.run(id)
+	if run.Phase != PhaseRequested || run.GoCard == "" {
+		t.Fatalf("the run waits for its go: %+v", run)
+	}
+	cards := len(e.cards.order)
+	e.shareModPlain(modFlexPlain("Roll the release carefully", "a new note\n    continued", "roll the release", ""))
+	if e.digest != digest {
+		t.Fatal("an allowed edit changed the digest")
+	}
+	if len(e.cards.order) != cards {
+		t.Fatalf("the allowed edit ordered a card: %v", e.cards.order[cards:])
+	}
+	e.pressGo(id, "carol", "yes")
+	run = e.run(id)
+	if run.Phase != PhaseRunning || run.Version != 1 || run.GoAt == 0 || run.GoCard == "" {
+		t.Fatalf("the go press did not start the run on its version: %+v", run)
+	}
+	if got := strings.Join(e.evs(id), ","); got != "run-requested,go-ordered,go-pressed,run-started" {
+		t.Fatalf("the go press went stale: %s", got)
+	}
+}
+
+func TestModAllowedEditPromotesAQueuedRunWithoutPushingItBack(t *testing.T) {
+	e := newTrigEnv(t)
+	withLock := func(say, note string) string {
+		return strings.Replace(modFlexPlain(say, note, "roll the release", ""), "Mode: flexible\n", "Mode: flexible\nGo: none\nLock: prod\n", 1)
+	}
+	e.shareModPlain(withLock("Roll the release", "a note"))
+	e.agreeLatest()
+	digest := e.digest
+	a := e.requested("alice", nil)
+	b := e.requested("alice", nil)
+	if e.run(a).Phase != PhaseRunning || e.run(b).Phase != PhaseQueued {
+		t.Fatalf("phases: %s %s", e.run(a).Phase, e.run(b).Phase)
+	}
+	e.shareModPlain(withLock("Roll the release carefully", "a note\n    continued"))
+	if e.digest != digest {
+		t.Fatal("an allowed edit changed the digest")
+	}
+	e.finish(a)
+	if r := e.run(b); r.Phase != PhaseRunning || r.Version != 1 {
+		t.Fatalf("the queued run was pushed back or moved: %+v", r)
+	}
+	for _, ev := range e.evs(b) {
+		if ev == "run-unqueued" || ev == "go-stale" {
+			t.Fatalf("the queued run got %s", ev)
+		}
+	}
+	if !strings.Contains(strings.Join(e.evs(b), ","), "run-started") {
+		t.Fatalf("the queued run did not start: %v", e.evs(b))
+	}
+}
+
+func TestModAGrantOnlyRunIsNotOfferedAReagreementOnAnAllowedEdit(t *testing.T) {
+	e := newTrigEnv(t)
+	e.srv.settings["Confirmers"] = "alice,carol"
+	e.shareModConcept(modFlexConcept("Roll the release", "a note", "roll ${TAG} on ${HOST}"))
+	e.giveGrant("bot-alice", "alice-builder", "tag", "incident")
+	id := e.requested("bot-alice", okValues)
+	e.pressGo(id, "carol", "yes")
+	if r := e.run(id); r.Phase != PhaseRunning {
+		t.Fatalf("the run is not running: %+v", r)
+	}
+	digest := e.digest
+	cards := len(e.cards.order)
+	e.shareModConcept(modFlexConcept("Roll the release carefully", "a note\n    continued", "roll ${TAG} on ${HOST}"))
+	if e.digest != digest {
+		t.Fatal("an allowed edit changed the digest")
+	}
+	if len(e.cards.order) != cards {
+		t.Fatalf("a grant-only run was offered a re-agreement card: %v", e.cards.order[cards:])
+	}
+	if r := e.run(id); r.Version != 1 {
+		t.Fatalf("the run moved: %+v", r)
+	}
+}
+
+func TestModTheAgreementPressOnAnEarlierVersionOfTheSameDigestIsTaken(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareModPlain(modFlexPlain("Roll the release", "a note", "roll the release", ""))
+	line1, digest1 := e.line, e.digest
+	text := e.headed("bot-alice", nil, "🛡 **Confirm: agree to playbook roll, version 1**\nRead the plan: /plug/ai-playbooks/roll\n\n**Commands:**\n```\n"+line1+"\n```")
+	card := e.card(cardOpts{text: text, block: line1})
+	e.shareModPlain(modFlexPlain("Roll the release carefully", "a new note", "roll the release", ""))
+	if e.digest != digest1 {
+		t.Fatal("an allowed edit changed the digest")
+	}
+	rec := e.press(card, pressOpts{block: []any{line1}})
+	if w := e.agree("bot-alice", rec.Id, 1); w.Code != http.StatusCreated {
+		t.Fatalf("the press on the version 1 card was refused: %d %s", w.Code, w.Body.String())
+	}
+	if m := decode(t, e.do("GET", "/api/v1/playbooks/roll/agreement", "bob", nil)); m["agreed"] != true {
+		t.Fatalf("the agreement of the digest does not stand: %v", m)
+	}
+
+	e2 := newTrigEnv(t)
+	e2.sharePlain("", "")
+	line, dig := e2.line, e2.digest
+	text2 := e2.headed("bot-alice", nil, "🛡 **Confirm: agree to playbook roll, version 1**\nRead the plan: /plug/ai-playbooks/roll\n\n**Commands:**\n```\n"+line+"\n```")
+	card2 := e2.card(cardOpts{text: text2, block: line})
+	e2.sharePlain("tags: incident", "")
+	if e2.digest == dig {
+		t.Fatal("the strict edit changed no digest")
+	}
+	rec2 := e2.press(card2, pressOpts{block: []any{line}})
+	if w := e2.agree("bot-alice", rec2.Id, 1); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "not the latest") {
+		t.Fatalf("the strict earlier card was taken: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestModTheServerRefusesANoteInAStrictPlaybookOrWithAControlCharacter(t *testing.T) {
+	e := newTrigEnv(t)
+	strict := strings.Replace(modFlexPlain("Roll the release", "a note", "roll the release", ""), "Mode: flexible\n", "", 1)
+	if code := e.shareModRawPlain(strict); code != http.StatusBadRequest {
+		t.Fatalf("a note in a strict playbook was taken: %d", code)
+	}
+	ctl := modFlexPlain("Roll the release", "a note\x1b", "roll the release", "")
+	if code := e.shareModRawPlain(ctl); code != http.StatusBadRequest {
+		t.Fatalf("a note with a control character was taken: %d", code)
+	}
+	if code := e.shareModRawPlain(modFlexPlain("Roll the release", "a note\n    continued", "roll the release", "")); code != http.StatusCreated {
+		t.Fatalf("a flexible note was refused: %d", code)
+	}
+}
+
+func TestModAllowedEditLineDoesNotClaimAnAgreementWhenThereIsNone(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareModPlain(modFlexPlain("Roll the release", "a note", "roll the release", ""))
+	e.agreeLatest()
+	id := e.requested("alice", nil)
+	_ = id
+	e.shareModPlain(modFlexPlain("Roll the release", "a note", "roll the release again", ""))
+	e.shareModPlain(modFlexPlain("Roll the release carefully", "another note", "roll the release again", ""))
+	found := false
+	for _, p := range e.srv.sent {
+		if strings.Contains(p.Message, "Version 3 of roll was published with the same contract") {
+			found = true
+			if strings.Contains(p.Message, "agreement stands") {
+				t.Fatalf("the line claims an agreement that ended: %q", p.Message)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no line about the allowed edit: %v", e.srv.sent)
+	}
+}

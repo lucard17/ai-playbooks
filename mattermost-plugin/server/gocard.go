@@ -619,10 +619,12 @@ func (p *Plugin) begin(runID string, how beginHow) {
 	vs, _ := p.store.Versions(run.Playbook)
 	latest := len(vs)
 	var newest *verInfo
+	latestDigest := pinned.digest
 	if latest != run.Version {
 		if newest, err = p.versionInfoOf(run.Playbook, latest); err != nil {
 			return
 		}
+		latestDigest = newest.digest
 	}
 	env, envErr := p.clockEnvOf(run) // what the clocks of the run read, loaded before its lock is taken
 	if envErr != nil {
@@ -657,7 +659,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 			next.GoCard = ""
 			return Transition{Events: []RunEvent{stamp(p.now(), "go-refused", how.by, r.GoCard, "the playbook is archived: its runs do not begin", how.record, "")}, Next: &next, Cancel: goClocks}, nil
 		}
-		if !(r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix())) {
+		if !(versionCurrent(pinned, latest, latestDigest) && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest)) {
 			// the agreement moved between the request and the go (a press, or the plan's own Go: none): nothing started
 			staleCard, outcome = r.GoCard, "stale"
 			next.GoCard = ""
@@ -669,7 +671,7 @@ func (p *Plugin) begin(runID string, how beginHow) {
 					outcome = "declined"
 				} else {
 					next.Version, next.Digest, next.Lock = latest, newest.digest, plan.Lock
-					if runCurrent(newest, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {
+					if runCurrent(newest, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest) {
 						outcome = "stale-fresh"
 					}
 				}
@@ -869,6 +871,12 @@ func (p *Plugin) promote(lock string) {
 		}
 		vs, _ := p.store.Versions(head.Playbook)
 		latest := len(vs)
+		latestDigest := pinned.digest
+		if latest != head.Version {
+			if newest, nerr := p.versionInfoOf(head.Playbook, latest); nerr == nil {
+				latestDigest = newest.digest
+			}
+		}
 		started := false
 		archived := p.archivedNow(head.Playbook)
 		env, envErr := p.clockEnvOf(*head)
@@ -888,7 +896,7 @@ func (p *Plugin) promote(lock string) {
 				}
 			}
 			next := r
-			if !archived && r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {
+			if !archived && versionCurrent(pinned, latest, latestDigest) && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest) {
 				next.Phase, next.QueuedAt = PhaseRunning, 0
 				started = true
 				evs := []RunEvent{stamp(p.now(), "run-started", "ai-playbooks", r.GoBy, "the lock "+lock+" is free", "", "")}

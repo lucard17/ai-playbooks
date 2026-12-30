@@ -365,11 +365,27 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	if err != nil {
 		return none, refuse(http.StatusNotFound, "not found")
 	}
-	if all, err := p.store.Versions(name); err != nil || len(all) != n {
-		return none, refuse(http.StatusConflict, "version %d is not the latest; agree to the latest version", n)
+	all, verr := p.store.Versions(name)
+	if verr != nil {
+		return none, refuse(http.StatusInternalServerError, "storage error")
+	}
+	if len(all) != n {
+		allowed := false
+		if len(all) > n {
+			latest := all[len(all)-1]
+			dv, e1 := p.VersionDigest(v)
+			dl, e2 := p.VersionDigest(latest)
+			pv, _ := ParsePlan(v.Text)
+			allowed = e1 == nil && e2 == nil && pv != nil && pv.Mode == "flexible" && dv == dl
+		}
+		if !allowed {
+			return none, refuse(http.StatusConflict, "version %d is not the latest; agree to the latest version", n)
+		}
 	}
 	if plan, perrs := ParsePlan(v.Text); plan == nil {
 		return none, refuse(http.StatusForbidden, "the server cannot parse the playbook of version %d (%s): no one agrees to a playbook the plugin cannot read", n, strings.Join(perrs, "; "))
+	} else if bad := noteProblems(plan); bad != "" {
+		return none, refuse(http.StatusForbidden, "the server refuses the playbook of version %d: %s", n, bad)
 	} else if bad := whenLeftover(plan); bad != "" && !isTemplateVersion(v) {
 		return none, refuse(http.StatusForbidden, "the server refuses the playbook of version %d: %s", n, bad)
 	}

@@ -93,8 +93,8 @@ var chatText = map[string]struct{ en, ru string }{
 	"agree.agreed":    {"Version %d of %s is agreed by @%s.", "Версия %d из %s согласована @%s."},
 	"agree.mode_flexible": {"Mode: flexible — explanations (say, note) and the choice of a step's variant may change without a new agreement; the object, the operations and the criteria are agreed as written.",
 		"Режим: гибкий — пояснения (say, note) и выбор варианта шага могут измениться без нового согласия; объект, операции и критерии согласованы как написано."},
-	"publish.same_contract": {"Version %d of %s was published with the same contract: only the explanations changed. The agreement stands.",
-		"Версия %d playbook %s опубликована с тем же контрактом: изменились только пояснения. Согласие остаётся в силе."},
+	"publish.same_contract": {"Version %d of %s was published with the same contract: only the explanations changed.",
+		"Версия %d playbook %s опубликована с тем же контрактом: изменились только пояснения."},
 
 	// --- the re-agreement card (reagree.go) ---
 	"reagree.do":              {"agree to run %s of %s, version %d", "согласовать run %s из %s, версию %d"},

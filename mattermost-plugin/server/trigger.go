@@ -131,12 +131,29 @@ func (vi *verInfo) current(latest int, ags []Agreement, st []Standing, now int64
 	if vi.hasBlock {
 		return vi.block != nil && standingCurrent(st, vi.conceptDigest, now) != nil
 	}
-	return vi.v.N == latest && agreementOf(ags, vi.v.N, vi.digest) == nil
+	if agreementOf(ags, vi.v.N, vi.digest) != nil {
+		return false
+	}
+	return vi.v.N == latest || planMode(vi.plan) == "flexible"
+}
+
+// versionCurrent says whether version vi of a playbook is the version in force against the latest version number and its
+// digest: the same number, or for a flexible playbook a pinned earlier version of the same contract digest (D5). Strict
+// keeps the same-number rule as today.
+func versionCurrent(vi *verInfo, latest int, latestDigest string) bool {
+	if vi == nil {
+		return false
+	}
+	if vi.v.N == latest {
+		return true
+	}
+	return latestDigest != "" && vi.digest == latestDigest && planMode(vi.plan) == "flexible"
 }
 
 // runCurrent says whether version `latest` of the run's playbook is current for the run at now: a current standing agreement
-// of the concept's digest, or for an autorun run a current grant of its role covering the playbook's digest (D64).
-func runCurrent(vi *verInfo, latest int, r Run, ags []Agreement, st []Standing, gs []Grant, now int64) bool {
+// of the concept's digest, or for an autorun run a current grant of its role covering the playbook's digest (D64). With
+// latestDigest passed, a non-block version is current when versionCurrent says so (an allowed edit of a flexible playbook).
+func runCurrent(vi *verInfo, latest int, r Run, ags []Agreement, st []Standing, gs []Grant, now int64, latestDigest ...string) bool {
 	if vi == nil {
 		return false
 	}
@@ -149,7 +166,13 @@ func runCurrent(vi *verInfo, latest int, r Run, ags []Agreement, st []Standing, 
 		}
 		return r.Trigger == "autorun" && grantCurrent(gs, r.RequestedBy, r.Playbook, vi.conceptDigest, now) != nil
 	}
-	return vi.v.N == latest && agreementOf(ags, vi.v.N, vi.digest) == nil
+	if len(latestDigest) > 0 && !versionCurrent(vi, latest, latestDigest[0]) {
+		return false
+	}
+	if agreementOf(ags, vi.v.N, vi.digest) != nil {
+		return false
+	}
+	return len(latestDigest) > 0 || vi.v.N == latest || planMode(vi.plan) == "flexible"
 }
 
 // waitsFor names the card that has to be pressed before a run of this version can ask for its go.
@@ -449,8 +472,45 @@ func (vi *verInfo) planOfValues(name string, values map[string]string) (*Plan, s
 
 // planProblems are what keeps a plan of a run from being asked for: its headers and the windows of its steps (a window that does not
 // read as a time, or that is empty once the values are put in — `check` cannot compare two values before a case exists).
+// noteProblems mirrors the tool's `check` rule for `note`: only in a flexible playbook, and no invisible or control
+// character in it beyond a line feed between its continuation lines.
+func noteProblems(plan *Plan) string {
+	if plan == nil {
+		return ""
+	}
+	flexible := plan.Mode == "flexible"
+	for _, s := range plan.Steps {
+		raw, has := s["note"]
+		if !has {
+			continue
+		}
+		line := ""
+		if l, ok := s["line"].(int); ok && l > 0 {
+			line = fmt.Sprintf("line %d: ", l)
+		}
+		if !flexible {
+			return fmt.Sprintf("%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook", line, StepNum(s))
+		}
+		note, _ := raw.(string)
+		for _, r := range note {
+			if r == '\n' {
+				continue
+			}
+			bad := unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Cs, r) || unicode.Is(unicode.Co, r) ||
+				unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) || (unicode.Is(unicode.Zs, r) && r != ' ')
+			if bad {
+				return fmt.Sprintf("%sstep %s: note holds an invisible or control character (U+%04X) — plain words only", line, StepNum(s), r)
+			}
+		}
+	}
+	return ""
+}
+
 func planProblems(plan *Plan) string {
 	if bad := whenLeftover(plan); bad != "" {
+		return bad
+	}
+	if bad := noteProblems(plan); bad != "" {
 		return bad
 	}
 	if hp := plan.HeaderProblems(); len(hp) > 0 {

@@ -167,7 +167,25 @@ func (s *SQLStore) AddAgreement(a Agreement) error {
 		return err
 	}
 	if latest != a.Version {
-		return ErrStale
+		if latest < 1 || a.Version < 1 || a.Version > latest {
+			return ErrStale
+		}
+		lv, lerr := loadVersion(tx, a.Playbook, latest)
+		if lerr != nil {
+			return lerr
+		}
+		blobOf := func(sha string) ([]byte, error) {
+			var b []byte
+			err := tx.QueryRow("SELECT bytes FROM aipb_blob WHERE sha256 = $1", sha).Scan(&b)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, ErrNotFound
+			}
+			return b, err
+		}
+		dl, flexible, derr := digestAndFlexibleOfVersion(lv, blobOf)
+		if derr != nil || !flexible || dl != a.Digest {
+			return ErrStale
+		}
 	}
 	var one int
 	switch err := tx.QueryRow("SELECT 1 FROM aipb_agreement WHERE record = $1", a.Record).Scan(&one); err {

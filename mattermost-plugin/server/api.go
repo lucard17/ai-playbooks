@@ -172,6 +172,9 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 	if plan, perrs := ParsePlan(req.Text); plan == nil {
 		fail(w, http.StatusBadRequest, "the server cannot parse the playbook: "+strings.Join(perrs, "; "))
 		return
+	} else if bad := noteProblems(plan); bad != "" {
+		fail(w, http.StatusBadRequest, "the server refuses the playbook: "+bad)
+		return
 	}
 	for sha, data := range blobs {
 		if err := p.store.PutBlob(sha, data); err != nil {
