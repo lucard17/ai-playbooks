@@ -574,5 +574,17 @@
   "old": "                else:\n                    print(\"aipb playbook: \" + msg, file=sys.stderr)",
   "new": "                else:\n                    pass",
   "why": "D89: a concept_problems caller gets no warning when the plugin could not be asked"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    try:\n        shas = plan_source.files(src)\n    except ValueError as e:\n        out.append(str(e))\n        shas = {}",
+  "new": "    try:\n        shas = plan_source.files(src)\n    except ValueError as e:\n        raise",
+  "why": "the autorun check crashes on a concept without a contract sha"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    try:\n        shas = plan_source.files(src)\n    except ValueError as e:\n        print(\"aipb playbook: \" + str(e), file=sys.stderr)\n        return 1",
+  "new": "    try:\n        shas = plan_source.files(src)\n    except ValueError as e:\n        raise",
+  "why": "show concept crashes on a concept without a contract sha"
  }
 ]

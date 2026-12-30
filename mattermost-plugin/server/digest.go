@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"path"
 	"sort"
 	"strings"
@@ -63,14 +64,325 @@ func orderKeys(files []FileRef, conceptText string) []FileRef {
 	return out
 }
 
-// DigestOf is the v2 digest of a version's files; conceptText is the stored copy of the concept (it orders the includes).
-func DigestOf(files []FileRef, conceptText string) string {
+// contractHead is the head of the contract sha of a flexible playbook (plan_source.CONTRACT_HEAD, D2).
+const contractHead = "flexible v1\n"
+
+type linePart struct{ body, end string }
+
+// splitLineParts splits as Python's str.splitlines(keepends=True), with the line endings kept apart.
+func splitLineParts(s string) []linePart {
+	rs := []rune(s)
+	var out []linePart
+	start := 0
+	for i := 0; i < len(rs); i++ {
+		r := rs[i]
+		lineEnd := i + 1
+		switch r {
+		case '\r':
+			if i+1 < len(rs) && rs[i+1] == '\n' {
+				lineEnd = i + 2
+			}
+		case '\n', '\v', '\f', 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029:
+		default:
+			continue
+		}
+		out = append(out, linePart{string(rs[start:i]), string(rs[i:lineEnd])})
+		i = lineEnd - 1
+		start = lineEnd
+	}
+	if start < len(rs) {
+		out = append(out, linePart{string(rs[start:]), ""})
+	}
+	return out
+}
+
+// blankIncludes is plan_source._blank_includes: the concept text with its `# include:` lines emptied, line numbers kept.
+func blankIncludes(text string) string {
+	var b strings.Builder
+	for _, p := range splitLineParts(text) {
+		body := p.body
+		if reIncludeLine.MatchString(body) {
+			body = ""
+		}
+		b.WriteString(body)
+		b.WriteString(p.end)
+	}
+	return b.String()
+}
+
+type lineOrigin struct {
+	key  string // "" for the concept/plan; the cleaned include path for an include
+	line int    // 0-based line in that file
+}
+
+func endsWithLineEnd(s string) bool {
+	if s == "" {
+		return false
+	}
+	parts := splitLineParts(s)
+	return len(parts) > 0 && parts[len(parts)-1].end != ""
+}
+
+func extendLineEnd(s string, pos int) int {
+	if pos >= len(s) {
+		return pos
+	}
+	for _, e := range []string{"\r\n", "\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\u0085", "\u2028", "\u2029"} {
+		if strings.HasPrefix(s[pos:], e) {
+			return pos + len(e)
+		}
+	}
+	return pos
+}
+
+// spliceWithOrigins splices the includes as `splice` does and keeps, for every line of the result, the file and line it came
+// from: ("", concept line) or ("include:<cleaned path>", include line).
+func spliceWithOrigins(concept string, includes map[string]string) (string, []lineOrigin) {
+	inc := map[string]string{}
+	for k, t := range includes {
+		inc[path.Clean(k)] = t
+	}
+	lines := splitWhenLines(concept)
+	var starts []int
+	off := 0
+	for _, lp := range lines {
+		starts = append(starts, off)
+		off += len(lp.body) + len(lp.end)
+	}
+	lineOf := func(pos int) int {
+		if len(lines) == 0 {
+			return 0
+		}
+		i := sort.Search(len(starts), func(i int) bool { return starts[i] > pos }) - 1
+		if i < 0 {
+			i = 0
+		}
+		if i >= len(lines) {
+			i = len(lines) - 1
+		}
+		return i
+	}
+	var b strings.Builder
+	var origins []lineOrigin
+	addConcept := func(seg string, base int) {
+		for i, lp := range splitWhenLines(seg) {
+			b.WriteString(lp.body)
+			b.WriteString(lp.end)
+			i2 := base + i
+			if len(lines) > 0 && i2 >= len(lines) {
+				i2 = len(lines) - 1
+			}
+			origins = append(origins, lineOrigin{"", i2})
+		}
+	}
+	last := 0
+	for _, ix := range reIncludeLine.FindAllStringSubmatchIndex(concept, -1) {
+		if ix[0] > last {
+			addConcept(concept[last:ix[0]], lineOf(last))
+		}
+		rel := concept[ix[2]:ix[3]]
+		clean := path.Clean(rel)
+		frag, has := inc[clean]
+		if strings.HasPrefix(rel, "/") {
+			has = false
+		}
+		if !has {
+			// keep the directive and its line ending in one span: a line ending after the match would become a phantom line
+			// and shift every later line's origin
+			end := ix[1]
+			seg := concept[ix[0]:end]
+			if strings.HasSuffix(seg, "\r") && end < len(concept) && concept[end] == '\n' {
+				end++
+			} else if !endsWithLineEnd(seg) {
+				end = extendLineEnd(concept, end)
+			}
+			addConcept(concept[ix[0]:end], lineOf(ix[0]))
+			last = end
+			continue
+		} else {
+			sub := reIncludeLine.ReplaceAllString(frag, "")
+			repl := strings.TrimRight(sub, "\n") + "\n"
+			fp := splitWhenLines(frag)
+			for i, rp := range splitWhenLines(repl) {
+				b.WriteString(rp.body)
+				b.WriteString(rp.end)
+				idx := i
+				if idx >= len(fp) {
+					if len(fp) == 0 {
+						idx = 0
+					} else {
+						idx = len(fp) - 1
+					}
+				}
+				origins = append(origins, lineOrigin{clean, idx})
+			}
+		}
+		last = ix[1]
+	}
+	if last < len(concept) {
+		addConcept(concept[last:], lineOf(last))
+	}
+	return b.String(), origins
+}
+
+// maskLines cuts the lines in cuts right after `say:` and drops the lines in drops with their line breaks.
+func maskLines(text string, cuts, drops map[int]bool) string {
+	var b strings.Builder
+	for i, p := range splitLineParts(text) {
+		if drops[i] {
+			continue
+		}
+		if cuts[i] {
+			lead := p.body[:len(p.body)-len(strings.TrimLeft(p.body, " \t"))]
+			b.WriteString(lead + "say:" + p.end)
+		} else {
+			b.WriteString(p.body + p.end)
+		}
+	}
+	return b.String()
+}
+
+// sayNoteSpans returns the line spans of the `say:` lines and `note` blocks of a block plan text.
+func sayNoteSpans(text string) ([]blockSpan, bool) {
+	lines, errs := blockLines(text)
+	if len(errs) != 0 {
+		return nil, false
+	}
+	if len(lines) == 0 {
+		return nil, true
+	}
+	p := &blockParser{L: lines}
+	p.body(lines[0].indent, false)
+	if p.i < len(p.L) || len(p.errs) != 0 {
+		return nil, false
+	}
+	return p.spans, true
+}
+
+func sha256hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// contractSHA is the contract sha of a masked text (plan_source.contract_shas, D2).
+func contractSHA(masked string) string {
+	return sha256hex(contractHead + masked)
+}
+
+// contractShas is plan_source.contract_shas: the masked text and the contract sha of the plan-carrying file and of each
+// include, from the parse of the spliced plan mapped back to the files; a strict playbook keeps its text and the sha256 of
+// its bytes. ok is false when the text does not parse or cannot be masked (no contract sha).
+func contractShas(conceptText string, includes map[string]string, planKey string) (masked, shas map[string]string, flexible, ok bool) {
+	masked, shas = map[string]string{}, map[string]string{}
+	if planKey == "plan" {
+		includes = nil // a plan.md is one file: no include: entry belongs to it or changes how it reads
+	}
+	spliced, origins := spliceWithOrigins(conceptText, includes)
+	flex, badMode := false, false
+	for _, l := range pySplitLines(spliced) {
+		if m := reMode.FindStringSubmatch(l); m != nil {
+			switch asciiTrim(m[1]) {
+			case "flexible":
+				flex = true
+			case "strict":
+			default:
+				badMode = true
+			}
+		}
+	}
+	if badMode {
+		return nil, nil, true, false
+	}
+	if !flex {
+		masked[planKey], shas[planKey] = conceptText, sha256hex(conceptText)
+		for k, t := range includes {
+			masked["include:"+k], shas["include:"+k] = t, sha256hex(t)
+		}
+		return masked, shas, false, true
+	}
+	plan, errs := ParsePlan(spliced)
+	if plan == nil || len(errs) > 0 || plan.Mode != "flexible" {
+		return nil, nil, true, false
+	}
+	spans, spok := sayNoteSpans(spliced)
+	if !spok {
+		return nil, nil, true, false
+	}
+	cuts, drops := map[string]map[int]bool{}, map[string]map[int]bool{}
+	put := func(m map[string]map[int]bool, key string, line int) {
+		if m[key] == nil {
+			m[key] = map[int]bool{}
+		}
+		m[key][line] = true
+	}
+	for _, sp := range spans {
+		if sp.Kind == "say" {
+			idx := sp.Line - 1
+			if idx < 0 || idx >= len(origins) {
+				return nil, nil, true, false
+			}
+			o := origins[idx]
+			key := planKey
+			if o.key != "" {
+				key = "include:" + o.key
+			}
+			put(cuts, key, o.line)
+		} else {
+			for idx := sp.Start - 1; idx <= sp.End-1; idx++ {
+				if idx < 0 || idx >= len(origins) {
+					return nil, nil, true, false
+				}
+				o := origins[idx]
+				key := planKey
+				if o.key != "" {
+					key = "include:" + o.key
+				}
+				put(drops, key, o.line)
+			}
+		}
+	}
+	m := maskLines(conceptText, cuts[planKey], drops[planKey])
+	masked[planKey], shas[planKey] = m, contractSHA(m)
+	for k, t := range includes {
+		clean := path.Clean(k)
+		key := "include:" + clean
+		mt := maskLines(t, cuts[key], drops[key])
+		masked["include:"+k], shas["include:"+k] = mt, contractSHA(mt)
+	}
+	return masked, shas, true, true
+}
+
+// digestOf is the v2 digest of files and the flexible flag of their plan text; ok is false when a flexible plan cannot be
+// masked (no contract sha).
+func digestOf(files []FileRef, conceptText string, inc map[string]string) (string, bool, bool) {
+	planKeyName := "concept"
+	for _, f := range files {
+		if f.Key == planKey {
+			planKeyName = planKey
+		}
+	}
+	_, shas, flexible, ok := contractShas(conceptText, inc, planKeyName)
+	if flexible && !ok {
+		return "", true, false
+	}
 	var b strings.Builder
 	b.WriteString(digestHead)
 	for _, f := range orderKeys(files, conceptText) {
 		sha := f.SHA256
 		if sha == "" {
 			sha = "-"
+		}
+		if flexible && ok {
+			switch {
+			case f.Key == "concept" && planKeyName == "concept", f.Key == planKey && planKeyName == planKey:
+				sha = shas[planKeyName]
+			case strings.HasPrefix(f.Key, "include:"):
+				if c, have := shas[f.Key]; have {
+					sha = c
+				} else if c, have := shas["include:"+path.Clean(strings.TrimPrefix(f.Key, "include:"))]; have {
+					sha = c
+				}
+			}
 		}
 		if isByteKey(f.Key) {
 			b.WriteString(f.Key + "\t" + sha)
@@ -83,20 +395,59 @@ func DigestOf(files []FileRef, conceptText string) string {
 		}
 	}
 	sum := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:]), flexible, true
 }
 
-// VersionDigest is the digest of the copies the plugin stores for a version.
-func (p *Plugin) VersionDigest(v Version) (string, error) {
+// DigestOf is the v2 digest of a version's files; conceptText is the stored copy of the concept (or the plan text) and
+// the optional includes map path -> text is needed for a flexible playbook, whose plan-carrying files take their contract
+// sha (D2).
+func DigestOf(files []FileRef, conceptText string, includes ...map[string]string) string {
+	inc := map[string]string{}
+	if len(includes) > 0 && includes[0] != nil {
+		inc = includes[0]
+	}
+	d, _, _ := digestOf(files, conceptText, inc)
+	return d
+}
+
+// digestAndFlexibleOfVersion is the digest of the copies stored for a version, read through `blob`, and whether the version
+// is a flexible playbook.
+func digestAndFlexibleOfVersion(v Version, blob func(sha string) ([]byte, error)) (string, bool, error) {
 	text := ""
+	planOnly := false
 	for _, f := range v.Files {
-		if f.Key == "concept" {
-			b, err := p.store.Blob(f.SHA256)
+		if f.Key == planKey {
+			planOnly = true
+		}
+		if f.Key == "concept" || f.Key == planKey {
+			b, err := blob(f.SHA256)
 			if err != nil {
-				return "", err
+				return "", false, err
 			}
 			text = string(b)
 		}
 	}
-	return DigestOf(v.Files, text), nil
+	includes := map[string]string{}
+	if !planOnly {
+		for _, f := range v.Files {
+			if strings.HasPrefix(f.Key, "include:") {
+				b, err := blob(f.SHA256)
+				if err != nil {
+					return "", false, err
+				}
+				includes[strings.TrimPrefix(f.Key, "include:")] = string(b)
+			}
+		}
+	}
+	d, flexible, ok := digestOf(v.Files, text, includes)
+	if flexible && !ok {
+		return "", true, fmt.Errorf("the flexible playbook cannot be masked: no contract sha")
+	}
+	return d, flexible, nil
+}
+
+// VersionDigest is the digest of the copies the plugin stores for a version.
+func (p *Plugin) VersionDigest(v Version) (string, error) {
+	d, _, err := digestAndFlexibleOfVersion(v, p.store.Blob)
+	return d, err
 }

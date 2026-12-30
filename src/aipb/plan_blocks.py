@@ -30,6 +30,7 @@ LOOP_SINGLE = ("who", "after", "within", "say", "not-before", "not-after")
 REFUSED_ON_LOOP = ("when", "confirm", "do", "require", "ensure")
 FIELD = re.compile(r"^([a-z]+(?:-[a-z]+)?)(:?)(?:\s+(.*))?$")
 SECTIONS = ("require", "do", "ensure", "else")
+NOTE = "note"
 LOOP_SECTIONS = ("else",)
 ELSE = re.compile(r"^(?:fix\s+(\d{1,18})|rollback(?:\s*\((.*)\))?|stop|run\s+(%s))\s*$" % ID, re.S)
 PROPOSAL = ("Why", "What changes", "What does not change", "Risks", "Rollback")
@@ -70,6 +71,7 @@ def _head(text: str) -> str:
 class _P:
     def __init__(self, lines):
         self.L, self.i, self.errors = lines, 0, []
+        self.spans = []
 
     def err(self, no, msg):
         self.errors.append("line %d: %s" % (no, msg))
@@ -156,6 +158,8 @@ class _P:
                 fi = ind
             if ind > fi and last:
                 out[last] += "\n" + text
+                if last == "note" and self.spans:
+                    self.spans[-1]["end"] = no
                 self.i += 1
                 continue
             if ind != fi:
@@ -187,6 +191,8 @@ class _P:
                         self.err(no, "%s given twice" % key)
                     else:
                         out[key] = re.strip(m.group(3) or "")
+                        if key == "say":
+                            self.spans.append({"kind": "say", "line": no, "end": no})
                     last = None
                 elif key == "max" and m.group(2):
                     if key in out:
@@ -214,12 +220,16 @@ class _P:
                     self.err(no, "when: is not allowed on an if — an if is decided by its actor; write when: on a step or recovery")
                 else:
                     out[key] = re.strip(m.group(3) or "")
+                    if key == "say":
+                        self.spans.append({"kind": "say", "line": no, "end": no})
                 last = None
-            elif key in SECTIONS and branches is None:
+            elif key == NOTE or (key in SECTIONS and branches is None):
                 if key in out:
                     self.err(no, "%s given twice" % key)
                 out[key] = re.strip(m.group(3) or "")
                 last = key
+                if key == NOTE:
+                    self.spans.append({"kind": "note", "start": no, "end": no, "line": no})
             else:
                 self.err(no, "unknown field: %s" % text)
             self.i += 1
@@ -268,6 +278,8 @@ def _unroll(nodes: List[dict], suffix: str, env: Dict[str, str], branch, group: 
             common["loop"] = loop
         if n.get("say"):
             common["say"] = _subst(n["say"], env)  # the line for the person; a step without one is refused by check
+        if "note" in n:
+            common["note"] = n["note"]  # explanation of a flexible playbook: no value substitution
         if "when" in n:
             common["when"] = _subst(n["when"], env)  # the condition on the values of a case; evaluated when the case is expanded
         for key in ("not-before", "not-after"):  # the window of a step: only when the step has one
@@ -493,6 +505,51 @@ def say_problem(say: str) -> str:
     return ""
 
 
+def say_note_spans(text: str) -> Optional[List[dict]]:
+    """The line spans of the `say:` lines and `note` blocks of the ```playbook block of `text` (1-based line numbers in
+    `text`): [{"kind": "say", "line"}, {"kind": "note", "start", "end"}]. None when the block does not read."""
+    lines, errors = _block(text)
+    if errors:
+        return None
+    if not lines:
+        return []
+    p = _P(lines)
+    p.body(lines[0][1])
+    if p.i < len(p.L) or p.errors:
+        return None
+    return p.spans
+
+
+def note_problem(where: str, note: str) -> str:
+    """What is wrong with a `note` block: only an invisible or control character (a newline between continuation lines is fine)."""
+    import unicodedata
+    for c in note:
+        if c == "\n":
+            continue
+        cat = unicodedata.category(c)
+        if cat in ("Cc", "Cf", "Cs", "Co", "Zl", "Zp") or (cat == "Zs" and c != " "):
+            return "%s: note holds an invisible or control character (U+%04X) — plain words only" % (where, ord(c))
+    return ""
+
+
+def note_problems(plan: dict) -> List[str]:
+    """A `note` is only in a flexible playbook, and holds no invisible or control character."""
+    out: List[str] = []
+    flexible = plan.get("mode") == "flexible"
+    for s in plan["steps"]:
+        if "note" not in s:
+            continue
+        note = s.get("note")
+        line = "line %d: " % s["line"] if s.get("line") else ""
+        if not flexible:
+            out.append("%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook" % (line, s["num"]))
+            continue
+        problem = note_problem("step %s" % s["num"], note or "")
+        if problem:
+            out.append("%s%s" % (line, problem))
+    return out
+
+
 def say_problems(plan: dict) -> List[str]:
     """Every step — every iteration of a loop, after its variables are put in — says in one line what it does (`say_problem`).
     The card is a pure function of the step's name and this line; the text of the step (`do`) goes into the thread as it is."""
@@ -512,7 +569,7 @@ def check(plan: dict, people) -> List[str]:
     """What the table check does not know: run targets, recovery use, noreturn, if conditions, leftover ${…}, a `when:` that
     was not evaluated from the values of a case."""
     from .plan_format import checkable  # noqa: F401 — the words come from the caller's check
-    out = id_problems(plan) + say_problems(plan)
+    out = id_problems(plan) + say_problems(plan) + note_problems(plan)
     if not plan.get("source_problems"):  # an expanded case already named what is wrong with a `when:` left in it
         from . import plan_when
         for s in plan["steps"]:

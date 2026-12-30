@@ -196,6 +196,38 @@ def server_state(cfg: dict, name: str) -> Tuple[Optional[dict], str]:
     return data, ""
 
 
+def _contract_files(name: str, ag: dict, files: dict) -> None:
+    """For a flexible playbook the server keeps the raw byte shas of the files while the local comparison uses the contract
+    sha of the plan-carrying files: put the contract sha in the agreed record when the digest is the current one, or when
+    the raw bytes of a file are the ones the server agreed (an unchanged include after a contract edit)."""
+    try:
+        text, plan_, _ = plan_store.read(name)
+        if text is None or not plan_ or plan_.get("mode") != "flexible":
+            return
+        src = plan_store.source(name)
+        if not src:  # a playbook that is only a plan.md
+            blob = plan_source.plan_blob(text)
+            normalized = plan_source.text_of(blob)
+            res = plan_source.contract_shas(normalized or "", {}, plan_key="plan") if normalized is not None else None
+            if res is None:
+                return
+            contract = res[1]["plan"]
+            same = plan_store.plan_digest(text) == ag.get("digest")
+            raw = hashlib.sha256(blob).hexdigest()
+            if "plan" in files and (same or files["plan"].get("sha") == raw):
+                files["plan"]["sha"] = contract
+            return
+        cur, raw = plan_source.files(src), plan_source.raw_shas(src)
+        same = plan_store.digests(name, text)[0] == ag.get("digest")
+        for k, v in files.items():
+            if k not in cur or not (k == "concept" or k.startswith(plan_source.INCLUDE)):
+                continue
+            if same or v.get("sha") == raw.get(k):
+                v["sha"] = cur[k]
+    except (OSError, ValueError):
+        return
+
+
 def _stamp(at) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(at if isinstance(at, (int, float)) else 0))
 
@@ -219,6 +251,7 @@ def overlay(cfg: dict, name: str, recs: List[dict]) -> Tuple[List[dict], dict]:
         key = e.get("key") or ""
         byte = key.startswith(plan_source.BYTE_KEYS)
         files[key] = {"path": e.get("path") or "", "sha": (e.get("sha256") or "") + ("\tx" if byte and e.get("exec") else "")}
+    _contract_files(name, ag, files)
     recs.insert(0, {"ev": "approve", "by": ag.get("agreed_by_name") or "", "via": ag.get("via") or "edge-card", "sha": ag.get("digest"),
                     "t": _stamp(ag.get("agreed_at")), "ts": ag.get("agreed_at"), "files": files, "record": ag.get("record")})
     return recs, extra
@@ -241,7 +274,8 @@ def spec(name: str, state: dict, plan_: dict, page: str, cfg: Optional[dict] = N
     why = plan_md.card_why(cfg, body, links)  # the link lines end it
     if where not in plan_cards.say(why, 300):
         why = body  # the page link is the one that must stay: a file link that crowds it out is left to the post
-    card = plan_cards.fit({"do": do, "why": why, "steps": CARD_STEPS,
+    steps = list(CARD_STEPS) + ([say(cfg, "ask.mode_flexible")] if plan_.get("mode") == "flexible" else [])
+    card = plan_cards.fit({"do": do, "why": why, "steps": steps,
                            "keeps": "anything the playbook does not name still asks; a change of the playbook or of any of its files ends the agreement",
                            "rollback": "a later version of the playbook ends this agreement; the steps stop at any time with the stop verb of aipb",
                            "commands": [state["line"]]})
@@ -267,7 +301,10 @@ def ask(cfg: dict, name: str) -> int:
     out = plan.problems(cfg, name)
     if out:
         return _fail("cannot be agreed yet:\n- " + "\n- ".join(out))
-    text, plan_, sha, st = plan.load(name)
+    try:
+        text, plan_, sha, st = plan.load(name)
+    except ValueError as e:
+        return _fail(str(e))
     state, why = server_state(cfg, name)
     if state is None:
         return _fail(why)
@@ -331,6 +368,11 @@ def ask(cfg: dict, name: str) -> int:
         _log(state_log)
         return _fail("not agreed — %s" % res.reason())
     answer = res.json() or {}
+    try:  # what was agreed, for a later diff of a changed playbook
+        src = plan_store.source(name)
+        plan_store.keep_agreed(name, sha, plan_source.texts(src) if src else {"plan.md": text})
+    except OSError:
+        pass
     print("aipb playbook: %s agreed by %s (version %s, @%s) — on the server" % (name, answer.get("agreed_by") or pressed.get("by"),
                                                                               answer.get("version") or state["latest"], sha[:8]))
     return 0

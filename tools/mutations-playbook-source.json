@@ -352,5 +352,53 @@
   "old": "None if rel.startswith(\"/\") else includes.get(",
   "new": "includes.get(",
   "why": "an include named with a leading slash is found by the tool and not by the plugin, or the other way"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "            out.append(lead + \"say:\" + end)",
+  "new": "            out.append(body + end)",
+  "why": "a say line is kept whole in the masked text"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "        if i in drops:\n            continue",
+  "new": "        if False:\n            continue",
+  "why": "a note block is kept in the masked text"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "CONTRACT_HEAD = \"flexible v1\\n\"",
+  "new": "CONTRACT_HEAD = \"flexible v2\\n\"",
+  "why": "the head of the contract sha is not in the digest"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    if src.get(\"concept\"):\n        cm = _contract_map_for_src(src, texts)\n        if cm is not None:",
+  "new": "    if src.get(\"concept\"):\n        cm = _contract_map_for_src(src, texts)\n        if False:",
+  "why": "a flexible playbook digests the bytes instead of the contract"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    spans = plan_blocks.say_note_spans(spliced)",
+  "new": "    spans = plan_blocks.say_note_spans(_blank_includes(concept_text))",
+  "why": "the mask spans are parsed per file, not from the spliced plan"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "            elif not any(seg.endswith(e) for e in _LINE_ENDS) and end < len(text):\n                for e in sorted(_LINE_ENDS, key=len, reverse=True):\n                    if text.startswith(e, end):\n                        seg += e\n                        end += len(e)\n                        break",
+  "new": "            elif False and not any(seg.endswith(e) for e in _LINE_ENDS) and end < len(text):\n                for e in sorted(_LINE_ENDS, key=len, reverse=True):\n                    if text.startswith(e, end):\n                        seg += e\n                        end += len(e)\n                        break",
+  "why": "a missing include loses its line ending and shifts every later origin"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "    if res is None:\n        if _has_nonstrict_mode(concept_text, *includes.values()):\n            raise ValueError(\"the flexible playbook has no contract sha: the concept as written does not parse \"\n                             \"(a value inside Mode or a step can change how the playbook reads)\")\n        return None",
+  "new": "    if res is None:\n        if False and _has_nonstrict_mode(concept_text, *includes.values()):\n            raise ValueError(\"the flexible playbook has no contract sha: the concept as written does not parse \"\n                             \"(a value inside Mode or a step can change how the playbook reads)\")\n        return None",
+  "why": "a flexible concept that does not parse silently falls back to raw shas"
+ },
+ {
+  "file": "src/aipb/plan_source.py",
+  "old": "            if seg.endswith(\"\\r\") and end < len(text) and text[end] == \"\\n\":\n                seg += \"\\n\"\n                end += 1",
+  "new": "            if False and seg.endswith(\"\\r\") and end < len(text) and text[end] == \"\\n\":\n                seg += \"\\n\"\n                end += 1",
+  "why": "a CRLF missing include leaves its newline behind and shifts every later origin"
  }
 ]

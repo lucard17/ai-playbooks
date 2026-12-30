@@ -482,11 +482,22 @@ func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, b
 	if len(vs) > 0 && sameContent(vs[len(vs)-1], v) {
 		return len(vs), false, nil
 	}
+	blobOf := func(sha string) ([]byte, error) {
+		b, ok := m.blobs[sha]
+		if !ok {
+			return nil, ErrNotFound
+		}
+		return b, nil
+	}
+	digest, flexible, derr := digestAndFlexibleOfVersion(v, blobOf) // an allowed edit of a flexible playbook keeps the agreement (D5)
+	if derr != nil {
+		return 0, false, derr // no version without a digest (a flexible text that cannot be masked is refused)
+	}
 	v.N = len(vs) + 1
 	m.versions[v.Playbook] = append(vs, v)
 	m.owners[v.Playbook] = owner
-	for i := range m.agreed[v.Playbook] { // a new version ends the agreement of the earlier one
-		if a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 {
+	for i := range m.agreed[v.Playbook] { // a new version ends the agreement of the earlier one, unless a flexible version has the same digest
+		if a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (!flexible || a.Digest != digest) {
 			a.EndedAt, a.EndedWhy = v.SharedAt, "version "+strconv.Itoa(v.N)+" was shared"
 		}
 	}
@@ -496,8 +507,22 @@ func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, b
 func (m *MemoryStore) AddAgreement(a Agreement) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.versions[a.Playbook]) != a.Version {
+	vs := m.versions[a.Playbook]
+	if a.Version < 1 || a.Version > len(vs) {
 		return ErrStale
+	}
+	if len(vs) != a.Version {
+		blobOf := func(sha string) ([]byte, error) {
+			b, ok := m.blobs[sha]
+			if !ok {
+				return nil, ErrNotFound
+			}
+			return b, nil
+		}
+		dl, flexible, derr := digestAndFlexibleOfVersion(vs[len(vs)-1], blobOf)
+		if derr != nil || !flexible || dl != a.Digest {
+			return ErrStale
+		}
 	}
 	for _, list := range m.agreed {
 		for _, x := range list {
@@ -507,7 +532,7 @@ func (m *MemoryStore) AddAgreement(a Agreement) error {
 		}
 	}
 	for _, x := range m.agreed[a.Playbook] {
-		if x.Version == a.Version {
+		if x.EndedAt == 0 && (x.Version == a.Version || x.Digest == a.Digest) {
 			return ErrAlreadyAgreed
 		}
 	}

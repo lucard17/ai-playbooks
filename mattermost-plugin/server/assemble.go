@@ -132,6 +132,24 @@ func splice(text string, fragment func(rel string) (string, bool), limit int) (o
 	return b.String(), ok, false
 }
 
+// noteLineIndexes are the 0-based line indexes of the `note` blocks of a block playbook text: a `note` is free text and no
+// value is substituted in it.
+func noteLineIndexes(text string) map[int]bool {
+	out := map[int]bool{}
+	if !strings.Contains(text, "```") || !hasBlock(text) {
+		return out
+	}
+	spans, _ := sayNoteSpans(blankIncludes(text))
+	for _, sp := range spans {
+		if sp.Kind == "note" {
+			for i := sp.Start - 1; i <= sp.End-1; i++ {
+				out[i] = true
+			}
+		}
+	}
+	return out
+}
+
 // expand is plan_source.expand: one pass; `$${` is a literal `${`; ok is false for a name no value gives and for a value (other
 // than the built-in PLAN) the concept does not use. A `when:` condition is not substituted (its value is named literally)
 // and is evaluated here: a false step is removed from the text and a kept step carries no `when:` line. big is true when the
@@ -148,10 +166,11 @@ func expand(concept string, values map[string]string, limit int) (out string, ok
 		}
 	}
 	used := map[string]bool{}
-	if len(whenLines) > 0 {
+	noteLines := noteLineIndexes(concept)
+	if len(whenLines) > 0 || len(noteLines) > 0 {
 		count := 0
 		for idx, lp := range splitWhenLines(concept) {
-			if whenLines[idx] {
+			if whenLines[idx] || noteLines[idx] {
 				continue
 			}
 			found := rePlaceholder.FindAllStringSubmatchIndex(lp.body, matchesOf(limit))
@@ -196,13 +215,25 @@ func expand(concept string, values map[string]string, limit int) (out string, ok
 		}
 	}
 	marked := strings.ReplaceAll(concept, "$${", litMark)
+	if len(noteLines) > 0 {
+		var markedB strings.Builder
+		for idx, lp := range splitWhenLines(concept) {
+			body := lp.body
+			if !noteLines[idx] {
+				body = strings.ReplaceAll(body, "$${", litMark)
+			}
+			markedB.WriteString(body)
+			markedB.WriteString(lp.end)
+		}
+		marked = markedB.String()
+	}
 	size := func(s string) int { return len(s) - (len(litMark)-len("${"))*strings.Count(s, litMark) } // what it is once the marks are `${`
 	var b strings.Builder
 	n, last := 0, 0
-	if len(whenLines) > 0 {
+	if len(whenLines) > 0 || len(noteLines) > 0 {
 		for idx, lp := range splitWhenLines(marked) {
 			body := lp.body
-			if !whenLines[idx] {
+			if !whenLines[idx] && !noteLines[idx] {
 				last = 0
 				for _, ix := range rePlaceholder.FindAllStringIndex(body, -1) {
 					seg := body[last:ix[0]]
@@ -325,6 +356,11 @@ func textOfVersion(name string, files map[string][]byte, limit int) (string, err
 		}
 		if _, v := files["values"]; v {
 			return "", fmt.Errorf("a share has a playbook or a concept, not both")
+		}
+		for k := range files {
+			if strings.HasPrefix(k, "include:") {
+				return "", fmt.Errorf("a share has a playbook and an include file")
+			}
 		}
 		text := string(plan)
 		p, errs := ParsePlan(text)

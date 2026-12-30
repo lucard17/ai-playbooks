@@ -1,6 +1,7 @@
 """plan spec — agreed plans: format and check (task 1), store (task 2), CLI (task 3), the person's commands (task 4)."""
 
 import hashlib
+import json
 import re
 import unittest
 
@@ -115,6 +116,42 @@ class Check(unittest.TestCase):
     def test_empty_actor(self):
         out = problems(self.plan(self.row(1, who="")))
         self.assertTrue(any("no actor" in p for p in out), out)
+
+
+class ContractCommand(Isolated):
+    def test_contract_prints_the_digest_and_json(self):
+        text = """# Playbook: contract command
+Goal: g
+Mode: flexible
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+```playbook
+step 0100-a
+  who:     builder
+  say:     Does the work
+  note    a note
+  do      work
+  ensure  `x` exits 0
+  else    stop
+```
+"""
+        path = os.path.join(self.tmp, "plans", "playbook.md")
+        self.write(path, text)
+        src = __import__("aipb.plan_source", fromlist=["x"])
+        src_data = src.with_includes({"concept": os.path.abspath(path)})
+        want = src.digest(src_data, src.files(src_data))
+        rc, out, err = pb("contract", "--concept", path)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.strip(), want)
+        rc, out, err = pb("contract", "--concept", path, "--json")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(out), {"contract": want, "mode": "flexible", "digest": want})
 
 
 class WithinWarning(unittest.TestCase):

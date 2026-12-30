@@ -86,6 +86,44 @@ func TestPlanParseVectors(t *testing.T) {
 	}
 }
 
+// TestPlanParseModesVectors runs tests/vectors/parse-modes.json: the Mode: line, note and the flexible fingerprints.
+func TestPlanParseModesVectors(t *testing.T) {
+	raw, err := os.ReadFile("../../tests/vectors/parse-modes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vs []parseVector
+	if err := json.Unmarshal(raw, &vs); err != nil || len(vs) < 4 {
+		t.Fatalf("vectors: %v (%d)", err, len(vs))
+	}
+	for _, v := range vs {
+		plan, errs := ParsePlan(v.Text)
+		if v.Plan == nil {
+			if plan != nil || len(errs) == 0 {
+				t.Errorf("%s: want errors, got a plan %v", v.Name, plan != nil)
+			}
+			if !reflect.DeepEqual(append([]string{}, errs...), append([]string{}, v.Errors...)) {
+				t.Errorf("%s: errors\n got  %q\n want %q", v.Name, errs, v.Errors)
+			}
+			continue
+		}
+		if plan == nil || len(errs) != 0 {
+			t.Errorf("%s: no plan: %q", v.Name, errs)
+			continue
+		}
+		got := roundTrip(t, plan.Canon())
+		if !reflect.DeepEqual(got, any(v.Plan)) {
+			gb, _ := json.MarshalIndent(got, "", " ")
+			wb, _ := json.MarshalIndent(v.Plan, "", " ")
+			t.Errorf("%s: plan differs\n got  %s\n want %s", v.Name, gb, wb)
+			continue
+		}
+		if fps := Fingerprints(plan.Steps, planMode(plan)); !reflect.DeepEqual(fps, v.Fingerprints) {
+			t.Errorf("%s: fingerprints\n got  %v\n want %v", v.Name, fps, v.Fingerprints)
+		}
+	}
+}
+
 func TestApproversLine(t *testing.T) {
 	for _, c := range []struct {
 		text string

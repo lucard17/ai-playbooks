@@ -385,7 +385,12 @@ def concept_check(cfg: dict, path: str, warnings: Optional[List[str]] = None) ->
     spliced, out = plan_source.splice(raw, path)
     if not has_block(spliced):
         return ["the concept %s has no autorun: block" % path]
-    for k, sha in plan_source.files(src).items():
+    try:
+        shas = plan_source.files(src)
+    except ValueError as e:
+        out.append(str(e))
+        shas = {}
+    for k, sha in shas.items():
         if sha is None:
             out.append("%s %s is missing or unreadable" % (k, src[k]))
     out += plan_source.folder_problems(src, plan_source.CONCEPT_FILE)
@@ -752,7 +757,11 @@ def show_concept(cfg: dict, name: str, cwd: str = "") -> int:
     raw = _read(path) or ""
     src = plan_source.concept_src(path)
     spliced, _ = plan_source.splice(raw, path)
-    shas = plan_source.files(src)
+    try:
+        shas = plan_source.files(src)
+    except ValueError as e:
+        print("aipb playbook: " + str(e), file=sys.stderr)
+        return 1
     print("concept %s — %s" % (name, os.path.realpath(path)))
     print(spliced.rstrip("\n"))
     print("-" * 40)
@@ -830,7 +839,10 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
         if problems:
             return False, "not agreed — concept %s cannot be agreed to autorun yet:\n- %s" % (name, "\n- ".join(problems))
         src = plan_source.concept_src(path)
-        shas = plan_source.files(src)
+        try:
+            shas = plan_source.files(src)
+        except ValueError as e:
+            return False, str(e)
         digest = plan_source.digest(src, shas)
         block = parse_block(_read(path) or "")[0]
         until = int(state.now() + block["term"][0]) if block["term"][0] else 0
@@ -916,7 +928,10 @@ def evaluate(cfg: dict, name: str, case: str, who: Tuple[str, str, str]) -> dict
         return no(err or "values.env names no concept ('# concept: <path>')")
     ev["src"], ev["concept"] = src, src["concept"]
     blobs, xbits = plan_source.snapshot(src)
-    shas = plan_source.files_of(src, blobs, xbits)
+    try:
+        shas = plan_source.files_of(src, blobs, xbits)
+    except ValueError as e:
+        return no(str(e))
     ev["files"] = {k: {"path": src[k], "sha": shas[k]} for k in plan_source.keys(src)}
     ev["digest"] = plan_source.digest(src, shas)
     texts = {}

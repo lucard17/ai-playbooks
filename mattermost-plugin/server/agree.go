@@ -301,10 +301,10 @@ func (p *Plugin) carried(vs []Version, from, to int) (carried, changed []string)
 	if old == nil || cur == nil {
 		return nil, nil
 	}
-	was := Fingerprints(old.Steps)
+	was := Fingerprints(old.Steps, planMode(old))
 	for _, s := range cur.Steps {
 		num := StepNum(s)
-		if fp, ok := was[num]; ok && fp == Fingerprint(s) {
+		if fp, ok := was[num]; ok && fp == Fingerprint(s, planMode(cur)) {
 			carried = append(carried, num)
 		} else {
 			changed = append(changed, num)
@@ -370,11 +370,27 @@ func (p *Plugin) checkAgreement(uid, name string, n int, record string) (Agreeme
 	if err != nil {
 		return none, refuse(http.StatusNotFound, "not found")
 	}
-	if all, err := p.store.Versions(name); err != nil || len(all) != n {
-		return none, refuse(http.StatusConflict, "version %d is not the latest; agree to the latest version", n)
+	all, verr := p.store.Versions(name)
+	if verr != nil {
+		return none, refuse(http.StatusInternalServerError, "storage error")
+	}
+	if len(all) != n {
+		allowed := false
+		if len(all) > n {
+			latest := all[len(all)-1]
+			dv, e1 := p.VersionDigest(v)
+			dl, e2 := p.VersionDigest(latest)
+			pv, _ := ParsePlan(v.Text)
+			allowed = e1 == nil && e2 == nil && pv != nil && pv.Mode == "flexible" && dv == dl
+		}
+		if !allowed {
+			return none, refuse(http.StatusConflict, "version %d is not the latest; agree to the latest version", n)
+		}
 	}
 	if plan, perrs := ParsePlan(v.Text); plan == nil {
 		return none, refuse(http.StatusForbidden, "the server cannot parse the playbook of version %d (%s): no one agrees to a playbook the plugin cannot read", n, strings.Join(perrs, "; "))
+	} else if bad := noteProblems(plan); bad != "" {
+		return none, refuse(http.StatusForbidden, "the server refuses the playbook of version %d: %s", n, bad)
 	} else if bad := whenLeftover(plan); bad != "" && !isTemplateVersion(v) {
 		return none, refuse(http.StatusForbidden, "the server refuses the playbook of version %d: %s", n, bad)
 	}
@@ -535,7 +551,7 @@ func (p *Plugin) agreement(w http.ResponseWriter, r *http.Request) {
 	for i := range ags {
 		a := ags[i]
 		switch {
-		case a.EndedAt == 0 && a.Version == latest.N && a.Digest == digest:
+		case a.EndedAt == 0 && a.Digest == digest:
 			out.Agreed, out.Agreement = true, &a
 		case a.EndedAt != 0:
 			out.Ended = &a

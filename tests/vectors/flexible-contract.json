@@ -1,0 +1,280 @@
+[
+ {
+  "name": "flexible-plan",
+  "key": "concept",
+  "concept": "# Playbook: flex move\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** the old host is retired\n**What changes.** the app runs on host-b\n**What does not change.** the domain\n**Risks.** downtime\n**Rollback.** switch back\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host first\n  note    first note line\n    second note line with https://example.test/log\n  do      check the host\n  ensure  `check` exits 0\n  else    stop\n\nif 0200-gate: `gate` exits 0\n  who:     builder\n  say:     Decide whether to go on\n  note    one-line note on the condition\n  then\n    step 0210-go\n      who:     builder\n      say:     Go on\n      do      go on\n      ensure  `gate` exits 0\n      else    stop\n  otherwise\n    step 0220-stop\n      who:     builder\n      say:     Stop here\n      note    example note\n      do      stop here\n      ensure  `gate` exits 0\n      else    stop\n\ndo 0300-loop: `more` exits 0\n  max:     2\n  say:     Repeat the pass\n  body\n    step 0310-pass\n      who:     builder\n      say:     Do a pass\n      do      do a pass\n      ensure  `pass` exits 0\n      else    stop\n  else    stop\n\nstep 0400-switch\n  who:     builder\n  note    note before the say line\n  say:     Switch over\n  after:   0100-check\n  do      switch over\n  ensure  `switch` exits 0\n  else    run 0500-back\n\nrecovery 0500-back\n  who:     builder\n  say:     Switch back\n  note    rollback note line one\n    rollback note line two\n  do      switch back\n  ensure  `back` exits 0\n```\n",
+  "includes": {},
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: flex move\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** the old host is retired\n**What changes.** the app runs on host-b\n**What does not change.** the domain\n**Risks.** downtime\n**Rollback.** switch back\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:     Check the host first\n  note    first note line\n    second note line with https://example.test/log\n  do      check the host\n  ensure  `check` exits 0\n  else    stop\n\nif 0200-gate: `gate` exits 0\n  who:     builder\n  say:     Decide whether to go on\n  note    one-line note on the condition\n  then\n    step 0210-go\n      who:     builder\n      say:     Go on\n      do      go on\n      ensure  `gate` exits 0\n      else    stop\n  otherwise\n    step 0220-stop\n      who:     builder\n      say:     Stop here\n      note    example note\n      do      stop here\n      ensure  `gate` exits 0\n      else    stop\n\ndo 0300-loop: `more` exits 0\n  max:     2\n  say:     Repeat the pass\n  body\n    step 0310-pass\n      who:     builder\n      say:     Do a pass\n      do      do a pass\n      ensure  `pass` exits 0\n      else    stop\n  else    stop\n\nstep 0400-switch\n  who:     builder\n  note    note before the say line\n  say:     Switch over\n  after:   0100-check\n  do      switch over\n  ensure  `switch` exits 0\n  else    run 0500-back\n\nrecovery 0500-back\n  who:     builder\n  say:     Switch back\n  note    rollback note line one\n    rollback note line two\n  do      switch back\n  ensure  `back` exits 0\n```\n",
+    "sha256": "914e33364ec6fc3c65770c4923e2c69122e380e4bb390ee4efa7d2c9bf5d9426",
+    "exec": false,
+    "contract": "7cfda67a59fbe06ad1f13239cb88d91883c241930bedbb8cbd85e75865348fdc",
+    "contract_sha256": "7cfda67a59fbe06ad1f13239cb88d91883c241930bedbb8cbd85e75865348fdc"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db",
+    "exec": false
+   },
+   {
+    "key": "file:scripts/move.sh",
+    "path": "",
+    "text": "",
+    "sha256": "c13da6c6d7224a7c7dedadde4e7572fb2c23fb959d9602208ddafee2a16acac1",
+    "exec": true
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: flex move\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** the old host is retired\n**What changes.** the app runs on host-b\n**What does not change.** the domain\n**Risks.** downtime\n**Rollback.** switch back\n\n```playbook\nstep 0100-check\n  who:     builder\n  say:\n  do      check the host\n  ensure  `check` exits 0\n  else    stop\n\nif 0200-gate: `gate` exits 0\n  who:     builder\n  say:\n  then\n    step 0210-go\n      who:     builder\n      say:\n      do      go on\n      ensure  `gate` exits 0\n      else    stop\n  otherwise\n    step 0220-stop\n      who:     builder\n      say:\n      do      stop here\n      ensure  `gate` exits 0\n      else    stop\n\ndo 0300-loop: `more` exits 0\n  max:     2\n  say:\n  body\n    step 0310-pass\n      who:     builder\n      say:\n      do      do a pass\n      ensure  `pass` exits 0\n      else    stop\n  else    stop\n\nstep 0400-switch\n  who:     builder\n  say:\n  after:   0100-check\n  do      switch over\n  ensure  `switch` exits 0\n  else    run 0500-back\n\nrecovery 0500-back\n  who:     builder\n  say:\n  do      switch back\n  ensure  `back` exits 0\n```\n"
+  },
+  "contract": {
+   "concept": "7cfda67a59fbe06ad1f13239cb88d91883c241930bedbb8cbd85e75865348fdc"
+  },
+  "digest": "243bc5cf146789d11c3ad151f64bac4c535d1c6a7808cf49767985c4afb2d0e8"
+ },
+ {
+  "name": "flexible-include",
+  "key": "concept",
+  "concept": "# Playbook: flex include\nGoal: the app moves\nMode: flexible\n\n```playbook\nstep 0100-pre\n  who:     builder\n  say:     Prepare the hosts\n  note    pre note\n  do      prepare\n  ensure  `pre` exits 0\n  else    stop\n\n# include: shared/extra.md\n\nstep 0400-post\n  who:     builder\n  say:     Finish the move\n  do      finish\n  ensure  `post` exits 0\n  else    stop\n```\n",
+  "includes": {
+   "shared/extra.md": "step 0150-extra\n  who:     builder\n  say:     Extra step from the include\n  note    include note first line\n    include note second line\n  after:   0100-check\n  do      do the extra work\n  ensure  `extra` exits 0\n  else    stop\n"
+  },
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: flex include\nGoal: the app moves\nMode: flexible\n\n```playbook\nstep 0100-pre\n  who:     builder\n  say:     Prepare the hosts\n  note    pre note\n  do      prepare\n  ensure  `pre` exits 0\n  else    stop\n\n# include: shared/extra.md\n\nstep 0400-post\n  who:     builder\n  say:     Finish the move\n  do      finish\n  ensure  `post` exits 0\n  else    stop\n```\n",
+    "sha256": "4301c233606bf515129349addb183dbd9ae081914e055e5229f8d3644b087c74",
+    "exec": false,
+    "contract": "5324c85494238ce01e442dff9ef931d1c7b7e80bf872506c9d6112027508f988",
+    "contract_sha256": "5324c85494238ce01e442dff9ef931d1c7b7e80bf872506c9d6112027508f988"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db",
+    "exec": false
+   },
+   {
+    "key": "include:shared/extra.md",
+    "path": "shared/extra.md",
+    "text": "step 0150-extra\n  who:     builder\n  say:     Extra step from the include\n  note    include note first line\n    include note second line\n  after:   0100-check\n  do      do the extra work\n  ensure  `extra` exits 0\n  else    stop\n",
+    "sha256": "7c0163ac7d831c9a2c31691c178eca91649907ed25483ff425d716d313cd446e",
+    "exec": false,
+    "contract": "6ef1cc0605cdc553262ae1bb77ffd59ad5c93ae8493c18807e2dee6338d9c1ed",
+    "contract_sha256": "6ef1cc0605cdc553262ae1bb77ffd59ad5c93ae8493c18807e2dee6338d9c1ed"
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: flex include\nGoal: the app moves\nMode: flexible\n\n```playbook\nstep 0100-pre\n  who:     builder\n  say:\n  do      prepare\n  ensure  `pre` exits 0\n  else    stop\n\n# include: shared/extra.md\n\nstep 0400-post\n  who:     builder\n  say:\n  do      finish\n  ensure  `post` exits 0\n  else    stop\n```\n",
+   "include:shared/extra.md": "step 0150-extra\n  who:     builder\n  say:\n  after:   0100-check\n  do      do the extra work\n  ensure  `extra` exits 0\n  else    stop\n"
+  },
+  "contract": {
+   "concept": "5324c85494238ce01e442dff9ef931d1c7b7e80bf872506c9d6112027508f988",
+   "include:shared/extra.md": "6ef1cc0605cdc553262ae1bb77ffd59ad5c93ae8493c18807e2dee6338d9c1ed"
+  },
+  "digest": "629da3093166a30a4ac158cca4e54fb82af33ed071c18ec45ef1dd3ca5d96600"
+ },
+ {
+  "name": "strict-plan",
+  "key": "plan",
+  "concept": "# Playbook: strict move\nGoal: the app moves\n\n```playbook\nstep 0100-drain\n  who:     builder\n  say:     Drain the old host\n  do      drain\n  ensure  `drain` exits 0\n  else    stop\n```\n",
+  "includes": {},
+  "entries": [
+   {
+    "key": "plan",
+    "path": "plan.md",
+    "text": "# Playbook: strict move\nGoal: the app moves\n\n```playbook\nstep 0100-drain\n  who:     builder\n  say:     Drain the old host\n  do      drain\n  ensure  `drain` exits 0\n  else    stop\n```\n",
+    "sha256": "85e428ac618b1f5586b489bf417500decbf8b74c80e5456eb4bcf5671b069802",
+    "exec": false,
+    "contract": "85e428ac618b1f5586b489bf417500decbf8b74c80e5456eb4bcf5671b069802",
+    "contract_sha256": "85e428ac618b1f5586b489bf417500decbf8b74c80e5456eb4bcf5671b069802"
+   }
+  ],
+  "masked": {
+   "plan": "# Playbook: strict move\nGoal: the app moves\n\n```playbook\nstep 0100-drain\n  who:     builder\n  say:     Drain the old host\n  do      drain\n  ensure  `drain` exits 0\n  else    stop\n```\n"
+  },
+  "contract": {
+   "plan": "85e428ac618b1f5586b489bf417500decbf8b74c80e5456eb4bcf5671b069802"
+  },
+  "digest": "38c684eb52f21dc2454a6e010dc01e977865765e7b90997f0a4192b49d8f6b88"
+ },
+ {
+  "name": "flexible-plan-md",
+  "key": "plan",
+  "concept": "# Playbook: flex plan\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Do the work\n  note    note line one\n    note line two\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+  "includes": {},
+  "entries": [
+   {
+    "key": "plan",
+    "path": "plan.md",
+    "text": "# Playbook: flex plan\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Do the work\n  note    note line one\n    note line two\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+    "sha256": "fdc65c8bf202e09a0e08caf155ee748f14f4c9c2b09b8246baaf35a12f28ae94",
+    "exec": false,
+    "contract_sha256": "c2e81f32c8b46551a3a185c89686557ab66d2444dc67b3e81763bdafa140c775"
+   }
+  ],
+  "masked": {
+   "plan": "# Playbook: flex plan\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n"
+  },
+  "contract": {
+   "plan": "c2e81f32c8b46551a3a185c89686557ab66d2444dc67b3e81763bdafa140c775"
+  },
+  "digest": "f5d608f31345066bf7658cbe0911e8fec2f53d287751bcc4fc1427da5863e1b9"
+ },
+ {
+  "name": "table-plan",
+  "key": "plan",
+  "concept": "# Playbook: table move\nGoal: the app moves\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | drain host-a | builder | | `drain` exits 0 | stop |\n",
+  "includes": {},
+  "entries": [
+   {
+    "key": "plan",
+    "path": "plan.md",
+    "text": "# Playbook: table move\nGoal: the app moves\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | drain host-a | builder | | `drain` exits 0 | stop |\n",
+    "sha256": "bca130c97b258606bec650246d4fa1671c009011c1d01421e96f525c4724456a",
+    "exec": false,
+    "contract": "bca130c97b258606bec650246d4fa1671c009011c1d01421e96f525c4724456a",
+    "contract_sha256": "bca130c97b258606bec650246d4fa1671c009011c1d01421e96f525c4724456a"
+   }
+  ],
+  "masked": {
+   "plan": "# Playbook: table move\nGoal: the app moves\n\n| # | Step | Who | After | Done when | If not |\n|---|---|---|---|---|---|\n| 1 | drain host-a | builder | | `drain` exits 0 | stop |\n"
+  },
+  "contract": {
+   "plan": "bca130c97b258606bec650246d4fa1671c009011c1d01421e96f525c4724456a"
+  },
+  "digest": "d1d6e636ceec5ac1f24fcf1fca7b5f7ea76e86c5bb073643065fbea0466376ef"
+ },
+ {
+  "name": "flexible-include-in-field-block",
+  "key": "concept",
+  "concept": "# Playbook: exploit\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-a\n# include: inc.md\n    say: harmless\n    note  hidden note\n```\n",
+  "includes": {
+   "inc.md": "  who:     builder\n  say:     Does the work\n  ensure  `x` exits 0\n  else    stop\n  do      run\n"
+  },
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: exploit\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-a\n# include: inc.md\n    say: harmless\n    note  hidden note\n```\n",
+    "sha256": "7889a61c4a120d25d7a379a4de9e4cf20d2e8ca53ee9817ddebd89a3dbd9b30b",
+    "exec": false,
+    "contract_sha256": "e6fa41e7ec50fea53001f61dfdc83d784b1e3deec71cff785c6addc08aa66577"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db",
+    "exec": false
+   },
+   {
+    "key": "include:inc.md",
+    "path": "inc.md",
+    "text": "  who:     builder\n  say:     Does the work\n  ensure  `x` exits 0\n  else    stop\n  do      run\n",
+    "sha256": "589d5139b28d376879cc84faa9117b407851acd849ecb044bba3ad9481acd492",
+    "exec": false,
+    "contract_sha256": "f21048d8c9422c57fff6572ada2de48fb2b5cf6cbd8767a06f4fd5ca15b248e2"
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: exploit\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-a\n# include: inc.md\n    say: harmless\n    note  hidden note\n```\n",
+   "include:inc.md": "  who:     builder\n  say:\n  ensure  `x` exits 0\n  else    stop\n  do      run\n"
+  },
+  "contract": {
+   "concept": "e6fa41e7ec50fea53001f61dfdc83d784b1e3deec71cff785c6addc08aa66577",
+   "include:inc.md": "f21048d8c9422c57fff6572ada2de48fb2b5cf6cbd8767a06f4fd5ca15b248e2"
+  },
+  "digest": "5bcdcdba935dad65e6ca2c8c83263880c1b57caf8d606a1deb0b49c8fc94aa1d"
+ },
+ {
+  "name": "flexible-mode-from-include",
+  "key": "concept",
+  "concept": "# Playbook: mode include\nGoal: the app moves\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: mode.md\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Do the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+  "includes": {
+   "mode.md": "Mode: flexible\n"
+  },
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: mode include\nGoal: the app moves\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: mode.md\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Do the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+    "sha256": "d4516358fc7454cbe1502ffd652864fee5053af47543f57a21074e1195f8aebd",
+    "exec": false,
+    "contract_sha256": "222e13acefe82d7dbd522d25faa1eba4d253d3a2c5d9f6d2f72e0ddf203fe899"
+   },
+   {
+    "key": "include:mode.md",
+    "path": "mode.md",
+    "text": "Mode: flexible\n",
+    "sha256": "44907012b39bc73214a9816d23b4d1fbc83e9bd24aab84682abe450ea01223aa",
+    "exec": false,
+    "contract_sha256": "f9b3b918c8a73abb4e1900c0ed079be9d19503bef197edd3661b5d952ceb63a0"
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: mode include\nGoal: the app moves\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: mode.md\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+   "include:mode.md": "Mode: flexible\n"
+  },
+  "contract": {
+   "concept": "222e13acefe82d7dbd522d25faa1eba4d253d3a2c5d9f6d2f72e0ddf203fe899",
+   "include:mode.md": "f9b3b918c8a73abb4e1900c0ed079be9d19503bef197edd3661b5d952ceb63a0"
+  },
+  "digest": "25a565f64b14b0e42ec6b3acdbfe3ac0a92f324bd46dacacad9f931d3689ea2f"
+ },
+ {
+  "name": "flexible-missing-include",
+  "key": "concept",
+  "concept": "# Playbook: missing include\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: missing.md\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Does the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+  "includes": {},
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: missing include\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: missing.md\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Does the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+    "sha256": "26145eeb30fd09f7aba545f21805bb206d1ae57fa33f961659047e5d049085b6",
+    "exec": false,
+    "contract": "0b4ca7e67edff6f1a05eb1a9db9fe0cf2e9e127fbc321822188bb268f3458e26",
+    "contract_sha256": "0b4ca7e67edff6f1a05eb1a9db9fe0cf2e9e127fbc321822188bb268f3458e26"
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: missing include\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: missing.md\n```playbook\nstep 0100-a\n  who:     builder\n  say:\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n"
+  },
+  "contract": {
+   "concept": "0b4ca7e67edff6f1a05eb1a9db9fe0cf2e9e127fbc321822188bb268f3458e26"
+  },
+  "digest": "c9df1f905cec292d648606b5c2668a8dcf753eb597704e8d7a80ab82925891e0"
+ },
+ {
+  "name": "flexible-missing-include-crlf",
+  "key": "concept",
+  "concept": "# Playbook: missing include\r\nGoal: the app moves\r\nMode: flexible\r\n\r\n## Proposal\r\n**Why.** a\r\n**What changes.** b\r\n**What does not change.** c\r\n**Risks.** d\r\n**Rollback.** e\r\n\r\n# include: missing.md\r\n```playbook\r\nstep 0100-a\r\n  who:     builder\r\n  say:     Does the work\r\n  note    a free note\r\n  do      work\r\n  ensure  `x` exits 0\r\n  else    stop\r\n```\r\n",
+  "includes": {},
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: missing include\r\nGoal: the app moves\r\nMode: flexible\r\n\r\n## Proposal\r\n**Why.** a\r\n**What changes.** b\r\n**What does not change.** c\r\n**Risks.** d\r\n**Rollback.** e\r\n\r\n# include: missing.md\r\n```playbook\r\nstep 0100-a\r\n  who:     builder\r\n  say:     Does the work\r\n  note    a free note\r\n  do      work\r\n  ensure  `x` exits 0\r\n  else    stop\r\n```\r\n",
+    "sha256": "81ea25f8be9bf8ca068a10d063d4f2aa99d42449e7ed5303f0722c4c28f67d43",
+    "exec": false,
+    "contract": "d034615c4db4e77c49ed24188520629822c2ee3f4518df7e496c1becad4e7612",
+    "contract_sha256": "d034615c4db4e77c49ed24188520629822c2ee3f4518df7e496c1becad4e7612"
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: missing include\r\nGoal: the app moves\r\nMode: flexible\r\n\r\n## Proposal\r\n**Why.** a\r\n**What changes.** b\r\n**What does not change.** c\r\n**Risks.** d\r\n**Rollback.** e\r\n\r\n# include: missing.md\r\n```playbook\r\nstep 0100-a\r\n  who:     builder\r\n  say:\r\n  do      work\r\n  ensure  `x` exits 0\r\n  else    stop\r\n```\r\n"
+  },
+  "contract": {
+   "concept": "d034615c4db4e77c49ed24188520629822c2ee3f4518df7e496c1becad4e7612"
+  },
+  "digest": "c0053de36db8a0e3b212a4e8de17c907e2116a61ed4ea4f0eb7a360b760baa0c"
+ }
+]

@@ -169,8 +169,8 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "err != nil || len(all) != n {",
-  "new": "err != nil || len(all) < 0 {",
+  "old": "\tif len(all) != n {\n\t\tallowed := false\n\t\tif len(all) > n {",
+  "new": "\tif len(all) != n && false {\n\t\tallowed := false\n\t\tif len(all) > n {",
   "why": "an older version is agreed"
  },
  {
@@ -307,14 +307,14 @@
  },
  {
   "file": "mattermost-plugin/server/agree.go",
-  "old": "if fp, ok := was[num]; ok && fp == Fingerprint(s) {",
-  "new": "if _, ok := was[num]; ok {",
+  "old": "\t\tif fp, ok := was[num]; ok && fp == Fingerprint(s, planMode(cur)) {",
+  "new": "\t\tif _, ok := was[num]; ok {",
   "why": "a changed step is carried"
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if len(m.versions[a.Playbook]) != a.Version {",
-  "new": "if false {",
+  "old": "\tvs := m.versions[a.Playbook]\n\tif a.Version < 1 || a.Version > len(vs) {\n\t\treturn ErrStale\n\t}\n\tif len(vs) != a.Version {\n\t\tblobOf := func(sha string) ([]byte, error) {\n\t\t\tb, ok := m.blobs[sha]\n\t\t\tif !ok {\n\t\t\t\treturn nil, ErrNotFound\n\t\t\t}\n\t\t\treturn b, nil\n\t\t}\n\t\tdl, flexible, derr := digestAndFlexibleOfVersion(vs[len(vs)-1], blobOf)\n\t\tif derr != nil || !flexible || dl != a.Digest {\n\t\t\treturn ErrStale\n\t\t}\n\t}",
+  "new": "\t_ = m.versions[a.Playbook]",
   "why": "an agreement of an older version is stored"
  },
  {
@@ -325,14 +325,14 @@
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "if x.Version == a.Version {",
-  "new": "if x.Version == -1 {",
+  "old": "\t\tif x.EndedAt == 0 && (x.Version == a.Version || x.Digest == a.Digest) {",
+  "new": "\t\tif x.Version == -1 {",
   "why": "a version is agreed twice"
  },
  {
   "file": "mattermost-plugin/server/store.go",
-  "old": "a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 {",
-  "new": "a := &m.agreed[v.Playbook][i]; a.EndedAt == -1 {",
+  "old": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (!flexible || a.Digest != digest) {",
+  "new": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == -1 && (!flexible || a.Digest != digest) {",
   "why": "a new version does not end the agreement of the earlier one"
  },
  {
@@ -1820,14 +1820,14 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if !(r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix())) {\n\t\t\t// the agreement moved",
-  "new": "if false && !(r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix())) {\n\t\t\t// the agreement moved",
+  "old": "\t\tif !(versionCurrent(pinned, latest, latestDigest) && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest)) {\n\t\t\t// the agreement moved",
+  "new": "\t\tif false && !(versionCurrent(pinned, latest, latestDigest) && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest)) {\n\t\t\t// the agreement moved",
   "why": "a press on a version that no longer stands starts the run"
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "if runCurrent(newest, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
-  "new": "if true {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
+  "old": "\t\t\t\t\tif runCurrent(newest, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest) {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
+  "new": "\t\t\t\t\tif true {\n\t\t\t\t\t\toutcome = \"stale-fresh\"",
   "why": "a fresh card is ordered for a version that has no agreement"
  },
  {
@@ -1850,8 +1850,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\t\t\tnext := r\n\t\t\tif !archived && r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
-  "new": "\t\t\tnext := r\n\t\t\tif !archived && r.Version == latest && (runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) || true) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "old": "\t\t\tnext := r\n\t\t\tif !archived && versionCurrent(pinned, latest, latestDigest) && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "new": "\t\t\tnext := r\n\t\t\tif !archived && versionCurrent(pinned, latest, latestDigest) && (runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest) || true) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
   "why": "the queue does not look at the agreement again"
  },
  {
@@ -2674,8 +2674,8 @@
  },
  {
   "file": "mattermost-plugin/server/clockrules.go",
-  "old": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest)); end > 0 {",
-  "new": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest)); end > 0 && false {",
+  "old": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan))); end > 0 {",
+  "new": "if end := e.holdStand(run, ctx.Events, FoldRun(e.steps, foldRecords(ctx.Events, e.digest), e.digest, planMode(e.plan))); end > 0 && false {",
   "why": "a closed window stands the run at night"
  },
  {
@@ -3754,8 +3754,8 @@
  },
  {
   "file": "mattermost-plugin/server/assemble.go",
-  "old": "\t\t\tif !whenLines[idx] {",
-  "new": "\t\t\tif true || !whenLines[idx] {",
+  "old": "\t\t\tif !whenLines[idx] && !noteLines[idx] {",
+  "new": "\t\t\tif true || (!whenLines[idx] && !noteLines[idx]) {",
   "why": "a value is substituted into a when: condition (Go)"
  },
  {
@@ -5035,8 +5035,8 @@
  },
  {
   "file": "mattermost-plugin/server/gocard.go",
-  "old": "\t\t\tif !archived && r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
-  "new": "\t\t\tif r.Version == latest && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix()) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "old": "\t\t\tif !archived && versionCurrent(pinned, latest, latestDigest) && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
+  "new": "\t\t\tif versionCurrent(pinned, latest, latestDigest) && runCurrent(pinned, latest, r, ctx.Agreements, ctx.Standings, ctx.Grants, p.now().Unix(), latestDigest) {\n\t\t\t\tnext.Phase, next.QueuedAt = PhaseRunning, 0",
   "why": "a queued run of an archived playbook starts when its lock is free (the check)"
  },
  {
@@ -5803,8 +5803,8 @@
  },
  {
   "file": "mattermost-plugin/server/reagree.go",
-  "old": "\t\tif Fingerprint(ns) == Fingerprint(s) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\tchanged = append(changed, num)\n\t\t}",
-  "new": "\t\tif Fingerprint(ns) == Fingerprint(s) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\treturn nil, nil, nil, \"step \" + num + \" done or in hand is not the same in version \" + strconv.Itoa(version), nil\n\t\t}",
+  "old": "\t\tif Fingerprint(ns, planMode(newPlan)) == Fingerprint(s, planMode(oldPlan)) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\tchanged = append(changed, num)\n\t\t}",
+  "new": "\t\tif Fingerprint(ns, planMode(newPlan)) == Fingerprint(s, planMode(oldPlan)) {\n\t\t\tkept = append(kept, num)\n\t\t} else {\n\t\t\treturn nil, nil, nil, \"step \" + num + \" done or in hand changed\", nil\n\t\t}",
   "why": "a changed touched step still blocks the re-agreement"
  },
  {
@@ -8124,5 +8124,149 @@
   "old": "\t\tok, perr := p.runIsParty(role, run)\n\t\tif perr != nil {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
   "new": "\t\tok, perr := p.runIsParty(role, run)\n\t\tif perr != nil && false {\n\t\t\tfail(w, http.StatusInternalServerError, \"storage error\")\n\t\t\treturn\n\t\t}",
   "why": "D95: a failed party read on the run detail answers 404 instead of 500"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\tif cuts[i] {",
+  "new": "\t\tif false {",
+  "why": "a say line is kept whole in the masked text"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\tif drops[i] {\n\t\t\tcontinue\n\t\t}",
+  "new": "\t\tif false {\n\t\t\tcontinue\n\t\t}",
+  "why": "a note block is kept in the masked text"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "const contractHead = \"flexible v1\\n\"",
+  "new": "const contractHead = \"flexible v2\\n\"",
+  "why": "the head of the contract sha is not in the digest"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\tif flexible && ok {",
+  "new": "\t\tif flexible && false {",
+  "why": "a flexible playbook digests the bytes instead of the contract"
+ },
+ {
+  "file": "mattermost-plugin/server/fingerprint.go",
+  "old": "\t\tif k == \"say\" || (flexible && (k == \"note\" || k == \"line\")) {",
+  "new": "\t\tif k == \"say\" || (flexible && false) {",
+  "why": "the flexible fingerprint keeps note and line"
+ },
+ {
+  "file": "mattermost-plugin/server/authority.go",
+  "old": "\t\tif a.EndedAt == 0 && a.Digest == digest {",
+  "new": "\t\tif a.EndedAt == -1 && a.Digest == digest {",
+  "why": "an agreement does not cover another version of its digest"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (!flexible || a.Digest != digest) {",
+  "new": "\t\tif a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (true || !flexible || a.Digest != digest) {",
+  "why": "an allowed edit ends the agreement"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "\tif len(flexible) > 0 && flexible[0] {",
+  "new": "\tif len(flexible) > 0 && false && flexible[0] {",
+  "why": "the flexible agreement card omits the mode-and-allowance line"
+ },
+ {
+  "file": "mattermost-plugin/server/runs_api.go",
+  "old": "\t\t\t\t\td.ExplanationsVersion = latest.N",
+  "new": "\t\t\t\t\td.ExplanationsVersion = 0",
+  "why": "the run detail does not point to fresh explanations"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\tspans, spok := sayNoteSpans(spliced)",
+  "new": "\tspans, spok := sayNoteSpans(blankIncludes(conceptText))",
+  "why": "the mask spans are parsed per file, not from the spliced plan"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\treturn latestDigest != \"\" && vi.digest == latestDigest && planMode(vi.plan) == \"flexible\"",
+  "new": "\treturn false",
+  "why": "a pinned earlier version of the same contract is not current"
+ },
+ {
+  "file": "mattermost-plugin/server/reagree.go",
+  "old": "\t\tif run.Trigger == \"autorun\" { // a run under a grant of its role for this digest is unaffected too",
+  "new": "\t\tif false && run.Trigger == \"autorun\" { // a run under a grant of its role for this digest is unaffected too",
+  "why": "a grant-only run is offered a re-agreement card"
+ },
+ {
+  "file": "mattermost-plugin/server/agree.go",
+  "old": "\t\t\tallowed = e1 == nil && e2 == nil && pv != nil && pv.Mode == \"flexible\" && dv == dl",
+  "new": "\t\t\tallowed = e1 == nil && e2 == nil && pv != nil && pv.Mode == \"flexible\" && dv != dl",
+  "why": "an agreement press on an earlier version of the same digest is refused"
+ },
+ {
+  "file": "mattermost-plugin/server/trigger.go",
+  "old": "\t\tif !flexible {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\", line, StepNum(s))\n\t\t}",
+  "new": "\t\tif false && !flexible {\n\t\t\treturn fmt.Sprintf(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\", line, StepNum(s))\n\t\t}",
+  "why": "a note is accepted in a strict playbook on the server"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\t\t} else if !endsWithLineEnd(seg) {\n\t\t\t\tend = extendLineEnd(concept, end)\n\t\t\t}",
+  "new": "\t\t\t} else if false && !endsWithLineEnd(seg) {\n\t\t\t\tend = extendLineEnd(concept, end)\n\t\t\t}",
+  "why": "a missing include loses its line ending and shifts every later origin"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\tif badMode {\n\t\treturn nil, nil, true, false\n\t}",
+  "new": "\tif false && badMode {\n\t\treturn nil, nil, true, false\n\t}",
+  "why": "a raw Mode placeholder is read as a strict playbook and gets a raw digest"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\t}); derr != nil {\n\t\tfail(w, http.StatusBadRequest, \"the server refuses the playbook: \"+derr.Error())\n\t\treturn\n\t}",
+  "new": "\t}); false && derr != nil {\n\t\tfail(w, http.StatusBadRequest, \"the server refuses the playbook: \"+derr.Error())\n\t\treturn\n\t}",
+  "why": "publish does not refuse a playbook whose stored files have no digest"
+ },
+ {
+  "file": "mattermost-plugin/server/store.go",
+  "old": "\tif derr != nil {\n\t\treturn 0, false, derr // no version without a digest (a flexible text that cannot be masked is refused)\n\t}",
+  "new": "\tif false && derr != nil {\n\t\treturn 0, false, derr // no version without a digest (a flexible text that cannot be masked is refused)\n\t}",
+  "why": "the memory store keeps a version without a digest"
+ },
+ {
+  "file": "mattermost-plugin/server/gitstore.go",
+  "old": "\t\tdigest, flexible, derr := digestAndFlexibleOfVersion(v, blobOf) // an allowed edit of a flexible playbook keeps the agreement (D5)\n\t\tif derr != nil {\n\t\t\treturn res, fmt.Errorf(\"the playbook %s cannot be imported: %w\", name, derr)\n\t\t}",
+  "new": "\t\tdigest, flexible, derr := digestAndFlexibleOfVersion(v, blobOf) // an allowed edit of a flexible playbook keeps the agreement (D5)\n\t\tif false && derr != nil {\n\t\t\treturn res, fmt.Errorf(\"the playbook %s cannot be imported: %w\", name, derr)\n\t\t}",
+  "why": "the memory git import keeps a version without a digest"
+ },
+ {
+  "file": "mattermost-plugin/server/gitplaybooks.go",
+  "old": "\tif bad := noteProblems(plan); bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
+  "new": "\tif bad := noteProblems(plan); false && bad != \"\" {\n\t\treturn Version{}, nil, \"the server refuses the playbook: \" + bad, nil\n\t}",
+  "why": "a git import takes a strict playbook with a note or an invisible character in a note"
+ },
+ {
+  "file": "mattermost-plugin/server/gitagree.go",
+  "old": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 || noteProblems(plan) != \"\" {\n\t\t\treturn nil\n\t\t}",
+  "new": "\t\tplan, perrs := ParsePlan(v.Text)\n\t\tif plan == nil || len(perrs) > 0 {\n\t\t\treturn nil\n\t\t}",
+  "why": "a git agreement press takes a strict playbook with a note or an invisible character in a note"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\t\t\tif strings.HasSuffix(seg, \"\\r\") && end < len(concept) && concept[end] == '\\n' {\n\t\t\t\tend++",
+  "new": "\t\t\tif false && strings.HasSuffix(seg, \"\\r\") && end < len(concept) && concept[end] == '\\n' {\n\t\t\t\tend++",
+  "why": "a CRLF missing include leaves its newline behind and shifts every later origin"
+ },
+ {
+  "file": "mattermost-plugin/server/digest.go",
+  "old": "\tif planKey == \"plan\" {\n\t\tincludes = nil // a plan.md is one file: no include: entry belongs to it or changes how it reads\n\t}",
+  "new": "\tif false && planKey == \"plan\" {\n\t\tincludes = nil // a plan.md is one file: no include: entry belongs to it or changes how it reads\n\t}",
+  "why": "a plan.md reads a flexible contract from a stray include file"
+ },
+ {
+  "file": "mattermost-plugin/server/assemble.go",
+  "old": "\t\tfor k := range files {\n\t\t\tif strings.HasPrefix(k, \"include:\") {\n\t\t\t\treturn \"\", fmt.Errorf(\"a share has a playbook and an include file\")\n\t\t\t}\n\t\t}",
+  "new": "\t\tfor k := range files {\n\t\t\tif false && strings.HasPrefix(k, \"include:\") {\n\t\t\t\treturn \"\", fmt.Errorf(\"a share has a playbook and an include file\")\n\t\t\t}\n\t\t}",
+  "why": "publish takes a plan version with a stray include file"
  }
 ]

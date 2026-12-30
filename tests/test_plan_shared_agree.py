@@ -69,6 +69,42 @@ class Shared(PlanWorld):
         return json.dumps(dict({"id": "c0ffee01", "answer": "yes", "by": "alice", "user_id": "u1", "record": record}, **over))
 
 
+class FlexCard(PlanWorld):
+    def test_a_flexible_playbook_card_states_the_mode_and_allowance(self):
+        from aipb import plan_format
+        text = """# Playbook: flex card
+Goal: the app moves
+Mode: flexible
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+```playbook
+step 0100-a
+  who:     builder
+  say:     Does the work
+  note    a note
+  do      work
+  ensure  `x` exits 0
+  else    stop
+```
+"""
+        strict = text.replace("Mode: flexible\n", "").replace("  note    a note\n", "")
+        state = {"latest": 1, "line": "agree playbook x version 1 digest " + "a" * 64}
+        pf, _ = plan_format.parse(text)
+        ps_, _ = plan_format.parse(strict)
+        card, why = plan_share.spec("x", state, pf, "/plug/ai-playbooks/x")
+        self.assertEqual(why, "")
+        self.assertIn("Mode: flexible — explanations (say, note)", card["steps"][-1])
+        card2, why2 = plan_share.spec("x", state, ps_, "/plug/ai-playbooks/x")
+        self.assertEqual(why2, "")
+        self.assertEqual(card2["steps"], plan_share.CARD_STEPS)
+
+
 class Ask(Shared):
     def test_the_card_goes_to_the_plan_thread_and_the_record_goes_to_the_plugin(self):
         state, digest, line = self.server()

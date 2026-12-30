@@ -30,6 +30,8 @@ On this machine (a playbook never shared, or a plugin that cannot be reached; a 
   aipb playbook show <name> --card [<step>]       exactly what `ask` would send to the chat (posts, card, its check); nothing is sent
   aipb playbook show concept <name>               what the person agrees to when they allow a concept to run on its own
   aipb playbook render (--run <dir> | [--concept <f>] --values <f>) [--name <n>] [--format md]   no local state (CI)
+  aipb playbook contract <name|run-id> [--json]  the contract identifier: the digest the agreement of the playbook is of (64 hex)
+  aipb playbook contract --concept <f> [--values <f>] [--json]   the identifier of a concept file (with the values of a run)
   aipb playbook decide <name> <if> yes|no --proof "<…>"   answer a condition (its actor; a person's: /playbook agree …)
   aipb playbook check <name>                      what keeps the playbook from being agreed (code 1) — or nothing (code 0)
   aipb playbook set-value <name> NAME=value …     change a value of the run in place (no merge request); the concept's
@@ -425,6 +427,8 @@ def show(name: str, full: bool = False) -> int:
     if link:
         print("link: " + link)
     print("Goal: " + plan["goal"])
+    if plan.get("mode") == "flexible":
+        print("Mode: flexible")
     if plan.get("channel"):
         print("Channel: " + (bridge.channel_name(plan["channel"]) or plan["channel"]))
     print(_agreement_line(st))
@@ -579,11 +583,12 @@ def _edge_sid(via: str, by: str, record: str) -> str:
     return "edge:%s" % record if record else "%s:%s" % (via, by)
 
 
-def _record(name: str, ev: str, s: dict, sha: str, **kw) -> dict:
+def _record(name: str, ev: str, s: dict, sha: str, plan: Optional[dict] = None, **kw) -> dict:
     who, _, sid = caller()
     extra = {"as": _matched({}, s)} if len(plan_format.performers(s["who"])) > 1 else {}
     rec = plan_store.append(name, dict({"ev": ev, "step": s["num"], "by": who, "sid": sid, "sha": sha,
-                                        "sfp": plan_store.step_fp(s), "via": "cli"}, **extra, **kw))
+                                        "sfp": plan_store.step_fp(s, (plan or {}).get("mode") or "strict"), "via": "cli"},
+                                       **extra, **kw))
     _log("%s %s step %s by %s%s" % (name, ev, s["num"], who,
                                    (": " + (kw.get("proof") or kw.get("why") or "")) if kw else ""))
     return rec
@@ -670,7 +675,7 @@ def _start(cfg: dict, name: str, n: str) -> int:
             return _fail("step %s needs the person's go at its start — the person: the chat button (aipb playbook ask %s %s), or /playbook agree %s %s if the chat is unavailable"
                          % (s["num"], name, s["num"], name, s["num"]))
     _set_mode(cfg, plan, s)
-    _record(name, "start", s, sha)
+    _record(name, "start", s, sha, plan)
     if s.get("require"):
         print(plan_run_marks.require_hint(name, s["num"], s["require"]))
     if s.get("do"):
@@ -807,7 +812,7 @@ def done(cfg: dict, name: str, n: str, proof: str) -> int:
             err = _first_mark_error(st, s, name, sha, plan)
             if err:
                 return _fail(err)
-        _record(name, "done", s, sha, proof=proof.strip())
+        _record(name, "done", s, sha, plan, proof=proof.strip())
     print("aipb playbook: step %s «%s» done." % (plan_cards.name(s), plan_cards.spoken(s)))
     _after_mark(cfg, name)
     return 0
@@ -826,7 +831,7 @@ def fail(cfg: dict, name: str, n: str, why: str, rolled_back: bool) -> int:
             err = _first_mark_error(st, s, name, sha, plan)
             if err:
                 return _fail(err)
-        _record(name, "rolled-back" if rolled_back else "fail", s, sha, why=why.strip())
+        _record(name, "rolled-back" if rolled_back else "fail", s, sha, plan, why=why.strip())
     if rolled_back:
         print("aipb playbook: step %s «%s» rolled back — the playbook stops here, the person is told." % (
             plan_cards.name(s), plan_cards.spoken(s)))
@@ -869,7 +874,7 @@ def take(cfg: dict, name: str, n: str, why: str) -> int:
         if s.get("confirm") == "yes" and st["marks"][s["num"]] == "run" and not ask_go(cfg, name, plan, s, sha):
             return _fail("step %s is a Confirm step: the person's go is needed again for the new holder — the person: "
                          "the chat button (aipb playbook ask %s %s), or /playbook agree %s %s if the chat is unavailable" % (s["num"], name, s["num"], name, s["num"]))
-        _record(name, "take", s, sha, why=why.strip(), **{"from": h.get("as") or h.get("by") or ""})
+        _record(name, "take", s, sha, plan, why=why.strip(), **{"from": h.get("as") or h.get("by") or ""})
     print("aipb playbook: step %s «%s» is now yours (from %s). The previous holder must stop at once; check what was already done "
           "(require / ensure) before you repeat anything." % (plan_cards.name(s), plan_cards.spoken(s), h.get("as") or "?"))
     try:
@@ -889,7 +894,7 @@ def stop(cfg: dict, name: str, n: str, why: str) -> int:
             plan, sha, st, s = _guard(cfg, name, n, "stop")
         except ValueError as e:
             return _fail(str(e))
-        _record(name, "stop", s, sha, why=why.strip())
+        _record(name, "stop", s, sha, plan, why=why.strip())
     print("aipb playbook: %s stopped at step %s «%s» — the person is told." % (name, plan_cards.name(s), plan_cards.spoken(s)))
     _after_mark(cfg, name)
     return 0
@@ -911,7 +916,7 @@ def wait(cfg: dict, name: str, n: str, why: str) -> int:
         lw = plan_store.loop_wait(plan, st, s)
         if lw:
             return _fail(lw)
-        _record(name, "wait", s, sha, why=why.strip())
+        _record(name, "wait", s, sha, plan, why=why.strip())
     print("aipb playbook: step %s «%s» waits for its condition: %s — repeat aipb playbook start %s %s when it holds." % (
         plan_cards.name(s), plan_cards.spoken(s), (s.get("require") or "").replace("\n", "; "), name, s["num"]))
     return 0
@@ -933,7 +938,7 @@ def skip(cfg: dict, name: str, n: str, why: str) -> int:
         lw = plan_store.loop_wait(plan, st, s)
         if lw:
             return _fail(lw)
-        _record(name, "skip", s, sha, why=why.strip())
+        _record(name, "skip", s, sha, plan, why=why.strip())
     print("aipb playbook: step %s «%s» skipped: %s" % (plan_cards.name(s), plan_cards.spoken(s), why.strip()))
     _after_mark(cfg, name)
     return 0
@@ -978,7 +983,7 @@ def _decide(cfg: dict, name: str, ifid: str, value: str, proof: str, via: str = 
         return False, "%s waits for step %s" % (ifid, ", ".join(str(a) for a in missing))
     who, _, sid = caller() if via == "cli" else (by, "", _edge_sid(via, by, record))
     plan_store.append(name, dict({"ev": "decide", "step": s["num"], "value": value, "by": who, "sid": sid, "sha": sha,
-                                  "sfp": plan_store.step_fp(s), "via": via,
+                                  "sfp": plan_store.step_fp(s, plan.get("mode") or "strict"), "via": via,
                                   "proof": proof.strip() or "%s: %s from %s" % (via, value, by)}, **({"record": record} if record else {})))
     _log("%s decide %s=%s by %s" % (name, ifid, value, who))
     _after_mark(cfg, name)
@@ -1034,7 +1039,10 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             problems += plan_values.problems(src)
     else:
         problems = hard
-    shas = plan_source.files(src)
+    try:
+        shas = plan_source.files(src)
+    except ValueError as e:
+        return _fail(str(e))
     digest = plan_source.digest(src, shas)
     rows = []
     for s in (plan or {}).get("steps") or []:
@@ -1043,6 +1051,9 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
     if fmt == "md":
         print("### Agreed playbook `%s` — %s" % (name, "❌ does not pass check" if problems else "✅ passes check"))
         print()
+        if plan and plan.get("mode") == "flexible":
+            print("Mode: flexible")
+            print()
         if problems:
             print("Problems:")
             for p in problems:
@@ -1074,6 +1085,8 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             print("-" * 40)
         for k in plan_source.keys(src):
             print("%-8s %s  sha256 %s" % (k, src[k], shas.get(k) or "MISSING"))
+        if plan and plan.get("mode") == "flexible":
+            print("Mode: flexible")
         print("digest   %s" % digest)
         width = max([len(r[0]) for r in rows] + [2])
         for sid, who, ens, kind in rows:
@@ -1081,6 +1094,69 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
     for p in problems + plan_source.warnings(src):
         print("aipb playbook: " + p, file=sys.stderr)
     return 1 if problems else 0
+
+
+def _contract_out(contract: str, mode: str, digest: str, as_json: bool) -> int:
+    import json
+    if as_json:
+        print(json.dumps({"contract": contract, "mode": mode, "digest": digest}, ensure_ascii=False))
+    else:
+        print(contract)
+    return 0
+
+
+def contract_playbook(cfg: dict, arg: str, as_json: bool) -> int:
+    """`aipb playbook contract <name|run-id>`: the contract identifier — the digest the agreement of the playbook is of."""
+    if plan_run_marks.is_run(arg):
+        d, err = plan_run_marks.fetch(cfg, arg)
+        if d is None:
+            return _fail(err)
+        contract, mode = d.get("contract") or "", d.get("mode") or ""
+        if not contract:
+            # read the run's version through the existing version route
+            res = bridge.api(cfg, "GET", "/api/v1/playbooks/%s/versions/%s" % (d.get("playbook"), d.get("version")))
+            if not res.ok:
+                return _fail("run %s: the version could not be read: %s" % (arg, res.reason()))
+            data = res.json() or {}
+            contract = data.get("digest") or ""
+            mode = ((data.get("plan") or {}).get("mode") or "strict") if isinstance(data.get("plan"), dict) else "strict"
+        if not contract:
+            return _fail("run %s: the server gave no contract identifier" % arg)
+        return _contract_out(contract, mode or "strict", contract, as_json)
+    if not plan_store.valid(arg):
+        return _fail("no playbook %r — give a playbook name, a run id or --concept <file>" % arg, 2)
+    try:
+        text, plan, sha, st = load(arg)
+    except ValueError as e:
+        msg = str(e)
+        return _fail(msg, 2 if msg.startswith("no playbook ") else 1)
+    return _contract_out(sha, plan.get("mode") or "strict", sha, as_json)
+
+
+def contract_concept(cfg: dict, concept: str, values: str, as_json: bool) -> int:
+    """`aipb playbook contract --concept <file> [--values <file>]`: the identifier of a concept file (with the values of a run)."""
+    from . import plan_source
+    for f, what in ((concept, "concept"), (values, "values")):
+        if f and not os.path.isfile(f):
+            return _fail("no %s file %s" % (what, f), 2)
+    if plan_source.is_concept_name(concept) and plan_source.name_clash(os.path.dirname(os.path.abspath(concept))):
+        return _fail("not read — " + plan_source.name_clash(os.path.dirname(os.path.abspath(concept))), 2)
+    src = {"concept": os.path.abspath(concept)}
+    if values:
+        src["values"] = os.path.abspath(values)  # before the folder walk, so the values file is not also a concept-file
+    src = plan_source.with_includes(src)
+    text, hard, problems = plan_source.build(src)
+    if text is None:
+        return _fail("the playbook does not read: %s" % "; ".join(hard or problems or ["not readable"]))
+    plan, errors = plan_format.parse(text)
+    if plan is None or errors:
+        return _fail("the playbook does not parse: %s" % "; ".join(errors))
+    try:
+        shas = plan_source.files(src)
+    except ValueError as e:
+        return _fail(str(e))
+    digest = plan_source.digest(src, shas)
+    return _contract_out(digest, plan.get("mode") or "strict", digest, as_json)
 
 
 def _new_autorun(name: str, case: str, as_json: bool) -> int:
@@ -1223,7 +1299,12 @@ def _run_mark(cfg: dict, cmd: str, rest: List[str]) -> int:
     """`<cmd> <run-id> <step> …` of a run of the plugin (`plan_run_marks`): the words each act needs are asked for here, as for a local one."""
     run = rest[0]
     if cmd == "show":
-        return plan_run_marks.show(cfg, run) if len(rest) == 1 or rest[1:] == ["--full"] else _fail("usage: aipb playbook show <run-id>", 2)
+        if len(rest) == 1:
+            return plan_run_marks.show(cfg, run)
+        flags = rest[1:]
+        if all(f in ("--full", "--explanations") for f in flags):
+            return plan_run_marks.show(cfg, run, explanations="--explanations" in flags)
+        return _fail("usage: aipb playbook show <run-id> [--full] [--explanations]", 2)
     proof, rest = _opt(rest, "--proof")
     why, rest = _opt(rest, "--why")
     rolled = "--rolled-back" in rest
@@ -1384,6 +1465,10 @@ def _main(argv: list, cfg: dict) -> int:
             for note in plan_format.within_warnings(plan_store.read(rest[0])[1]):
                 print("aipb playbook: warning: " + note, file=sys.stderr)
         if not out:
+            if plan_store.valid(rest[0]):
+                parsed = plan_store.read(rest[0])[1]
+                if parsed and parsed.get("mode") == "flexible":
+                    print("Mode: flexible")
             print("aipb playbook: %s can be agreed — the person: aipb playbook ask %s (chat unavailable: /playbook agree %s)"
                   % (rest[0], rest[0], rest[0]))
         return 1 if out else 0
@@ -1401,6 +1486,20 @@ def _main(argv: list, cfg: dict) -> int:
             return plan_relocate.relocate(cfg, rest[0], case, concept, values, dry)
     if cmd == "verify" and len(rest) == 1:
         return verify(rest[0])
+    if cmd == "contract":
+        concept, rest = _opt(rest, "--concept")
+        values, rest = _opt(rest, "--values")
+        as_json = "--json" in rest
+        rest = [a for a in rest if a != "--json"]
+        if concept:
+            if rest or (not values and False):
+                return _fail("usage: aipb playbook contract <name|run-id> [--json] | aipb playbook contract --concept <file> [--values <file>] [--json]", 2)
+            return contract_concept(cfg, concept, values, as_json)
+        if values:
+            return _fail("usage: --values needs --concept: aipb playbook contract --concept <file> [--values <file>]", 2)
+        if len(rest) == 1:
+            return contract_playbook(cfg, rest[0], as_json)
+        return _fail("usage: aipb playbook contract <name|run-id> [--json] | aipb playbook contract --concept <file> [--values <file>] [--json]", 2)
     if cmd == "share" and len(rest) == 1:
         from . import plan_share
         return plan_share.share(cfg, rest[0])
@@ -1723,7 +1822,7 @@ def _person_ok(cfg: dict, name: str, n: str, via: str, by: str, record: str = ""
     if st["marks"][s["num"]] == "done":
         return True, "step %s is already done" % s["num"], False
     plan_store.append(name, dict({"ev": "done", "step": s["num"], "by": by, "via": via, "sha": sha, "sid": _edge_sid(via, by, record),
-                                  "sfp": plan_store.step_fp(s), "proof": "%s: ok from %s" % (via, by)}, **({"record": record} if record else {})))
+                                  "sfp": plan_store.step_fp(s, plan.get("mode") or "strict"), "proof": "%s: ok from %s" % (via, by)}, **({"record": record} if record else {})))
     _log("%s step %s ok by %s via %s" % (name, s["num"], by, via))
     return True, "step %s «%s» of %s done (ok from %s)" % (plan_cards.name(s), plan_cards.spoken(s), name, by), True
 
@@ -1747,7 +1846,7 @@ def _person_cannot(cfg: dict, name: str, n: str, via: str, by: str, record: str 
         return False, lw, False
     if st["marks"][s["num"]] != "wait":
         return False, "step %s is %s (%s) — it cannot fail now" % (s["num"], st["marks"][s["num"]], plan_store.MARKS[st["marks"][s["num"]]]), False
-    plan_store.append(name, dict({"ev": "fail", "step": s["num"], "by": by, "via": via, "sha": sha, "sfp": plan_store.step_fp(s),
+    plan_store.append(name, dict({"ev": "fail", "step": s["num"], "by": by, "via": via, "sha": sha, "sfp": plan_store.step_fp(s, plan.get("mode") or "strict"),
                                   "sid": _edge_sid(via, by, record), "why": "%s: cannot — pressed by %s" % (via, by)}, **({"record": record} if record else {})))
     _log("%s step %s cannot by %s via %s" % (name, s["num"], by, via))
     return True, "", True
@@ -1944,7 +2043,7 @@ def card_agree(cfg: dict, name: str, plan: dict, text: str, sha: str, st: dict, 
                                     plan_md.name_links(cfg, name)),
             "steps": [plan_cards.say(x, plan_cards.STEP_LINE) for x in (
                 ([changed] if changed else []) + ([tr(cfg, "values.changed", plan_values.say(cfg, values))] if values else [])
-                + [tr(cfg, "ask.card_steps")])],
+                + [tr(cfg, "ask.card_steps")])] + ([tr(cfg, "ask.mode_flexible")] if plan.get("mode") == "flexible" else []),
             "keeps": (tr(cfg, "ask.keeps_part", tr(cfg, "part." + st["pending"][0]))
                       if len(st.get("pending") or []) == 1 else tr(cfg, "ask.keeps")),
             "rollback": tr(cfg, "ask.rollback", name)}
@@ -2009,7 +2108,10 @@ def ask(cfg: dict, name: str) -> int:
     out = problems(cfg, name)
     if out:
         return _fail("cannot be agreed yet:\n- " + "\n- ".join(out))
-    text, plan, sha, st = load(name)
+    try:
+        text, plan, sha, st = load(name)
+    except ValueError as e:
+        return _fail(str(e))
     if st["current"]:
         print("aipb playbook: %s is already agreed (@%s)" % (name, sha[:8]))
         return 0

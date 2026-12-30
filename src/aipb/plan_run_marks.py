@@ -304,8 +304,47 @@ def pause(cfg: dict, run: str, step: str, why: str, for_: str) -> int:
     return 0
 
 
-def show(cfg: dict, run: str) -> int:
-    """Read-only: the steps with their marks, who, the phase and the link."""
+def _version_text(cfg: dict, playbook: str, n: int) -> Tuple[Optional[str], str]:
+    res = bridge.api(cfg, "GET", "/api/v1/playbooks/%s/versions/%s" % (playbook, n))
+    if not res.ok:
+        return None, "version %s of %s: %s" % (n, playbook, res.reason())
+    data = res.json()
+    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+        return None, "version %s of %s: the server's answer is not understood" % (n, playbook)
+    return data["text"], ""
+
+
+def _explanation_diff(old_text: str, new_text: str) -> List[str]:
+    """The diff of the explanatory fields (say, note) between the run's version and the newer one, step by step."""
+    old_plan, oe = plan_format.parse(old_text)
+    new_plan, ne = plan_format.parse(new_text)
+    if old_plan is None or new_plan is None:
+        return []
+    old = {str(s["num"]): s for s in old_plan["steps"]}
+    new = {str(s["num"]): s for s in new_plan["steps"]}
+    out = []
+    for num, os_ in old.items():
+        ns = new.get(num)
+        if ns is None:
+            continue
+        lines = []
+        for field in ("say", "note"):
+            a, b = os_.get(field) or "", ns.get(field) or ""
+            if a == b:
+                continue
+            if a:
+                lines += ["- %s: %s" % (field, x) for x in a.splitlines()] if field == "note" else ["- %s: %s" % (field, a)]
+            if b:
+                lines += ["+ %s: %s" % (field, x) for x in b.splitlines()] if field == "note" else ["+ %s: %s" % (field, b)]
+        if lines:
+            out.append("step %s:" % num)
+            out.extend("  " + l for l in lines)
+    return out
+
+
+def show(cfg: dict, run: str, explanations: bool = False) -> int:
+    """Read-only: the steps with their marks, who, the phase and the link; when the newest version has the same contract but
+    other explanations, one line points to them (and --explanations prints their diff)."""
     d, err = fetch(cfg, run)
     if d is None:
         return _fail(err)
@@ -314,6 +353,25 @@ def show(cfg: dict, run: str) -> int:
         print("  step %s «%s» — %s — %s%s%s%s" % (plan_cards.name(s), plan_cards.spoken(s), s.get("who") or "?", s.get("mark") or "wait",
               (" by " + s["by"]) if s.get("by") else "", (" — iteration %d" % s["iter"]) if s.get("iter") else "",
               (" — " + s["why"]) if s.get("why") else ""))
+    ev = d.get("explanations_version")
+    if isinstance(ev, int) and ev > 0:
+        if not explanations:
+            line = "explanations: version %d has the same contract; say and note differ — aipb playbook show %s --explanations" % (ev, run)
+            if d.get("playbook_link"):
+                line += " — " + str(d["playbook_link"])
+            print(line)
+        else:
+            old_text, err = _version_text(cfg, str(d.get("playbook") or ""), int(d.get("version") or 0))
+            if old_text is None:
+                return _fail(err)
+            new_text, err = _version_text(cfg, str(d.get("playbook") or ""), ev)
+            if new_text is None:
+                return _fail(err)
+            print("explanations: version %d has the same contract; say and note differ (the object, operations and criteria are unchanged)" % ev)
+            for line in _explanation_diff(old_text, new_text):
+                print(line)
+    elif explanations:
+        print("explanations: no newer version of this contract with other explanations")
     link = plan_links.run_link(plan_links.site(cfg), run)
     if link:
         print("link: " + link)

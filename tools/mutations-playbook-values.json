@@ -217,7 +217,7 @@
  },
  {
   "file": "src/aipb/plan_values.py",
-  "old": "and fps.get(s[\"num\"]) != plan_store.step_fp(s)]\n\n\ndef changed_steps",
+  "old": "and fps.get(s[\"num\"]) != plan_store.step_fp(s, omode)]\n\n\ndef changed_steps",
   "new": "]\n\n\ndef changed_steps",
   "why": "any started step blocks, not only a changed one"
  },

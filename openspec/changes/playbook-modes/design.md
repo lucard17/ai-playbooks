@@ -81,7 +81,7 @@ The mode decides the formula; a switch of the mode is another digest, so no mark
 
 ### D5. An allowed edit: what it does, and the pointer to fresh explanations
 
-A version of a flexible playbook whose digest equals the digest an agreement is of is **an allowed edit** — the contract is unchanged.
+A version of a flexible playbook whose digest equals the digest an agreement is of is **an allowed edit** — the contract is unchanged; an active agreement record stands by digest and covers every version whose digest equals the agreed digest, with no new record written.
 Publish and git import accept it as a new version (the text differs; the same text as the latest is refused as today) and keep both texts in the version history; the newer number carries the newer text and is the version a run started later takes.
 For an allowed edit:
 - no consent card is ordered (the digest keeps its agreement: the rule "an edit to a digest that has an active agreement orders nothing" already says it);

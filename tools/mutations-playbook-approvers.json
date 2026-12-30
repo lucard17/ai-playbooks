@@ -355,8 +355,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "ok = all(isinstance(files.get(k), dict) and plan_format.sha(t) == files[k].get(\"sha\") for k, t in kept.items())",
-  "new": "ok = True",
+  "old": "        text_shas = _text_shas(kept, source(name))\n        rec = dict(files)\n        if \"plan.md\" in kept and \"plan\" in files:\n            rec[\"plan.md\"] = files[\"plan\"]\n        ok = text_shas is not None and all(\n            isinstance(rec.get(k), dict) and rec[k].get(\"sha\") in (text_shas[0].get(k), text_shas[1].get(k))\n            for k in kept)",
+  "new": "        text_shas = _text_shas(kept, source(name))\n        rec = dict(files)\n        ok = text_shas is not None",
   "why": "a case file copy is not verified against the approve record"
  },
  {
@@ -475,7 +475,7 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "isinstance(files.get(k), dict) and",
+  "old": "isinstance(rec.get(k), dict) and",
   "new": "True and",
   "why": "a damaged files entry breaks the copy check"
  },

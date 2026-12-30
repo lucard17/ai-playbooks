@@ -250,5 +250,11 @@
   "old": "spec[\"steps\"] = [plan_cards.say(x, plan_cards.STEP_LINE) for x in spec[\"steps\"]]  # the run's `say` comes from the server: not checked here",
   "new": "pass  # mutated",
   "why": "D87: the words of a server step are not cleared of commands before the go card"
+ },
+ {
+  "file": "src/aipb/plan_run_marks.py",
+  "old": "    if isinstance(ev, int) and ev > 0:",
+  "new": "    if False:",
+  "why": "a run under way does not point to fresh explanations"
  }
 ]

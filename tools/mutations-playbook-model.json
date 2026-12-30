@@ -127,8 +127,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "sha256\": hashlib.sha256(plan_source.plan_blob(text)).hexdigest()}])",
-  "new": "sha256\": hashlib.sha256(text.encode()).hexdigest()}])",
+  "old": "    if normalized is not None:\n        res = plan_source.contract_shas(normalized, {}, plan_key=\"plan\")\n        if res is not None:\n            sha = res[1][\"plan\"]\n        elif plan_source._has_nonstrict_mode(normalized):\n            raise ValueError(\"the flexible playbook has no contract sha: plan.md as written does not parse\")",
+  "new": "    if normalized is not None:\n        res = plan_source.contract_shas(normalized, {}, plan_key=\"plan\")\n        if False:\n            sha = res[1][\"plan\"]\n        elif plan_source._has_nonstrict_mode(normalized):\n            raise ValueError(\"the flexible playbook has no contract sha: plan.md as written does not parse\")",
   "why": "a lone plan.md is digested by its raw text"
  },
  {
@@ -385,8 +385,8 @@
  },
  {
   "file": "src/aipb/plan_blocks.py",
-  "old": "        if cat in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Zl\", \"Zp\") or (cat == \"Zs\" and c != \" \"):",
-  "new": "        if False:",
+  "old": "    for c in say:\n        cat = unicodedata.category(c)\n        if cat in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Zl\", \"Zp\") or (cat == \"Zs\" and c != \" \"):\n            return \"say holds an invisible or control character (U+%04X) — plain words only\" % ord(c)",
+  "new": "    for c in say:\n        cat = unicodedata.category(c)\n        if False:\n            return \"say holds an invisible or control character (U+%04X) — plain words only\" % ord(c)",
   "why": "an invisible character in a say passes check"
  },
  {
@@ -562,5 +562,35 @@
   "old": "for note in plan_format.within_warnings(plan_store.read(rest[0])[1]):",
   "new": "for note in []:",
   "why": "run watchdog (D83): check prints no warning of a step with no within"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "    skip = (\"say\", \"note\", \"line\") if mode == \"flexible\" else (\"say\",)",
+  "new": "    skip = (\"say\",)",
+  "why": "the flexible fingerprint keeps note and line"
+ },
+ {
+  "file": "src/aipb/plan_blocks.py",
+  "old": "        if not flexible:\n            out.append(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\" % (line, s[\"num\"]))\n            continue",
+  "new": "        if False:\n            out.append(\"%sstep %s: note is only for a flexible playbook — add Mode: flexible to the playbook\" % (line, s[\"num\"]))\n            continue",
+  "why": "a note is accepted in a strict playbook"
+ },
+ {
+  "file": "src/aipb/plan_format.py",
+  "old": "        if len(mode_lines) > 1:\n            errors.append(\"Mode: given twice\")",
+  "new": "        if False:\n            errors.append(\"Mode: given twice\")",
+  "why": "a repeated Mode line is accepted"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        elif plan_source._has_nonstrict_mode(normalized):\n            raise ValueError(\"the flexible playbook has no contract sha: plan.md as written does not parse\")",
+  "new": "        elif False and plan_source._has_nonstrict_mode(normalized):\n            raise ValueError(\"the flexible playbook has no contract sha: plan.md as written does not parse\")",
+  "why": "a flexible plan.md that does not parse silently falls back to its raw sha"
+ },
+ {
+  "file": "src/aipb/plan_store.py",
+  "old": "        rec = dict(files)\n        if \"plan.md\" in kept and \"plan\" in files:\n            rec[\"plan.md\"] = files[\"plan\"]",
+  "new": "        rec = dict(files)\n        if False and \"plan.md\" in kept and \"plan\" in files:\n            rec[\"plan.md\"] = files[\"plan\"]",
+  "why": "the agreed copy of a shared plan.md never matches the server's plan entry"
  }
 ]

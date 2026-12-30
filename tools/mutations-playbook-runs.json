@@ -361,8 +361,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "{k: v for k, v in step.items() if k != \"say\"}",
-  "new": "step",
+  "old": "json.dumps({k: v for k, v in step.items() if k not in skip}, sort_keys=True, ensure_ascii=False)",
+  "new": "json.dumps(step, sort_keys=True, ensure_ascii=False)",
   "why": "a typo fixed in a say resets the marks of a step"
  }
 ]

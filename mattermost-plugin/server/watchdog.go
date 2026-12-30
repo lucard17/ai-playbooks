@@ -139,7 +139,7 @@ func (e *clockEnv) watchStart(run Run, evs []RunEvent, s Step, num string) int64
 			kept = append(kept, r)
 		}
 	}
-	start, _ := mandateStepStart(e.steps, kept, e.digest, num, run)
+	start, _ := mandateStepStart(e.steps, kept, e.digest, num, run, planMode(e.plan))
 	at := max(int64(start), run.GoAt, run.StartedAt)
 	for _, ev := range evs {
 		if ev.Ev == "run-started" { // the run left the queue
@@ -189,7 +189,7 @@ func (p *Plugin) watchLook(run Run, now int64) (*clockEnv, []RunEvent, Fold, []w
 	if err != nil {
 		return nil, nil, Fold{}, nil, err
 	}
-	f := FoldRun(env.steps, foldRecords(evs, env.digest), env.digest)
+	f := FoldRun(env.steps, foldRecords(evs, env.digest), env.digest, planMode(env.plan))
 	return env, evs, f, env.watchSteps(run, evs, f, p.stepStaleAfter()), nil
 }
 

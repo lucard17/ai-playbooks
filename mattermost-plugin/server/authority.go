@@ -349,6 +349,7 @@ type markCtx struct {
 	req     markRequest
 	steps   []Step
 	digest  string // of the version's content; the agreement's too when it is current
+	mode    string // planMode of the run's version: "flexible" or ""
 	version int
 	step    Step
 	actor   actorInfo
@@ -462,7 +463,7 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 			return refuse(addCard(why))
 		}
 	}
-	f := FoldRun(c.steps, foldRecords(evs, c.digest), c.digest)
+	f := FoldRun(c.steps, foldRecords(evs, c.digest), c.digest, c.mode)
 	if f.Status == "done" || f.Status == "stopped" {
 		return refuse(refuseMark(http.StatusConflict, "final", num, "the run is final (%s): it takes no more marks", f.Status))
 	}
@@ -476,7 +477,7 @@ func (c *markCtx) decide(run Run, evs []RunEvent, ags []Agreement) (MarkDecision
 		}
 	}
 	e := c.line(len(evs))
-	after := FoldRun(c.steps, foldRecords(append(append([]RunEvent(nil), evs...), e), c.digest), c.digest)
+	after := FoldRun(c.steps, foldRecords(append(append([]RunEvent(nil), evs...), e), c.digest), c.digest, c.mode)
 	return MarkDecision{Event: e, Phase: phaseOf(c.steps, after)}, nil
 }
 
@@ -506,7 +507,7 @@ func (c *markCtx) line(seq int) RunEvent {
 		proof = "edge-card: ok from " + c.pressed
 	}
 	return RunEvent{Seq: seq, T: time.Unix(int64(c.now), 0).Format("2006-01-02T15:04:05-0700"), TS: c.now, Ev: c.req.Ev, Step: StepNum(c.step),
-		By: c.by, SID: c.req.SID, SHA: c.digest, SFP: Fingerprint(c.step), Via: via, As: c.actor.as, Value: c.req.Value, Proof: proof, Why: c.req.Why,
+		By: c.by, SID: c.req.SID, SHA: c.digest, SFP: Fingerprint(c.step, c.mode), Via: via, As: c.actor.as, Value: c.req.Value, Proof: proof, Why: c.req.Why,
 		SentBy: c.sentBy, Origin: OriginPlugin, ClientAt: c.req.ClientAt, Late: c.req.Late, Record: c.record}
 }
 
@@ -801,9 +802,15 @@ func planErr(w http.ResponseWriter, err error) {
 	storeErr(w, err)
 }
 
-// agreementOf says why the agreements do not stand for the version (nil when one does): none, ended, or of other content.
+// agreementOf says why the agreements do not stand for the version (nil when one does): none, ended, or of other content. An
+// active agreement covers every version of the playbook whose digest equals the agreed digest (D5): an allowed edit keeps it.
 func agreementOf(ags []Agreement, version int, digest string) *markRefusal {
 	why := refuseMark(http.StatusConflict, "not-agreed", "", "version %d has no agreement: a person agrees to it first", version)
+	for _, a := range ags {
+		if a.EndedAt == 0 && a.Digest == digest {
+			return nil
+		}
+	}
 	for _, a := range ags {
 		switch {
 		case a.Version != version:
@@ -811,8 +818,11 @@ func agreementOf(ags []Agreement, version int, digest string) *markRefusal {
 			why = refuseMark(http.StatusConflict, "agreement-ended", "", "the agreement of version %d ended: %s", version, a.EndedWhy)
 		case a.Digest != digest:
 			why = refuseMark(http.StatusConflict, "agreement-changed", "", "the agreement of version %d is not of its content as stored", version)
-		default:
-			why = nil
+		}
+	}
+	for _, a := range ags {
+		if a.EndedAt != 0 && a.Digest == digest {
+			why = refuseMark(http.StatusConflict, "agreement-ended", "", "the agreement of version %d ended: %s", version, a.EndedWhy)
 		}
 	}
 	return why
@@ -893,11 +903,12 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	steps, digest, err := p.runPlan(run)
+	planObj, digest, err := p.runPlanOf(run)
 	if err != nil {
 		planErr(w, err)
 		return
 	}
+	steps := planObj.Steps
 	var step Step
 	for _, s := range steps {
 		if StepNum(s) == req.Step {
@@ -913,7 +924,7 @@ func (p *Plugin) runMark(w http.ResponseWriter, r *http.Request) {
 		why.write(w)
 		return
 	}
-	ctx := &markCtx{req: req, steps: steps, digest: digest, version: run.Version, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now}
+	ctx := &markCtx{req: req, steps: steps, digest: digest, mode: planMode(planObj), version: run.Version, step: step, actor: actor, by: actor.by, sentBy: uid, record: req.Record, now: now}
 	var standingOf func([]Standing, []Grant) (bool, string) // set for a concept with an `autorun:` block: judged below, on the authority the step reads
 	if vi, err := p.versionInfoOf(run.Playbook, run.Version); err == nil && vi.hasBlock {
 		ctx.byStanding = true
@@ -1056,11 +1067,11 @@ func (p *Plugin) versionText(run Run) string {
 
 // foldOf is the fold of a run read the way the marks were checked: against the agreement of its own version.
 func (p *Plugin) foldOf(run Run, evs []RunEvent) Fold {
-	steps, digest, err := p.runPlan(run)
+	planObj, digest, err := p.runPlanOf(run)
 	if err != nil {
 		return Fold{}
 	}
-	return FoldRun(steps, foldRecords(evs, digest), digest)
+	return FoldRun(planObj.Steps, foldRecords(evs, digest), digest, planMode(planObj))
 }
 
 func markAnswer(run string, e RunEvent, f Fold, dup bool) map[string]any {
@@ -1141,11 +1152,12 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"run": id, "authority": AuthorityPlugin, "already": true})
 		return
 	}
-	steps, digest, err := p.runPlan(run)
+	planObj, digest, err := p.runPlanOf(run)
 	if err != nil {
 		planErr(w, err)
 		return
 	}
+	steps := planObj.Steps
 	u, appErr := p.API.GetUser(uid)
 	if appErr != nil || u == nil {
 		fail(w, http.StatusServiceUnavailable, "the account could not be read")
@@ -1172,7 +1184,7 @@ func (p *Plugin) runAdopt(w http.ResponseWriter, r *http.Request) {
 		} else if why := agreementOf(ctx.Agreements, run.Version, digest); why != nil {
 			return Transition{}, why
 		}
-		f := FoldRun(steps, foldRecords(evs, digest), digest)
+		f := FoldRun(steps, foldRecords(evs, digest), digest, planMode(planObj))
 		if n, what := mismatch(steps, f, req); n != "" {
 			return Transition{}, refuseMark(http.StatusConflict, "mismatch", n, "the folds differ at step %s: %s; the run stays the local journal's", n, what)
 		}
