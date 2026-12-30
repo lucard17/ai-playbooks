@@ -490,5 +490,17 @@
   "old": "    kept = _those_who_can_press(p, \",\".join(to))\n    if kept is not None:  # ai-most refused the card because some addressees cannot press it here: the others still get it\n        p = confirm(cfg, spec_json, timeout, wait, to=\",\".join(kept), thread=thread, as_json=True)",
   "new": "    kept = _those_who_can_press(p, \",\".join(to))\n    if kept is not None:  # ai-most refused the card because some addressees cannot press it here: the others still get it\n        p = confirm(cfg, spec_json, timeout, wait, to=\",\".join(to), thread=thread, as_json=True)",
   "why": "D94: a narrowed card is asked again with all its addressees"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "        if out is None:\n            why += \"; the retry without a channel got no answer or could not be started\"",
+  "new": "        if False:\n            why += \"; the retry without a channel got no answer or could not be started\"",
+  "why": "D94: a retry without a channel that timed out is not reported"
+ },
+ {
+  "file": "src/aipb/plan_handover.py",
+  "old": "_log(\"thread %s: not bound: %s\" % (name, why))",
+  "new": "pass  # no log line for a thread that was not bound",
+  "why": "D94: a refused channel leaves no not-bound line in the log"
  }
 ]

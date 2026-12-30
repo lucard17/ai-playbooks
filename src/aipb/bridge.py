@@ -354,8 +354,8 @@ def post(cfg: dict, text: str, thread: str = "", new_thread: bool = False, timeo
     ch = (channel_name(channel) or plan_channel(cfg)) if new_thread else ""
     where = (["--channel", ch, "--new-thread"] if ch else ["--new-thread"]) if new_thread \
         else ["--thread", thread]
-    out = _post_run((["--plain"] if plain else []) + where, text, why, timeout, cfg, exe)
     _fell_back.append("")
+    out = _post_run((["--plain"] if plain else []) + where, text, why, timeout, cfg, exe)
     if ch and out is not None and out.returncode in CHANNEL_REFUSED:  # refused before anything was posted: no thread twice
         said = (out.stdout or out.stderr).strip()[:120]
         print("aipb: the channel %s did not take the thread (%s) — it opens where ai-most puts a new thread"

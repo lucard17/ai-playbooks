@@ -131,8 +131,8 @@ class Thread(PlanWorld):
         self.assertEqual(posts[1][:2], ["post", "--new-thread"])
         self.assertNotIn("--channel", posts[1])
         self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "thread"], [])
-        self.assertNotIn("inbox follow", self.sent())
-        said = [l for l in err.getvalue().splitlines() if "NOT created" in l]
+        self.assertEqual([c for c in calls if c[:1] == ["inbox"]], [])
+        said = [l for l in err.getvalue().splitlines() if "the playbook has no chat thread" in l]
         self.assertEqual(len(said), 1, err.getvalue())
         self.assertIn("deploy", said[0])
         self.assertIn("the bot is not in the channel", said[0])
