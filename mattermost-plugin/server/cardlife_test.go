@@ -268,3 +268,21 @@ func TestCardLifeAStandPressIsJudgedByTheOrderedLifeAfterReagreement(t *testing.
 		})
 	}
 }
+
+func TestCardLifeAnOldStandCardEventFallsBackToStandTTL(t *testing.T) {
+	c, id := stoodAtResult(t)
+	mem := c.p.store.(*MemoryStore)
+	mem.mu.Lock()
+	for i := range mem.runEvs[id] {
+		if mem.runEvs[id][i].Ev == "stand-card" {
+			mem.runEvs[id][i].What, mem.runEvs[id][i].Why = "", ""
+		}
+	}
+	mem.mu.Unlock()
+	c.advance(10 * time.Minute)
+	c.pressStand(id, "alice", "yes")
+	r := c.run(id)
+	if r.Phase != PhaseRunning || r.StandCard != "" {
+		t.Fatalf("an old stand-card event without a kept life falls back to standTTL: %+v", r)
+	}
+}

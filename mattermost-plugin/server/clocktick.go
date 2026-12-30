@@ -498,7 +498,9 @@ func (p *Plugin) orderStand(runID, step, cause string) error {
 		}
 		next := ctx.Run
 		next.StandCard = card
-		return Transition{Events: []RunEvent{stamp(p.now(), "stand-card", "ai-playbooks", card, strconv.Itoa(life), "", "")}, Next: &next}, nil
+		ev := stamp(p.now(), "stand-card", "ai-playbooks", card, "", "", "")
+		ev.What = strconv.Itoa(life) // the life the card was ordered with, kept off the timeline (what is not rendered)
+		return Transition{Events: []RunEvent{ev}, Next: &next}, nil
 	})
 	if err != nil || lost {
 		_ = p.orderer().Close(card)
@@ -529,7 +531,7 @@ func (p *Plugin) standPress(card, record string, follow bool) {
 			}
 			if e.Ev == "stand-card" && e.Value == card {
 				cardAt = e.TS
-				if n, err := strconv.Atoi(e.Why); err == nil && n > 0 {
+				if n, err := strconv.Atoi(e.What); err == nil && n > 0 {
 					orderedLife = n
 				}
 			}
