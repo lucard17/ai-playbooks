@@ -700,5 +700,17 @@
   "old": "    if where != \"open\":\n        return \"step %s cannot be marked %s its window (not-before %s, not-after %s)\" % (",
   "new": "    if False and where != \"open\":\n        return \"step %s cannot be marked %s its window (not-before %s, not-after %s)\" % (",
   "why": "a short step is done outside its window"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "    if isinstance(answer, dict) and answer.get(\"existing\") is True:",
+  "new": "    if False:",
+  "why": "D88: an open card of the same digest is not told to be open already"
+ },
+ {
+  "file": "src/aipb/plan_request.py",
+  "old": "        link = answer.get(\"link\") if isinstance(answer.get(\"link\"), str) else \"\"",
+  "new": "        link = \"\"",
+  "why": "D88: the CLI does not link the open card"
  }
 ]

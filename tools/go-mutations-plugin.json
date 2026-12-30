@@ -7866,5 +7866,101 @@
   "new": "\t\tcase archived != a.On:\n\t\t\tcontinue",
   "why": "D87: a list whose one name is stale changes the others instead of none",
   "pg": true
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tif len(ended) > 0 && got == 0 {\n\t\tended = nil\n\t}",
+  "new": "\tif len(ended) > 0 && got >= 0 {\n\t\tended = nil\n\t}",
+  "why": "D88: an edit that ends an active agreement orders no new card"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\t\t\t\toldN := p.versionOfDigest(name, n, ended[0].Digest)\n\t\t\t\tif link := p.diffLink(name, oldN, n); link != \"\" {",
+  "new": "\t\t\t\toldN := 0\n\t\t\t\tif link := p.diffLink(name, oldN, n); link != \"\" {",
+  "why": "D88: the withdrawal post names no diff link of the agreed version"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\t\tif s.Digest != keep && standingState(s, now) == \"active\" {",
+  "new": "\t\tif s.Digest != keep && true {",
+  "why": "D88: an expired agreement counts as ended by an edit and orders a card"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\tif len(ended) == 0 && !closedOpenAsk {\n\t\treturn\n\t}",
+  "new": "\tif len(ended) == 0 {\n\t\treturn\n\t}",
+  "why": "D88: a second edit while the re-ask card is open orders no card of the newest version"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tif existing := p.openStandingAsk(name, vi.conceptDigest, now); existing != nil {",
+  "new": "\t\tif existing := p.openStandingAsk(name, vi.conceptDigest, now); false && existing != nil {",
+  "why": "D88: autorun-ask on orders a second card while one of the same digest is open"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\talready := standingCurrent(st, vi.conceptDigest, now) != nil",
+  "new": "already := standingCurrent(st, vi.conceptDigest, now) != nil && false",
+  "why": "D88: an edit back to a digest that is agreed orders a card"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\tif len(to) == 0 {\n\t\treturn nil, p.tr(\"standing.no_card_nobody\")\n\t}",
+  "new": "\tif false {\n\t\treturn nil, p.tr(\"standing.no_card_nobody\")\n\t}",
+  "why": "D88: a card is ordered when nobody can press it, instead of saying why"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\tif !vi.hasBlock || vi.block == nil && len(vi.blockErrs) == 0 {\n\t\treturn nil, p.tr(\"standing.no_card_no_block\")\n\t}",
+  "new": "\tif false {\n\t\treturn nil, p.tr(\"standing.no_card_no_block\")\n\t}",
+  "why": "D88: an edit to a version with no block any more says the block cannot be read"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\t\tp.logf(\"%s: the new standing card was not ordered: %s\", name, bad.msg)\n\t\tp.sayInThread(channel, thread, p.tr(\"standing.reask_failed\", bad.msg, name))\n\t\treturn",
+  "new": "\t\tp.logf(\"%s: the new standing card was not ordered: %s\", name, bad.msg)\n\t\treturn",
+  "why": "D88: a failed draw does not say why there is no card and what to run"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "const reaskRemindAfter = 2 * 3600",
+  "new": "const reaskRemindAfter = 1 * 3600",
+  "why": "D88: the reminder is said one hour after the card was ordered"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\t\t\t\tadd(\"@\"+l, l)",
+  "new": "\t\t\t\tadd(l, l)",
+  "why": "D88: the reminder does not mention the approvers the card was addressed to"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\t\tif err := p.store.AddOrder(claim); err != nil {",
+  "new": "\t\tif err := p.store.AddOrder(claim); err != nil && false {",
+  "why": "D88: two nodes or two ticks post the reminder again"
+ },
+ {
+  "file": "mattermost-plugin/server/roles.go",
+  "old": "\tif p.API == nil || p.botOwner(uid) == \"\" {",
+  "new": "\tif p.API == nil {",
+  "why": "D89: a person may ask the roles route"
+ },
+ {
+  "file": "mattermost-plugin/server/roles.go",
+  "old": "\t\tif !p.mayPublish(uid, owner) {\n\t\t\tfail(w, http.StatusForbidden, notYours(name))",
+  "new": "\t\tif false {\n\t\t\tfail(w, http.StatusForbidden, notYours(name))",
+  "why": "D89: a bot that may not publish the playbook learns the role check"
+ },
+ {
+  "file": "mattermost-plugin/server/roles.go",
+  "old": "\t\treturn false, rolePerson, false",
+  "new": "\t\treturn false, roleUnknown, false",
+  "why": "D89: a person is named as no such account by the roles route"
+ },
+ {
+  "file": "mattermost-plugin/server/roles.go",
+  "old": "\t\towner = p.botOwner(uid) // a new playbook: the calling bot's owner",
+  "new": "\t\towner = \"\" // a new playbook: the calling bot's owner",
+  "why": "D89: a new playbook is checked against all bots, not the calling bot's owner"
  }
 ]
