@@ -36,9 +36,13 @@ const (
 // the names of its post props (its AIMOST_PROPS_PREFIX; the default is its default).
 type settings struct {
 	EdgeAccount string
-	PropsPrefix string
-	Confirmers  string // logins, comma-separated: the people whose press may agree on this server; empty — no limit
-	RunChannel  string // `<team>/<channel>`: where the threads of runs live (the go card, the mentions of the actors)
+	// GatewayAccount is the login of ai-most's gateway bot (the bot of the role named by API_GATEWAY); GatewayKey is the
+	// installation key of that gateway, a secret setting: read in the assertion check only and shown nowhere.
+	GatewayAccount string
+	GatewayKey     string
+	PropsPrefix    string
+	Confirmers     string // logins, comma-separated: the people whose press may agree on this server; empty — no limit
+	RunChannel     string // `<team>/<channel>`: where the threads of runs live (the go card, the mentions of the actors)
 	// the clocks (design.md, Decisions 22 to 25): Go durations ("90m"; a bare number is minutes), the tick in seconds, and the quiet hours
 	RemindEvery, GoWithin, ReadyWait string
 	TickSeconds                      string
@@ -62,6 +66,7 @@ func (p *Plugin) settings() settings {
 		c.PropsPrefix = defaultPropsPrefix
 	}
 	c.EdgeAccount = strings.TrimPrefix(strings.TrimSpace(c.EdgeAccount), "@")
+	c.GatewayAccount = strings.TrimPrefix(strings.TrimSpace(c.GatewayAccount), "@")
 	c.Lang = normalizeLang(c.Lang)
 	return c
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -34,6 +35,14 @@ type Plugin struct {
 	edgeMu    sync.Mutex
 	edgeLogin string
 	edgeUID   string
+
+	// the gateway bot account's login as last resolved, and its id
+	gatewayMu    sync.Mutex
+	gatewayLogin string
+	gatewayUID   string
+	// the accepted assertion triples (role, time, signature) and the time each was accepted (gateway.go)
+	gatewayReplayMu sync.Mutex
+	gatewaySeen     map[string]int64
 
 	// the plugin's own bot (made on first use) and the Orderer that asks the edge for cards (nil: the edge's own, see orderer())
 	botMu sync.Mutex
@@ -150,6 +159,39 @@ func userID(r *http.Request) string {
 
 // ServeHTTP answers the requests that Mattermost forwards under /plugins/ai-playbooks/.
 func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Request) {
+	if gatewayCarriesRole(r) { // design.md, D2, D3, D6 of role-without-bot
+		claimed := gatewayClaimedRole(r)
+		object := gatewayObjectOf(r)
+		if r.Method != http.MethodGet {
+			p.gatewayLog(claimed, object, "method not get")
+			fail(w, http.StatusForbidden, gatewayDenied)
+			return
+		}
+		kind, _ := gatewayRouteOf(r)
+		if kind == gatewayOther {
+			if userID(r) == "" {
+				p.gatewayLog(claimed, object, "no account")
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not authenticated"})
+				return
+			}
+			p.gatewayLog(claimed, object, "other route")
+			p.serve(w, r)
+			return
+		}
+		if userID(r) == "" {
+			p.gatewayLog(claimed, object, "no account")
+			fail(w, http.StatusForbidden, gatewayDenied)
+			return
+		}
+		role, decision, ok := p.checkGatewayAssertion(r)
+		if !ok {
+			p.gatewayLog(claimed, object, decision)
+			fail(w, http.StatusForbidden, gatewayDenied)
+			return
+		}
+		p.serve(w, r.WithContext(context.WithValue(r.Context(), gatewayCtxKey{}, gatewayCall{role: role})))
+		return
+	}
 	// The one door that is open to a caller the server has not authenticated: the platform's webhook, which proves itself by its signature
 	// (design.md, Decision 27). It has no account, so it can do nothing an account may only do.
 	if userID(r) == "" && !(r.Method == http.MethodPost && r.URL.Path == hookRoute) {
