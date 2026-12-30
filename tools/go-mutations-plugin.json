@@ -7069,8 +7069,8 @@
  },
  {
   "file": "mattermost-plugin/server/api.go",
-  "old": "\tif got > 0 && len(ended) > 0 {",
-  "new": "\tif got < 0 && len(ended) > 0 {",
+  "old": "\tif len(ended) > 0 && got == 0 {\n\t\tended = nil\n\t}",
+  "new": "\tif len(ended) > 0 {\n\t\tended = nil\n\t}",
   "why": "an edit that withdraws a standing agreement says nothing in its thread"
  },
  {
@@ -7098,13 +7098,13 @@
   "why": "a grant withdrawn by an edit is told in no thread when none was given"
  },
  {
-  "file": "mattermost-plugin/server/api.go",
+  "file": "mattermost-plugin/server/standingreask.go",
   "old": "p.roleList(owner, roles), name) + p.tr(\"standing.withdrawn_by_edit\", name, n)",
   "new": "p.roleList(owner, roles[:0]), name) + p.tr(\"standing.withdrawn_by_edit\", name, n)",
   "why": "the edit withdrawal of a standing agreement does not tell its roles"
  },
  {
-  "file": "mattermost-plugin/server/api.go",
+  "file": "mattermost-plugin/server/standingreask.go",
   "old": "old.block != nil && old.conceptDigest == s.Digest {",
   "new": "old.block != nil && (old.conceptDigest == s.Digest || true) {",
   "why": "the roles of an edit withdrawal are read from the version before, not from the version of the digest"
@@ -7290,7 +7290,7 @@
   "why": "a grant with no thread of its own is told in no card's thread"
  },
  {
-  "file": "mattermost-plugin/server/api.go",
+  "file": "mattermost-plugin/server/standingreask.go",
   "old": "\t\tif channel, thread = p.standingOwnThread(s); thread != \"\" {",
   "new": "\t\tif s.Digest == \"-\" {",
   "why": "an edit withdrawal looks for the own thread of an ended agreement after a fallback"
@@ -7917,8 +7917,8 @@
  },
  {
   "file": "mattermost-plugin/server/standingreask.go",
-  "old": "\t\tp.logf(\"%s: the new standing card was not ordered: %s\", name, bad.msg)\n\t\tp.sayInThread(channel, thread, p.tr(\"standing.reask_failed\", bad.msg, name))\n\t\treturn",
-  "new": "\t\tp.logf(\"%s: the new standing card was not ordered: %s\", name, bad.msg)\n\t\treturn",
+  "old": "\t\tp.logf(\"%s: the new standing card was not ordered: %s\", name, bad.msg)\n\t\treturn \"\", bad.msg",
+  "new": "\t\tp.logf(\"%s: the new standing card was not ordered: %s\", name, bad.msg)\n\t\treturn \"\", \"\"",
   "why": "D88: a failed draw does not say why there is no card and what to run"
  },
  {
@@ -7941,8 +7941,8 @@
  },
  {
   "file": "mattermost-plugin/server/roles.go",
-  "old": "\tif p.API == nil || p.botOwner(uid) == \"\" {",
-  "new": "\tif p.API == nil {",
+  "old": "\tif p.API == nil || (!callerBusy && callerOwner == \"\") {",
+  "new": "\tif p.API == nil || false {",
   "why": "D89: a person may ask the roles route"
  },
  {
@@ -7959,8 +7959,50 @@
  },
  {
   "file": "mattermost-plugin/server/roles.go",
-  "old": "\t\towner = p.botOwner(uid) // a new playbook: the calling bot's owner",
+  "old": "\t\towner = callerOwner // a new playbook: the calling bot's owner",
   "new": "\t\towner = \"\" // a new playbook: the calling bot's owner",
   "why": "D89: a new playbook is checked against all bots, not the calling bot's owner"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\t\tif half := o.At + (end-o.At)/2; half < due {\n\t\t\tdue = half // a card that lives less than four hours is reminded at half its life\n\t\t}",
+  "new": "\t\tif half := o.At + (end-o.At)/2; half > due {\n\t\t\tdue = half // a card that lives less than four hours is reminded at half its life\n\t\t}",
+  "why": "D88: a short-lived card is reminded only after two hours (when it may already be over)"
+ },
+ {
+  "file": "mattermost-plugin/server/standingcard.go",
+  "old": "\t\tif err := p.keepStandingAsk(row, latest.N, to, vi.block.By); err != nil {",
+  "new": "\t\tif err := p.keepStandingAsk(row, latest.N, to, vi.block.By); err != nil && false {",
+  "why": "D88: a drawn card whose order insert loses stays open and kept"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\tm.Lock()\n\treturn m.Unlock",
+  "new": "\treturn func() {}",
+  "why": "D88: two concurrent publishes or card-open requests are not serialized per playbook"
+ },
+ {
+  "file": "mattermost-plugin/server/api.go",
+  "old": "\tif vs, verr := p.store.Versions(name); verr == nil && len(vs) > 0 && vs[len(vs)-1].N > n {\n\t\treturn // a newer version was stored meanwhile: its own call orders the card and says it\n\t}",
+  "new": "\tif vs, verr := p.store.Versions(name); verr == nil && len(vs) > 0 && vs[len(vs)-1].N > n && false {\n\t\treturn // a newer version was stored meanwhile: its own call orders the card and says it\n\t}",
+  "why": "D88: a late withdrawal of an older version closes the newest card and orders the old version's"
+ },
+ {
+  "file": "mattermost-plugin/server/standingreask.go",
+  "old": "\tif vi.block != nil {\n\t\tby = vi.block.By\n\t}",
+  "new": "\tif vi.block != nil {\n\t\tby = vi.block.By[:0]\n\t}",
+  "why": "D88: the reminder names no roles of by"
+ },
+ {
+  "file": "mattermost-plugin/server/roles.go",
+  "old": "\tif busy || book.failed {",
+  "new": "\tif busy {",
+  "why": "D89: when the bot list fails the roles route answers no such account instead of 503"
+ },
+ {
+  "file": "mattermost-plugin/server/roles.go",
+  "old": "\t\tif appErr.StatusCode == http.StatusNotFound {\n\t\t\treturn \"\", false\n\t\t}\n\t\treturn \"\", true",
+  "new": "\t\tif appErr.StatusCode == http.StatusNotFound {\n\t\t\treturn \"\", false\n\t\t}\n\t\treturn \"\", false",
+  "why": "D89: a failed GetBot lookup is read as not a bot instead of 503"
  }
 ]

@@ -568,5 +568,11 @@
   "old": "                if reason == \"a person\":",
   "new": "                if False:",
   "why": "D89: a person in the plugin's answer is not told to be a person who may not start a run"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "                else:\n                    print(\"aipb playbook: \" + msg, file=sys.stderr)",
+  "new": "                else:\n                    pass",
+  "why": "D89: a concept_problems caller gets no warning when the plugin could not be asked"
  }
 ]
