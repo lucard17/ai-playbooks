@@ -503,6 +503,9 @@ step 0100-a
         rc, _out, err = pb("contract", "mode-value")
         self.assertEqual(rc, 1)
         self.assertIn("contract sha", err)
+        rc, _out, err = pb("contract", "--concept", concept, "--values", values)
+        self.assertEqual(rc, 1)
+        self.assertIn("contract sha", err)
         # the same with the placeholder in a step id: expanded it parses, raw it does not
         concept2 = os.path.join(d, "playbook2.md")
         values2 = os.path.join(d, "values2.env")
