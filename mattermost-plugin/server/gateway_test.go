@@ -903,3 +903,280 @@ func TestGatewayDetailAndListOfferNoActionToARole(t *testing.T) {
 		t.Fatalf("asserted list: %v (%v)", rows, err)
 	}
 }
+
+// ── the audit line is one line and cannot be forged by the path or the role header ─────────────────────────────────────
+
+func TestGatewayLogLineIsSafeAgainstInjection(t *testing.T) {
+	t.Run("encoded newline in the path", func(t *testing.T) {
+		e := newEnv(t)
+		e.gwSetup()
+		path := "/api/v1/health%0Agateway:%20role%20ops%20runs%20allowed%0A"
+		w := gwRequest(e, "GET", path, "", "", http.Header{"X-Aimost-Role": {"x"}})
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("health without an account: %d %s", w.Code, w.Body.String())
+		}
+		ls := gwLogs(e)
+		if len(ls) != 1 || strings.ContainsAny(ls[0], "\r\n") {
+			t.Fatalf("a path with an encoded newline forged a log line: %q", ls)
+		}
+		all := strings.Join(e.p.API.(fakeAPI).srv.logs, "\n")
+		n := 0
+		for _, line := range strings.Split(all, "\n") {
+			if strings.HasPrefix(line, "gateway: role ") {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Fatalf("gateway lines after one call = %d (%q)", n, all)
+		}
+		if !strings.Contains(ls[0], "%0A") {
+			t.Fatalf("the escaped path is not in the line: %q", ls[0])
+		}
+	})
+
+	t.Run("encoded question mark in the path", func(t *testing.T) {
+		e := newEnv(t)
+		e.gwSetup()
+		path := "/api/v1/health%3Ftoken=SECRET"
+		w := gwRequest(e, "GET", path, gwUID, "", http.Header{"X-Aimost-Role": {"x"}})
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("a path with an encoded question mark does not match health: %d %s", w.Code, w.Body.String())
+		}
+		ls := gwLogs(e)
+		if len(ls) != 1 || strings.ContainsAny(ls[0], "\r\n") || strings.Contains(ls[0], "?") {
+			t.Fatalf("an encoded query separator became a query-looking path: %q", ls)
+		}
+		if !strings.Contains(ls[0], "%3F") || !strings.Contains(ls[0], "GET /api/v1/health%3Ftoken=SECRET") {
+			t.Fatalf("the escaped path is not in the line: %q", ls[0])
+		}
+	})
+
+	t.Run("newline and length in the claimed role", func(t *testing.T) {
+		e := newEnv(t)
+		e.gwSetup()
+		role := "x\ngateway: role ops runs allowed\n" + strings.Repeat("r", 200)
+		w := gwRequest(e, "GET", "/api/v1/health", gwUID, "", http.Header{"X-Aimost-Role": {role}})
+		if w.Code != http.StatusOK {
+			t.Fatalf("health: %d %s", w.Code, w.Body.String())
+		}
+		ls := gwLogs(e)
+		if len(ls) != 1 || strings.ContainsAny(ls[0], "\r\n") {
+			t.Fatalf("a role header with newlines forged a log line: %q", ls)
+		}
+		if strings.Contains(ls[0], strings.Repeat("r", 80)) {
+			t.Fatalf("the claimed role is not clipped: %q", ls[0])
+		}
+		if len(ls[0]) > 260 {
+			t.Fatalf("the log line is %d bytes: %q", len(ls[0]), ls[0])
+		}
+	})
+}
+
+func TestGatewayTheAuditDecisionFollowsTheOutcome(t *testing.T) {
+	e := newEnv(t)
+	e.gwSetup()
+	e.gwPlan("delivery", "", "ops")
+	id := "run-6a2b3c4d5e01"
+	e.gwRun("delivery", id)
+
+	req := func(path string, ts int64) *httptest.ResponseRecorder {
+		return gwRequest(e, "GET", path, gwUID, "", gwHdr(gwKey, "ops", ts, "GET", path))
+	}
+	if w := req("/api/v1/runs?limit=0", gwNow); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad limit: %d %s", w.Code, w.Body.String())
+	}
+	gwAssertLog(t, e, "gateway: role ops runs bad request")
+
+	if w := req("/api/v1/runs/bad", gwNow+1); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad run id: %d %s", w.Code, w.Body.String())
+	}
+	gwAssertLog(t, e, "gateway: role ops run bad bad request")
+
+	e.p.API.(fakeAPI).srv.failing = map[string]bool{"weird": true}
+	if w := req("/api/v1/runs?started_by=weird", gwNow+2); w.Code != http.StatusBadGateway {
+		t.Fatalf("started_by lookup failure: %d %s", w.Code, w.Body.String())
+	}
+	gwAssertLog(t, e, "gateway: role ops runs bad gateway")
+}
+
+// ── a read the party rule needs that fails answers 500, never a wider view ───────────────────────────────────────────
+
+type partyFailStore struct {
+	*MemoryStore
+	ownerErr   error
+	grantErr   error
+	versionErr error
+}
+
+func (s *partyFailStore) Owner(playbook string) (string, error) {
+	if s.ownerErr != nil {
+		return "", s.ownerErr
+	}
+	return s.MemoryStore.Owner(playbook)
+}
+
+func (s *partyFailStore) GrantByID(id int64) (Grant, error) {
+	if s.grantErr != nil {
+		return Grant{}, s.grantErr
+	}
+	return s.MemoryStore.GrantByID(id)
+}
+
+func (s *partyFailStore) Version(playbook string, n int) (Version, error) {
+	if s.versionErr != nil {
+		return Version{}, s.versionErr
+	}
+	return s.MemoryStore.Version(playbook, n)
+}
+
+func TestGatewayPartyReadFailureIs500(t *testing.T) {
+	id := "run-6a2b3c4d5e02"
+	cases := []struct {
+		name  string
+		setup func(e *env, id string)
+	}{
+		{"GetBots fails", func(e *env, _ string) { e.p.API.(fakeAPI).srv.botListErr = true }},
+		{"role lookup fails", func(e *env, _ string) { e.p.API.(fakeAPI).srv.failing = map[string]bool{"ops": true} }},
+		{"starter lookup fails", func(e *env, id string) { e.p.store.(*MemoryStore).runs[id].StartedBy = "ghost" }},
+		{"grant read fails", func(e *env, id string) {
+			e.p.store.(*MemoryStore).runs[id].GrantID = 5
+			e.p.store = &partyFailStore{MemoryStore: e.p.store.(*MemoryStore), grantErr: fmt.Errorf("boom")}
+		}},
+		{"owner read fails", func(e *env, _ string) {
+			e.p.store = &partyFailStore{MemoryStore: e.p.store.(*MemoryStore), ownerErr: fmt.Errorf("boom")}
+		}},
+		{"version read fails", func(e *env, _ string) {
+			e.p.store = &partyFailStore{MemoryStore: e.p.store.(*MemoryStore), versionErr: fmt.Errorf("boom")}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.gwSetup()
+			e.gwPlan("fail-pb", "", "alice")
+			e.gwRun("fail-pb", id)
+			c.setup(e, id)
+			for _, q := range []struct{ name, path string }{
+				{"list", "/api/v1/runs"},
+				{"detail", "/api/v1/runs/" + id},
+			} {
+				w := gwRequest(e, "GET", q.path, gwUID, "", gwHdr(gwKey, "ops", gwNow, "GET", q.path))
+				if w.Code != http.StatusInternalServerError {
+					t.Fatalf("%s: %d %s, want 500", q.name, w.Code, w.Body.String())
+				}
+				if m := decode(t, w); m["error"] != "storage error" {
+					t.Fatalf("%s: error = %v", q.name, m["error"])
+				}
+				if strings.Contains(w.Body.String(), id) || strings.Contains(w.Body.String(), `"id"`) || strings.Contains(w.Body.String(), "[") {
+					t.Fatalf("%s: a failed party read returned data: %s", q.name, w.Body.String())
+				}
+				line := gwLastLog(t, e)
+				if !strings.HasSuffix(line, " storage error") || strings.HasSuffix(line, " allowed") {
+					t.Fatalf("%s: log line = %q", q.name, line)
+				}
+			}
+		})
+	}
+}
+
+// ── the party set is paged and filtered, never the whole table ───────────────────────────────────────────────────────
+
+func TestGatewayListPagesAndFiltersOverThePartyRuns(t *testing.T) {
+	e := newEnv(t)
+	e.gwSetup()
+	e.gwPlan("party-a", "", "ops")
+	e.gwPlan("party-b", "", "ops")
+	e.gwPlan("other-a", "", "alice")
+	e.gwPlan("other-c", "", "alice")
+	ids := map[string]string{
+		"pa1": "run-7a2b3c4d5e01",
+		"pa2": "run-7a2b3c4d5e02",
+		"pa3": "run-7a2b3c4d5e03",
+		"pb1": "run-7a2b3c4d5e04",
+		"na1": "run-7a2b3c4d5e05",
+		"na2": "run-7a2b3c4d5e06",
+		"nc1": "run-7a2b3c4d5e07",
+	}
+	for _, c := range []struct{ key, pb string }{
+		{"pa1", "party-a"}, {"pa2", "party-a"}, {"pa3", "party-a"}, {"pb1", "party-b"},
+		{"na1", "other-a"}, {"na2", "other-a"}, {"nc1", "other-c"},
+	} {
+		e.gwRun(c.pb, ids[c.key])
+	}
+	ms := e.p.store.(*MemoryStore)
+	type state struct {
+		at int64
+		by string
+		ph string
+	}
+	states := map[string]state{
+		"pa1": {1000, "alice", PhaseRequested},
+		"pa2": {2000, "bob", PhaseCancelled},
+		"pa3": {3000, "alice", PhaseCancelled},
+		"pb1": {2500, "alice", PhaseCancelled},
+		"na1": {1500, "bob", PhaseRequested},
+		"na2": {3500, "alice", PhaseCancelled},
+		"nc1": {2800, "alice", PhaseCancelled},
+	}
+	for k, st := range states {
+		r := ms.runs[ids[k]]
+		r.StartedAt, r.StartedBy, r.Phase = st.at, st.by, st.ph
+	}
+	ts := gwNow
+	get := func(q string) ([]string, string, string, int) {
+		t.Helper()
+		ts++
+		path := "/api/v1/runs" + q
+		w := gwRequest(e, "GET", path, gwUID, "", gwHdr(gwKey, "ops", ts, "GET", path))
+		return gwIDs(t, w), w.Header().Get("X-Total-Count"), w.Header().Get("X-Run-Counts"), w.Code
+	}
+	check := func(q string, want []string, total string) {
+		t.Helper()
+		got, tot, _, code := get(q)
+		if code != http.StatusOK {
+			t.Fatalf("%s: code %d", q, code)
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") || tot != total {
+			t.Fatalf("%s: ids %v total %q, want %v total %q", q, got, tot, want, total)
+		}
+	}
+	// every query works over the four party runs only; the three others never appear
+	check("", []string{ids["pa3"], ids["pb1"], ids["pa2"], ids["pa1"]}, "")
+	check("?limit=1&offset=1", []string{ids["pb1"]}, "4")
+	check("?limit=2&offset=2", []string{ids["pa2"], ids["pa1"]}, "4")
+	check("?playbook=party-a", []string{ids["pa3"], ids["pa2"], ids["pa1"]}, "3")
+	check("?playbook=other-a", []string{}, "0")
+	check("?started_by=bob", []string{ids["pa2"]}, "1")
+	check("?sort=start&order=asc", []string{ids["pa1"], ids["pa2"], ids["pb1"], ids["pa3"]}, "4")
+	check("?sort=start&order=desc", []string{ids["pa3"], ids["pb1"], ids["pa2"], ids["pa1"]}, "4")
+	check("?status=finished&limit=1&offset=1", []string{ids["pb1"]}, "3")
+	check("?awaited=approver", []string{ids["pa1"]}, "1")
+	check("?since=2000&until=3000", []string{ids["pa3"], ids["pb1"], ids["pa2"]}, "3")
+	if _, tot, raw, code := get("?counts=1"); code != http.StatusOK || tot != "4" {
+		t.Fatalf("counts: code %d total %q", code, tot)
+	} else {
+		var counts map[string]int
+		if err := json.Unmarshal([]byte(raw), &counts); err != nil {
+			t.Fatalf("counts header %q: %v", raw, err)
+		}
+		if counts["all"] != 4 || counts["finished"] != 3 || counts["waiting"] != 1 || counts["active"] != 1 {
+			t.Fatalf("counts = %v, want over the four party runs only", counts)
+		}
+	}
+}
+
+func gwIDs(t *testing.T, w *httptest.ResponseRecorder) []string {
+	t.Helper()
+	if w.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", w.Code, w.Body.String())
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil {
+		t.Fatalf("list body %q: %v", w.Body.String(), err)
+	}
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r["id"].(string)
+	}
+	return out
+}

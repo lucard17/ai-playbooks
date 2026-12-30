@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,11 +43,40 @@ func gatewayCarriesRole(r *http.Request) bool {
 	return len(r.Header.Values(gatewayRoleHeader)) > 0
 }
 
-// gatewayClaimedRole is the role named in the log line: the header's value, "-" when empty or repeated.
+// gatewayLogToken makes a value safe for one log line: spaces, control and other non-printable
+// characters are percent-escaped and the text is clipped to max bytes.
+func gatewayLogToken(s string, max int) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		var part string
+		if unicode.IsSpace(r) || !unicode.IsPrint(r) || r == '\u0085' || r == '\u2028' || r == '\u2029' {
+			if r <= 0xFF {
+				part = fmt.Sprintf("%%%02X", r)
+			} else {
+				part = fmt.Sprintf("%%U%04X", r)
+			}
+		} else {
+			part = string(r)
+		}
+		if n+len(part) > max {
+			b.WriteString("...")
+			break
+		}
+		b.WriteString(part)
+		n += len(part)
+	}
+	return b.String()
+}
+
+// gatewayClaimedRole is the role named in the log line: the header's value made safe and clipped, "-" when empty or repeated.
 func gatewayClaimedRole(r *http.Request) string {
 	vs := r.Header.Values(gatewayRoleHeader)
-	if len(vs) == 1 && vs[0] != "" {
-		return vs[0]
+	if len(vs) != 1 || vs[0] == "" {
+		return "-"
+	}
+	if s := gatewayLogToken(vs[0], 64); s != "" {
+		return s
 	}
 	return "-"
 }
@@ -74,20 +104,61 @@ func gatewayRouteOf(r *http.Request) (gatewayRouteKind, string) {
 	return gatewayOther, ""
 }
 
-// gatewayObjectOf is what the audit line names: the list, the run, else the method and the plugin-side path without its query.
+// gatewayObjectOf is what the audit line names: the list, the run, else the method and the (escaped)
+// plugin-side path without its query. The values are tokenized so one call writes one line.
 func gatewayObjectOf(r *http.Request) string {
 	kind, id := gatewayRouteOf(r)
 	switch kind {
 	case gatewayList:
 		return "runs"
 	case gatewayDetail:
-		return "run " + id
+		if rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/api/v1/runs/"); ok && rest != "" && !strings.Contains(rest, "/") {
+			id = rest
+		}
+		return "run " + gatewayLogToken(id, 64)
 	}
-	return r.Method + " " + r.URL.Path
+	return gatewayLogToken(r.Method, 16) + " " + gatewayLogToken(r.URL.EscapedPath(), 200)
 }
 
 func (p *Plugin) gatewayLog(role, object, decision string) {
-	p.logInfo("gateway: role " + role + " " + object + " " + decision)
+	p.logInfo("gateway: role " + gatewayLogToken(role, 64) + " " + object + " " + decision)
+}
+
+// gatewayResponse remembers the status a handler wrote, for the audit line's decision word.
+type gatewayResponse struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *gatewayResponse) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *gatewayResponse) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+// gatewayStatusDecision is the audit decision word of an accepted assertion that did not end through waits=me or not-a-party.
+func gatewayStatusDecision(code int) string {
+	switch code {
+	case http.StatusOK:
+		return "allowed"
+	case http.StatusBadRequest:
+		return "bad request"
+	case http.StatusNotFound:
+		return "not-a-party"
+	case http.StatusInternalServerError:
+		return "storage error"
+	case http.StatusBadGateway:
+		return "bad gateway"
+	}
+	return "failed"
 }
 
 // gatewayID is the id of the account named by GatewayAccount, "" while it is unset or unknown to the server. As edgeID,

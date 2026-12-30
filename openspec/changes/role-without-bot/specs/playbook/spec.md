@@ -8,7 +8,7 @@ A call that carries `X-Aimost-Role` with a missing or wrong signature, a missing
 A call without `X-Aimost-Role` is an ordinary call of its account, unchanged; any request with a method other than `GET` that carries `X-Aimost-Role` SHALL answer `403` before the account check and before the route runs, whatever the account and the signature.
 A valid assertion on any route other than the two named SHALL open nothing beyond the route's ordinary answer: the route is not role-scoped, and the owner's read rules decide which routes a role without a bot may call.
 With an asserted role the `?waits=me` form of the list SHALL answer `400` and return nothing of the gateway bot's waiting.
-The plugin SHALL write one log line for every call that carried `X-Aimost-Role`, naming the role claimed, the object (the list `runs`, the run id, or else the method and the plugin path without its query) and the decision — the first that applies: `method not get`; on the two routes `no account`, `no key`, `another account`, `bad header`, `bad signature`, `stale time`, `replay`, `waits=me`, `not-a-party`, `allowed`; elsewhere `no account` or `other route` — and holding no query, key, token, signature or body.
+The plugin SHALL write one log line for every call that carried `X-Aimost-Role`, naming the role claimed (made safe as one token: spaces and non-printable characters percent-escaped and clipped), the object (the list `runs`, the run id, or else the method and the escaped plugin path without its query; made safe as tokens) and the decision — the first that applies: `method not get`; on the two routes `no account`, `no key`, `another account`, `bad header`, `bad signature`, `stale time`, `replay`, `waits=me`, `not-a-party`, `allowed` (`200`), `bad request` (`400`), `storage error` (`500`), `bad gateway` (`502`), `failed` (any other outcome); elsewhere `no account` or `other route` — and holding no query, key, token, signature or body.
 
 #### Scenario: an allowed read
 - **WHEN** the gateway bot sends `GET /plugins/ai-playbooks/api/v1/runs/run-1a2b3c4d5e6f` with the three headers signed with `GatewayKey` for the role `ops`, and `ops` is a party to that run
@@ -53,7 +53,7 @@ Test: NEW `mattermost-plugin/server/gateway_test.go` (TestGatewayWaitsMeIsRefuse
 #### Scenario: the audit line
 - **WHEN** an asserted call is allowed, then one is refused as not a party, then one as a bad signature, then a `POST` carries the header
 - **THEN** the log holds one line per call with the role claimed, the object and the decision, and no query, key, token, signature or body
-Test: NEW `mattermost-plugin/server/gateway_test.go` (TestGatewayOneLogLinePerAssertedCall, TestGatewayTheLogLineHoldsNoKeyOrSignature)
+Test: NEW `mattermost-plugin/server/gateway_test.go` (TestGatewayOneLogLinePerAssertedCall, TestGatewayTheLogLineHoldsNoKeyOrSignature, TestGatewayLogLineIsSafeAgainstInjection, TestGatewayTheAuditDecisionFollowsTheOutcome)
 
 ### Requirement: A role is a party to a run by the run's agreed text and its origin
 A role SHALL be a party to a run when the run's plan (the version the run is on now; `who:` and `Curator:` are the skeleton, no value changes them) names the role in a step's `who:` or in `Curator:`, or the run began under a standing agreement (`standing_id` not 0) and the version's `autorun:` `by:` names the role, or the run began under a grant (`grant_id` not 0) whose role matches the role, or the run's requester (`requested_by`) matches the role, or the login of the run's starter account matches the role.
@@ -90,7 +90,7 @@ Test: NEW `mattermost-plugin/server/gateway_test.go` (TestGatewayAStrangerRoleSe
 #### Scenario: the list is the role's runs, filtered and paged
 - **WHEN** the role is a party to two of five runs and sends `GET /api/v1/runs`, then `GET /api/v1/runs?status=waiting&limit=1`
 - **THEN** the first answer holds only the two views and the second holds one of them, with the counts and the total over the two only
-Test: NEW `mattermost-plugin/server/gateway_test.go` (TestGatewayListHoldsOnlyThePartyRuns, TestGatewayListFiltersAndCountsOverTheRolesRuns)
+Test: NEW `mattermost-plugin/server/gateway_test.go` (TestGatewayListHoldsOnlyThePartyRuns, TestGatewayListFiltersAndCountsOverTheRolesRuns, TestGatewayListPagesAndFiltersOverThePartyRuns, TestGatewayPartyReadFailureIs500)
 
 ### Requirement: The run detail for a role hides secrets and offers no action
 The run detail answered to an asserted role SHALL carry a declared secret value as `(secret)` in the values, in every text of a step (`say`, `do`, `ensure`, `else`, `require`), in the journal events and in the timeline, as the detail does for every viewer, and SHALL carry `may_cancel` and `may_ping` false; the list for an asserted role SHALL carry `may_cancel` false.

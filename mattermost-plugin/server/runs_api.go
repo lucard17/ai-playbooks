@@ -597,14 +597,20 @@ func (p *Plugin) writeRuns(w http.ResponseWriter, req *http.Request, playbook, r
 // allRuns lists the runs of all playbooks; with `waits=me` only those that wait for the viewer (waits.go).
 func (p *Plugin) allRuns(w http.ResponseWriter, r *http.Request) {
 	if role, asserted := gatewayRoleOf(r); asserted {
-		decision := "allowed"
-		defer func() { p.gatewayLog(role, "runs", decision) }()
+		sw := &gatewayResponse{ResponseWriter: w}
+		decision := ""
+		defer func() {
+			if decision == "" {
+				decision = gatewayStatusDecision(sw.status)
+			}
+			p.gatewayLog(role, gatewayObjectOf(r), decision)
+		}()
 		if _, asked := r.URL.Query()["waits"]; asked {
 			decision = "waits=me"
-			fail(w, http.StatusBadRequest, "waits=me is not available to a role")
+			fail(sw, http.StatusBadRequest, "waits=me is not available to a role")
 			return
 		}
-		p.writeRuns(w, r, "", role)
+		p.writeRuns(sw, r, "", role)
 		return
 	}
 	if q, asked := r.URL.Query()["waits"]; asked {
@@ -642,9 +648,17 @@ func (p *Plugin) playbookRuns(w http.ResponseWriter, r *http.Request) {
 func (p *Plugin) oneRun(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("run")
 	role, asserted := gatewayRoleOf(r)
-	decision := "allowed"
+	var gw *gatewayResponse
+	decision := ""
 	if asserted {
-		defer func() { p.gatewayLog(role, "run "+id, decision) }()
+		gw = &gatewayResponse{ResponseWriter: w}
+		w = gw
+		defer func() {
+			if decision == "" {
+				decision = gatewayStatusDecision(gw.status)
+			}
+			p.gatewayLog(role, gatewayObjectOf(r), decision)
+		}()
 	}
 	if !validRunID(id) {
 		fail(w, http.StatusBadRequest, "bad run id")
