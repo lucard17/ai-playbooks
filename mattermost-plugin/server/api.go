@@ -537,10 +537,15 @@ func (p *Plugin) diff(w http.ResponseWriter, r *http.Request) {
 // concept, its includes and its files, so a version that changes any of them (or has no concept) ends it at once (design.md, Decision 30).
 func (p *Plugin) withdrawStanding(name string, n int) {
 	p.withdrawGrantsByEdit() // each step on its own: a failed look at the standing agreement does not keep a grant alive
+	unlock := p.lockStanding(name)
+	defer unlock()
 	vi, err := p.versionInfoOf(name, n)
 	if err != nil {
 		p.logf("%s: the standing agreement was not looked at after version %d: %v", name, n, err)
 		return
+	}
+	if vs, verr := p.store.Versions(name); verr == nil && len(vs) > 0 && vs[len(vs)-1].N > n {
+		return // a newer version was stored meanwhile: its own call orders the card and says it
 	}
 	now := p.now().Unix()
 	ended := p.standingsEndedBy(name, vi.conceptDigest, now)

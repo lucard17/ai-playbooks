@@ -42,25 +42,50 @@ func roleNamesParam(r *http.Request) ([]string, bool) {
 	return out, true
 }
 
+// botOwnerStrict is botOwner with the lookup's error kept: a server that could not answer is not "not a bot".
+func (p *Plugin) botOwnerStrict(id string) (owner string, busy bool) {
+	b, appErr := p.API.GetBot(id, false)
+	if appErr != nil {
+		if appErr.StatusCode == http.StatusNotFound {
+			return "", false
+		}
+		return "", true
+	}
+	if b == nil {
+		return "", false
+	}
+	return b.OwnerId, false
+}
+
 // roleKnown says whether the authority check (authorityBookOf(owner)) would accept the name as a role of the playbook, and when
-// not, a short reason: no such account, a person, or a bot of another owner.
+// not, a short reason: no such account, a person, or a bot of another owner. A lookup that failed is busy (503), never a reason.
 func (p *Plugin) roleKnown(book *actorBook, name string) (known bool, reason string, busy bool) {
 	exact, role, busy := book.accounts(name)
-	if busy {
+	if busy || book.failed {
 		return false, "", true
 	}
 	if role != nil {
 		return true, "", false
 	}
-	if exact != nil && p.botOwner(exact.Id) != "" {
-		return true, "", false
+	if exact != nil {
+		o, failed := p.botOwnerStrict(exact.Id)
+		if failed {
+			return false, "", true
+		}
+		if o != "" {
+			return true, "", false
+		}
 	}
 	raw, appErr := p.API.GetUserByUsername(strings.TrimPrefix(name, "@"))
 	switch {
 	case appErr != nil && appErr.StatusCode != http.StatusNotFound:
 		return false, "", true
 	case appErr == nil && raw != nil && raw.Username == strings.TrimPrefix(name, "@") && raw.DeleteAt == 0:
-		if o := p.botOwner(raw.Id); o != "" {
+		o, failed := p.botOwnerStrict(raw.Id)
+		if failed {
+			return false, "", true
+		}
+		if o != "" {
 			return false, roleOtherBot, false
 		}
 		return false, rolePerson, false
@@ -77,14 +102,22 @@ func (p *Plugin) roleCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userID(r)
-	if p.API == nil || p.botOwner(uid) == "" {
+	callerOwner, callerBusy := "", false
+	if p.API != nil {
+		callerOwner, callerBusy = p.botOwnerStrict(uid)
+	}
+	if p.API == nil || (!callerBusy && callerOwner == "") {
 		fail(w, http.StatusForbidden, "a role check comes only from a bot, through aimost api")
+		return
+	}
+	if callerBusy {
+		fail(w, http.StatusServiceUnavailable, "the server could not look up the account: try again")
 		return
 	}
 	owner, err := p.store.Owner(name)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		owner = p.botOwner(uid) // a new playbook: the calling bot's owner
+		owner = callerOwner // a new playbook: the calling bot's owner
 	case err != nil:
 		storeErr(w, err)
 		return

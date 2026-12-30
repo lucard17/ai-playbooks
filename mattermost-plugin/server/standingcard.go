@@ -334,6 +334,8 @@ func (p *Plugin) standingCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, notYours(name))
 		return
 	}
+	unlock := p.lockStanding(name)
+	defer unlock()
 	vs, err := p.store.Versions(name)
 	if err != nil || len(vs) == 0 {
 		fail(w, http.StatusNotFound, "not found")
@@ -391,7 +393,6 @@ func (p *Plugin) standingCard(w http.ResponseWriter, r *http.Request) {
 			p.writeStandingCard(w, http.StatusOK, name, req.State, existing.Card, vi, true)
 			return
 		}
-		p.finishStandingAsks(name, "", now)
 		p.closeOpenOnCards(name, vi.conceptDigest, now)
 	}
 	card, bad := p.orderStandingCard(name, req.State, vi.conceptDigest, vi, latest, owner, root, channel, ttl)
@@ -400,16 +401,30 @@ func (p *Plugin) standingCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row := StandingCard{Card: card, Playbook: name, Digest: vi.conceptDigest, State: req.State, Thread: root, Channel: channel, At: now}
-	if err := p.store.AddStandingCard(row); err != nil {
-		_ = p.orderer().Close(card)
-		storeErr(w, err)
-		return
-	}
 	if req.State == "on" {
 		to, _ := p.goAddressees(latest, owner)
-		if err := p.keepStandingAsk(row, latest.N, to, vi.block.By); err != nil && !errors.Is(err, ErrOrderOpen) {
+		if err := p.keepStandingAsk(row, latest.N, to, vi.block.By); err != nil {
+			_ = p.orderer().Close(card)
+			if errors.Is(err, ErrOrderOpen) { // another node (or a request before the lock) holds the one open card
+				if ex := p.openStandingAsk(name, vi.conceptDigest, now); ex != nil {
+					p.writeStandingCard(w, http.StatusOK, name, req.State, ex.Card, vi, true)
+					return
+				}
+				fail(w, http.StatusConflict, "a card for this playbook was ordered at the same moment: try again")
+				return
+			}
 			p.logf("%s: the standing card order was not kept: %v", name, err)
+			fail(w, http.StatusInternalServerError, "storage error")
+			return
 		}
+	}
+	if err := p.store.AddStandingCard(row); err != nil {
+		_ = p.orderer().Close(card)
+		if req.State == "on" {
+			_ = p.store.FinishOrder(card, now)
+		}
+		storeErr(w, err)
+		return
 	}
 	if req.State == "off" { // the card that withdraws the agreement now is the one the agreement keeps
 		if err := p.store.SetStandingWithdrawCard(cur.ID, card); err != nil {

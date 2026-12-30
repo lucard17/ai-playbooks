@@ -70,6 +70,10 @@ type Plugin struct {
 	pressSaid pressLog
 	staleSaid sync.Map // the bad values of the StaleAfter setting already named in the log
 
+	// one standing-card decision at a time per playbook in this process (D88): a publish/edit, its re-ask and the card route
+	standMu    sync.Mutex
+	standLocks map[string]*sync.Mutex
+
 	// the last look for runs that have no clocks (see sweepEvery)
 	watchMu      sync.Mutex
 	watchedAt    int64            // when the watchdog last made a pass (D83)
