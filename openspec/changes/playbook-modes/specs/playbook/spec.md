@@ -169,3 +169,58 @@ Test: NEW `tests/test_plan_modes.py` (Contract.test_contract_and_digest_are_equa
 - **WHEN** a builder writes a parent's contract identifier into a child's `do`, an allowed edit of the parent's `say:` is published, and the child is rebuilt
 - **THEN** the parent's contract identifier is unchanged, the child's text and digest are unchanged; an edit of the parent's `do` changes the identifier and the child's text
 Test: NEW `tests/test_plan_modes.py` (Contract.test_contract_identifier_is_stable_under_an_allowed_edit_and_changes_with_the_do), `mattermost-plugin/server/modes_test.go` (TestModContractIdentifierOfAVersion)
+
+### Requirement: A draft playbook agrees a frame, and its steps are step revisions
+A block playbook MAY carry `Mode: draft`.
+A draft's agreement SHALL bind its frame and not its steps: the ordinary headers (`Title`, `Goal`, `Approvers`, `Curator`, `Channel`, `Actors`, `Go`, `Go within`, `Agree within`, `Lock`, `Night`, `Tags`), the concept's values, README, files and includes, and the frame headers `Author: <actor>`, `Performers: <actor>, …`, `Allow <name>: <words>` (one or more; `*` stands for exactly one word; the name is `[a-z][a-z0-9-]*`, unique), `Order: <name>, …` (optional; the order of the allowed operations), `Require: <condition>` (optional, repeatable), `Must: <criterion>` (one or more, each checkable as a step's `ensure`), `Attempts: <N>` (1 to 99).
+The frame digest SHALL be `sha256("draft v1\n" + <the concept text with every statement of the playbook block dropped>)`; a step revision and a step edit change no frame digest, and any edit of the frame changes it and takes the path of a contract edit.
+A draft's steps SHALL exist as immutable journal records — revisions (`ev: revision`, the step id, the revision number, the step's text, its fingerprint, who recorded it, the time) — recorded before the step is started, in the same transition as the start; no publication is made per step.
+A changed step is a new revision; the old records stay; a changed revision re-opens the step and re-checks the steps that depend on it (the transitive `after` closure and the values and files they rest on — the D6 rule), independent marks stay.
+Only a session of the frame's `Author:` may record a revision.
+The draft SHALL use the existing GO and grant as its right; the card of a draft SHALL state that it is a draft and show the frame.
+An expired or withdrawn right SHALL stop execution (the mandate refuses, the marks name the right), keep the history and local editing; a new standing agreement or grant of the same frame digest SHALL re-bind the same run at its next accepted mark and continue it — the `Attempts` count does not reset.
+`aipb playbook draft export <name|run-id> <dir>` SHALL write the draft as a concept and values for `check` and a separate publication, carrying no right and no mark to the new playbook.
+
+#### Scenario: a step revision inside the frame needs no press
+- **WHEN** a draft is agreed with `Author:`, `Performers:`, `Allow probe: bin/dedic-ssh 19511041 hostname -s`, `Must:` and `Attempts: 2`, and the author writes the step and starts it
+- **THEN** the revision is recorded with the start, no card is ordered, the frame digest is unchanged, and a second step added later is recorded the same way
+Test: NEW `tests/test_plan_modes.py` (Draft.test_a_revision_inside_the_frame_is_recorded_with_the_start), `mattermost-plugin/server/modes_test.go` (TestDraftARevisionInsideTheFrameNeedsNoPress)
+
+#### Scenario: an operation outside the allowance
+- **WHEN** a revision of that draft names `bin/dedic-bootstrap`, a bare `ssh` or `qm`, an extra option, another service or host, and when the author edits the frame's `Allow`, `Must` or `Order`
+- **THEN** the revision is refused naming the operation or rule and no frame digest change happens for it; a frame edit changes the digest and orders the person's consent with the diff
+Test: NEW `tests/test_plan_modes.py` (Draft.test_an_operation_outside_the_allowance_is_refused, Draft.test_a_frame_edit_changes_the_digest), `mattermost-plugin/server/modes_test.go` (TestDraftAnOutOfFrameOperationIsRefused, TestDraftAFrameEditOrdersTheCard)
+
+#### Scenario: the attempt limit is the object's
+- **WHEN** the draft's `Attempts: 2` is spent by two starts, then a new step id is written and started, and then the right is renewed and the step is started again
+- **THEN** the start of the new step and the start after the renewal are refused at the limit
+Test: NEW `tests/test_plan_modes.py` (Draft.test_a_new_step_id_does_not_reset_the_attempt_limit), `mattermost-plugin/server/modes_test.go` (TestDraftAttemptsLimitIsForTheWholeDraft)
+
+#### Scenario: the right ends and is renewed
+- **WHEN** the draft's grant expires or is withdrawn, then a new grant of the same frame digest is given
+- **THEN** the mandate refuses and the marks name the right; the history stays; the same run re-binds to the new grant at its next accepted mark and continues with its done steps
+Test: NEW `tests/test_plan_modes.py` (Draft.test_right_end_and_renewal_rebind_the_same_run), `mattermost-plugin/server/modes_test.go` (TestDraftRightEndsAndRenewsTheSameRun)
+
+#### Scenario: export to a template
+- **WHEN** `aipb playbook draft export` writes the draft after two revisions
+- **THEN** the folder holds a concept and values that pass `check`, the draft frame headers are left out, and nothing of the draft's agreement, grant or marks is carried to the new playbook
+Test: NEW `tests/test_plan_modes.py` (Draft.test_export_writes_a_checked_concept_and_carries_no_marks)
+
+### Requirement: The frame bounds are checked on every revision and on the mandate
+On recording a revision the plugin SHALL check: the step's `who:` is one of the frame's `Performers:`; every operation of the revision — each backticked command of `do`, `require`, `ensure` and `else` — matches one `Allow` pattern of the frame exactly (the same words, `*` one word; no other program, option or parameter); the operations used respect the frame's `Order:` (an operation later in the order only after earlier ones were used by completed steps of the run); the run's attempts are below `Attempts:` (for the whole draft, a new step id not resetting it); the session is the frame's `Author:`.
+On the mandate a work command of a draft step SHALL be covered only when the role's step in hand is that step, the right is current, the command matches the current revision's `do` as a flexible step does and matches one `Allow` pattern of the frame; a `note` or a `say:` never covers a command, and a command of the revision's `do` outside `Allow` is refused naming the bound.
+
+#### Scenario: the order of dependent operations
+- **WHEN** the frame says `Order: scan, probe` and a revision uses `probe` before any completed step used `scan`
+- **THEN** the revision is refused naming the order; once a step with `scan` is done, the `probe` step may be recorded and started
+Test: NEW `tests/test_plan_modes.py` (Draft.test_order_holds_operations_back), `mattermost-plugin/server/modes_test.go` (TestDraftOrderHoldsTheSecondOperation)
+
+#### Scenario: the mandate reads the revision and the frame
+- **WHEN** the role asks the mandate for a command of the current revision's `do` that matches an `Allow` pattern, then for a command of that `do` outside `Allow`, then for a command written only in a `note`
+- **THEN** the first is covered (the reason names the revision's step), the other two are refused with the reason of the bound
+Test: NEW `mattermost-plugin/server/modes_test.go` (TestDraftMandateChecksRevisionAndFrame, TestDraftMandateNeverCoversANote)
+
+#### Scenario: the reviewer needs no press per step
+- **WHEN** the draft runs through three revisions by the author-role and a performer
+- **THEN** no approval, curator or agreement card is ordered for any revision; the person's single press was the frame
+Test: NEW `tests/test_plan_modes.py` (Draft.test_no_press_per_step), `mattermost-plugin/server/modes_test.go` (TestDraftNoCardPerRevision)
