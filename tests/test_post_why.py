@@ -194,9 +194,71 @@ class Thread(PlanWorld):
         err = io.StringIO()
         with mock.patch.object(bridge, "run", run), redirect_stderr(err):
             root = self.open_thread()
-        self.assertTrue(root)
-        self.assertIn("no channel for the thread", err.getvalue())
-        self.assertIn("playbook.channel", err.getvalue())
+        self.assertEqual(root, "")
+        self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "thread"], [])
+        self.assertNotIn("inbox follow", self.sent())
+        lines = [l for l in err.getvalue().splitlines() if "the playbook has no chat thread" in l]
+        self.assertEqual(len(lines), 1, err.getvalue())
+        self.assertIn("playbooks", lines[0])
+        self.assertIn("the bot is not in the channel", lines[0])
+        self.assertIn("Channel:", lines[0])
+        self.assertIn("playbook.channel", lines[0])
+        self.assertIn(os.path.join(self.tmp, "config", "config.json"), lines[0])
+        self.assertNotIn("NOT created", err.getvalue())
+
+    def test_a_refused_channel_and_a_retry_with_no_answer_leave_no_thread_and_say_so(self):
+        import io
+        from contextlib import redirect_stderr
+        self.config({"playbook": {"channel": "playbooks"}}, user=True)
+        self.agree()
+        real = bridge.run
+
+        def run(args, **kw):
+            if args[:2] == ["post", "--help"]:
+                return subprocess.CompletedProcess(args, 0, stdout='[--why "<reason>"]', stderr="")
+            if args[:1] == ["post"] and "--channel" in args:
+                return subprocess.CompletedProcess(args, 8, stdout="", stderr="the bot is not in the channel")
+            if args[:1] == ["post"]:
+                return None  # the retry without a channel timed out: bridge.run gives None
+            return real(args, **kw)
+
+        err = io.StringIO()
+        with mock.patch.object(bridge, "run", run), redirect_stderr(err):
+            root = self.open_thread()
+        self.assertEqual(root, "")
+        self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "thread"], [])
+        self.assertNotIn("inbox follow", self.sent())
+        lines = [l for l in err.getvalue().splitlines() if "the playbook has no chat thread" in l]
+        self.assertEqual(len(lines), 1, err.getvalue())
+        self.assertIn("playbooks", lines[0])
+        self.assertIn("the bot is not in the channel", lines[0])
+        self.assertIn("the retry without a channel got no answer", lines[0])
+        self.assertIn("Channel:", lines[0])
+        self.assertIn("playbook.channel", lines[0])
+        self.assertIn(os.path.join(self.tmp, "config", "config.json"), lines[0])
+        logged = self.log()
+        self.assertIn("thread delivery: not bound:", logged)
+        self.assertIn("the bot is not in the channel", logged)
+
+    def test_the_thread_command_prints_the_refusal_and_exits_non_zero(self):
+        from test_plan import pb
+        self.config({"playbook": {"channel": "playbooks"}}, user=True)
+        self.agree()
+        real = bridge.run
+
+        def run(args, **kw):
+            if args[:1] == ["post"] and "--channel" in args:
+                return subprocess.CompletedProcess(args, 8, stdout="", stderr="the bot is not in the channel")
+            return real(args, **kw)
+
+        with mock.patch.object(bridge, "run", run):
+            rc, out, err = pb("thread", "delivery")
+        self.assertNotEqual(rc, 0)
+        lines = [l for l in err.splitlines() if "the playbook has no chat thread" in l]
+        self.assertEqual(len(lines), 1, err)
+        self.assertIn("the bot is not in the channel", lines[0])
+        self.assertIn("no thread: the ai-most bridge did not answer, or the channel refused the thread — see the line above", err)
+        self.assertEqual([r for r in ps.journal("delivery") if r.get("ev") == "thread"], [])
 
     def test_a_thread_that_was_not_posted_says_nothing_of_the_channel(self):
         import io

@@ -616,6 +616,50 @@ class CardToThoseWhoCanPress(unittest.TestCase):
         calls, p, said = self.run_with([self.reply(2, err=self.REFUSAL.replace("@eugenepasternak, @tess", "@l17"))], "l17")
         self.assertEqual(calls, ["l17"])  # all asked may press: nothing to drop, nothing retried
 
+    def run_card_with(self, replies, to):
+        from unittest import mock
+        calls = []
+
+        def fake(cfg, spec, timeout, wait, to="", thread="", as_json=False):
+            calls.append((spec, to, timeout, wait, thread, as_json))
+            return replies.pop(0)
+        err = io.StringIO()
+        with mock.patch.object(bridge, "confirm", fake), redirect_stderr(err):
+            p = bridge.confirm_card({}, "{}", "t" * 26, timeout=30, wait=90, to=to)
+        return calls, p, err.getvalue()
+
+    @staticmethod
+    def neutral_refusal(to, allowed):
+        return ("aimost confirm: --to %s: a confirmation of builder is pressed only by %s (OWNER)"
+                % (to, allowed))
+
+    def test_a_card_order_is_retried_with_only_those_who_may_press(self):
+        calls, p, said = self.run_card_with(
+            [self.reply(2, err=self.neutral_refusal("@alice, @bob", "@carol")),
+             self.reply(0, '{"by": "carol"}')],
+            ["alice", "carol", "bob"])
+        self.assertEqual([c[1] for c in calls], ["alice,carol,bob", "carol"])
+        self.assertEqual(calls[1], ("{}", "carol", 30, 90, "t" * 26, True))
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("alice, bob cannot press", said)
+
+    def test_a_card_order_with_nobody_or_everyone_allowed_is_not_retried(self):
+        calls, p, said = self.run_card_with([self.reply(2, err=self.neutral_refusal("@alice, @bob", "@carol"))],
+                                            ["alice", "bob"])
+        self.assertEqual([c[1] for c in calls], ["alice,bob"])
+        self.assertEqual(p.returncode, 2)
+        calls, p, said = self.run_card_with([self.reply(2, err=self.neutral_refusal("@carol", "@carol"))], ["carol"])
+        self.assertEqual([c[1] for c in calls], ["carol"])  # all asked may press: nothing to drop, nothing retried
+        self.assertEqual(p.returncode, 2)
+
+    def test_another_refusal_of_a_card_order_is_not_retried(self):
+        refusal = self.reply(2, err="aimost confirm: session builder is not admitted on this server")
+        calls, p, said = self.run_card_with([refusal], ["alice", "bob"])
+        self.assertEqual([c[1] for c in calls], ["alice,bob"])
+        self.assertIs(p, refusal)
+        self.assertEqual(p.returncode, 2)
+        self.assertNotIn("cannot press", said)
+
 
 
 class RoleCheck(Isolated):
