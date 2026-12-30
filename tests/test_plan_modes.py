@@ -330,21 +330,35 @@ step 0100-child
         child_path = os.path.join(self.tmp, "plans", "child", "playbook.md")
         self.write(child_path, self.child(first))
         child_text = self.child(first)
-        child_digest = plan_store.plan_digest(child_text)
+        self.assertEqual(pb("new", "child-stand", "--concept", child_path)[0], 0)
+        rc, out, err = pb("contract", "child-stand")
+        self.assertEqual(rc, 0, err)
+        child_digest = out.strip()
+        rc, out, err = pb("contract", "--concept", child_path)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.strip(), child_digest)
         # an allowed edit of the parent: the contract id, the child's text and its digest stay
         self.write(path, FLEX.replace("Does the first thing", "Does the first careful thing"))
         rc, out, err = pb("contract", "--concept", path)
         self.assertEqual(rc, 0, err)
         self.assertEqual(out.strip(), first)
         self.assertEqual(self.child(out.strip()), child_text)
-        self.assertEqual(plan_store.plan_digest(self.child(out.strip())), child_digest)
+        rc, out, err = pb("contract", "child-stand")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.strip(), child_digest)
         # an edit of the parent's do changes the id and the child's text and digest
         self.write(path, FLEX.replace("first thing on host-a", "first thing on host-z"))
         rc, out, err = pb("contract", "--concept", path)
         self.assertEqual(rc, 0, err)
         self.assertNotEqual(out.strip(), first)
+        self.write(child_path, self.child(out.strip()))
         self.assertNotEqual(self.child(out.strip()), child_text)
-        self.assertNotEqual(plan_store.plan_digest(self.child(out.strip())), child_digest)
+        rc, out, err = pb("contract", "child-stand")
+        self.assertEqual(rc, 0, err)
+        self.assertNotEqual(out.strip(), child_digest)
+        rc, out, err = pb("contract", "--concept", child_path)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.strip(), plan_store.digests("child-stand", plan_store.read("child-stand")[0])[0])
 
     def test_contract_concept_with_values_in_the_concept_folder_matches_the_playbook(self):
         d = os.path.join(self.tmp, "plans", "move")
@@ -437,6 +451,70 @@ step 0100-a
         self.assertEqual(plan_source.files(src)["concept"], shas["concept"])
         self.assertNotEqual(plan_source.files(src)["concept"], plan_source.plan_format.sha(concept))
 
+    def test_a_missing_include_keeps_the_origin_mapping_aligned(self):
+        concept = """# Playbook: missing include
+Goal: the app moves
+Mode: flexible
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+# include: missing.md
+```playbook
+step 0100-a
+  who:     builder
+  say:     Does the work
+  note    a free note
+  do      work
+  ensure  `x` exits 0
+  else    stop
+```
+"""
+        got = plan_source.contract_shas(concept, {}, plan_key="concept")
+        self.assertIsNotNone(got)
+        masked, shas = got
+        self.assertIn("who:     builder", masked["concept"])
+        self.assertNotIn("Does the work", masked["concept"])
+        self.assertNotIn("a free note", masked["concept"])
+        edited = concept.replace("who:     builder", "who:     attacker", 1)
+        got2 = plan_source.contract_shas(edited, {}, plan_key="concept")
+        self.assertIsNotNone(got2)
+        self.assertNotEqual(shas["concept"], got2[1]["concept"])
+
+    def test_a_flexible_concept_that_only_parses_after_values_is_refused(self):
+        d = os.path.join(self.tmp, "plans", "tpl")
+        concept = os.path.join(d, "playbook.md")
+        values = os.path.join(d, "values.env")
+        self.write(concept, FLEX.replace("Mode: flexible", "Mode: ${MODE}"))
+        self.write(values, "MODE=flexible\n")
+        self.assertEqual(pb("new", "mode-value", "--concept", concept, "--values", values)[0], 0)
+        src = plan_store.source("mode-value")
+        with self.assertRaisesRegex(ValueError, "contract sha"):
+            plan_source.files(src)
+        blobs, xbits = plan_source.snapshot(src)
+        with self.assertRaisesRegex(ValueError, "contract sha"):
+            plan_source.files_of(src, blobs, xbits)
+        with self.assertRaisesRegex(ValueError, "contract sha"):
+            plan_store.digests("mode-value", plan_store.read("mode-value")[0])
+        rc, _out, err = pb("contract", "mode-value")
+        self.assertEqual(rc, 1)
+        self.assertIn("contract sha", err)
+        # the same with the placeholder in a step id: expanded it parses, raw it does not
+        concept2 = os.path.join(d, "playbook2.md")
+        values2 = os.path.join(d, "values2.env")
+        self.write(concept2, FLEX.replace("step 0100-first", "step ${ID}"))
+        self.write(values2, "ID=0100-first\n")
+        self.assertEqual(pb("new", "step-value", "--concept", concept2, "--values", values2)[0], 0)
+        src2 = plan_store.source("step-value")
+        with self.assertRaisesRegex(ValueError, "contract sha"):
+            plan_source.files(src2)
+        with self.assertRaisesRegex(ValueError, "contract sha"):
+            plan_store.digests("step-value", plan_store.read("step-value")[0])
+
     def test_contract_of_a_strict_playbook_is_the_digest_of_the_bytes(self):
         path = os.path.join(self.tmp, "plans", "strict.md")
         self.write(path, STRICT)
@@ -454,6 +532,11 @@ class DigestNormalization(PlanWorld):
         lf = FLEX
         crlf = lf.replace("\n", "\r\n")
         self.assertEqual(plan_store.plan_digest(lf), plan_store.plan_digest(crlf))
+
+    def test_a_flexible_plan_md_that_does_not_parse_is_refused(self):
+        for text in (FLEX.replace("Mode: flexible", "Mode: ${MODE}"), FLEX.replace("step 0100-first", "step ${ID}")):
+            with self.assertRaisesRegex(ValueError, "contract sha"):
+                plan_store.plan_digest(text)
 
 
 class SharedFlexible(PlanWorld):
@@ -541,6 +624,35 @@ step 0100-a
             self.assertTrue(pairs)
             self.assertTrue(any(old is not None and new is not None for _, _, old, new in pairs))
 
+
+    def test_a_shared_plan_only_contract_edit_shows_the_line_diff(self):
+        old_text = FLEX
+        new_text = FLEX.replace("first thing on host-a", "first thing on host-z")
+        plan_store.write("shared-plan", old_text)
+        self.write(plan_store.path("shared-plan", "shared.json"), json.dumps({"plugin": "ai-playbooks", "version": 1}))
+        digest = plan_store.digests("shared-plan", old_text)[0]
+        raw_sha = hashlib.sha256(old_text.encode("utf-8")).hexdigest()
+        state = {"latest": 1, "digest": digest, "agreed": True, "agreement": {
+            "version": 1, "digest": digest,
+            "entries": [{"key": "plan", "path": "plan.md", "sha256": raw_sha, "exec": False}],
+            "agreed_by_name": "alice", "agreed_at": 1796000000, "via": "edge-card", "record": "rec1", "card": "card1"}}
+        def api(cfg, method, route, body=None, timeout=20, grace=10):
+            if route.endswith("/agreement"):
+                return bridge.ApiResult("ok", json.dumps(state))
+            return bridge.ApiResult("client", json.dumps({"error": "not found"}))
+        with mock.patch.object(bridge, "api", api):
+            plan_store.keep_agreed("shared-plan", digest, {"plan.md": old_text})
+            _text, _plan, _sha, st = plan.load("shared-plan")
+            self.assertTrue(st["current"])
+            plan_store.write("shared-plan", new_text)
+            text, _plan, _sha, st = plan.load("shared-plan")
+            self.assertFalse(st["current"])
+            from aipb import plan_cards
+            pairs = plan_cards._pairs("shared-plan", text, st)
+            self.assertEqual(pairs, [("plan.md", "changed", old_text, new_text)])
+            changes = plan_cards.changes("shared-plan", text, st)
+            self.assertIn("plan.md:", changes)
+            self.assertIn("+1 -1", changes)
 
 class Fingerprint(PlanWorld):
     def test_a_line_shift_keeps_a_mark_in_flexible_and_not_in_strict(self):

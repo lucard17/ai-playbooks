@@ -134,6 +134,10 @@ func (p *Plugin) agreePress(card, record string) bool {
 			return nil // a newer version has its own card
 		}
 		v = vs[n-1]
+		plan, perrs := ParsePlan(v.Text)
+		if plan == nil || len(perrs) > 0 || noteProblems(plan) != "" {
+			return nil
+		}
 		owner, err := p.store.Owner(name)
 		if err != nil {
 			return nil
@@ -148,8 +152,7 @@ func (p *Plugin) agreePress(card, record string) bool {
 		}
 		if len(vs) != n { // an allowed edit: an earlier version of the same contract is one of the current digest
 			dl, derr := p.VersionDigest(vs[len(vs)-1])
-			pv, _ := ParsePlan(v.Text)
-			if derr != nil || dl != digest || pv == nil || pv.Mode != "flexible" {
+			if derr != nil || dl != digest || plan.Mode != "flexible" {
 				return nil
 			}
 		}

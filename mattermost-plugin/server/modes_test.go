@@ -561,3 +561,113 @@ func TestModAllowedEditLineDoesNotClaimAnAgreementWhenThereIsNone(t *testing.T) 
 		t.Fatalf("no line about the allowed edit: %v", e.srv.sent)
 	}
 }
+
+func TestModAMissingIncludeKeepsOriginsAligned(t *testing.T) {
+	concept := "# Playbook: missing include\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: missing.md\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Does the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n"
+	masked, shas, flexible, ok := contractShas(concept, nil, "concept")
+	if !ok || !flexible {
+		t.Fatal("a missing include outside the block has no contract sha")
+	}
+	if !strings.Contains(masked["concept"], "who:     builder") {
+		t.Fatalf("the origin mapping lost who: %q", masked["concept"])
+	}
+	if strings.Contains(masked["concept"], "Does the work") || strings.Contains(masked["concept"], "a free note") {
+		t.Fatalf("the say or note was not masked: %q", masked["concept"])
+	}
+	edited := strings.Replace(concept, "who:     builder", "who:     attacker", 1)
+	_, shas2, _, ok2 := contractShas(edited, nil, "concept")
+	if !ok2 || shas["concept"] == shas2["concept"] {
+		t.Fatal("an edit of who kept the contract sha when a missing include was present")
+	}
+	files := []FileRef{{Key: "concept", Path: "p.md", SHA256: "a"}}
+	if DigestOf(files, concept, nil) == DigestOf(files, edited, nil) {
+		t.Fatal("the digest kept an edit of who when a missing include was present")
+	}
+}
+
+func TestModARawConceptWithoutAReadableContractIsRefused(t *testing.T) {
+	e := newTrigEnv(t)
+	base := modFlexPlain("Roll the release", "a note", "roll the release", "")
+	cases := []struct {
+		name, concept, values string
+	}{
+		{"mode-value", strings.Replace(base, "Mode: flexible", "Mode: ${MODE}", 1), "MODE=flexible\n"},
+		{"step-value", strings.Replace(base, "step 0100-roll", "step ${ID}", 1), "ID=0100-roll\n"},
+	}
+	for _, c := range cases {
+		text, ok := Assemble(c.concept, c.values, nil, e.name)
+		if !ok {
+			t.Fatalf("%s: the concept does not assemble after values", c.name)
+		}
+		if plan, perrs := ParsePlan(text); plan == nil {
+			t.Fatalf("%s: the expanded text does not parse: %v", c.name, perrs)
+		}
+		w := e.do("POST", "/api/v1/playbooks/"+e.name+"/versions", "bot-alice", map[string]any{"text": text, "structure": "{}",
+			"files": []map[string]any{file("concept", "plans/roll/playbook.md", c.concept), file("values", "runs/v.env", c.values)}})
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("%s: a raw concept without a contract sha was taken: %d %s", c.name, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestModAGitImportRefusesANoteInAStrictPlaybook(t *testing.T) {
+	g := newGitEnv(t)
+	bad := strings.Replace(planOf("roll the release"), "step 0100-roll\n", "step 0100-roll\n  note    hidden note\n", 1)
+	g.mustPush(g.commit(sh(1), ftree{}.put("ops/rollout/backend/plan.md", bad), ""))
+	if vs := g.versions("backend"); len(vs) != 0 {
+		t.Fatalf("a git playbook with a note in strict mode was imported: %+v", vs)
+	}
+	if p := strings.Join(g.state().Problems, "\n"); !strings.Contains(p, "note is only for a flexible playbook") {
+		t.Fatalf("the import did not report the note: %q", p)
+	}
+}
+
+func TestModTheStoreRefusesAVersionOrImportWithoutAContractSHA(t *testing.T) {
+	e := newEnv(t)
+	st := e.p.store
+	raw := strings.Replace(modFlexPlain("Roll the release", "a note", "roll the release", ""), "Mode: flexible", "Mode: ${MODE}", 1)
+	sum := sha256hex(raw)
+	if err := st.PutBlob(sum, []byte(raw)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.AddVersion(Version{Playbook: "bad-version", Text: raw, TextSHA: sum, Structure: "{}", SharedBy: "u1", SharedAt: 1,
+		Files: []FileRef{{Key: "plan", Path: "plan.md", SHA256: sum}}}, func(string) bool { return true }); err == nil {
+		t.Fatal("the store took a version without a contract sha")
+	}
+	if _, err := st.ImportCommit(CommitImport{SHA: sh(1), At: 1, By: "pbot", Present: []string{"bad-import"},
+		Blobs: map[string][]byte{sum: []byte(raw)},
+		Items: []ImportItem{{Version: Version{Playbook: "bad-import", Text: raw, TextSHA: sum, Structure: "{}",
+			Files: []FileRef{{Key: "plan", Path: "plan.md", SHA256: sum}}}, Path: "ops/rollout/bad-import", Category: "rollout"}}}); err == nil {
+		t.Fatal("the store imported a version without a contract sha")
+	}
+}
+
+func TestModAGitAgreementPressRefusesANoteInAStrictPlaybook(t *testing.T) {
+	g := newGitEnv(t)
+	bad := strings.Replace(planOf("roll the release"), "step 0100-roll\n", "step 0100-roll\n  note    hidden note\n", 1)
+	sum := sha256hex(bad)
+	if err := g.p.store.PutBlob(sum, []byte(bad)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.p.store.ImportCommit(CommitImport{SHA: sh(1), At: g.now.Unix(), By: "pbot", Present: []string{"backend"},
+		Blobs: map[string][]byte{sum: []byte(bad)},
+		Items: []ImportItem{{Version: Version{Playbook: "backend", Text: bad, TextSHA: sum, Structure: "{}",
+			Files: []FileRef{{Key: "plan", Path: "plan.md", SHA256: sum}}}, Path: "ops/rollout/backend", Category: "rollout"}}}); err != nil {
+		t.Fatal(err)
+	}
+	vs := g.versions("backend")
+	if len(vs) != 1 {
+		t.Fatalf("versions: %d", len(vs))
+	}
+	digest, err := g.p.VersionDigest(vs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.p.orderAgreement("backend", 1, digest); err != nil {
+		t.Fatalf("order card: %v", err)
+	}
+	g.pressAgreement(g.cardOf("backend", 1), "alice", "yes")
+	if g.agreedNow() {
+		t.Fatal("a press agreed a strict playbook with a note from git")
+	}
+}

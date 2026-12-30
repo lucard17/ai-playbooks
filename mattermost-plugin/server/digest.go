@@ -115,6 +115,26 @@ type lineOrigin struct {
 	line int    // 0-based line in that file
 }
 
+func endsWithLineEnd(s string) bool {
+	if s == "" {
+		return false
+	}
+	parts := splitLineParts(s)
+	return len(parts) > 0 && parts[len(parts)-1].end != ""
+}
+
+func extendLineEnd(s string, pos int) int {
+	if pos >= len(s) {
+		return pos
+	}
+	for _, e := range []string{"\r\n", "\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\u0085", "\u2028", "\u2029"} {
+		if strings.HasPrefix(s[pos:], e) {
+			return pos + len(e)
+		}
+	}
+	return pos
+}
+
 // spliceWithOrigins splices the includes as `splice` does and keeps, for every line of the result, the file and line it came
 // from: ("", concept line) or ("include:<cleaned path>", include line).
 func spliceWithOrigins(concept string, includes map[string]string) (string, []lineOrigin) {
@@ -167,7 +187,15 @@ func spliceWithOrigins(concept string, includes map[string]string) (string, []li
 			has = false
 		}
 		if !has {
-			addConcept(concept[ix[0]:ix[1]], lineOf(ix[0]))
+			// keep the directive and its line ending in one span: a line ending after the match would become a phantom line
+			// and shift every later line's origin
+			end := ix[1]
+			if !endsWithLineEnd(concept[ix[0]:end]) {
+				end = extendLineEnd(concept, end)
+			}
+			addConcept(concept[ix[0]:end], lineOf(ix[0]))
+			last = end
+			continue
 		} else {
 			sub := reIncludeLine.ReplaceAllString(frag, "")
 			repl := strings.TrimRight(sub, "\n") + "\n"
@@ -244,12 +272,20 @@ func contractSHA(masked string) string {
 func contractShas(conceptText string, includes map[string]string, planKey string) (masked, shas map[string]string, flexible, ok bool) {
 	masked, shas = map[string]string{}, map[string]string{}
 	spliced, origins := spliceWithOrigins(conceptText, includes)
-	flex := false
+	flex, badMode := false, false
 	for _, l := range pySplitLines(spliced) {
-		if m := reMode.FindStringSubmatch(l); m != nil && asciiTrim(m[1]) == "flexible" {
-			flex = true
-			break
+		if m := reMode.FindStringSubmatch(l); m != nil {
+			switch asciiTrim(m[1]) {
+			case "flexible":
+				flex = true
+			case "strict":
+			default:
+				badMode = true
+			}
 		}
+	}
+	if badMode {
+		return nil, nil, true, false
 	}
 	if !flex {
 		masked[planKey], shas[planKey] = conceptText, sha256hex(conceptText)

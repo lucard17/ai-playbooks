@@ -176,6 +176,16 @@ func (p *Plugin) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "the server refuses the playbook: "+bad)
 		return
 	}
+	if _, _, derr := digestAndFlexibleOfVersion(Version{Files: refs}, func(sha string) ([]byte, error) {
+		b, ok := blobs[sha]
+		if !ok {
+			return nil, ErrNotFound
+		}
+		return b, nil
+	}); derr != nil {
+		fail(w, http.StatusBadRequest, "the server refuses the playbook: "+derr.Error())
+		return
+	}
 	for sha, data := range blobs {
 		if err := p.store.PutBlob(sha, data); err != nil {
 			storeErr(w, err)

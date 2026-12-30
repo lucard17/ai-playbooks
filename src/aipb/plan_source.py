@@ -720,6 +720,20 @@ def _blank_includes(text: str) -> str:
     return "".join(("" if INCLUDE_LINE.match(b) else b) + e for b, e in _line_parts(text))
 
 
+_MODE_LINE = re.compile(r"^Mode:[ \t\f\r\v]*(.*?)[ \t\f\r\v]*$", re.ASCII)
+
+
+def _has_nonstrict_mode(*texts: Optional[str]) -> bool:
+    """True when any of the texts carries a `Mode:` line whose value is not `strict` (flexible, a bad value or a
+    placeholder): such a playbook needs a contract sha, and cannot fall back to raw bytes when its text does not parse."""
+    for text in texts:
+        for line in (text or "").splitlines():
+            m = _MODE_LINE.match(line)
+            if m and m.group(1) != "strict":
+                return True
+    return False
+
+
 def _splice_with_origins(text: str, includes: Dict[str, str]) -> Tuple[str, List[Tuple[str, str, int]]]:
     """The concept with its includes spliced exactly as `_splice` does, and for every line of the result where it came from:
     ("concept", "", index in the concept) or ("include", cleaned path, index in that file)."""
@@ -747,7 +761,19 @@ def _splice_with_origins(text: str, includes: Dict[str, str]) -> Tuple[str, List
         clean = posixpath.normpath(rel)
         frag = inc.get(clean) if not rel.startswith("/") else None
         if frag is None:
-            add_concept(m.group(0), line_of(m.start()))
+            # keep the directive and its line ending in one span: otherwise the line ending starts a phantom line whose
+            # origin shifts every later line (a `who:` edit could then keep the contract sha)
+            end = m.end()
+            seg = m.group(0)
+            if not any(seg.endswith(e) for e in _LINE_ENDS) and end < len(text):
+                for e in sorted(_LINE_ENDS, key=len, reverse=True):
+                    if text.startswith(e, end):
+                        seg += e
+                        end += len(e)
+                        break
+            add_concept(seg, line_of(m.start()))
+            last = end
+            continue
         else:
             sub = INCLUDE_LINE.sub("", frag)
             repl = sub.rstrip("\n") + "\n"
@@ -825,7 +851,8 @@ def contract_shas(concept_text: str, includes: Dict[str, str], plan_key: str = "
 
 
 def _contract_map_for_src(src: dict, texts: Dict[str, Optional[str]]) -> Optional[Dict[str, str]]:
-    """The contract sha of every plan-carrying key of `src` (concept and includes); None when the text does not parse."""
+    """The contract sha of every plan-carrying key of `src` (concept and includes); None when a strict text does not parse,
+    ValueError when a playbook that asks for a contract sha does not parse as written."""
     concept_text = texts.get("concept")
     if concept_text is None or not src.get("concept"):
         return None
@@ -842,6 +869,9 @@ def _contract_map_for_src(src: dict, texts: Dict[str, Optional[str]]) -> Optiona
             key_of[norm] = key
     res = contract_shas(concept_text, includes, plan_key="concept")
     if res is None:
+        if _has_nonstrict_mode(concept_text, *includes.values()):
+            raise ValueError("the flexible playbook has no contract sha: the concept as written does not parse "
+                             "(a value inside Mode or a step can change how the playbook reads)")
         return None
     _, shas = res
     out = {"concept": shas["concept"]}

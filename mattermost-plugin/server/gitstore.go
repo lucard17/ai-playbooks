@@ -197,18 +197,8 @@ func (m *MemoryStore) ImportCommit(c CommitImport) (CommitResult, error) {
 			res.Conflicts = append(res.Conflicts, name)
 			continue
 		}
-		m.git.meta[name] = PlaybookMeta{Name: name, Source: SourceGit, Category: it.Category, SourcePath: it.Path}
-		if _, ok := m.owners[name]; !ok {
-			m.owners[name] = c.By
-		}
 		v.Files = sortedFiles(v.Files)
 		v.SharedBy, v.SharedAt, v.SourceSHA, v.SourcePath = c.By, c.At, c.SHA, it.Path
-		vs := m.versions[name]
-		if len(vs) > 0 && sameContent(vs[len(vs)-1], v) {
-			continue
-		}
-		v.N = len(vs) + 1
-		m.versions[name] = append(vs, v)
 		blobOf := func(sha string) ([]byte, error) {
 			b, ok := m.blobs[sha]
 			if !ok {
@@ -217,8 +207,21 @@ func (m *MemoryStore) ImportCommit(c CommitImport) (CommitResult, error) {
 			return b, nil
 		}
 		digest, flexible, derr := digestAndFlexibleOfVersion(v, blobOf) // an allowed edit of a flexible playbook keeps the agreement (D5)
-		for i := range m.agreed[name] {                                 // a new version ends the agreement of the earlier one, unless a flexible version has the same digest
-			if a := &m.agreed[name][i]; a.EndedAt == 0 && (derr != nil || !flexible || a.Digest != digest) {
+		if derr != nil {
+			return res, fmt.Errorf("the playbook %s cannot be imported: %w", name, derr)
+		}
+		m.git.meta[name] = PlaybookMeta{Name: name, Source: SourceGit, Category: it.Category, SourcePath: it.Path}
+		if _, ok := m.owners[name]; !ok {
+			m.owners[name] = c.By
+		}
+		vs := m.versions[name]
+		if len(vs) > 0 && sameContent(vs[len(vs)-1], v) {
+			continue
+		}
+		v.N = len(vs) + 1
+		m.versions[name] = append(vs, v)
+		for i := range m.agreed[name] { // a new version ends the agreement of the earlier one, unless a flexible version has the same digest
+			if a := &m.agreed[name][i]; a.EndedAt == 0 && (!flexible || a.Digest != digest) {
 				a.EndedAt, a.EndedWhy = c.At, "version "+strconv.Itoa(v.N)+" was imported from git"
 			}
 		}
@@ -501,6 +504,18 @@ func (s *SQLStore) ImportCommit(c CommitImport) (CommitResult, error) {
 				continue
 			}
 		}
+		blobOf := func(sha string) ([]byte, error) {
+			var b []byte
+			err := tx.QueryRow("SELECT bytes FROM aipb_blob WHERE sha256 = $1", sha).Scan(&b)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, ErrNotFound
+			}
+			return b, err
+		}
+		digest, flexible, derr := digestAndFlexibleOfVersion(Version{Files: v.Files}, blobOf)
+		if derr != nil {
+			return res, fmt.Errorf("the playbook %s cannot be imported: %w", name, derr)
+		}
 		n := latest + 1
 		if _, err := tx.Exec("INSERT INTO aipb_version (playbook, n, text, text_sha, structure, shared_by, shared_at, source_sha, source_path) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
 			name, n, v.Text, v.TextSHA, v.Structure, c.By, c.At, c.SHA, it.Path); err != nil {
@@ -512,15 +527,7 @@ func (s *SQLStore) ImportCommit(c CommitImport) (CommitResult, error) {
 				return res, err
 			}
 		}
-		blobOf := func(sha string) ([]byte, error) {
-			var b []byte
-			err := tx.QueryRow("SELECT bytes FROM aipb_blob WHERE sha256 = $1", sha).Scan(&b)
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, ErrNotFound
-			}
-			return b, err
-		}
-		if digest, flexible, derr := digestAndFlexibleOfVersion(Version{Files: v.Files}, blobOf); derr == nil && flexible {
+		if flexible {
 			if _, err := tx.Exec("UPDATE aipb_agreement SET ended_at = $1, ended_why = $2 WHERE playbook = $3 AND ended_at = 0 AND digest <> $4",
 				c.At, "version "+strconv.Itoa(n)+" was imported from git", name, digest); err != nil {
 				return res, err

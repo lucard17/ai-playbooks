@@ -228,5 +228,29 @@
    "include:mode.md": "f9b3b918c8a73abb4e1900c0ed079be9d19503bef197edd3661b5d952ceb63a0"
   },
   "digest": "25a565f64b14b0e42ec6b3acdbfe3ac0a92f324bd46dacacad9f931d3689ea2f"
+ },
+ {
+  "name": "flexible-missing-include",
+  "key": "concept",
+  "concept": "# Playbook: missing include\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: missing.md\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Does the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+  "includes": {},
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: missing include\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: missing.md\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Does the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+    "sha256": "26145eeb30fd09f7aba545f21805bb206d1ae57fa33f961659047e5d049085b6",
+    "exec": false,
+    "contract": "0b4ca7e67edff6f1a05eb1a9db9fe0cf2e9e127fbc321822188bb268f3458e26",
+    "contract_sha256": "0b4ca7e67edff6f1a05eb1a9db9fe0cf2e9e127fbc321822188bb268f3458e26"
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: missing include\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: missing.md\n```playbook\nstep 0100-a\n  who:     builder\n  say:\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n"
+  },
+  "contract": {
+   "concept": "0b4ca7e67edff6f1a05eb1a9db9fe0cf2e9e127fbc321822188bb268f3458e26"
+  },
+  "digest": "c9df1f905cec292d648606b5c2668a8dcf753eb597704e8d7a80ab82925891e0"
  }
 ]

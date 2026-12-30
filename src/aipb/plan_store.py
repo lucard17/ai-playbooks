@@ -97,6 +97,8 @@ def plan_digest(text: str) -> str:
         res = plan_source.contract_shas(normalized, {}, plan_key="plan")
         if res is not None:
             sha = res[1]["plan"]
+        elif plan_source._has_nonstrict_mode(normalized):
+            raise ValueError("the flexible playbook has no contract sha: plan.md as written does not parse")
     return plan_source.digest_of_entries([{"key": plan_source.PLAN, "path": "plan.md", "sha256": sha}])
 
 
@@ -194,7 +196,7 @@ def agreed_copy(name: str, sha: str, files: Optional[dict] = None) -> dict:
     if files:
         text_shas = _text_shas(kept, source(name))
         rec = dict(files)
-        if "plan.md" in rec and "plan" in files and "plan" not in rec:
+        if "plan.md" in kept and "plan" in files:
             rec["plan.md"] = files["plan"]
         ok = text_shas is not None and all(
             isinstance(rec.get(k), dict) and rec[k].get("sha") in (text_shas[0].get(k), text_shas[1].get(k))

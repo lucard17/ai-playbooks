@@ -1039,7 +1039,10 @@ def render(concept: str, values: str, name: str = "", fmt: str = "text", case: s
             problems += plan_values.problems(src)
     else:
         problems = hard
-    shas = plan_source.files(src)
+    try:
+        shas = plan_source.files(src)
+    except ValueError as e:
+        return _fail(str(e))
     digest = plan_source.digest(src, shas)
     rows = []
     for s in (plan or {}).get("steps") or []:
@@ -1148,7 +1151,10 @@ def contract_concept(cfg: dict, concept: str, values: str, as_json: bool) -> int
     plan, errors = plan_format.parse(text)
     if plan is None or errors:
         return _fail("the playbook does not parse: %s" % "; ".join(errors))
-    shas = plan_source.files(src)
+    try:
+        shas = plan_source.files(src)
+    except ValueError as e:
+        return _fail(str(e))
     digest = plan_source.digest(src, shas)
     return _contract_out(digest, plan.get("mode") or "strict", digest, as_json)
 

@@ -482,9 +482,6 @@ func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, b
 	if len(vs) > 0 && sameContent(vs[len(vs)-1], v) {
 		return len(vs), false, nil
 	}
-	v.N = len(vs) + 1
-	m.versions[v.Playbook] = append(vs, v)
-	m.owners[v.Playbook] = owner
 	blobOf := func(sha string) ([]byte, error) {
 		b, ok := m.blobs[sha]
 		if !ok {
@@ -493,8 +490,14 @@ func (m *MemoryStore) AddVersion(v Version, may func(owner string) bool) (int, b
 		return b, nil
 	}
 	digest, flexible, derr := digestAndFlexibleOfVersion(v, blobOf) // an allowed edit of a flexible playbook keeps the agreement (D5)
-	for i := range m.agreed[v.Playbook] {                           // a new version ends the agreement of the earlier one, unless a flexible version has the same digest
-		if a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (derr != nil || !flexible || a.Digest != digest) {
+	if derr != nil {
+		return 0, false, derr // no version without a digest (a flexible text that cannot be masked is refused)
+	}
+	v.N = len(vs) + 1
+	m.versions[v.Playbook] = append(vs, v)
+	m.owners[v.Playbook] = owner
+	for i := range m.agreed[v.Playbook] { // a new version ends the agreement of the earlier one, unless a flexible version has the same digest
+		if a := &m.agreed[v.Playbook][i]; a.EndedAt == 0 && (!flexible || a.Digest != digest) {
 			a.EndedAt, a.EndedWhy = v.SharedAt, "version "+strconv.Itoa(v.N)+" was shared"
 		}
 	}
