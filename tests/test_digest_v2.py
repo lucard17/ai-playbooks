@@ -147,6 +147,41 @@ class Machine(PlanWorld):
 
 
 class Vectors(PlanWorld):
+    def test_a_flexible_playbook_digests_the_contract_not_the_bytes(self):
+        import os
+        concept = """# Playbook: flex move
+Goal: the app moves
+Mode: flexible
+
+## Proposal
+**Why.** a
+**What changes.** b
+**What does not change.** c
+**Risks.** d
+**Rollback.** e
+
+```playbook
+step 0100-a
+  who:     builder
+  say:     Does the work
+  note    a note
+    with a second line
+  do      work
+  ensure  `x` exits 0
+  else    stop
+```
+"""
+        path = os.path.join(self.tmp, "concept.md")
+        self.write(path, concept)
+        src = {"concept": path}
+        def dig():
+            return plan_source.digest(src, plan_source.files(src))
+        d0 = dig()
+        self.write(path, concept.replace("Does the work", "Does another work").replace("a note", "another note"))
+        self.assertEqual(dig(), d0)
+        self.write(path, concept.replace("do      work", "do      other work"))
+        self.assertNotEqual(dig(), d0)
+
     def test_the_digest_vectors(self):
         with open(os.path.join(ROOT, "tests", "vectors", "digest-v2.json"), encoding="utf-8") as f:
             vectors = json.load(f)
