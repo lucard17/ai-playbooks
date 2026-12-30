@@ -288,10 +288,54 @@ def _start_problems(raw: str, spliced: str) -> List[str]:
     return out
 
 
-def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "") -> List[str]:
+def _by_problems(cfg: dict, block: dict, path: str, warnings: Optional[List[str]] = None) -> List[str]:
+    """The problems of the roles of `by:` (D89): a person of `playbook.people` is always an error. When the playbook goes to a
+    plugin (it is shared, or the connection the share would use is set) the plugin's authority check decides, and ai-most is not
+    asked; when the plugin answers nothing (no route of an older plugin, no answer) the local check is as before, but an unknown
+    role is a warning that the plugin could not be asked (it checks again at the request). With no connection: as before."""
+    from . import bridge, plan as plan_cli, plan_share
+    out: List[str] = []
+    people = plan_cli.people(cfg)
+    roles = list(block["by"])
+    name = name_of(path) if path else ""
+    goes = bool(name) and (plan_share.is_shared(name) or bool(bridge.connection(cfg)))
+    others = []
+    for b in roles:
+        if b in people:
+            out.append("autorun by: %s is a person — only a bot role may start a run on its own" % b)
+        else:
+            others.append(b)
+    if goes and others:
+        answer, why = bridge.role_check(cfg, name, others)
+        if answer is not None:
+            for b in others:
+                row = answer[b]
+                if row["known"]:
+                    continue
+                reason = row.get("reason") or "the plugin does not accept it"
+                if reason == "a person":
+                    out.append("autorun by: %s — a person: only a bot role may start a run on its own" % b)
+                else:
+                    out.append("autorun by: %s — %s" % (b, reason))
+            return out
+        known = plan_cli.known_actors(cfg)
+        for b in others:
+            if b not in known:
+                msg = ("WARNING: autorun by: unknown role %r — the plugin could not be asked (%s); the plugin checks again at the "
+                       "request" % (b, why or "no answer"))
+                if warnings is not None:
+                    warnings.append(msg)
+        return out
+    known = plan_cli.known_actors(cfg)
+    for b in others:
+        if b not in known:
+            out.append("autorun by: unknown role %r — ai-most does not know it" % b)
+    return out
+
+
+def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "", warnings: Optional[List[str]] = None) -> List[str]:
     """What keeps a concept with `autorun:` (or a `start:` block) from being agreed to run on its own. [] for a concept
     without either block."""
-    from . import plan as plan_cli
     block, errors = parse_block(raw)
     if block is None and not errors:
         out = []
@@ -306,12 +350,7 @@ def concept_problems(cfg: dict, raw: str, spliced: str, path: str = "") -> List[
     if has_block(spliced) and spliced != raw and not has_block(raw):
         out.append("autorun: an include carries the autorun: block — it belongs in the concept file itself")
     if block:
-        people, known = plan_cli.people(cfg), plan_cli.known_actors(cfg)
-        for b in block["by"]:
-            if b in people:
-                out.append("autorun by: %s is a person — only a bot role may start a run on its own" % b)
-            elif b not in known:
-                out.append("autorun by: unknown role %r — ai-most does not know it" % b)
+        out += _by_problems(cfg, block, path, warnings)
         used = sorted(set(PLACEHOLDER.findall(spliced)) - set(plan_source.BUILTIN))
         for n in used:
             if n not in block["values"]:
@@ -351,7 +390,8 @@ def concept_check(cfg: dict, path: str) -> List[str]:
 
 
 def concept_warnings(cfg: dict, path: str) -> List[str]:
-    """Not refusals: the steps that stop for a person (autonomy removes only the agreement of the run)."""
+    """Not refusals: the steps that stop for a person (autonomy removes only the agreement of the run), and a role of `by:` the
+    plugin could not be asked about (D89)."""
     from . import plan as plan_cli
     raw = _read(path)
     if raw is None or not has_block(raw):
@@ -360,6 +400,9 @@ def concept_warnings(cfg: dict, path: str) -> List[str]:
     plan, _ = plan_format.parse(spliced)
     people = plan_cli.people(cfg)
     out = []
+    block, _ = parse_block(raw)
+    if block:
+        _by_problems(cfg, block, path, out)
     for s in (plan or {}).get("steps") or []:
         if s["who"] in people or s.get("confirm") == "yes":
             from . import plan_cards

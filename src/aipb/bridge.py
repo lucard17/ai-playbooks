@@ -54,6 +54,7 @@ import shutil
 import subprocess
 import sys
 import unicodedata
+import urllib.parse
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import form, state
@@ -539,6 +540,56 @@ _LOGINS: Dict[str, Optional[Dict[str, str]]] = {}
 BOT_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 
+def _aimost_config_root() -> str:
+    return os.environ.get("AIMOST_CONFIG_DIR") or os.path.join(
+        os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"), "aimost")
+
+
+def connection(cfg: dict) -> str:
+    """The name of the ai-most connection the share would use ("" when none: the bridge is off, no default connection, or the
+    connection's file is not there). Read by names only, as `bot_logins` reads ai-most's configuration: no token is opened."""
+    if not path(cfg):
+        return ""
+    root = _aimost_config_root()
+    try:
+        with open(os.path.join(root, "default"), encoding="utf-8") as f:
+            conn = f.read().strip()
+    except OSError:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", conn):
+        return ""
+    if not os.path.isfile(os.path.join(root, "connections", conn + ".env")):
+        return ""
+    return conn
+
+
+ROLES = "/api/v1/playbooks/%s/roles"
+
+
+def role_check(cfg: dict, playbook: str, names: Sequence[str], timeout: float = 20) -> Tuple[Optional[Dict[str, dict]], str]:
+    """Ask the plugin whether its authority check accepts each role name for the playbook (D89):
+    `GET /api/v1/playbooks/<playbook>/roles?names=<a,b,...>`. -> ({name: {"known": bool, "reason": str}}, "") or (None, why)
+    when the plugin has no such route (an older plugin) or did not answer or its answer is not understood."""
+    route = ROLES % urllib.parse.quote(playbook, safe="") + "?names=" + ",".join(urllib.parse.quote(n, safe="") for n in names)
+    res = api(cfg, "GET", route, timeout=timeout)
+    if not res.ok:
+        return None, res.reason()
+    data = res.json()
+    bad = "the plugin's answer about the roles of %s is not understood" % playbook
+    if not isinstance(data, dict) or not isinstance(data.get("roles"), list):
+        return None, bad
+    out: Dict[str, dict] = {}
+    for e in data["roles"]:
+        if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not isinstance(e.get("known"), bool):
+            return None, bad
+        reason = e.get("reason") if isinstance(e.get("reason"), str) else ""
+        out[e["name"]] = {"known": e["known"], "reason": reason}
+    missing = [n for n in names if n not in out]
+    if missing:
+        return None, "the plugin's answer does not name %s" % ", ".join(missing)
+    return out, ""
+
+
 def bot_logins(cfg: dict) -> Optional[Dict[str, str]]:
     """{role: chat login of its bot} for the default connection of ai-most, read from its config directory by NAMES only: the
     files of `bots/<connection>/` name the roles that have a bot, the connection's `OWNER` is the bot prefix, and a bot's login is
@@ -549,8 +600,7 @@ def bot_logins(cfg: dict) -> Optional[Dict[str, str]]:
     no directory): the caller shows the plain name with no note. Used for the display and, advisory only, for the local refusal of a mark (`plan_run_marks`): the plugin judges every mark again."""
     if not path(cfg):
         return None
-    root = os.environ.get("AIMOST_CONFIG_DIR") or os.path.join(
-        os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"), "aimost")
+    root = _aimost_config_root()
     if root not in _LOGINS:  # once per process (a command, a timer pass): the files are read once, not once per step and post
         _LOGINS[root] = _read_logins(root)
     return _LOGINS[root]
