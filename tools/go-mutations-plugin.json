@@ -7948,7 +7948,7 @@
  {
   "file": "mattermost-plugin/server/roles.go",
   "old": "\t\tif !ok {\n\t\t\tfail(w, http.StatusForbidden, notYours(name))",
-  "new": "\t\tif false {\n\t\t\tfail(w, http.StatusForbidden, notYours(name))",
+  "new": "\t\tif !ok && false {\n\t\t\tfail(w, http.StatusForbidden, notYours(name))",
   "why": "D89: a bot that may not publish the playbook learns the role check"
  },
  {
