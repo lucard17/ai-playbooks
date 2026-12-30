@@ -56,18 +56,20 @@ Test: NEW `tests/test_plan_modes.py` (Variants.test_variants_parse_check_and_sho
 - **THEN** `check` fails on each, naming the variant and the rule
 Test: NEW `tests/test_plan_modes.py` (Variants.test_a_bad_variant_is_refused)
 
-### Requirement: A variant is chosen on the record, bound to the attempt of a round
-A step (a recovery step included) with variants SHALL be unchosen in every new attempt.
-An attempt is the working pass of the step inside its round — the round opening where the mandate cap counts its start (D78); a new round, a new attempt (after `wait`), a takeover (`take`), a re-agreement and a choice made again SHALL leave the previous choice without effect while every old record stays in the journal.
-A choice SHALL be a journal record carrying the step, the chosen variant, who chose, when, the reason, the run's contract digest, the step's fingerprint, the round and the attempt; a `start` of a variant step SHALL carry its choice in the `start` record and be written in one transition with it (atomic), and a variant step's `start` without a choice of the current attempt SHALL be refused.
-`aipb playbook choose <name|run-id> <step> <variant> --why "<reason>"` SHALL be accepted only in the current attempt of the step while it is in hand and not started in it (a started step refuses: its attempt is closed on the record first — `fail` or `wait` — and the next attempt names a variant again); only a performer of the step may choose, a step of several performers only by its holder while it runs; the name SHALL be one the step declares; `--why` is required.
+### Requirement: A variant choice belongs to an attempt of a round
+A step (a recovery step included) with variants has a preliminary choice and an attempt's variant.
+A `choose` is a preliminary choice: a journal record naming the step, the variant, who chose, when, the reason, the run's contract digest, the step's fingerprint and the round; it applies only to that step's next `start` in the same round and is dropped by another `choose`, a `take`, a `wait`, a new round or the `start` that uses it.
+An attempt is one `start` of the step; its number is the ordinal of that start among the starts of that step in the run and is never reused; the `start` record carries the attempt's variant (from `--variant`, or the preliminary choice when `--variant` is not given), its round, its attempt number and the reason, written in one transition with the start (atomic).
+A `start` of a variant step with neither a `--variant` nor a preliminary choice SHALL be refused.
+The attempt's variant stays for the whole attempt: a `take` keeps the attempt and its variant and refuses the old holder's later marks; only a new `start` opens a new attempt, and every start — after a `fail` with `fix` remaining (a new round), a loop pass, a recovery, a `wait` — needs its own variant.
+A started step SHALL refuse `choose`: the attempt is closed on the record first (`fail` or `wait`) and the next attempt names its variant again.
+Only a performer of the step may choose or start, a step of several performers only its holder while it runs; the name SHALL be one the step declares; `--why` is required.
+`done`, `fail` and `wait` of a variant step SHALL name the attempt they close and its variant and SHALL be accepted only when both are the step's current open attempt and that attempt's variant (`the step is in attempt N: a mark of attempt M is refused`); a late `done` of an earlier attempt is refused even when the same actor chose the same variant name again in the next attempt, and a change of variant never re-records or validates anything done under another variant.
 Two concurrent choices or starts SHALL resolve to one admitted transition, the other refused naming the state.
-A takeover keeps the attempt's choice and the old holder's later marks are refused.
-A `done` SHALL name the variant it proves and SHALL be accepted only for the current attempt's choice — a late `done` of the previous variant is refused, and a change of variant never validates or re-records anything done under another variant.
 
 #### Scenario: a variant chosen at start
 - **WHEN** the actor starts a variant step with `--variant repair --why "the previous partial install"` in a plugin run and in a local playbook
-- **THEN** the `start` record carries the choice with the round and the digest, the digest is unchanged, `show` prints `chosen: repair`, and the step runs as started
+- **THEN** the `start` record carries the variant, the round, the attempt number and the reason, the digest is unchanged, `show` prints `chosen: repair` and `attempt 1`, and the step runs as started
 Test: NEW `tests/test_plan_modes.py` (Variants.test_start_with_a_variant_records_the_choice), `mattermost-plugin/server/modes_test.go` (TestModVariantChooseIsRecordedAndChangesNothingElse)
 
 #### Scenario: a choice refused
@@ -75,17 +77,17 @@ Test: NEW `tests/test_plan_modes.py` (Variants.test_start_with_a_variant_records
 - **THEN** each is refused, naming the rule, and nothing is written
 Test: NEW `tests/test_plan_modes.py` (Variants.test_a_bad_choice_is_refused), `mattermost-plugin/server/modes_test.go` (TestModChoiceOnAStartedStepIsRefused)
 
-#### Scenario: a new round needs a new choice
-- **WHEN** a variant step fails with `fix 1` left (a new round), or is marked `wait` and started again (a new attempt), or is taken over by another performer
-- **THEN** the previous choice no longer applies: the next `start` without a choice is refused, and with a choice it is recorded anew; the takeover keeps the attempt's choice and refuses the old holder's late `done`
-Test: NEW `tests/test_plan_modes.py` (Variants.test_a_new_round_or_attempt_needs_a_new_choice, Variants.test_a_take_keeps_the_choice_and_refuses_the_old_holder), `mattermost-plugin/server/modes_test.go` (TestModLateDoneOfThePreviousVariantIsRefused, TestModTwoConcurrentStartsAdmitOne)
+#### Scenario: a new attempt needs its own variant, and a late done is refused even for the same name
+- **WHEN** a variant step fails with `fix 1` left (a new round), or is marked `wait` and started again, or is taken over by another performer; and a `done` of attempt 1 is sent after attempt 2 started with the same variant by the same actor
+- **THEN** the next `start` without a choice is refused; the take keeps the attempt and its variant and refuses the old holder's late `done`; the late `done` of attempt 1 is refused and written nowhere even though attempt 2 chose the same variant
+Test: NEW `tests/test_plan_modes.py` (Variants.test_a_new_round_or_attempt_needs_a_new_choice, Variants.test_a_late_done_of_the_same_variant_name_is_refused, Variants.test_a_take_keeps_the_attempt_and_refuses_the_old_holder), `mattermost-plugin/server/modes_test.go` (TestModLateDoneOfThePreviousAttemptIsRefused, TestModTwoConcurrentStartsAdmitOne)
 
-### Requirement: The mandate covers the chosen variant's text only
-For a step with variants the command a work command is compared with SHALL be the `do` of the current attempt's chosen variant only; with no choice in the current attempt (a previous attempt's, a previous round's or another variant's choice included) no work command of the step is covered.
-A `note` or a `say:` SHALL never be a text the mandate compares a command with: a command written there is not covered.
-The mark pattern of the mandate route SHALL take `choose` as a mark verb, and the ai-most plugin `contrib/aimost/playbooks.py` SHALL name it in its mark pattern for the `run=` query; the `why` of a covered answer SHALL name the chosen variant.
+### Requirement: The mandate covers the attempt's variant text only
+For a step with variants the command a work command is compared with SHALL be the `do` of the variant of the step's current attempt only — the variant its `start` named; with no attempt open (the step is not started) no work command of the step is covered, a preliminary `choose` notwithstanding.
+A previous attempt's or another variant's text is never covered, and a `note` or a `say:` SHALL never be a text the mandate compares a command with: a command written there is not covered.
+The mark pattern of the mandate route SHALL take `choose` as a mark verb, and the ai-most plugin `contrib/aimost/playbooks.py` SHALL name it in its mark pattern for the `run=` query; the `why` of a covered answer SHALL name the variant.
 
-#### Scenario: only the chosen variant's command is covered
+#### Scenario: only the attempt's variant command is covered
 - **WHEN** a variant step is started with `fresh` and the role asks the mandate for a command of `fresh`, then for a command of `repair`, then for a command written in a `note`, then for a command of the previous attempt after a `wait` and a new start with `repair`
 - **THEN** the first is covered and its `why` names `variant fresh`; the other three are refused with the reason of the refusal
 Test: NEW `mattermost-plugin/server/modes_test.go` (TestModMandateCoversTheChosenVariantOnly, TestModMandateCoversNothingBeforeAChoice, TestModMandateNeverCoversANote), `tests/test_aimost_plugin_playbooks.py` (PlaybooksPlugin.test_a_choose_mark_names_its_run)
@@ -157,6 +159,11 @@ Test: NEW `tests/test_plan_modes.py` (Contract.test_a_run_points_to_the_fresh_ex
 ### Requirement: The tool prints a stable contract identifier for builders
 `aipb playbook contract <name|run-id>` and `aipb playbook contract --concept <file> [--values <file>]` SHALL print on standard output the contract identifier — the digest the agreement of that playbook is of, 64 lower-case hex — and exit 0; `--json` SHALL print the contract, its mode and the digest.
 The identifier of a flexible playbook is unchanged by an allowed edit and changes when the contract changes.
+
+#### Scenario: the contract identifier of a standalone flexible playbook equals its digest
+- **WHEN** `aipb playbook contract` is asked of a standalone flexible `playbook.md` with no values and no neighbouring files, printed and with `--json`
+- **THEN** the printed contract identifier equals the digest of that playbook, and both `contract` and `digest` in `--json` are that string
+Test: NEW `tests/test_plan_modes.py` (Contract.test_contract_and_digest_are_equal_for_a_standalone_flexible_playbook)
 
 #### Scenario: a rebuild after an allowed edit leaves the child intact
 - **WHEN** a builder writes a parent's contract identifier into a child's `do`, an allowed edit of the parent's `say:` is published, and the child is rebuilt

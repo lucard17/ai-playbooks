@@ -117,35 +117,45 @@ The re-agreement then also re-binds the run: its `standing_id` or `grant_id` bec
 Without a current right of the new digest the re-agreement card SHALL NOT be ordered: the run stays on its version and stands at its next mark with `agreement-ended`, and the way forward is a new right (a new standing agreement or a new grant card of the new digest) and then a re-agreement or a new run.
 A run with a go card needs no right: its re-agreement moves it as today with its go and its lock kept.
 
-### D7. A variant choice is a record of the attempt of a round
+### D7. A variant choice belongs to an attempt of a round
 
-A step (a recovery step included) with variants is **unchosen** in every new attempt until a choice is recorded.
-An **attempt** is the working pass of the step inside its **round**: a round opens exactly where the mandate cap counts its start (D78: the step becomes the current step of its pass — its predecessors done or skipped, a loop pass after a yes, a recovery step turned on, a failure of the step's own `else fix` or `else rollback` when the step was held; the run's start for a step without predecessors); within one round a step may pass through an attempt that ended without a mark (`wait`) and a new attempt.
-A choice counts only inside the run it was given in, for its step, under the run's current contract digest, in the step's current round and for the current attempt; a new round (a repeat after a `fail` with `fix` remaining, a loop pass, a recovery), a new attempt (after `wait` or `take`), a re-agreement, and a choice made again all leave the previous choice without effect, and every old record stays in the history.
+A step (a recovery step included) with variants has two kinds of choice:
 
-**Records.** A choice is a record of the run's journal: `{"ev": "variant", "step": <step>, "value": "<name>", "why": "<reason>", "by": <actor>, "sid": …, "sha": <digest of the run's version>, "sfp": <fingerprint of the step>, "round": <the round number>, "t": …, "via": …}` on the tool side, and the same on the plugin side (with the real account and the press record where a mark carries it).
-A `start` of a variant step carries its choice in the `start` record itself (`value`, `why`) — no separate record: the choice and the start are written in one transition and neither is written without the other (atomic).
+- a **preliminary choice** — a `choose` record made before the step is started, which applies only to that step's next `start` in the same round: another `choose` replaces it, and a `take`, a `wait`, a new round or the `start` that uses it drops it;
+- the **attempt's variant** — the variant a `start` names (`--variant`, or the preliminary choice of that round when `--variant` is not given), kept in the `start` record of the numbered **attempt**.
+
+An **attempt** is one `start` of the step: its number is the ordinal of that start among the starts of that step in the run, never reused (1, 2, 3, …).
+The attempt's variant stays for the whole attempt: a `take` keeps it (the new holder continues the same attempt, the old holder's later marks are refused), and only a new start opens a new attempt (a new number).
+A **round** opens where the mandate cap counts its start (D78: the step becomes the current step of its pass — its predecessors done or skipped, a loop pass after a yes, a recovery step turned on, a failure of the step's own `else fix` or `else rollback` when the step was held; the run's start for a step without predecessors).
+Every start — after a `fail` with `fix` remaining (a new round), a loop pass, a recovery, a `wait` — opens a new attempt with a number of its own and needs its own variant: no choice crosses a round or an attempt.
+The old records stay in the journal.
+
+**Records.** A preliminary choice is a record of the run's journal: `{"ev": "variant", "step": <step>, "value": "<name>", "why": "<reason>", "by": <actor>, "sid": …, "sha": <digest of the run's version>, "sfp": <fingerprint of the step>, "round": <the round number>, "t": …, "via": …}`; a `start` of a variant step carries the attempt's variant in its own record (`value`, `round`, `attempt`, `why`), written in one transition with the start (atomic): neither the variant without the start nor the start without a variant is written.
+The plugin returns the attempt number with the answer of a mark (the CLI prints `attempt N`), and `show` prints it for the step in hand.
 
 **Commands and rules.**
-- `aipb playbook choose <name|run-id> <step> <variant> --why "<reason>"` — chooses in the current attempt while the step is in hand and not yet started in it (the step may be unstarted or just marked `wait`; a step that was started — running — refuses: `the step is started: close the attempt first (fail), then choose in the next pass`); the choice replaces an earlier choice of the same attempt (the earlier record stays);
-- `aipb playbook start <name|run-id> <step> --variant <name> --why "<reason>"` — chooses and starts in one record; a variant step's `start` without a choice of the current attempt SHALL be refused (`the step has variants: name one — variant a, b`);
+- `aipb playbook choose <name|run-id> <step> <variant> --why "<reason>"` — a preliminary choice: only while the step is in hand and not started in its current attempt (an unstarted step, or one just marked `wait`); a started step refuses (`the step is started: close it first — fail or wait — then choose in the next attempt`); the choice replaces an earlier preliminary choice of the same round;
+- `aipb playbook start <name|run-id> <step> [--variant <name>] --why "<reason>"` — opens an attempt: with `--variant` the variant is chosen and started in one record; without it the preliminary choice of the round is used; with neither the start is refused (`the step has variants: name one — variant a, b`);
 - a name SHALL be one the step declares; `--why` is required (`missing`); only a performer of the step may choose or start; on a running step of several performers only its holder.
-- `take`: a takeover of a started step keeps the attempt's choice (the way was chosen for the step, not for the person); after a `take` the old holder's marks, `done` included, are refused (`held by <who>`), the new holder works under the choice and may close the attempt as any holder; a `take` is a new attempt for the choice's life (the choice recorded before it does not carry: if the new holder continues, the start's own choice stands; a `choose` before a take is not used after it — the new holder starts with a `--variant` of their own or chooses in the fresh attempt).
-- a `done` SHALL name the variant it proves (`value`), and SHALL be accepted only when that variant is the current attempt's choice: `the step's choice is <name>: a done of <old> is refused`.
-  A late `done` of the previous variant, a `done` of a step that already moved on (another attempt, another round, another holder), is refused and written nowhere.
-- **Closing the attempt before changing the way.** A step in the middle of its work (started) cannot change its variant by a `choose`: the actor closes the attempt on the record first — `fail --why "…"` (its outcome and the reasons are in the journal) or `wait --why "…"` when its `require` does not hold — and the next pass needs a new choice.
+- `take`: a takeover of a started step keeps the attempt and its variant (the way was chosen for the attempt, not for the person); the old holder's marks after the take are refused (`held by <who>`); the new holder works under the same variant and closes the attempt as any holder.
+  A preliminary choice never outlives a take.
+- `done`, `fail` and `wait` of a variant step SHALL name the attempt they close (`attempt`) and the variant of that attempt; a mark is accepted only when its attempt is the step's current open attempt and its variant is that attempt's: `the step is in attempt N: a mark of attempt M is refused`; `the step's variant is <name>: a done of <old> is refused`.
+  So a late `done` of an earlier attempt is refused even when the same actor chose the same variant name again in the next attempt, and whatever moved the step on (another attempt, a round, a holder, a re-agreement) does not validate it.
+  A mark is written nowhere when refused.
+- **Closing the attempt before changing the way.** A started step cannot change its variant by a `choose`: the actor closes the attempt on the record first — `fail --why "…"` (its outcome and the reasons are in the journal) or `wait --why "…"` when its `require` does not hold — and the next attempt names its variant again.
   A change of variant never re-records, re-posts or validates anything done under another variant: the previous records stay as they were, and the new attempt is proved anew against its own `ensure`.
   The guide says to check the live state before the next attempt (a step that may have run something is verified, not repeated blindly).
-- **Races.** The plugin's transitions are atomic per run (`transit`): two performers who `start --variant` or `choose` at once — the first admitted wins (its record stands, the step becomes started for the first), the second is refused naming the state (`started by <who>`, `the step is <state>`).
-  A `choose` racing a `start` or a `take`, and a `done` racing a new round's `start`, resolve the same way: the store admits one transition against the run as it was at that moment; the other sees the state changed and is refused.
+- **Races.** The plugin's transitions are atomic per run (`transit`): two performers who `start` or `choose` at once — the first admitted wins (its record stands), the second is refused naming the state (`started by <who>`, `the step is in attempt N`).
+  A `choose` racing a `start` or a `take`, and a `done` racing a new attempt's `start`, resolve the same way: the store admits one transition against the run as it was at that moment; the other sees the state changed and is refused.
   The local journal appends under its file lock with the same check of the state read under the lock.
 
 ### D8. The mandate covers the chosen variant, and nothing else
 
-For a step with variants, what the mandate compares a work command with is the `do` of the current attempt's choice (D7): the `--variant` of its `start` or the `choose` after `wait`; with no choice in the current attempt the step has no `do` to compare and no work command is covered (its marks are: the `start --variant`, a `choose`, a `fail` and a `wait` are marks of the step).
+For a step with variants, what the mandate compares a work command with is the `do` of the variant of the step's current attempt (D7) — the variant its `start` named; with no attempt open (the step is not started) no work command is covered, though a preliminary `choose` may exist (its marks are: the `start`, a `choose`, a `fail` and a `wait` are marks of the step).
 The `do` of a variant that was not chosen is never covered, nor is a previous attempt's choice, and a `note` is never covered: the text a mandate reads is the current attempt's chosen variant's `do` and nothing written in a `note` or a `say:`.
 The `why` of a covered answer names the variant: `the go of run <id> (step <step>, @<by>) covers the command: step's command (variant <name>)`.
 The mark pattern of the route accepts `choose` as a mark verb (`aipb playbook (start|done|fail|wait|stop|decide|choose) <run-id> <step> …`); the ai-most plugin `contrib/aimost/playbooks.py` (version 0.5.0) names `choose` in its mark pattern for the `run=` query the same way it names the other verbs.
+A mark of a variant step may carry `--attempt <n>`; the mark pattern keeps it as a plain trailing word.
 
 ### D9. The owner sees the mode, the allowance, and what is agreed
 
@@ -164,6 +174,7 @@ The playbook's page and a run's page show the mode and the chosen variant of the
 A generator that records into a child playbook which parent contract its work rests on cannot hash the parent's full text: an allowed edit of the parent's `say:`/`note` would change that hash and the child's `do`, and a rebuild would change the child's contract.
 The tool SHALL give the contract identifier: `aipb playbook contract <name|run-id>` and `aipb playbook contract --concept <file> [--values <file>]` print on standard output one line with the contract digest (64 lower-case hex) — the digest the agreement of that playbook is of — and exit 0; `--json` prints `{"contract": "<64 hex>", "mode": "strict|flexible", "digest": "<64 hex>"}`.
 In a flexible playbook the identifier equals the digest of its contract and is unchanged by allowed edits; in a strict playbook it is the digest of the bytes.
+For a standalone flexible `playbook.md` (no values, no neighbouring files) the contract identifier and the digest of that playbook are one string, and a test pins that equality (both the printed line and the `--json` fields).
 A builder writes the parent's contract id into the child's `do` and keeps the parent's full text sha256 in its manifest for audit.
 So a rebuild of the child after an allowed edit of the parent leaves the child's text, digest and grant untouched, while a change of the parent's `do` (or any contract part) changes the identifier, the child's `do` and its contract — the child's check of the parent is not weakened: it names the same contract the parent's agreement binds.
 
@@ -177,7 +188,7 @@ So a rebuild of the child after an allowed edit of the parent leaves the child's
 - A flag outside the plan (`playbook.flexible` in config, a property of the shared record): the mode would not be under the person's agreement and an executor could flip it.
 - Equivalence by normalising two texts (whitespace, reordered words, a renamed value): the contract forbids guessing equivalence — a text that is not the masked text is another contract.
 - Advancing runs under way to the newest allowed version automatically: the digest is the same and no right changes; a run keeps the version it was started on, shows its own text and points to the newer explanations (D5).
-- A choice that lives "for the step" until changed: it would leak across rounds, holdovers and attempts; the choice is bound to an attempt of a round under a digest (D7).
+- A choice that lives "for the step" until changed: it would leak across rounds, holdovers and attempts; a preliminary choice dies with its round and a start, and the attempt's variant belongs to its numbered attempt (D7).
 - Allowing the variant to change while the step runs: the work of the old variant may be in flight and its outcome unknown; closing the attempt on the record before choosing another way keeps the history honest (D7).
 - One new digest head for the whole digest: agreements, rights and runs key on digest v2 strings from both implementations; the masked text inside the existing head keeps them working without a migration.
 
@@ -186,7 +197,7 @@ So a rebuild of the child after an allowed edit of the parent leaves the child's
 - Two parsers must mask the same spans: a divergence gives different digests in the tool and the plugin and a publish refused as a mismatch.
   The shared vectors of the masked text and the contract sha are the guard; the parser vectors carry `note` and `variants` for both sides.
 - An author who puts operative words into a `note` or a `say:`: they are explanations and are free to change, and the mandate never covers them; the guide says what belongs to `do` and `ensure`, and the plan post labels the parts apart (D9).
-- A variant step without a choice in its current attempt has no covered work command: the ready notice and the refusal name the variants.
+- A variant step that is not started has no covered work command: the ready notice and the refusal name the variants; a preliminary `choose` names the variant the next attempt will use.
 - The dependency-aware carry is conservative: a step naming a changed file or reading a changed value is proved again even if the change would not touch its result; that is the intended price of not guessing.
 - Re-agreement of a run without a go card needs the right of the new digest to exist first (D6): a person gives the new standing agreement or grant, then the re-agreement can be ordered; without it the run stands, it is not silently carried.
 - Two version numbers share one digest (allowed edits): a place that assumes a digest names one version would be wrong; the tests walk publishing an allowed edit and starting a run on either version.
