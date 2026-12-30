@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 import unicodedata
 from typing import Dict, List, Optional, Tuple
@@ -325,6 +326,8 @@ def _by_problems(cfg: dict, block: dict, path: str, warnings: Optional[List[str]
                        "request" % (b, why or "no answer"))
                 if warnings is not None:
                     warnings.append(msg)
+                else:
+                    print("aipb playbook: " + msg, file=sys.stderr)
         return out
     known = plan_cli.known_actors(cfg)
     for b in others:
@@ -372,7 +375,7 @@ def _read(path: str) -> Optional[str]:
         return None
 
 
-def concept_check(cfg: dict, path: str) -> List[str]:
+def concept_check(cfg: dict, path: str, warnings: Optional[List[str]] = None) -> List[str]:
     """What keeps the concept at `path` from being agreed to autorun: the block, the bounds, the placement of
     placeholders, the files it stands on."""
     raw = _read(path)
@@ -386,10 +389,22 @@ def concept_check(cfg: dict, path: str) -> List[str]:
         if sha is None:
             out.append("%s %s is missing or unreadable" % (k, src[k]))
     out += plan_source.folder_problems(src, plan_source.CONCEPT_FILE)
-    return out + concept_problems(cfg, raw, spliced, path)
+    return out + concept_problems(cfg, raw, spliced, path, warnings)
 
 
-def concept_warnings(cfg: dict, path: str) -> List[str]:
+def by_warnings(cfg: dict, path: str) -> List[str]:
+    """The warning of the `by:` roles the plugin could not be asked about (D89), without printing it (a caller prints it once)."""
+    raw = _read(path)
+    if raw is None or not has_block(raw):
+        return []
+    block, _ = parse_block(raw)
+    out: List[str] = []
+    if block:
+        _by_problems(cfg, block, path, out)
+    return out
+
+
+def concept_warnings(cfg: dict, path: str, include_by: bool = True) -> List[str]:
     """Not refusals: the steps that stop for a person (autonomy removes only the agreement of the run), and a role of `by:` the
     plugin could not be asked about (D89)."""
     from . import plan as plan_cli
@@ -399,10 +414,7 @@ def concept_warnings(cfg: dict, path: str) -> List[str]:
     spliced, _ = plan_source.splice(raw, path)
     plan, _ = plan_format.parse(spliced)
     people = plan_cli.people(cfg)
-    out = []
-    block, _ = parse_block(raw)
-    if block:
-        _by_problems(cfg, block, path, out)
+    out = by_warnings(cfg, path) if include_by else []
     for s in (plan or {}).get("steps") or []:
         if s["who"] in people or s.get("confirm") == "yes":
             from . import plan_cards
@@ -411,14 +423,15 @@ def concept_warnings(cfg: dict, path: str) -> List[str]:
     return out
 
 
-def run_problems(cfg: dict, src: Optional[dict]) -> List[str]:
+def run_problems(cfg: dict, src: Optional[dict], warnings: Optional[List[str]] = None) -> List[str]:
     """`check` of a run: the concept's autorun and start problems (the run's own files are checked as for any run)."""
     concept = (src or {}).get("concept") or ""
     raw = _read(concept) if concept else None
     if raw is None:
         return []
     spliced, _ = plan_source.splice(raw, concept)
-    return concept_problems(cfg, raw, spliced, concept) if has_block(spliced) or plan_start.has_block(spliced) else []
+    return (concept_problems(cfg, raw, spliced, concept, warnings)
+            if has_block(spliced) or plan_start.has_block(spliced) else [])
 
 
 def skeleton(plan: dict) -> list:
@@ -755,10 +768,11 @@ def show_concept(cfg: dict, name: str, cwd: str = "") -> int:
         print("%-8s %s  sha256 %s" % (k, src[k], shas[k] or "MISSING"))
     print("digest   %s" % plan_source.digest(src, shas))
     print("standing %s" % status(cfg, path)[1])
-    out = concept_check(cfg, path)
+    warns: List[str] = []
+    out = concept_check(cfg, path, warns)
     for p in out:
         print("aipb playbook: " + p, file=sys.stderr)
-    for w in concept_warnings(cfg, path):
+    for w in warns + concept_warnings(cfg, path, include_by=False):
         print("aipb playbook: " + w, file=sys.stderr)
     return 1 if out else 0
 
@@ -811,7 +825,8 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
                        "agreement; share it (aipb playbook share %s) and give it on the card: aipb playbook autorun-ask %s" % (name, name))
     real = os.path.realpath(path)
     with concept_lock(path):
-        problems = concept_check(cfg, path)
+        warns: List[str] = []
+        problems = concept_check(cfg, path, warns)
         if problems:
             return False, "not agreed — concept %s cannot be agreed to autorun yet:\n- %s" % (name, "\n- ".join(problems))
         src = plan_source.concept_src(path)
@@ -825,6 +840,7 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
         write_standing(path, rec)
         _jappend(path, ".history.jsonl", {"ev": "give", "by": by, "sid": sid, "digest": digest, "until": until})
     block = block or parse_block(_read(path) or "")[0]
+    warns += concept_warnings(cfg, path, include_by=False)
     limit = "no limit" if block["limit"][2] == "none" else "limit " + block["limit"][2]
     go = ", runs start without a go card" if block["go"] == "none" else ""
     term = ", term %s (until %s)" % (block["term"][1], time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(rec["until"]))) \
@@ -834,7 +850,7 @@ def person_verb(cfg: dict, name: str, off: bool, sid: str, by: str, cwd: str = "
                   "/playbook autorun %s off ends it.%s" % (
                       name, real, digest[:8], by, ", ".join(block["by"]),
                       "; ".join("%s %s" % (k, describe(v)) for k, v in sorted(block["values"].items())) or "no values",
-                      limit, go, term, name, "".join(" " + w for w in concept_warnings(cfg, path))))
+                      limit, go, term, name, "".join(" " + w for w in warns)))
 
 
 def not_a_person_session(sid: str = "") -> str:
