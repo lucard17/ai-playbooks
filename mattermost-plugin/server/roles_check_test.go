@@ -125,6 +125,39 @@ func TestTheRoleCheckRouteAnswers503WhenALookupFails(t *testing.T) {
 	e.srv.botGetErr = nil
 }
 
+func TestTheRoleCheckRouteAnswers503OnATransientGetBotFailureAndThenRecovers(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConcept("", "")
+	// the owner's bot lookup fails once after the caller's own check passed: 503, not 403
+	e.srv.botGetOnce = map[string]bool{"bot-alice": true}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice2", "ghost"); code != http.StatusServiceUnavailable {
+		t.Fatalf("the owner's bot fails once: %d %s", code, body)
+	}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice2", "ghost"); code != http.StatusOK {
+		t.Fatalf("the next call recovers: %d %s", code, body)
+	}
+	// a bot of another owner: a failed lookup is not taken as its owner nor as known
+	e.srv.botGetOnce = map[string]bool{"bot-bob": true}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", "bob-builder"); code != http.StatusServiceUnavailable {
+		t.Fatalf("another owner's bot fails once: %d %s", code, body)
+	}
+	e.srv.botGetOnce = nil
+	got, code, body := roleCheck(t, e, "roll", "bot-alice", "bob-builder")
+	if code != http.StatusOK || len(got.Roles) != 1 || got.Roles[0].Known || got.Roles[0].Reason != "a bot of another owner" {
+		t.Fatalf("after the recovery the bot of another owner is still refused: %d %s", code, body)
+	}
+	// a person's bot lookup fails once: 503, then a person
+	e.srv.botGetOnce = map[string]bool{"carol": true}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", "carol"); code != http.StatusServiceUnavailable {
+		t.Fatalf("a person's bot lookup fails once: %d %s", code, body)
+	}
+	e.srv.botGetOnce = nil
+	got, code, body = roleCheck(t, e, "roll", "bot-alice", "carol")
+	if code != http.StatusOK || len(got.Roles) != 1 || got.Roles[0].Known || got.Roles[0].Reason != "a person" {
+		t.Fatalf("after the recovery the person is still a person: %d %s", code, body)
+	}
+}
+
 func TestTheRoleCheckRouteRefusesABadListAndABadName(t *testing.T) {
 	e := newTrigEnv(t)
 	e.shareConcept("", "")

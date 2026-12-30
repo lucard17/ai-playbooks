@@ -880,3 +880,76 @@ func TestAnOlderVersionWithdrawDoesNotDisturbTheNewestCard(t *testing.T) {
 		t.Fatalf("nothing newer was said")
 	}
 }
+
+func TestTheReminderWaitsForACardRowInsertedAfterItsOrder(t *testing.T) {
+	c := newClkEnv(t)
+	c.srv.settings["CardTTLHours"] = "4"
+	c.srv.siteURL = "https://chat.example.test"
+	base := c.now.Unix()
+	order := Order{Card: "late-card", Kind: OrderStandingAsk, Target: "roll", At: base, ExpiresAt: base + 4*3600, By: "ai-playbooks",
+		Why: standingAskWhy(standingAskMeta{Digest: "d1", Version: 2, To: []string{"alice", "carol"}, By: []string{"alice-builder"}})}
+	if err := c.p.store.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	c.tick() // the card row is not inserted yet: a young order is not finished
+	if o, err := c.p.store.OpenOrder(OrderStandingAsk, "roll", base); err != nil || o.Card != "late-card" {
+		t.Fatalf("the young order stays open: %+v %v", o, err)
+	}
+	if err := c.p.store.AddStandingCard(StandingCard{Card: "late-card", Playbook: "roll", Digest: "d1", State: "on", Thread: starterThread, Channel: starterChannel, At: base}); err != nil {
+		t.Fatal(err)
+	}
+	before := len(c.srv.sent)
+	c.tickAfter(2 * time.Hour)
+	if len(c.srv.sent) != before+1 {
+		t.Fatalf("the reminder still fires at its due time: %d", len(c.srv.sent)-before)
+	}
+	if msg := c.srv.sent[len(c.srv.sent)-1].Message; !strings.Contains(msg, c.p.permalink("late-card")) || !strings.Contains(msg, "@alice") {
+		t.Fatalf("the reminder names the card and the approvers: %q", msg)
+	}
+}
+
+func TestAnOldOrderWhoseCardRowNeverAppearsIsFinished(t *testing.T) {
+	c := newClkEnv(t)
+	base := c.now.Unix()
+	old := Order{Card: "gone-card", Kind: OrderStandingAsk, Target: "old-playbook", At: base - 600, ExpiresAt: base + 3600, By: "ai-playbooks"}
+	if err := c.p.store.AddOrder(old); err != nil {
+		t.Fatal(err)
+	}
+	c.tick()
+	orders, _ := c.p.store.OrdersOf(OrderStandingAsk, "old-playbook")
+	if len(orders) != 1 || orders[0].DoneAt == 0 {
+		t.Fatalf("an old order whose card row never appeared is finished: %+v", orders)
+	}
+}
+
+func TestAReaskWhoseOrderInsertLosesSaysACardWasJustOrdered(t *testing.T) {
+	for _, lang := range []string{"en", "ru"} {
+		t.Run(lang, func(t *testing.T) {
+			e := newTrigEnv(t)
+			e.srv.settings["Lang"] = lang
+			e.srv.siteURL = "https://chat.example.test"
+			e.givenAgreed("")
+			base := e.p.now().Unix()
+			if err := e.p.store.AddOrder(Order{Card: "other-node", Kind: OrderStandingAsk, Target: "roll", By: "ai-playbooks", At: base, ExpiresAt: base + 3600}); err != nil {
+				t.Fatal(err)
+			}
+			before := len(e.srv.sent)
+			cardsBefore := len(e.cards.order)
+			e.shareConcept("tags: changed", "")
+			if len(e.srv.sent) != before+1 {
+				t.Fatalf("one post: %d", len(e.srv.sent)-before)
+			}
+			if len(e.cards.order) != cardsBefore+1 || !hasString(e.cards.closed, e.cards.order[len(e.cards.order)-1]) {
+				t.Fatalf("the drawn card whose order lost is closed: %v %v", e.cards.order, e.cards.closed)
+			}
+			msg := e.srv.sent[len(e.srv.sent)-1].Message
+			want, bad := "just ordered by another call", "No card was ordered"
+			if lang == "ru" {
+				want, bad = "только что заказана другим вызовом", "Карточка не заказана"
+			}
+			if !strings.Contains(msg, want) || !strings.Contains(msg, "aipb playbook autorun-ask roll") || strings.Contains(msg, bad) {
+				t.Fatalf("the losing re-ask says a card was just ordered (%s): %q", lang, msg)
+			}
+		})
+	}
+}

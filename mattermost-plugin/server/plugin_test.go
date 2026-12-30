@@ -40,6 +40,7 @@ type fakeServer struct {
 	bots        []string                                                      // the logins of the bot accounts (GetBots)
 	botListErr  bool                                                          // GetBots fails (a server that cannot list its bots)
 	botGetErr   map[string]bool                                               // GetBot fails for these account ids (a busy server)
+	botGetOnce  map[string]bool                                               // GetBot fails once for these ids, then answers
 	lookups     map[string]int                                                // how many times an account was asked for by its login
 	botLists    int                                                           // how many pages of the bot list the server was asked for
 	botErr      error                                                         // what EnsureBotUser answers instead of making the bot (nil: it makes it)
@@ -100,6 +101,10 @@ func (f fakeAPI) GetPostThread(id string) (*model.PostList, *model.AppError) {
 var botOwners = map[string]string{"bot-alice": "alice", "bot-alice2": "alice", "bot-bob": "bob"}
 
 func (f fakeAPI) GetBot(id string, _ bool) (*model.Bot, *model.AppError) {
+	if f.srv.botGetOnce[id] {
+		delete(f.srv.botGetOnce, id)
+		return nil, model.NewAppError("GetBot", "app.bot.busy", nil, "", http.StatusInternalServerError)
+	}
 	if f.srv.botGetErr[id] {
 		return nil, model.NewAppError("GetBot", "app.bot.busy", nil, "", http.StatusInternalServerError)
 	}
