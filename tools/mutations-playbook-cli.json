@@ -316,5 +316,11 @@
   "old": "    return _contract_out(digest, plan.get(\"mode\") or \"strict\", digest, as_json)",
   "new": "    return _contract_out(digest, \"strict\", digest, as_json)",
   "why": "the contract command reports strict for a flexible playbook"
+ },
+ {
+  "file": "src/aipb/plan.py",
+  "old": "    src = {\"concept\": os.path.abspath(concept)}\n    if values:\n        src[\"values\"] = os.path.abspath(values)  # before the folder walk, so the values file is not also a concept-file\n    src = plan_source.with_includes(src)",
+  "new": "    src = plan_source.with_includes({\"concept\": os.path.abspath(concept)})\n    if values:\n        src[\"values\"] = os.path.abspath(values)",
+  "why": "a values file in the concept folder is counted twice"
  }
 ]

@@ -127,8 +127,8 @@
  },
  {
   "file": "src/aipb/plan_store.py",
-  "old": "    sha = hashlib.sha256(plan_source.plan_blob(text)).hexdigest()",
-  "new": "    sha = hashlib.sha256(text.encode()).hexdigest()",
+  "old": "    if normalized is not None:\n        res = plan_source.contract_shas(normalized, {}, plan_key=\"plan\")\n        if res is not None:\n            sha = res[1][\"plan\"]",
+  "new": "    if False:\n        res = plan_source.contract_shas(normalized, {}, plan_key=\"plan\")",
   "why": "a lone plan.md is digested by its raw text"
  },
  {

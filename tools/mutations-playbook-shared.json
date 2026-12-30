@@ -364,5 +364,11 @@
   "old": "    steps = list(CARD_STEPS) + ([say(cfg, \"ask.mode_flexible\")] if plan_.get(\"mode\") == \"flexible\" else [])",
   "new": "    steps = list(CARD_STEPS)",
   "why": "the flexible agreement card omits the mode-and-allowance line"
+ },
+ {
+  "file": "src/aipb/plan_share.py",
+  "old": "            if same or v.get(\"sha\") == raw.get(k):",
+  "new": "            if False:",
+  "why": "a shared flexible playbook compares the server raw shas with the contract shas"
  }
 ]
