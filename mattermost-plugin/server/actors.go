@@ -40,6 +40,9 @@ type actorBook struct {
 	// scope: the person the owner stands for (principal), read once
 	scoped    bool
 	principal string
+	// botStrict: a failed GetBot lookup is a busy answer (503), not "not a bot"; the roles check route sets it (D89)
+	botStrict bool
+	scopeBusy bool
 }
 
 // authorityBookOf is the book of an authority check: see `strict`.
@@ -138,7 +141,20 @@ func (b *actorBook) scope() string {
 		// A playbook read from git is owned by the plugin's own bot: it has no person whose bots could be told apart, so its names are
 		// resolved among all bots, as a name with no owner is (Decision 39).
 		if bot, _ := b.p.botUserID(); b.owner != "" && b.owner != bot {
-			b.principal = b.p.principal(b.owner)
+			if b.botStrict {
+				o, failed := b.p.botOwnerStrict(b.owner)
+				if failed {
+					b.scopeBusy = true
+					return ""
+				}
+				if o != "" {
+					b.principal = o
+				} else {
+					b.principal = b.owner
+				}
+			} else {
+				b.principal = b.p.principal(b.owner)
+			}
 		}
 	}
 	return b.principal
@@ -156,8 +172,23 @@ func (b *actorBook) lookup(name string) (exact *model.User, role *model.Bot, bus
 		exact = u
 	}
 	scope := b.scope()
+	if b.scopeBusy {
+		return nil, nil, true
+	}
 	if exact != nil {
-		if o := b.p.botOwner(exact.Id); o != "" {
+		if b.botStrict {
+			o, failed := b.p.botOwnerStrict(exact.Id)
+			if failed {
+				b.failed = true
+				return nil, nil, true
+			}
+			if o != "" {
+				if scope == "" || o == scope {
+					return exact, nil, busy
+				}
+				exact = nil // the bot of another owner is no performer of this owner's name
+			}
+		} else if o := b.p.botOwner(exact.Id); o != "" {
 			if scope == "" || o == scope {
 				return exact, nil, busy
 			}

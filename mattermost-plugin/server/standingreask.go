@@ -13,7 +13,10 @@ import (
 // one reminder after min(two hours, half the card's life). The state is kept as ordered cards of the kind `standing-ask` (the open
 // consent card) and `standing-remind` (its one reminder), with no migration.
 
-const reaskRemindAfter = 2 * 3600 // the longest wait before the one reminder; a shorter-lived card is reminded at half its life
+const (
+	reaskRemindAfter = 2 * 3600 // the longest wait before the one reminder; a shorter-lived card is reminded at half its life
+	reaskCardGrace   = 300      // a young order whose card row is not inserted yet is kept for the next tick (not finished)
+)
 
 // standingAskMeta is what an order of kind `standing-ask` says in its `why`: the digest and version of the card, the approvers it was
 // addressed to and the roles of the block's `by:` (for the reminder, resolved again as roleList resolves them at that moment).
@@ -156,28 +159,28 @@ func (p *Plugin) reaskCardLine(n int, card string) string {
 
 // orderReaskCard draws and keeps the consent card of the new version; it returns the card or why none was ordered. The order
 // insert is first, so a card whose insert loses (another node's open card) is closed and nothing is kept.
-func (p *Plugin) orderReaskCard(name string, vi *verInfo, owner, thread, channel string, to, by []string, n int, now int64) (string, string) {
+func (p *Plugin) orderReaskCard(name string, vi *verInfo, owner, thread, channel string, to, by []string, n int, now int64) (string, string, bool) {
 	card, bad := p.orderStandingCard(name, "on", vi.conceptDigest, vi, vi.v, owner, thread, channel, 0)
 	if bad != nil {
 		p.logf("%s: the new standing card was not ordered: %s", name, bad.msg)
-		return "", bad.msg
+		return "", bad.msg, false
 	}
 	row := StandingCard{Card: card, Playbook: name, Digest: vi.conceptDigest, State: "on", Thread: thread, Channel: channel, At: now}
 	if err := p.keepStandingAsk(row, n, to, by); err != nil {
 		_ = p.orderer().Close(card)
 		if errors.Is(err, ErrOrderOpen) {
-			return "", p.tr("standing.reask_taken")
+			return "", "", true
 		}
 		p.logf("%s: the standing card order was not kept: %v", name, err)
-		return "", err.Error()
+		return "", err.Error(), false
 	}
 	if err := p.store.AddStandingCard(row); err != nil {
 		_ = p.orderer().Close(card)
 		_ = p.store.FinishOrder(card, now)
 		p.logf("%s: the standing card row was not kept: %v", name, err)
-		return "", err.Error()
+		return "", err.Error(), false
 	}
-	return card, ""
+	return card, "", false
 }
 
 // reaskFromEdit orders the consent card of the new version (if one is to be ordered) and then posts one message in the thread:
@@ -218,13 +221,13 @@ func (p *Plugin) reaskFromEdit(name string, n int, vi *verInfo, ended []Standing
 	if vi.block != nil {
 		by = vi.block.By
 	}
-	card, reason := "", ""
+	card, reason, taken := "", "", false
 	if !already && !sameOpen {
 		to, bad := p.reaskCardReady(vi, owner)
 		if bad != "" {
 			reason = bad
 		} else {
-			card, reason = p.orderReaskCard(name, vi, owner, thread, channel, to, by, n, now)
+			card, reason, taken = p.orderReaskCard(name, vi, owner, thread, channel, to, by, n, now)
 		}
 	}
 	if len(ended) > 0 {
@@ -245,6 +248,8 @@ func (p *Plugin) reaskFromEdit(name string, n int, vi *verInfo, ended []Standing
 				if link := p.diffLink(name, oldN, n); link != "" {
 					msg += p.tr("standing.reask_diff", oldN, link)
 				}
+			} else if taken {
+				msg += p.tr("standing.reask_taken_post", name)
 			} else if reason != "" {
 				msg += p.tr("standing.reask_no_card", reason, name)
 			}
@@ -262,13 +267,15 @@ func (p *Plugin) reaskFromEdit(name string, n int, vi *verInfo, ended []Standing
 		if link := p.diffLink(name, oldN, n); link != "" {
 			msg += p.tr("standing.reask_diff", oldN, link)
 		}
+	} else if taken {
+		msg += p.tr("standing.reask_taken_post", name)
 	} else if reason != "" {
 		msg += p.tr("standing.reask_no_card", reason, name)
 	}
 	p.sayInThread(channel, thread, msg)
 }
 
-// reaskReminders says the one reminder of every open consent card two hours after it was ordered: it names the approvers the card
+// reaskReminders says the one reminder of every open consent card after min(two hours, half its life): it names the approvers the card
 // was addressed to and the roles of `by:` (as roleList resolves them), with a link to the card. The claim is a row of the orders
 // table, so a restart keeps the state and two nodes say it once. A pressed, closed or expired card, or a digest already agreed,
 // says nothing.
@@ -284,7 +291,12 @@ func (p *Plugin) reaskReminders(now int64) {
 		}
 		card, err := p.store.StandingCardByKey(o.Card)
 		if err != nil {
-			_ = p.store.FinishOrder(o.Card, now) // closed or pressed without its order finished
+			if errors.Is(err, ErrNotFound) { // closed or pressed, or its card row is not inserted yet (the order goes first)
+				if now-o.At < reaskCardGrace {
+					continue // a young order: the next tick looks again
+				}
+				_ = p.store.FinishOrder(o.Card, now)
+			}
 			continue
 		}
 		end := p.standingCardEnds(card)

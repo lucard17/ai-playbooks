@@ -57,6 +57,31 @@ func (p *Plugin) botOwnerStrict(id string) (owner string, busy bool) {
 	return b.OwnerId, false
 }
 
+// principalStrict is principal with a failed bot lookup kept: base is the account id, or its bot owner's id.
+func (p *Plugin) principalStrict(id string) (string, bool) {
+	o, busy := p.botOwnerStrict(id)
+	if busy {
+		return "", true
+	}
+	if o != "" {
+		return o, false
+	}
+	return id, false
+}
+
+// mayPublishStrict is mayPublish with the strict bot lookups of the roles route: ok and whether a lookup failed (503).
+func (p *Plugin) mayPublishStrict(uid, owner string) (ok, busy bool) {
+	u, failed := p.principalStrict(uid)
+	if failed {
+		return false, true
+	}
+	o, failed := p.principalStrict(owner)
+	if failed {
+		return false, true
+	}
+	return u == o, false
+}
+
 // roleKnown says whether the authority check (authorityBookOf(owner)) would accept the name as a role of the playbook, and when
 // not, a short reason: no such account, a person, or a bot of another owner. A lookup that failed is busy (503), never a reason.
 func (p *Plugin) roleKnown(book *actorBook, name string) (known bool, reason string, busy bool) {
@@ -122,7 +147,12 @@ func (p *Plugin) roleCheck(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	default:
-		if !p.mayPublish(uid, owner) {
+		ok, busy := p.mayPublishStrict(uid, owner)
+		if busy {
+			fail(w, http.StatusServiceUnavailable, "the server could not look up the account: try again")
+			return
+		}
+		if !ok {
 			fail(w, http.StatusForbidden, notYours(name))
 			return
 		}
@@ -133,6 +163,7 @@ func (p *Plugin) roleCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	book := p.authorityBookOf(owner)
+	book.botStrict = true
 	out := make([]map[string]any, 0, len(names))
 	for _, n := range names {
 		known, reason, busy := p.roleKnown(book, n)

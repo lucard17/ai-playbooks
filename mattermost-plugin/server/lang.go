@@ -166,7 +166,7 @@ var chatText = map[string]struct{ en, ru string }{
 	"standing.withdrawn_by_edit":     {"The standing agreement of %s was withdrawn: the concept, an include or a file changed in version %d.", "Постоянное согласие playbook %s отозвано: в версии %d изменился концепт, включаемый файл или файл рядом."},
 	"standing.reask_card":            {" The new card for version %d is above: %s", " Новая карточка версии %d — выше: %s"},
 	"standing.reask_card_nolink":     {" The new card for version %d is above.", " Новая карточка версии %d — выше."},
-	"standing.reask_taken":           {"a card for this playbook was ordered at the same moment", "карточка этого playbook уже заказана в этот же момент"},
+	"standing.reask_taken_post":      {" A card for this playbook was just ordered by another call: the open card is the one `aipb playbook autorun-ask %s` gives back — check the thread.", " Карточка этого playbook только что заказана другим вызовом: открытая карточка — та, которую вернёт `aipb playbook autorun-ask %s`; загляните в тред."},
 	"standing.reask_diff":            {" The diff from the agreed version %d: %s", " Отличия от согласованной версии %d: %s"},
 	"standing.reask_again":           {"The concept changed again (version %d): the earlier card is closed.", "Концепт изменился снова (версия %d): прежняя карточка закрыта."},
 	"standing.reask_no_card":         {" No card was ordered: %s. Run `aipb playbook autorun-ask %s` once that is fixed.", " Карточка не заказана: %s. Когда это исправлено, запустите `aipb playbook autorun-ask %s`."},
