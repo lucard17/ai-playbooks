@@ -535,6 +535,8 @@ Some limits come from the harness and ai-most, not from the playbook tool; know 
   A person of `playbook.people` is not an ai-most session and is not asked about.
 - A plugin playbook's cards need the plugin's bot to be a member of the thread's channel, and a run's starter must name a thread: without a thread no run is made.
 - For a shared playbook the plugin must be reachable (`aimost api`): a plugin that cannot be asked costs one line and a local-run refusal or a note; `--local "<why>"` is the deliberate way to run locally.
+- A local playbook lives in the store of one machine: its journal, agreement and marks are there, and its actor sessions are sessions of that same machine — a person's step is answered from the chat; a step handed to a session of another machine is not done in the local run.
+  To change who does a step, edit `who:` and agree the playbook again (an edit withdraws the agreement, and a step whose text changed loses its marks), or run the playbook through the plugin: its state is on the server, the plugin takes each `who:` name for the bot of that name in the chat (`<prefix>-<name>`), and that session may be on any machine (a role without a bot in the chat is still not an actor).
 
 ## Command reference
 
