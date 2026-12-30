@@ -66,6 +66,9 @@ What is asked of ai-most:
 | is a session alive (optional, not in ai-most yet) | `aimost inbox alive <name>` — exit 0 alive, 1 not |
 
 An actor ai-most does not know (no inbox, not in its registry), or whose name it refuses as a role name (exit 2, "bad role name"), fails the check, whatever a role file or the configuration says; people (`playbook.people`) are not ai-most sessions and are not asked about.
+For a concept's `by:` roles the plugin decides when the playbook goes to it (it is shared, or the ai-most default connection the share would use is set): `GET /api/v1/playbooks/{name}/roles?names=a,b,...`
+answers for 1 to 50 names, as the playbook's owner (for a new playbook, the calling bot's owner), whether the authority check accepts each — `known` and a reason (`no such account`, `a person`, `a bot of another owner`) — to a bot that may publish the playbook (403 otherwise); ai-most is not asked.
+When the plugin has no such route or does not answer, the local check stays as before and an unknown role is a warning that the plugin could not be asked (printed on check, show, ask/approve, share and the other check callers), because the plugin checks again at the request; with no connection nothing changes, and a person of `playbook.people` in `by:` stays an error.
 An actor that exists but would not be woken when closed passes with a warning line per actor, shown to the person before they agree.
 If this ai-most has no `inbox known`, or does not answer for a role, one warning line says that it cannot tell whether actors can be woken, and the check never fails on that.
 Without `inbox alive` a step that lists several performers goes to the first listed one only (the others can still `take` it), and a stop notice is not sent to a previous holder; the curator is told either way.
@@ -231,6 +234,10 @@ Before this version is used, the operator lists the concepts that have a local o
 Only the card gives it; the old route that took a bot's press record is gone.
 Any confirmer withdraws it.
 A version that changes the concept, an include or a file withdraws it at once; until it is given again a role's request is refused with 409 naming the card, and an approver's Start waits for it.
+When an edit ends an active standing agreement, the plugin orders the new version's consent card at once in the thread where the withdrawal is told and then posts one message there: the withdrawal says the new card is above with its link and the link of the diff from the agreed version to the new one, or says why there is no card (nobody can press it, the block cannot be read, no block any more, or the draw failed) and the command `aipb playbook autorun-ask <name>` to run; a failed draw never fails the publish.
+There is one consent card per playbook: a second edit while the card is open closes it and orders the newest version, and `aipb playbook autorun-ask <name>` while an open card of the same digest exists gets that card back (`existing: true`, linked by the tool).
+Concurrent publishes and card-open requests are serialized per playbook in the process, an older version's late withdrawal changes nothing, and the store keeps one open card's order per playbook (a drawn card whose order loses is closed).
+Two hours after the consent card was ordered (or half its life when that is shorter: one hour for the default two-hour card), once, a post in its thread reminds the approvers it was addressed to and the roles of `by:` with a link to the card, unless the card was pressed, closed or expired or the digest is agreed.
 
 #### Archiving a playbook and cancelling a run
 

@@ -26,6 +26,9 @@ const (
 	OrderArchive     = "archive"      // the card that archives a playbook
 	OrderRestore     = "restore"      // the card that brings an archived playbook back
 	OrderCancelBatch = "cancel-batch" // the card that cancels several runs at once (D75); its target is the run ids, sorted, joined by commas
+
+	OrderStandingAsk    = "standing-ask"    // the consent card of a standing agreement (D88), one open order per playbook
+	OrderStandingRemind = "standing-remind" // the one reminder of an open consent card; its target is the card
 )
 
 // Order is a card the plugin ordered for a person's request and its press has not been read yet. An order is open while its card can still be
@@ -593,8 +596,8 @@ func archiveSpecLang(lang, name, state, login, line, link string) map[string]any
 // changes nothing and ends the order (the edge takes no ✅ after it from this card): a new card may be asked for.
 func (p *Plugin) orderPress(card, record string) bool {
 	o, err := p.store.OrderOfCard(card)
-	if err != nil {
-		return false
+	if err != nil || o.Kind == OrderStandingAsk || o.Kind == OrderStandingRemind {
+		return false // a standing card is read by permissionCardPress; the order rows are only the state of D88
 	}
 	if p.edgeID() == "" || o.DoneAt != 0 {
 		return true

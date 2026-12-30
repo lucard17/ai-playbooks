@@ -74,6 +74,16 @@ func fitLink(link string) string {
 	return link
 }
 
+// DiffLink is the link of a playbook's page on the diff between two versions: version `to` shown and compared with `from`;
+// "" when the site or the name is not usable, the versions are not both valid, or the link is too long.
+func DiffLink(site, name string, from, to int) string {
+	base := PlaybookLink(site, name)
+	if base == "" || from <= 0 || to <= 0 || from == to {
+		return ""
+	}
+	return fitLink(base + "?v=" + strconv.Itoa(to) + "&from=" + strconv.Itoa(from) + "&open=changes")
+}
+
 // RunLink is the link of a run's page on the site, "" when the site or the id is not usable.
 func RunLink(site, id string) string {
 	base, part := siteBase(site), pagePart(id)
@@ -119,6 +129,9 @@ func (p *Plugin) siteURL() string {
 	return siteBase(*cfg.ServiceSettings.SiteURL)
 }
 
+func (p *Plugin) diffLink(name string, from, to int) string {
+	return DiffLink(p.siteURL(), name, from, to)
+}
 func (p *Plugin) runLink(id string) string        { return RunLink(p.siteURL(), id) }
 func (p *Plugin) playbookLink(name string) string { return PlaybookLink(p.siteURL(), name) }
 func (p *Plugin) permissionLink(id int64) string  { return PermissionLink(p.siteURL(), id) }

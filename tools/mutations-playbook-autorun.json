@@ -175,8 +175,8 @@
  },
  {
   "file": "src/aipb/plan_autorun.py",
-  "old": "            if b in people:\n                out.append(\"autorun by:",
-  "new": "            if False:\n                out.append(\"autorun by:",
+  "old": "        if b in people:\n            out.append(\"autorun by:",
+  "new": "        if False:\n            out.append(\"autorun by:",
   "why": "by-role: a person in by: is not refused"
  },
  {
@@ -538,5 +538,41 @@
   "old": "        if not TAG_NAME.match(t):",
   "new": "        if False:",
   "why": "tags: a tag name that is not lowercase is accepted"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "    goes = bool(name) and (plan_share.is_shared(name) or bool(bridge.connection(cfg)))",
+  "new": "    goes = bool(name) and plan_share.is_shared(name)",
+  "why": "D89: the connection alone does not send the by: roles to the plugin"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "        if answer is not None:",
+  "new": "        if False:",
+  "why": "D89: the plugin's answer for by: is not used"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "                if warnings is not None:\n                    warnings.append(msg)",
+  "new": "                if False:\n                    warnings.append(msg)",
+  "why": "D89: an unknown role with the plugin unreachable is no warning"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "            out.append(\"autorun by: unknown role %r — ai-most does not know it\" % b)",
+  "new": "            pass",
+  "why": "D89: with no connection an unknown role of by: is no error"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "                if reason == \"a person\":",
+  "new": "                if False:",
+  "why": "D89: a person in the plugin's answer is not told to be a person who may not start a run"
+ },
+ {
+  "file": "src/aipb/plan_autorun.py",
+  "old": "                else:\n                    print(\"aipb playbook: \" + msg, file=sys.stderr)",
+  "new": "                else:\n                    pass",
+  "why": "D89: a concept_problems caller gets no warning when the plugin could not be asked"
  }
 ]

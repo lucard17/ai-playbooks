@@ -51,6 +51,7 @@ func (p *Plugin) Tick() {
 		p.logf("the tick could not be noted: %v", err)
 	}
 	p.watchPass(now)
+	p.reaskReminders(now)
 	rows, err := p.store.DueClocks(now, dueBatch)
 	if err != nil {
 		p.logf("the due clocks could not be read: %v", err)

@@ -146,6 +146,11 @@ def share(cfg: dict, name: str) -> int:
             len(notes), ", ".join(notes)), file=sys.stderr)
     for w in plan_source.title_warnings(body.get("text") or ""):
         print("aipb playbook: " + w, file=sys.stderr)
+    src = plan_store.source(name)
+    if src and src.get("concept"):
+        from . import plan_autorun
+        for w in plan_autorun.by_warnings(cfg, src["concept"]):
+            print("aipb playbook: " + w, file=sys.stderr)
     res = bridge.api(cfg, "POST", ROUTE % name, json.dumps(body), timeout=60)
     if not res.ok:
         state.log("playbook", "%s share failed: %s" % (name, res.kind))

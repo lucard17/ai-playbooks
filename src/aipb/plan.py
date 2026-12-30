@@ -300,7 +300,7 @@ def session_actors(cfg: dict, plan: dict) -> set:
     return out
 
 
-def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
+def problems(cfg: dict, name: str, known: Optional[Known] = None, warnings: Optional[List[str]] = None) -> List[str]:
     text, plan, errors = plan_store.read(name)
     if text is None:
         return errors or ["no playbook %r" % name]
@@ -318,7 +318,7 @@ def problems(cfg: dict, name: str, known: Optional[Known] = None) -> List[str]:
     src = plan_store.source(name)
     if src and src.get("concept"):
         from . import plan_autorun, plan_values
-        out += plan_autorun.run_problems(cfg, src)
+        out += plan_autorun.run_problems(cfg, src, warnings)
         try:
             agreed_state = load(name)[3]
         except ValueError:
@@ -402,6 +402,10 @@ def show(name: str, full: bool = False) -> int:
     except ValueError as e:
         return _fail(str(e))
     src = plan_store.source(name)
+    if src and src.get("concept"):
+        from . import plan_autorun
+        for w in plan_autorun.by_warnings(config.load(), src["concept"]):
+            print("aipb playbook: " + w, file=sys.stderr)
     whole = full or (plan.get("format") == "blocks" and st["status"] in ("draft", "changed"))
     if whole:
         # what the person agrees to: the case's README, then the plan as it will run — with the real names and addresses
@@ -1360,7 +1364,7 @@ def _main(argv: list, cfg: dict) -> int:
             return new(rest[0] if rest else "", src, concept, values, case, as_json, thread, start_args, local)
     if cmd == "check" and len(rest) == 1:
         known = known_actors(cfg)
-        out = problems(cfg, rest[0], known)
+        out = problems(cfg, rest[0], known, warnings=[])  # concept_warnings below prints them once
         for p in out:
             print("aipb playbook: " + p, file=sys.stderr)
         if plan_store.valid(rest[0]) and is_template(rest[0]):

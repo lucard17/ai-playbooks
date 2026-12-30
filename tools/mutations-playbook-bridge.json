@@ -454,5 +454,23 @@
   "old": "\"the server refused%s: %s\" % (\" (HTTP %s)\" % status.group(1) if status else \"\", said)",
   "new": "\"the server refused: %s\" % said",
   "why": "D87: the status of a refused call is dropped from its reason"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "ROLES = \"/api/v1/playbooks/%s/roles\"",
+  "new": "ROLES = \"/api/v1/playbooks/%s/rolez\"",
+  "why": "D89: the roles route has the wrong path"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    missing = [n for n in names if n not in out]",
+  "new": "    missing = []",
+  "why": "D89: an answer that leaves a requested name out is taken as an answer"
+ },
+ {
+  "file": "src/aipb/bridge.py",
+  "old": "    if not os.path.isfile(os.path.join(root, \"connections\", conn + \".env\")):\n        return \"\"",
+  "new": "    if False:\n        return \"\"",
+  "why": "D89: the connection is taken as set without its connection file"
  }
 ]

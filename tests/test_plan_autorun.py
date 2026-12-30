@@ -4,6 +4,7 @@ The person gives the standing agreement (`/playbook autorun <concept>`, the prom
 role is in `by:` creates a run with `aipb playbook new --case <dir>`; inside the bounds the tool records the run's `approve`
 (`via: autorun`), outside them the run is a draft with the reason."""
 
+import io
 import json
 import os
 import shutil
@@ -12,6 +13,7 @@ import sys
 import threading
 import time
 import unittest
+from contextlib import redirect_stderr
 
 from aipb import config, plan_autorun, plan_format, plan_handover, plan_source, procs
 from aipb import plan as cli
@@ -1294,6 +1296,142 @@ while 0100-more: `jobs` exits 0
         self.assertIn("\\\"max\\\": 2", json.dumps(base))
         self.assertNotEqual(base, plan_autorun.skeleton(other))
 
+
+
+class RolesOfByFromPlugin(Autorun):
+    """D89: when the playbook goes to a plugin the plugin's authority check decides for the `by:` roles, not this machine's ai-most."""
+
+    ROUTE = "GET /plugins/ai-playbooks/api/v1/playbooks/%s/roles?names=%s"
+
+    def share(self, name=NAME):
+        os.makedirs(ps.path(name), exist_ok=True)
+        with open(os.path.join(ps.path(name), "shared.json"), "w", encoding="utf-8") as f:
+            json.dump({"plugin": "ai-playbooks", "version": 1, "page": "/plug/ai-playbooks/" + name}, f)
+
+    def connect(self, name="c1"):
+        root = os.environ["AIMOST_CONFIG_DIR"]
+        os.makedirs(os.path.join(root, "connections"), exist_ok=True)
+        with open(os.path.join(root, "default"), "w", encoding="utf-8") as f:
+            f.write(name + "\n")
+        with open(os.path.join(root, "connections", name + ".env"), "w", encoding="utf-8") as f:
+            f.write("OWNER=alice\n")
+
+    def roles_api(self, names, roles, playbook=NAME):
+        route = self.ROUTE % (playbook, ",".join(names))
+        body = {"playbook": playbook, "roles": roles}
+        return {"api": {"routes": {route: {"stdout": json.dumps(body)}}}}
+
+    def test_the_plugin_decides_and_ai_most_is_not_asked_for_a_shared_concept(self):
+        self.share()
+        self.aimost(known={}, **self.roles_api(["devops"], [{"name": "devops", "known": True}]))
+        self.assertEqual(self.problems(), [])
+        self.assertNotIn("inbox known", self.queries())
+        calls = [c for c in self.api_calls() if "/roles" in c["args"][2]]
+        self.assertEqual(len(calls), 1, self.api_calls())
+        self.assertEqual(calls[0]["args"][:3], ["api", "GET", "/plugins/ai-playbooks/api/v1/playbooks/%s/roles?names=devops" % NAME])
+
+    def test_the_plugin_refuses_a_role_that_ai_most_knows(self):
+        self.share()
+        self.set_concept(CONCEPT.replace("by:     devops", "by:     ghost"))
+        self.aimost(known={"ghost": {"inbox": True, "wakes_closed": True}},
+                    **self.roles_api(["ghost"], [{"name": "ghost", "known": False, "reason": "a person"}]))
+        out = self.problems()
+        self.assertTrue(any("ghost" in p and "only a bot role may start a run on its own" in p for p in out), out)
+        self.assertNotIn("inbox known", self.queries())
+
+    def test_a_connection_is_enough_to_ask_the_plugin_before_the_playbook_is_shared(self):
+        self.connect()
+        self.aimost(known={}, **self.roles_api(["devops"], [{"name": "devops", "known": True}]))
+        self.assertEqual(self.problems(), [])
+        self.assertNotIn("inbox known", self.queries())
+        self.assertTrue(any("/roles?names=devops" in c["args"][2] for c in self.api_calls()), self.api_calls())
+
+    def test_with_no_connection_the_local_check_is_as_before_and_nothing_is_asked(self):
+        self.set_concept(CONCEPT.replace("by:     devops", "by:     ghost"))
+        out = self.problems()
+        self.assertTrue(any("ghost" in p and "unknown role" in p and "ai-most does not know it" in p for p in out), out)
+        self.assertEqual(self.api_calls(), [])
+
+    def test_no_route_or_no_answer_falls_back_to_the_local_check_with_a_warning(self):
+        for api in ({"rc": 1, "stdout": json.dumps({"error": "not found"})}, {"rc": 2, "stderr": "the server is down"}, None):
+            with self.subTest(api=api):
+                self.share()
+                self.set_concept(CONCEPT.replace("by:     devops", "by:     ghost"))
+                self.aimost(known={}, api=api)
+                self.assertEqual(self.problems(), [])
+                warns = plan_autorun.concept_warnings(config.load(), self.concept)
+                self.assertTrue(any("WARNING" in w and "ghost" in w and "plugin could not be asked" in w
+                                    and "checks again at the request" in w for w in warns), warns)
+                # the rest of the local check still refuses
+                self.set_concept(CONCEPT.replace("by:     devops", "by:     ghost").replace("; REASON any", ""))
+                out = self.problems()
+                self.assertTrue(any("${REASON}" in p and "not bounded" in p for p in out), out)
+                self.assertFalse(any("ghost" in p for p in out), out)
+
+    def stored(self, name="checked"):
+        values = os.path.join(self.repo, "values.env")
+        self.write(values, "HOST=host-a\nSERVICE=api\nREASON=health-check-red\n")
+        rc, out, err = pb("new", name, "--concept", self.concept, "--values", values)
+        self.assertEqual(rc, 0, err)
+        return values
+
+    def plugin_unreachable(self):
+        self.set_concept(CONCEPT.replace("by:     devops", "by:     ghost"))
+        self.aimost(known={"builder": {"inbox": True, "wakes_closed": True}},
+                    api={"rc": 1, "stdout": json.dumps({"error": "not found"})})
+
+    def test_check_and_show_print_the_plugin_warning_once(self):
+        self.stored()
+        self.connect()
+        self.plugin_unreachable()
+        rc, out, err = pb("check", "checked")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(err.count("plugin could not be asked"), 1, err)
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", err)
+        rc, out, err = pb("show", "checked")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", err)
+        self.assertIn("plugin could not be asked", err)
+
+    def test_plan_problems_and_concept_problems_print_the_warning_to_stderr(self):
+        self.stored()
+        self.connect()
+        self.plugin_unreachable()
+        buf = io.StringIO()
+        with redirect_stderr(buf):
+            out = cli.problems(config.load(), "checked")
+        self.assertEqual(out, [])
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", buf.getvalue())
+        self.assertIn("plugin could not be asked", buf.getvalue())
+        raw = self.read(self.concept)
+        buf = io.StringIO()
+        with redirect_stderr(buf):
+            out = plan_autorun.concept_problems(config.load(), raw, raw, self.concept)
+        self.assertEqual(out, [])
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", buf.getvalue())
+        self.assertIn("plugin could not be asked", buf.getvalue())
+
+    def test_share_prints_the_plugin_warning(self):
+        self.stored()
+        self.connect()
+        self.set_concept(CONCEPT.replace("by:     devops", "by:     ghost"))
+        routes = {self.ROUTE % ("checked", "ghost"): {"rc": 1, "stdout": json.dumps({"error": "not found"})},
+                  "POST /plugins/ai-playbooks/api/v1/playbooks/checked/versions": {"stdout": json.dumps(
+                      {"playbook": "checked", "version": 1, "created": True, "page": "/plug/ai-playbooks/checked"})}}
+        self.aimost(known={"builder": {"inbox": True, "wakes_closed": True}}, api={"routes": routes})
+        rc, out, err = pb("share", "checked")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", err)
+        self.assertIn("plugin could not be asked", err)
+
+    def test_a_person_of_playbook_people_in_by_stays_an_error(self):
+        self.connect()
+        self.set_concept(CONCEPT.replace("by:     devops", "by:     devops, alice"))
+        self.aimost(known={}, **self.roles_api(["devops"], [{"name": "devops", "known": True}]))
+        out = self.problems()
+        self.assertTrue(any("alice" in p and "person" in p for p in out), out)
+        self.assertFalse(any("devops" in p for p in out), out)
+        self.assertFalse(any("roles?names" in c["args"][2] and "alice" in c["args"][2] for c in self.api_calls()), self.api_calls())
 
 if __name__ == "__main__":
     unittest.main()

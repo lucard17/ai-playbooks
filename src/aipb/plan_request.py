@@ -313,6 +313,12 @@ def ask_standing(cfg: dict, name: str, state: str = "on") -> int:
     res = bridge.api(cfg, "POST", STANDING_CARD % name, json.dumps({"state": state, "thread": thread}, ensure_ascii=False), timeout=30)
     if not res.ok:
         return plan_share._fail(res.reason())
+    answer = res.json()
+    if isinstance(answer, dict) and answer.get("existing") is True:
+        link = answer.get("link") if isinstance(answer.get("link"), str) else ""
+        print("aipb playbook: a card for the same digest of %s is open already: no second card is ordered%s"
+              % (name, (": " + link) if link else ""))
+        return 0
     print("aipb playbook: the card is ordered in the thread of %s: the person presses it; the plugin %s on the press — check: "
           "aipb playbook concepts / aipb playbook show %s" % (name, "writes the standing agreement" if state == "on" else "withdraws the standing agreement", name))
     term_secs, term = view.get("term_secs") or 0, view.get("term") or ""

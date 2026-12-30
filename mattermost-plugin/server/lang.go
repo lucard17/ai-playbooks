@@ -164,6 +164,16 @@ var chatText = map[string]struct{ en, ru string }{
 	"standing.may_now_many":          {"%[1]s may ask for runs of %[2]s now.", "%[2]s: просить run теперь могут %[1]s."},
 	"standing.may_not_many":          {"%[1]s may no longer ask for runs of %[2]s.", "%[2]s: просить run больше не могут %[1]s."},
 	"standing.withdrawn_by_edit":     {"The standing agreement of %s was withdrawn: the concept, an include or a file changed in version %d.", "Постоянное согласие playbook %s отозвано: в версии %d изменился концепт, включаемый файл или файл рядом."},
+	"standing.reask_card":            {" The new card for version %d is above: %s", " Новая карточка версии %d — выше: %s"},
+	"standing.reask_card_nolink":     {" The new card for version %d is above.", " Новая карточка версии %d — выше."},
+	"standing.reask_taken_post":      {" A card for this playbook was just ordered by another call: the open card is the one `aipb playbook autorun-ask %s` gives back — check the thread.", " Карточка этого playbook только что заказана другим вызовом: открытая карточка — та, которую вернёт `aipb playbook autorun-ask %s`; загляните в тред."},
+	"standing.reask_diff":            {" The diff from the agreed version %d: %s", " Отличия от согласованной версии %d: %s"},
+	"standing.reask_again":           {"The concept changed again (version %d): the earlier card is closed.", "Концепт изменился снова (версия %d): прежняя карточка закрыта."},
+	"standing.reask_no_card":         {" No card was ordered: %s. Run `aipb playbook autorun-ask %s` once that is fixed.", " Карточка не заказана: %s. Когда это исправлено, запустите `aipb playbook autorun-ask %s`."},
+	"standing.no_card_nobody":        {"nobody can press it: the approvers are not among the confirmers of this server", "некому нажать: согласующие не входят в Confirmers этого сервера"},
+	"standing.no_card_no_block":      {"there is no autorun: block any more", "блока autorun: больше нет"},
+	"standing.no_card_block":         {"the autorun: block cannot be read: %s", "блок autorun: не читается: %s"},
+	"standing.reask_reminder":        {"the card of the standing agreement of %s (version %d) is still waiting for a press: a person's press gives the agreement of this version, and no run starts under it before the press.", "карточка постоянного согласия playbook %s (версия %d) всё ещё ждёт нажатия: согласие этой версии выдаёт нажатие человека, и до него ни один run по нему не начнётся."},
 
 	// --- the grant (grants.go) ---
 	"grant.do":                    {"give role %s the right to run playbooks %s:%s for %s", "дать роли %s право запускать playbook %s:%s на срок %s"},

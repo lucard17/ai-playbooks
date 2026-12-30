@@ -617,5 +617,46 @@ class CardToThoseWhoCanPress(unittest.TestCase):
         self.assertEqual(calls, ["l17"])  # all asked may press: nothing to drop, nothing retried
 
 
+
+class RoleCheck(Isolated):
+    """D89: `bridge.role_check` asks the plugin whether its authority check accepts role names; `bridge.connection` names the
+    ai-most connection the share would use."""
+
+    def test_the_plugin_answer_is_read_per_name(self):
+        self.aimost(api={"stdout": json.dumps({"playbook": "roll", "roles": [
+            {"name": "builder", "known": True},
+            {"name": "ghost", "known": False, "reason": "no such account"}]})})
+        got, why = bridge.role_check({}, "roll", ["builder", "ghost"])
+        self.assertEqual(why, "")
+        self.assertEqual(got["builder"]["known"], True)
+        self.assertEqual(got["ghost"], {"known": False, "reason": "no such account"})
+        (call,) = self.api_calls()
+        self.assertEqual(call["args"][:3], ["api", "GET", "/plugins/ai-playbooks/api/v1/playbooks/roll/roles?names=builder,ghost"])
+        self.assertNotIn("--data", call["args"])
+
+    def test_a_refusal_a_bad_answer_or_a_missing_name_is_no_answer(self):
+        for conf in ({"api": {"rc": 1, "stdout": json.dumps({"error": "not found"})}},
+                     {"api": {"rc": 2, "stderr": "HTTP 502"}},
+                     {"api": None},
+                     {"api": {"stdout": "not json"}},
+                     {"api": {"stdout": json.dumps({"playbook": "roll", "roles": [{"name": "builder", "known": True}]})}}):
+            self.aimost(**conf)
+            got, why = bridge.role_check({}, "roll", ["builder", "ghost"])
+            self.assertIsNone(got, conf)
+            self.assertTrue(why, conf)
+
+    def test_the_connection_the_share_would_use_is_read_from_ai_mosts_config(self):
+        self.aimost()
+        root = os.environ["AIMOST_CONFIG_DIR"]
+        self.assertEqual(bridge.connection({}), "")
+        os.makedirs(os.path.join(root, "connections"), exist_ok=True)
+        with open(os.path.join(root, "default"), "w") as f:
+            f.write("c1\n")
+        self.assertEqual(bridge.connection({}), "", "the connection file is part of the connection")
+        with open(os.path.join(root, "connections", "c1.env"), "w") as f:
+            f.write("OWNER=alice\n")
+        self.assertEqual(bridge.connection({}), "c1")
+        self.assertEqual(bridge.connection({"playbook": {"bridge": False}}), "")
+
 if __name__ == "__main__":
     unittest.main()

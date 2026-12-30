@@ -303,6 +303,19 @@ class AskStanding(Shared):
         self.assertEqual(rc, 1)
         self.assertIn("no standing agreement to withdraw", err)
 
+    def test_an_open_card_of_the_same_digest_is_got_back_and_the_cli_links_it(self):
+        link = "https://chat.example.test/_redirect/pl/card1"
+        ok = {"stdout": json.dumps({"playbook": "app-to-b", "state": "on", "card": "card1", "link": link,
+                                    "digest": DIGEST, "term_secs": 0, "term": "", "existing": True})}
+        self.aimost(**self.routes_for(self.view("withdrawn"), ok))
+        rc, out, err = pb("autorun-ask", "app-to-b")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("open already", out)
+        self.assertIn("no second card", out)
+        self.assertIn(link, out)
+        self.assertNotIn("the card is ordered in the thread", out)
+        self.assertEqual(len(self.card_posts()), 1)
+
     def test_a_plan_with_no_block_a_playbook_never_shared_and_a_silent_server_order_nothing(self):
         self.aimost(**self.routes_for(self.view(has_block=False)))
         rc, out, err = pb("autorun-ask", "app-to-b")

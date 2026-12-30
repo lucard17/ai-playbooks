@@ -276,6 +276,7 @@ func (p *Plugin) standingPressOf(card string) (permissionPress, bool) {
 		}
 		if vi.conceptDigest != row.Digest || vi.block == nil {
 			_ = p.orderer().Close(card)
+			_ = p.store.FinishOrder(card, p.now().Unix())
 			_ = p.store.DeleteStandingCard(card)
 			p.sayInThread(row.Channel, row.Thread, p.tr("standing.changed"))
 			return nil
