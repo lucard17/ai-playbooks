@@ -269,20 +269,74 @@ func TestCardLifeAStandPressIsJudgedByTheOrderedLifeAfterReagreement(t *testing.
 	}
 }
 
-func TestCardLifeAnOldStandCardEventFallsBackToStandTTL(t *testing.T) {
+func TestCardLifeTheOrderedLifeIsInWhatNotInWhyOrTheTimeline(t *testing.T) {
 	c, id := stoodAtResult(t)
-	mem := c.p.store.(*MemoryStore)
-	mem.mu.Lock()
-	for i := range mem.runEvs[id] {
-		if mem.runEvs[id][i].Ev == "stand-card" {
-			mem.runEvs[id][i].What, mem.runEvs[id][i].Why = "", ""
+	card := c.run(id).StandCard
+	evs, err := c.p.store.RunEvents(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range evs {
+		if e.Ev == "stand-card" && e.Value == card {
+			found = true
+			if e.What != "3600" || e.Why != "" {
+				t.Fatalf("the stand-card event keeps the ordered life in what, not in why: what %q why %q", e.What, e.Why)
+			}
 		}
 	}
-	mem.mu.Unlock()
-	c.advance(10 * time.Minute)
-	c.pressStand(id, "alice", "yes")
-	r := c.run(id)
-	if r.Phase != PhaseRunning || r.StandCard != "" {
-		t.Fatalf("an old stand-card event without a kept life falls back to standTTL: %+v", r)
+	if !found {
+		t.Fatalf("no stand-card event for card %s in %v", card, evs)
 	}
+	detail := decode(t, c.do("GET", "/api/v1/runs/"+id, "alice", nil))
+	found = false
+	for _, x := range detail["timeline"].([]any) {
+		m := x.(map[string]any)
+		if m["ev"] == "stand-card" {
+			found = true
+			if text, _ := m["text"].(string); text != "" {
+				t.Fatalf("the stand-card line of the timeline renders no text: %q", text)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("the stand-card event is in the timeline: %v", detail["timeline"])
+	}
+}
+
+func TestCardLifeAnOldStandCardEventFallsBackToStandTTL(t *testing.T) {
+	clearLife := func(c *clkEnv, id string) {
+		mem := c.p.store.(*MemoryStore)
+		mem.mu.Lock()
+		defer mem.mu.Unlock()
+		for i := range mem.runEvs[id] {
+			if mem.runEvs[id][i].Ev == "stand-card" {
+				mem.runEvs[id][i].What, mem.runEvs[id][i].Why = "", ""
+			}
+		}
+	}
+	t.Run("a press inside standTTL is accepted", func(t *testing.T) {
+		c, id := stoodAtResult(t)
+		clearLife(c, id)
+		c.advance(10 * time.Minute)
+		c.pressStand(id, "alice", "yes")
+		r := c.run(id)
+		if r.Phase != PhaseRunning || r.StandCard != "" {
+			t.Fatalf("an old stand-card event without a kept life falls back to standTTL: %+v", r)
+		}
+	})
+	t.Run("a press at standTTL is refused", func(t *testing.T) {
+		c, id := stoodAtResult(t)
+		card := c.run(id).StandCard
+		clearLife(c, id)
+		c.advance(3600 * time.Second)
+		c.pressStand(id, "alice", "yes")
+		r := c.run(id)
+		if r.Phase != PhaseStood || r.StandCard != card {
+			t.Fatalf("a press at the end of standTTL changes nothing: %+v", r)
+		}
+		if c.threadPosts(id, "not taken") == 0 || c.threadPosts(id, "expired") == 0 {
+			t.Fatalf("the refusal is said separately in the thread: %q", c.lastPost(id))
+		}
+	})
 }
