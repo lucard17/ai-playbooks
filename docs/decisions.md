@@ -884,3 +884,13 @@ Playbook threads (agreements and standing agreements) had to move to another cha
 **Limits.** The change is local: nothing changes on the server, and the root is any 26-character post id (the same check as a plain bind). The earlier cards and notices stay in the old thread; the playbook is posted again in the new thread before its next card (`shown` records carry the thread root).
 
 Tests: `tests/test_plan_step_card.py` (BindThread); the mutants in `tools/mutations-playbook-approvers.json`.
+
+## D93. The mandate of a step's mark names its run — 2026-12-30
+
+Two running runs waited for one role of the bridge; a step's mark (`aipb playbook start run-… <step>`) was judged by the plugin's mandate route without `run=`: the route answered the general "several running runs wait for <role>: …" (no `kind`), `contrib/aimost/playbooks.py` (0.3.0) abstained on a refusal without `kind` (D85), and ai-most's guard refused the role's own mark, though the go was fresh and the grant stood. Asked by the bridge side (its harness) and taken up as urgent.
+
+**Decision.** The plugin `contrib/aimost/playbooks.py` (0.4.0), when the command holds a mark of a plugin run — `aipb playbook start|done|fail|wait|stop|decide run-<12 hex>` as a word — adds `run=<run-id>` of that mark to the query of `GET /plugins/ai-playbooks/api/v1/mandate`; a command with no such mark names no `run`, as before. The route judges the run named in `run=`; its answer decides as before (ok — a grant with the reason; `kind` "command" — ai-most's `NoGrant`; any other — abstain). The grant widens nothing: `run=` only names the run the command already addresses, and every check of the route (the role's step in hand, the mandate's source, the command's match) stays.
+
+**Limits.** A mark holding a shell control (`2>&1 | head`, `;`) is named by its run too, and the route refuses it with `kind` "command" (D85) — the role reads why it is not covered; the rule that a mark holds no shell control stays.
+
+Tests: `tests/test_aimost_plugin_playbooks.py` (PlaybooksPlugin.test_a_step_mark_asks_the_mandate_for_its_run, PlaybooksPlugin.test_every_mark_verb_names_its_run, PlaybooksPlugin.test_a_command_that_is_no_mark_names_no_run, PlaybooksPlugin.test_a_command_with_a_mark_in_the_middle_names_the_run, PlaybooksPlugin.test_two_runs_waiting_abstain_without_the_run_and_grant_with_it); the mutants in `tools/mutations-playbook-aimost.json`.
