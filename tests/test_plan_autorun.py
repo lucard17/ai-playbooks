@@ -4,6 +4,7 @@ The person gives the standing agreement (`/playbook autorun <concept>`, the prom
 role is in `by:` creates a run with `aipb playbook new --case <dir>`; inside the bounds the tool records the run's `approve`
 (`via: autorun`), outside them the run is a draft with the reason."""
 
+import io
 import json
 import os
 import shutil
@@ -12,6 +13,7 @@ import sys
 import threading
 import time
 import unittest
+from contextlib import redirect_stderr
 
 from aipb import config, plan_autorun, plan_format, plan_handover, plan_source, procs
 from aipb import plan as cli
@@ -1365,6 +1367,62 @@ class RolesOfByFromPlugin(Autorun):
                 out = self.problems()
                 self.assertTrue(any("${REASON}" in p and "not bounded" in p for p in out), out)
                 self.assertFalse(any("ghost" in p for p in out), out)
+
+    def stored(self, name="checked"):
+        values = os.path.join(self.repo, "values.env")
+        self.write(values, "HOST=host-a\nSERVICE=api\nREASON=health-check-red\n")
+        rc, out, err = pb("new", name, "--concept", self.concept, "--values", values)
+        self.assertEqual(rc, 0, err)
+        return values
+
+    def plugin_unreachable(self):
+        self.set_concept(CONCEPT.replace("by:     devops", "by:     ghost"))
+        self.aimost(known={"builder": {"inbox": True, "wakes_closed": True}},
+                    api={"rc": 1, "stdout": json.dumps({"error": "not found"})})
+
+    def test_check_and_show_print_the_plugin_warning_once(self):
+        self.stored()
+        self.connect()
+        self.plugin_unreachable()
+        rc, out, err = pb("check", "checked")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(err.count("plugin could not be asked"), 1, err)
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", err)
+        rc, out, err = pb("show", "checked")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", err)
+        self.assertIn("plugin could not be asked", err)
+
+    def test_plan_problems_and_concept_problems_print_the_warning_to_stderr(self):
+        self.stored()
+        self.connect()
+        self.plugin_unreachable()
+        buf = io.StringIO()
+        with redirect_stderr(buf):
+            out = cli.problems(config.load(), "checked")
+        self.assertEqual(out, [])
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", buf.getvalue())
+        self.assertIn("plugin could not be asked", buf.getvalue())
+        raw = self.read(self.concept)
+        buf = io.StringIO()
+        with redirect_stderr(buf):
+            out = plan_autorun.concept_problems(config.load(), raw, raw, self.concept)
+        self.assertEqual(out, [])
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", buf.getvalue())
+        self.assertIn("plugin could not be asked", buf.getvalue())
+
+    def test_share_prints_the_plugin_warning(self):
+        self.stored()
+        self.connect()
+        self.set_concept(CONCEPT.replace("by:     devops", "by:     ghost"))
+        routes = {self.ROUTE % ("checked", "ghost"): {"rc": 1, "stdout": json.dumps({"error": "not found"})},
+                  "POST /plugins/ai-playbooks/api/v1/playbooks/checked/versions": {"stdout": json.dumps(
+                      {"playbook": "checked", "version": 1, "created": True, "page": "/plug/ai-playbooks/checked"})}}
+        self.aimost(known={"builder": {"inbox": True, "wakes_closed": True}}, api={"routes": routes})
+        rc, out, err = pb("share", "checked")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("aipb playbook: WARNING: autorun by: unknown role 'ghost'", err)
+        self.assertIn("plugin could not be asked", err)
 
     def test_a_person_of_playbook_people_in_by_stays_an_error(self):
         self.connect()

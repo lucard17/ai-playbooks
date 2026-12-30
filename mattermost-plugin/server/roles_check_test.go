@@ -41,10 +41,10 @@ func TestTheRoleCheckRouteSaysWhetherTheAuthorityCheckAcceptsEachName(t *testing
 	e := newTrigEnv(t)
 	e.shareConcept("", "")
 	// the bot of the role builder belongs to alice (the owner of roll); bob-builder is a bot of another owner
-	e.srv.users["id-l17-builder"] = "l17-builder"
-	botOwners["id-l17-builder"] = "alice"
-	e.srv.bots = append(e.srv.bots, "l17-builder")
-	t.Cleanup(func() { delete(botOwners, "id-l17-builder") })
+	e.srv.users["id-zed-builder"] = "zed-builder"
+	botOwners["id-zed-builder"] = "alice"
+	e.srv.bots = append(e.srv.bots, "zed-builder")
+	t.Cleanup(func() { delete(botOwners, "id-zed-builder") })
 
 	got, code, body := roleCheck(t, e, "roll", "bot-alice", "builder,ghost,carol,bob-builder,alice-builder")
 	if code != http.StatusOK {
@@ -91,6 +91,38 @@ func TestTheRoleCheckRouteSaysWhetherTheAuthorityCheckAcceptsEachName(t *testing
 	if code != http.StatusOK || !got.Roles[0].Known {
 		t.Fatalf("the owner's other bot: %d %s", code, body)
 	}
+}
+
+func TestTheRoleCheckRouteAnswers503WhenALookupFails(t *testing.T) {
+	e := newTrigEnv(t)
+	e.shareConcept("", "")
+	e.srv.users["id-zed-builder"] = "zed-builder"
+	botOwners["id-zed-builder"] = "alice"
+	e.srv.bots = append(e.srv.bots, "zed-builder")
+	t.Cleanup(func() { delete(botOwners, "id-zed-builder") })
+	// the bot list fails
+	e.srv.botListErr = true
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", "builder"); code != http.StatusServiceUnavailable {
+		t.Fatalf("the bot list fails: %d %s", code, body)
+	}
+	e.srv.botListErr = false
+	// an account lookup fails
+	e.srv.failing = map[string]bool{"carol": true}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", "carol"); code != http.StatusServiceUnavailable {
+		t.Fatalf("an account lookup fails: %d %s", code, body)
+	}
+	e.srv.failing = nil
+	// the bot of the caller cannot be read
+	e.srv.botGetErr = map[string]bool{"bot-alice": true}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", "zed-builder"); code != http.StatusServiceUnavailable {
+		t.Fatalf("the caller's bot fails: %d %s", code, body)
+	}
+	// the bot of an account named in the list cannot be read
+	e.srv.botGetErr = map[string]bool{"carol": true}
+	if _, code, body := roleCheck(t, e, "roll", "bot-alice", "carol"); code != http.StatusServiceUnavailable {
+		t.Fatalf("a named account's bot fails: %d %s", code, body)
+	}
+	e.srv.botGetErr = nil
 }
 
 func TestTheRoleCheckRouteRefusesABadListAndABadName(t *testing.T) {
