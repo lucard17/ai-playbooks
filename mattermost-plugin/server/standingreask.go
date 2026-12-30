@@ -10,10 +10,10 @@ import (
 // D88: a new version that ends an active standing agreement orders the consent card of the new version at once in the thread
 // where the withdrawal is told; a second edit while that card is open closes it and orders the card of the newest version; one
 // card per playbook; a refusal or a failed draw never fails the publish, and the post says why there is no card and what to run;
-// one reminder two hours after the card was ordered. The state is kept as ordered cards of the kind `standing-ask` (the open
+// one reminder after min(two hours, half the card's life). The state is kept as ordered cards of the kind `standing-ask` (the open
 // consent card) and `standing-remind` (its one reminder), with no migration.
 
-const reaskRemindAfter = 2 * 3600 // seconds after the card was ordered when the one reminder is said
+const reaskRemindAfter = 2 * 3600 // the longest wait before the one reminder; a shorter-lived card is reminded at half its life
 
 // standingAskMeta is what an order of kind `standing-ask` says in its `why`: the digest and version of the card, the approvers it was
 // addressed to and the roles of the block's `by:` (for the reminder, resolved again as roleList resolves them at that moment).
