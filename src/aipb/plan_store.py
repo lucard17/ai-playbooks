@@ -90,9 +90,11 @@ def digests(name: str, text: str) -> Tuple[str, Optional[dict]]:
 def plan_digest(text: str) -> str:
     """The digest of a playbook that is only a plan.md; a flexible one takes its contract sha."""
     from . import plan_source
-    sha = hashlib.sha256(plan_source.plan_blob(text)).hexdigest()
-    if plan_source._is_flexible_text(text):
-        res = plan_source.contract_shas(text, {}, plan_key="plan")
+    blob = plan_source.plan_blob(text)  # git's line ends: LF, as the server and the tool read the same file
+    sha = hashlib.sha256(blob).hexdigest()
+    normalized = plan_source.text_of(blob)
+    if normalized is not None:
+        res = plan_source.contract_shas(normalized, {}, plan_key="plan")
         if res is not None:
             sha = res[1]["plan"]
     return plan_source.digest_of_entries([{"key": plan_source.PLAN, "path": "plan.md", "sha256": sha}])
@@ -190,39 +192,67 @@ def agreed_copy(name: str, sha: str, files: Optional[dict] = None) -> dict:
     if not isinstance(kept, dict) or not all(isinstance(t, str) for t in kept.values()):
         return {}
     if files:
-        shas = _text_shas(kept)
-        ok = shas is not None and all(isinstance(files.get(k), dict) and shas.get(k) == files[k].get("sha") for k, t in kept.items())
+        text_shas = _text_shas(kept, source(name))
+        rec = dict(files)
+        if "plan.md" in rec and "plan" in files and "plan" not in rec:
+            rec["plan.md"] = files["plan"]
+        ok = text_shas is not None and all(
+            isinstance(rec.get(k), dict) and rec[k].get("sha") in (text_shas[0].get(k), text_shas[1].get(k))
+            for k in kept)
     else:
         ok = set(kept) == {"plan.md"} and plan_digest(kept["plan.md"]) == sha
     return kept if ok else {}
 
 
-def _text_shas(kept: dict) -> Optional[dict]:
-    """The sha each kept text stands for in an agreement record: its contract sha when the kept texts make a flexible
-    playbook, else the sha256 of the text; None when a flexible concept cannot be read with its includes."""
+def _text_shas(kept: dict, src: Optional[dict] = None):
+    """(contract shas, raw shas) each kept text stands for in an agreement record; the contract shas are None when a
+    flexible concept cannot be read with its includes. A flexible playbook's server record keeps the raw shas."""
     from . import plan_source
+    if not all(isinstance(t, str) for t in kept.values()):
+        return None
+    raw = {k: plan_format.sha(t) for k, t in kept.items()}
     concept = kept.get("concept")
     if concept is None:
-        return {k: plan_format.sha(t) for k, t in kept.items()} if all(isinstance(t, str) for t in kept.values()) else None
+        if "plan.md" in kept:
+            blob = plan_source.plan_blob(kept["plan.md"])
+            normalized = plan_source.text_of(blob)
+            res = plan_source.contract_shas(normalized or "", {}, plan_key="plan") if normalized is not None else None
+            if res is not None:
+                return {"plan.md": res[1]["plan"]}, {"plan.md": plan_format.sha(plan_source.text_of(blob) or "")}
+        return raw, raw
     includes = {}
     for k, t in kept.items():
-        if k.startswith(plan_source.INCLUDE) and isinstance(t, str):
-            includes[k[len(plan_source.INCLUDE):]] = t
-    res = plan_source.contract_shas(concept, {posixpath.normpath(k): t for k, t in includes.items()}, plan_key="concept")
+        if not k.startswith(plan_source.INCLUDE):
+            continue
+        includes[k[len(plan_source.INCLUDE):]] = t
+    by_rel, key_norm = {}, {}
+    for rel in plan_source.INCLUDE_LINE.findall(concept):
+        norm = posixpath.normpath(rel)
+        key = None
+        if src and src.get("concept"):
+            p = plan_source.resolve(src["concept"], rel)
+            key = next((k for k in src if k.startswith(plan_source.INCLUDE) and src[k] == p), None)
+        if key is None:
+            key = next((k for k in kept if k.startswith(plan_source.INCLUDE) and
+                        (k[len(plan_source.INCLUDE):] == norm or k.endswith("/" + norm))), None)
+        if key and key.startswith(plan_source.INCLUDE) and key[len(plan_source.INCLUDE):] in includes:
+            by_rel[norm] = includes[key[len(plan_source.INCLUDE):]]
+            key_norm[key] = norm
+    res = plan_source.contract_shas(concept, by_rel, plan_key="concept")
     if res is None:
         return None
     _, shas = res
-    out = {"concept": shas["concept"]}
+    contract = {"concept": shas["concept"]}
     for k in kept:
         if k == "concept":
             continue
         if k.startswith(plan_source.INCLUDE):
-            norm = posixpath.normpath(k[len(plan_source.INCLUDE):])
+            norm = key_norm.get(k) or posixpath.normpath(k[len(plan_source.INCLUDE):])
             if "include:" + norm in shas:
-                out[k] = shas["include:" + norm]
+                contract[k] = shas["include:" + norm]
         else:
-            out[k] = plan_format.sha(kept[k]) if isinstance(kept[k], str) else None
-    return out
+            contract[k] = raw[k]
+    return contract, raw
 
 
 def journal(name: str) -> List[dict]:

@@ -652,11 +652,6 @@ def _hash_git(p: str) -> str:
     return h.hexdigest()
 
 
-def _is_flexible_text(text: str) -> bool:
-    """The `Mode: flexible` header of a playbook text (the mode is refused by `check` in any other form or place)."""
-    return any(m and m.group(1) == "flexible" for m in (re.match(r"^Mode:\s*(.*?)\s*$", l) for l in (text or "").splitlines()))
-
-
 def files(src: dict) -> Dict[str, Optional[str]]:
     """{key: sha256 | None} of the files now (None — missing or unreadable), of the bytes as git reads them; a file of the
     case folder carries a `\tx` suffix after the hash when it is executable. In a flexible playbook a plan-carrying file
@@ -678,13 +673,26 @@ def files(src: dict) -> Dict[str, Optional[str]]:
             out[k] = None
     if src.get("concept"):
         cm = _contract_map_for_src(src, texts)
-        if cm:
-            from . import plan_format as _pf
-            concept_text = texts.get("concept") or ""
-            if concept_text and _is_flexible_text(concept_text):
-                for k, sha in cm.items():
-                    if k in out:
-                        out[k] = sha
+        if cm is not None:
+            for k, sha in cm.items():
+                if k in out:
+                    out[k] = sha
+    return out
+
+
+def raw_shas(src: dict) -> Dict[str, Optional[str]]:
+    """{key: sha256 of the bytes} of the text files of a source (no contract sha): what an agreement record carries for a
+    strict playbook, and what the server keeps of every file."""
+    out = {}
+    for k in keys(src):
+        if k.startswith(BYTE_KEYS):
+            continue
+        try:
+            with open(src[k], "rb") as f:
+                t = text_of(git_bytes(f.read()))
+            out[k] = None if t is None else plan_format.sha(t)
+        except (OSError, ValueError):
+            out[k] = None
     return out
 
 
@@ -708,24 +716,57 @@ def _line_parts(text: str) -> List[Tuple[str, str]]:
 
 
 def _blank_includes(text: str) -> str:
-    """The concept text with its `# include:` lines emptied (line numbers kept): what the block parser reads alone."""
+    """The concept text with its `# include:` lines emptied (line numbers kept)."""
     return "".join(("" if INCLUDE_LINE.match(b) else b) + e for b, e in _line_parts(text))
 
 
-def _mask_text(text: str, spans: List[dict], offset: int = 0) -> str:
-    """The text with each `say:` line cut right after the keyword and each `note` block removed with its line breaks."""
-    parts = _line_parts(text)
-    drop, cuts = set(), set()
-    for sp in spans or []:
-        if sp["kind"] == "say":
-            cuts.add(sp["line"] - 1 - offset)
+def _splice_with_origins(text: str, includes: Dict[str, str]) -> Tuple[str, List[Tuple[str, str, int]]]:
+    """The concept with its includes spliced exactly as `_splice` does, and for every line of the result where it came from:
+    ("concept", "", index in the concept) or ("include", cleaned path, index in that file)."""
+    from . import plan_when
+    import bisect
+    inc = {posixpath.normpath(k): t for k, t in includes.items()}
+    parts = plan_when.split_lines(text)
+    starts, off = [], 0
+    for b, e in parts:
+        starts.append(off)
+        off += len(b) + len(e)
+    def line_of(pos: int) -> int:
+        return max(0, min(bisect.bisect_right(starts, pos) - 1, len(parts) - 1)) if parts else 0
+    out: List[Tuple[str, str]] = []
+    origins: List[Tuple[str, str, int]] = []
+    def add_concept(seg: str, base: int) -> None:
+        for i, (b, e) in enumerate(plan_when.split_lines(seg)):
+            out.append((b, e))
+            origins.append(("concept", "", base + i))
+    last = 0
+    for m in INCLUDE_LINE.finditer(text):
+        if m.start() > last:
+            add_concept(text[last:m.start()], line_of(last))
+        rel = m.group(1)
+        clean = posixpath.normpath(rel)
+        frag = inc.get(clean) if not rel.startswith("/") else None
+        if frag is None:
+            add_concept(m.group(0), line_of(m.start()))
         else:
-            start, end = sp["start"] - 1 - offset, sp["end"] - 1 - offset
-            for i in range(start, end + 1):
-                drop.add(i)
+            sub = INCLUDE_LINE.sub("", frag)
+            repl = sub.rstrip("\n") + "\n"
+            fp = plan_when.split_lines(frag)
+            for i, (b, e) in enumerate(plan_when.split_lines(repl)):
+                out.append((b, e))
+                origins.append(("include", clean, i if i < len(fp) else max(len(fp) - 1, 0)))
+        last = m.end()
+    if last < len(text):
+        add_concept(text[last:], line_of(last))
+    return "".join(b + e for b, e in out), origins
+
+
+def _mask_lines(text: str, cuts: set, drops: set) -> str:
+    """The text with the lines in `cuts` cut right after `say:` and the lines in `drops` removed with their line breaks."""
+    parts = _line_parts(text)
     out = []
     for i, (body, end) in enumerate(parts):
-        if i in drop:
+        if i in drops:
             continue
         if i in cuts:
             lead = body[:len(body) - len(body.lstrip(" \t"))]
@@ -735,61 +776,56 @@ def _mask_text(text: str, spans: List[dict], offset: int = 0) -> str:
     return "".join(out)
 
 
-def _include_spans(text: str) -> List[dict]:
-    """Spans of an include fragment: wrapped in a fence and parsed as a block; line numbers shifted back to the fragment."""
-    from . import plan_blocks
-    wrapped = "```playbook\n" + text + ("" if text.endswith(("\n", "\r")) else "\n") + "```\n"
-    spans = plan_blocks.say_note_spans(wrapped)
-    if not spans:
-        return []
-    out = []
-    for sp in spans:
-        sp = dict(sp)
-        for k in ("line", "start", "end"):
-            if k in sp:
-                sp[k] -= 1
-        out.append(sp)
-    return out
-
-
 def contract_shas(concept_text: str, includes: Dict[str, str], plan_key: str = "concept") -> Optional[Tuple[Dict[str, str], Dict[str, str]]]:
     """(masked texts, contract shas) of a flexible playbook's plan-carrying file and its includes; None when the text does not
-    parse. For a strict playbook (or a table plan) masked is the text itself and the contract sha is the sha256 of the bytes.
-    `includes` maps the cleaned directive path (posixpath.normpath) to the file's text; keys returned are `plan_key` and
-    `include:<path>`."""
+    parse (or cannot be masked). The say/note spans come from the parse of the spliced text and are mapped back to the
+    file each line is written in. For a strict playbook (or a table plan) masked is the text itself and the contract sha is
+    the sha256 of the bytes. `includes` maps the cleaned directive path to the file's text."""
     from . import plan_blocks
-    def include_text(rel: str) -> Optional[str]:
-        if rel.startswith("/"):
-            return None
-        clean = posixpath.normpath(rel)
-        return includes.get(clean)
-    spliced, _ = _splice(concept_text, include_text)
+    spliced, origins = _splice_with_origins(concept_text, includes)
     plan, errs = plan_format.parse(spliced)
     if plan is None or errs:
         return None
     masked, shas = {}, {}
-    flexible = plan.get("mode") == "flexible"
-    if not flexible:
+    if plan.get("mode") != "flexible":
         masked[plan_key] = concept_text
         shas[plan_key] = plan_format.sha(concept_text)
-        for norm, t in includes.items():
-            masked["include:" + norm] = t
-            shas["include:" + norm] = plan_format.sha(t)
+        for k, t in includes.items():
+            masked["include:" + k] = t
+            shas["include:" + k] = plan_format.sha(t)
         return masked, shas
-    spans = plan_blocks.say_note_spans(_blank_includes(concept_text))
+    spans = plan_blocks.say_note_spans(spliced)
     if spans is None:
-        spans = []
-    m = _mask_text(concept_text, spans)
+        return None
+    cuts: Dict[str, set] = {}
+    drops: Dict[str, set] = {}
+    for sp in spans:
+        if sp["kind"] == "say":
+            idx = sp["line"] - 1
+            if idx < 0 or idx >= len(origins):
+                return None
+            kind, key, line = origins[idx]
+            dest = plan_key if kind == "concept" else "include:" + key
+            cuts.setdefault(dest, set()).add(line)
+        else:
+            for idx in range(sp["start"] - 1, sp["end"]):
+                if idx < 0 or idx >= len(origins):
+                    return None
+                kind, key, line = origins[idx]
+                dest = plan_key if kind == "concept" else "include:" + key
+                drops.setdefault(dest, set()).add(line)
+    m = _mask_lines(concept_text, cuts.get(plan_key, set()), drops.get(plan_key, set()))
     masked[plan_key], shas[plan_key] = m, plan_format.sha(CONTRACT_HEAD + m)
-    for norm, t in includes.items():
-        mt = _mask_text(t, _include_spans(t))
-        masked["include:" + norm], shas["include:" + norm] = mt, plan_format.sha(CONTRACT_HEAD + mt)
+    for k, t in includes.items():
+        clean = posixpath.normpath(k)
+        dest = "include:" + clean
+        mt = _mask_lines(t, cuts.get(dest, set()), drops.get(dest, set()))
+        masked["include:" + k], shas["include:" + k] = mt, plan_format.sha(CONTRACT_HEAD + mt)
     return masked, shas
 
 
 def _contract_map_for_src(src: dict, texts: Dict[str, Optional[str]]) -> Optional[Dict[str, str]]:
-    """The contract sha of every plan-carrying key of `src` (concept and includes) when the playbook is flexible; None when it
-    is not (or the text does not parse): the sha256 of the bytes stays as it is."""
+    """The contract sha of every plan-carrying key of `src` (concept and includes); None when the text does not parse."""
     concept_text = texts.get("concept")
     if concept_text is None or not src.get("concept"):
         return None
@@ -813,7 +849,6 @@ def _contract_map_for_src(src: dict, texts: Dict[str, Optional[str]]) -> Optiona
         if "include:" + norm in shas:
             out[key] = shas["include:" + norm]
     return out
-
 
 
 def entry_path(src: dict, k: str) -> str:
@@ -967,7 +1002,7 @@ def files_of(src: dict, blobs: Dict[str, Optional[bytes]], xbits: Dict[str, bool
             t = text_of(b)
             texts[k] = t
             out[k] = None if t is None else plan_format.sha(t)
-    if src.get("concept") and _is_flexible_text(texts.get("concept") or ""):
+    if src.get("concept"):
         cm = _contract_map_for_src(src, texts)
         if cm:
             for k, sha in cm.items():

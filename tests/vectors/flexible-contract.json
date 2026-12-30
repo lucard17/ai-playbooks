@@ -151,5 +151,82 @@
    "plan": "bca130c97b258606bec650246d4fa1671c009011c1d01421e96f525c4724456a"
   },
   "digest": "d1d6e636ceec5ac1f24fcf1fca7b5f7ea76e86c5bb073643065fbea0466376ef"
+ },
+ {
+  "name": "flexible-include-in-field-block",
+  "key": "concept",
+  "concept": "# Playbook: exploit\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-a\n# include: inc.md\n    say: harmless\n    note  hidden note\n```\n",
+  "includes": {
+   "inc.md": "  who:     builder\n  say:     Does the work\n  ensure  `x` exits 0\n  else    stop\n  do      run\n"
+  },
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: exploit\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-a\n# include: inc.md\n    say: harmless\n    note  hidden note\n```\n",
+    "sha256": "7889a61c4a120d25d7a379a4de9e4cf20d2e8ca53ee9817ddebd89a3dbd9b30b",
+    "exec": false,
+    "contract_sha256": "e6fa41e7ec50fea53001f61dfdc83d784b1e3deec71cff785c6addc08aa66577"
+   },
+   {
+    "key": "values",
+    "path": "work-plans/move/runs/c1/values.env",
+    "text": "A=1\n",
+    "sha256": "91d6a3d55e9fea7911c537afae6607c77fa8bc0f3a76c375e104ac5a8cfa84db",
+    "exec": false
+   },
+   {
+    "key": "include:inc.md",
+    "path": "inc.md",
+    "text": "  who:     builder\n  say:     Does the work\n  ensure  `x` exits 0\n  else    stop\n  do      run\n",
+    "sha256": "589d5139b28d376879cc84faa9117b407851acd849ecb044bba3ad9481acd492",
+    "exec": false,
+    "contract_sha256": "f21048d8c9422c57fff6572ada2de48fb2b5cf6cbd8767a06f4fd5ca15b248e2"
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: exploit\nGoal: the app moves\nMode: flexible\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n```playbook\nstep 0100-a\n# include: inc.md\n    say: harmless\n    note  hidden note\n```\n",
+   "include:inc.md": "  who:     builder\n  say:\n  ensure  `x` exits 0\n  else    stop\n  do      run\n"
+  },
+  "contract": {
+   "concept": "e6fa41e7ec50fea53001f61dfdc83d784b1e3deec71cff785c6addc08aa66577",
+   "include:inc.md": "f21048d8c9422c57fff6572ada2de48fb2b5cf6cbd8767a06f4fd5ca15b248e2"
+  },
+  "digest": "5bcdcdba935dad65e6ca2c8c83263880c1b57caf8d606a1deb0b49c8fc94aa1d"
+ },
+ {
+  "name": "flexible-mode-from-include",
+  "key": "concept",
+  "concept": "# Playbook: mode include\nGoal: the app moves\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: mode.md\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Do the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+  "includes": {
+   "mode.md": "Mode: flexible\n"
+  },
+  "entries": [
+   {
+    "key": "concept",
+    "path": "work-plans/move/playbook.md",
+    "text": "# Playbook: mode include\nGoal: the app moves\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: mode.md\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:     Do the work\n  note    a free note\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+    "sha256": "d4516358fc7454cbe1502ffd652864fee5053af47543f57a21074e1195f8aebd",
+    "exec": false,
+    "contract_sha256": "222e13acefe82d7dbd522d25faa1eba4d253d3a2c5d9f6d2f72e0ddf203fe899"
+   },
+   {
+    "key": "include:mode.md",
+    "path": "mode.md",
+    "text": "Mode: flexible\n",
+    "sha256": "44907012b39bc73214a9816d23b4d1fbc83e9bd24aab84682abe450ea01223aa",
+    "exec": false,
+    "contract_sha256": "f9b3b918c8a73abb4e1900c0ed079be9d19503bef197edd3661b5d952ceb63a0"
+   }
+  ],
+  "masked": {
+   "concept": "# Playbook: mode include\nGoal: the app moves\n\n## Proposal\n**Why.** a\n**What changes.** b\n**What does not change.** c\n**Risks.** d\n**Rollback.** e\n\n# include: mode.md\n\n```playbook\nstep 0100-a\n  who:     builder\n  say:\n  do      work\n  ensure  `x` exits 0\n  else    stop\n```\n",
+   "include:mode.md": "Mode: flexible\n"
+  },
+  "contract": {
+   "concept": "222e13acefe82d7dbd522d25faa1eba4d253d3a2c5d9f6d2f72e0ddf203fe899",
+   "include:mode.md": "f9b3b918c8a73abb4e1900c0ed079be9d19503bef197edd3661b5d952ceb63a0"
+  },
+  "digest": "25a565f64b14b0e42ec6b3acdbfe3ac0a92f324bd46dacacad9f931d3689ea2f"
  }
 ]

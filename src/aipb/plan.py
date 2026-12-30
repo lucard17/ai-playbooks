@@ -1138,9 +1138,10 @@ def contract_concept(cfg: dict, concept: str, values: str, as_json: bool) -> int
             return _fail("no %s file %s" % (what, f), 2)
     if plan_source.is_concept_name(concept) and plan_source.name_clash(os.path.dirname(os.path.abspath(concept))):
         return _fail("not read — " + plan_source.name_clash(os.path.dirname(os.path.abspath(concept))), 2)
-    src = plan_source.with_includes({"concept": os.path.abspath(concept)})
+    src = {"concept": os.path.abspath(concept)}
     if values:
-        src["values"] = os.path.abspath(values)
+        src["values"] = os.path.abspath(values)  # before the folder walk, so the values file is not also a concept-file
+    src = plan_source.with_includes(src)
     text, hard, problems = plan_source.build(src)
     if text is None:
         return _fail("the playbook does not read: %s" % "; ".join(hard or problems or ["not readable"]))
