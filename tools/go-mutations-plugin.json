@@ -2050,8 +2050,8 @@
  },
  {
   "file": "mattermost-plugin/server/runs_api.go",
-  "old": "\t\td.Steps[i].What, d.Steps[i].Why = hide(d.Steps[i].What), hide(d.Steps[i].Why)",
-  "new": "\t\td.Steps[i].Why = hide(d.Steps[i].Why)",
+  "old": "\t\td.Steps[i].What, d.Steps[i].Why, d.Steps[i].Require = hide(d.Steps[i].What), hide(d.Steps[i].Why), hide(d.Steps[i].Require)",
+  "new": "\t\td.Steps[i].Why, d.Steps[i].Require = hide(d.Steps[i].Why), hide(d.Steps[i].Require)",
   "why": "a step shows the value of a secret in its text"
  },
  {
