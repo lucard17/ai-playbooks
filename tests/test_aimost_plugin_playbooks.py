@@ -64,7 +64,7 @@ class PlaybooksPlugin(unittest.TestCase):
 
     def test_name_version_and_kinds(self):
         self.assertEqual(self.plugin.NAME, "playbooks")
-        self.assertEqual(self.plugin.VERSION, "0.3.0")
+        self.assertEqual(self.plugin.VERSION, "0.4.0")
         self.assertEqual(tuple(self.plugin.KINDS), ("grant",))
 
     def test_register_registers_the_grant(self):
@@ -182,6 +182,47 @@ class PlaybooksPlugin(unittest.TestCase):
     def test_a_body_that_is_not_an_object_abstains(self):
         self.install(status=200, body=b'["ok"]')
         self.assertIsNone(self.plugin.grant("deployer", "echo hi", {}))
+
+
+    def test_a_step_mark_asks_the_mandate_for_its_run(self):
+        self.install(status=200, body=json.dumps({"ok": True, "why": "the grant #1 to role ops covers the command: step's mark", "run": "run-37bd56371c68", "step": "0100-spec"}).encode())
+        command = "aipb playbook start run-37bd56371c68 0100-spec"
+        reason = self.plugin.grant("ops", command, {})
+        self.assertEqual(reason, "ai-playbooks: the grant #1 to role ops covers the command: step's mark")
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.fake.calls[0]["path"]).query)
+        self.assertEqual(q.get("role"), ["ops"])
+        self.assertEqual(q.get("command"), [command])
+        self.assertEqual(q.get("run"), ["run-37bd56371c68"])
+
+    def test_every_mark_verb_names_its_run(self):
+        for verb in ("start", "done", "fail", "wait", "stop", "decide"):
+            self.install(status=200, body=b'{"ok": true, "why": "covered"}')
+            self.plugin.grant("ops", "aipb playbook %s run-37bd56371c68 0100-spec" % verb, {})
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.fake.calls[0]["path"]).query)
+            self.assertEqual(q.get("run"), ["run-37bd56371c68"], verb)
+
+    def test_a_command_that_is_no_mark_names_no_run(self):
+        for command in ("aipb playbook show run-37bd56371c68", "aipb playbook start run-37bd56371c6 0100-spec",
+                        "aipb playbook start run-37BD56371C68 0100-spec", "echo aipb run-37bd56371c68"):
+            self.install(status=200, body=b'{"ok": true, "why": "covered"}')
+            self.plugin.grant("ops", command, {})
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.fake.calls[0]["path"]).query)
+            self.assertNotIn("run", q, command)
+
+    def test_a_command_with_a_mark_in_the_middle_names_the_run(self):
+        self.install(status=200, body=b'{"ok": true, "why": "covered"}')
+        self.plugin.grant("ops", "cd /srv && aipb playbook done run-37bd56371c68 0100-spec", {})
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.fake.calls[0]["path"]).query)
+        self.assertEqual(q.get("run"), ["run-37bd56371c68"])
+
+    def test_two_runs_waiting_abstain_without_the_run_and_grant_with_it(self):
+        self.install(status=200, body=json.dumps({"ok": False, "why": "several running runs wait for ops: run-37bd56371c68, run-8cbb9f573010"}).encode())
+        self.assertIsNone(self.plugin.grant("ops", "echo hi", {}))
+        self.assertNotIn("run=", self.fake.calls[0]["path"])
+        self.fake.body = json.dumps({"ok": True, "why": "the grant covers the command: step's mark", "run": "run-37bd56371c68", "step": "0100-spec"}).encode()
+        self.assertEqual(self.plugin.grant("ops", "aipb playbook start run-37bd56371c68 0100-spec", {}),
+                         "ai-playbooks: the grant covers the command: step's mark")
+        self.assertIn("run=run-37bd56371c68", self.fake.calls[1]["path"])
 
 
 if __name__ == "__main__":

@@ -64,5 +64,17 @@
   "old": "if cat == \"Cf\":\n            continue",
   "new": "if False:\n            continue",
   "why": "a format character stays in the reason"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "        if run:\n            query += \"&run=\" + urllib.parse.quote(run, safe=\"\")",
+  "new": "        if False:\n            query += \"&run=\" + urllib.parse.quote(run, safe=\"\")",
+  "why": "a mark of a run does not name its run in the mandate query"
+ },
+ {
+  "file": "contrib/aimost/playbooks.py",
+  "old": "    return m.group(1) if m else \"\"",
+  "new": "    return \"\"",
+  "why": "a mark in the command names no run"
  }
 ]
